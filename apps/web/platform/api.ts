@@ -22,6 +22,8 @@ import type {
   CallEnd,
   CallLimits,
   CallLimitsInput,
+  CostWarningPreferences,
+  CostWarnings,
   UpdateCheckPreference,
   UpdateSettings,
   CallStatus,
@@ -32,6 +34,8 @@ import type {
   RuleFiles,
   Conversation,
   ConversationAttachment,
+  ConversationFolder,
+  ConversationFolderPage,
   TypedMessage,
   TypedMessageInput,
   ConversationPage,
@@ -81,6 +85,8 @@ export interface Api {
   saveSetup(input: SetupInput): Promise<SetupResult>;
   callLimits(): Promise<CallLimits>;
   saveCallLimits(value: CallLimitsInput): Promise<CallLimits>;
+  costWarnings(includeDisabled: boolean, signal?: AbortSignal): Promise<CostWarnings>;
+  saveCostWarnings(value: CostWarningPreferences): Promise<CostWarnings>;
   updateSettings(): Promise<UpdateSettings>;
   saveUpdateSettings(value: UpdateCheckPreference): Promise<UpdateSettings>;
   earconSettings(): Promise<import('@ovh/core/contracts').EarconSettings>;
@@ -95,7 +101,12 @@ export interface Api {
   setApprovalMode(mode: 'ask' | 'auto'): Promise<void>;
   callStatus(signal?: AbortSignal): Promise<CallStatus>;
   endDisplayedCall(id: string): Promise<CallEnd>;
-  conversations(cursor?: number): Promise<ConversationPage>;
+  conversations(cursor?: number, folderId?: number): Promise<ConversationPage>;
+  conversationFolders(cursor?: number): Promise<ConversationFolderPage>;
+  createConversationFolder(name: string): Promise<ConversationFolder>;
+  renameConversationFolder(id: number, name: string): Promise<ConversationFolder>;
+  deleteConversationFolder(id: number): Promise<ConversationFolder>;
+  moveConversation(id: string, folderId: number | null): Promise<Conversation>;
   searchConversations(
     query: string,
     cursor?: string,
@@ -139,6 +150,7 @@ export class ApiError extends Error {
   }
 }
 const base = '/v1/conversations';
+const folders = `${base}/folders`;
 const mcpSettings = '/v1/settings/mcp';
 
 async function failure(response: Response): Promise<ApiError> {
@@ -319,9 +331,16 @@ function conversationReads(
 ): Pick<
   Api,
   'conversations' | 'searchConversations' | 'view' | 'conversationUsage' | 'downloadAttachment'
-> {
+> &
+  ReturnType<typeof conversationFolderApi> {
   return {
-    conversations: (cursor) => json(cursor === undefined ? base : `${base}?cursor=${cursor}`),
+    ...conversationFolderApi(json),
+    conversations: (cursor, folderId) => {
+      const params = new URLSearchParams();
+      if (cursor !== undefined) params.set('cursor', String(cursor));
+      if (folderId !== undefined) params.set('folderId', String(folderId));
+      return json(params.size ? `${base}?${params}` : base);
+    },
     searchConversations: (query, cursor, signal) => {
       const params = new URLSearchParams({ q: query });
       if (cursor) params.set('cursor', cursor);
@@ -342,6 +361,26 @@ function conversationReads(
         credentials: 'same-origin',
         ...(signal ? { signal } : {}),
       }).then(jsonResponse<ConversationUsage>),
+  };
+}
+
+function conversationFolderApi(
+  json: Json,
+): Pick<
+  Api,
+  | 'conversationFolders'
+  | 'createConversationFolder'
+  | 'renameConversationFolder'
+  | 'deleteConversationFolder'
+  | 'moveConversation'
+> {
+  return {
+    conversationFolders: (cursor) =>
+      json(cursor === undefined ? folders : `${folders}?cursor=${cursor}`),
+    createConversationFolder: (name) => json(folders, 'POST', { name }),
+    renameConversationFolder: (id, name) => json(`${folders}/${id}`, 'PATCH', { name }),
+    deleteConversationFolder: (id) => json(`${folders}/${id}`, 'DELETE'),
+    moveConversation: (id, folderId) => json(`${base}/${id}/folder`, 'PUT', { folderId }),
   };
 }
 
@@ -379,6 +418,12 @@ export function httpApi(
     ...callControlApi(fetch, json),
     saveSetup: (input) => saveSetup(fetch, input),
     ...voiceSettingsApi(json),
+    costWarnings: (includeDisabled, signal) =>
+      fetch(`/v1/settings/cost-warnings${includeDisabled ? '?includeDisabled=true' : ''}`, {
+        credentials: 'same-origin',
+        ...(signal ? { signal } : {}),
+      }).then(jsonResponse<CostWarnings>),
+    saveCostWarnings: (value) => json('/v1/settings/cost-warnings', 'PUT', value),
     async setApprovalMode(mode) {
       await json('/v1/settings/approvals', 'PUT', { mode });
     },

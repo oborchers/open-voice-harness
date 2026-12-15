@@ -237,6 +237,8 @@ async function observeExport(page: Page, path: string, cursor: number) {
   page.on('download', (file) => downloads.push(file.suggestedFilename()));
   page.on('request', (request) => {
     const url = new URL(request.url());
+    // The phone sidebar reloads the folder list when it opens again.
+    if (url.pathname === '/v1/conversations/folders' && request.method() === 'GET') return;
     if (url.pathname.startsWith('/v1/conversations/'))
       requests.push(request.method() + ' ' + url.pathname + url.search);
   });

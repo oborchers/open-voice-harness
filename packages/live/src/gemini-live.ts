@@ -393,9 +393,9 @@ export class GeminiLive implements LiveAdapter {
       [geminiProviderKeys.realtimeInput]: speaking ? { activityStart: {} } : { activityEnd: {} },
     };
   }
-  inject(input: ExternalEnvelope | ProfileText, mode: InjectionMode): void {
+  inject(input: ExternalEnvelope | ProfileText, mode: InjectionMode, admit?: () => boolean): void {
     if (!this.active) throw new Error('Provider is disconnected');
-    this.context.inject(input, mode);
+    this.context.inject(input, mode, admit);
   }
   toolProgress(text: ProfileText): void {
     if (!this.session.ready || !this.context.canSpeak || !this.tools.canSpeakWhilePending) return;

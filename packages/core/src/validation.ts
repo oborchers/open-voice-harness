@@ -98,6 +98,8 @@ export const parseVoiceStatusInput = (value: unknown) =>
   assertValid(validators.VoiceStatusInput, value, 'voice status input');
 export const parseMessageData = (value: unknown) =>
   assertValid(validators.MessageData, value, 'message data');
+export const readMessageData = (value: unknown) =>
+  validators.MessageData(value) ? value : undefined;
 export const parseMessageLookup = (value: unknown) =>
   assertValid(validators.MessageLookup, value, 'message lookup');
 
@@ -154,6 +156,16 @@ export const parseCallLimitsInput = (value: unknown): import('./contracts').Call
   assertValid(validators.CallLimitsInput, value, 'call limits');
 export const parseUpdateCheckPreference = (value: unknown) =>
   assertValid(validators.UpdateCheckPreference, value, 'update check preference');
+
+export function parseCostWarningPreferences(value: unknown) {
+  const preferences = assertValid(validators.CostWarningPreferences, value, 'cost warnings');
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: preferences.timeZone });
+  } catch {
+    throw new InputError('Choose a named time zone such as UTC or Europe/Berlin');
+  }
+  return preferences;
+}
 export const parseEarconSettingsInput = (
   value: unknown,
 ): import('./contracts').EarconSettingsInput =>
@@ -170,3 +182,9 @@ export const parseLiveAdapterDescriptor = (value: unknown) =>
 
 export const parseConversationRename = (value: unknown) =>
   assertValid(validators.ConversationRename, value, 'conversation title');
+
+export const parseConversationFolderName = (value: unknown) =>
+  assertValid(validators.ConversationFolderName, value, 'conversation folder name');
+
+export const parseConversationFolderMove = (value: unknown) =>
+  assertValid(validators.ConversationFolderMove, value, 'conversation folder assignment');

@@ -273,12 +273,27 @@ test.each([
   await otherCall.closed;
   monday.close();
 
-  const { runtime } = app.launch();
+  const { runtime, peer } = app.launch();
   time.advance(24 * hour);
   expect((await viewConversation(runtime, original)).entries).toEqual(originalView.entries);
   expect(
     (await conversationRequest(runtime, '/' + conversationId(original) + '/resume', 'POST')).status,
   ).toBe(200);
+  const returned = await client(runtime.url, cleanup);
+  await Bun.sleep(800);
+  expect(JSON.stringify(peer.requests)).not.toContain(answer);
+  const summary = peer.result('return-results');
+  peer.call('return-results', 'conversation_updates', { view: 'results', id: null, offset: 0 });
+  const { external } = JSON.parse((await summary).item.output) as { external: { text: string } };
+  expect(outcome(external)).toMatchObject({
+    status: 'succeeded',
+    result: {
+      items: [{ callId, source: 'sessions', title: 'ask_session', state: 'completed' }],
+      nextOffset: null,
+    },
+  });
+  returned.ws.send(JSON.stringify({ type: 'finish' }));
+  await returned.closed;
   const lookup = outcome(await runtime.tools.invoke('mcp_tasks', { call_id: callId, offset: 0 }))
     .result as { task: { state: string }; result: { output: string; nextOffset: number | null } };
   expect(lookup.task.state).toBe('completed');

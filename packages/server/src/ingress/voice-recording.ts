@@ -1,4 +1,4 @@
-import { internalEnvelope } from '@ovh/core';
+import { internalEnvelope, noticeIsCurrent } from '@ovh/core';
 import type { LiveRecordingCheckpoint, Store } from '@ovh/core';
 import type {
   Digest,
@@ -126,11 +126,12 @@ function recordingConnection(
   const { store, sessionId } = context;
   let { source } = recording;
   const { inherited: settings, overrides } = policy.configuration(input);
+  const now = store.voice.now();
   const signature = context.digest.hash(
     JSON.stringify({
       profile: recording.profile,
-      // Older recordings may have quotes without the authenticated source reference.
-      historyFormat: 2,
+      historyFormat: 4,
+      inactiveNotices: inactiveNoticeIds(store, sessionId, now),
       settings,
     }),
   );
@@ -138,7 +139,7 @@ function recordingConnection(
   const through = entries.at(-1)?.sequence ?? 0;
   if (
     source?.signature !== signature ||
-    store.voice.now() - source.finalizedAt >= policy.maxAgeMs ||
+    now - source.finalizedAt >= policy.maxAgeMs ||
     source.overrides.some((key) => !overrides.includes(key))
   )
     source = undefined;
@@ -194,6 +195,14 @@ function recordingConnection(
     },
     finished: (finalized, contextTokens) => complete?.(finalized, contextTokens),
   };
+}
+
+// Reconstruct from the journal when a saved recording can carry newly invalid quotes.
+function inactiveNoticeIds(store: Store, sessionId: SessionId, now: number) {
+  return store
+    .messages(sessionId)
+    .filter((message) => !noticeIsCurrent(message, now))
+    .map(({ id }) => id);
 }
 
 function startupGaps(

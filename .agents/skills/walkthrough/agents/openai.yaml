@@ -1,0 +1,4 @@
+interface:
+  display_name: 'Walkthrough'
+  short_description: 'Show Open Voice Harness one step at a time'
+  default_prompt: 'Use $walkthrough to show me the selected Open Voice Harness work one step at a time.'

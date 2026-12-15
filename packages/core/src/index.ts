@@ -23,6 +23,8 @@ export {
   parseMcp,
   parseConnection,
   parseConversationRename,
+  parseConversationFolderName,
+  parseConversationFolderMove,
   parseEvent,
   parseSession,
   parseRecord,
@@ -44,7 +46,16 @@ export { Messages, VoiceInactive, askMessageForRequest } from './messages';
 export { MessageAccessDenied, messageAccessPreview } from './message-access';
 export { terminal as isTerminalTask } from './agent-task-metadata';
 export { MessageDelivery, deliverySuppressed } from './message-delivery';
-export { parseNotify, parseAsk, parseMessageLookup, parseVoiceStatusInput } from './validation';
+export { noticeIsCurrent, noticeValidity } from './notice-validity';
+export { currentCallMessage, obsoleteProgress } from './message-relevance';
+export { conversationUpdates } from './conversation-updates';
+export {
+  parseNotify,
+  parseAsk,
+  parseMessageData,
+  parseMessageLookup,
+  parseVoiceStatusInput,
+} from './validation';
 
 export { parseCompactionSummary, parseSummaryResult } from './validation';
 export { BrowserSessions } from './browser-sessions';
@@ -61,6 +72,7 @@ export { parseProviderCredentialCheck, parseSecretWrite } from './validation';
 export { parseAgentActivity } from './validation';
 
 export { ConversationMissing } from './conversations';
+export { ConversationFolderConflict, ConversationFolderMissing } from './conversation-folders';
 
 export { messageScope } from './messages';
 
@@ -84,8 +96,10 @@ export { parseAgentCheck, parseAgentSelection } from './validation';
 
 export { parseCallLimitsInput, parseEarconSettingsInput } from './validation';
 export { parseUpdateCheckPreference } from './validation';
+export { parseCostWarningPreferences } from './validation';
 
 export { parseLiveAdapterDescriptor, readLiveUsage } from './validation';
 
-export { usageReport } from './usage-ledger';
+export { usageReport, costWarningReport } from './usage-ledger';
+export { costPeriods } from './cost-periods';
 export type { UsageOwner, UsageMeasure } from './usage-ledger';

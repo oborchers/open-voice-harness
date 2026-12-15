@@ -1,5 +1,5 @@
 import { previousMessageRouting } from '../fixtures/message-access';
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,6 +7,7 @@ import { conversationId, effectiveConfig } from '@ovh/core';
 import type { AudioWelcome, ConversationSelection, LiveTransport } from '@ovh/core/contracts';
 import { start } from '@ovh/server';
 import { liveRegistry } from '../../packages/server/src/bootstrap/live-registry';
+import { clock } from '../../packages/server/src/platform/runtime';
 import { livePeer, sdpOffer } from '../conformance/live';
 
 function fixture(transport: LiveTransport, contextLimit = 128000) {
@@ -429,6 +430,57 @@ for (const accepted of [true, false]) {
     }
   });
 }
+
+test('GPT-Live rebuilds locally when a finalized recording can contain an expired notice', async () => {
+  let now = Date.now();
+  const controlled = spyOn(clock, 'now').mockImplementation(() => new Date(now).toISOString());
+  const f = fixture('websocket');
+  try {
+    typed(f, 'Earlier caller words.');
+    const first = f.call();
+    await startupAfter(f, 0, 'websocket');
+    f.peer.receive({ type: 'session.started', session: { id: 'provider-session' } });
+    await first.ready;
+    const marker = 'Office before the deadline.';
+    const notice = f.messages.notify({
+      sender: 'External program',
+      text: marker,
+      priority: 'silent',
+      expires_in: 1,
+    });
+    const append = await until(() =>
+      f.peer.sent
+        .map((text) => JSON.parse(text) as { type: string; event_id: string; content?: string })
+        .find(
+          ({ type, content }) => type === 'session.thinking.append' && content?.includes(marker),
+        ),
+    );
+    f.peer.receive({ type: 'session.thinking.appended', client_event_id: append.event_id });
+    expect(f.messages.get(notice.message.id).message.state).toBe('context_accepted');
+    await f.fresh();
+    await first.closed;
+    finalized(f);
+    expect((await f.store.conversations.recording(f.id))?.id).toBe('provider-session');
+
+    now += 1000;
+    const offset = f.peer.sent.length;
+    const next = f.call(await f.select());
+    const started = await startupAfter(f, offset, 'websocket');
+    expect(JSON.stringify(started)).toContain('Earlier caller words.');
+    expect(JSON.stringify(started)).not.toContain(marker);
+    expect(started).toHaveProperty('session.input');
+    f.peer.receive({ type: 'session.started', session: { id: 'next-provider-session' } });
+    await next.ready;
+    expect(f.messages.get(notice.message.id)).toMatchObject({
+      validity: 'expired',
+      message: { state: 'context_accepted' },
+      attempts: [{ state: 'context_accepted' }],
+    });
+  } finally {
+    f.close();
+    controlled.mockRestore();
+  }
+});
 
 for (const reason of ['off', 'voice changed', 'unconfirmed'] as const) {
   test(`WebSocket starts locally with a recording ${reason}`, async () => {

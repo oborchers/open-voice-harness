@@ -705,6 +705,13 @@ export type MessagePriority = "now" | "pause" | "silent";
  */
 export type MessageConflict = Error | VoiceInactiveError;
 /**
+ * Whether an external notice is current at the time of this read, independent of delivery evidence.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "NoticeValidity".
+ */
+export type NoticeValidity = "current" | "superseded" | "withdrawn" | "expired";
+/**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "ProviderCloseReason".
  */
@@ -720,6 +727,11 @@ export type ProviderCloseReason =
   | "provider_expired"
   | "silence_timeout"
   | "cost_limit";
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ConversationFolderKey".
+ */
+export type ConversationFolderKey = number;
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "ProviderCredentialStatus".
@@ -3385,6 +3397,10 @@ export interface NotifyInput {
   key?: string;
   idempotency_key?: string;
   /**
+   * Notice validity in seconds from first acceptance. If omitted, the notice has no time limit.
+   */
+  expires_in?: number;
+  /**
    * Require an attached voice client in the destination conversation when accepting this message.
    */
   only_if_active?: boolean;
@@ -3637,6 +3653,10 @@ export interface MessageData {
    * The call ended with delivery uncertain. This message will not be delivered again.
    */
   callEnded?: true;
+  /**
+   * Call generation in which a spoken message was created or explicitly resumed.
+   */
+  deliveryCallGen?: number;
   sender: string;
   principal: string;
   /**
@@ -3648,6 +3668,10 @@ export interface MessageData {
   createdAt: string;
   key?: string;
   expiresAt?: string;
+  noticeInvalidation?: {
+    reason: "superseded" | "withdrawn";
+    at: string;
+  };
   requestId?: RequestId;
   /**
    * The task whose ownership was verified when accepting the message.
@@ -3671,6 +3695,7 @@ export interface MessageData {
 export interface MessageView {
   message: Message;
   details: MessageData;
+  validity?: NoticeValidity;
   attempts: Attempt[];
 }
 /**
@@ -3818,6 +3843,39 @@ export interface CompactionSummary {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ConversationFolderName".
+ */
+export interface ConversationFolderName {
+  name: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ConversationFolder".
+ */
+export interface ConversationFolder {
+  id: ConversationFolderKey;
+  name: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ConversationFolderPage".
+ */
+export interface ConversationFolderPage {
+  /**
+   * @maxItems 100
+   */
+  folders: ConversationFolder[];
+  nextCursor?: ConversationFolderKey;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ConversationFolderMove".
+ */
+export interface ConversationFolderMove {
+  folderId: ConversationFolderKey | null;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "Conversation".
  */
 export interface Conversation {
@@ -3828,8 +3886,16 @@ export interface Conversation {
    * Present for durable titles. Omitted for the local transcript title.
    */
   titleSource?: "manual" | "model";
+  conversationFolder?: ConversationFolder1;
   createdAt: string;
   lastActivityAt: string;
+}
+/**
+ * Optional grouping label within the working folder. Has no effect on work or access.
+ */
+export interface ConversationFolder1 {
+  id: ConversationFolderKey;
+  name: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -3967,6 +4033,18 @@ export interface TaskEffectCall {
   taskId: TaskId;
   step: number;
   index: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ConversationUpdatesInput".
+ */
+export interface ConversationUpdatesInput {
+  view: "overview" | "results" | "history" | "questions" | "notices" | "notice_history";
+  offset: number | null;
+  /**
+   * A question or notice ID for its full text. Use null to list.
+   */
+  id: string | null;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -4437,6 +4515,10 @@ export interface McpNotifyInput {
   sender?: string;
   key?: string;
   idempotency_key?: string;
+  /**
+   * Notice validity in seconds from first acceptance. If omitted, the notice has no time limit.
+   */
+  expires_in?: number;
   /**
    * Require an attached voice client in the destination conversation when accepting this message.
    */
@@ -5187,6 +5269,49 @@ export interface LiveSelectionStatus1 {
   reasoningEffort?: "none" | "low" | "medium" | "high" | "xhigh" | "max";
   message?: string;
   previousModel?: string;
+}
+/**
+ * Installation-wide warning thresholds in USD. Omit a threshold to turn it off. Calendar periods use the named time zone.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CostWarningPreferences".
+ */
+export interface CostWarningPreferences {
+  timeZone: string;
+  dailyUsd?: number;
+  monthlyUsd?: number;
+}
+/**
+ * Current local calendar period. A null amount means there are no recorded amounts of that kind. Estimates and missing evidence can change.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CostWarningPeriod".
+ */
+export interface CostWarningPeriod {
+  period: "day" | "month";
+  from: string;
+  until: string;
+  thresholdUsd: number | null;
+  reached: boolean;
+  reportedUsd: number | null;
+  estimatedUsd: number | null;
+  missing: {
+    [k: string]: number;
+  };
+  externalSamples: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CostWarnings".
+ */
+export interface CostWarnings {
+  preferences: CostWarningPreferences;
+  /**
+   * False if the saved preferences could not be read. The response uses the defaults in that case.
+   */
+  preferencesAvailable: boolean;
+  coverageSince: string;
+  periods: CostWarningPeriod[];
 }
 /**
  * Whether this server checks for a newer release when the Updates page is open.

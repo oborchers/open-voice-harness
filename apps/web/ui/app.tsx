@@ -13,6 +13,7 @@ import { Composer } from './composer';
 import { ConversationUsagePanel } from './conversation-usage';
 import { ConversationList, useConversationDownload } from './conversation-list';
 import { useConversationSearch } from './conversation-search';
+import { useConversationFolders } from './conversation-folders';
 import { DeleteDialog } from './delete-dialog';
 import { Drawer } from './drawer';
 import { DropZone } from './drop-zone';
@@ -240,6 +241,10 @@ function Navigation({ ws, panels, signedIn, settings, settingsButton, ports }: N
   const page = ws.conversations.page;
   const download = useConversationDownload(ws.download);
   const search = useConversationSearch(ports);
+  const catalog = useConversationFolders(
+    ports.api,
+    panels.narrow ? panels.drawer === 'nav' : panels.nav,
+  );
   const then = (action: () => void) => () => {
     action();
     panels.close();
@@ -248,6 +253,11 @@ function Navigation({ ws, panels, signedIn, settings, settingsButton, ports }: N
     <ConversationList
       items={page?.conversations ?? []}
       folder={ws.folder}
+      api={ports.api}
+      catalog={catalog}
+      revision={ws.conversations.revision}
+      updateFolder={ws.conversations.updateFolder}
+      titleOf={ws.titleOf}
       search={search}
       openResult={(hit) => then(() => ws.openResult(hit))()}
       current={ws.viewed}
@@ -491,6 +501,8 @@ function useWorkspaceView(ports: Ports, ws: Workspace, panels: Panels) {
     inSettings,
     answer,
     answerNotice: answerFeedback.notice && <AnswerNotice {...answerFeedback} />,
+    costSettingsOpen: settings.section === 'cost-warnings',
+    openCostSettings: inSettings ? ports.env.route.replace : ports.env.route.go,
   });
   const livePreferences = useLivePreferences(ports.api, ports.env, {
     workspace: ws,

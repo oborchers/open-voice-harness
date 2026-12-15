@@ -4,11 +4,13 @@
 
 ### Added
 
+- Give a back-channel notice an optional validity period. Corrections and expiry update the current model context while the original notice remains in the conversation.
 - Try a first voice question during browser setup. See who handles the call and may charge for it, then check the reply. Retry an unanswered call or explicitly skip the voice test.
 
 - Configure API keys by provider and use. See which uses share a key before changing it, save an independent voice key locally, and explicitly check Live model list access without starting a call.
 
 - Read direct API usage across conversations and restarts with `ovh usage`. The report identifies the payer and shows which amounts are estimates or have missing evidence.
+- Choose optional daily and monthly warnings for direct API costs in Settings. Both are off by default. See reported amounts, estimates and gaps in the selected time zone while calls and other work continue.
 - Set a shared conversation language and override it for a trusted working folder. See the language in effect and where it came from. Choose a microphone separately in each browser.
 - Test the selected microphone and audio output locally before a call. Set call inactivity and duration limits for the working folder and profile and see the values in effect for the next call.
 - In Advanced settings, retry a failed configuration load to see the active profile file. Open the existing call time limits in Models directly from Advanced.
@@ -35,10 +37,13 @@
 - Grant individual local tokens and OAuth clients permission to leave notices and questions in one conversation. Use `ovh message-access preview` to review the transition for an existing installation. New credentials require a grant or an owned open task ID.
 - Download a conversation's stored transcript as UTF-8 Markdown from its options menu. The file includes timestamps, speakers, tool activity and attachment references, with notes for interrupted playback and missing files.
 - Rename any conversation from its options menu. A profile can also opt into one short topic title through a configured text or summary model.
+- Organize conversations in named folders. Create, rename and remove empty folders, move conversations, and see their folder in search results. The organization is saved across devices.
 - Search saved conversation titles and messages in the current working folder. Open a match directly in the transcript while a call continues elsewhere.
 - Open **Files** in a conversation to find uploads and files embedded in Agent Client Protocol results across the saved transcript. Repeated references share one row, with links back to their messages.
 
 ### Fixed
+
+- Ask what happened while you were away in a returning call. The assistant can find saved agent and MCP outcomes and answerable questions in that conversation. Queued spoken updates wait for your request.
 
 - Ask who sent a back-channel notice after switching from a call to text or reopening the conversation. Model context keeps each quote and distinguishes authenticated sources that use the same display name.
 

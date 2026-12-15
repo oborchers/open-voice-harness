@@ -28,7 +28,13 @@ export const toggleTools = builtinDefinitions
   .filter((name) => !excludedTools.includes(name)) as CapabilityTool[];
 const agentTools = agentDefinitions.map(({ name }) => name);
 /** Connected agents need voice controls for their questions. */
-export const answerTools = ['ask_answer', 'request_answer', 'message_defer', 'message_resume'];
+export const answerTools = [
+  'ask_answer',
+  'request_answer',
+  'message_defer',
+  'message_resume',
+  'conversation_updates',
+];
 
 /** `answers` follows from connecting an agent and is not part of the wire change. */
 export type LayerChange = CapabilityChange | { answers: true };
@@ -108,7 +114,8 @@ function removeAgent(draft: Draft, state: UnlockState, name: CodingAgentKind): v
   const others = Object.keys(draft.profile.agents ?? {}).filter((agent) => agent !== name);
   if (others.length || Object.keys(draft.agents).length) return;
   for (const tool of agentTools)
-    if (!(state.connected && answerTools.includes(tool))) toggle(draft, state, tool, false);
+    if (tool !== 'conversation_updates' && !(state.connected && answerTools.includes(tool)))
+      toggle(draft, state, tool, false);
 }
 
 function setHandWork(draft: Draft, name: string, on: boolean): void {

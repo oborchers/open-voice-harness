@@ -110,6 +110,7 @@ export function VoiceInactiveError(data: unknown): data is import('../contracts/
 export function MessageConflict(data: unknown): data is import('../contracts/generated').MessageConflict;
 export function NotifyInput(data: unknown): data is import('../contracts/generated').NotifyInput;
 export function AskInput(data: unknown): data is import('../contracts/generated').AskInput;
+export function NoticeValidity(data: unknown): data is import('../contracts/generated').NoticeValidity;
 export function MessageData(data: unknown): data is import('../contracts/generated').MessageData;
 export function MessageView(data: unknown): data is import('../contracts/generated').MessageView;
 export function DeliveryEvidence(data: unknown): data is import('../contracts/generated').DeliveryEvidence;
@@ -138,6 +139,11 @@ export function ProviderCloseReason(data: unknown): data is import('../contracts
 export function ConversationId(data: unknown): data is import('../contracts/generated').ConversationId;
 export function TaskText(data: unknown): data is import('../contracts/generated').TaskText;
 export function EffectGuarantee(data: unknown): data is import('../contracts/generated').EffectGuarantee;
+export function ConversationFolderKey(data: unknown): data is import('../contracts/generated').ConversationFolderKey;
+export function ConversationFolderName(data: unknown): data is import('../contracts/generated').ConversationFolderName;
+export function ConversationFolder(data: unknown): data is import('../contracts/generated').ConversationFolder;
+export function ConversationFolderPage(data: unknown): data is import('../contracts/generated').ConversationFolderPage;
+export function ConversationFolderMove(data: unknown): data is import('../contracts/generated').ConversationFolderMove;
 export function Conversation(data: unknown): data is import('../contracts/generated').Conversation;
 export function ConversationRename(data: unknown): data is import('../contracts/generated').ConversationRename;
 export function SecretReference(data: unknown): data is import('../contracts/generated').SecretReference;
@@ -166,6 +172,7 @@ export function AgentPlanEntry(data: unknown): data is import('../contracts/gene
 export function AgentActivity(data: unknown): data is import('../contracts/generated').AgentActivity;
 export function AgentSubagentActivity(data: unknown): data is import('../contracts/generated').AgentSubagentActivity;
 export function AgentDefinitionSource(data: unknown): data is import('../contracts/generated').AgentDefinitionSource;
+export function ConversationUpdatesInput(data: unknown): data is import('../contracts/generated').ConversationUpdatesInput;
 export function AgentTasksInput(data: unknown): data is import('../contracts/generated').AgentTasksInput;
 export function AgentTaskPage(data: unknown): data is import('../contracts/generated').AgentTaskPage;
 export function AgentResultInput(data: unknown): data is import('../contracts/generated').AgentResultInput;
@@ -251,6 +258,9 @@ export function SetupStatus(data: unknown): data is import('../contracts/generat
 export function SetupResult(data: unknown): data is import('../contracts/generated').SetupResult;
 export function LiveSelectionStatus(data: unknown): data is import('../contracts/generated').LiveSelectionStatus;
 export function LiveSettings(data: unknown): data is import('../contracts/generated').LiveSettings;
+export function CostWarningPreferences(data: unknown): data is import('../contracts/generated').CostWarningPreferences;
+export function CostWarningPeriod(data: unknown): data is import('../contracts/generated').CostWarningPeriod;
+export function CostWarnings(data: unknown): data is import('../contracts/generated').CostWarnings;
 export function UpdateCheckPreference(data: unknown): data is import('../contracts/generated').UpdateCheckPreference;
 export function UpdateSettings(data: unknown): data is import('../contracts/generated').UpdateSettings;
 export function CallLimitsInput(data: unknown): data is import('../contracts/generated').CallLimitsInput;

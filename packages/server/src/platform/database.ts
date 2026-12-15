@@ -71,6 +71,20 @@ export function readDatabase<T>(
   }
 }
 
+/** A separate WAL reader keeps one snapshot while a report yields to the runtime. */
+export async function readDatabaseSnapshot<T>(
+  path: string,
+  read: (db: Pick<DatabasePort, 'query'>) => Promise<T>,
+): Promise<T> {
+  const db = new Database(path, { readonly: true, strict: true });
+  try {
+    db.exec('BEGIN DEFERRED');
+    return await read(databasePort(db));
+  } finally {
+    db.close();
+  }
+}
+
 function databasePort(db: Database): DatabasePort {
   return {
     exec: (sql) => db.exec(sql),

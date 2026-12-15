@@ -3,8 +3,11 @@ import { parseId } from '@ovh/core/contracts';
 import type {
   AdapterSettingsValues,
   CallStatus,
+  ConversationFolder,
   ConversationUsage,
   ConversationUsageGroup,
+  CostWarningPreferences,
+  CostWarnings,
   InstructionSettings,
   LiveAdapterDescriptor,
   LiveSettings,
@@ -425,7 +428,6 @@ test('a hidden workspace refreshes on return and keeps an uncertain hangup visib
   let visible = false;
   let online = true;
   let refuseEnd = true;
-  let watchPage = () => {};
   let reads = 0;
   let call: CallStatus['call'] = {
     id: 'displayed-call',
@@ -435,10 +437,6 @@ test('a hidden workspace refreshes on return and keeps an uncertain hangup visib
     durationSeconds: 54,
   };
   app.env.pageVisible = () => visible;
-  app.env.watchPage = (work) => {
-    watchPage = work;
-    return () => {};
-  };
   app.ports.api.callStatus = () => {
     reads++;
     if (!online) return Promise.reject(new Error('Offline'));
@@ -455,16 +453,16 @@ test('a hidden workspace refreshes on return and keeps an uncertain hangup visib
   await push(app.env.tick);
   expect(reads).toBe(0);
   visible = true;
-  await push(watchPage);
+  await push(app.env.refreshPage);
   expect(page()).toContain('Call connection lost');
   expect(page()).toContain('0:54');
   expect((get('Start conversation') as HTMLButtonElement).disabled).toBe(true);
   online = false;
-  await push(watchPage);
+  await push(app.env.refreshPage);
   expect(page()).toContain('Call status unavailable');
   expect((get('End call') as HTMLButtonElement).disabled).toBe(true);
   online = true;
-  await push(watchPage);
+  await push(app.env.refreshPage);
   await click('End call');
   expect(page()).toContain('Could not confirm that the call ended.');
   refuseEnd = false;
@@ -480,11 +478,6 @@ test('revoked sign-in clears the call title while a network error retains it', a
   app.auth = 'signed-in';
   let issue: Error | undefined;
   const title = 'Project handover call';
-  let watchPage = () => {};
-  app.env.watchPage = (work) => {
-    watchPage = work;
-    return () => {};
-  };
   app.ports.api.callStatus = () =>
     issue
       ? Promise.reject(issue)
@@ -500,17 +493,17 @@ test('revoked sign-in clears the call title while a network error retains it', a
   await render(app);
   expect(page()).toContain(title);
   issue = new Error('Offline');
-  await push(watchPage);
+  await push(app.env.refreshPage);
   expect(page()).toContain('Call status unavailable');
   expect(page()).toContain(title);
 
   for (const status of [401, 403]) {
     issue = new ApiError(status);
-    await push(watchPage);
+    await push(app.env.refreshPage);
     expect(page()).not.toContain(title);
     expect(named('End call')).toBeUndefined();
     issue = undefined;
-    await push(watchPage);
+    await push(app.env.refreshPage);
     expect(page()).toContain(title);
   }
   await push(() => app.events().signIn?.());
@@ -1284,13 +1277,152 @@ test('rename validates the title and keeps the editor open for a retry', async (
   expect(app.log.filter((line) => line === 'rename')).toHaveLength(2);
 });
 
+function folderName(value: string) {
+  return push(() => {
+    const input = document.querySelector<HTMLInputElement>('#folder-name')!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+test('folder names, loading, conflicts and empty deletion are handled in the sidebar', async () => {
+  const app = fakes();
+  const api = app.ports.api;
+  const folders: ConversationFolder[] = [{ id: 2, name: 'Archive' }];
+  const first = Promise.withResolvers<never>();
+  api.conversationFolders = () => first.promise;
+  await render(app);
+  expect(page()).toContain('Loading folders…');
+  await push(() => first.reject(new Error('Offline')));
+  expect(page()).toContain('Folders could not be loaded.');
+  api.conversationFolders = (cursor) =>
+    Promise.resolve(
+      cursor ? { folders: folders.slice(1) } : { folders: folders.slice(0, 1), nextCursor: 2 },
+    );
+  await click('Try again');
+
+  await click('New folder');
+  expect(get('Create folder').hasAttribute('disabled')).toBe(true);
+  await folderName('x'.repeat(121));
+  expect(page()).toContain('Use up to 120 characters.');
+  await folderName(' Working notes ');
+  const saving = Promise.withResolvers<ConversationFolder>();
+  api.createConversationFolder = () => saving.promise;
+  await click('Create folder');
+  expect(get('Saving…').hasAttribute('disabled')).toBe(true);
+  await push(() => saving.reject(new Error('Offline')));
+  expect(page()).toContain('Could not save. Try again.');
+  api.createConversationFolder = (name) => {
+    const item = { id: 1, name };
+    folders.push(item);
+    return Promise.resolve(item);
+  };
+  await click('Create folder');
+  expect(get('Working notes')).toBeDefined();
+
+  await openMenu(get('Options for folder Working notes'));
+  await click('Rename folder');
+  expect(document.querySelector<HTMLInputElement>('#folder-name')?.value).toBe('Working notes');
+  await click('Cancel');
+  await openMenu(get('Options for folder Working notes'));
+  await click('Rename folder');
+  await folderName('Archive');
+  api.renameConversationFolder = () =>
+    Promise.reject(new ApiError(409, 'A folder already has that name'));
+  await click('Save');
+  expect(page()).toContain('A folder already has that name');
+  await folderName('Release folder');
+  api.renameConversationFolder = (id, name) => {
+    const item = folders.find((item) => item.id === id)!;
+    item.name = name;
+    return Promise.resolve(item);
+  };
+  await click('Save');
+  expect(get('Release folder')).toBeDefined();
+
+  await openMenu(get('Options for folder Release folder'));
+  api.deleteConversationFolder = () =>
+    Promise.reject(new ApiError(409, 'Move conversations out before deleting this folder'));
+  await click('Delete folder');
+  expect(page()).toContain('Move conversations out before deleting this folder');
+  await openMenu(get('Options for folder Release folder'));
+  const deleting = Promise.withResolvers<ConversationFolder>();
+  api.deleteConversationFolder = () => deleting.promise;
+  await click('Delete folder');
+  expect(page()).toContain('Deleting folder…');
+  await push(() => deleting.resolve(folders.pop()));
+  expect(named('Release folder')).toBeUndefined();
+});
+
+test('moving from the recent list and out of a folder preserves the opened conversation', async () => {
+  const app = fakes();
+  const api = app.ports.api;
+  const folder = { id: 1, name: 'Website' };
+  const id = conversationId(2);
+  const recent = await api.conversations();
+  let current = recent.conversations.find((entry) => entry.id === id)!;
+  let loadFailed = true;
+  api.conversationFolders = () => Promise.resolve({ folders: [folder] });
+  api.conversations = (_cursor, folderId) => {
+    if (folderId && loadFailed) return Promise.reject(new Error('Offline'));
+    return Promise.resolve(
+      folderId
+        ? {
+            conversations: current.conversationFolder ? [current] : [],
+            selectedId: recent.selectedId,
+          }
+        : recent,
+    );
+  };
+  api.moveConversation = (target, folderId) => {
+    expect(target).toBe(id);
+    if (folderId === folder.id) current = { ...current, conversationFolder: folder };
+    else {
+      current = { ...current };
+      delete current.conversationFolder;
+    }
+    return Promise.resolve(current);
+  };
+  const destination = () => document.querySelector<HTMLSelectElement>('#conversation-folder')!;
+  await render(app);
+  await click('Release notes');
+  await openOptions('Release notes');
+  await click('Move to folder');
+  expect(get('Move').hasAttribute('disabled')).toBe(true);
+  await click('Cancel');
+  await openOptions('Release notes');
+  await click('Move to folder');
+  await push(() => {
+    destination().value = '1';
+    destination().dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await click('Move');
+  await click('Website');
+  expect(page()).toContain('Conversations could not be loaded.');
+  loadFailed = false;
+  await click('Try again');
+  expect(get('Release notes').getAttribute('aria-current')).toBe('page');
+  await openOptions('Release notes');
+  await click('Move to folder');
+  expect(destination().value).toBe('1');
+  await push(() => {
+    destination().value = '';
+    destination().dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await click('Remove from folder');
+  expect(page()).toContain('This folder is empty.');
+  await click('All conversations');
+  expect(get('Release notes').getAttribute('aria-current')).toBe('page');
+  expect(app.log).not.toContain('resume');
+});
+
 test('a saved title updates a viewed live conversation and takes precedence over fresh fragments', async () => {
   const app = fakes();
   await render(app);
   await click('Start conversation');
   const id = conversationId(1);
   const original = (await app.ports.api.view(id)).conversation;
-  const conversation = { ...original, title: 'Paper order', titleSource: 'model' };
+  const conversation = { id: original.id, title: 'Paper order', titleSource: 'model' };
   const publishTitle = (data: typeof conversation, seq: number) =>
     app.events().event({
       ...record(null),
@@ -4382,7 +4514,7 @@ test('search retries, pages with keyboard focus and opens a saved contribution w
     lastActivityAt: items[1]!.time,
   };
   const first = {
-    conversation,
+    conversation: { ...conversation, conversationFolder: { id: 1, name: 'Website' } },
     kind: 'title' as const,
     time: items[0]!.time,
     preview: 'Write the notes · Done',
@@ -4416,6 +4548,7 @@ test('search retries, pages with keyboard focus and opens a saved contribution w
   await enter('notes');
   expect(page()).toContain(first.preview);
   expect(page()).toContain('In inventory');
+  expect(page()).toContain('Folder: Website');
 
   fail = true;
   get('Show more results').focus();
@@ -4638,3 +4771,168 @@ test.each(['capture', 'denial'] as const)(
     expect(get('Test microphone')).toBeDefined();
   },
 );
+
+function costReading(
+  preferences: CostWarningPreferences,
+  includeDisabled = true,
+  preferencesAvailable = true,
+): CostWarnings {
+  const { dailyUsd, monthlyUsd } = preferences;
+  const from = '2026-12-15T00:00:00.000Z';
+  return {
+    preferences,
+    preferencesAvailable,
+    coverageSince: '2026-12-15T12:00:00.000Z',
+    periods: (
+      [
+        {
+          period: 'day',
+          from,
+          until: '2026-12-16T00:00:00.000Z',
+          thresholdUsd: dailyUsd ?? null,
+          reached: dailyUsd === 0.1,
+          reportedUsd: 0.1,
+          estimatedUsd: null,
+          missing: { amount_unavailable: 1, model_usage_unconfirmed: 1 },
+          externalSamples: 1,
+        },
+        {
+          period: 'month',
+          from: '2026-12-01T00:00:00.000Z',
+          until: '2027-01-01T00:00:00.000Z',
+          thresholdUsd: monthlyUsd ?? null,
+          reached: monthlyUsd === 1,
+          reportedUsd: null,
+          estimatedUsd: null,
+          missing: { other: 2 },
+          externalSamples: 0,
+        },
+      ] as CostWarnings['periods']
+    ).filter(({ thresholdUsd }) => includeDisabled || thresholdUsd !== null),
+  };
+}
+
+async function changeCostField(label: string, value: string) {
+  const input = [...document.querySelectorAll<HTMLInputElement>('input')].find((item) =>
+    item.closest('label')?.textContent?.trim().startsWith(label),
+  )!;
+  await push(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+test('cost settings save and clear independent thresholds, and keep the draft after failed writes', async () => {
+  const app = fakes();
+  app.env.route.go('/settings/cost-warnings');
+  let preferences: CostWarningPreferences = { timeZone: 'UTC' };
+  const writes: CostWarningPreferences[] = [];
+  let failure: Error | undefined;
+  let slow: ReturnType<typeof Promise.withResolvers<CostWarnings>> | undefined;
+  app.ports.api.costWarnings = (includeDisabled) =>
+    slow?.promise ?? Promise.resolve(costReading(preferences, includeDisabled));
+  app.ports.api.saveCostWarnings = (value) => {
+    if (failure) return Promise.reject(failure);
+    writes.push(value);
+    preferences = value;
+    return Promise.resolve(costReading(value));
+  };
+  await render(app);
+  expect(page()).toContain('Daily warning off');
+  expect(page()).toContain('Monthly warning off');
+  expect(document.querySelectorAll('datalist option[value=UTC]')).toHaveLength(1);
+  expect(page()).toContain('Recording started after this period began.');
+  expect(page()).toContain('Provider-reported');
+  expect(page()).toContain('Price unavailable (1)');
+  expect(page()).toContain('Model usage confirmation pending (1)');
+  expect(page()).toContain('Cost evidence missing (2)');
+  expect(page()).toContain('Billed separately by agents (1)');
+  await click('Save cost warnings');
+  expect(writes).toEqual([]);
+
+  await changeCostField('Time zone', 'Europe/Berlin');
+  await changeCostField('Daily warning (USD)', '0.1');
+  await changeCostField('Monthly warning (USD)', '2');
+  failure = new ApiError(400);
+  await click('Save cost warnings');
+  expect(page()).toContain('Enter a named time zone');
+  failure = new Error('Offline');
+  await click('Save cost warnings');
+  expect(page()).toContain('Cost warnings could not be saved.');
+  failure = undefined;
+
+  slow = Promise.withResolvers<CostWarnings>();
+  await push(app.env.tick);
+  await click('Save cost warnings');
+  await push(() => slow!.resolve(costReading({ timeZone: 'UTC' })));
+  expect(writes).toEqual([{ timeZone: 'Europe/Berlin', dailyUsd: 0.1, monthlyUsd: 2 }]);
+  expect(page()).toContain('(reached)');
+  expect(page()).not.toContain('Daily warning off');
+  slow = undefined;
+  await changeCostField('Daily warning (USD)', '');
+  await click('Save cost warnings');
+  expect(writes.at(-1)).toEqual({ timeZone: 'Europe/Berlin', monthlyUsd: 2 });
+  expect(page()).toContain('Daily warning off');
+  expect(page()).not.toContain('Monthly warning off');
+});
+
+test('cost warnings coalesce refreshes, keep the same notice on repeats, and recover from read failure', async () => {
+  const app = fakes();
+  let visible = false;
+  app.env.pageVisible = () => visible;
+  let pending = Promise.withResolvers<CostWarnings>();
+  let next = () => pending.promise;
+  const observed: AbortSignal[] = [];
+  app.ports.api.costWarnings = (_includeDisabled, signal) => {
+    observed.push(signal!);
+    return next();
+  };
+  await render(app);
+  expect(observed).toHaveLength(0);
+  visible = true;
+  await push(app.env.tick);
+  await push(app.env.tick);
+  expect(observed).toHaveLength(1);
+  const daily: CostWarningPreferences = { timeZone: 'UTC', dailyUsd: 0.1 };
+  const both: CostWarningPreferences = { ...daily, monthlyUsd: 1 };
+  await push(() => pending.resolve(costReading(daily, false)));
+  expect(page()).toContain('Daily cost warning threshold reached.');
+  expect(page()).toContain('Some usage is missing cost evidence.');
+  const findWarning = () =>
+    [...document.querySelectorAll('[role=status] p')].find((node) =>
+      node.textContent.includes('threshold reached'),
+    );
+  const first = findWarning();
+  next = () => Promise.resolve(costReading(daily, false));
+  await push(app.env.tick);
+  expect(findWarning()).toBe(first);
+  next = () => Promise.resolve(costReading(both));
+  await push(app.env.tick);
+  expect(page()).toContain('Daily and monthly cost warning thresholds reached.');
+  next = () => Promise.reject(new Error('Offline'));
+  await push(app.env.tick);
+  expect(page()).toContain('Cost warnings are unavailable.');
+  expect(page()).not.toContain('thresholds reached.');
+  next = () => Promise.resolve(costReading(both));
+  await push(app.env.tick);
+  await click('View cost warnings');
+  expect(app.env.route.path()).toBe('/settings/cost-warnings');
+  expect(observed[0]?.aborted).toBe(true);
+  next = () => Promise.reject(new Error('Offline'));
+  await push(app.env.tick);
+  expect(page()).toContain('Showing the last available cost report.');
+  next = () => Promise.reject(new ApiError(403));
+  await push(app.env.tick);
+  expect(page()).not.toContain('Recorded usage');
+  expect(page()).toContain('This browser may not view these settings.');
+  next = () => Promise.resolve(costReading({ timeZone: 'UTC' }, true, false));
+  await click('Try again');
+  expect(page()).toContain('Saved cost warnings could not be read.');
+  pending = Promise.withResolvers<CostWarnings>();
+  next = () => pending.promise;
+  await push(app.env.tick);
+  const last = observed.at(-1);
+  await push(() => app.env.route.go('/'));
+  expect(last?.aborted).toBe(true);
+  await push(() => pending.reject(new Error('Closed settings request')));
+});

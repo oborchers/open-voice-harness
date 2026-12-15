@@ -1,0 +1,157 @@
+import { InputError, textPage } from './contracts';
+import type { ConversationUpdatesInput, Message, PendingInput } from './contracts';
+import { askMessageForRequest, type Messages } from './messages';
+import type { PendingInputs } from './pending-input';
+import { noticeValidity } from './notice-validity';
+import { obsoleteProgress } from './message-relevance';
+import { readMessageData } from './validation';
+
+const pageSize = 5;
+
+export function conversationUpdates(messages: Messages, inputs: PendingInputs) {
+  const { sessionId, store, clock } = messages.ports;
+  return ({ view, offset, id }: ConversationUpdatesInput) => {
+    const start = offset ?? 0;
+    if (view === 'results' || view === 'history') return outcomes(messages, view, start, id);
+    if (view === 'notices' || view === 'notice_history')
+      return notices(messages, { start, id, history: view === 'notice_history' });
+    const now = Date.parse(clock.now());
+    const pending = inputs
+      .list()
+      .filter((input) => input.expiresAt === undefined || Date.parse(input.expiresAt) > now);
+    if (view === 'overview') {
+      if (id) throw new InputError('Select questions or notices to read an item');
+      const end = store.voice.lastCallEnd(sessionId);
+      const results = store.outcomes.counts(sessionId, end?.sequence ?? null);
+      return { since: end?.time ?? null, results, openQuestions: pending.length };
+    }
+    if (id) return questionDetail(messages, pending, id, start);
+    return page(
+      pending.slice(start, start + pageSize + 1).map((input) => ({
+        ...questionTarget(messages, input),
+        preview: textPage(input.question, 0, 160).text,
+      })),
+      start,
+    );
+  };
+}
+
+function outcomes(
+  messages: Messages,
+  view: 'history' | 'results',
+  offset: number,
+  id: string | null,
+) {
+  if (id) throw new InputError('Read a result with its linked result tool');
+  const { sessionId, store } = messages.ports;
+  const end = store.voice.lastCallEnd(sessionId);
+  const items = store.outcomes.page(sessionId, {
+    boundary: end?.sequence ?? null,
+    history: view === 'history',
+    limit: pageSize + 1,
+    offset,
+  });
+  return { since: end?.time ?? null, ...page(items, offset) };
+}
+
+function questionDetail(messages: Messages, pending: PendingInput[], id: string, offset: number) {
+  const found = pending
+    .map((input) => ({ target: questionTarget(messages, input), input }))
+    .find((item) => item.target.id === id);
+  if (!found) throw new InputError('Question is not open in this conversation');
+  const { target, input } = found;
+  return {
+    ...target,
+    ...readText(input.question, offset),
+    options: input.options.map((option) => ({ ...option })),
+    ...(input.approval ? { approval: { ...input.approval } } : {}),
+    ...(input.workingFolder ? { workingFolder: input.workingFolder } : {}),
+  };
+}
+
+function questionTarget(messages: Messages, input: PendingInput) {
+  const { store } = messages.ports;
+  const record = store.record(input.requestId);
+  const messageId = record && askMessageForRequest(store, record);
+  const details = messageId ? messages.get(messageId).details : undefined;
+  return {
+    id: messageId ?? input.requestId,
+    source: textPage(input.source, 0, 160).text,
+    sourceRef: details?.sourceRef ?? null,
+    taskId: input.taskId ?? input.relatedTaskId ?? null,
+    kind: input.kind,
+    answerTool: messageId ? 'ask_answer' : 'request_answer',
+  };
+}
+
+function notices(
+  messages: Messages,
+  { start, id, history }: { start: number; id: string | null; history: boolean },
+) {
+  const { store, sessionId, clock } = messages.ports;
+  const asOf = clock.now();
+  const now = Date.parse(asOf);
+  const describe = (message: Message) => {
+    const details = readMessageData(message.data);
+    if (!details) return;
+    const validity = noticeValidity(message, details, now);
+    if (!validity) return;
+    if (
+      !history &&
+      (validity !== 'current' ||
+        details.only_if_active ||
+        obsoleteProgress(store, message, details))
+    )
+      return;
+    return {
+      details,
+      reference: {
+        id: message.id,
+        source: details.sender,
+        sourceRef: details.sourceRef ?? null,
+        taskId: details.taskId ?? null,
+        createdAt: details.createdAt,
+        expiresAt: details.expiresAt ?? null,
+        invalidatedAt: details.noticeInvalidation?.at ?? null,
+        validity,
+        deliveryState: message.state,
+      },
+    };
+  };
+  if (id) {
+    const record = store.record(id);
+    const item =
+      record?.id.startsWith('msg_') && record.sessionId === sessionId
+        ? describe(record as Message)
+        : undefined;
+    if (!item) throw new InputError('Notice is unavailable in this conversation');
+    return { asOf, ...item.reference, ...readText(item.details.text, start) };
+  }
+  const tasks = new Set<string>();
+  const items = store
+    .messages(sessionId)
+    .reverse()
+    .flatMap((message) => {
+      const item = describe(message);
+      if (!item) return [];
+      const { taskId } = item.details;
+      if (!history && taskId) {
+        if (tasks.has(taskId)) return [];
+        tasks.add(taskId);
+      }
+      return [{ ...item.reference, preview: textPage(item.details.text, 0, 160).text }];
+    });
+  return { asOf, ...page(items.slice(start, start + pageSize + 1), start) };
+}
+
+function page<T>(items: T[], offset: number) {
+  return {
+    items: items.slice(0, pageSize),
+    nextOffset: items.length > pageSize ? offset + pageSize : null,
+  };
+}
+
+function readText(value: string, offset: number) {
+  const { text, end } = textPage(value, offset, 4000);
+  return { text, nextOffset: end < value.length ? end : null };
+}

@@ -47,6 +47,30 @@ successful response describes that operation, not a fresh snapshot of later
 selection. Deletion invalidates older cached responses containing the deleted
 conversation. A retry of the delete itself still succeeds.
 
+## Organize conversations in folders
+
+Conversation folders are saved display labels scoped to the current working
+folder. They have no effect on the working directory, instructions, tool
+access, message grants, or conversation selection. A conversation may belong
+to one folder. Listed conversations, history metadata and search hits include
+`conversationFolder` when assigned.
+
+| Method and route                        | Result                                                                                            |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `GET /v1/conversations/folders`         | `ConversationFolderPage`, newest created first                                                    |
+| `POST /v1/conversations/folders`        | Create a folder from `{ "name": "Website" }`                                                      |
+| `PATCH /v1/conversations/folders/{id}`  | Rename a folder with the same body                                                                |
+| `DELETE /v1/conversations/folders/{id}` | Delete an empty folder and return its metadata                                                    |
+| `PUT /v1/conversations/{id}/folder`     | Assign `{ "folderId": 1 }` or remove with `{ "folderId": null }`. Return the updated conversation |
+
+Folder names are trimmed, limited to 120 characters and unique within the
+current working folder. Folder creation and deletion require `Idempotency-Key`.
+An existing name or an attempt to delete a folder containing conversations
+returns 409. An unknown folder or a folder from another working folder returns 404. List folders with the same `limit` and `cursor` convention as the
+conversation list. To list a folder's conversations, pass `folderId` to
+`GET /v1/conversations`. The usual unfiltered list still includes all
+conversations in the current working folder.
+
 ## Search saved conversations
 
 Use `GET /v1/conversations/search?q=Kornblumenblau` to search titles and
@@ -163,6 +187,9 @@ Runtime announcements carry optional `kind: input_request` or `kind: task_notice
 Their `text` is the readable question or task status, never the serialized runtime
 record. `requestId` links an input request and `taskId` links its task when known.
 Both retain `messageId` for delivery tracking. Ordinary entries can omit `kind`.
+An external question retains its `messageId` for `ask_answer`; new entries
+also include the underlying `requestId`. The current request state determines
+whether an older question still accepts an answer.
 
 Optional `toolEvent` metadata describes a tool call, tool result, delayed task
 reply, background agent start or agent result. It includes the tool and state,
@@ -175,6 +202,11 @@ the existing row when a result arrives and shows a delayed reply's readable
 `text` below that row.
 Entries with `toolDelivery: true` track delivery of a result already represented
 by its tool event. Clients can omit that duplicate from the conversation view.
+
+The voice model can fetch saved outcome references and open questions on
+request through [the conversation recap](backchannel.md#ask-what-happened-while-you-were-away).
+This keeps an undelivered result in the conversation even if a later call
+never asks for it. Reading the recap records no playback receipt.
 
 `hearing: received` means the runtime received user input. `uncertain` means
 there is no complete playback evidence. Voice assistant text and agent results are
