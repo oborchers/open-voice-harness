@@ -39,28 +39,38 @@ const signInNotice = 'Sign in again to receive updates.';
 const reloadNotice = 'Updates could not be recovered. Fully reload this page to continue.';
 
 /** `generation` restarts the stream after the selected conversation changed. */
-export function useSession(ports: Ports, generation: number, switched: (id: string) => void) {
+export function useSession(ports: Ports, generation: number, switched: () => void) {
   const [session, dispatch] = useReducer(sessionReducer, emptySession);
   const [notice, setNotice] = useState<string>();
   useEffect(() => {
+    let active = true;
+    let sessionId: string | undefined;
     const disconnect = ports.subscribe({
       snapshot: (snapshot) => {
+        if (!active) return;
+        sessionId = snapshot.session.id;
         dispatch({ type: 'snapshot', snapshot });
         // Read on every connection; changes arrive as events afterwards.
         ports.api.approvalMode().then(
-          (mode) => dispatch({ type: 'mode', mode }),
+          (mode) => active && dispatch({ type: 'mode', mode }),
           () => {},
         );
       },
       event: (event) => {
-        if (event.type === 'conversation.selected') switched(event.sessionId);
-        else dispatch({ type: 'event', event });
+        if (!active) return;
+        if (event.type !== 'conversation.selected') dispatch({ type: 'event', event });
+        else if (event.sessionId !== sessionId) {
+          active = false;
+          dispatch({ type: 'selection' });
+          switched();
+        }
       },
       signIn: () => setNotice(signInNotice),
       reload: () => setNotice(reloadNotice),
     });
     const unlisten = ports.env.onPageHide(disconnect);
     return () => {
+      active = false;
       unlisten();
       disconnect();
     };

@@ -29,6 +29,7 @@ export interface SessionState {
 }
 export type SessionAction =
   | { type: 'snapshot'; snapshot: Snapshot }
+  | { type: 'selection' }
   | { type: 'event'; event: Event }
   | { type: 'mode'; mode: 'ask' | 'auto' };
 
@@ -80,6 +81,7 @@ function applyRecord(state: SessionState, data: unknown): SessionState {
   return state;
 }
 function applyEvent(state: SessionState, event: Event): SessionState {
+  if (event.sessionId !== state.sessionId) return state;
   if (event.type === 'record.changed') return applyRecord(state, event.data);
   if (event.type === 'approvals.mode_changed')
     return { ...state, approvalMode: fields(event.data)['mode'] === 'auto' ? 'auto' : 'ask' };
@@ -104,6 +106,7 @@ function applyEvent(state: SessionState, event: Event): SessionState {
   return { ...state, entries: { ...state.entries, [entry.sequence]: entry } };
 }
 export function sessionReducer(state: SessionState, action: SessionAction): SessionState {
+  if (action.type === 'selection') return { ...emptySession, snapshots: state.snapshots };
   if (action.type === 'mode') return { ...state, approvalMode: action.mode };
   return action.type === 'snapshot'
     ? applySnapshot(state, action.snapshot)

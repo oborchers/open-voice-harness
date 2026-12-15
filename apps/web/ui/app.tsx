@@ -1,7 +1,7 @@
 import { ShieldQuestion } from 'lucide-react';
 import { Tooltip } from 'radix-ui';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type { ComponentProps, ReactNode, Ref } from 'react';
+import type { ComponentProps, MouseEvent, ReactNode, Ref, RefObject } from 'react';
 import { narrowQuery, touchQuery } from '../platform/browser';
 import { ApiError } from '../platform/api';
 import type { Answer } from './approval-card';
@@ -18,6 +18,7 @@ import { Home, type HomeAuth } from './home';
 import { useAuth, useMedia, usePreference } from './hooks';
 import type { Ports } from './hooks';
 import { useLivePreferences, type LivePreferences } from './live-preferences';
+import { focusTranscriptItem } from './message';
 import { SetupGate, type Theme } from './setup';
 import { sectionOf } from './settings/pages';
 import { SettingsPage } from './settings/settings-page';
@@ -59,7 +60,7 @@ function Waiting({ ws, panels }: { ws: Workspace; panels: Panels }) {
           Working on it
         </p>
       )}
-      {ws.viewed === ws.live && first && !panels.tasksOpen && (
+      {first && !panels.tasksOpen && (
         <button
           type="button"
           className="flex cursor-pointer items-center gap-2 self-start text-sm text-muted hover:text-ink"
@@ -238,13 +239,61 @@ interface NavigationProps {
   settingsButton: Ref<HTMLButtonElement>;
 }
 
-function Activity({ ws, panels, answer, every }: ActivityProps) {
+function Activity({ ws, panels, answer, every, trigger }: ActivityProps) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const destination = useRef<HTMLElement | null>(null);
+  const restoreFocus = () => {
+    const target = destination.current;
+    destination.current = null;
+    if (target?.isConnected) focusTranscriptItem(target);
+    else trigger.current?.focus();
+  };
+  const visit = (event: MouseEvent<HTMLAnchorElement>) => {
+    const link = event.currentTarget;
+    const target = link.ownerDocument.getElementById(link.hash.slice(1));
+    if (!target) return;
+    event.preventDefault();
+    if (panels.narrow) {
+      destination.current = target;
+      panels.close();
+    } else focusTranscriptItem(target);
+  };
+  const other = ws.activityElsewhere;
   const panel = (
-    <TasksPanel every={every} board={ws.board} answer={answer} close={panels.hideTasks} />
+    <TasksPanel
+      every={every}
+      board={ws.board}
+      answer={answer}
+      title={ws.title}
+      loading={ws.loading}
+      historyFailed={ws.historyFailed}
+      recorded={ws.recorded}
+      heading={heading}
+      visit={visit}
+      close={() => {
+        panels.hideTasks();
+        if (!panels.narrow) restoreFocus();
+      }}
+      other={
+        other && {
+          ...other,
+          open: () => {
+            ws.open(other.id);
+            heading.current?.focus();
+          },
+        }
+      }
+    />
   );
   if (panels.narrow)
     return (
-      <Drawer open={panels.drawer === 'tasks'} close={panels.close} side="right" title="Tasks">
+      <Drawer
+        open={panels.drawer === 'tasks'}
+        close={panels.close}
+        side="right"
+        title="Tasks"
+        restoreFocus={restoreFocus}
+      >
         {panel}
       </Drawer>
     );
@@ -258,6 +307,7 @@ interface ActivityProps {
   ws: Workspace;
   panels: Panels;
   answer: Answer | undefined;
+  trigger: RefObject<HTMLButtonElement | null>;
 }
 
 function useSettingsEntry({ env }: Ports, closePanels: () => void) {
@@ -291,11 +341,11 @@ function SettingsStatus({ ws, leave }: { ws: Workspace; leave: () => void }) {
   return (
     <>
       <AudioRecovery state={ws.state} resume={ws.call.resumeAudio} />
-      {ws.board.waiting > 0 && (
+      {ws.selectedBoard.waiting > 0 && (
         <p role="status" className="flex justify-center gap-2 px-4 py-2 text-sm text-warn">
-          {ws.board.summary}
+          {ws.selectedBoard.summary} in the selected conversation.
           <button type="button" className="cursor-pointer underline" onClick={back}>
-            Show
+            Open conversation
           </button>
         </p>
       )}
@@ -304,8 +354,8 @@ function SettingsStatus({ ws, leave }: { ws: Workspace; leave: () => void }) {
   );
 }
 
-function useAnswerFeedback(ports: Ports, closePanels: () => void) {
-  const [notice, setNotice] = useState<string>();
+function useAnswerFeedback(ports: Ports, closePanels: () => void, viewed: string | undefined) {
+  const [notice, setNotice] = useState<{ owner: string | undefined; text: string }>();
   const send: Answer = async (value) => {
     setNotice(undefined);
     try {
@@ -313,12 +363,16 @@ function useAnswerFeedback(ports: Ports, closePanels: () => void) {
     } catch (error) {
       if (error instanceof ApiError && error.status === 409 && error.reason) {
         closePanels();
-        setNotice(error.reason);
+        setNotice({ owner: viewed, text: error.reason });
       }
       throw error;
     }
   };
-  return { notice, send, dismiss: () => setNotice(undefined) };
+  return {
+    notice: notice?.owner === viewed ? notice?.text : undefined,
+    send,
+    dismiss: () => setNotice(undefined),
+  };
 }
 
 function viewedCallContext({ calling, viewed, live, state }: Workspace) {
@@ -326,8 +380,23 @@ function viewedCallContext({ calling, viewed, live, state }: Workspace) {
     return state.context ?? null;
 }
 
+function AnswerNotice({ notice, dismiss }: ReturnType<typeof useAnswerFeedback>) {
+  if (!notice) return null;
+  return (
+    <div className="flex items-center justify-between gap-2 px-4 py-1 text-sm text-warn">
+      <p role="alert" className="max-h-24 min-w-0 overflow-auto break-words">
+        {notice}
+      </p>
+      <Button size="sm" variant="ghost" onClick={dismiss}>
+        Dismiss
+      </Button>
+    </div>
+  );
+}
+
 function WorkspaceView({ ports, theme, ws }: { ports: Ports; theme: Theme; ws: Workspace }) {
   const panels = usePanels(ports);
+  const tasksButton = useRef<HTMLButtonElement>(null);
   const auth = useAuth(ports);
   const settings = useSettingsEntry(ports, panels.close);
   const inSettings = settings.section !== undefined;
@@ -338,11 +407,9 @@ function WorkspaceView({ ports, theme, ws }: { ports: Ports; theme: Theme; ws: W
       settings.section === '' || settings.section === 'models' || settings.section === 'voice',
     refreshKey: `${ws.live ?? ws.viewed ?? ''}:${ws.calling}:${connected}`,
   });
-  const answerFeedback = useAnswerFeedback(ports, panels.close);
+  const answerFeedback = useAnswerFeedback(ports, panels.close, ws.viewed);
   const answer: Answer | undefined =
-    auth && auth !== 'signed-out' ? answerFeedback.send : undefined;
-  // The live transcript carries its own "Waiting for approval" line.
-  const viewedLive = ws.viewed && ws.viewed === ws.live;
+    ws.viewedSelected && auth && auth !== 'signed-out' ? answerFeedback.send : undefined;
   return (
     <Tooltip.Provider delayDuration={300}>
       {/* Stays mounted behind settings, so the call, the draft and the scroll position survive. */}
@@ -357,26 +424,20 @@ function WorkspaceView({ ports, theme, ws }: { ports: Ports; theme: Theme; ws: W
         <main className="flex min-w-0 flex-1 flex-col">
           <Header
             conversationsButton={settings.conversationsButton}
+            tasksButton={tasksButton}
+            tasksOpen={panels.tasksOpen}
             title={ws.title}
             board={ws.board}
+            otherActivity={ws.activityElsewhere}
             context={viewedCallContext(ws)}
             dark={theme.dark}
             autoApprove={ws.autoApprove}
-            quiet={panels.tasksOpen || (!!viewedLive && ws.board.waiting > 0)}
+            quiet={panels.tasksOpen || ws.board.waiting > 0}
             showConversations={panels.narrow || !panels.nav ? panels.showNav : undefined}
             toggleTasks={panels.toggleTasks}
             toggleTheme={theme.toggle}
           />
-          {answerFeedback.notice && (
-            <div className="flex items-center justify-between gap-2 px-4 py-1 text-sm text-warn">
-              <p role="alert" className="max-h-24 min-w-0 overflow-auto break-words">
-                {answerFeedback.notice}
-              </p>
-              <Button size="sm" variant="ghost" onClick={answerFeedback.dismiss}>
-                Dismiss
-              </Button>
-            </div>
-          )}
+          <AnswerNotice {...answerFeedback} />
           <AudioRecovery state={ws.state} resume={ws.call.resumeAudio} />
           <Content
             ws={ws}
@@ -387,7 +448,13 @@ function WorkspaceView({ ports, theme, ws }: { ports: Ports; theme: Theme; ws: W
             livePreferences={livePreferences}
           />
         </main>
-        <Activity every={ports.env.every} ws={ws} panels={panels} answer={answer} />
+        <Activity
+          every={ports.env.every}
+          ws={ws}
+          panels={panels}
+          answer={answer}
+          trigger={tasksButton}
+        />
         <DeleteDialog deletion={ws.deletion} confirm={ws.remove} close={ws.cancelDelete} />
       </div>
       {settings.section !== undefined && (

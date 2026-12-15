@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { endNotice, inCall } from '../state/call';
 import type { Phase } from '../state/call';
-import { taskBoard } from '../state/tasks';
+import { recordedActivity } from '../state/recorded-activity';
+import { taskBoard, type Board } from '../state/tasks';
 import { threadItems, type ThreadItem } from '../state/thread';
 import type { Conversation, TypedMessage, TypedMessageInput } from '@ovh/core/contracts';
 import { transcriptTitle } from '@ovh/core/contracts';
@@ -18,18 +19,8 @@ export function useWorkspace(ports: Ports) {
   const { state, call } = useCall(ports);
   const [generation, setGeneration] = useState(0);
   const [sentCount, setSentCount] = useState(0);
-  const shown = useRef<string>(undefined);
   const refresh = useCallback(() => setGeneration((value) => value + 1), []);
-  const switched = useCallback(
-    (id: string) => {
-      if (id !== shown.current) refresh();
-    },
-    [refresh],
-  );
-  const { session, notice } = useSession(ports, generation, switched);
-  useEffect(() => {
-    shown.current = session.sessionId;
-  }, [session.sessionId]);
+  const { session, notice } = useSession(ports, generation, refresh);
   const [viewed, setViewed] = useState<string>();
   const spoken = Object.values(session.entries).some((entry) => entry.role === 'user');
   const calling = inCall(state.phase);
@@ -69,13 +60,14 @@ export function useWorkspace(ports: Ports) {
     [session.tasks, session.requests, session.activeVoiceTools],
   );
   const { title, page } = visibleConversation(viewed, conversations.page, history, items);
+  const selected = session.conversationId;
   const currentTyped = activeTypedMessage(typed, viewed);
   return {
     state,
     call,
     calling,
     viewed,
-    live: session.conversationId,
+    live: selected,
     folder: session.folder,
     autoApprove: session.approvalMode === 'auto',
     notice: notice ?? endNotice(state),
@@ -83,7 +75,8 @@ export function useWorkspace(ports: Ports) {
     loading: !!viewed && !history,
     historyFailed: history?.failed ?? false,
     items,
-    board,
+    ...activityView(board, viewed, selected, page),
+    recorded: useMemo(() => recordedActivity(items), [items]),
     conversations: { ...conversations, page },
     deliver,
     sentCount,
@@ -97,6 +90,32 @@ export function useWorkspace(ports: Ports) {
 export type Workspace = ReturnType<typeof useWorkspace>;
 
 type Page = ReturnType<typeof useConversations>['page'];
+const noActivity = taskBoard({}, {});
+
+function activityView(
+  board: Board,
+  viewed: string | undefined,
+  selected: string | undefined,
+  page: Page,
+) {
+  const viewedSelected = !!viewed && viewed === selected;
+  const other =
+    !viewedSelected && selected && board.summary ? otherActivity(board, selected, page) : undefined;
+  return {
+    viewedSelected,
+    selectedBoard: board,
+    board: viewedSelected ? board : noActivity,
+    activityElsewhere: other,
+  };
+}
+
+function otherActivity(board: Board, id: string, page: Page) {
+  const owner = page?.conversations.find((entry) => entry.id === id);
+  const title = owner ? displayTitle(owner.title) : undefined;
+  const waiting = board.waiting > 0;
+  const label = `${waiting ? 'Waiting' : 'Work in progress'} in selected conversation${title ? `: ${title}` : ''}`;
+  return { id, title, summary: board.summary, label, waiting };
+}
 
 function activeTypedMessage(typed: Record<string, TypedMessage>, viewed: string | undefined) {
   const pending = Object.values(typed).filter(

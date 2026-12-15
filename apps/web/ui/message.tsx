@@ -12,6 +12,7 @@ import { cn } from './cn';
 import { fadeWords, useReveal, words } from './reveal';
 
 export interface MessageMeta {
+  id: string;
   time: string;
   playback?: Playback;
   /** This answer's audio is playing right now. */
@@ -182,17 +183,19 @@ export function UserMessage() {
 type ToolEvent = NonNullable<ThreadItem['toolEvent']>;
 
 function ToolDetails({
+  id,
   event,
   detail,
   input,
 }: {
+  id: string;
   event: ToolEvent;
   detail: string;
   input: string;
 }) {
   return (
     <details
-      id={event.callId ? `tool-${event.callId}` : undefined}
+      id={`tool-${id}`}
       className="group/tool min-w-0 text-sm"
       onToggle={({ currentTarget }) => {
         if (currentTarget.open) currentTarget.scrollIntoView({ block: 'nearest' });
@@ -223,10 +226,11 @@ function ToolDetails({
 }
 
 function ToolEventPart({ argsText }: ToolCallMessagePartProps) {
-  const { calls, toolEvent } = useMeta();
+  const { id, calls, toolEvent } = useMeta();
   return (
     <div className="rounded-lg bg-soft">
       <ToolDetails
+        id={id}
         event={toolEvent!}
         detail={argsText}
         input={calls?.[0]?.toolStart?.detail ?? ''}
@@ -270,6 +274,7 @@ function ToolGroup() {
         const call = byId.get(part.toolCallId)!;
         return (
           <ToolDetails
+            id={call.id}
             event={call.toolEvent!}
             detail={part.argsText}
             input={call.toolStart!.detail}
@@ -280,11 +285,21 @@ function ToolGroup() {
   );
 }
 
+export function focusTranscriptItem(target: HTMLElement) {
+  if (target instanceof HTMLDetailsElement) {
+    const group = target.closest<HTMLDetailsElement>('[data-tool-group]');
+    if (group) group.open = true;
+    target.open = true;
+    target.querySelector('summary')?.focus({ preventScroll: true });
+  } else target.focus({ preventScroll: true });
+  target.scrollIntoView({ block: 'nearest' });
+}
+
 function ToolReply() {
   const meta = useMeta();
   const event = meta.toolEvent!;
   return (
-    <div className="min-w-0 text-base break-words">
+    <div id={`result-${meta.id}`} tabIndex={-1} className="min-w-0 text-base break-words">
       <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted">
         <span>{[event.source, clock(meta.time)].filter(Boolean).join(' · ')}</span>
         {meta.replyTo ? (
@@ -294,13 +309,9 @@ function ToolReply() {
             onClick={(click) => {
               const { currentTarget } = click;
               const call = currentTarget.ownerDocument.getElementById(currentTarget.hash.slice(1));
-              if (call instanceof HTMLDetailsElement) {
+              if (call) {
                 click.preventDefault();
-                const group = call.closest<HTMLDetailsElement>('[data-tool-group]');
-                if (group) group.open = true;
-                call.open = true;
-                call.querySelector('summary')?.focus();
-                call.scrollIntoView({ block: 'nearest' });
+                focusTranscriptItem(call);
               }
             }}
           >

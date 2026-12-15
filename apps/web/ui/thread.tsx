@@ -49,6 +49,7 @@ function converter({ liveId, playingId, inCall }: Now) {
           speaking: item.id === playingId,
           ...(item.source ? { source: item.source } : {}),
           ...(item.toolEvent ? { toolEvent: item.toolEvent } : {}),
+          id: item.id,
           ...(item.calls ? { calls: item.calls } : {}),
           ...(item.replyTo ? { replyTo: item.replyTo } : {}),
           live: item.id === liveId,

@@ -6,6 +6,7 @@ import { fields, list, text } from '../../apps/web/state/json';
 import { displayTitle } from '../../apps/web/ui/title';
 import { emptySession, sessionReducer } from '../../apps/web/state/session';
 import { taskBoard } from '../../apps/web/state/tasks';
+import { recordedActivity } from '../../apps/web/state/recorded-activity';
 import { threadItems } from '../../apps/web/state/thread';
 import type {
   Request,
@@ -57,6 +58,10 @@ test('tool and agent rows keep their position and use the latest outcome after r
     { id: callId, toolEvent: { state: 'waiting_reply' } },
     { id: taskId, toolEvent: { state: 'running' } },
   ]);
+  expect(recordedActivity(threadItems(history, {}, conversationId(1)))).toMatchObject([
+    { id: taskId, status: 'Last recorded as running', target: `tool-${taskId}`, result: false },
+    { id: callId, status: 'Waiting for reply', target: `tool-${callId}`, result: false },
+  ]);
   const rows = threadItems(history, live, conversationId(1));
   expect(rows).toMatchObject([
     {
@@ -79,6 +84,11 @@ test('tool and agent rows keep their position and use the latest outcome after r
   expect(threadItems([...history, ...Object.values(live)], {}, conversationId(1))).toEqual(
     rows.map((row) => ({ ...row, fresh: false })),
   );
+  expect(recordedActivity(rows)).toMatchObject([
+    { id: taskId, status: 'Done', target: `tool-${taskId}`, result: true },
+    { id: callId, status: 'Done', target: 'result-6', result: true },
+  ]);
+  expect(recordedActivity(threadItems(history, live, conversationId(2)))).toEqual([]);
 });
 test('session state follows records and transcript of one conversation', () => {
   let state = sessionReducer(emptySession, { type: 'snapshot', snapshot: snapshot(1, [task()]) });
