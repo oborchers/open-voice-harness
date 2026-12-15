@@ -133,7 +133,7 @@ const sessionTime: Field = {
   kind: 'integer',
   writable: 'browser',
   description:
-    'Time connected to the voice provider across calls in this conversation. Leave blank for no voice time budget.',
+    'Time connected to the voice provider during this call, including renewed connections. Leave blank for no voice time budget.',
   unlimitedAtZero: true,
   minimum: 0,
   maximum: 2147483,

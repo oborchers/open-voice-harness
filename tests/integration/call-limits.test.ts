@@ -18,6 +18,8 @@ function fixture() {
     `config_version=1
 [profile.live]
 adapter="fake"
+[profile.live.adapters.fake]
+maxSessionSeconds=12
 [profile.idle]
 safetyCloseAfterSeconds=30
 maxCallSeconds=120
@@ -29,6 +31,9 @@ policy="active"
   let runtime = startTestRuntime({ cwd: root, home, port: 0 }, { liveScheduler: time.scheduler });
   return {
     time,
+    get store() {
+      return runtime.store;
+    },
     get url() {
       return runtime.url;
     },
@@ -68,7 +73,7 @@ function connect(url: string) {
     try {
       const event = JSON.parse(data) as { type: string; reason?: string };
       if (event.reason) reasons.push(event.reason);
-      if (event.type === 'welcome') ready.resolve();
+      if (event.type === 'ready') ready.resolve();
     } catch (error) {
       ready.reject(error);
       ws.close();
@@ -141,6 +146,33 @@ test('call limits survive restart, inherit in another folder, validate and reset
       safetyCloseAfterSeconds: { seconds: 30, origin: 'global' },
       maxCallSeconds: { seconds: 120, origin: 'global' },
     });
+  } finally {
+    f.close();
+  }
+});
+
+test('the idle deadline and provider time budget end calls independently', async () => {
+  const f = fixture();
+  const providerLimits = () => f.store.events(0).filter(({ type }) => type === 'live.sessionLimit');
+  try {
+    expect((await f.request({ safetyCloseAfterSeconds: 4, maxCallSeconds: 0 })).status).toBe(200);
+    const first = connect(f.url);
+    await first.ready;
+    f.time.advance(4000);
+    await first.closed;
+    expect(first.reasons).toContain('silence_timeout');
+    expect(providerLimits()).toEqual([]);
+
+    expect((await f.request({ safetyCloseAfterSeconds: 0, maxCallSeconds: 0 })).status).toBe(200);
+    const second = connect(f.url);
+    await second.ready;
+    f.time.advance(11999);
+    expect(providerLimits()).toEqual([]);
+    f.time.advance(1);
+    expect(providerLimits()).toHaveLength(1);
+    await second.closed;
+    expect(second.reasons).toContain('limit');
+    expect(second.reasons).not.toContain('idle_warning');
   } finally {
     f.close();
   }
