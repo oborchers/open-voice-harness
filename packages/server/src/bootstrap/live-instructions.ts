@@ -9,10 +9,10 @@ import type {
   RuntimeConfig,
 } from '@ovh/core/contracts';
 import {
-  gptStartupSize,
   liveCanReadInstructions,
   liveInstructionMeasurement,
   liveProviderHostedTools,
+  liveStartupContextSize,
   startupInstructionBudget,
 } from '@ovh/live';
 import { definition, sourceMetadata } from '@ovh/tools';
@@ -128,12 +128,11 @@ export function planLiveInstructions(
     liveCanReadInstructions(adapter, resolved, instructionReader);
   const catalogIndex = sources.findIndex(({ source }) => source === catalogSource);
   const build = instructionCandidate(input, sources, resolved, catalog, catalogIndex !== -1);
-  let context: ReturnType<typeof gptStartupSize> | undefined;
+  let context: ReturnType<typeof liveStartupContextSize>;
   const fits = ({ connection }: Candidate) => {
     if (instructionLimit !== undefined && measured(connection.instructions) > limit) return false;
-    if (!canAppend || contextLimit === undefined) return true;
-    context = gptStartupSize(connection, contextLimit);
-    return context.used <= context.limit;
+    context = liveStartupContextSize(adapter, connection, contextLimit);
+    return !context || context.used <= context.limit;
   };
   const inline = build({ deferred: new Set(), delivery: undefined });
   if (fits(inline)) return inline;
@@ -157,7 +156,7 @@ export function planLiveInstructions(
   ];
   throw new LiveInstructionsTooLong(
     (context
-      ? `GPT-Live setup and continuation need ${context.used} estimated tokens (startup context budget ${context.limit}). `
+      ? `Live setup and continuation need ${context.used} estimated tokens (startup context budget ${context.limit}). `
       : `Live instructions exceed the ${limit}-token startup budget. `) +
       sourceSizes(parts, adapter) +
       (canRead
