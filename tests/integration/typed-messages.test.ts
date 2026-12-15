@@ -1143,6 +1143,7 @@ for (const dispatcher of [false, true]) {
       ).json()) as LiveSettings;
       expect(settings).toMatchObject({ typedInput: { direct: false, model: expectedModel } });
       expect(settings.typedInput?.selectable).toBe(dispatcher ? undefined : true);
+      expect(settings.modelRoles?.typed.sharedReasoning).toBe(dispatcher ? undefined : true);
       const message = await submit(f, 'What is in this image?', 'image', [image]);
       expect(await f.complete(message.id)).toMatchObject({
         state: 'completed',

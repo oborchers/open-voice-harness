@@ -3415,8 +3415,9 @@ edit files or switch conversations.
 
 The server discovers models using each adapter’s own credential. It caches
 results for five minutes and logs provider lookup failures. Send
-`?catalog=false` on GET or PUT to use the static catalog in the response
-without a provider catalog lookup. The composer uses this option.
+`?catalog=false` on GET or PUT to use local choices and any cached results
+without a provider catalog lookup. The composer and Models use this option.
+Check available voice models explicitly in Models to request a catalog.
 The static catalog remains available when a lookup fails. The server filters
 model and transport choices through the same adapter selection checks it uses
 for calls. Where the adapter permits a custom ID, it can be entered directly.
@@ -3438,6 +3439,31 @@ in any adapter blocks included in the request. Each block contains
 empty `values` object for an adapter to restore its profile defaults. The
 server checks every supplied block, including inactive ones. Credential
 references, endpoints and profile-only fields have no browser write path.
+
+The optional `modelRoles` field reports the configured connections for typed
+replies, call control, summaries and titles, with their inherited settings and
+sources. GPT-Live Responses delegation shares its reasoning selection with the
+text-model fallback when no dispatcher is configured. A client dispatcher can
+serve both typed replies and local call control. An active adapter may also
+accept plain typed messages directly in the call. The `typedInput` and
+`callReasoning` fields keep their existing meanings.
+
+Send `modelRoles.dispatcher` or `modelRoles.summary` in a PUT to replace that
+connection's browser override. Only existing connections and published model
+and effort choices can be edited. A `null` connection restores its profile
+settings. Set `reasoningEffort` to `"provider-default"` to omit the effort from
+requests. New text-model requests use the saved connection. A running text turn
+keeps its model. Local call control and summaries keep their current connection
+until the next call. Built-in and external agents retain their own models.
+
+Send `modelRoles.titles` as `"off"` for local titles, `"text"` to use the
+dispatcher, `"summary"` to use the Responses summary connection, or `null`
+to restore the profile choice. An eligible model title uses the configured
+connection at the next title attempt. Displaying or saving these settings does
+not start inference. A model title requires token prices and a context limit.
+When changing models, OVH uses evidence for the selected model and does not
+carry prices or context limits across model IDs. If a change would leave model
+titles without that evidence, choose local titles first or in the same write.
 
 Writes require a same-origin browser operator. A bearer token alone cannot
 change voice settings. Both methods stay on the browser listener when the API

@@ -239,6 +239,10 @@ export function AttachmentContent(data: unknown): data is import('../contracts/g
 export function TypedMessageInput(data: unknown): data is import('../contracts/generated').TypedMessageInput;
 export function TypedMessageDelta(data: unknown): data is import('../contracts/generated').TypedMessageDelta;
 export function TypedMessage(data: unknown): data is import('../contracts/generated').TypedMessage;
+export function ModelRoleOverrides(data: unknown): data is import('../contracts/generated').ModelRoleOverrides;
+export function ModelConnectionOverride(data: unknown): data is import('../contracts/generated').ModelConnectionOverride;
+export function ModelConnectionSettings(data: unknown): data is import('../contracts/generated').ModelConnectionSettings;
+export function ModelRoleSettings(data: unknown): data is import('../contracts/generated').ModelRoleSettings;
 export function LiveSettingsInput(data: unknown): data is import('../contracts/generated').LiveSettingsInput;
 export function SetupInput(data: unknown): data is import('../contracts/generated').SetupInput;
 export function SetupIssue(data: unknown): data is import('../contracts/generated').SetupIssue;

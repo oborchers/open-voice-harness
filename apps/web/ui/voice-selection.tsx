@@ -125,6 +125,22 @@ export function VoiceProvider({ settings, current, changes, navigate }: Props) {
         >
           Manage voice provider API keys
         </a>
+        <div className="space-y-1">
+          <Button
+            variant="ghost"
+            disabled={changes.status.busy || changes.catalog === 'loading'}
+            onClick={() => void changes.refreshCatalog()}
+          >
+            {changes.catalog === 'loading'
+              ? 'Checking voice models…'
+              : 'Check available voice models'}
+          </Button>
+          {changes.catalog === 'failed' && (
+            <p role="status" className="text-xs text-muted">
+              Could not refresh voice models.
+            </p>
+          )}
+        </div>
       </section>
     </div>
   );

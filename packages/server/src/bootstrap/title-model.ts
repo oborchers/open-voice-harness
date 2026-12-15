@@ -28,13 +28,19 @@ function selectedModel(profile: Profile) {
 function titleConnection(profile: Profile) {
   const selected = selectedModel(profile);
   if (!selected) return;
+  const evidence = titleModelEvidence(selected.config);
+  if (evidence) return { ...selected, ...evidence };
+}
+
+export function titleModelEvidence(config: NonNullable<Profile['dispatcher']> | undefined) {
+  if (!config) return;
   const {
     context_window_tokens: window,
     input_cost_per_token: input,
     output_cost_per_token: output,
-  } = selected.config;
+  } = config;
   if (window === undefined || input === undefined || output === undefined) return;
-  return { ...selected, window, input, output };
+  return { window, input, output };
 }
 
 export function titleCredentialReference(profile: Profile) {

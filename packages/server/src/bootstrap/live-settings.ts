@@ -25,10 +25,12 @@ import type { LiveRegistry } from './live-registry';
 import { languageSettings } from './language-settings';
 import { applyCallLimits, callLimits } from './call-limits';
 import { updateWorkspaceSettings, type BrowserGroups } from './workspace-settings';
+import { applyModelRoles, loadModelRoles, updateModelRoles } from './model-role-connections';
+import { modelRoles } from './model-roles';
 
 type Profile = RuntimeConfig['profile'];
 type AfterSave = (before: Profile, after: Profile) => Promise<LiveSelectionStatus | undefined>;
-type ModelList = (definition: RegisteredLiveAdapter) => Promise<string[]>;
+type ModelList = (definition: RegisteredLiveAdapter, fetch?: boolean) => Promise<string[]>;
 type DefinitionMap = ReadonlyMap<string, RegisteredLiveAdapter>;
 
 export function settingsPath(home: string, cwd: string, profile: string): string {
@@ -134,10 +136,10 @@ export function liveSettings(
       const changes = Object.entries(value.adapters ?? {});
       await Promise.all(
         changes.map(([id, block]) =>
-          validateChange(block, lookup(defs, id), listModels, base.values.profile),
+          validateChange(block, lookup(defs, id), listModels, base.values.profile, includeCatalog),
         ),
       );
-      const next = nextLiveSettings(overrides, value, changes, base.values.profile.live.adapter);
+      const next = nextLiveSettings(overrides, value, changes, base.values.profile);
       validateSelections(registry, mergedProfile(base.values.profile, next), changes);
       const before = config.values.profile;
       save({ live: next });
@@ -184,7 +186,7 @@ function nextLiveSettings(
   overrides: LiveSettingsInput,
   value: LiveSettingsInput,
   changes: [string, AdapterSettingsBlock][],
-  defaultAdapter: string | undefined,
+  profile: Profile,
 ): LiveSettingsInput {
   const versioned = new Map(Object.entries(overrides.adapters ?? {}));
   for (const [id, block] of changes) {
@@ -193,9 +195,13 @@ function nextLiveSettings(
   }
   const adapter = value.adapter ?? overrides.adapter;
   const language = value.language === undefined ? overrides.language : value.language;
+  const modelRoles = value.modelRoles
+    ? updateModelRoles(profile, overrides.modelRoles, value.modelRoles)
+    : overrides.modelRoles;
   return {
-    ...(adapter && adapter !== defaultAdapter ? { adapter } : {}),
+    ...(adapter && adapter !== profile.live.adapter ? { adapter } : {}),
     ...(language != null ? { language } : {}),
+    ...(modelRoles ? { modelRoles } : {}),
     adapters: Object.fromEntries(versioned),
   };
 }
@@ -216,12 +222,13 @@ async function validateChange(
   definition: RegisteredLiveAdapter,
   listModels: ModelList,
   profile: Profile,
+  includeCatalog: boolean,
 ): Promise<void> {
   validateBlock(block, definition);
   const { model } = block.values;
   const field = definition.descriptor.settings.find(({ key }) => key === 'model');
   if (typeof model === 'string' && field?.kind === 'choice' && !field.customChoice)
-    validateModel(model, definition, await listModels(definition), profile);
+    validateModel(model, definition, await listModels(definition, includeCatalog), profile);
 }
 
 async function publicSettings(
@@ -268,12 +275,18 @@ async function publicSettings(
               profileWithChoice(snapshot.values.profile, id, key, value),
               id,
             ),
-          models: available || !includeCatalog ? [] : await listModels(definition),
+          models: available ? [] : await listModels(definition, includeCatalog),
           issues: [available, issues.get(id)].filter(
             (issue): issue is string => issue !== undefined,
           ),
         });
       }),
+    ),
+    modelRoles: modelRoles(
+      base,
+      snapshot,
+      saved.modelRoles,
+      registry.resolveLive(snapshot.values.profile),
     ),
     applies: 'next-call',
   };
@@ -306,6 +319,10 @@ function publicAdapter(
     Object.fromEntries(
       published.flatMap(({ key }) => (Object.hasOwn(source, key) ? [[key, source[key]!]] : [])),
     );
+  const origins = (configuration: EffectiveConfig) =>
+    Object.fromEntries(
+      published.map(({ key }) => [key, adapterSettingOrigin(configuration, id, key)]),
+    );
   return {
     descriptor: {
       id,
@@ -317,9 +334,8 @@ function publicAdapter(
     values: publicValues(rawValues),
     defaults: publicValues(rawDefaults),
     overrides: block?.values ?? {},
-    origins: Object.fromEntries(
-      published.map(({ key }) => [key, config.origins[originPath(id, key)] ?? 'defaults']),
-    ),
+    origins: origins(config),
+    defaultOrigins: origins(base),
     issues,
     selectable,
   };
@@ -467,6 +483,7 @@ function loadLive(
   const normalized = {
     adapters: Object.fromEntries(adapters),
     ...(parsed.language != null ? { language: parsed.language } : {}),
+    ...(parsed.modelRoles ? { modelRoles: loadModelRoles(base, parsed.modelRoles) } : {}),
   };
   if (!parsed.adapter) return normalized;
   if (
@@ -515,6 +532,14 @@ function originPath(id: string, key: string): string {
   return `profile.live.adapters.${id}.${key}`;
 }
 
+function adapterSettingOrigin(config: EffectiveConfig, id: string, key: string) {
+  const nestedOrigin =
+    key === 'responsesEffort'
+      ? config.origins[originPath(id, 'options.responses.reasoning.effort')]
+      : undefined;
+  return config.origins[originPath(id, key)] ?? nestedOrigin ?? 'defaults';
+}
+
 function mergedProfile(base: Profile, overrides: LiveSettingsInput): Profile {
   const profile = structuredClone(base);
   if (overrides.adapter) profile.live.adapter = overrides.adapter;
@@ -549,6 +574,7 @@ function applySettings(
   origins['profile.language'] = language.origin;
   for (const [id, block] of Object.entries(overrides.adapters ?? {}))
     for (const key of Object.keys(block.values)) origins[originPath(id, key)] = 'browser-settings';
+  applyModelRoles(profile, overrides.modelRoles, origins);
   applyEarcons(profile, origins, soundOverrides);
   applyCallLimits(profile, origins, limits);
   config.values.profile = profile;

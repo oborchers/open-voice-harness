@@ -37,7 +37,8 @@ export function languageSettings(home: string, cwd: string, base: EffectiveConfi
       if (
         value.language === undefined ||
         value.adapter !== undefined ||
-        value.adapters !== undefined
+        value.adapters !== undefined ||
+        value.modelRoles !== undefined
       )
         throw new InputError('Global and project Live settings accept only a language preference');
       const path = paths[scope];

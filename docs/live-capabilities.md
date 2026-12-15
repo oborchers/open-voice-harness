@@ -242,6 +242,16 @@ Invalid combinations must fail before creating a provider connection.
 | [Ollama OpenAI endpoints][text-ollama] | Chat Completions is the default with `openai-compatible`. Opt into `api = "responses"` on a server that supports it. Choose an installed, tool-capable model, for example Gemma 4 or GPT-OSS. | HTTP with server-sent events or JSON. | Chat uses `max_tokens` and supports model-defined thinking effort. Use `store = false` on Ollama's stateless Responses endpoint. Ollama documents that stateful Responses and built-in web search are unavailable there. | `model-provider.test.ts` and `model-responses.test.ts` check both endpoints without credentials or network calls to Ollama. |
 | [Anthropic Messages][text-anthropic] | Select `anthropic` and a Messages model. | HTTP with server-sent events or JSON. | Anthropic accepts its own sampling, stop and thinking settings. OpenAI API selection and storage options apply to OpenAI endpoints. | `model-provider.test.ts` checks tool exchange, signed thinking replay and HTTP abort. |
 
+Models edits an existing dispatcher on the OpenAI Responses endpoint using the
+checked reasoning choices above. Other dispatcher endpoints retain their
+profile configuration because their model and effort choices are not verified
+by that matrix. A Responses summary can use its profile model or GPT-6 Luna,
+which has built-in context and token-price evidence. Other summary models can
+be configured in the profile with their own evidence. The browser does not
+create a connection or guess model capabilities from a catalog name.
+`model-roles.test.ts` inspects text and summary requests using isolated
+GPT-Live and Gemini Live peers.
+
 The SDK maps portable parameters to each API. For OpenAI, [reasoning model
 limitations][text-reasoning] govern sampling and effort. Omit generation fields
 to use provider defaults. Remove `max_output_tokens` to leave the model's output
