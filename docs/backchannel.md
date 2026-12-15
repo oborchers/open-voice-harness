@@ -307,11 +307,17 @@ dispatcher handles only actual model tool calls, never incoming message text.
 
 ### Ask what happened while you were away
 
-`conversation_updates` reads the current conversation. Start with `overview`
-for counts. Read `results` for outcome references, `questions` for still open
-answer targets, or `notices` for relevant back-channel notices. The result list
-includes agent work and confirmed external MCP tasks. It reports unknown
-outcomes separately. Use the exact task ID with `agent_result` or the call ID
+`conversation_updates` reads the current conversation. `overview` counts
+outcomes since the last confirmed call end and separates earlier results.
+`results` lists the outcomes recorded after that boundary. `history` lists
+saved outcomes of any age. When the call end is unavailable, the overview
+reports saved outcomes without classifying them by time. Reconnecting to the
+same call keeps its previous boundary.
+
+Use `questions` for answer targets that remain open, or `notices` for relevant
+back-channel notices. The result list includes agent work and confirmed
+external MCP tasks. It reports unknown outcomes separately.
+Use the exact task ID with `agent_result` or the call ID
 with `mcp_tasks` for full results. A question or notice ID opens the full text
 for that item. Continue with `nextOffset` where present.
 

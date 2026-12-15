@@ -218,7 +218,7 @@ export class Messages {
       TranscriptInput,
       'kind' | 'text' | 'requestId' | 'taskId' | 'toolEvent' | 'toolDelivery'
     >,
-    deliveryCallGen = this.ports.store.voice.callGeneration(this.ports.sessionId),
+    deliveryCallGen = this.ports.store.voice.deliveryGeneration(this.ports.sessionId),
   ): void {
     if (this.ports.store.hasAnnouncement(this.ports.sessionId, originId, text)) return;
     this.create(
@@ -273,7 +273,7 @@ export class Messages {
       sessionId,
       state: 'queued',
       data: jsonValue({
-        deliveryCallGen: store.voice.callGeneration(sessionId),
+        deliveryCallGen: store.voice.deliveryGeneration(sessionId),
         ...details,
         ...(sourceRef && { sourceRef }),
       }),

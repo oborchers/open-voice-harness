@@ -2,7 +2,7 @@ import type { Message, MessageData, SessionId } from './contracts';
 import type { Store } from './store';
 
 export function currentCallMessage(store: Store, session: SessionId, data: MessageData) {
-  const generation = store.voice.callGeneration(session);
+  const generation = store.voice.deliveryGeneration(session);
   return data.priority === 'silent' || generation <= 1 || data.deliveryCallGen === generation;
 }
 

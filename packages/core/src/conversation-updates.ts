@@ -11,9 +11,16 @@ export function conversationUpdates(messages: Messages, inputs: PendingInputs) {
   const { sessionId, store, clock } = messages.ports;
   return ({ view, offset = 0, id }: ConversationUpdatesInput) => {
     const start = offset ?? 0;
-    if (view === 'results') {
+    if (view === 'results' || view === 'history') {
       if (id) throw new InputError('Read a result with its linked result tool');
-      return page(store.outcomes.page(sessionId, pageSize + 1, start), start);
+      const end = store.voice.lastCallEnd(sessionId);
+      const outcomes = store.outcomes.page(sessionId, {
+        boundary: end?.sequence ?? null,
+        history: view === 'history',
+        limit: pageSize + 1,
+        offset: start,
+      });
+      return { since: end?.time ?? null, ...page(outcomes, start) };
     }
     if (view === 'notices') return notices(messages, start, id);
     const pending = inputs
@@ -24,7 +31,9 @@ export function conversationUpdates(messages: Messages, inputs: PendingInputs) {
       );
     if (view === 'overview') {
       if (id) throw new InputError('Select questions or notices to read an item');
-      return { results: store.outcomes.counts(sessionId), openQuestions: pending.length };
+      const end = store.voice.lastCallEnd(sessionId);
+      const results = store.outcomes.counts(sessionId, end?.sequence ?? null);
+      return { since: end?.time ?? null, results, openQuestions: pending.length };
     }
     const questions = pending.map((input) => question(messages, input));
     if (!id) {

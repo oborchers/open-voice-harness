@@ -3968,7 +3968,7 @@ export interface TaskEffectCall {
  * via the `definition` "ConversationUpdatesInput".
  */
 export interface ConversationUpdatesInput {
-  view: "overview" | "results" | "questions" | "notices";
+  view: "overview" | "results" | "history" | "questions" | "notices";
   offset: number | null;
   /**
    * A question or notice ID for its full text. Use null to list.

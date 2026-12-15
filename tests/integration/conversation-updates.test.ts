@@ -238,7 +238,8 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
     const { runtime } = app.launch();
     expect(runtime.messages.ports.sessionId).toBe(b);
     expect(outcome(await runtime.tools.invoke('conversation_updates', overview)).result).toEqual({
-      results: {},
+      since: null,
+      results: { sinceCallEnd: {}, earlier: {}, unclassified: {} },
       openQuestions: 0,
     });
     const selection = await change(runtime, `/${conversationId(a)}/resume`, 'return');
@@ -256,7 +257,7 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
     app.user('What happened while I was away?');
     expect(await app.tool('overview', 'conversation_updates', overview)).toMatchObject({
       status: 'succeeded',
-      result: { results: { completed: 1 }, openQuestions: 1 },
+      result: { results: { sinceCallEnd: { completed: 1 }, earlier: {} }, openQuestions: 1 },
     });
     expect(
       await app.tool('results', 'conversation_updates', { ...overview, view: 'results' }),
@@ -324,5 +325,79 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
     ]);
     expect(app.agents.reduce((total, backend) => total + backend.submissions, 0)).toBe(1);
     expect(runtime.store.messages(b)).toHaveLength(0);
+  }, 10000);
+
+  test(`${adapter} distinguishes two equal titles across the last hangup`, async () => {
+    const app = setup(adapter);
+    const a = app.runtime.messages.ports.sessionId;
+    const first = await client(app.runtime.url, cleanup);
+    const submit = async (key: string, count: number) => {
+      const { result } = outcome(
+        await app.runtime.tools.invoke('agent_submit', {
+          agent: 'worker',
+          prompt: 'Check the build',
+          idempotency_key: key,
+        }),
+      );
+      await until(() => app.agents[0]!.submissions === count);
+      return (result as { taskId: TaskId }).taskId;
+    };
+    const early = await submit('early', 1);
+    finishAgents(app, a, early);
+    const unclassified = await app.tool('before-hangup', 'conversation_updates', overview);
+    expect(unclassified).toMatchObject({
+      result: { since: null, results: { sinceCallEnd: {}, unclassified: { completed: 1 } } },
+    });
+    expect(
+      await app.tool('early-report', 'agent_result', {
+        task_id: early,
+        offset: 0,
+        length: 2000,
+        view: null,
+      }),
+    ).toMatchObject({ result: { state: 'completed', output: answer } });
+    const late = await submit('late', 2);
+    first.ws.send(JSON.stringify({ type: 'finish' }));
+    await first.closed;
+    const end = app.runtime.store.voice.lastCallEnd(a);
+    expect(end).toBeDefined();
+    finishAgents(app, a, late);
+    app.close();
+    const { runtime } = app.launch();
+    const back = await client(runtime.url, cleanup);
+    app.user('What was completed since I hung up?');
+    expect(await app.tool('returned-overview', 'conversation_updates', overview)).toMatchObject({
+      result: {
+        since: end!.time,
+        results: { sinceCallEnd: { completed: 1 }, earlier: { completed: 1 }, unclassified: {} },
+      },
+    });
+    const recent = { ...overview, view: 'results' };
+    const outcomePage = await app.tool('since-hangup', 'conversation_updates', recent);
+    expect(outcomePage).toMatchObject({
+      result: {
+        items: [{ taskId: late, title: 'Check the build', period: 'sinceCallEnd' }],
+        nextOffset: null,
+      },
+    });
+    expect(
+      await app.tool('earlier-history', 'conversation_updates', { ...overview, view: 'history' }),
+    ).toMatchObject({
+      result: {
+        items: [
+          { taskId: late, period: 'sinceCallEnd' },
+          { taskId: early, period: 'earlier' },
+        ],
+        nextOffset: null,
+      },
+    });
+    back.ws.close();
+    await back.closed;
+    const token = back.welcome?.resumeToken;
+    expect(token).toBeDefined();
+    await client(runtime.url, cleanup, { type: 'hello', version: 1, resumeToken: token! });
+    expect(runtime.store.voice.lastCallEnd(a)).toEqual(end);
+    expect(await app.tool('after-reconnect', 'conversation_updates', recent)).toEqual(outcomePage);
+    expect(app.agents.reduce((total, backend) => total + backend.submissions, 0)).toBe(2);
   }, 10000);
 }

@@ -105,6 +105,7 @@ export class MessageDelivery implements AttentionDelivery {
       const deferred = this.messages.list('open').filter((view) => view.details.deferred);
       let count = 0;
       for (const view of deferred) {
+        if (obsoleteProgress(store, view.message, view.details)) continue;
         if (!this.requestStillOpen(view)) {
           this.messages.save(view, 'withdrawn');
           continue;
@@ -114,7 +115,7 @@ export class MessageDelivery implements AttentionDelivery {
             store.putRecord({ ...attempt, data: { ...attempt.data, beforeResume: true } });
         }
         delete view.details.deferred;
-        view.details.deliveryCallGen = store.voice.callGeneration(view.message.sessionId);
+        view.details.deliveryCallGen = store.voice.deliveryGeneration(view.message.sessionId);
         this.messages.save(view, 'queued');
         count++;
       }
@@ -312,7 +313,7 @@ export class MessageDelivery implements AttentionDelivery {
   }
   private materialize(): void {
     const { store, sessionId } = this.messages.ports;
-    const generation = store.voice.callGeneration(sessionId);
+    const generation = store.voice.deliveryGeneration(sessionId);
     for (const record of store.openRequests(sessionId)) {
       if (askMessageForRequest(store, record)) continue;
       const { input: rawInput, deliveryCallGen } = jsonObject(record.data);

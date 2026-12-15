@@ -6,6 +6,7 @@ import { liveCalls } from './sqlite-schema';
 interface VoiceData {
   token: string;
   callGen: number;
+  deliveryGen: number;
   awayAt: number | null;
   spentMs: number;
   openAt: number | null;
@@ -13,6 +14,7 @@ interface VoiceData {
   lastOpenAt: number | null;
   idleOpens: number[];
   transcriptStart?: { sequence: number; time: string };
+  lastCallEnd?: { sequence: number; time: string };
 }
 /** Durable resume ownership and conservative conversation memory, never PCM. */
 export class VoiceState {
@@ -66,6 +68,7 @@ export class VoiceState {
       openAt: null,
       ...data,
       callGen: data?.callGen ?? 0,
+      deliveryGen: data?.deliveryGen ?? data?.callGen ?? 0,
       providerOpens: data?.providerOpens ?? 0,
       lastOpenAt: data?.lastOpenAt ?? null,
       idleOpens: data?.idleOpens ?? [],
@@ -89,13 +92,9 @@ export class VoiceState {
     const gap = data.awayAt === null ? 0 : this.now() - data.awayAt;
     data.token = digest.hash(input.token);
     data.awayAt = null;
-    if (!resumed || !data.transcriptStart) {
-      const { sequence } = this.db
-        .query('SELECT coalesce(max(sequence),0) AS sequence FROM transcript WHERE session_id=?')
-        .get(id) as { sequence: number };
-      data.transcriptStart = { sequence, time: this.clock.now() };
-    }
-    if (!resumed) data.callGen++;
+    if (!resumed || !data.transcriptStart) data.transcriptStart = this.transcriptBoundary(id);
+    if (!resumed) data.deliveryGen++;
+    if (input.newStart && input.resumeToken === undefined) data.callGen++;
     if (input.newStart) {
       data.spentMs = 0;
       data.openAt = null;
@@ -110,6 +109,23 @@ export class VoiceState {
   }
   callGeneration(id: SessionId): number {
     return this.read(id).callGen;
+  }
+  deliveryGeneration(id: SessionId): number {
+    return this.read(id).deliveryGen;
+  }
+  private transcriptBoundary(id: SessionId) {
+    const { sequence } = this.db
+      .query('SELECT coalesce(max(sequence),0) AS sequence FROM transcript WHERE session_id=?')
+      .get(id) as { sequence: number };
+    return { sequence, time: this.clock.now() };
+  }
+  endCall(id: SessionId): void {
+    const data = this.read(id);
+    data.lastCallEnd = this.transcriptBoundary(id);
+    this.write(id, data);
+  }
+  lastCallEnd(id: SessionId) {
+    return this.read(id).lastCallEnd;
   }
   recover(id: SessionId): void {
     const data = this.read(id);

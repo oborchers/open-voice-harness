@@ -30,7 +30,7 @@ export const voiceModelVisible = `${modelVisible} AND NOT EXISTS (
 
 const restoredQuote = `AND (
   message.state IN ('heard','context_accepted','answered')
-  OR (message.state='uncertain'
+  OR (message.state IN ('queued','uncertain')
     AND json_extract(message.value,'$.data.type')='notify'
     AND json_extract(message.value,'$.data.only_if_active') IS NOT 1
     AND EXISTS (

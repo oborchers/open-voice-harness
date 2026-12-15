@@ -113,7 +113,7 @@ for (const name of ['claude', 'pi'] as const) {
     expect(f.runtime.config.values.profile.agents?.[name]?.backend).toBe('acp');
     await f.change({ agents: { [name]: false } });
     expect((await entry())?.configured).toBeUndefined();
-    expect(f.toolNames()).toEqual([]);
+    expect(f.toolNames()).toEqual(['conversation_updates']);
     expect(f.runtime.config.values.profile.agent_jobs?.agents).toEqual([]);
   });
 }
