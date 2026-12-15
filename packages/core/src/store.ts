@@ -20,6 +20,7 @@ import type {
   Digest,
   SecretAudit,
   Task,
+  TaskId,
   ToolCallData,
 } from './contracts';
 import { ApprovalModes } from './approval-mode';
@@ -395,6 +396,18 @@ export class Store {
     if (selection === 'queued')
       return this.matchRecords(id, deliverableMessages, [], 'records_queued_messages');
     return this.matchRecords(id, "kind='msg'");
+  }
+  keyedNotices(id: SessionId, key: string, principal: string, taskId?: TaskId): Message[] {
+    return this.matchRecords(
+      id,
+      `kind='msg' AND json_extract(value,'$.data.key')=?
+        AND json_extract(value,'$.data.principal')=?
+        AND json_extract(value,'$.data.taskId') IS ?
+        AND json_extract(value,'$.data.type')='notify'
+        AND state NOT IN ('expired','withdrawn','superseded')
+        AND json_type(value,'$.data.noticeInvalidation') IS NULL`,
+      [key, principal, taskId ?? null],
+    );
   }
   hasAnnouncement(id: SessionId, origin: string, text: string): boolean {
     return !!this.db

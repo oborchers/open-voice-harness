@@ -177,11 +177,10 @@ export class Messages {
   }
   private replaceNotice(key: string, principal: string, taskId: TaskId | undefined, at: string) {
     const { store, sessionId } = this.ports;
-    for (const message of store.messages(sessionId)) {
+    const asOf = Date.parse(at);
+    for (const message of store.keyedNotices(sessionId, key, principal, taskId)) {
       const data = readMessageData(message.data);
-      if (!data || data.key !== key || data.principal !== principal || data.taskId !== taskId)
-        continue;
-      if (noticeValidity(message, data, Date.parse(at)) === 'current')
+      if (data && noticeValidity(message, data, asOf) === 'current')
         this.invalidateNotice(this.view(message), 'superseded', at);
     }
   }
