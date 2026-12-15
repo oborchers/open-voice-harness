@@ -103,6 +103,23 @@ debounceSeconds=1`);
       if (google) gemini.emit({ serverContent: { inputTranscription: { text } } });
       else gpt.receive({ type: 'session.input_transcript.delta', delta: text });
     },
+    playRecap(text: string) {
+      const data = btoa('\x01\0'.repeat(240));
+      if (google) {
+        gemini.emit({
+          serverContent: {
+            outputTranscription: { text },
+            modelTurn: { parts: [{ inlineData: { mimeType: 'audio/pcm;rate=24000', data } }] },
+          },
+        });
+      } else {
+        gpt.receive({ type: 'session.output_transcript.delta', delta: text });
+        gpt.receive({ type: 'session.output_audio.delta', delta: data });
+      }
+    },
+    confirmStop() {
+      if (google) gemini.emit({ serverContent: { interrupted: true, turnComplete: true } });
+    },
     async tool(id: string, name: string, input: JsonValue) {
       if (google) {
         const result = gemini.result(id);
@@ -284,6 +301,10 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
       }),
     ).toMatchObject({ result: { output: answer, state: 'completed' } });
 
+    const recap = 'The tests finished, and one question is still open.';
+    const chunks = runtime.store.eventCount(a, 'playback.received');
+    app.playRecap(recap);
+    await until(() => runtime.store.eventCount(a, 'playback.received') === chunks + 1);
     const { clientGen, providerGen, playbackEpoch } = runtime.store.session(a);
     const interruptCount = runtime.store.eventCount(a, 'playback.interrupted');
     back.ws.send(
@@ -293,11 +314,12 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
         providerGen,
         playbackEpoch: playbackEpoch + 1,
         rendered: 0,
-        discarded: 0,
+        discarded: 240,
         reason: 'manual',
       }),
     );
     await until(() => runtime.store.eventCount(a, 'playback.interrupted') === interruptCount + 1);
+    app.confirmStop();
     expect(
       await app.tool('ask-again', 'conversation_updates', {
         ...overview,
@@ -317,6 +339,9 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
     });
     expect(runtime.store.record(outdated.message.id)?.state).toBe('expired');
     const entries = await history(runtime, a);
+    expect(entries.find(({ text }) => text === recap)).toMatchObject({
+      hearing: adapter === 'gemini-live' ? 'interrupted' : 'uncertain',
+    });
     expect(entries.filter((entry) => entry.toolEvent?.kind === 'agent_result')).toMatchObject([
       { taskId, text: answer, hearing: 'uncertain', toolEvent: { state: 'completed' } },
     ]);

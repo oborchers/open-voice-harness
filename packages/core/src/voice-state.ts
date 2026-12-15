@@ -68,7 +68,8 @@ export class VoiceState {
       openAt: null,
       ...data,
       callGen: data?.callGen ?? 0,
-      deliveryGen: data?.deliveryGen ?? data?.callGen ?? 0,
+      deliveryGen:
+        data?.deliveryGen ?? Math.max(data?.callGen ?? 0, Number(!!data?.transcriptStart)),
       providerOpens: data?.providerOpens ?? 0,
       lastOpenAt: data?.lastOpenAt ?? null,
       idleOpens: data?.idleOpens ?? [],
