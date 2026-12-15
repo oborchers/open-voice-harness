@@ -1066,6 +1066,29 @@ test('deleting asks first, explains unfinished work and leaves the deleted view'
   expect(named('Release notes')).toBeUndefined();
   expect(page()).toContain('What can I do for you?');
 });
+test('a saved title updates a viewed live conversation and takes precedence over fresh fragments', async () => {
+  const app = fakes();
+  await render(app);
+  await click('Start conversation');
+  const id = conversationId(1);
+  const original = (await app.ports.api.view(id)).conversation;
+  const conversation = { ...original, title: 'Paper order', titleSource: 'model' };
+  const publishTitle = (data: typeof conversation, seq: number) =>
+    app
+      .events()
+      .event({ ...record(null), type: 'conversation.title', sessionId: session(1), data, seq });
+  await push(() => publishTitle(conversation, 2));
+  expect(named('Options for Paper order')).toBeDefined();
+  await push(() =>
+    publishTitle({ ...conversation, title: 'New conversation', titleSource: 'manual' }, 3),
+  );
+  await push(() => app.events().event(spoken(entry(1, 4, 'user', 'Further voice transcript'))));
+  expect(named('Options for New conversation')).toBeDefined();
+  expect(document.querySelector('header')?.textContent).toContain('New conversation');
+  expect(page()).toContain('Further voice transcript');
+  expect(app.log.filter((line) => line.startsWith('resume'))).toEqual([]);
+});
+
 test('export retries the requested history and downloads once after a successful read', async () => {
   const app = fakes([narrowQuery]);
   const id = conversationId(2);

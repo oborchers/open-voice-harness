@@ -942,7 +942,8 @@ function copyIntoPreviousSchema(source: string, destination: string) {
   db.query('ATTACH DATABASE ? AS established').run(source);
   db.exec(`
     INSERT INTO sessions SELECT * FROM established.sessions;
-    INSERT INTO conversations SELECT * FROM established.conversations;
+    INSERT INTO conversations (ordinal,session_id,title,title_open,created_at,activity_at)
+      SELECT ordinal,session_id,title,title_open,created_at,activity_at FROM established.conversations;
     INSERT INTO selected_conversations SELECT * FROM established.selected_conversations;
     INSERT INTO records (id, session_id, value) SELECT id, session_id, value FROM established.records;
     INSERT INTO transcript SELECT * FROM established.transcript;
