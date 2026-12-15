@@ -57,7 +57,8 @@ test('only the viewed conversation contributes costs even when all its receipts 
     expect(installation.knownUsd).toBe(14.375);
     expect(installation.complete).toBe(false);
     expect(installation.evidence.some(({ sessionId }) => sessionId === a)).toBe(false);
-    const response = api(metricsPath(conversationId(a)), 'fixture')!;
+    const sender = { principal: 'fixture', valid: () => true };
+    const response = (await api(metricsPath(conversationId(a)), sender))!;
     expect(response.status).toBe(200);
     const payload = (await response.json()) as ConversationUsage;
     expect(JSON.stringify(payload)).not.toContain(b);
@@ -72,12 +73,9 @@ test('only the viewed conversation contributes costs even when all its receipts 
       },
     });
     store.usage.record('a-gap', { ...direct, sessionId: a }, { requests: 1 });
-    const withGap = (await api(
-      metricsPath(conversationId(a)),
-      'fixture',
-    )!.json()) as ConversationUsage;
-    expect(withGap).toMatchObject({ costs: { knownUsd: 0.5, complete: false } });
-    expect(() => api(metricsPath(conversationId(foreign)), 'fixture')).toThrow(
+    const withGap = (await api(metricsPath(conversationId(a)), sender))!;
+    expect(await withGap.json()).toMatchObject({ costs: { knownUsd: 0.5, complete: false } });
+    await expect(api(metricsPath(conversationId(foreign)), sender)).rejects.toThrow(
       'Conversation not found',
     );
   } finally {
