@@ -286,7 +286,7 @@ for (const { name, ...layout } of layouts) {
       await page.getByRole('heading', { name: 'Start your first conversation' }).waitFor();
       await screenshot(page, name, '04-first-call');
       await page.getByRole('button', { name: 'Start conversation', exact: true }).click();
-      await page.getByRole('button', { name: 'End conversation', exact: true }).waitFor();
+      await page.getByRole('button', { name: 'End call', exact: true }).waitFor();
       await page.getByText('Listening', { exact: true }).waitFor();
       expect(await page.evaluate(() => sessionStorage.getItem('ovh.setup-progress'))).toBeNull();
       await screenshot(page, name, '05-connected');

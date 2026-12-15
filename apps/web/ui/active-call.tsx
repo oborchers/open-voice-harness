@@ -1,15 +1,15 @@
-import { Phone } from 'lucide-react';
+import { Maximize2, Phone } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { CallStatus } from '@ovh/core/contracts';
 import { ApiError } from '../platform/api';
 import type { BrowserEnv } from '../platform/browser';
-import { Button } from './button';
+import { Button, IconButton } from './button';
 import type { Ports } from './hooks';
 import { displayTitle } from './title';
 
-type Call = NonNullable<CallStatus['call']>;
+export type DisplayedCall = NonNullable<CallStatus['call']>;
 interface Reading {
-  call: Call | null;
+  call: DisplayedCall | null;
   stale: boolean;
   observedAt?: number;
 }
@@ -78,14 +78,14 @@ export function useActiveCall({ api, env }: Ports, enabled: boolean, eventRevisi
   };
 }
 
-const stateText: Record<Call['state'], string> = {
+export const displayedCallLabel: Record<DisplayedCall['state'], string> = {
   connecting: 'Call connecting',
   ready: 'Call in progress',
   idle: 'Call on standby',
   disconnected: 'Call connection lost',
 };
 
-function CallElapsed({
+export function CallElapsed({
   reading,
   env,
   seconds,
@@ -115,25 +115,31 @@ export function ActiveCall({
   env,
   status,
   local,
-  canEnd,
   open,
+  openCallView,
+  hangUpLocal,
 }: {
   env: BrowserEnv;
   status: ReturnType<typeof useActiveCall>;
   local: boolean;
-  canEnd: boolean;
   open: (id: string) => void;
+  openCallView: (() => void) | undefined;
+  hangUpLocal: { finish: () => void; ending: boolean } | undefined;
 }) {
   const { call, stale, ending, failedEnd, finish } = status;
   if (!call) return null;
+  const isEnding = ending || hangUpLocal?.ending;
   return (
-    <section aria-label="Current call" className="shrink-0 border-b border-line bg-raise px-4 py-2">
+    <section
+      aria-label="Current call"
+      className="workspace-current-call border-b border-line bg-raise px-4 py-2"
+    >
       <div className="mx-auto flex max-w-3xl items-center gap-3">
         <Phone className="hidden size-4 shrink-0 text-muted sm:block" aria-hidden="true" />
         <div className="min-w-0 flex-1 text-sm">
           <div className="flex flex-wrap items-baseline gap-x-2">
             <span role="status" className="font-medium">
-              {stale ? 'Call status unavailable' : stateText[call.state]}
+              {stale ? 'Call status unavailable' : displayedCallLabel[call.state]}
             </span>
             <CallElapsed env={env} reading={status} seconds={call.durationSeconds} />
             <span className="text-muted">
@@ -149,16 +155,21 @@ export function ActiveCall({
             <span className="line-clamp-2 wrap-anywhere">{displayTitle(call.title)}</span>
           </button>
         </div>
-        {canEnd && (
+        <div className="flex items-center gap-1">
+          {openCallView && (
+            <IconButton label="Open call view" onClick={openCallView}>
+              <Maximize2 className="size-4" aria-hidden="true" />
+            </IconButton>
+          )}
           <Button
             variant="danger"
             className="hover:bg-danger-hover hover:opacity-100 focus-visible:outline-accent"
-            disabled={ending || stale}
-            onClick={() => void finish(call.id)}
+            disabled={isEnding || (stale && !hangUpLocal)}
+            onClick={hangUpLocal?.finish ?? (() => void finish(call.id))}
           >
-            {ending ? 'Ending…' : 'End call'}
+            {isEnding ? 'Ending…' : 'End call'}
           </Button>
-        )}
+        </div>
       </div>
       {failedEnd === call.id && (
         <p role="alert" className="mx-auto mt-1 max-w-3xl text-sm text-warn">

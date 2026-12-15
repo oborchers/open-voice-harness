@@ -129,6 +129,69 @@
   }
 }
 
+.call-view {
+  container: call-view / size;
+  position: fixed;
+  inset: var(--visible-top, 0) 0 auto;
+  margin: 0;
+  width: 100%;
+  max-width: none;
+  height: var(--visible-height, 100dvh);
+  max-height: none;
+  overflow: hidden;
+}
+
+.call-view-insets {
+  padding-inline: max(0.75rem, env(safe-area-inset-left)) max(0.75rem, env(safe-area-inset-right));
+}
+
+@container call-view (height >= 30rem) {
+  .call-view-spacious {
+    display: flex;
+    min-height: 100%;
+    flex-direction: column;
+  }
+  .call-view-spacious .call-view-status {
+    flex: 1;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 0.5rem;
+    text-align: center;
+  }
+  .call-view-spacious .call-view-state-icon {
+    display: block;
+    margin-bottom: 0.75rem;
+  }
+  .call-view-spacious .call-view-state-label {
+    font-size: 2rem;
+    line-height: 1.15;
+    font-weight: 650;
+  }
+}
+
+.call-workspace {
+  container: call-workspace / size;
+  padding-top: env(safe-area-inset-top);
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+}
+
+.workspace-current-call {
+  flex-shrink: 0;
+}
+
+@container call-workspace (height < 24rem) {
+  .call-workspace > main {
+    overflow-y: auto;
+  }
+  .workspace-current-call {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    order: -1;
+  }
+}
+
 /* Arriving speech: each new word fades in once. */
 @media (prefers-reduced-motion: no-preference) {
   .word {

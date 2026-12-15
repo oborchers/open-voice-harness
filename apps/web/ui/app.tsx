@@ -8,7 +8,7 @@ import type { Answer } from './approval-card';
 import { Button } from './button';
 import { AudioRecovery } from './device-options';
 import { CallElsewhere } from './call-elsewhere';
-import { ActiveCall, useActiveCall } from './active-call';
+import { useCallView } from './call-view';
 import { Composer } from './composer';
 import { ConversationList } from './conversation-list';
 import { DeleteDialog } from './delete-dialog';
@@ -190,7 +190,7 @@ function Content({
           toggleMute={ws.toggleMute}
           {...(currentTyped ? { stopMessage } : {})}
           {...(!activeConversation ? { start: () => ws.resume(viewed) } : {})}
-          finish={call.finish}
+          {...(!activeConversation ? { finish: call.finish } : {})}
         />
       ) : (
         elsewhere
@@ -430,27 +430,6 @@ function AnswerNotice({ notice, dismiss }: ReturnType<typeof useAnswerFeedback>)
   );
 }
 
-function useCallStatus(ports: Ports, ws: Workspace, auth: HomeAuth, inSettings: boolean) {
-  const activeCall = useActiveCall(
-    ports,
-    !ws.signInRequired && (auth === 'signed-in' || auth === 'none'),
-    ws.callStatusRevision,
-  );
-  const callStatus = (
-    <ActiveCall
-      env={ports.env}
-      status={activeCall}
-      local={ws.calling}
-      canEnd={!ws.calling || inSettings || ws.viewed !== ws.live}
-      open={(id) => {
-        if (inSettings) ports.env.route.home();
-        ws.open(id);
-      }}
-    />
-  );
-  return { callStatus, activeConversation: activeCall.call?.conversationId };
-}
-
 function WorkspaceHeader({
   ws,
   panels,
@@ -483,9 +462,7 @@ function WorkspaceHeader({
   );
 }
 
-function WorkspaceView({ ports, theme, ws }: { ports: Ports; theme: Theme; ws: Workspace }) {
-  const panels = usePanels(ports);
-  const tasksButton = useRef<HTMLButtonElement>(null);
+function useWorkspaceView(ports: Ports, ws: Workspace, panels: Panels) {
   const auth = useAuth(ports);
   const settings = useSettingsEntry(ports, panels.close);
   const inSettings = settings.section !== undefined;
@@ -499,11 +476,31 @@ function WorkspaceView({ ports, theme, ws }: { ports: Ports; theme: Theme; ws: W
   const answerFeedback = useAnswerFeedback(ports, panels.close, ws.viewed);
   const answer: Answer | undefined =
     ws.viewedSelected && auth && auth !== 'signed-out' ? answerFeedback.send : undefined;
-  const { callStatus, activeConversation } = useCallStatus(ports, ws, auth, inSettings);
+  const callView = useCallView({
+    ports,
+    ws,
+    auth,
+    inSettings,
+    answer,
+    answerNotice: answerFeedback.notice && <AnswerNotice {...answerFeedback} />,
+  });
+  return { auth, settings, inSettings, livePreferences, answerFeedback, answer, callView };
+}
+
+function WorkspaceView({ ports, theme, ws }: { ports: Ports; theme: Theme; ws: Workspace }) {
+  const panels = usePanels(ports);
+  const tasksButton = useRef<HTMLButtonElement>(null);
+  const { auth, settings, inSettings, livePreferences, answerFeedback, answer, callView } =
+    useWorkspaceView(ports, ws, panels);
+  const { callStatus, activeConversation, callScreen, fitted, workspace } = callView;
   return (
     <Tooltip.Provider delayDuration={300}>
       {/* Stays mounted behind settings, so the call, the draft and the scroll position survive. */}
-      <div className="flex h-dvh overflow-hidden bg-bg text-ink" inert={inSettings}>
+      <div
+        ref={workspace}
+        className={`flex h-[var(--visible-height,100dvh)] overflow-hidden bg-bg text-ink ${fitted ? 'call-workspace fixed inset-x-0 top-[var(--visible-top,0px)]' : ''}`}
+        inert={inSettings}
+      >
         <Navigation
           ws={ws}
           panels={panels}
@@ -555,6 +552,7 @@ function WorkspaceView({ ports, theme, ws }: { ports: Ports; theme: Theme; ws: W
           }
         />
       )}
+      {callScreen}
     </Tooltip.Provider>
   );
 }

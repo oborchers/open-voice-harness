@@ -90,7 +90,7 @@ ${voice}
 async function endCall(page: Page) {
   await page.getByRole('button', { name: 'Start conversation', exact: true }).click();
   await page.getByRole('log').getByText(opening, { exact: true }).waitFor();
-  await page.getByRole('button', { name: 'End conversation', exact: true }).click();
+  await page.getByRole('button', { name: 'End call', exact: true }).click();
   await page.getByRole('button', { name: 'Resume conversation', exact: true }).waitFor();
 }
 
