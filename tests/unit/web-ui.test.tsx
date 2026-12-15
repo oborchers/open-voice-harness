@@ -2735,8 +2735,10 @@ test('API keys replaces a stored key and explains the ones it cannot change', as
   const app = fakes();
   await settings(app);
   await click('API keys');
-  expect(activePanel().textContent).toContain('saved-keyNot set');
-  expect(activePanel().textContent).toContain('Change it where it is stored');
+  expect(activePanel().textContent).toContain('saved-key');
+  expect(activePanel().textContent).toContain('Key missing');
+  expect(activePanel().textContent).toContain('Set or change this variable on the server');
+  await click('Enter key');
   expect(activePanel().querySelectorAll('form')).toHaveLength(1);
   const submit = async () => {
     const form = activePanel().querySelector('form')!;
@@ -2746,14 +2748,15 @@ test('API keys replaces a stored key and explains the ones it cannot change', as
   await submit();
   expect(app.log).toContain('secret key 6');
   expect(activePanel().textContent).toContain('Saved');
+  await click('Enter key');
   expect(activePanel().querySelector('input')!.value).toBe('');
   app.ports.api.saveSecret = () => Promise.reject(new ApiError(429));
   await submit();
-  expect(activePanel().textContent).toContain('Too many writes.');
+  expect(activePanel().textContent).toContain('Too many attempts.');
   app.ports.api.saveSecret = () => Promise.reject(new ApiError(500, 'internal'));
   await submit();
   expect(activePanel().textContent).toContain(
-    'Key could not be saved. Check the configured store.',
+    'The key could not be saved. Check access to its source.',
   );
 });
 
@@ -3232,6 +3235,118 @@ test('MCP reload shows a server’s complete catalog, retries and keeps the prev
   expect(page()).toContain('This server lists no enabled tools.');
 });
 
+test('a separate voice key names its text and reasoning uses before entry', async () => {
+  const app = fakes();
+  const load = app.ports.api.secrets.bind(app.ports.api);
+  app.ports.api.secrets = async () => {
+    const list = await load();
+    const voice = list.providers!.find(({ reference }) => reference === 'env')!;
+    voice.use = 'Voice (selected), integrated reasoning, text chat with or without attachments';
+    voice.separateKey = true;
+    return list;
+  };
+  await settings(app);
+  await click('API keys');
+  await click('Save a key on this server');
+  const scope = activePanel().querySelector('form')!;
+  expect(scope.textContent).toContain(
+    'voice (selected), integrated reasoning, text chat with or without attachments',
+  );
+  expect(scope.querySelector('input')!.value).toBe('');
+});
+
+test('API keys explains shared changes before saving and isolates an unreadable source', async () => {
+  const app = fakes();
+  const load = app.ports.api.secrets.bind(app.ports.api);
+  app.ports.api.secrets = async () => {
+    const list = await load();
+    const [gemini, gpt] = list.providers!;
+    gemini!.shared = [gpt!.reference];
+    gemini!.separateKey = true;
+    gemini!.keyUrl = 'https://example.test/keys';
+    Object.assign(gpt!, {
+      shared: [gemini!.reference],
+      source: gemini!.source,
+      name: gemini!.name,
+      status: 'missing',
+      writable: true,
+    });
+    list.providers!.push({
+      ...gpt!,
+      reference: 'search',
+      provider: 'Test search service',
+      use: 'Web search',
+      source: 'op',
+      name: 'search-key',
+      shared: [],
+      status: 'unreadable',
+      writable: false,
+      catalogCheck: false,
+    });
+    return list;
+  };
+  await settings(app);
+  await click('API keys');
+  expect(page()).toContain('Source unreadable');
+  expect(page()).toContain('restore access to 1Password');
+  expect(named('Check model list access')).toBeUndefined();
+  const gemini = activePanel().querySelector('[aria-label="Google Gemini Live"]')!;
+  await push(() => gemini.querySelector('button')!.click());
+  expect(page()).toContain('Saving here also replaces the key for OpenAI GPT-Live (Voice).');
+  expect(get('Save shared key')).toBeDefined();
+  expect(get('Get an API key').getAttribute('href')).toBe('https://example.test/keys');
+  await click('Use a separate key');
+  expect(page()).toContain('OpenAI GPT-Live (Voice) will keep using the current source.');
+  expect(get('Save separate key')).toBeDefined();
+  await click('Use a separate key');
+  expect(activePanel().querySelector('form')).toBeNull();
+});
+
+test('API keys checks the model list only on request, with retry after a network failure', async () => {
+  const app = fakes();
+  const load = app.ports.api.secrets.bind(app.ports.api);
+  const check = Promise.withResolvers<import('@ovh/core/contracts').ProviderCredentialCheck>();
+  app.ports.api.secrets = async () => {
+    const list = await load();
+    const [gemini] = list.providers!;
+    gemini!.status = 'unverified';
+    gemini!.catalogCheck = false;
+    gemini!.writable = false;
+    list.providers!.push({
+      reference: 'text',
+      provider: 'Test text model',
+      use: 'Text chat',
+      slot: 'API key',
+      status: 'no_reference',
+      shared: [],
+      catalogCheck: false,
+      writable: false,
+      separateKey: false,
+      writeTarget: 'text-fixture',
+    });
+    return list;
+  };
+  const request = spyOn(app.ports.api, 'checkSecret').mockImplementation(() => check.promise);
+  await settings(app);
+  await click('API keys');
+  expect(request).toHaveBeenCalledTimes(0);
+  expect(page()).toContain('could incur usage charges');
+  expect(page()).toContain('No key reference');
+  expect(page()).toContain('Add a credential reference');
+  expect(page()).toContain('open Settings at the server’s local address');
+  await click('Check model list access');
+  expect(get('Check model list access').getAttribute('aria-disabled')).toBe('true');
+  await click('Check model list access');
+  expect(request.mock.calls).toEqual([['env', 'fixture-env']]);
+  await push(() => check.resolve({ status: 'inconclusive' }));
+  expect(page()).toContain('The model list check did not finish.');
+  expect(page()).toContain('Saved, unchecked');
+  request.mockResolvedValue({ status: 'verified' });
+  await click('Check model list access');
+  expect(page()).toContain('The provider returned its model list.');
+  expect(request).toHaveBeenCalledTimes(2);
+});
+
 test('the account page warns that signing out leaves a running call', async () => {
   const app = fakes();
   app.auth = 'signed-in';
@@ -3266,7 +3381,9 @@ test('a page that may not load says why', async () => {
   expect(activePanel().textContent).toContain('This browser may not view these settings.');
   app.ports.api.secrets = () => Promise.resolve({ keys: [] });
   await click('Try again');
-  expect(activePanel().textContent).toContain('Your profile refers to no keys.');
+  expect(activePanel().textContent).toContain(
+    'Open setup to choose your first voice provider and add its key.',
+  );
 });
 
 test('running voice tools show readable labels, raw names and elapsed time after reconnect', async () => {

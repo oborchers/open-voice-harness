@@ -70,6 +70,8 @@ export interface ResolvedLive {
   detection: LiveDetection;
   connection: LiveConnectionConfig;
   delegationSelection?: LiveDelegationSelection;
+  /** Credential used by the adapter’s own reasoning requests during a call. */
+  delegationCredentialSlot?: string;
   textModel?: { config: ModelConfig; credentialSlot: string };
   capabilities: LiveCapabilities;
   offerTools: boolean;

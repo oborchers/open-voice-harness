@@ -19,13 +19,12 @@ async function providerModels(
   });
 }
 
-export async function validateLiveModel(
+export function checkedProviderModels(
   key: string,
   definition: RegisteredLiveAdapter,
-  model: string,
   get?: CatalogGet,
-): Promise<void> {
-  const models = await providerModels(definition, key, get).catch((error: unknown) => {
+): Promise<string[]> {
+  return providerModels(definition, key, get).catch((error: unknown) => {
     if (error instanceof LiveCatalogError) {
       if (error.status === 401 || error.invalidKey)
         throw new SetupFailure('invalid_key', 422, 'The provider rejected the API key');
@@ -38,6 +37,15 @@ export async function validateLiveModel(
     }
     throw new SetupFailure('provider_unavailable', 502, 'The provider model list is unavailable');
   });
+}
+
+export async function validateLiveModel(
+  key: string,
+  definition: RegisteredLiveAdapter,
+  model: string,
+  get?: CatalogGet,
+): Promise<void> {
+  const models = await checkedProviderModels(key, definition, get);
   if (!models.includes(model))
     throw new SetupFailure(
       'live_model_unavailable',

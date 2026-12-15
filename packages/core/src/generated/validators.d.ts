@@ -146,6 +146,10 @@ export function ModelExchange(data: unknown): data is import('../contracts/gener
 export function ModelTurn(data: unknown): data is import('../contracts/generated').ModelTurn;
 export function ModelConfig(data: unknown): data is import('../contracts/generated').ModelConfig;
 export function SecretSlotStatus(data: unknown): data is import('../contracts/generated').SecretSlotStatus;
+export function ProviderCredentialStatus(data: unknown): data is import('../contracts/generated').ProviderCredentialStatus;
+export function ProviderCredential(data: unknown): data is import('../contracts/generated').ProviderCredential;
+export function ProviderCredentialCheckInput(data: unknown): data is import('../contracts/generated').ProviderCredentialCheckInput;
+export function ProviderCredentialCheck(data: unknown): data is import('../contracts/generated').ProviderCredentialCheck;
 export function SecretSlotList(data: unknown): data is import('../contracts/generated').SecretSlotList;
 export function SecretWrite(data: unknown): data is import('../contracts/generated').SecretWrite;
 export function SecretAudit(data: unknown): data is import('../contracts/generated').SecretAudit;

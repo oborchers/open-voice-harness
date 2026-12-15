@@ -10,22 +10,35 @@ import { dispatcherSecrets, summarySecrets } from './secrets';
 import { modelUsage } from './usage';
 
 type Profile = RuntimeConfig['profile'];
-function selectedModel(profile: Profile, secrets: SecretOptions) {
+function selectedModel(profile: Profile) {
   if (profile.conversation_title_model === 'summary' && profile.summary) {
     const config = summaryTextConfig(profile.summary);
     if (!config) return;
     return {
       config,
-      key: summarySecrets(profile, secrets).resolve('api_key'),
+      reference: 'summary.api_key' as const,
       idle: profile.summary.networkIdleMs,
       hourly: profile.summary.maxUsdPerHour,
     };
   }
-  if (profile.conversation_title_model === 'text' && profile.dispatcher) {
-    const config = profile.dispatcher;
-    const access = dispatcherAccess(config, dispatcherSecrets(profile, secrets).resolve);
-    return { config, key: () => access.key() };
-  }
+  if (profile.conversation_title_model === 'text' && profile.dispatcher)
+    return { config: profile.dispatcher, reference: 'dispatcher.api_key' as const };
+}
+
+function titleConnection(profile: Profile) {
+  const selected = selectedModel(profile);
+  if (!selected) return;
+  const {
+    context_window_tokens: window,
+    input_cost_per_token: input,
+    output_cost_per_token: output,
+  } = selected.config;
+  if (window === undefined || input === undefined || output === undefined) return;
+  return { ...selected, window, input, output };
+}
+
+export function titleCredentialReference(profile: Profile) {
+  return titleConnection(profile)?.reference;
 }
 
 /** Reuse the opted-in connection and price evidence. Do not query catalogs or retry inference. */
@@ -35,15 +48,16 @@ function titleModel(
   secrets: SecretOptions,
   http: ModelHttp = modelHttp,
 ): TitleModel | undefined {
-  const selected = selectedModel(profile, secrets);
+  const selected = titleConnection(profile);
   if (!selected) return;
-  const { config, idle, hourly } = selected;
-  const {
-    context_window_tokens: window,
-    input_cost_per_token: input,
-    output_cost_per_token: output,
-  } = config;
-  if (window === undefined || input === undefined || output === undefined) return;
+  const { config, idle, hourly, reference, window, input, output } = selected;
+  const dispatcher =
+    reference === 'dispatcher.api_key'
+      ? dispatcherAccess(config, dispatcherSecrets(profile, secrets).resolve)
+      : undefined;
+  const key = dispatcher
+    ? () => dispatcher.key()
+    : summarySecrets(profile, secrets).resolve('api_key');
   const cost = (inputTokens: number, outputTokens: number) =>
     inputTokens * input + outputTokens * output;
   return async (turn, sessionId, lifetime) => {
@@ -60,7 +74,7 @@ function titleModel(
     const provider = sdkModelProvider({
       config: { ...config, stream: false },
       http,
-      key: async () => selected.key(),
+      key: async () => key(),
       maxRetries: 0,
       usage: (credentialed) =>
         store.transaction(() => {

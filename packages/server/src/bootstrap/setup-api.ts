@@ -3,7 +3,7 @@ import type { Store, Tokens } from '@ovh/core';
 import type { ApiOptions } from '../ingress/api';
 import type { BrowserAuth } from '../ingress/browser-auth';
 import type { SetupControl } from '../ingress/setup';
-import type { SecretOptions } from '../platform/secrets';
+import type { RuntimePorts } from './conversation-runtime';
 import { watchToken } from '../platform/runtime';
 import openapi from '../../../../schemas/openapi.json';
 import type { configuration } from './configuration';
@@ -19,7 +19,7 @@ export function setupApi(
     registry: LiveRegistry;
     browserAuth: BrowserAuth | undefined;
   },
-  secrets?: Omit<SecretOptions, 'home'>,
+  ports: RuntimePorts,
 ): ApiOptions {
   const { store, tokens, session } = state;
   const { registry, origins, browserAuth, setup } = context;
@@ -34,12 +34,13 @@ export function setupApi(
     sessionId: session.id,
     origins,
     openapi,
-    ...browserPages(loaded, secrets, {
+    ...browserPages(loaded, ports.secrets, {
       registry,
       origins,
       store,
       sessionId: session.id,
       browserAuth,
+      ports,
     }),
   };
 }

@@ -6675,11 +6675,65 @@
       },
       "required": ["reference", "name", "store", "set", "writable"]
     },
+    "ProviderCredentialStatus": {
+      "enum": ["no_reference", "missing", "unreadable", "unverified", "verified", "rejected"]
+    },
+    "ProviderCredential": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "reference": { "type": "string" },
+        "provider": { "type": "string" },
+        "use": { "type": "string" },
+        "slot": { "type": "string" },
+        "source": { "type": "string" },
+        "name": { "type": "string" },
+        "status": { "$ref": "#/$defs/ProviderCredentialStatus" },
+        "shared": { "type": "array", "items": { "type": "string" } },
+        "writable": { "type": "boolean" },
+        "separateKey": { "type": "boolean" },
+        "writeTarget": { "type": "string" },
+        "catalogCheck": { "type": "boolean" },
+        "keyUrl": { "type": "string" }
+      },
+      "required": [
+        "reference",
+        "provider",
+        "use",
+        "slot",
+        "status",
+        "shared",
+        "writable",
+        "separateKey",
+        "catalogCheck",
+        "writeTarget"
+      ]
+    },
+    "ProviderCredentialCheckInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "reference": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "target": { "type": "string", "minLength": 1, "maxLength": 8000 }
+      },
+      "required": ["reference", "target"]
+    },
+    "ProviderCredentialCheck": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": ["verified", "rejected", "inconclusive", "missing", "unreadable", "forbidden"]
+        }
+      },
+      "required": ["status"]
+    },
     "SecretSlotList": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "keys": { "type": "array", "items": { "$ref": "#/$defs/SecretSlotStatus" } }
+        "keys": { "type": "array", "items": { "$ref": "#/$defs/SecretSlotStatus" } },
+        "providers": { "type": "array", "items": { "$ref": "#/$defs/ProviderCredential" } }
       },
       "required": ["keys"]
     },
@@ -6692,6 +6746,8 @@
           "minLength": 1,
           "maxLength": 256
         },
+        "target": { "type": "string", "maxLength": 8000 },
+        "separate": { "const": "true" },
         "value": {
           "type": "string",
           "minLength": 1,
@@ -9894,6 +9950,12 @@
     "/v1/settings/secrets": {
       "get": {
         "response": "SecretSlotList"
+      }
+    },
+    "/v1/settings/secrets/check": {
+      "post": {
+        "request": "ProviderCredentialCheckInput",
+        "response": "ProviderCredentialCheck"
       }
     },
     "/v1/settings/effective": {

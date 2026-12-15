@@ -199,6 +199,113 @@
         }
       }
     },
+    "/v1/settings/secrets/check": {
+      "post": {
+        "operationId": "post__v1_settings_secrets_check",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProviderCredentialCheckInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderCredentialCheck"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/settings/effective": {
       "get": {
         "operationId": "get__v1_settings_effective",
@@ -13756,6 +13863,115 @@
           "writable"
         ]
       },
+      "ProviderCredentialStatus": {
+        "enum": [
+          "no_reference",
+          "missing",
+          "unreadable",
+          "unverified",
+          "verified",
+          "rejected"
+        ]
+      },
+      "ProviderCredential": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "reference": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "use": {
+            "type": "string"
+          },
+          "slot": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ProviderCredentialStatus"
+          },
+          "shared": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "writable": {
+            "type": "boolean"
+          },
+          "separateKey": {
+            "type": "boolean"
+          },
+          "writeTarget": {
+            "type": "string"
+          },
+          "catalogCheck": {
+            "type": "boolean"
+          },
+          "keyUrl": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reference",
+          "provider",
+          "use",
+          "slot",
+          "status",
+          "shared",
+          "writable",
+          "separateKey",
+          "catalogCheck",
+          "writeTarget"
+        ]
+      },
+      "ProviderCredentialCheckInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "reference": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "target": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8000
+          }
+        },
+        "required": [
+          "reference",
+          "target"
+        ]
+      },
+      "ProviderCredentialCheck": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "enum": [
+              "verified",
+              "rejected",
+              "inconclusive",
+              "missing",
+              "unreadable",
+              "forbidden"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
       "SecretSlotList": {
         "type": "object",
         "additionalProperties": false,
@@ -13764,6 +13980,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/SecretSlotStatus"
+            }
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProviderCredential"
             }
           }
         },
@@ -13779,6 +14001,13 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 256
+          },
+          "target": {
+            "type": "string",
+            "maxLength": 8000
+          },
+          "separate": {
+            "const": "true"
           },
           "value": {
             "type": "string",

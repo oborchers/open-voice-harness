@@ -156,6 +156,7 @@ const gptDefinition: LiveAdapterDefinition<GptConfig> = {
       ...(delegationSelection
         ? {
             delegationSelection,
+            delegationCredentialSlot: 'api_key',
             textModel: {
               credentialSlot: 'api_key',
               config: {

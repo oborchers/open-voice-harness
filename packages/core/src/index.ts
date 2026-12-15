@@ -54,7 +54,7 @@ export { EffectGate } from './effect-gate';
 export { RuntimeFailure as isRuntimeFailure } from './generated/validators.js';
 export { initializeSchema, runtimeSchemaVersion } from './sqlite-schema';
 
-export { parseSecretWrite } from './validation';
+export { parseProviderCredentialCheck, parseSecretWrite } from './validation';
 
 export { parseAgentActivity } from './validation';
 

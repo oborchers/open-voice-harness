@@ -2,7 +2,13 @@ import { configuration, type LaunchOptions } from './configuration';
 import type { SessionReport } from '../ingress/report';
 import { configuredLiveSettings } from './live-settings';
 import { liveRegistry } from './live-registry';
-import { dispatcherSecrets, liveSecrets, searchSecrets, summarySecrets } from './secrets';
+import {
+  dispatcherSecrets,
+  liveSecrets,
+  searchSecrets,
+  summarySecrets,
+  workspaceSecrets,
+} from './secrets';
 import { doctor } from './doctor';
 import { version } from '../version';
 import { writeBundle } from '../platform/report-bundle';
@@ -42,7 +48,7 @@ async function loadBundleCredentials(
 ): Promise<void> {
   const { profile, auth } = loaded.config.values;
   if (auth.token_env) rememberDiagnosticSecret(environment(auth.token_env));
-  const options = { home: loaded.home };
+  const options = workspaceSecrets(loaded);
   const groups = [
     ...registry.definitions.map(({ descriptor }) => liveSecrets(profile, descriptor, options)),
     dispatcherSecrets(profile, options),

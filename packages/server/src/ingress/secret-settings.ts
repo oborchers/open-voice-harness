@@ -1,19 +1,27 @@
-import { parseSecretWrite } from '@ovh/core';
-import type { RuntimeConfig, SecretAudit, SecretSlotList, SecretStore } from '@ovh/core/contracts';
+import { parseProviderCredentialCheck, parseSecretWrite } from '@ovh/core';
+import type { RuntimeConfig, SecretAudit } from '@ovh/core/contracts';
 import type { BrowserAuth } from './browser-auth';
 import { checkWebBoundary, localOperatorRequest } from './security';
 import { htmlPage, timeHtml } from './html-page';
 import { SecretWriteLimit } from './secret-limit';
 
-export interface SecretSlot {
-  name: string;
-  store: string;
-  open(): SecretStore;
-}
+import {
+  credentialList,
+  writeTarget,
+  readSlot,
+  checkCredential,
+  sharedUses,
+  canSeparate,
+  type CheckRecords,
+  type ProviderSnapshot,
+  type SecretSlot,
+} from './provider-credentials';
+
 interface Options {
   config: RuntimeConfig;
   origins: Set<string>;
-  slots: ReadonlyMap<string, SecretSlot>;
+  snapshot(): ProviderSnapshot;
+  evidence?: CheckRecords;
   browserAuth?: BrowserAuth;
   localNames?: ReadonlySet<string>;
   now(): number;
@@ -28,6 +36,7 @@ const jsonHeaders = {
     "default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
 };
 const listPath = '/v1/settings/secrets';
+const checkPath = `${listPath}/check`;
 function result(message: string, status = 200): Response {
   const heading = status === 200 ? 'Key saved' : 'Keys';
   const body = `<p>${message}</p><a class="action" href="/settings/secrets">Back to Keys</a><a class="secondary" href="/">Conversation</a>`;
@@ -60,20 +69,31 @@ function permitted(request: Request, options: Options): string | Response {
     return result('Settings access forbidden', 403);
   return 'local';
 }
-function canWriteSlot(request: Request, options: Options, slot: SecretSlot, peer: string) {
+function isLocalOperator(request: Request, options: Options, peer: string | undefined) {
+  return localOperatorRequest(
+    request,
+    options.config.server,
+    peer,
+    options.config.auth.mode === 'none' ? 'local' : 'operator',
+  );
+}
+function canWriteSlot(
+  request: Request,
+  options: Options,
+  slot: SecretSlot,
+  peer: string | undefined,
+) {
   return (
-    !options.localNames?.has(slot.name) ||
-    localOperatorRequest(
-      request,
-      options.config.server,
-      peer,
-      options.config.auth.mode === 'none' ? 'local' : 'operator',
-    )
+    !(slot.localOnly || options.localNames?.has(slot.name)) ||
+    isLocalOperator(request, options, peer)
   );
 }
 
+const failed = (error: string, status: number) =>
+  Response.json({ error }, { status, headers: jsonHeaders });
+
 class BodyTooLarge extends Error {}
-async function input(request: Request) {
+async function readBody(request: Request) {
   const reader = request.body?.getReader();
   if (!reader) throw new Error('Empty body');
   const chunks: Uint8Array[] = [];
@@ -98,30 +118,27 @@ async function input(request: Request) {
     bytes.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  const form = new URLSearchParams(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-  if (form.size !== 2 || form.getAll('reference').length !== 1 || form.getAll('value').length !== 1)
-    throw new Error('Invalid form');
-  const value = parseSecretWrite(Object.fromEntries(form));
+  return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+}
+
+async function input(request: Request) {
+  const form = new URLSearchParams(await readBody(request));
+  const fields = Object.fromEntries(form);
+  if (form.size !== Object.keys(fields).length) throw new Error('Duplicate field');
+  const value = parseSecretWrite(fields);
   if (new TextEncoder().encode(value.value).byteLength > 4096) throw new Error('Invalid value');
   return value;
 }
-async function list(request: Request, options: Options, peer: string | undefined) {
-  const keys: SecretSlotList['keys'] = [];
-  for (const [reference, slot] of options.slots)
-    keys.push({
-      reference,
-      name: slot.name,
-      store: slot.store,
-      set: Boolean(await slot.open().get(slot.name)),
-      writable: slot.store !== 'env' && canWriteSlot(request, options, slot, peer ?? ''),
-    });
-  return Response.json({ keys } satisfies SecretSlotList, { headers: jsonHeaders });
+
+function formRequest(request: Request) {
+  return (
+    request.headers.get('content-type')?.split(';')[0]?.trim() ===
+    'application/x-www-form-urlencoded'
+  );
 }
 
 /** The list is JSON like every /v1 route; its errors are too. */
 async function listing(request: Request, options: Options, peer: string | undefined) {
-  const failed = (error: string, status: number) =>
-    Response.json({ error }, { status, headers: jsonHeaders });
   const actor = permitted(request, options);
   if (actor instanceof Response)
     return failed(
@@ -130,25 +147,121 @@ async function listing(request: Request, options: Options, peer: string | undefi
     );
   if (request.method !== 'GET') return failed('Method not allowed', 405);
   try {
-    return await list(request, options, peer);
+    const list = await credentialList(
+      options.snapshot(),
+      {
+        write: (slot) => slot.store !== 'env' && canWriteSlot(request, options, slot, peer),
+        separate: isLocalOperator(request, options, peer),
+      },
+      options.evidence,
+    );
+    return Response.json(list, { headers: jsonHeaders });
   } catch {
     return failed('Keys could not be checked. Check the configured store.', 500);
   }
 }
 
+function resolveWrite(
+  options: Options,
+  body: Awaited<ReturnType<typeof input>>,
+  request: Request,
+  peer: string,
+) {
+  const snapshot = options.snapshot();
+  const slot = snapshot.slots.get(body.reference);
+  const target = writeTarget(snapshot, body.reference, slot);
+  if (body.separate) {
+    if (!isLocalOperator(request, options, peer)) return result('Local operator required', 403);
+    const use = snapshot.uses?.get(body.reference);
+    const local = use?.local;
+    if (
+      !local ||
+      !canSeparate(use, slot, slot ? sharedUses(snapshot.slots, slot).length - 1 : 0) ||
+      target !== body.target
+    )
+      return result('Key source changed. Reload settings.', 409);
+    return { slot: local, source: slot, target };
+  }
+  if (!slot) return result('Unknown credential reference', 400);
+  if (!canWriteSlot(request, options, slot, peer)) return result('Local operator required', 403);
+  if (slot.store === 'env') return result('Environment store is read-only', 400);
+  if (body.target !== target && (body.target || sharedUses(snapshot.slots, slot).length > 1))
+    return result('Confirm the affected uses in API keys settings.', 409);
+  return { slot, source: slot, target };
+}
+
+async function check(request: Request, options: Options, valid: () => boolean): Promise<Response> {
+  if (request.headers.get('content-type')?.split(';')[0]?.trim() !== 'application/json')
+    return failed('JSON content type required', 415);
+  if (Number(request.headers.get('content-length')) > 16384)
+    return failed('Request body too large', 413);
+  let fields;
+  try {
+    fields = parseProviderCredentialCheck(JSON.parse(await readBody(request)));
+  } catch (error) {
+    return error instanceof BodyTooLarge
+      ? failed('Request body too large', 413)
+      : failed('Invalid check form', 400);
+  }
+  if (!valid()) return failed('Sign-in expired', 401);
+  const { reference, target } = fields;
+  const snapshot = options.snapshot();
+  const slot = snapshot.slots.get(reference);
+  const use = snapshot.uses?.get(reference);
+  if (!slot || !use?.check)
+    return failed('A model catalog check is unavailable for this source', 400);
+  if (target !== writeTarget(snapshot, reference, slot))
+    return failed('Key source changed. Reload settings.', 409);
+  try {
+    const evidence = await checkCredential(slot, use, {
+      reference,
+      valid,
+      evidence: options.evidence,
+    });
+    return evidence
+      ? Response.json(evidence, { headers: jsonHeaders })
+      : failed('Sign-in expired', 401);
+  } catch {
+    return failed('The result could not be saved.', 500);
+  }
+}
+
+async function storeKey(
+  options: Options,
+  body: Awaited<ReturnType<typeof input>>,
+  context: { request: Request; actor: string; peer: string; valid(): boolean },
+) {
+  const { request, actor, peer } = context;
+  const resolved = resolveWrite(options, body, request, peer);
+  if (resolved instanceof Response) return resolved;
+  try {
+    if ((await readSlot(resolved.source)).status === 'unreadable')
+      return result('The current key source could not be read.', 500);
+    if (!context.valid()) return result('Sign-in expired', 401);
+    const { slot } = resolved;
+    if (body.separate && (await readSlot(slot)).status !== 'missing')
+      return result('A separate key already exists or could not be read.', 409);
+    if (!context.valid()) return result('Sign-in expired', 401);
+    const current = resolveWrite(options, body, request, peer);
+    if (current instanceof Response || resolved.target !== current.target)
+      return result('Key source changed. Reload settings.', 409);
+    await slot.open().set(slot.name, body.value);
+    options.audit({ name: slot.name, store: slot.store, actor });
+    return result(`Set. ${timeHtml(options.now())}`);
+  } catch {
+    return result('Key could not be saved. Check the configured store.', 500);
+  }
+}
 export function secretSettings(options: Options) {
   const limit = new SecretWriteLimit(() => options.now());
+  const checks = new SecretWriteLimit(() => options.now());
   async function write(
     request: Request,
     actor: string,
     peer: string | undefined,
     valid: () => boolean,
   ) {
-    if (
-      request.headers.get('content-type')?.split(';')[0]?.trim() !==
-      'application/x-www-form-urlencoded'
-    )
-      return result('Form content type required', 415);
+    if (!formRequest(request)) return result('Form content type required', 415);
     if (!peer) return result('Peer address required', 403);
     if (!limit.allow(peer)) return result('Too many writes. Try again in one minute.', 429);
     if (Number(request.headers.get('content-length')) > 16384)
@@ -162,18 +275,9 @@ export function secretSettings(options: Options) {
         : result('Invalid key form', 400);
     }
     if (!valid()) return result('Sign-in expired', 401);
-    const slot = options.slots.get(body.reference);
-    if (!slot) return result('Unknown profile reference', 400);
-    if (!canWriteSlot(request, options, slot, peer)) return result('Local operator required', 403);
-    if (slot.store === 'env') return result('Environment store is read-only', 400);
-    try {
-      await slot.open().set(slot.name, body.value);
-      options.audit({ name: slot.name, store: slot.store, actor });
-      return result(`Set. ${timeHtml(options.now())}`);
-    } catch {
-      return result('Key could not be saved. Check the configured store.', 500);
-    }
+    return storeKey(options, body, { request, actor, peer, valid });
   }
+
   return async (
     request: Request,
     peer?: string,
@@ -181,8 +285,14 @@ export function secretSettings(options: Options) {
   ): Promise<Response | undefined> => {
     const path = new URL(request.url).pathname;
     if (path === listPath) return listing(request, options, peer);
-    if (path !== '/settings/secrets') return;
+    if (path !== '/settings/secrets' && path !== checkPath) return;
     const actor = permitted(request, options);
+    if (path === checkPath) {
+      if (actor instanceof Response) return failed('Settings access forbidden', actor.status);
+      if (request.method !== 'POST') return failed('Method not allowed', 405);
+      if (!peer || !checks.allow(peer)) return failed('Try again in one minute.', peer ? 429 : 403);
+      return check(request, options, valid);
+    }
     if (actor instanceof Response) return actor;
     if (request.method === 'POST') return write(request, actor, peer, valid);
     if (request.method !== 'GET') return result('Method not allowed', 405);

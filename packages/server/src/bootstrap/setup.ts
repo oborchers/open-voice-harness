@@ -15,7 +15,7 @@ import { configuration, type LaunchOptions } from './configuration';
 import type { RuntimePorts } from './conversation-runtime';
 import type { LiveRegistry } from './live-registry';
 import { validateLiveModel } from './model-check';
-import { dispatcherSecrets, liveSecrets } from './secrets';
+import { dispatcherSecrets, liveSecrets, workspaceSecrets } from './secrets';
 import { logRuntimeFailure } from '../platform/process-diagnostics';
 
 type Loaded = ReturnType<typeof configuration>;
@@ -312,7 +312,7 @@ async function completeSetup(
 
 export function setupControl(options: SetupOptions): SetupControl {
   const { registry, ports } = options;
-  const secrets = { home: options.home, ...ports.secrets };
+  const secrets = workspaceSecrets(configuration(options.launch), ports.secrets);
   const path = `${options.home}/profiles/default/profile.toml`;
   let writing = false;
 
