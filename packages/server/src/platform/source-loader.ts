@@ -1,10 +1,16 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { lstatSync } from 'node:fs';
 import { join } from 'node:path';
-import type { InstructionSnapshot, ResolvedSources, SkillSource } from '@ovh/core/contracts';
-import { absolute, clock } from './runtime';
+import type {
+  InstructionSnapshot,
+  NativeSkillSource,
+  ResolvedSources,
+  SkillSnapshot,
+} from '@ovh/core/contracts';
+import { clock } from './runtime';
 import { sourceFile } from './source-files';
 import { sourceDisplayPath, sourceLocations } from './source-locations';
-import type { SourceWorkspace } from './source-locations';
+import type { SkillRoot, SourceWorkspace } from './source-locations';
 import { discoverAgents, discoverSkills } from './source-discovery';
 
 const ruleNames = ['AGENTS.override.md', 'AGENTS.md', 'CLAUDE.md', '.claude/CLAUDE.md'];
@@ -59,32 +65,58 @@ export function loadRules(loaded: SourceWorkspace) {
   };
 }
 
-export function sourceLayers(loaded: SourceWorkspace, skillBase: string) {
-  const diagnostics: string[] = [];
-  const skillPaths = new Map<SkillSource, string>();
-  const options = loaded.config.values.profile.sources;
-  const locations = sourceLocations(loaded);
-  locations.push({
-    name: 'profile',
-    skills: (options?.skill_paths ?? []).map((path) => absolute(path, skillBase)),
-    agents: [],
+export function skillDiscoveries(
+  loaded: SourceWorkspace,
+  enabled: readonly NativeSkillSource[],
+  paths: readonly string[],
+) {
+  const roots: SkillRoot[] = [
+    ...sourceLocations(loaded).flatMap(({ skills }) => skills),
+    ...paths.map((path) => ({ path, kind: 'explicit', scope: 'profile' }) as const),
+  ];
+  return roots.map((root) => {
+    const diagnostics: string[] = [];
+    const result =
+      root.native && !enabled.includes(root.native)
+        ? null
+        : discoverSkills(root.path, root.scope, diagnostics);
+    let status: SkillSnapshot['roots'][number]['status'] = 'disabled';
+    if (result) status = result.present ? 'ready' : 'missing';
+    if (diagnostics.length) status = 'error';
+    return {
+      root: { ...root, status, diagnostics },
+      skills: (result?.skills ?? []).map(({ skill, installed }) => ({
+        skill,
+        linked: skill.path !== installed,
+        installedPath: sourceDisplayPath(loaded, installed, root.scope, root.path),
+      })),
+    };
   });
-  const layers = locations.map((location) => {
-    const sources: Omit<ResolvedSources, 'origins'> = {
+}
+export function agentLayers(loaded: SourceWorkspace) {
+  const diagnostics: string[] = [];
+  const layers = sourceLocations(loaded).map((location) => ({
+    name: location.name,
+    trusted: true,
+    sources: {
       instructions: [],
       skills: [],
       hooks: [],
       mcpServers: [],
-      agentDefinitions: [],
-    };
-    for (const path of location.skills) {
-      for (const { skill, installed } of discoverSkills(path, location.name, diagnostics)) {
-        sources.skills.push(skill);
-        skillPaths.set(skill, sourceDisplayPath(loaded, installed, location.name, path));
-      }
-    }
-    sources.agentDefinitions = discoverAgents(location, diagnostics);
-    return { name: location.name, trusted: true, sources };
-  });
-  return { layers, diagnostics, skillPaths };
+      agentDefinitions: discoverAgents(location, diagnostics),
+    },
+  }));
+  return { layers, diagnostics };
+}
+
+/** Carries the accepted skill selection through the asynchronous model and tool loop. */
+export function skillExecutionContext<T>() {
+  const sources = new AsyncLocalStorage<T>();
+  return {
+    current: () => sources.getStore(),
+    capture:
+      (snapshot: T) =>
+      <R>(work: () => R): R =>
+        sources.run(snapshot, work),
+  };
 }

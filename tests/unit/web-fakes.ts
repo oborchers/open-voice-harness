@@ -354,6 +354,10 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
     origins: { enabled: 'defaults' },
     applies: 'next-call',
   };
+  const skillSelection = {
+    skill_sources: { value: [], origin: 'defaults' },
+    skill_paths: { value: [], origin: 'defaults' },
+  };
   const api: Api = {
     callStatus: () => Promise.resolve({ call: null }),
     endDisplayedCall: () => Promise.resolve({ ended: false }),
@@ -369,6 +373,17 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
         skills: [],
       }),
     reloadInstructions: () => api.instructions(),
+    skillSettings: () =>
+      Promise.resolve({
+        active: null,
+        next: { loadedAt: at, entries: [], roots: [] },
+        projectTrusted: false,
+        selection: skillSelection,
+        global: skillSelection,
+        project: null,
+      }),
+    reloadSkills: () => api.skillSettings(),
+    saveSkillSettings: () => api.skillSettings(),
     mcpSettings: () =>
       Promise.resolve({
         servers: [],

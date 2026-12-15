@@ -38,6 +38,7 @@ import type { AttachmentFiles } from '../platform/attachments';
 import { TypedConversation } from '../ingress/typed-conversation';
 import { noTextModel, requireTextModel, typedModelRoute } from './typed-model';
 import { workspaceRules } from './sources';
+import { workspaceSkills } from './skill-settings';
 import { instructionReader } from './live-instructions';
 import { modelUsage } from './usage';
 import { delegatedUsage, voiceUsage } from './live-usage';
@@ -67,6 +68,7 @@ export interface RuntimePorts {
 export type VoiceRuntimePorts = RuntimePorts & {
   liveRegistry: LiveRegistry;
   rules: ReturnType<typeof workspaceRules>;
+  skills: ReturnType<typeof workspaceSkills>;
 };
 
 export function bindVoicePorts(
@@ -79,6 +81,7 @@ export function bindVoicePorts(
     ...ports,
     liveRegistry: registry,
     rules: workspaceRules(loaded),
+    skills: workspaceSkills(loaded),
     voiceActivity: admission.voice,
     agents: { ...ports.agents, ...admission },
   };
@@ -437,6 +440,7 @@ function attachTyped(owned: ReturnType<typeof ownedVoice>, options: TypedRuntime
         .filter(({ name }) => !['request_answer', 'ask_answer', instructionReader].includes(name)),
     runToolBatch,
     policy: callToolPolicy,
+    captureContext: services.ruleState.captureContext,
     instructions: () =>
       [
         backend_prompt ?? prompt ?? '',
@@ -496,6 +500,7 @@ function ownedVoice(
   return {
     ...resources,
     ruleFiles: resources.services.ruleState.files,
+    skillSettings: resources.services.ruleState.skillSettings,
     instructions: (reload: boolean) =>
       resources.services.ruleState.settings(audio.callActive, reload),
     get audio() {

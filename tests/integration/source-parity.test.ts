@@ -420,18 +420,22 @@ test('native path overrides apply only with opt-in in the standard OVH home', as
   try {
     for (const [name] of previous) delete process.env[name];
     const defaults = sourceLocations(standard)[0]!;
-    expect(defaults.skills.some((path) => path.endsWith('/.agents/skills'))).toBe(true);
-    expect(defaults.skills.some((path) => path.endsWith('/.pi/agent/skills'))).toBe(true);
+    expect(defaults.skills.some(({ path }) => path.endsWith('/.agents/skills'))).toBe(true);
+    expect(defaults.skills.some(({ path }) => path.endsWith('/.pi/agent/skills'))).toBe(true);
     process.env['CODEX_HOME'] = join(opts.root, 'codex-config');
     process.env['CLAUDE_CONFIG_DIR'] = join(opts.root, 'claude-config');
     process.env['XDG_CONFIG_HOME'] = join(opts.root, 'xdg-config');
     process.env['PI_CODING_AGENT_DIR'] = join(opts.root, 'pi-config');
     const global = sourceLocations(standard)[0]!;
-    expect(global.skills).toContain(join(opts.root, 'codex-config/skills'));
-    expect(global.skills).toContain(join(opts.root, 'claude-config/skills'));
-    expect(global.skills).toContain(join(opts.root, 'xdg-config/opencode/skills'));
-    expect(global.skills).toContain(join(opts.root, 'pi-config/skills'));
-    expect(global.skills.some((path) => path.endsWith('/.pi/agent/skills'))).toBe(false);
+    expect(global.skills.map(({ path }) => path)).toContain(join(opts.root, 'codex-config/skills'));
+    expect(global.skills.map(({ path }) => path)).toContain(
+      join(opts.root, 'claude-config/skills'),
+    );
+    expect(global.skills.map(({ path }) => path)).toContain(
+      join(opts.root, 'xdg-config/opencode/skills'),
+    );
+    expect(global.skills.map(({ path }) => path)).toContain(join(opts.root, 'pi-config/skills'));
+    expect(global.skills.some(({ path }) => path.endsWith('/.pi/agent/skills'))).toBe(false);
     expect(global.ruleRoot).toBe(globalFolder());
 
     skill(join(opts.root, 'codex-config/skills'), 'ambient-codex');
@@ -443,9 +447,13 @@ test('native path overrides apply only with opt-in in the standard OVH home', as
 
     process.env['PI_CODING_AGENT_DIR'] = '~/moved-pi';
     const user = join(globalFolder(), '..');
-    expect(sourceLocations(standard)[0]!.skills).toContain(join(user, 'moved-pi/skills'));
+    expect(sourceLocations(standard)[0]!.skills.map(({ path }) => path)).toContain(
+      join(user, 'moved-pi/skills'),
+    );
     process.env['PI_CODING_AGENT_DIR'] = '~';
-    expect(sourceLocations(standard)[0]!.skills).toContain(join(user, 'skills'));
+    expect(sourceLocations(standard)[0]!.skills.map(({ path }) => path)).toContain(
+      join(user, 'skills'),
+    );
   } finally {
     for (const [name, value] of previous) {
       if (value === undefined) delete process.env[name];

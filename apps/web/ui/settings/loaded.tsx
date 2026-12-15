@@ -4,24 +4,32 @@ import { Button } from '../button';
 
 export function useLoaded<T>(load: () => Promise<T>, enabled = true, refreshKey = '') {
   const loader = useRef(load);
+  const revision = useRef(0);
   const [data, setData] = useState<{ value: T }>();
   const [failed, setFailed] = useState<{ status: number | undefined }>();
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!enabled) return;
     let current = true;
+    const request = revision.current;
     setFailed(undefined);
     void loader.current().then(
-      (value) => current && setData({ value }),
+      (value) => current && request === revision.current && setData({ value }),
       (error: unknown) =>
-        current && setFailed({ status: error instanceof ApiError ? error.status : undefined }),
+        current &&
+        request === revision.current &&
+        setFailed({ status: error instanceof ApiError ? error.status : undefined }),
     );
     return () => {
       current = false;
     };
   }, [attempt, enabled, refreshKey]);
   const reload = () => setAttempt((previous) => previous + 1);
-  const replace = useCallback((value: T) => setData({ value }), []);
+  const replace = useCallback((value: T) => {
+    revision.current++;
+    setFailed(undefined);
+    setData({ value });
+  }, []);
   return { data, failed, reload, replace };
 }
 

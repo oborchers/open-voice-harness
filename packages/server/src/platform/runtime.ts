@@ -11,7 +11,7 @@ import {
   unlinkSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
-import { resolve, dirname } from 'node:path';
+import { resolve, dirname, isAbsolute } from 'node:path';
 import { parse, stringify } from 'smol-toml';
 import type { Clock, Digest, Identity } from '@ovh/core/contracts';
 
@@ -27,6 +27,11 @@ export function folder(path: string): string {
 }
 export function absolute(path: string, base: string): string {
   return path.startsWith('~/') ? resolve(homedir(), path.slice(2)) : resolve(base, path);
+}
+export function absoluteSkillDirectory(path: string): string | undefined {
+  if (path.includes('\0')) return;
+  if (path === '~' || path.startsWith('~/')) return absolute(path === '~' ? '~/' : path, '.');
+  if (isAbsolute(path)) return resolve(path);
 }
 export function globalFolder(): string {
   return resolve(homedir(), '.ovh');

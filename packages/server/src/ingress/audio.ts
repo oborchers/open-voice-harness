@@ -75,6 +75,7 @@ export interface RelayOptions {
   expireVoiceMessages?: () => void;
   callState?: (active: boolean) => void;
   startCall?: () => void;
+  finishCall?: () => void;
   backgroundWork?: () => boolean;
 }
 export class VoiceRelay implements AudioRelay {
@@ -568,6 +569,7 @@ export class VoiceRelay implements AudioRelay {
     this.channel.finish();
     if (this.claimed) this.options.store.voiceStatus(this.session.id, 'detached');
     this.claimed = false;
+    this.options.finishCall?.();
   }
   private endCall(
     signal: 'call_ended' | 'provider_ended' | 'provider_expired' | 'silence_timeout' | 'time_limit',

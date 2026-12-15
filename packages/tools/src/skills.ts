@@ -7,7 +7,7 @@ import type {
 import type { Tools } from './registry';
 import { builtinDefinitions } from './generated/builtins';
 
-export function skillCatalog(sources: ResolvedSources, offset = 0) {
+export function skillCatalog(sources: Pick<ResolvedSources, 'skills'>, offset = 0) {
   return {
     skills: sources.skills.slice(offset).map(({ name, description }) => ({ name, description })),
     nextOffset: null,
@@ -17,7 +17,7 @@ export function skillCatalog(sources: ResolvedSources, offset = 0) {
 }
 export function skillTools(
   tools: Tools,
-  sources: ResolvedSources,
+  sources: () => Pick<ResolvedSources, 'skills'>,
   options: {
     load: (skill: ResolvedSources['skills'][number], resource: string | null) => Promise<JsonValue>;
   },
@@ -26,7 +26,7 @@ export function skillTools(
     builtinDefinitions.find(({ name }) => name === 'skills_list')!,
     (input) => {
       const { offset } = input as unknown as SkillsListInput;
-      const catalog = skillCatalog(sources, offset);
+      const catalog = skillCatalog(sources(), offset);
       return Promise.resolve({ ...catalog, skills: catalog.skills.map((skill) => ({ ...skill })) });
     },
     'tool:skills_list',
@@ -35,7 +35,7 @@ export function skillTools(
     builtinDefinitions.find(({ name }) => name === 'skill_load')!,
     (input) => {
       const args = input as unknown as SkillLoadInput;
-      const skill = sources.skills.find((entry) => entry.name === args.name);
+      const skill = sources().skills.find((entry) => entry.name === args.name);
       if (!skill) throw new Error('Unknown skill');
       return options.load(skill, args.resource);
     },

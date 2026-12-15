@@ -15,6 +15,7 @@ import type {
   PreToolInput,
   ToolBoundary,
   ResolvedSources,
+  SkillSettingsInput,
   PendingInput,
 } from '@ovh/core/contracts';
 import {
@@ -29,7 +30,9 @@ import type { SourceLayer } from '@ovh/tools';
 import { clock, identity, readLayer } from '../platform/runtime';
 import { ToolRuntime } from '../platform/tool-runtime';
 import { loadSources, selectedRuleFiles, withRules, workspaceRules } from './sources';
-import { sourceFile, skillResource } from '../platform/source-files';
+import { withSkills, workspaceSkills } from './skill-settings';
+import { sourceFile, selectedSkillPath } from '../platform/source-files';
+import { skillExecutionContext } from '../platform/source-loader';
 import { mcpRuntime } from '../platform/mcp-runtime';
 import { builtinExecutor } from './search';
 import type { SecretOptions } from '../platform/secrets';
@@ -155,18 +158,20 @@ function withFolderPreview(enabled: string[] | undefined): string[] | undefined 
 export function toolServices(
   store: Store,
   sessionId: SessionId,
-  loaded: { cwd: string; home: string; config: EffectiveConfig },
+  loaded: Parameters<typeof workspaceSkills>[0],
   backends: ReadonlyMap<string, SearchBackend> = searchBackends,
   ports: {
     secrets?: Omit<SecretOptions, 'home'>;
     searchHttp?: SearchHttp;
     rules?: ReturnType<typeof workspaceRules>;
+    skills?: ReturnType<typeof workspaceSkills>;
   } = {},
 ) {
   const { config, cwd } = loaded;
   const profile = config.values.profile;
   const rules = ports.rules ?? workspaceRules(loaded);
-  const local = loadSources(loaded, hookLayers(loaded), rules.current());
+  const skills = ports.skills ?? workspaceSkills(loaded);
+  const local = loadSources(loaded, hookLayers(loaded), rules.current(), skills.current());
   const { sources } = local;
   const diagnostic = (message: string) =>
     store.recordEvent(sessionId, 'sources.diagnostic', { message });
@@ -185,8 +190,8 @@ export function toolServices(
     builtinExecutor({ profile, store, sessionId, home: loaded.home, ports, mcp, runtime }),
   );
   const http = installHttp(tools, loaded, ports.secrets, { store, sessionId });
-  installSourceTools(tools, store, sessionId, sources);
-  const ruleState = ruleTools(tools, rules, local, config, diagnostic);
+  const ruleState = sourceTools(tools, { rules, skills }, local.catalog, config, diagnostic);
+  installSourceTools(tools, store, sessionId, ruleState.skillCatalog);
   const hostedTools = searchCatalog(profile, tools, backends);
   return {
     reloadMcpTools: mcpReload(mcp, boundary, approval, profile.tools?.enabled),
@@ -246,39 +251,67 @@ function bindTools(tools: Tools, gate: EffectGate, close: () => void) {
   };
 }
 
-function ruleTools(
+function sourceTools(
   tools: Tools,
-  rules: ReturnType<typeof workspaceRules>,
-  { catalog, skillFiles }: Pick<ReturnType<typeof loadSources>, 'catalog' | 'skillFiles'>,
+  {
+    rules,
+    skills,
+  }: {
+    rules: ReturnType<typeof workspaceRules>;
+    skills: ReturnType<typeof workspaceSkills>;
+  },
+  catalog: ResolvedSources,
   { projectTrusted, values: { profile } }: EffectiveConfig,
   diagnostic: (message: string) => void,
 ) {
-  let pinned = rules.current();
-  let parts = instructionSources(withRules(catalog, pinned));
-  const sources = () => withRules(catalog, rules.current());
+  const execution = skillExecutionContext<ReturnType<typeof skills.current>>();
+  let pinnedRules = rules.current();
+  let pinnedSkills: ReturnType<typeof skills.current> | undefined;
+  let parts = instructionSources(withRules(withSkills(catalog, skills.current()), pinnedRules));
+  const sources = () =>
+    withRules(withSkills(catalog, execution.current() ?? skills.current()), rules.current());
   registerInstructionReader(tools, parts, profile);
   return {
     sources,
+    captureContext: () => execution.capture(skills.current()),
+    skillCatalog: () => (execution.current() ?? pinnedSkills ?? skills.current()).catalog,
     prompt: () => sourcePrompt(sources()),
-    files: () => [...selectedRuleFiles(rules.current().snapshot), ...skillFiles],
+    files: () => [...selectedRuleFiles(rules.current().snapshot), ...skills.current().files],
     settings(active: boolean, reload: boolean) {
       if (reload) rules.reload().diagnostics.forEach(diagnostic);
       return {
-        active: active ? pinned.snapshot : null,
+        active: active ? pinnedRules.snapshot : null,
         next: rules.current().snapshot,
         projectTrusted,
-        skills: skillFiles,
+        skills: skills.current().files,
+      };
+    },
+    skillSettings(this: void, action: 'get' | 'reload' | SkillSettingsInput) {
+      const current =
+        action === 'get'
+          ? skills.current()
+          : skills.reload(action === 'reload' ? undefined : action);
+      if (action !== 'get') current.diagnostics.forEach(diagnostic);
+      return {
+        active: pinnedSkills?.snapshot ?? null,
+        next: current.snapshot,
+        projectTrusted,
+        selection: current.selection,
+        global: current.global,
+        project: current.project,
       };
     },
     voice: {
       instructions: () => parts,
       startCall() {
-        const next = rules.current();
-        if (pinned === next) return;
-        pinned = next;
-        parts = instructionSources(withRules(catalog, pinned));
+        pinnedRules = rules.current();
+        pinnedSkills = skills.current();
+        parts = instructionSources(withRules(withSkills(catalog, pinnedSkills), pinnedRules));
         tools.removeTool(instructionReader, `tool:${instructionReader}`);
         registerInstructionReader(tools, parts, profile);
+      },
+      finishCall() {
+        pinnedSkills = undefined;
       },
     },
   };
@@ -323,12 +356,12 @@ function installSourceTools(
   tools: Tools,
   store: Store,
   sessionId: SessionId,
-  sources: ResolvedSources,
+  sources: Parameters<typeof skillTools>[1],
 ) {
   registerTaskResult(tools, (taskId) => taskToolResults(store, sessionId, taskId));
   skillTools(tools, sources, {
     load: (skill, resource) => {
-      const path = resource === null ? skill.path : skillResource(skill.path, resource);
+      const path = selectedSkillPath(skill.path, resource);
       return Promise.resolve({
         path,
         ...sourceFile(path),

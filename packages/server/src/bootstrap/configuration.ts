@@ -46,6 +46,7 @@ export function configuration(
   unlock?: ConfigLayer,
 ): {
   config: EffectiveConfig;
+  sharedSkillConfig: EffectiveConfig;
   cwd: string;
   statePath: string;
   home: string;
@@ -74,6 +75,13 @@ export function configuration(
   validateProfile(config.values.profile);
   return {
     config,
+    sharedSkillConfig: trusted
+      ? effectiveConfig(
+          layers.filter(({ name }) => name !== 'project' && !name.startsWith('profile:project:')),
+          false,
+          warn,
+        )
+      : config,
     warnings: [...warnings],
     cwd,
     home,

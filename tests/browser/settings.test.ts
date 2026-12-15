@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, type Page } from 'playwright';
@@ -14,9 +14,11 @@ async function withSettings(
   viewport = wide,
   setup?: (home: string) => void,
 ) {
-  const home = mkdtempSync(join(tmpdir(), 'ovh-browser-settings-'));
+  const root = mkdtempSync(join(tmpdir(), 'ovh-browser-settings-'));
+  const home = join(root, 'ovh');
+  mkdirSync(home);
   const cleanup: (() => void | Promise<void>)[] = [
-    () => rmSync(home, { force: true, recursive: true }),
+    () => rmSync(root, { force: true, recursive: true }),
   ];
   try {
     setup?.(home);
@@ -41,6 +43,17 @@ async function withSettings(
   } finally {
     for (const close of cleanup) await close();
   }
+}
+
+function writeSkill(folder: string, name: string, description: string) {
+  const directory = join(folder, name);
+  const path = join(directory, 'SKILL.md');
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(
+    path,
+    `---\nname: ${name}\ndescription: ${description}\n---\nFixture skill text.\n`,
+  );
+  return path;
 }
 
 test('choose a documented language, save a custom tag, and restore the default', async () => {
@@ -95,8 +108,8 @@ test('Personalization reloads a higher priority rule and shows why the old file 
       expect(readFileSync(rule, 'utf8')).toBe('Fixture rule content');
       expect(
         await page
-          .locator('main')
-          .filter({ hasText: 'Rule and skill files' })
+          .locator('section')
+          .filter({ has: page.getByRole('heading', { name: 'Next call', exact: true }) })
           .getByRole('textbox')
           .count(),
       ).toBe(0);
@@ -105,6 +118,165 @@ test('Personalization reloads a higher priority rule and shows why the old file 
     (home) => writeFileSync(join(home, 'CLAUDE.md'), 'Original fixture rule'),
   );
 });
+
+test('Personalization reloads the catalog from disk independently of rules', async () => {
+  const directory = `explicit-${'long-segment-'.repeat(12)}skills`;
+  await withSettings(
+    '/settings/personalization',
+    async (page, home) => {
+      await page.getByText('Read the existing fixture', { exact: true }).waitFor();
+      writeSkill(join(home, directory), 'added', 'Read the new fixture');
+      writeFileSync(join(home, 'AGENTS.md'), 'New fixture rule');
+      const newSkill = page.getByText('Read the new fixture', { exact: true });
+      expect(await newSkill.count()).toBe(0);
+      await page.getByRole('button', { name: 'Reload skills', exact: true }).press('Enter');
+      await newSkill.waitFor();
+      expect(await page.getByText(/\/CLAUDE\.md$/).count()).toBe(1);
+      expect(await page.getByText(/\/AGENTS\.md$/).count()).toBe(0);
+      expect(await page.getByText('Fixture skill text.', { exact: true }).count()).toBe(0);
+      expect(
+        await page
+          .locator('main')
+          .filter({ hasText: 'Rule and skill files' })
+          .evaluate((node) => node.scrollWidth <= node.clientWidth),
+      ).toBe(true);
+    },
+    narrow,
+    (home) => {
+      writeFileSync(
+        join(home, 'config.toml'),
+        `config_version=1\n[profile.sources]\nskill_paths=["./${directory}"]\n`,
+      );
+      writeFileSync(join(home, 'CLAUDE.md'), 'Original fixture rule');
+      writeSkill(join(home, directory), 'existing', 'Read the existing fixture');
+    },
+  );
+}, 15000);
+
+test('Personalization saves a Pi source and shows which same-name skill is selected', async () => {
+  const browserPath = '/settings/personalization';
+  await withSettings(
+    browserPath,
+    async (page, home) => {
+      const standard = writeSkill(join(home, 'skills'), 'report', 'Standard report description');
+      const piRoot = join(home, '../.pi/agent/skills');
+      const native = writeSkill(piRoot, 'report', 'Pi report description');
+      writeSkill(piRoot, 'pi-only', 'Pi-only skill description');
+      const standardText = readFileSync(standard, 'utf8');
+      const nativeText = readFileSync(native, 'utf8');
+      const reload = page.getByRole('button', { name: 'Reload skills', exact: true });
+      await reload.press('Enter');
+      await page.getByText('Standard report description', { exact: true }).waitFor();
+      const pi = page.getByRole('checkbox', { name: 'Pi', exact: true });
+      const save = page.getByRole('button', { name: 'Save skill sources', exact: true });
+      const piOnly = page.getByText('Pi-only skill description', { exact: true });
+      expect(await pi.isChecked()).toBe(false);
+      expect(await piOnly.count()).toBe(0);
+      await pi.press('Space');
+      await save.press('Enter');
+      await piOnly.waitFor();
+      const standardRow = page
+        .getByText('Standard report description', { exact: true })
+        .locator('..');
+      const piRow = page.getByText('Pi report description', { exact: true }).locator('..');
+      expect(await standardRow.getByText('Selected', { exact: true }).count()).toBe(1);
+      expect(await standardRow.getByText(/\/ovh\/skills\/report\/SKILL\.md$/).count()).toBe(1);
+      expect(await piRow.getByText('Lower priority', { exact: true }).count()).toBe(1);
+      expect(await piRow.getByText(/\/\.pi\/agent\/skills\/report\/SKILL\.md$/).count()).toBe(1);
+      await page.reload();
+      await piOnly.waitFor();
+      expect(await pi.isChecked()).toBe(true);
+      await pi.press('Space');
+      await save.press('Enter');
+      await piOnly.waitFor({ state: 'hidden' });
+      await page.reload();
+      await page.getByText('Standard report description', { exact: true }).waitFor();
+      expect(await pi.isChecked()).toBe(false);
+      expect(await page.getByText('Lower priority', { exact: true }).count()).toBe(0);
+      expect(readFileSync(standard, 'utf8')).toBe(standardText);
+      expect(readFileSync(native, 'utf8')).toBe(nativeText);
+    },
+    narrow,
+  );
+}, 15000);
+
+test('Personalization persists an added directory and can remove a path that is a file', async () => {
+  await withSettings(
+    '/settings/personalization',
+    async (page, home) => {
+      await page
+        .getByText('No skills found in the selected directories.', { exact: true })
+        .waitFor();
+      const invalid = join(home, 'not-a-folder');
+      writeFileSync(invalid, 'This fixture is a file.');
+      const directory = page.getByRole('textbox', { name: 'Additional skill directory' });
+      const remove = page.getByRole('button', { name: `Remove ${invalid}`, exact: true });
+      const save = page.getByRole('button', { name: 'Save skill sources', exact: true });
+      const saved = page.getByRole('status').filter({ hasText: 'Skill sources saved' });
+      const warning = page.getByText(/Some files could not be read|This path is a file/).first();
+      await directory.fill(invalid);
+      await page.getByRole('button', { name: 'Add directory', exact: true }).press('Enter');
+      await save.press('Enter');
+      await saved.waitFor();
+      await warning.waitFor();
+      await page.reload();
+      await remove.waitFor();
+      await warning.waitFor();
+      await remove.press('Enter');
+      await save.press('Enter');
+      await saved.waitFor();
+      await warning.waitFor({ state: 'hidden' });
+      await page.reload();
+      await page.getByText('No additional directories selected.', { exact: true }).waitFor();
+      expect(await remove.count()).toBe(0);
+      expect(readFileSync(invalid, 'utf8')).toBe('This fixture is a file.');
+    },
+    narrow,
+  );
+}, 15000);
+
+test('Personalization preserves the catalog after an interrupted reload and can retry', async () => {
+  await withSettings(
+    '/settings/personalization',
+    async (page, home) => {
+      const reload = page.getByRole('button', { name: 'Reload skills', exact: true });
+      await page.getByText('Original skill description', { exact: true }).waitFor();
+      writeSkill(join(home, 'skills'), 'new', 'New skill description');
+      const interrupted = Promise.withResolvers<void>();
+      let requests = 0;
+      const endpoint = '**/v1/settings/skills';
+      await page.route(endpoint, async (route) => {
+        requests += 1;
+        await interrupted.promise;
+        await route.abort('internetdisconnected');
+      });
+      try {
+        await reload.press('Enter');
+        await page
+          .getByRole('status')
+          .filter({ hasText: /Reloading skills/ })
+          .waitFor();
+        await reload.press('Enter');
+      } finally {
+        interrupted.resolve();
+      }
+      await page
+        .getByRole('alert')
+        .filter({ hasText: /skills.*could not|could not.*skills/i })
+        .waitFor();
+      expect(requests).toBe(1);
+      expect(await page.getByText('Original skill description', { exact: true }).count()).toBe(1);
+      expect(await page.getByText('New skill description', { exact: true }).count()).toBe(0);
+      await page.unroute(endpoint);
+      await reload.press('Enter');
+      await page.getByText('New skill description', { exact: true }).waitFor();
+    },
+    narrow,
+    (home) => {
+      writeSkill(join(home, 'skills'), 'original', 'Original skill description');
+    },
+  );
+}, 15000);
 
 test('Back to app leaves Settings after opening a direct Models link', async () => {
   await withSettings(

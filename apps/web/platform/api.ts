@@ -15,6 +15,8 @@ import type {
   CallStatus,
   BrowserEffectiveConfig,
   InstructionSettings,
+  SkillSettings,
+  SkillSettingsInput,
   RuleFiles,
   Conversation,
   ConversationAttachment,
@@ -46,6 +48,9 @@ export interface Api {
   ruleFiles(): Promise<RuleFiles>;
   instructions(): Promise<InstructionSettings>;
   reloadInstructions(): Promise<InstructionSettings>;
+  skillSettings(): Promise<SkillSettings>;
+  reloadSkills(): Promise<SkillSettings>;
+  saveSkillSettings(input: SkillSettingsInput): Promise<SkillSettings>;
   mcpSettings(): Promise<McpSettings>;
   mcpSignIn(server: string): Promise<McpSignIn>;
   mcpSignOut(server: string): Promise<void>;
@@ -244,6 +249,9 @@ export function httpApi(
     ruleFiles: () => json('/v1/settings/rule-files'),
     instructions: () => json('/v1/settings/instructions'),
     reloadInstructions: () => json('/v1/settings/instructions', 'POST'),
+    skillSettings: () => json('/v1/settings/skills'),
+    reloadSkills: () => json('/v1/settings/skills', 'POST'),
+    saveSkillSettings: (input) => json('/v1/settings/skills', 'PUT', input),
     ...mcpSettingsApi(json),
     ...callControlApi(fetch, json),
     saveSetup: (input) => saveSetup(fetch, input),

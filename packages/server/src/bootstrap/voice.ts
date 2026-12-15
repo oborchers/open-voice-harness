@@ -65,6 +65,7 @@ export function voiceRelay(
     hostedTools: HostedTool[];
     instructions(): ReturnType<typeof instructionSources>;
     startCall(): void;
+    finishCall?(): void;
     attention?: AttentionSignal;
     endSession?: () => void;
     expireVoiceMessages?: () => void;
@@ -136,12 +137,19 @@ export function voiceRelay(
 function voiceHooks(
   tools: Pick<
     RelayOptions,
-    'attention' | 'endSession' | 'expireVoiceMessages' | 'callState' | 'backgroundWork'
+    | 'attention'
+    | 'endSession'
+    | 'expireVoiceMessages'
+    | 'callState'
+    | 'backgroundWork'
+    | 'finishCall'
   >,
 ) {
-  const { attention, endSession, expireVoiceMessages, callState, backgroundWork } = tools;
+  const { attention, endSession, expireVoiceMessages, callState, backgroundWork, finishCall } =
+    tools;
   return {
     ...(attention ? { attention } : {}),
+    ...(finishCall ? { finishCall } : {}),
     ...(endSession ? { endSession } : {}),
     ...(expireVoiceMessages ? { expireVoiceMessages } : {}),
     ...(callState ? { callState } : {}),

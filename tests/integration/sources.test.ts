@@ -13,7 +13,13 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { trust, configuration } from '@ovh/server';
 import { conversationId, taskText } from '@ovh/core';
-import type { InstructionSettings, ModelTurn, TypedMessage } from '@ovh/core/contracts';
+import type {
+  InstructionSettings,
+  ModelTurn,
+  SkillSettings,
+  SkillSettingsInput,
+  TypedMessage,
+} from '@ovh/core/contracts';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { skillCatalog, sourcePrompt } from '@ovh/tools';
 import type { JsonValue } from '@ovh/core/contracts';
@@ -712,4 +718,371 @@ test('browser rule files report the runtime snapshot and omit source contents', 
     runtime.close();
     rmSync(root, { force: true, recursive: true });
   }
+});
+
+async function readSkills(url: string, method = 'GET', input?: SkillSettingsInput) {
+  const response = await skillRequest(url, method, input);
+  expect(response.status).toBe(200);
+  expect(response.headers.get('Cache-Control')).toBe('no-store');
+  return (await response.json()) as SkillSettings;
+}
+
+function skillRequest(url: string, method: string, input?: SkillSettingsInput) {
+  const endpoint = new URL('/v1/settings/skills', url);
+  return fetch(endpoint, {
+    method,
+    headers: { Origin: endpoint.origin, ...(input && { 'Content-Type': 'application/json' }) },
+    ...(input && { body: JSON.stringify(input) }),
+  });
+}
+
+function selectedSkills(snapshot: SkillSettings['next']) {
+  return snapshot.entries.filter(({ status }) => status === 'selected');
+}
+
+test('skill reload follows a replaced alias and promotes the next source without reloading rules', async () => {
+  const opts = workspace('[profile.sources]\nskill_sources=["pi"]');
+  trust(opts);
+  const shared = join(opts.cwd, '.agents/skills/report/SKILL.md');
+  const pi = skill(join(opts.cwd, '.pi/skills'), 'report', 'Pi description', 'PI_BODY');
+  const old = skill(join(opts.root, 'old'), 'report', 'Old description', 'OLD_BODY');
+  const current = skill(join(opts.root, 'current'), 'report', 'New description', 'NEW_BODY');
+  const alias = join(opts.home, 'skills/report/SKILL.md');
+  put(join(opts.cwd, 'CLAUDE.md'), 'ORIGINAL_RULE');
+  for (const link of [alias, shared]) {
+    mkdirSync(dirname(link), { recursive: true });
+    symlinkSync(old, link);
+  }
+  const app = launch(opts);
+  const load = async () =>
+    outcome(await app.tools.invoke('skill_load', { name: 'report', resource: null })).result;
+  const before = (await readSkills(app.url)).next;
+  expect(before.entries.map(({ resolvedPath }) => resolvedPath)).toEqual([old, pi]);
+  expect(selectedSkills(before)).toMatchObject([
+    {
+      description: 'Old description',
+      resolvedPath: old,
+      installedPath: './.agents/skills/report/SKILL.md',
+    },
+  ]);
+  rmSync(alias);
+  rmSync(shared);
+  symlinkSync(current, shared);
+  put(join(opts.cwd, 'AGENTS.md'), 'UNRELOADED_RULE');
+  skill(join(opts.cwd, '.agents/skills'), 'new', 'New local skill');
+  expect(await load()).toMatchObject({ path: old, text: readFileSync(old, 'utf8') });
+  const updated = await readSkills(app.url, 'POST');
+  expect(selectedSkills(updated.next)).toMatchObject([
+    { name: 'new', description: 'New local skill' },
+    { name: 'report', description: 'New description', resolvedPath: current },
+  ]);
+  expect(updated.next.entries.find(({ resolvedPath }) => resolvedPath === pi)?.status).toBe(
+    'shadowed',
+  );
+  expect(JSON.stringify(updated)).not.toMatch(/_BODY|UNRELOADED_RULE/);
+  expect(await load()).toMatchObject({ path: current, text: readFileSync(current, 'utf8') });
+  expect(app.sources.instructions.map(({ text }) => text)).toContain('ORIGINAL_RULE');
+  rmSync(shared);
+  await readSkills(app.url, 'POST');
+  expect(await load()).toMatchObject({ path: pi, text: readFileSync(pi, 'utf8') });
+  for (const [file, body] of [
+    [old, 'OLD_BODY'],
+    [current, 'NEW_BODY'],
+    [pi, 'PI_BODY'],
+  ] as const)
+    expect(readFileSync(file, 'utf8')).toContain(body);
+});
+
+test.each(['gpt-live', 'gemini-live'] as const)(
+  'skill reload leaves the active %s call pinned and updates both conversations on their next call',
+  async (adapter) => {
+    const gpt = adapter === 'gpt-live';
+    const opts = workspace(`[profile]
+prompt="Test voice"
+[profile.live]
+adapter="${adapter}"
+[profile.live.adapters.${adapter}]
+model="${gpt ? 'gpt-live-1.1' : 'gemini-4-live'}"
+transport="websocket"
+${gpt ? 'responsesModel="fixture"' : ''}`);
+    const root = join(opts.cwd, '.agents/skills');
+    const original = skill(
+      join(opts.root, 'old'),
+      'report',
+      'CATALOG_BEFORE_SCAN',
+      'ORIGINAL_CONTENT',
+    );
+    const alternative = skill(
+      join(opts.root, 'new'),
+      'report',
+      'CATALOG_AFTER_SCAN',
+      'AFTER_CONTENT',
+    );
+    const installed = join(root, 'report/SKILL.md');
+    mkdirSync(dirname(installed), { recursive: true });
+    symlinkSync(original, installed);
+    trust(opts);
+    put(join(opts.cwd, 'CLAUDE.md'), 'RULE_BEFORE_SCAN');
+    const voice = provider();
+    const gemini = geminiPeer();
+    const setups = () =>
+      gpt
+        ? voice.requests.filter((frame) => frame['type'] === 'session.start')
+        : gemini.frames.filter(({ setup }) => setup);
+    const app = start(opts, { liveSockets: gpt ? voice.factory : gemini.factory });
+    cleanup.push(() => app.close());
+
+    const getSkill = async (id: string) => {
+      const args = { name: 'report', resource: null };
+      if (gpt) {
+        const result = voice.result(id);
+        voice.call(id, 'skill_load', args);
+        return (await result).item.output;
+      }
+      const result = gemini.result(id);
+      gemini.call({ id, name: 'skill_load', args });
+      return JSON.stringify((await result).response.output);
+    };
+    const first = await client(app.url, cleanup);
+    expect(JSON.stringify(setups()[0])).toContain('CATALOG_BEFORE_SCAN');
+    expect(JSON.stringify(setups()[0])).not.toContain('ORIGINAL_CONTENT');
+    rmSync(installed);
+    symlinkSync(alternative, installed);
+    put(join(opts.cwd, 'AGENTS.md'), 'RULE_AFTER_SCAN');
+    skill(root, 'extra', 'EXTRA_CATALOG_ENTRY');
+    const reloaded = await readSkills(app.url, 'POST');
+    expect(reloaded.active && selectedSkills(reloaded.active)[0]?.resolvedPath).toBe(original);
+    expect(selectedSkills(reloaded.next).map(({ resolvedPath }) => resolvedPath)).toEqual([
+      join(root, 'extra/SKILL.md'),
+      alternative,
+    ]);
+    expect(setups()).toHaveLength(1);
+    expect(JSON.stringify(voice.requests)).not.toContain('response.create');
+    expect(JSON.stringify(gemini.frames)).not.toContain('realtimeInput');
+    let active = first;
+    if (first.welcome?.resumeToken) {
+      first.ws.close();
+      await first.closed;
+      active = await client(app.url, cleanup, {
+        type: 'hello',
+        version: 1,
+        resumeToken: first.welcome.resumeToken,
+      });
+    }
+    const previous = await getSkill('before');
+    expect(previous).toContain(original);
+    expect(previous).toContain('ORIGINAL_CONTENT');
+    expect(previous).not.toContain('AFTER_CONTENT');
+    active.ws.send(JSON.stringify({ type: 'finish' }));
+    await active.closed;
+
+    for (const next of ['same', 'other']) {
+      if (next === 'other') {
+        const response = await fetch(new URL('/v1/conversations', app.url), {
+          method: 'POST',
+          headers: { 'Idempotency-Key': 'second-skill-conversation' },
+        });
+        expect(response.status).toBe(200);
+      }
+      const call = await client(app.url, cleanup);
+      const instructions = JSON.stringify(setups().at(-1));
+      expect(instructions).toContain('CATALOG_AFTER_SCAN');
+      expect(instructions).toContain('EXTRA_CATALOG_ENTRY');
+      expect(instructions).toContain('RULE_BEFORE_SCAN');
+      expect(instructions).not.toMatch(/CATALOG_BEFORE_SCAN|RULE_AFTER_SCAN|AFTER_CONTENT/);
+      const result = await getSkill(next);
+      expect(result).toContain(alternative);
+      expect(result).toContain('AFTER_CONTENT');
+      call.ws.send(JSON.stringify({ type: 'finish' }));
+      await call.closed;
+    }
+  },
+);
+
+test('skill preferences keep configured paths and distinguish shared and trusted folder choices', async () => {
+  const opts = workspace('[profile.sources]\nskill_paths=["extra"]');
+  const configured = skill(join(opts.home, 'extra'), 'local', 'Configured path');
+  const native = skill(join(opts.root, '.pi/agent/skills'), 'report', 'Pi path');
+  const project = skill(join(opts.cwd, '.pi/skills'), 'report', 'Project Pi path');
+  const filtered = skill(join(opts.cwd, '.pi/skills'), 'filtered', 'Filtered out');
+  put(
+    join(opts.cwd, '.ovh/config.toml'),
+    'config_version=1\n[profile]\nskills=["local","report"]\n[profile.sources]\nskill_sources=["pi"]',
+  );
+  const rogue = launch(opts);
+  expect(
+    (await skillRequest(rogue.url, 'PUT', { scope: 'project', skill_sources: [] })).status,
+  ).toBe(400);
+  const noOrigin = await fetch(new URL('/v1/settings/skills', rogue.url), { method: 'POST' });
+  expect(noOrigin.status).toBe(403);
+  expect(
+    (await skillRequest(rogue.url, 'PUT', { scope: 'global', skill_paths: ['relative'] })).status,
+  ).toBe(400);
+  expect(
+    selectedSkills((await readSkills(rogue.url)).next).map(({ resolvedPath }) => resolvedPath),
+  ).toEqual([configured]);
+  rogue.close();
+
+  trust(opts);
+  const app = launch(opts);
+  const shared = await readSkills(app.url, 'PUT', { scope: 'global', skill_sources: [] });
+  expect(shared.global.skill_sources).toEqual({ value: [], origin: 'global-settings' });
+  expect(shared.selection.skill_sources).toEqual({ value: ['pi'], origin: 'project' });
+  expect(shared.next.entries.find(({ resolvedPath }) => resolvedPath === filtered)?.status).toBe(
+    'filtered',
+  );
+  expect(selectedSkills(shared.next).map(({ resolvedPath }) => resolvedPath)).toEqual([
+    project,
+    configured,
+  ]);
+  const folder = await readSkills(app.url, 'PUT', {
+    scope: 'project',
+    skill_sources: [],
+    skill_paths: [],
+  });
+  expect(folder.selection.skill_sources).toEqual({ value: [], origin: 'project-settings' });
+  expect(folder.next.entries).toEqual([]);
+  app.close();
+
+  const reopened = launch(opts);
+  expect((await readSkills(reopened.url)).next.entries).toEqual([]);
+  const reset = await readSkills(reopened.url, 'PUT', {
+    scope: 'project',
+    skill_sources: null,
+    skill_paths: null,
+  });
+  expect(selectedSkills(reset.next).map(({ resolvedPath }) => resolvedPath)).toEqual([
+    project,
+    configured,
+  ]);
+  expect(readFileSync(native, 'utf8')).toContain('Pi path');
+  expect(readFileSync(project, 'utf8')).toContain('Project Pi path');
+  expect(readFileSync(configured, 'utf8')).toContain('Configured path');
+});
+
+function skillSwap(opts: ReturnType<typeof workspace>) {
+  const target = join(opts.cwd, '.agents/skills/report/SKILL.md');
+  mkdirSync(dirname(target), { recursive: true });
+  const pointTo = (version: 'OLD' | 'NEW') => {
+    const file = skill(join(opts.root, version), 'report', `DESC_${version}`, `BODY_${version}`);
+    symlinkSync(file, target);
+  };
+  pointTo('OLD');
+  trust(opts);
+  return async (url: string) => {
+    rmSync(target);
+    pointTo('NEW');
+    const { next } = await readSkills(url, 'POST');
+    expect(selectedSkills(next)[0]?.description).toBe('DESC_NEW');
+  };
+}
+
+test('builtin work keeps the accepted skill selection through the model tool round', async () => {
+  const release = Promise.withResolvers<void>();
+  const peer = modelPeer(
+    'openai-compatible',
+    'sequence',
+    { name: 'skill_load', input: { name: 'report', resource: null } },
+    (round) => (round === 1 ? release.promise : Promise.resolve()),
+  );
+  cleanup.push(() => {
+    release.resolve();
+    peer.close();
+  });
+  const opts = workspace(`[profile.agents.worker]
+backend="builtin"
+maxConcurrentTasks=1
+[profile.agents.worker.model]
+adapter="openai-compatible"
+model="fixture"
+base_url="${peer.url}"`);
+  const reload = skillSwap(opts);
+  const runtime = launch(opts);
+  const ask = (label: string) => runtime.agents.submit('worker', taskText(label), label).taskId;
+  const running = ask('First task');
+  await peer.ready;
+  const pending = ask('Queued task');
+  await waitAgentTask(runtime.store, pending, 'queued');
+  await reload(runtime.url);
+  release.resolve();
+  await Promise.all([running, pending].map((id) => waitAgentTask(runtime.store, id, 'completed')));
+  await waitAgentTask(runtime.store, ask('New task'), 'completed');
+  const inputs = peer.requests.map(({ body }) => JSON.stringify(body['messages']));
+  expect(inputs).toHaveLength(4);
+  expect(inputs[0]).toContain('DESC_OLD');
+  expect(inputs[1]).toContain('BODY_OLD');
+  expect(inputs[1]).not.toMatch(/BODY_NEW|DESC_NEW/);
+  expect(inputs[2]).toContain('DESC_OLD');
+  expect(inputs[3]).toContain('DESC_NEW');
+});
+
+test('typed work keeps the accepted skill selection in its separate model', async () => {
+  const opts = workspace('[profile.live]\nadapter="fake"');
+  const reload = skillSwap(opts);
+  const ready = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const turns: ModelTurn[] = [];
+  cleanup.push(release.resolve);
+  const runtime = start(opts, {
+    textModel: {
+      async turn(input) {
+        turns.push(input);
+        if (!input.exchanges.length) {
+          if (turns.length === 1) {
+            ready.resolve();
+            await release.promise;
+          }
+          return {
+            text: '',
+            toolCalls: [
+              { id: 'read-report', name: 'skill_load', input: { name: 'report', resource: null } },
+            ],
+            finish: 'tools',
+          };
+        }
+        return { text: 'Finished', toolCalls: [], finish: 'stop' };
+      },
+    },
+  });
+  cleanup.push(() => runtime.close());
+  const selected = runtime.store.conversations.selected(opts.cwd)!;
+  const send = async (label: string) => {
+    const response = await fetch(
+      new URL(`/v1/conversations/${conversationId(selected)}/messages`, runtime.url),
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': label },
+        body: JSON.stringify({ text: label }),
+      },
+    );
+    expect(response.status).toBe(200);
+    return ((await response.json()) as TypedMessage).id;
+  };
+  const settle = async (id: TypedMessage['id']) => {
+    const terminal = () => !['queued', 'running'].includes(runtime.store.typed.get(id)!.state);
+    if (!terminal())
+      await new Promise<void>((resolve) => {
+        const unsubscribe = runtime.store.subscribe(() => {
+          if (!terminal()) return;
+          unsubscribe();
+          resolve();
+        });
+      });
+    expect(runtime.store.typed.get(id)?.state).toBe('completed');
+  };
+  const first = await send('First request');
+  await ready.promise;
+  const queued = await send('Queued request');
+  await reload(runtime.url);
+  release.resolve();
+  await Promise.all([first, queued].map(settle));
+  await settle(await send('New request'));
+  expect(turns).toHaveLength(6);
+  for (const index of [1, 3]) {
+    expect(turns[index]?.instructions).toContain('DESC_OLD');
+    expect(JSON.stringify(turns[index]?.exchanges)).toContain('BODY_OLD');
+    expect(JSON.stringify(turns[index])).not.toMatch(/BODY_NEW|DESC_NEW/);
+  }
+  expect(turns[5]?.instructions).toContain('DESC_NEW');
+  expect(JSON.stringify(turns[5]?.exchanges)).toContain('BODY_NEW');
 });

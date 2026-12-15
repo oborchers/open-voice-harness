@@ -2,9 +2,15 @@ import type { EffectiveConfig, InstructionSnapshot, ResolvedSources } from '@ovh
 import { resolveSources, sourcePrompt } from '@ovh/tools';
 import type { SourceLayer } from '@ovh/tools';
 import { mcpSources } from './mcp-sources';
-import { loadRules, sourceLayers } from '../platform/source-loader';
+import { agentLayers, loadRules } from '../platform/source-loader';
+import { withSkills, workspaceSkills } from './skill-settings';
 
-type Workspace = { cwd: string; home: string; config: EffectiveConfig };
+type Workspace = {
+  cwd: string;
+  home: string;
+  config: EffectiveConfig;
+  sharedSkillConfig?: EffectiveConfig;
+};
 type LoadedRules = ReturnType<typeof loadRules>;
 
 export function workspaceRules(loaded: Workspace) {
@@ -33,20 +39,13 @@ export function selectedRuleFiles(snapshot: InstructionSnapshot) {
   return snapshot.levels.flatMap(({ kind, file }) => (file ? [{ kind, ...file }] : []));
 }
 
-function originBase(
-  loaded: { cwd: string; home: string; config: EffectiveConfig },
-  field: string,
-): string {
-  const origin = loaded.config.origins[`profile.sources.${field}`];
-  const parts = origin?.split(':');
-  if (parts?.[0] === 'profile') {
-    const root = parts[1] === 'project' ? `${loaded.cwd}/.ovh` : loaded.home;
-    return `${root}/profiles/${parts[2]!}`;
-  }
-  return origin === 'project' ? `${loaded.cwd}/.ovh` : loaded.home;
-}
-export function loadSources(loaded: Workspace, hooks: SourceLayer[], rules = loadRules(loaded)) {
-  const discovered = sourceLayers(loaded, originBase(loaded, 'skill_paths'));
+export function loadSources(
+  loaded: Workspace,
+  hooks: SourceLayer[],
+  rules = loadRules(loaded),
+  skills = workspaceSkills(loaded).current(),
+) {
+  const discovered = agentLayers(loaded);
   const mcp = mcpSources(loaded);
   const sources = resolveSources(
     [
@@ -69,17 +68,11 @@ export function loadSources(loaded: Workspace, hooks: SourceLayer[], rules = loa
         `${name}: translate_sources enables Codex source overrides; native harness settings may be replaced`,
       );
   }
-  const skillFiles = sources.skills.map((skill) => ({
-    path: discovered.skillPaths.get(skill)!,
-    kind: 'skill' as const,
-    loaded: true,
-  }));
-  const resolved = withRules(sources, rules);
+  const resolved = withRules(withSkills(sources, skills), rules);
   return {
     sources: resolved,
     catalog: sources,
     prompt: sourcePrompt(resolved),
-    skillFiles,
-    ruleFiles: [...selectedRuleFiles(rules.snapshot), ...skillFiles],
+    ruleFiles: [...selectedRuleFiles(rules.snapshot), ...skills.files],
   };
 }
