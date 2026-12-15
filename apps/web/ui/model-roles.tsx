@@ -165,7 +165,7 @@ function Connection({
         <h4 className="text-sm font-medium">{label}</h4>
         <p className="text-xs text-muted">{uses}</p>
         <p className="text-xs break-words text-muted">
-          {config.model} · {providerName(config.provider)} · {modelSource(config.modelOrigin)}
+          {config.model} · {config.provider} · {modelSource(config.modelOrigin)}
         </p>
         {currentSummary && currentSummary !== config.model && (
           <p className="text-xs break-words text-muted">
@@ -244,13 +244,6 @@ function ConnectionActions({
 }
 
 type Draft = { model: string; effort: string };
-
-function providerName(provider: string) {
-  if (provider === 'openai') return 'OpenAI';
-  if (provider === 'anthropic') return 'Anthropic';
-  if (provider === 'openai-compatible') return 'OpenAI-compatible endpoint';
-  return provider;
-}
 
 function ConnectionEffort({
   config,

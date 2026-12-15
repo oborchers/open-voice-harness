@@ -18,9 +18,7 @@ function typedConnection(
   return {
     source: selected.source,
     model: selected.config.model,
-    ...(selected.source === 'live-adapter' &&
-    live.descriptor.id === 'gpt-live' &&
-    live.resolved.delegationSelection
+    ...(selected.source === 'live-adapter' && selected.sharesDelegation
       ? { sharedReasoning: true }
       : {}),
   };

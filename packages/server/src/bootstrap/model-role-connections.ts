@@ -4,14 +4,16 @@ import type {
   ModelConfig,
   ModelConnectionOverride,
   ModelConnectionSettings,
-  JsonValue,
   ModelRoleOverrides,
   RuntimeConfig,
 } from '@ovh/core/contracts';
 import {
-  responsesModel,
-  responsesModels,
+  configuredTextEffort,
+  modelProviderLabel,
+  replaceTextEffort,
+  textReasoningModels,
   summaryDefaults,
+  summaryProvider,
   summaryTextConfig,
   validateResponsesEffort,
 } from '@ovh/live';
@@ -22,32 +24,6 @@ type Profile = RuntimeConfig['profile'];
 type Connection = 'dispatcher' | 'summary';
 type Summary = NonNullable<Profile['summary']>;
 
-function hasResponsesChoices(config: ModelConfig) {
-  return (
-    config.adapter === 'openai' &&
-    config.api !== 'chat-completions' &&
-    (!config.base_url || /^https:\/\/api\.openai\.com\/v1\/?$/.test(config.base_url))
-  );
-}
-
-function object(value: JsonValue | undefined) {
-  return value && typeof value === 'object' && !Array.isArray(value) ? value : undefined;
-}
-
-function optionEffort(config: ModelConfig) {
-  const options = config.provider_options;
-  if (config.adapter === 'anthropic') return;
-  const effort =
-    config.adapter === 'openai' || config.api === 'responses'
-      ? object(options?.['openai'])?.['reasoningEffort']
-      : object(object(options?.['compatible'])?.['reasoning'])?.['effort'];
-  if (typeof effort === 'string') return effort;
-}
-
-function dispatcherEffort(config: ModelConfig) {
-  if (config.adapter !== 'anthropic') return config.reasoning_effort ?? optionEffort(config);
-}
-
 function adjustDispatcher(base: ModelConfig, change: ModelConnectionOverride): ModelConfig {
   const config = structuredClone(base);
   const model = change.model ?? base.model;
@@ -57,14 +33,11 @@ function adjustDispatcher(base: ModelConfig, change: ModelConnectionOverride): M
     delete config.input_cost_per_token;
     delete config.output_cost_per_token;
   }
-  if (model !== base.model || change.reasoningEffort !== undefined) {
-    delete config.reasoning_effort;
-    const options = config.provider_options?.['openai'];
-    if (options && typeof options === 'object' && !Array.isArray(options))
-      delete options['reasoningEffort'];
-    if (change.reasoningEffort && change.reasoningEffort !== 'provider-default')
-      config.reasoning_effort = change.reasoningEffort;
-  }
+  if (model !== base.model || change.reasoningEffort !== undefined)
+    replaceTextEffort(
+      config,
+      change.reasoningEffort === 'provider-default' ? undefined : change.reasoningEffort,
+    );
   return config;
 }
 
@@ -91,12 +64,7 @@ function selectableModels(profile: Profile, role: Connection): string[] {
   }
   const config = profile.dispatcher;
   if (!config) return [];
-  return [
-    ...new Set([
-      config.model,
-      ...(hasResponsesChoices(config) ? responsesModels.map(({ id }) => id) : []),
-    ]),
-  ];
+  return [...new Set([config.model, ...textReasoningModels(config).map(({ id }) => id)])];
 }
 
 function connectionConfig(profile: Profile, role: Connection, model: string) {
@@ -104,8 +72,10 @@ function connectionConfig(profile: Profile, role: Connection, model: string) {
   return summaryTextConfig(adjustSummary(profile.summary!, { model }));
 }
 
-function supportedResponses(profile: Profile, role: Connection) {
-  return role === 'summary' || hasResponsesChoices(profile.dispatcher!);
+function reasoningChoice(profile: Profile, role: Connection, model: string) {
+  return textReasoningModels(role === 'dispatcher' ? profile.dispatcher : undefined).find(
+    ({ id }) => id === model,
+  );
 }
 
 function validateConnection(profile: Profile, role: Connection, change: ModelConnectionOverride) {
@@ -114,7 +84,7 @@ function validateConnection(profile: Profile, role: Connection, change: ModelCon
   if (!model || !models.includes(model))
     throw new InputError('Choose a supported model on an existing connection.');
   if (change.reasoningEffort !== undefined) {
-    if (!supportedResponses(profile, role) || !responsesModel(model))
+    if (!reasoningChoice(profile, role, model))
       throw new InputError('Reasoning effort options are unverified for this model and endpoint.');
     if (change.reasoningEffort !== 'provider-default')
       validateResponsesEffort(model, change.reasoningEffort);
@@ -238,7 +208,9 @@ export function modelConnectionSettings(
   const inheritedEffort = parts.read(profile);
   const reasoningEffort = parts.read(effective.values.profile);
   return {
-    provider: role === 'dispatcher' ? profile.dispatcher!.adapter : 'openai',
+    provider: modelProviderLabel(
+      role === 'dispatcher' ? profile.dispatcher!.adapter : summaryProvider,
+    ),
     model,
     modelOrigin: effective.origins[`profile.${role}.model`] ?? 'defaults',
     inheritedModel,
@@ -247,7 +219,7 @@ export function modelConnectionSettings(
     ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
     overrides: overrides ?? {},
     choices: models.map((value) => {
-      const known = supportedResponses(profile, role) ? responsesModel(value) : undefined;
+      const known = reasoningChoice(profile, role, value);
       return {
         model: value,
         label: known?.label ?? value,
@@ -262,20 +234,17 @@ export function modelConnectionSettings(
 function connectionEffort(base: EffectiveConfig, effective: EffectiveConfig, role: Connection) {
   const read = (profile: Profile) =>
     role === 'dispatcher'
-      ? dispatcherEffort(profile.dispatcher!)
+      ? configuredTextEffort(profile.dispatcher!)?.value
       : profile.summary?.reasoningEffort;
-  const key = role === 'dispatcher' ? 'reasoning_effort' : 'reasoningEffort';
-  const path = `profile.${role}.${key}`;
+  const path =
+    role === 'dispatcher'
+      ? 'profile.dispatcher.reasoning_effort'
+      : 'profile.summary.reasoningEffort';
   const origin = (config: EffectiveConfig) => {
     if (config.origins[path]) return config.origins[path];
-    if (role === 'dispatcher' && optionEffort(config.values.profile.dispatcher!) !== undefined) {
-      const prefix = 'profile.dispatcher.provider_options.';
-      const origins = config.origins;
-      return (
-        origins[prefix + 'openai.reasoningEffort'] ??
-        origins[prefix + 'compatible.reasoning.effort'] ??
-        'defaults'
-      );
+    if (role === 'dispatcher') {
+      const effort = configuredTextEffort(config.values.profile.dispatcher!);
+      if (effort) return config.origins[`profile.dispatcher.${effort.key}`] ?? 'defaults';
     }
     return 'defaults';
   };

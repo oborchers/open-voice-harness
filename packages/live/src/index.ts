@@ -31,7 +31,13 @@ export { gptWebRtcProvider } from './gpt-webrtc-provider';
 
 export { geminiProviderKeys, gptProviderEvents } from './provider-events';
 export { sdkModelProvider, modelTools } from './model-provider';
-export { responsesModel, responsesModels, validateResponsesEffort } from './responses-models';
+export { validateResponsesEffort } from './responses-models';
+export {
+  configuredTextEffort,
+  modelProviderLabel,
+  replaceTextEffort,
+  textReasoningModels,
+} from './model-connection-settings';
 export {
   searchWeb,
   searchNeedsKey,

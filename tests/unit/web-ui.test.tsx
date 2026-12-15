@@ -1642,7 +1642,7 @@ test('Models restores the active voice combination and explains how to set up an
 
 function roleSettings(): ModelRoleSettings {
   const dispatcher: ModelConnectionSettings = {
-    provider: 'openai',
+    provider: 'OpenAI',
     model: 'text-default',
     inheritedModel: 'text-default',
     reasoningEffort: 'low',
@@ -1815,7 +1815,7 @@ test('models preserve an unverified endpoint and make provider discovery explici
   const roles = roleSettings();
   roles.dispatcher = {
     ...roles.dispatcher!,
-    provider: 'openai-compatible',
+    provider: 'OpenAI-compatible endpoint',
     choices: [{ model: 'text-default', label: 'Text default', titleEligible: false }],
   };
   roles.callControl = { source: 'voice' };
