@@ -7,6 +7,7 @@ import type {
   LiveTool,
   ModelConfig,
   ModelProvider,
+  ModelUsageObserver,
   ProfileText,
   TaskEffectGate,
 } from '@ovh/core/contracts';
@@ -19,7 +20,8 @@ export interface BuiltinPorts {
   effects: TaskEffectGate;
   tools: () => LiveTool[];
   instructions: ProfileText;
-  model: (config: ModelConfig, input?: AgentSubmission) => ModelProvider;
+  model: (config: ModelConfig) => ModelProvider;
+  modelForTask?: (config: ModelConfig, input: AgentSubmission) => ModelProvider;
 }
 export function builtinPorts(
   services: {
@@ -39,6 +41,14 @@ export function builtinPorts(
       .filter(
         (tool) => tool.name !== 'agent_working_folder' && (!readOnly() || tool.effect === 'read'),
       );
+  // A provider can receive and bill for an inference even when its response is lost.
+  const model = (config: ModelConfig, usage?: ModelUsageObserver) =>
+    sdkModelProvider({
+      config,
+      ...modelAccess(config, secrets),
+      maxRetries: 0,
+      ...(usage ? { usage } : {}),
+    });
   return {
     envelope: services.envelope,
     effects: {
@@ -62,14 +72,12 @@ export function builtinPorts(
     },
     tools: catalog,
     instructions: profileText(services.prompt),
-    // A provider can receive and bill for an inference even when its response is lost.
-    model: (config, input) =>
-      sdkModelProvider({
-        config,
-        ...modelAccess(config, secrets),
-        maxRetries: 0,
-        ...(input && usageStore ? { usage: builtinUsage(usageStore, input)(config) } : {}),
-      }),
+    model,
+    ...(usageStore
+      ? {
+          modelForTask: (config, input) => model(config, builtinUsage(usageStore, input)(config)),
+        }
+      : {}),
   };
 }
 

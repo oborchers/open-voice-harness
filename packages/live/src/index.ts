@@ -14,6 +14,7 @@ export {
   summaryUsage,
   fakeSummaryAdapter,
   summaryEndpoint,
+  summaryProvider,
   summaryKeySlot,
 } from './summary';
 export { FakeSummarizer } from './summary';

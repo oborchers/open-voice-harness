@@ -9,6 +9,7 @@ import {
   summaryUsage,
   fakeSummaryAdapter,
   summaryEndpoint,
+  summaryProvider,
 } from '@ovh/live';
 import { ConversationSummaryWorker } from '../ingress/conversation-summary';
 import { scheduler } from '../platform/provider';
@@ -58,7 +59,7 @@ export function conversationSummary(
       {
         source: 'summary',
         sessionId: id,
-        provider: 'openai',
+        provider: summaryProvider,
         model,
         payer: 'operator',
         executionRoute: 'direct_model_api',
