@@ -75,14 +75,11 @@ test('rules use OVH global and trusted project conventions, excluding foreign gl
   expect(prompt).not.toContain('NONSTANDARD_RULE');
   expect(sources.origins[`instructions.${opts.cwd}/AGENTS.md`]).toBe('project');
 });
-test.each([
-  ['AGENTS.override.md', 'AGENTS.md', 'CLAUDE.md', '.claude/CLAUDE.md'],
-  ['AGENTS.md', 'CLAUDE.md', '.claude/CLAUDE.md'],
-  ['CLAUDE.md', '.claude/CLAUDE.md'],
-  ['.claude/CLAUDE.md'],
-])('selects %s first in both the OVH home and trusted project', (first, ...fallbacks) => {
+const ruleNames = ['AGENTS.override.md', 'AGENTS.md', 'CLAUDE.md', '.claude/CLAUDE.md'];
+test.each(ruleNames)('selects %s first in both the OVH home and trusted project', (first) => {
   const opts = workspace();
-  for (const name of [first, ...fallbacks]) {
+  const present = ruleNames.slice(ruleNames.indexOf(first));
+  for (const name of present) {
     put(join(opts.home, name), `global ${name}`);
     put(join(opts.cwd, name), `project ${name}`);
   }
@@ -97,7 +94,7 @@ test.each([
     { path: `./${first}`, kind: 'project-rule', loaded: true },
   ]);
   expect(sources.diagnostics).toEqual([]);
-  for (const name of [first, ...fallbacks]) {
+  for (const name of present) {
     expect(readFileSync(join(opts.home, name), 'utf8')).toBe(`global ${name}`);
     expect(readFileSync(join(opts.cwd, name), 'utf8')).toBe(`project ${name}`);
   }
