@@ -1,6 +1,6 @@
-import { sdkModelProvider, summaryDefaults } from '@ovh/live';
+import { sdkModelProvider, summaryTextConfig } from '@ovh/live';
 import type { Store } from '@ovh/core';
-import type { ModelConfig, ModelHttp, RuntimeConfig } from '@ovh/core/contracts';
+import type { ModelHttp, RuntimeConfig } from '@ovh/core/contracts';
 import { conversationTitles, type TitleModel } from '../ingress/conversation-titles';
 import type { configuration } from './configuration';
 import type { RuntimePorts } from './conversation-runtime';
@@ -10,35 +10,9 @@ import { dispatcherSecrets, summarySecrets } from './secrets';
 import { modelUsage } from './usage';
 
 type Profile = RuntimeConfig['profile'];
-const lunaContextTokens = 1_050_000;
-
-function summaryTitleConfig(summary: NonNullable<Profile['summary']>): ModelConfig | undefined {
-  if (summary.adapter !== 'responses') return;
-  const model = summary.model ?? summaryDefaults.model;
-  const luna = model === summaryDefaults.model;
-  const window = summary.contextWindowTokens ?? (luna ? lunaContextTokens : undefined);
-  const input =
-    summary.inputUsdPerMillion ?? (luna ? summaryDefaults.inputUsdPerMillion : undefined);
-  const output =
-    summary.outputUsdPerMillion ?? (luna ? summaryDefaults.outputUsdPerMillion : undefined);
-  if (input === undefined || output === undefined || window === undefined) return;
-  return {
-    adapter: 'openai',
-    model,
-    context_window_tokens: window,
-    input_cost_per_token: input / 1_000_000,
-    output_cost_per_token: output / 1_000_000,
-    store: summary.store ?? false,
-    ...(summary.reasoningEffort === undefined ? {} : { reasoning_effort: summary.reasoningEffort }),
-    ...(summary.maxOutputTokens === undefined
-      ? {}
-      : { max_output_tokens: summary.maxOutputTokens }),
-  };
-}
-
 function selectedModel(profile: Profile, secrets: SecretOptions) {
   if (profile.conversation_title_model === 'summary' && profile.summary) {
-    const config = summaryTitleConfig(profile.summary);
+    const config = summaryTextConfig(profile.summary);
     if (!config) return;
     return {
       config,

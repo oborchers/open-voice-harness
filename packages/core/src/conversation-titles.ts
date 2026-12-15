@@ -1,6 +1,6 @@
-import { joinsVoiceContribution } from './contracts';
+import { joinsVoiceContribution, voiceContributionId } from './contracts';
 import type { DatabasePort, SessionId, TranscriptEntry } from './contracts';
-import { transcriptProviderGen, transcriptUserVoice } from './sqlite-schema';
+import { transcriptProviderGen } from './sqlite-schema';
 
 type Row = { sequence: number; value: string };
 
@@ -32,24 +32,37 @@ export class ConversationTitles {
         .get(id, answer.typedMessageId) as { text: string } | null;
       return row?.text ?? '';
     }
-    const rows = this.db
-      .query(
-        `SELECT sequence,value FROM transcript WHERE session_id=?
-      AND sequence<? AND ${transcriptUserVoice} AND ${transcriptProviderGen} IS ?
-      ORDER BY sequence DESC LIMIT 32`,
-      )
-      .all(id, answer.sequence, answer.providerGen ?? null) as Row[];
+    const fragments: string[] = [];
     let latest: TranscriptEntry | undefined;
-    let question = '';
-    for (const row of rows) {
-      const entry = { ...(JSON.parse(row.value) as TranscriptEntry), sequence: row.sequence };
+    for (const entry of this.voiceBefore(id, answer)) {
+      if (entry.role === 'assistant') {
+        // An identified input may overlap model output. Unidentified input stops at the last answer.
+        if (latest && voiceContributionId(latest) === undefined) break;
+        continue;
+      }
       if (latest && !joinsVoiceContribution(entry, latest, latest.sequence - entry.sequence === 1))
         break;
-      question = entry.text + question;
+      fragments.push(entry.text);
       latest = entry;
     }
-    return question;
+    return fragments.reverse().join('');
   }
+
+  private *voiceBefore(id: SessionId, answer: TranscriptEntry): Iterable<TranscriptEntry> {
+    const page = this.db.query(`SELECT sequence,value FROM transcript WHERE session_id=?
+      AND sequence<? AND json_extract(value,'$.origin')='voice'
+      AND json_extract(value,'$.role') IN ('user','assistant') AND ${transcriptProviderGen} IS ?
+      ORDER BY sequence DESC LIMIT 32`);
+    let cursor = answer.sequence;
+    for (;;) {
+      const rows = page.all(id, cursor, answer.providerGen ?? null) as Row[];
+      if (!rows.length) return;
+      for (const { sequence, value } of rows)
+        yield { ...(JSON.parse(value) as TranscriptEntry), sequence };
+      cursor = rows.at(-1)!.sequence;
+    }
+  }
+
   claim(id: SessionId): boolean {
     return Boolean(
       this.db

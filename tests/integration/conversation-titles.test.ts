@@ -161,34 +161,16 @@ async function eventually(predicate: () => boolean) {
 function voicePeer(adapter: string) {
   if (adapter === 'gemini-live') {
     const peer = geminiPeer();
-    return {
-      factory: peer.factory,
-      exchange: (user: string, assistant: string) =>
-        peer.emit({
-          serverContent: {
-            inputTranscription: { text: user },
-            outputTranscription: { text: assistant },
-            turnComplete: true,
-          },
-        }),
-      answer: (assistant: string) =>
-        peer.emit({
-          serverContent: { outputTranscription: { text: assistant }, turnComplete: true },
-        }),
-    };
+    const input = (text: string) => peer.emit({ serverContent: { inputTranscription: { text } } });
+    const answer = (text: string) =>
+      peer.emit({ serverContent: { outputTranscription: { text }, turnComplete: true } });
+    return { factory: peer.factory, input, answer, disconnect: undefined };
   }
   const peer = provider();
-  const answer = (assistant: string) =>
-    peer.receive({ type: 'session.output_transcript.delta', delta: assistant });
-  return {
-    factory: peer.factory,
-    exchange(user: string, assistant: string) {
-      peer.receive({ type: 'session.input_transcript.delta', delta: user });
-      answer(assistant);
-    },
-    answer,
-    disconnect: peer.disconnect,
-  };
+  const input = (delta: string) => peer.receive({ type: 'session.input_transcript.delta', delta });
+  const answer = (delta: string) =>
+    peer.receive({ type: 'session.output_transcript.delta', delta });
+  return { factory: peer.factory, input, answer, disconnect: peer.disconnect };
 }
 
 test.each([
@@ -216,10 +198,16 @@ ${textRoute}`);
     try {
       const a = app.store.conversations.selected(options.cwd)!;
       const voice = await client(app.url, cleanup);
-      peer.exchange(greeting, 'Ja, ich höre dich.');
+      peer.input(greeting);
+      peer.answer('Ja, ich höre dich.');
       await Bun.sleep(20);
       expect(endpoint.requests).toHaveLength(0);
-      peer.exchange('Die Druckerei braucht eine blaue Umschlagfarbe.', 'Kornblumenblau passt.');
+      const question =
+        'Die Druckerei sucht neues Papier. Kannst du mir dazu bitte ein paar Vorschläge machen und mir im Anschluss noch einmal sagen worauf ich dabei besonders achten sollte weil ich beim letzten Mal das Gefühl hatte dass es da Probleme gab und ich das vermeiden möchte?';
+      const fragments = question.match(/\S+\s*/gu)!;
+      expect(fragments.length).toBeGreaterThan(32);
+      for (const fragment of fragments) peer.input(fragment);
+      peer.answer('Kornblumenblau passt.');
       await eventually(() => endpoint.requests.length === 1);
       expect(endpoint.requests[0]).toMatchObject({
         path: '/v1/chat/completions',
@@ -229,7 +217,7 @@ ${textRoute}`);
       const envelope = JSON.parse(messages.at(-1)!.content) as { external: { text: string } };
       expect(JSON.parse(envelope.external.text)).toEqual({
         language,
-        user: 'Die Druckerei braucht eine blaue Umschlagfarbe.',
+        user: question,
         assistant: 'Kornblumenblau passt.',
       });
       expect(endpoint.requests[0]!.body['tools']).toBeUndefined();
@@ -261,7 +249,8 @@ ${textRoute}`);
       app = startTestRuntime(options, ports);
       const resumed = await client(app.url, cleanup);
       peer.answer('I am ready again.');
-      peer.exchange('Die Druckerei braucht auch Papier.', 'Wir nehmen Karton.');
+      peer.input('Die Druckerei braucht auch Papier.');
+      peer.answer('Wir nehmen Karton.');
       const b = await create(app);
       const untouched = await view(app, b.id);
       expect(untouched.conversation.title).toBe('New conversation');

@@ -11,8 +11,8 @@ export type TitleModel = (
 ) => Promise<string | undefined>;
 
 const courtesy = [
-  /^(?:hi|hey|hello|good (?:morning|afternoon|evening)|how are you|how's it going|(?:can|do) you hear me|are you there|is this working|mic check|thanks|thank you|okay|ok|yes|no)(?=$|[\s\p{P}])/u,
-  /^(?:hallo|hey|moin|servus|guten (?:morgen|tag|abend)|grüß (?:dich|gott)|wie geht(?: es dir|'s)?|(?:hörst|verstehst) du mich|kannst du mich hören|bist du da|funktioniert das|danke|alles klar|ja|nein)(?=$|[\s\p{P}])/u,
+  /^(?:(?:hi|hey|hello)(?: there)?|good (?:morning|afternoon|evening)|how are you|how's it going|(?:can|do) you hear me(?: now| clearly)?|are you there|is this working|mic check|thanks|thank you|okay|ok|yes|no)(?=$|[\s\p{P}])/u,
+  /^(?:hallo|hey|moin|servus|guten (?:morgen|tag|abend)|grüß (?:dich|gott)|wie geht(?: es dir|'s(?: dir)?)?|(?:hörst|verstehst) du mich(?: gut| noch)?|kannst du mich hören|bist du da|funktioniert das|danke|alles klar|ja|nein)(?=$|[\s\p{P}])/u,
   /^(?:bonjour|salut|bonsoir|comment (?:ça va|allez-vous)|ça va|tu m'entends|vous m'entendez|est-ce que tu m'entends|merci|oui|non)(?=$|[\s\p{P}])/u,
   /^(?:hola|buenos días|buenas (?:tardes|noches)|qué tal|cómo estás|(?:me )?(?:oyes|escuchas)|gracias|sí|no)(?=$|[\s\p{P}])/u,
   /^(?:ciao|buongiorno|buonasera|come stai|mi senti|grazie|sì|no|olá|bom dia|boa (?:tarde|noite)|tudo bem|você me ouve|obrigad[oa])(?=$|[\s\p{P}])/u,
