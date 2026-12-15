@@ -80,7 +80,7 @@ export function browserMcpLogin(
   };
   return {
     control,
-    close() {
+    close(this: void) {
       for (const flow of pending.values()) flow.close();
     },
   };

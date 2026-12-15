@@ -107,8 +107,13 @@ export function ToolReloadFeedback({
   unavailable,
   enabled,
   oauth,
-}: ReturnType<typeof useToolReload> & { enabled: boolean; oauth: boolean }) {
-  if (!busy && !result && !catalog) return null;
+  tools,
+}: ReturnType<typeof useToolReload> & {
+  enabled: boolean;
+  oauth: boolean;
+  tools: McpReloadedTool[] | undefined;
+}) {
+  if (!busy && !result && !catalog && !tools) return null;
   return (
     <div className="w-full min-w-0 space-y-2 border-t border-line pt-3 text-sm">
       {busy && (
@@ -130,7 +135,7 @@ export function ToolReloadFeedback({
         />
       )}
       {enabled && result?.status === 'ready' && <CatalogChanges catalog={result} />}
-      {catalog && <CatalogDetails tools={catalog.tools} enabled={enabled} />}
+      <CatalogDetails tools={tools} lastTools={catalog?.tools} enabled={enabled} />
     </div>
   );
 }
@@ -159,19 +164,32 @@ function ReloadFailure({
   );
 }
 
-function CatalogDetails({ tools, enabled }: { tools: McpReloadedTool[]; enabled: boolean }) {
-  if (!tools.length) return <p className="text-muted">This server lists no enabled tools.</p>;
+function CatalogDetails({
+  tools,
+  lastTools,
+  enabled,
+}: {
+  tools: McpReloadedTool[] | undefined;
+  lastTools: McpReloadedTool[] | undefined;
+  enabled: boolean;
+}) {
+  const shown = tools ?? lastTools;
+  if (!shown) return null;
+  if (!shown.length) return <p className="text-muted">This server lists no enabled tools.</p>;
   return (
     <details>
       <summary className="min-h-11 cursor-pointer py-3 text-muted hover:text-ink">
-        {tools.length} {tools.length === 1 ? 'tool' : 'tools'} at last reload
+        {shown.length} {shown.length === 1 ? 'tool' : 'tools'}{' '}
+        {tools ? 'discovered' : 'at last reload'}
         {!enabled && ' · Currently disabled'}
       </summary>
       <ul className="space-y-2 pl-3">
-        {tools.map((tool) => (
+        {shown.map((tool) => (
           <ToolAvailability
             key={tool.qualifiedName}
-            tool={enabled ? tool : { ...tool, direct: 'unavailable', generic: 'unavailable' }}
+            tool={
+              enabled && tools ? tool : { ...tool, direct: 'unavailable', generic: 'unavailable' }
+            }
           />
         ))}
       </ul>

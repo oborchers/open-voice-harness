@@ -2338,6 +2338,10 @@ Already dispatched calls retain their original connection and outcome.
 If the voice provider cannot withdraw declarations mid-call, the old tool
 names can remain visible until the next call.
 
+If the saved configuration changes after the browser displays it, the check
+returns a conflict without contacting either endpoint. Refresh the settings
+and check the newly displayed address.
+
 Authenticated browser operators can still check loaded servers, reload tools
 and manage OAuth sign-in. The page shows access token expiry when the provider
 supplies it. Sign-out removes the shared local grant for this OVH home.

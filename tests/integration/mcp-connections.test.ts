@@ -44,7 +44,8 @@ function settings(url: string) {
     save: (server: string, target: string, oauth = false) =>
       request('connection', 'PUT', { server, url: target, oauth }),
     enable: (server: string, enabled: boolean) => request('enabled', 'PUT', { server, enabled }),
-    check: (server: string) => request('check-saved', 'POST', { server }),
+    check: (server: string, revision: string) =>
+      request('check-saved', 'POST', { server, revision }),
     reload: (server: string) => request('reload-tools', 'POST', { server }),
     list: () => fetch(new URL(path, origin)).then((reply) => reply.json() as Promise<McpSettings>),
   };
@@ -147,6 +148,9 @@ test('enable, authenticate, and disable one server while its original voice call
   const link = await client(app.url, cleanup);
   expect(catalog(f.voice, 'session.start')).toContain('"name":"a__echo"');
   expect(catalog(f.voice, 'session.start')).toContain('"name":"b__echo"');
+  expect((await api.list()).servers.find(({ name }) => name === 'a')?.tools).toEqual([
+    { name: 'echo', qualifiedName: 'a__echo', direct: 'current-call', generic: 'current-call' },
+  ]);
   const held = call(f.voice, 'held-a', 'a__echo');
   await f.running;
   expect(await (await api.save('a', f.b.url)).json()).toEqual({
@@ -160,7 +164,10 @@ test('enable, authenticate, and disable one server while its original voice call
     restartRequired: true,
   });
   const bInitialized = f.b.counts.initialize;
-  expect(await (await api.check('a')).json()).toEqual({ status: 'ok', target: f.b.url });
+  expect(await (await api.check('a', changed!.savedRevision!)).json()).toEqual({
+    status: 'ok',
+    target: f.b.url,
+  });
   expect(f.b.counts.initialize).toBe(bInitialized + 1);
   expect(await (await api.reload('a')).json()).toMatchObject({ status: 'ready' });
   expect(f.b.counts.initialize).toBe(bInitialized + 1);
@@ -172,12 +179,16 @@ test('enable, authenticate, and disable one server while its original voice call
   });
   expect(catalog(f.voice, 'session.update')).not.toContain('"name":"a__echo"');
   expect(catalog(f.voice, 'session.update')).toContain('"name":"b__echo"');
+  expect((await api.list()).servers.find(({ name }) => name === 'a')?.tools).toEqual([
+    { name: 'echo', qualifiedName: 'a__echo', direct: 'unavailable', generic: 'unavailable' },
+  ]);
   expect((await api.reload('a')).status).toBe(404);
   expect(await app.mcp.accepts('a__echo', {})).toBe(false);
   expect(await app.mcp.discover('a')).toEqual({ status: 'unavailable' });
   expect(await app.mcp.accepts('b__echo', {})).toBe(true);
   f.finish();
   expect(await held).toContain('"peer":"A"');
+  expect(await app.mcp.invoke('a__echo', {})).toMatchObject({ status: 'unavailable' });
   expect(await call(f.voice, 'only-b', 'b__echo')).toContain('"peer":"B"');
   expect(f.a.counts.call).toBe(1);
   expect(f.b.counts.call).toBe(1);
@@ -205,6 +216,40 @@ test('enable, authenticate, and disable one server while its original voice call
   expect(await call(f.voice, 'new-a', 'a__echo')).toContain('"peer":"B"');
   expect(f.a.counts.call).toBe(1);
   expect(f.b.counts.call).toBe(2);
+});
+
+test('checking a stale saved address contacts neither the displayed target nor its replacement', async () => {
+  const a = httpPeer();
+  const b = httpPeer();
+  const c = httpPeer();
+  const app = launch(workspace());
+  const first = settings(app.url);
+  const second = settings(app.url);
+  expect((await first.save('service', a.url)).status).toBe(200);
+  expect((await first.save('service', b.url)).status).toBe(200);
+  const displayed = (await first.list()).servers[0]!;
+  expect(displayed).toMatchObject({
+    activeTarget: a.url,
+    savedTarget: b.url,
+    restartRequired: true,
+  });
+  expect((await second.save('service', c.url)).status).toBe(200);
+
+  const stale = await first.check('service', displayed.savedRevision!);
+  expect(stale.status).toBe(409);
+  expect(await stale.json()).toEqual({
+    error: 'The saved connection changed. Refresh status and select it again.',
+  });
+  expect(a.counts.initialize).toBe(0);
+  expect(b.counts.initialize).toBe(0);
+  expect(c.counts.initialize).toBe(0);
+
+  const refreshed = (await first.list()).servers[0]!;
+  expect(await (await first.check('service', refreshed.savedRevision!)).json()).toEqual({
+    status: 'ok',
+    target: c.url,
+  });
+  expect(c.counts.initialize).toBe(1);
 });
 
 test('operator writes require same origin, keep imported files intact, and preserve the active server selection', async () => {

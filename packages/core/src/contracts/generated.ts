@@ -5169,6 +5169,14 @@ export interface McpConnectionCheck {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "McpConnectionCheckInput".
+ */
+export interface McpConnectionCheckInput {
+  server: string;
+  revision: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "McpServerStatus".
  */
 export interface McpServerStatus {
@@ -5183,9 +5191,17 @@ export interface McpServerStatus {
   source?: "settings" | "global" | "project" | "codex";
   activeTarget?: string;
   savedTarget?: string;
+  /**
+   * Identifies the saved connection displayed for an explicit check.
+   */
+  savedRevision?: string;
   restartRequired?: boolean;
   enabled?: boolean;
   editable?: McpConnectionInput;
+  /**
+   * Tools discovered for this conversation and their present call availability.
+   */
+  tools?: McpReloadedTool[];
   selected: boolean;
   oauth: boolean;
   /**

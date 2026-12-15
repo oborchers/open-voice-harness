@@ -3112,7 +3112,7 @@ test('MCP settings show profile membership, authorize and remove a shared grant'
   app.ports.env.route.navigate = (url) => void app.log.push(url);
   app.ports.env.route.go('/settings/mcp?signin=failed');
   await render(app);
-  expect(page()).toContain('Inactive in this profile');
+  expect(page()).toContain('Excluded by the active server selection');
   expect(page()).toContain('Some server settings could not be loaded');
   expect(page()).toContain('Sign-in did not complete');
   expect(page()).not.toContain('Access token expires');
@@ -3150,12 +3150,13 @@ test('MCP reload shows a server’s complete catalog, retries and keeps the prev
     oauth: false,
     signedIn: false,
   };
+  const other = { ...server, name: 'other', selected: false };
   app.ports.api.mcpSettings = () =>
     Promise.resolve({
       configFiles: [server.sourcePath],
       profileFile: '~/.ovh/profile.toml',
       configError: false,
-      servers: [server, { ...server, name: 'other', selected: false }],
+      servers: [server, other],
     });
   const pending = Promise.withResolvers<McpToolReload>();
   const reload = 'Reload Tools for fixture';
@@ -3193,7 +3194,10 @@ test('MCP reload shows a server’s complete catalog, retries and keeps the prev
       },
     ],
   };
-  app.ports.api.mcpReloadTools = () => Promise.resolve(ready);
+  app.ports.api.mcpReloadTools = () => {
+    server.tools = ready.tools;
+    return Promise.resolve(ready);
+  };
   await click(reload);
   expect(page()).toContain('Added files, notes');
   expect(page()).toContain('Removed old');
@@ -3201,15 +3205,15 @@ test('MCP reload shows a server’s complete catalog, retries and keeps the prev
   expect(page()).toContain('The provider has not confirmed the update');
   expect(page()).toContain('Direct update sent to this call · Via mcp_call in this call');
   expect(page()).toContain('Unavailable to voice');
-  expect(get('2 tools at last reload')).toBeDefined();
+  expect(get('2 tools discovered')).toBeDefined();
 
   app.ports.api.mcpReloadTools = () => Promise.resolve({ status: 'failed' });
   await click(reload);
   expect(page()).toContain('Showing tools from the last successful reload');
-  expect(get('2 tools at last reload')).toBeDefined();
+  expect(get('2 tools discovered')).toBeDefined();
   app.ports.api.mcpReloadTools = () => Promise.reject(new ApiError(404));
   await click(reload);
-  expect(page()).toContain('This server is unavailable in the active profile.');
+  expect(page()).toContain('This connection is unavailable to this call.');
   app.ports.api.mcpReloadTools = () => Promise.reject(new Error('Offline'));
   await click(reload);
   expect(page()).toContain('Could not reload tools. Try again.');
@@ -3221,18 +3225,139 @@ test('MCP reload shows a server’s complete catalog, retries and keeps the prev
     removed: [],
     updated: [],
   };
-  app.ports.api.mcpReloadTools = () =>
-    Promise.resolve({
-      ...unchanged,
-      tools: [{ ...ready.tools[0]!, direct: 'next-call', generic: 'next-call' }],
-    });
+  app.ports.api.mcpReloadTools = () => {
+    server.tools = [{ ...ready.tools[0]!, direct: 'next-call', generic: 'next-call' }];
+    return Promise.resolve({ ...unchanged, tools: server.tools });
+  };
   await click(reload);
   expect(page()).toContain('No changes to the tool list.');
   expect(page()).toContain('Some tools are available starting with the next call.');
-  expect(get('1 tool at last reload')).toBeDefined();
-  app.ports.api.mcpReloadTools = () => Promise.resolve({ ...unchanged, tools: [] });
+  expect(get('1 tool discovered')).toBeDefined();
+  app.ports.api.mcpReloadTools = () => {
+    server.tools = [];
+    return Promise.resolve({ ...unchanged, tools: [] });
+  };
   await click(reload);
   expect(page()).toContain('This server lists no enabled tools.');
+});
+
+function connectionInput(name: string) {
+  return document.querySelector<HTMLInputElement>(`form input[name="${name}"]`)!;
+}
+
+function connectionAuth(value: string) {
+  const select = document.querySelector<HTMLSelectElement>('select[name="authentication"]')!;
+  return push(() => {
+    select.value = value;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+}
+
+test('MCP connection forms preserve input and focus, and verify the displayed revision', async () => {
+  const app = fakes([narrowQuery]);
+  const api = app.ports.api;
+  let servers: McpServerStatus[] = [];
+  api.mcpSettings = () =>
+    Promise.resolve({
+      servers,
+      canManage: true,
+      configError: false,
+      configFiles: [],
+      profileFile: 'profile.toml',
+    });
+  const target = 'https://example.test/mcp';
+  const next = 'https://another.example.test/mcp';
+  const saved = spyOn(api, 'mcpSaveConnection');
+  saved.mockRejectedValueOnce(new ApiError(400, 'Enter a valid server address.'));
+  saved.mockImplementation((input) => {
+    const existing = servers[0];
+    servers = [
+      {
+        name: input.server,
+        source: 'settings',
+        transport: 'http',
+        status: 'ok',
+        checked: false,
+        enabled: true,
+        selected: true,
+        oauth: false,
+        signedIn: false,
+        sourcePath: 'settings.toml',
+        activeTarget: existing?.activeTarget ?? input.url,
+        savedTarget: input.url,
+        savedRevision: 'b'.repeat(64),
+        restartRequired: Boolean(existing),
+        editable: input,
+      },
+    ];
+    return Promise.resolve({ saved: true, restartRequired: Boolean(existing) });
+  });
+  app.ports.env.route.go('/settings/mcp');
+  await render(app);
+  await click('Add connection');
+  expect(document.activeElement).toBe(connectionInput('server'));
+  connectionInput('server').value = 'fixture';
+  connectionInput('url').value = target;
+  await connectionAuth('bearer');
+  connectionInput('environment').value = 'MCP_TOKEN';
+  await click('Save connection');
+  expect(page()).toContain('Enter a valid server address.');
+  expect(connectionInput('environment').value).toBe('MCP_TOKEN');
+  await click('Save connection');
+  expect(saved).toHaveBeenLastCalledWith({
+    server: 'fixture',
+    url: target,
+    bearerEnvironment: 'MCP_TOKEN',
+  });
+  expect(document.activeElement).toBe(get('Add connection'));
+  await click('Edit fixture');
+  expect(document.activeElement).toBe(connectionInput('url'));
+  await click('Cancel');
+  expect(document.activeElement).toBe(get('Edit fixture'));
+  await click('Edit fixture');
+  connectionInput('url').value = next;
+  await connectionAuth('oauth');
+  await click('Save connection');
+  expect(saved).toHaveBeenLastCalledWith({ server: 'fixture', url: next, oauth: true });
+  expect(page()).toContain(`Loaded target ${target}`);
+  expect(page()).toContain(`Saved target ${next}`);
+
+  const check = spyOn(api, 'mcpCheckSaved');
+  check.mockRejectedValueOnce(new ApiError(409, 'The saved connection changed.'));
+  check.mockResolvedValueOnce({ status: 'needs auth', target: next });
+  await click('Check saved address for fixture');
+  expect(page()).toContain('The saved connection changed.');
+  await click('Check saved address for fixture');
+  expect(check).toHaveBeenLastCalledWith({ server: 'fixture', revision: 'b'.repeat(64) });
+  expect(page()).toContain('Sign-in required');
+
+  const change = Promise.withResolvers<Awaited<ReturnType<typeof api.mcpSetEnabled>>>();
+  api.mcpSetEnabled = (input) => {
+    expect(input.server).toBe('fixture');
+    servers = servers.map((row) => ({ ...row, enabled: input.enabled }));
+    return input.enabled ? Promise.resolve({ saved: true, restartRequired: true }) : change.promise;
+  };
+  await click('Disable fixture');
+  expect(page()).toContain('Working…');
+  await push(() =>
+    change.resolve({
+      saved: true,
+      restartRequired: true,
+      tools: {
+        status: 'ready',
+        directUpdate: 'next-call',
+        added: [],
+        updated: [],
+        removed: ['echo'],
+        tools: [],
+      },
+    }),
+  );
+  expect(page()).toContain('Calls already sent can finish.');
+  expect(page()).toContain('This call may still show the old tool names.');
+  expect(named('Reload Tools for fixture')).toBeUndefined();
+  await click('Enable fixture');
+  expect(named('Reload Tools for fixture')).toBeDefined();
 });
 
 test('a separate voice key names its text and reasoning uses before entry', async () => {

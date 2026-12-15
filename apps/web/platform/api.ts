@@ -10,6 +10,7 @@ import type {
   McpConnectionInput,
   McpConnectionChange,
   McpConnectionCheck,
+  McpConnectionCheckInput,
   McpEnabledInput,
   McpSignIn,
   McpToolReload,
@@ -67,7 +68,7 @@ export interface Api {
   mcpSettings(): Promise<McpSettings>;
   mcpSaveConnection(input: McpConnectionInput): Promise<McpConnectionChange>;
   mcpSetEnabled(input: McpEnabledInput): Promise<McpConnectionChange>;
-  mcpCheckSaved(server: string): Promise<McpConnectionCheck>;
+  mcpCheckSaved(input: McpConnectionCheckInput): Promise<McpConnectionCheck>;
   mcpSignIn(server: string): Promise<McpSignIn>;
   mcpSignOut(server: string): Promise<void>;
   mcpReloadTools(server: string): Promise<McpToolReload>;
@@ -259,7 +260,7 @@ function mcpSettingsApi(
     mcpSettings: () => json(mcpSettings),
     mcpSaveConnection: (input) => json(`${mcpSettings}/connection`, 'PUT', input),
     mcpSetEnabled: (input) => json(`${mcpSettings}/enabled`, 'PUT', input),
-    mcpCheckSaved: (server) => json(`${mcpSettings}/check-saved`, 'POST', { server }),
+    mcpCheckSaved: (input) => json(`${mcpSettings}/check-saved`, 'POST', input),
     mcpSignIn: (server) => json(`${mcpSettings}/sign-in`, 'POST', { server }),
     mcpReloadTools: (server) => json(`${mcpSettings}/reload-tools`, 'POST', { server }),
     async mcpSignOut(server) {

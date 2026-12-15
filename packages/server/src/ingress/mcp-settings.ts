@@ -1,10 +1,16 @@
-import { parseMcpConnectionInput, parseMcpEnabledInput, parseMcpServerInput } from '@ovh/core';
+import {
+  parseMcpConnectionCheckInput,
+  parseMcpConnectionInput,
+  parseMcpEnabledInput,
+  parseMcpServerInput,
+} from '@ovh/core';
 import { mcpGrantLockTimeoutMessage } from '@ovh/core/contracts';
 import type {
   McpSettings,
   McpConnectionInput,
   McpConnectionChange,
   McpConnectionCheck,
+  McpConnectionCheckInput,
   McpEnabledInput,
   McpSignIn,
   McpSignOut,
@@ -29,7 +35,10 @@ export interface McpSettingsControl {
   list(canManage: boolean): Promise<McpSettings>;
   save(input: McpConnectionInput): McpConnectionChange;
   setEnabled(input: McpEnabledInput): Promise<McpConnectionChange | undefined>;
-  checkSaved(server: string, signal: AbortSignal): Promise<McpConnectionCheck | undefined>;
+  checkSaved(
+    input: McpConnectionCheckInput,
+    signal: AbortSignal,
+  ): Promise<McpConnectionCheck | 'changed'>;
   begin(
     server: string,
     redirect: string,
@@ -99,7 +108,12 @@ async function manage(
   const result =
     path === `${base}/enabled`
       ? await control.setEnabled(parseMcpEnabledInput(body))
-      : await control.checkSaved(parseMcpServerInput(body).server, signal);
+      : await control.checkSaved(parseMcpConnectionCheckInput(body), signal);
+  if (result === 'changed')
+    return json(
+      { error: 'The saved connection changed. Refresh status and select it again.' },
+      409,
+    );
   return result ? json(result) : json({ error: 'Configured MCP server not found' }, 404);
 }
 

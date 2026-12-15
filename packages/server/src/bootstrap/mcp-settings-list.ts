@@ -4,10 +4,14 @@ import { mcpGrantProbeWaitMs } from '../platform/mcp-grant-lock';
 import { settingsDisplayPath, sourceDisplayPath } from '../platform/source-locations';
 import type { configuration } from './configuration';
 import { accountStatus } from './mcp-account';
-import { sameMcpSource, type McpConnections } from './mcp-connections';
+import { mcpConnectionRevision, sameMcpSource, type McpConnections } from './mcp-connections';
 
 type Loaded = ReturnType<typeof configuration>;
 type Source = NonNullable<McpServerStatus['source']>;
+interface McpView {
+  status: string | undefined;
+  tools: McpServerStatus['tools'];
+}
 
 export function mcpTarget(source: McpSource | undefined): string | undefined {
   const config = source?.config;
@@ -20,7 +24,7 @@ export function mcpTarget(source: McpSource | undefined): string | undefined {
 export async function listMcpSettings(
   loaded: Loaded,
   connections: McpConnections,
-  browser: { canManage: boolean; status(name: string): string | undefined },
+  browser: { canManage: boolean; view(name: string, enabled: boolean): McpView | undefined },
 ): Promise<McpSettings> {
   const saved = connections.saved(loaded);
   const active = connections.sources(loaded);
@@ -39,20 +43,23 @@ export async function listMcpSettings(
     const next = saved.entries.get(name);
     const source = entry.source as Source;
     const enabled = connections.enabled(name);
+    const view = browser.view(name, enabled);
     const status = await accountStatus(
       running ?? entry,
       runtime,
       { sourcePath: display(paths[source]!, source), selected: selected.has(name) },
       running && enabled && running.source !== 'settings'
         ? undefined
-        : {
-            status: enabled && running ? browser.status(name) : undefined,
-          },
+        : { status: enabled && running ? view?.status : undefined },
     );
     const editable =
       browser.canManage && source === 'settings' ? connections.editable(name) : undefined;
     const activeTarget = mcpTarget(running);
     const savedTarget = mcpTarget(next);
+    const savedRevision =
+      browser.canManage && next?.config.transport === 'http' && savedTarget
+        ? mcpConnectionRevision(next)
+        : undefined;
     return {
       ...status,
       source,
@@ -61,6 +68,8 @@ export async function listMcpSettings(
       ...(editable && { editable }),
       ...(activeTarget !== undefined && { activeTarget }),
       ...(savedTarget !== undefined && { savedTarget }),
+      ...(savedRevision && { savedRevision }),
+      ...(view?.tools && { tools: view.tools }),
     };
   }
   return {

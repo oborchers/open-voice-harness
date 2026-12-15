@@ -54,6 +54,8 @@ export const parseMcpServerInput = (value: unknown) =>
   assertValid(validators.McpServerInput, value, 'MCP server selection');
 export const parseMcpConnectionInput = (value: unknown) =>
   assertValid(validators.McpConnectionInput, value, 'MCP connection settings');
+export const parseMcpConnectionCheckInput = (value: unknown) =>
+  assertValid(validators.McpConnectionCheckInput, value, 'saved MCP connection check');
 export const parseMcpEnabledInput = (value: unknown) =>
   assertValid(validators.McpEnabledInput, value, 'MCP connection availability');
 export const parseMcpConnectionPreferences = (value: unknown) =>

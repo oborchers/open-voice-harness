@@ -1,9 +1,29 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { McpConnectionInput, McpConnectionChange } from '@ovh/core/contracts';
 import { ApiError, type Api } from '../../platform/api';
 import { Button } from '../button';
 
 const field = 'min-h-11 w-full rounded-lg border border-line bg-raise px-3 py-2 text-base text-ink';
+
+export function useConnectionForm() {
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const restore = useRef(false);
+  useEffect(() => {
+    if (open || !restore.current) return;
+    trigger.current?.focus();
+    restore.current = false;
+  }, [open]);
+  return {
+    open,
+    trigger,
+    show() {
+      restore.current = true;
+      setOpen(true);
+    },
+    close: () => setOpen(false),
+  };
+}
 
 export function McpConnectionForm({
   api,
@@ -60,7 +80,12 @@ export function McpConnectionForm({
         </p>
       )}
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" variant="primary" disabled={busy}>
+        <Button
+          type="submit"
+          variant="primary"
+          aria-disabled={busy}
+          className="aria-disabled:cursor-default aria-disabled:opacity-50"
+        >
           {busy ? 'Saving…' : 'Save connection'}
         </Button>
         <Button variant="ghost" onClick={close} disabled={busy}>
@@ -72,6 +97,8 @@ export function McpConnectionForm({
 }
 
 function McpConnectionFields({ initial }: { initial: McpConnectionInput | undefined }) {
+  const firstField = useRef<HTMLInputElement>(null);
+  useEffect(() => firstField.current?.focus(), []);
   const [auth, setAuth] = useState(
     initial?.oauth ? 'oauth' : initial?.bearerEnvironment ? 'bearer' : 'none',
   );
@@ -81,6 +108,7 @@ function McpConnectionFields({ initial }: { initial: McpConnectionInput | undefi
         <span>Server name</span>
         <input
           className={field}
+          ref={initial ? undefined : firstField}
           name="server"
           defaultValue={initial?.server}
           readOnly={Boolean(initial)}
@@ -93,6 +121,7 @@ function McpConnectionFields({ initial }: { initial: McpConnectionInput | undefi
         <span>Server address</span>
         <input
           className={field}
+          ref={initial ? firstField : undefined}
           name="url"
           type="url"
           defaultValue={initial?.url}

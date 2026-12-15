@@ -249,20 +249,26 @@ function voiceMcpReload(
   services: ReturnType<typeof toolServices>,
   ready: () => boolean,
 ) {
-  const describe = mcpVoiceTools(
+  const voice = mcpVoiceTools(
     provider,
     ready,
     () => voiceToolCatalog(provider.profile(), callCatalog(provider.resolved(), services)).tools,
     (name) => services.mcp.serverFor(name),
   );
   return {
-    mcpStatus: (name: string) => services.mcp.taskClient(name)?.status,
+    mcpStatus(name: string, enabled: boolean) {
+      const tools = services.mcp.catalog(name);
+      return {
+        status: services.mcp.taskClient(name)?.status,
+        tools: tools && voice.status(tools, enabled),
+      };
+    },
     async reloadMcpTools(name: string, signal: AbortSignal) {
       const catalog = await services.reloadMcpTools(name, signal);
-      return catalog?.status === 'ready' ? describe(name, catalog) : catalog;
+      return catalog?.status === 'ready' ? voice.update(name, catalog) : catalog;
     },
     withdrawMcpTools: (name: string) =>
-      describe(name, { status: 'ready', tools: [], added: [], updated: [], removed: [] }),
+      voice.update(name, { status: 'ready', tools: [], added: [], updated: [], removed: [] }),
   };
 }
 function callCatalog(resolved: ResolvedLive, services: ReturnType<typeof toolServices>) {

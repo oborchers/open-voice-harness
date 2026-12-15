@@ -1,4 +1,4 @@
-import { type McpSettings, type SessionId } from '@ovh/core/contracts';
+import type { McpReloadedTool, McpSettings, SessionId } from '@ovh/core/contracts';
 import { mcpSettingsRoute, type McpSettingsControl } from '../ingress/mcp-settings';
 import type { BrowserAuth } from '../ingress/browser-auth';
 import type { RequestIdentity } from '../ingress/credentials';
@@ -7,7 +7,7 @@ import { mcpGrantProbeWaitMs } from '../platform/mcp-grant-lock';
 import type { configuration } from './configuration';
 import { probeMcp } from './mcp-account';
 import { browserMcpLogin } from './mcp-browser-login';
-import { sameMcpSource, type McpConnections } from './mcp-connections';
+import { mcpConnectionRevision, sameMcpSource, type McpConnections } from './mcp-connections';
 import { listMcpSettings, mcpTarget } from './mcp-settings-list';
 
 type Loaded = ReturnType<typeof configuration>;
@@ -15,7 +15,10 @@ type Loaded = ReturnType<typeof configuration>;
 type Reload = McpSettingsControl['reloadTools'];
 interface McpRuntimeSettings {
   reloadMcpTools: Reload;
-  mcpStatus(name: string): string | undefined;
+  mcpStatus(
+    name: string,
+    enabled: boolean,
+  ): { status: string | undefined; tools: McpReloadedTool[] | undefined };
   withdrawMcpTools(name: string): ReturnType<Reload>;
 }
 interface ReloadRuntimes {
@@ -38,7 +41,7 @@ export function mcpSettings(
     list: (canManage): Promise<McpSettings> =>
       listMcpSettings(current(), connections, {
         canManage,
-        status: (name) => runtimeUse((runtime) => runtime.mcpStatus(name)),
+        view: (name, enabled) => runtimeUse((runtime) => runtime.mcpStatus(name, enabled)),
       }),
     save: (input) => ({ saved: true, restartRequired: connections.save(current(), input) }),
     async setEnabled(input) {
@@ -55,11 +58,17 @@ export function mcpSettings(
         ...(tools && { tools }),
       };
     },
-    async checkSaved(name, signal) {
+    async checkSaved({ server, revision }, signal) {
       const loaded = current();
-      const source = connections.saved(loaded).entries.get(name);
+      const source = connections.saved(loaded).entries.get(server);
       const target = mcpTarget(source);
-      if (!source || source.config.transport !== 'http' || !target) return;
+      if (
+        !source ||
+        source.config.transport !== 'http' ||
+        !target ||
+        mcpConnectionRevision(source) !== revision
+      )
+        return 'changed';
       const runtime = mcpRuntime(
         loaded.cwd,
         `${loaded.home}/state`,

@@ -1,7 +1,6 @@
 import Ajv from 'ajv';
 import addFormats from 'ajv-formats';
 import Ajv2020 from 'ajv/dist/2020.js';
-import { CreateTaskResultV2Schema } from '@modelcontextprotocol/ext-tasks/core/v2';
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { ValidateFunction, AnySchema } from 'ajv';
 import type {
@@ -18,6 +17,7 @@ import type {
   McpTaskTarget,
   McpTasksInput,
   McpTaskCancelInput,
+  McpReloadedTool,
   ResolvedSources,
   McpServerConfig,
   ToolExecutionContext,
@@ -29,6 +29,7 @@ import type { Tools } from './registry';
 import { mcpProjection } from './mcp-projection';
 import { McpResults } from './mcp-limits';
 import { McpClient } from './mcp-client';
+import { mcpTaskReceipt } from './mcp-july';
 
 function mcpNameHash(value: string, digest: Digest): string {
   return digest.hash(value).slice(0, 20);
@@ -55,6 +56,7 @@ interface Route {
   projectedBytes: number;
   validate?: ValidateFunction;
 }
+type CatalogTool = Pick<McpReloadedTool, 'name' | 'qualifiedName'>;
 
 function fields(value: JsonValue | undefined): Record<string, JsonValue> {
   return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
@@ -64,6 +66,7 @@ function fields(value: JsonValue | undefined): Record<string, JsonValue> {
 export class McpTools implements McpCall {
   private readonly servers = new Map<string, McpClient>();
   private readonly disabled = new Set<string>();
+  private readonly disabledCatalogs = new Map<McpClient, CatalogTool[]>();
   private readonly results: McpResults;
   private readonly routes = new Map<string, Route>();
   private readonly directBytes = new Map<McpClient, number>();
@@ -94,8 +97,12 @@ export class McpTools implements McpCall {
         this.servers.set(name, added);
         client = added;
       }
-      if (enabled(name)) this.disabled.delete(name);
-      else if (!this.disabled.has(name)) {
+      if (enabled(name)) {
+        this.disabled.delete(name);
+        this.disabledCatalogs.delete(client);
+      } else if (!this.disabled.has(name)) {
+        const catalog = this.catalog(name);
+        if (catalog) this.disabledCatalogs.set(client, catalog);
         this.disabled.add(name);
         client.changes.tools++;
         this.forget(client);
@@ -105,6 +112,14 @@ export class McpTools implements McpCall {
   }
   private available(name: string): McpClient | undefined {
     return this.disabled.has(name) ? undefined : this.servers.get(name);
+  }
+  catalog(name: string): CatalogTool[] | undefined {
+    const server = this.servers.get(name);
+    if (!server) return;
+    if (this.disabled.has(name)) return this.disabledCatalogs.get(server);
+    const routes = this.serverRoutes(server);
+    if (!routes.size && !this.completeCatalogs.has(server)) return;
+    return [...routes].map(([qualifiedName, route]) => ({ name: route.tool, qualifiedName }));
   }
   taskClient(server: string): McpClient | undefined {
     return this.servers.get(server);
@@ -596,9 +611,4 @@ export function mcpValue(result: JsonValue): JsonValue {
     }
   }
   return result;
-}
-
-export function mcpTaskReceipt(result: JsonValue) {
-  const parsed = CreateTaskResultV2Schema.safeParse(result);
-  return parsed.success ? parsed.data : undefined;
 }

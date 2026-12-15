@@ -4,8 +4,8 @@ import type { McpServerStatus, McpSettings } from '@ovh/core/contracts';
 import { ApiError, type Api } from '../../platform/api';
 import type { BrowserEnv } from '../../platform/browser';
 import { Button } from '../button';
-import { Loaded } from './loaded';
-import { McpConnectionForm } from './mcp-connection-form';
+import { LoadResult, useLoaded } from './loaded';
+import { McpConnectionForm, useConnectionForm } from './mcp-connection-form';
 import { McpServerControls } from './mcp-server-controls';
 import { ToolReloadFeedback, useToolReload } from './mcp-tool-reload';
 
@@ -105,7 +105,7 @@ function ServerRow({
       {canManage && (
         <McpServerControls api={api} server={server} refresh={refresh} busy={busy || reload.busy} />
       )}
-      <ToolReloadFeedback {...reload} enabled={enabled} oauth={oauth} />
+      <ToolReloadFeedback {...reload} enabled={enabled} oauth={oauth} tools={server.tools} />
     </li>
   );
 }
@@ -132,7 +132,9 @@ function ServerDetails({ server }: { server: McpServerStatus }) {
         {!selected && !server.restartRequired && ' · Excluded by the active server selection'}
       </p>
       {server.source && <p className="text-xs text-muted">{sourceText[server.source]}</p>}
-      <code className="block break-all text-xs text-muted">{sourcePath}</code>
+      {server.source !== 'settings' && (
+        <code className="block break-all text-xs text-muted">{sourcePath}</code>
+      )}
       <ConnectionTarget server={server} />
       {signedIn && <GrantStatus expiresAt={expiresAt} />}
     </div>
@@ -189,6 +191,7 @@ function Configuration({ settings }: { settings: McpSettings }) {
 export function McpServers({ api, env, signIn, calling }: Props) {
   const [result, setResult] = useState(() => new URLSearchParams(env.route.search()).get('signin'));
   const [busy, setBusy] = useState(false);
+  const state = useLoaded(() => api.mcpSettings(), true, calling ? 'call' : 'idle');
   async function act(action: Action, server: string, reload: () => void) {
     setBusy(true);
     setResult(null);
@@ -208,7 +211,7 @@ export function McpServers({ api, env, signIn, calling }: Props) {
     }
   }
   return (
-    <Loaded load={() => api.mcpSettings()} signIn={signIn}>
+    <LoadResult state={state} signIn={signIn}>
       {(settings, reload) => (
         <ConfiguredServers
           api={api}
@@ -220,7 +223,7 @@ export function McpServers({ api, env, signIn, calling }: Props) {
           act={(action, name) => void act(action, name, reload)}
         />
       )}
-    </Loaded>
+    </LoadResult>
   );
 }
 
@@ -271,7 +274,7 @@ function ConfiguredServers({
               api={api}
               server={server}
               busy={busy}
-              act={(action, name) => act(action, name)}
+              act={act}
               canManage={settings.canManage === true}
               refresh={reload}
             />
@@ -294,27 +297,28 @@ function ConfiguredServers({
 }
 
 function AddConnection({ api, busy, refresh }: { api: Api; busy: boolean; refresh: () => void }) {
-  const [adding, setAdding] = useState(false);
+  const form = useConnectionForm();
   const [saved, setSaved] = useState(false);
   return (
     <>
-      {adding ? (
+      {form.open ? (
         <McpConnectionForm
           api={api}
-          close={() => setAdding(false)}
+          close={form.close}
           saved={() => {
             setSaved(true);
-            setAdding(false);
+            form.close();
             refresh();
           }}
         />
       ) : (
         <Button
+          ref={form.trigger}
           variant="primary"
           disabled={busy}
           onClick={() => {
             setSaved(false);
-            setAdding(true);
+            form.show();
           }}
         >
           Add connection

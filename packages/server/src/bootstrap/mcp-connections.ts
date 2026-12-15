@@ -56,6 +56,10 @@ export function sameMcpSource(left: McpSource | undefined, right: McpSource | un
   );
 }
 
+export function mcpConnectionRevision({ name, source, config }: McpSource): string {
+  return digest.hash(JSON.stringify([name, source, config]));
+}
+
 function byName(files: McpSource[], managed: McpConnectionInput[]) {
   return new Map([...managed.map(connection), ...files].map((source) => [source.name, source]));
 }

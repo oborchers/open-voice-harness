@@ -156,6 +156,17 @@ function mcpReload(
 function withFolderPreview(enabled: string[] | undefined): string[] | undefined {
   return enabled?.includes('agent_submit') ? [...enabled, 'agent_working_folder'] : enabled;
 }
+
+function contextEnvelope(boundary: ToolBoundary, text: string) {
+  return boundary.envelope({
+    id: boundary.next(),
+    source: 'builtin:context',
+    kind: 'tool_result',
+    time: boundary.now(),
+    text,
+  });
+}
+
 export function toolServices(
   store: Store,
   sessionId: SessionId,
@@ -204,14 +215,7 @@ export function toolServices(
   const hostedTools = searchCatalog(profile, tools, backends);
   return {
     reloadMcpTools: mcpReload(mcp, boundary, approval, profile.tools?.enabled),
-    envelope: (text: string) =>
-      boundary.envelope({
-        id: boundary.next(),
-        source: 'builtin:context',
-        kind: 'tool_result',
-        time: boundary.now(),
-        text,
-      }),
+    envelope: (text: string) => contextEnvelope(boundary, text),
     tools,
     beforePermission: permissionBoundary(boundary),
     beforeAgentOperation: (name: string, input: JsonValue) =>

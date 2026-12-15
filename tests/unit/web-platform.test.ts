@@ -353,14 +353,23 @@ test('capability settings use their own server routes', async () => {
   ]);
 });
 
-test('MCP settings send only the configured server name with each write', async () => {
+test('MCP settings send a saved revision for probes and a server name for existing actions', async () => {
   const { sent, api } = server(() => Response.json({}));
+  const connection = { server: 'fixture', url: 'https://example.test/mcp', oauth: true };
+  const enable = { server: 'fixture', enabled: false };
+  const check = { server: 'fixture', revision: 'a'.repeat(64) };
   await api.mcpSettings();
+  await api.mcpSaveConnection(connection);
+  await api.mcpSetEnabled(enable);
+  await api.mcpCheckSaved(check);
   await api.mcpSignIn('linear');
   await api.mcpSignOut('linear');
   await api.mcpReloadTools('linear');
   expect(sent.map((item) => [item.path, item.method, item.body])).toEqual([
     ['/v1/settings/mcp', 'GET', undefined],
+    ['/v1/settings/mcp/connection', 'PUT', JSON.stringify(connection)],
+    ['/v1/settings/mcp/enabled', 'PUT', JSON.stringify(enable)],
+    ['/v1/settings/mcp/check-saved', 'POST', JSON.stringify(check)],
     ['/v1/settings/mcp/sign-in', 'POST', JSON.stringify({ server: 'linear' })],
     ['/v1/settings/mcp/sign-out', 'POST', JSON.stringify({ server: 'linear' })],
     ['/v1/settings/mcp/reload-tools', 'POST', JSON.stringify({ server: 'linear' })],

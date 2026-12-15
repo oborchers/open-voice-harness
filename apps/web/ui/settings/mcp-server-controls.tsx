@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { McpConnectionCheck, McpServerStatus } from '@ovh/core/contracts';
 import { ApiError, type Api } from '../../platform/api';
 import { Button } from '../button';
-import { McpConnectionForm } from './mcp-connection-form';
+import { McpConnectionForm, useConnectionForm } from './mcp-connection-form';
 
 const checkText = {
   ok: 'Reachable',
@@ -21,60 +21,61 @@ export function McpServerControls({
   busy: boolean;
   refresh: () => void;
 }) {
-  const [editing, setEditing] = useState(false);
-  const { name, enabled, restartRequired, savedTarget, transport } = server;
+  const form = useConnectionForm();
+  const { name, enabled, restartRequired, savedRevision } = server;
   const { working, message, error, check, setCheck, setMessage, act } = useConnectionActions(
     api,
     server,
     refresh,
   );
-  const canCheck =
-    transport === 'http' && savedTarget && (restartRequired || !enabled || !server.selected);
+  const canCheck = savedRevision && (restartRequired || !enabled || !server.selected);
+  const blocked = busy || working;
+  const verb = enabled ? 'Disable' : 'Enable';
+  const edit = server.editable;
   return (
     <div className="w-full space-y-2">
       <div className="flex flex-wrap gap-2">
         <Button
           variant="ghost"
-          disabled={busy || working}
-          aria-label={`${enabled ? 'Disable' : 'Enable'} ${name}`}
+          disabled={blocked}
+          aria-label={`${verb} ${name}`}
           onClick={() => void act(false)}
         >
-          {enabled ? 'Disable' : 'Enable'}
+          {verb}
         </Button>
-        {server.editable && !editing && (
+        {edit && !form.open && (
           <Button
+            ref={form.trigger}
             variant="ghost"
-            disabled={busy || working}
+            disabled={blocked}
             aria-label={`Edit ${name}`}
-            onClick={() => setEditing(true)}
+            onClick={() => form.show()}
           >
             Edit
           </Button>
         )}
-        {(restartRequired || !enabled || !server.selected) &&
-          transport === 'http' &&
-          savedTarget && (
-            <Button
-              disabled={busy || working}
-              aria-label={`Check saved address for ${name}`}
-              onClick={() => void act(true)}
-            >
-              Check saved address
-            </Button>
-          )}
+        {canCheck && (
+          <Button
+            disabled={blocked}
+            aria-label={`Check saved address for ${name}`}
+            onClick={() => void act(true)}
+          >
+            Check saved address
+          </Button>
+        )}
       </div>
       {working && (
         <p role="status" className="text-sm text-muted">
           Working…
         </p>
       )}
-      {editing && server.editable && (
+      {form.open && edit && (
         <McpConnectionForm
           api={api}
-          initial={server.editable}
-          close={() => setEditing(false)}
+          initial={edit}
+          close={form.close}
           saved={(result) => {
-            setEditing(false);
+            form.close();
             setCheck(undefined);
             setMessage(
               result.restartRequired ? 'Saved for the next server restart.' : 'Connection saved.',
@@ -83,6 +84,22 @@ export function McpServerControls({
           }}
         />
       )}
+      <ConnectionFeedback message={message} check={check} error={error} />
+    </div>
+  );
+}
+
+function ConnectionFeedback({
+  message,
+  check,
+  error,
+}: {
+  message: string;
+  check: McpConnectionCheck | undefined;
+  error: string;
+}) {
+  return (
+    <>
       {message && (
         <p role="status" className="text-sm text-muted">
           {message}
@@ -102,11 +119,15 @@ export function McpServerControls({
           {error}
         </p>
       )}
-    </div>
+    </>
   );
 }
 
-function useConnectionActions(api: Api, { name, enabled }: McpServerStatus, refresh: () => void) {
+function useConnectionActions(
+  api: Api,
+  { name, enabled, savedRevision }: McpServerStatus,
+  refresh: () => void,
+) {
   const [working, setWorking] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -118,8 +139,10 @@ function useConnectionActions(api: Api, { name, enabled }: McpServerStatus, refr
     setError('');
     setCheck(undefined);
     try {
-      if (checkSaved) setCheck(await api.mcpCheckSaved(name));
-      else {
+      if (checkSaved) {
+        if (savedRevision)
+          setCheck(await api.mcpCheckSaved({ server: name, revision: savedRevision }));
+      } else {
         const result = await api.mcpSetEnabled({ server: name, enabled: !enabled });
         const update = result.tools?.status === 'ready' && result.tools.directUpdate;
         const stale = update === 'next-call' || update === 'sent';
@@ -132,6 +155,7 @@ function useConnectionActions(api: Api, { name, enabled }: McpServerStatus, refr
         refresh();
       }
     } catch (reason) {
+      if (checkSaved && reason instanceof ApiError && reason.status === 409) refresh();
       setError(
         reason instanceof ApiError && reason.reason
           ? reason.reason

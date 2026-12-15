@@ -1415,7 +1415,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/McpServerInput"
+                "$ref": "#/components/schemas/McpConnectionCheckInput"
               }
             }
           }
@@ -18683,6 +18683,23 @@
           "target"
         ]
       },
+      "McpConnectionCheckInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "server": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "required": [
+          "server",
+          "revision"
+        ]
+      },
       "McpServerStatus": {
         "type": "object",
         "additionalProperties": false,
@@ -18725,6 +18742,10 @@
           "savedTarget": {
             "type": "string"
           },
+          "savedRevision": {
+            "type": "string",
+            "description": "Identifies the saved connection displayed for an explicit check."
+          },
           "restartRequired": {
             "type": "boolean"
           },
@@ -18733,6 +18754,13 @@
           },
           "editable": {
             "$ref": "#/components/schemas/McpConnectionInput"
+          },
+          "tools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/McpReloadedTool"
+            },
+            "description": "Tools discovered for this conversation and their present call availability."
           },
           "selected": {
             "type": "boolean"

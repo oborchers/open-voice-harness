@@ -67,6 +67,7 @@ export { parseApprovalSettings } from './validation';
 export {
   parseMcpServerInput,
   parseMcpConnectionInput,
+  parseMcpConnectionCheckInput,
   parseMcpEnabledInput,
   parseMcpConnectionPreferences,
 } from './validation';
