@@ -139,7 +139,7 @@ export class MessageDelivery implements AttentionDelivery {
     const { clientGen, providerGen, playbackEpoch } = store.session(sessionId);
     const details: AttemptData = {
       messageId: view.message.id,
-      callGen: store.voice.deliveryGeneration(sessionId),
+      callGen: store.voice.callGeneration(sessionId),
       clientGen,
       providerGen,
       playbackEpoch,
@@ -155,7 +155,7 @@ export class MessageDelivery implements AttentionDelivery {
     }
     const { store, sessionId } = this.messages.ports;
     if (obsoleteProgress(store, view.message, view.details)) return false;
-    const callGen = store.voice.deliveryGeneration(sessionId);
+    const callGen = store.voice.callGeneration(sessionId);
     const toolResult = view.details.originId?.startsWith('call_');
     const mayHaveAnnounced =
       toolResult &&

@@ -11,7 +11,7 @@ import { parseMessageData } from '@ovh/core';
 
 export function voiceSnapshot(store: Store, id: SessionId) {
   const snapshot = store.snapshot(id);
-  const callGeneration = store.voice.deliveryGeneration(id);
+  const callGeneration = store.voice.callGeneration(id);
   const deferred = store
     .messages(id, 'open')
     .filter(
