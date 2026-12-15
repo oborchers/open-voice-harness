@@ -1319,9 +1319,8 @@ test('export retries the requested history and downloads once after a successful
   const waiting = Promise.withResolvers<never>();
   const outcomes = [() => waiting.promise, () => view(conversationId(1)), () => view(id)];
   app.ports.api.view = (requested, options) => {
-    if (!options) return view(requested);
-    expect(requested).toBe(id);
-    expect(options.includeAttachmentStatus).toBe(true);
+    if (requested !== id) return view(requested);
+    expect(options?.includeAttachmentStatus).toBe(true);
     return outcomes.shift()!();
   };
   await render(app);
@@ -1351,6 +1350,177 @@ test('export retries the requested history and downloads once after a successful
   expect(await file.text()).toContain('Grüße aus dem gespeicherten Gespräch');
   expect(name).toBe(`Release notes-${id}.md`);
   expect(get('Import test').getAttribute('aria-current')).toBe('page');
+});
+
+test('conversation files group exact references, keep their sources, and recover after an interrupted check', async () => {
+  const app = fakes();
+  const id = conversationId(2);
+  const attachment = (owner: string, digit: string) => ({
+    kind: 'file' as const,
+    reference: `/v1/conversations/${owner}/attachments/upl_${digit.repeat(26)}`,
+    name: 'Proposal.pdf',
+    availability: 'available' as const,
+  });
+  const first = attachment(id, '1');
+  const second = attachment(id, '2');
+  const foreign = attachment(conversationId(1), '3');
+  const result = entry(2, 102, 'assistant', 'A structured tool result');
+  const callId = parseId('call', `call_${'1'.repeat(26)}`);
+  app.histories[id] = [
+    { ...entry(2, 1, 'user', 'First proposal'), origin: 'typed', attachments: [first] },
+    ...Array.from({ length: 99 }, (_, index) => ({
+      ...entry(2, index + 2, 'user', 'Filler'),
+      origin: 'typed' as const,
+    })),
+    {
+      ...entry(2, 101, 'user', 'Compare both proposals'),
+      origin: 'typed',
+      attachments: [first, second, foreign],
+    },
+    {
+      ...result,
+      attachments: [second],
+      toolEvent: {
+        kind: 'tool_result',
+        state: 'completed',
+        tool: 'read_proposal',
+        callId,
+      },
+    },
+    {
+      ...entry(2, 103, 'assistant', `File path in plain text: ${foreign.reference}`),
+      origin: 'typed',
+    },
+  ];
+  const downloads: string[] = [];
+  app.env.download = (_, name) => downloads.push(name);
+  const view = app.ports.api.view.bind(app.ports.api);
+  app.ports.api.view = (requested, options) => {
+    expect(options?.includeAttachmentStatus).toBe(true);
+    return view(requested).then((value) => structuredClone(value));
+  };
+  await render(app);
+  await click('Import test');
+  expect(named('Files (3)')).toBeUndefined();
+  await click('Release notes');
+  await click('Files (3)');
+  const list = document.querySelector('[aria-label="Conversation files"]')!;
+  expect(list.querySelectorAll('li')).toHaveLength(3);
+  expect(list.textContent).toContain('Reference only');
+  expect(document.querySelector(`a[href="${foreign.reference}"]`)).toBeNull();
+  expect(downloads).toEqual([]);
+  await click('Go to message 1 for Proposal.pdf');
+  expect(document.activeElement?.textContent).toContain('First proposal');
+  await click('Files (3)');
+  await click('Go to message 102 for Proposal.pdf');
+  expect(document.activeElement?.closest('details')?.id).toBe(`tool-${callId}`);
+  await click('Files (3)');
+  app.ports.api.downloadAttachment = (owner, upload) => {
+    expect(owner).toBe(id);
+    return upload.endsWith('1')
+      ? Promise.reject(new ApiError(404))
+      : Promise.resolve(new Blob(['second']));
+  };
+  await click('Download Proposal.pdf from message 1');
+  expect(list.firstElementChild?.textContent).toContain('Missing');
+  expect(downloads).toEqual([]);
+  await click('Download Proposal.pdf from message 101');
+  expect(downloads).toEqual(['Proposal.pdf']);
+
+  app.fail.add('view');
+  await click('Refresh file status');
+  expect(page()).toContain('Showing the last known status.');
+  expect(list.querySelectorAll('li')).toHaveLength(3);
+  expect(list.firstElementChild?.textContent).toContain('Missing');
+  app.fail.delete('view');
+  await click('Refresh file status');
+  expect(page()).not.toContain('Showing the last known status.');
+  expect(list.firstElementChild?.textContent).toContain('Available');
+  expect(app.log.filter((line) => /^(resume|start|finish)/u.test(line))).toEqual([]);
+});
+
+test('file status refreshes on return and an interrupted download can retry the same file', async () => {
+  const app = fakes();
+  const id = conversationId(2);
+  const file: import('@ovh/core/contracts').TranscriptAttachment = {
+    kind: 'file',
+    name: 'Receipt.pdf',
+    reference: `/v1/conversations/${id}/attachments/upl_${'4'.repeat(26)}`,
+    availability: 'available',
+  };
+  app.histories[id] = [
+    {
+      ...entry(2, 1, 'user', 'Recorded files'),
+      origin: 'typed',
+      attachments: [
+        file,
+        {
+          kind: 'file',
+          name: 'New file',
+          reference: `/v1/conversations/${id}/attachments/upl_${'5'.repeat(26)}`,
+        },
+      ],
+    },
+  ];
+  const pageWatchers = new Set<() => void>();
+  const pageChanged = () => pageWatchers.forEach((work) => work());
+  let visible = false;
+  app.env.pageVisible = () => visible;
+  app.env.watchPage = (work) => {
+    pageWatchers.add(work);
+    return () => {
+      pageWatchers.delete(work);
+    };
+  };
+  const view = app.ports.api.view.bind(app.ports.api);
+  let reads = 0;
+  app.ports.api.view = (requested, options) => {
+    if (requested === id) reads++;
+    return view(requested, options).then((value) => structuredClone(value));
+  };
+  const waiting = Promise.withResolvers<Blob>();
+  let downloads = 0;
+  app.ports.api.downloadAttachment = (conversation, upload) => {
+    expect(conversation).toBe(id);
+    expect(file.reference.endsWith(upload)).toBe(true);
+    return ++downloads === 1 ? waiting.promise : Promise.reject(new ApiError(403));
+  };
+
+  await render(app);
+  await click('Release notes');
+  expect(page()).toContain('Status not checked');
+  const details = get('Files (2)').closest('details')!;
+  await push(() => {
+    details.open = true;
+    details.dispatchEvent(new Event('toggle'));
+  });
+  const before = reads;
+  await push(pageChanged);
+  expect(reads).toBe(before);
+  visible = true;
+  await push(pageChanged);
+  expect(reads).toBeGreaterThan(before);
+
+  const download = 'Download Receipt.pdf from message 1';
+  await click(download);
+  expect(page()).toContain('Downloading…');
+  expect(get(download).getAttribute('aria-disabled')).toBe('true');
+  await click(download);
+  expect(downloads).toBe(1);
+  await push(() => waiting.reject(new TypeError('Connection lost')));
+  expect(page()).toContain('Temporarily unavailable');
+  expect(get(download).getAttribute('aria-disabled')).toBe('false');
+  await click(download);
+  expect(downloads).toBe(2);
+  expect(page()).toContain('Access denied');
+  expect(get(download).getAttribute('aria-disabled')).toBe('true');
+  await push(() => {
+    details.open = false;
+    details.dispatchEvent(new Event('toggle'));
+  });
+  const closed = reads;
+  await push(pageChanged);
+  expect(reads).toBe(closed);
 });
 
 test('loading failures are shown instead of an empty success', async () => {

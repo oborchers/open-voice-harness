@@ -1,4 +1,4 @@
-import { InputError } from '@ovh/core/contracts';
+import { InputError, localAttachmentId } from '@ovh/core/contracts';
 import { Conflict, conversationId, parseConversationRename } from '@ovh/core';
 import type { Store } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
@@ -39,16 +39,37 @@ function integer(url: URL, name: string, fallback: number, max: number): number 
     throw new InputError(`Invalid ${name}`);
   return Number(value);
 }
-function attachmentStatus(page: ConversationView, files: ConversationAttachments): void {
-  const prefix = `/v1/conversations/${page.conversation.id}/attachments/`;
+function pageFiles(
+  page: ConversationView,
+  store: Store,
+  files: ConversationAttachments | undefined,
+): void {
+  const { id: conversation, sessionId } = page.conversation;
+  const checked = new Map<string, ReturnType<ConversationAttachments['availability']>>();
   for (const entry of page.entries) {
-    for (const attachment of entry.attachments ?? []) {
-      if (!attachment.reference.startsWith(prefix)) continue;
-      const suffix = attachment.reference.slice(prefix.length);
-      if (!/^upl_[0-9A-HJKMNP-TV-Z]{26}$/u.test(suffix)) continue;
-      const exists = files.exists(page.conversation.sessionId, parseId('upl', suffix));
-      attachment.availability = exists ? 'available' : 'missing';
-    }
+    if (files) checkUploads(files, page.conversation, entry.attachments ?? [], checked);
+    if (entry.toolEvent?.kind !== 'agent_result' || !entry.taskId) continue;
+    const results = store.acpOutput.files(sessionId, conversation, entry.taskId);
+    if (files) for (const result of results) result.availability = 'available';
+    if (results.length) entry.attachments = [...(entry.attachments ?? []), ...results];
+  }
+}
+
+function checkUploads(
+  files: ConversationAttachments,
+  conversation: ConversationView['conversation'],
+  attachments: NonNullable<ConversationView['entries'][number]['attachments']>,
+  checked: Map<string, ReturnType<ConversationAttachments['availability']>>,
+): void {
+  for (const attachment of attachments) {
+    delete attachment.availability;
+    delete attachment.availabilityIssue;
+    const id = localAttachmentId(attachment.reference, conversation.id);
+    if (!id) continue;
+    const status = checked.get(id) ?? files.availability(conversation.sessionId, id);
+    checked.set(id, status);
+    if (status === 'available' || status === 'missing') attachment.availability = status;
+    else attachment.availabilityIssue = status;
   }
 }
 
@@ -63,9 +84,9 @@ function readPage(
     integer(url, 'limit', 50, 100),
     integer(url, 'cursor', 0, Number.MAX_SAFE_INTEGER),
   );
-  if (attachments && url.searchParams.get('includeAttachmentStatus') === 'true')
-    attachmentStatus(page, attachments);
-  return Response.json(page);
+  const check = url.searchParams.get('includeAttachmentStatus') === 'true';
+  pageFiles(page, store, check ? attachments : undefined);
+  return Response.json(page, check ? { headers: { 'Cache-Control': 'no-store' } } : undefined);
 }
 
 function searchCursor(value: string | null) {

@@ -61,6 +61,7 @@ export function initializeVersionedSchema(
       if (applied === undefined && version > 0) beforeUpgrade?.(version);
       const step = steps[version]!;
       db.exec(step.sql);
+      step.data?.(db);
       db.exec(`PRAGMA user_version = ${step.version}`);
       return step.version;
     });

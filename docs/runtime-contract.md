@@ -156,7 +156,7 @@ existing `[profile]` configuration keys still work in configuration files.
 
 ### SQLite schema version
 
-The current development build uses SQLite schema version 6. The last entry in the
+The current development build uses SQLite schema version 8. The last entry in the
 [migration register](../packages/core/src/migrations/index.ts) determines the
 version for a given build. Startup and token commands apply the same migrations
 to a fresh database or upgrade an older one in place.
@@ -169,6 +169,12 @@ Version 6 records call intervals independently of the diagnostic log, recovers
 intervals from retained call events, and indexes usage by conversation. An
 interval with no confirmed end remains incomplete. Earlier diagnostic events
 stay available in their conversation reports.
+Version 7 records whether title generation was attempted and whether the
+current title came from the user or a model.
+Version 8 indexes embedded files in the stored answers from Agent Client Protocol
+tasks, including older results. Each index entry points to its original task
+and output record. Downloads read that record's bytes. Deleting the task
+removes its file references with its journal.
 
 OVH rejects newer versions and unversioned databases with existing schema objects.
 The error reports the database path and the found and expected versions. The

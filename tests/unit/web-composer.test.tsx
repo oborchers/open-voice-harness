@@ -359,6 +359,8 @@ test('typed messages show their attachments, progress and failure', async () => 
   await render(app);
   await click('Start conversation');
   const reference = `/v1/conversations/${conversationId(1)}/attachments`;
+  const image = `${reference}/upl_${'1'.repeat(26)}`;
+  const document = `${reference}/upl_${'2'.repeat(26)}`;
   await push(() =>
     app.events().event(
       spoken({
@@ -366,8 +368,8 @@ test('typed messages show their attachments, progress and failure', async () => 
         origin: 'typed',
         typedMessageId: 'txt_1' as never,
         attachments: [
-          { kind: 'image', reference: `${reference}/upl_1`, name: 'a.png', mediaType: 'image/png' },
-          { kind: 'file', reference: `${reference}/upl_2`, name: 'b.pdf', mediaType: 'x/y' },
+          { kind: 'image', reference: image, name: 'a.png', mediaType: 'image/png' },
+          { kind: 'file', reference: document, name: 'b.pdf', mediaType: 'application/pdf' },
           {
             kind: 'image',
             reference: 'https://example.com/p',
@@ -380,7 +382,8 @@ test('typed messages show their attachments, progress and failure', async () => 
   );
   const images = labelled('Attached').querySelectorAll('img');
   expect([...images].map((image) => image.getAttribute('alt'))).toEqual(['a.png']);
-  expect(named('b.pdf')!.getAttribute('href')).toBe(`${reference}/upl_2`);
+  expect(images[0]?.getAttribute('src')).toBe(image);
+  expect(named('b.pdf')!.getAttribute('href')).toBe(document);
   const state = (value: string, error?: string) => ({
     type: 'conversation.message',
     sessionId: session(1),

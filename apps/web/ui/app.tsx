@@ -176,7 +176,8 @@ function Content({
       )}
       <Thread
         key={viewed}
-        env={ports.env}
+        ports={ports}
+        files={ws.files}
         items={ws.items}
         destination={ws.searchDestination}
         openingResult={ws.searchTarget !== undefined}

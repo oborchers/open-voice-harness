@@ -68,11 +68,18 @@ function contributions(entries: TranscriptEntry[]): TranscriptEntry[][] {
 }
 
 function attachmentDetails(entry: TranscriptEntry): string[] {
-  return (entry.attachments ?? []).map(({ kind, name, reference: location, availability }) => {
-    const label = name ? `${line(name)} (${kind})` : kind;
-    const status = availability === 'missing' ? ' (file unavailable)' : '';
-    return `Attachment: ${label} ${reference(location)}${status}`;
-  });
+  return (entry.attachments ?? []).map(
+    ({ kind, name, reference: location, availability, availabilityIssue }) => {
+      const label = name ? `${line(name)} (${kind})` : kind;
+      const status = {
+        available: '',
+        missing: ' (file unavailable)',
+        forbidden: ' (file access denied)',
+        unavailable: ' (file status temporarily unavailable)',
+      }[availability ?? availabilityIssue ?? 'available'];
+      return `Attachment: ${label} ${reference(location)}${status}`;
+    },
+  );
 }
 
 function playback(contribution: TranscriptEntry[]): string {

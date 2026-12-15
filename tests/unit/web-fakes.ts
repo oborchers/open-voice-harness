@@ -561,6 +561,8 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
         return `upl_${value.keys.length}` as AttachmentId;
       }),
     message: (id, message) => run(`message ${id.at(-1)} ${message}`, () => value.states[message]!),
+    downloadAttachment: (id, uploadId) =>
+      run(`download ${id} ${uploadId}`, () => new Blob(['fixture'])),
     cancelMessage: (id, message) =>
       run(`cancel message ${id.at(-1)} ${message}`, () => value.states[message]!),
     send: (id, input, key) =>
