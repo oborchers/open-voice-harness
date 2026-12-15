@@ -1,6 +1,13 @@
 import { approvalTarget } from '../platform/approval-target';
 import { profileText } from '@ovh/core';
-import { AcpPool, AcpAdmission, ExternalAgent, BuiltinAgent, admittedAgent } from '@ovh/agents';
+import {
+  AcpAgent,
+  AcpPool,
+  AcpAdmission,
+  ExternalAgent,
+  BuiltinAgent,
+  admittedAgent,
+} from '@ovh/agents';
 import type {
   AgentBackend,
   McpCall,
@@ -8,6 +15,7 @@ import type {
   AgentExecutionRoute,
   AgentId,
   AgentProcess,
+  AgentLaunch,
   AgentProfile,
   AgentSubmission,
   AgentFolderResolver,
@@ -24,6 +32,8 @@ import type { BuiltinPorts } from './builtin';
 export interface AgentBackendInstance {
   backend: AgentBackend;
   connect: () => Promise<void>;
+  /** Optional non-submitting probe. Its result describes exactly what was observed. */
+  check?: () => Promise<string>;
   executionRoute?: AgentExecutionRoute;
   /** The backend enforces process capacity, queueing and startup deadlines itself. */
   managesLifecycle?: true;
@@ -160,7 +170,10 @@ function acpBackend(
 ): AgentBackendInstance {
   if (!config.command) throw new Error('ACP agent requires command');
   const configuredCwd = absolute(config.cwd ?? '.', cwd);
+  const launch = acpLaunch(id, config, configuredCwd, sources);
+  const transport = { agentId: id, process: ports.processes, clock, ids: identity, scheduler };
   const backend = new AcpPool({
+    ...transport,
     approvalTarget: (details, folder) => approvalTarget(details, folder, ports.approvalPrograms),
     admission,
     ...(name ? { admissionOwner: name } : {}),
@@ -168,32 +181,41 @@ function acpBackend(
     maxConcurrentTasks: config.maxConcurrentTasks ?? 2,
     ...(config.queueLimit === undefined ? {} : { queueLimit: config.queueLimit }),
     ...(ports.captureAcp ? { capture: ports.captureAcp } : {}),
-    agentId: id,
-    process: ports.processes,
-    clock,
-    ids: identity,
-    scheduler,
   });
   return {
     backend,
     executionRoute: 'agent_managed',
     managesLifecycle: true,
     workingFolders: agentWorkingFolders(configuredCwd, cwd, trustedAgentFolders),
-    connect: () =>
-      backend.startAgent({
-        agentId: id,
-        cwd: configuredCwd,
-        command: config.command!,
-        args: config.args ?? [],
-        launcher: config.harness ?? config.backend,
-        ...(config.harness_model ? { harness_model: config.harness_model } : {}),
-        ...(config.translate_sources ? { translate_sources: true } : {}),
-        env_allow: config.env_allow ?? [],
-        ...(config.env ? { env: config.env } : {}),
-        ...(config.session_meta ? { session_meta: config.session_meta } : {}),
-        ...(config.acpSession ? { acpSession: config.acpSession } : {}),
-        ...selectedSources(config, sources),
-        ...agentTimeouts(config),
-      }),
+    connect: () => backend.startAgent(launch),
+    check: async () => {
+      const peer = new AcpAgent(transport);
+      const timeout = launch.startTimeoutMs || 10_000;
+      await peer.check({ ...launch, startTimeoutMs: Math.min(timeout, 10_000) });
+      return 'The adapter answered the Agent Client Protocol handshake. No session was opened. Model sign-in is still unverified.';
+    },
+  };
+}
+
+function acpLaunch(
+  id: AgentId,
+  config: AgentProfile,
+  configuredCwd: string,
+  sources: AgentSources | undefined,
+): AgentLaunch {
+  return {
+    agentId: id,
+    cwd: configuredCwd,
+    command: config.command!,
+    args: config.args ?? [],
+    launcher: config.harness ?? config.backend,
+    ...(config.harness_model ? { harness_model: config.harness_model } : {}),
+    ...(config.translate_sources ? { translate_sources: true } : {}),
+    env_allow: config.env_allow ?? [],
+    ...(config.env ? { env: config.env } : {}),
+    ...(config.session_meta ? { session_meta: config.session_meta } : {}),
+    ...(config.acpSession ? { acpSession: config.acpSession } : {}),
+    ...selectedSources(config, sources),
+    ...agentTimeouts(config),
   };
 }

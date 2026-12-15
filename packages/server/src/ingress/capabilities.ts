@@ -1,5 +1,11 @@
-import { parseCapabilityChange, parseCodingAgentTokenChange } from '@ovh/core';
+import {
+  parseAgentCheck,
+  parseAgentSelection,
+  parseCapabilityChange,
+  parseCodingAgentTokenChange,
+} from '@ovh/core';
 import type {
+  AgentCheck,
   CapabilityChange,
   CapabilitySettings,
   CodingAgentTokenChange,
@@ -12,6 +18,8 @@ export interface CapabilityControl {
   set(change: CapabilityChange): CapabilitySettings;
   apply(): CapabilitySettings;
   token(change: CodingAgentTokenChange): CodingAgentTokenResult;
+  check(name: string): Promise<AgentCheck>;
+  select(name: string | null): CapabilitySettings;
 }
 
 /** A refused change with an explanation the local operator can act on. */
@@ -22,6 +30,8 @@ const routes = new Set([
   'PUT /v1/settings/capabilities',
   'POST /v1/settings/capabilities/apply',
   'POST /v1/settings/coding-agents',
+  'POST /v1/settings/agent-check',
+  'PUT /v1/settings/agent-target',
 ]);
 
 export async function capabilityRoute(
@@ -38,6 +48,10 @@ export async function capabilityRoute(
     if (route.endsWith('/apply')) return reply(control.apply());
     const body = await readJson(request);
     if (!valid()) return reply({ error: 'Credential expired or revoked' }, 401);
+    if (route.endsWith('/agent-check'))
+      return reply(await control.check(parseAgentCheck(body).agent));
+    if (route.endsWith('/agent-target'))
+      return reply(control.select(parseAgentSelection(body).agent));
     return reply(
       route.startsWith('PUT')
         ? control.set(parseCapabilityChange(body))

@@ -1,4 +1,5 @@
 import type {
+  AgentCheck,
   CapabilityChange,
   CapabilitySettings,
   CodingAgentTokenChange,
@@ -38,6 +39,8 @@ export interface Api {
   capabilities(): Promise<CapabilitySettings>;
   changeCapabilities(change: CapabilityChange): Promise<CapabilitySettings>;
   applyCapabilities(): Promise<CapabilitySettings>;
+  selectAgent(agent: string | null): Promise<CapabilitySettings>;
+  checkAgent(agent: string): Promise<AgentCheck>;
   codingAgentToken(change: CodingAgentTokenChange): Promise<CodingAgentTokenResult>;
   setupStatus(): Promise<SetupStatus>;
   /** The key references of the profile. Stored values are never returned. */
@@ -149,11 +152,21 @@ type Json = <T>(path: string, method?: string, body?: unknown) => Promise<T>;
 
 function capabilityApi(
   json: Json,
-): Pick<Api, 'capabilities' | 'changeCapabilities' | 'applyCapabilities' | 'codingAgentToken'> {
+): Pick<
+  Api,
+  | 'capabilities'
+  | 'changeCapabilities'
+  | 'applyCapabilities'
+  | 'codingAgentToken'
+  | 'selectAgent'
+  | 'checkAgent'
+> {
   return {
     capabilities: () => json('/v1/settings/capabilities'),
     changeCapabilities: (change) => json('/v1/settings/capabilities', 'PUT', change),
     applyCapabilities: () => json('/v1/settings/capabilities/apply', 'POST', {}),
+    selectAgent: (agent) => json('/v1/settings/agent-target', 'PUT', { agent }),
+    checkAgent: (agent) => json('/v1/settings/agent-check', 'POST', { agent }),
     codingAgentToken: (change) => json('/v1/settings/coding-agents', 'POST', change),
   };
 }

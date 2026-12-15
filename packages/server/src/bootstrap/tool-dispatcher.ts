@@ -54,6 +54,7 @@ export class ToolDispatcher {
         warmCatalog(): void;
       };
       allowed?: (name: string, input: JsonValue) => boolean;
+      resolveInput?: (name: string, input: JsonValue) => JsonValue;
       tools?(): LiveTool[];
       canonical?(): boolean;
       userTranscript?(event: ToolRequest): PendingTranscriptProof | undefined;
@@ -155,10 +156,10 @@ export class ToolDispatcher {
     const toolRoundId = round
       ? JSON.stringify([first.providerGen, first.callScope, round])
       : undefined;
-    const calls = group.map(({ event }) => ({
-      name: event.name,
-      input: parseArguments(event.arguments),
-    }));
+    const calls = group.map(({ event }) => {
+      const input = parseArguments(event.arguments);
+      return { name: event.name, input: this.options.resolveInput?.(event.name, input) ?? input };
+    });
     const preview = previewsAgentFolder(calls);
     try {
       await this.order.batch(

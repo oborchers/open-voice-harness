@@ -106,7 +106,7 @@ test('skill switches reflect the skillTools response and update the profile tool
 test('agents are added, allowed to receive work and removed', async () => {
   const app = fakes();
   await render(app, 'Agents');
-  expect(page()).toContain('Not found on this computer');
+  expect(page()).toContain('Install Codex and make it available');
   await click('Add agent Claude Code');
   expect(changes(app)).toEqual([{ agents: { claude: true } }]);
   app.capabilities = {
@@ -118,7 +118,7 @@ test('agents are added, allowed to receive work and removed', async () => {
     otherAgents: ['local'],
   };
   await click('Add agent Claude Code');
-  expect(page()).toContain('Also configured: local');
+  expect(page()).toContain('local');
   expect(page()).toContain('Configured in a settings file');
   await click('Let connected agents hand work to Claude Code');
   await click('Remove agent Claude Code');

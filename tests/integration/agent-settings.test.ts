@@ -1,0 +1,345 @@
+import { expect, test } from 'bun:test';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { applyTransition, createToken, previewTransition } from '@ovh/server';
+import type { AgentCheck, CapabilitySettings, JsonValue, ModelProvider } from '@ovh/core/contracts';
+import { startTestRuntime } from '../fixtures/runtime';
+import { client, provider } from './live-tool-helper';
+
+const capabilities = '/v1/settings/capabilities';
+const selection = '/v1/settings/agent-target';
+const connection = '/v1/settings/agent-check';
+
+function fixture(root: string) {
+  const usual = join(root, 'usual');
+  const chosen = join(root, 'chosen');
+  const profile = join(root, 'profiles/test');
+  for (const dir of [usual, chosen, profile]) mkdirSync(dir, { recursive: true });
+  const options = { home: root, cwd: root, port: 0 };
+  writeFileSync(
+    join(profile, 'profile.toml'),
+    `config_version=1
+[profile.live]
+adapter="gpt-live"
+[profile.live.adapters.gpt-live]
+model="test-live"
+transport="websocket"
+delegation="client"
+[profile.dispatcher]
+adapter="openai-compatible"
+model="fixture-dispatcher"
+base_url="http://127.0.0.1:1/v1"
+[profile.tools]
+enabled=["agent_list","agent_submit","agent_status","agent_steer","agent_cancel","request_answer"]
+[profile.agent_jobs]
+agents=["relay"]
+[profile.agents.worker]
+backend="acp"
+command="fixture-agent"
+cwd=${JSON.stringify(usual)}
+[profile.agents.relay]
+backend="external-mcp"
+sessionRef="fixture-session"
+[profile.agents.relay.operations]
+submit="fixture__submit"
+status="fixture__status"
+steer="fixture__steer"
+`,
+  );
+  const proposal = previewTransition({ ...options, profile: 'test' });
+  const plan = /ovh migrate apply ([a-z0-9_-]+\.[0-9a-f]{64})/i.exec(proposal)?.[1];
+  expect(plan).toBeDefined();
+  expect(applyTransition(options, plan!)).toContain('imported');
+  const token = createToken(options, 'outside', true);
+  return { options, usual, chosen, token };
+}
+
+function localPeers() {
+  const methods: { name: string; folder: string }[] = [];
+  const external: string[] = [];
+  let closes = 0;
+  let offline = false;
+  const agents: NonNullable<NonNullable<Parameters<typeof startTestRuntime>[1]>['agents']> = {
+    processes: {
+      open: (launch, events) => {
+        if (offline) return Promise.reject(new Error('fixture launcher unavailable'));
+        return Promise.resolve({
+          close: () => {
+            closes++;
+          },
+          send(line) {
+            const { id, method } = JSON.parse(line) as { id: string; method: string };
+            methods.push({ name: method, folder: launch.cwd });
+            const results: Record<string, JsonValue> = {
+              initialize: { protocolVersion: 1 },
+              'session/new': { sessionId: 'local-peer' },
+              'session/prompt': { stopReason: 'end_turn' },
+            };
+            events.line(JSON.stringify({ id, result: results[method] }));
+          },
+        });
+      },
+    },
+    mcp: {
+      invoke(name) {
+        external.push(name);
+        return Promise.resolve({
+          state: name === 'fixture__submit' ? 'accepted' : 'running',
+          sessionId: 'fixture-session',
+        });
+      },
+    },
+  };
+  return {
+    methods,
+    external,
+    agents,
+    closes: () => closes,
+    offline: (value: boolean) => {
+      offline = value;
+    },
+  };
+}
+
+function voicePeer() {
+  const transport = provider();
+  let modelCalls = 0;
+  let nextCall: { name: string; input: JsonValue };
+  let resolve: (value: string) => void;
+  const turn: ModelProvider['turn'] = ({ exchanges }) => {
+    modelCalls++;
+    const result = exchanges[0]?.results[0];
+    if (result) {
+      resolve(result.text);
+      return Promise.resolve({ text: '', finish: 'stop', toolCalls: [] });
+    }
+    return Promise.resolve({ text: '', finish: 'tools', toolCalls: [nextCall] });
+  };
+  const submit = (offset: number, agent: string | null, workingFolder?: string) => {
+    nextCall = {
+      name: 'agent_submit',
+      input: {
+        agent,
+        prompt: 'Report the folder',
+        idempotency_key: 'fixture',
+        working_folder: workingFolder ?? null,
+      },
+    };
+    const output = Promise.withResolvers<string>();
+    resolve = output.resolve;
+    transport.receive({
+      type: 'session.input_transcript.delta',
+      delta: 'Assign this check.',
+      start_ms: offset,
+      end_ms: offset + 200,
+    });
+    transport.receive({
+      type: 'session.delegation.created',
+      delegation: { id: `agent-${offset}`, target: 'client' },
+      offset_ms: offset + 1000,
+    });
+    return output.promise.then(
+      (value) => JSON.parse(value) as { status: string; result: JsonValue },
+    );
+  };
+  return {
+    liveSockets: transport.factory,
+    dispatcherModel: { turn },
+    modelCalls: () => modelCalls,
+    submit,
+  };
+}
+
+type Request = ReturnType<typeof requests>;
+function requests(url: string) {
+  return async (path: string, method = 'GET', body?: object, token?: string) => {
+    const headers = {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    };
+    return fetch(new URL(path, url), {
+      method,
+      headers,
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+  };
+}
+async function settings(request: Request): Promise<CapabilitySettings> {
+  const response = await request(capabilities);
+  expect(response.status).toBe(200);
+  return response.json() as Promise<CapabilitySettings>;
+}
+async function check(request: Request, agent: string): Promise<AgentCheck> {
+  const response = await request(connection, 'POST', { agent });
+  expect(response.status).toBe(200);
+  return response.json() as Promise<AgentCheck>;
+}
+
+test('agent checks use the active route and do not submit or grant access', async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'ovh-agent-settings-')));
+  const { options, usual, token } = fixture(root);
+  const local = localPeers();
+  const voice = voicePeer();
+  const runtime = startTestRuntime(options, { ...voice, agents: local.agents });
+  const request = requests(runtime.url);
+  try {
+    expect((await settings(request)).agentTargets).toMatchObject([
+      { name: 'worker', voice: 'ask-to-enable', handWork: false, actions: [] },
+      {
+        name: 'relay',
+        voice: 'allowed',
+        handWork: true,
+        inheritsHandWork: true,
+        actions: ['follow-up'],
+        recovery: 'reattach',
+      },
+    ]);
+    expect(await check(request, 'worker')).toMatchObject({ status: 'blocked' });
+    expect((await request(selection, 'PUT', { agent: 'worker' })).status).toBe(409);
+    expect((await request(selection, 'PUT', { agent: 'relay' }, token)).status).toBe(403);
+    expect(local.methods).toEqual([]);
+
+    expect((await request(capabilities, 'PUT', { voiceWork: { worker: true } })).status).toBe(200);
+    const before = await settings(request);
+    expect(before.agentTargets?.[0]).toMatchObject({
+      name: 'worker',
+      source: 'Imported profile settings',
+      folderSource: 'Imported profile settings',
+      voice: 'allowed',
+      voiceWork: true,
+      handWork: false,
+      workingFolder: usual,
+      actions: ['questions', 'permissions', 'cancel', 'working-folder'],
+      recovery: 'lost',
+    });
+    expect(await check(request, 'worker')).toMatchObject({ status: 'passed' });
+    expect(await check(request, 'relay')).toMatchObject({ status: 'unsupported' });
+    local.offline(true);
+    const failure = await check(request, 'worker');
+    expect(failure.status).toBe('failed');
+    expect(failure.detail).toContain('try again');
+    expect(local.methods).toEqual([{ name: 'initialize', folder: usual }]);
+    expect(local.closes()).toBe(1);
+    expect(local.external).toEqual([]);
+    expect(voice.modelCalls()).toBe(0);
+    expect((await runtime.agents.tasks()).tasks).toEqual([]);
+    expect(await settings(request)).toEqual(before);
+    expect(
+      (
+        await request(
+          '/v1/agents/submit',
+          'POST',
+          {
+            agent: 'worker',
+            prompt: 'Outside job',
+            idempotency_key: 'outside',
+          },
+          token,
+        )
+      ).status,
+    ).toBe(403);
+  } finally {
+    runtime.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a chosen default and an explicit override reach their intended targets once', async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'ovh-agent-settings-')));
+  const { options, usual, chosen } = fixture(root);
+  const local = localPeers();
+  const voice = voicePeer();
+  const runtime = startTestRuntime(options, { ...voice, agents: local.agents });
+  const request = requests(runtime.url);
+  const cleanup: (() => void)[] = [];
+  try {
+    expect((await request(capabilities, 'PUT', { voiceWork: { worker: true } })).status).toBe(200);
+    expect((await request(selection, 'PUT', { agent: 'worker' })).status).toBe(200);
+    await client(runtime.url, cleanup);
+    expect(await voice.submit(0, null)).toMatchObject({
+      status: 'succeeded',
+      result: { workingFolder: usual },
+    });
+    expect(await voice.submit(3000, null, chosen)).toMatchObject({
+      status: 'succeeded',
+      result: { workingFolder: chosen },
+    });
+    expect(await voice.submit(6000, 'relay')).toMatchObject({ status: 'succeeded' });
+    expect((await request(selection, 'PUT', { agent: 'relay' })).status).toBe(200);
+    const tasks = (await runtime.agents.tasks()).tasks;
+    expect(tasks).toHaveLength(3);
+    expect(tasks.find((task) => task.workingFolder === usual)).toMatchObject({ agent: 'worker' });
+    expect(tasks.find((task) => task.workingFolder === chosen)).toMatchObject({ agent: 'worker' });
+    expect(tasks.find((task) => task.agent === 'relay')).toBeDefined();
+    expect(local.methods.filter(({ name }) => name === 'session/prompt')).toEqual([
+      { name: 'session/prompt', folder: usual },
+      { name: 'session/prompt', folder: chosen },
+    ]);
+    expect(local.external.filter((name) => name === 'fixture__submit')).toEqual([
+      'fixture__submit',
+    ]);
+  } finally {
+    cleanup.forEach((close) => close());
+    runtime.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test.each(['codex', 'claude', 'pi'] as const)(
+  'adding %s leaves both handoff permissions off until enabled separately',
+  async (agent) => {
+    const home = mkdtempSync(join(tmpdir(), 'ovh-agent-add-'));
+    writeFileSync(
+      join(home, 'config.toml'),
+      `config_version=1
+[profile.live]
+adapter="fake"
+[profile.live.adapters.fake]
+delegation="client"
+[profile.dispatcher]
+adapter="openai-compatible"
+model="fixture-dispatcher"
+base_url="http://127.0.0.1:1/v1"
+[profile.tools]
+enabled=[]
+`,
+    );
+    const local = localPeers();
+    const runtime = startTestRuntime(
+      { home, cwd: home, port: 0 },
+      {
+        agents: local.agents,
+        hasProgram: (name) => name === agent || name === 'npx',
+      },
+    );
+    try {
+      const request = requests(runtime.url);
+      const response = await request(capabilities, 'PUT', { agents: { [agent]: true } });
+      expect(response.status).toBe(200);
+      const added = await settings(request);
+      expect(added.agents.find(({ name }) => name === agent)).toMatchObject({
+        detected: true,
+        configured: 'unlock',
+      });
+      expect(added.agentTargets).toMatchObject([
+        { name: agent, voice: 'ask-to-enable', voiceWork: false, handWork: false },
+      ]);
+      expect(await check(request, agent)).toMatchObject({ status: 'blocked' });
+      expect((await request(capabilities, 'PUT', { voiceWork: { [agent]: true } })).status).toBe(
+        200,
+      );
+      expect(await check(request, agent)).toMatchObject({ status: 'passed' });
+      const granted = await settings(request);
+      expect(granted.agentTargets).toMatchObject([
+        { name: agent, voice: 'allowed', voiceWork: true, handWork: false },
+      ]);
+      expect(granted.tokens).toEqual([]);
+      expect(local.methods.map(({ name }) => name)).toEqual(['initialize']);
+      expect((await runtime.agents.tasks()).tasks).toEqual([]);
+    } finally {
+      runtime.close();
+      rmSync(home, { recursive: true, force: true });
+    }
+  },
+);

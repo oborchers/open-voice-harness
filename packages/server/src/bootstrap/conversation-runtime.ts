@@ -5,6 +5,7 @@ import { replaceableLive } from './replaceable-live';
 import { toolServices } from './tools';
 import { ToolDispatcher } from './tool-dispatcher';
 import { agentRuntime } from './agents';
+import { agentToolInput } from './agent-tool-input';
 import type { AgentPorts, MessageRouting } from './agents';
 import { builtinPorts } from './builtin';
 import { clientDispatcherPorts } from './client-dispatcher';
@@ -49,6 +50,7 @@ export interface RuntimePorts {
   liveModelGet?: LiveModelCatalogPorts['get'];
   /** Looks up coding agent programs on the server's PATH. */
   hasProgram?: (name: string) => boolean;
+  preferredAgent?: { name: string | null };
   earconAssets?: AudioWelcome['earconAssets'] | (() => NonNullable<AudioWelcome['earconAssets']>);
   voiceActivity?: (id: SessionId, active: boolean) => void;
   textModel?: import('@ovh/core/contracts').ModelProvider;
@@ -160,7 +162,6 @@ function assembleVoice(
   const { files, messageRouting, services, gate, tools, cleanup } = context;
   const provider = runtimeLive(loaded, ports, store, sessionId, services);
   cleanup.unshift(() => provider.adapter.close());
-  const callToolPolicy = () => callPolicy(provider, services);
   const adapters = agentAdapters(services, ports.agents);
   adapters.builtin ??= builtinPorts(
     { ...services, usageStore: store },
@@ -175,6 +176,7 @@ function assembleVoice(
     cwd: loaded.cwd,
     trustedAgentFolders: loaded.trustedAgentFolders,
     adapters,
+    preferredAgent: () => ports.preferredAgent?.name ?? null,
     beforePermission: services.beforePermission,
     attachments: (ids) => agentAttachmentContent(files, store, sessionId, ids),
     ...(messageRouting ? { messageRouting } : {}),
@@ -186,6 +188,7 @@ function assembleVoice(
     gate,
     messages: agentControl.messages,
     timers: ports.liveScheduler,
+    resolveToolInput: agentToolInput(store, sessionId, ports.preferredAgent),
   });
   cleanup.unshift(() => dispatcher.close());
   const owned = ownedVoice(
@@ -196,7 +199,7 @@ function assembleVoice(
       agentControl,
       dispatcher,
       gate,
-      callToolPolicy,
+      callToolPolicy: () => callPolicy(provider, services),
       callProfile: provider.profile,
     },
     () =>
@@ -212,15 +215,38 @@ function assembleVoice(
     liveProvider: provider.current,
     liveAdapterId: provider.adapterId,
     reloadMcpTools: voiceMcpReload(provider, services, () => owned.audio.callState.ready),
-    callReasoning: () =>
-      owned.audio.callActive
-        ? callReasoning(
-            provider,
-            loaded.config.values.profile.live.adapter,
-            !!ports.dispatcherModel,
-          )
-        : undefined,
+    callReasoning: activeCallReasoning(
+      owned,
+      provider,
+      loaded.config,
+      Boolean(ports.dispatcherModel),
+    ),
+    agentSettings: agentSettings(provider, services, agentControl.agents),
   };
+}
+
+function activeCallReasoning(
+  owned: ReturnType<typeof ownedVoice>,
+  provider: ReturnType<typeof runtimeLive>,
+  config: ReturnType<typeof configuration>['config'],
+  dispatcherOverride: boolean,
+) {
+  return () =>
+    owned.audio.callActive
+      ? callReasoning(provider, config.values.profile.live.adapter, dispatcherOverride)
+      : undefined;
+}
+
+function agentSettings(
+  provider: ReturnType<typeof runtimeLive>,
+  services: ReturnType<typeof toolServices>,
+  agents: ReturnType<typeof agentRuntime>['agents'],
+) {
+  return () => ({
+    profile: provider.profile(),
+    catalog: callCatalog(provider.resolved(), services),
+    agents,
+  });
 }
 function voiceMcpReload(
   provider: ReturnType<typeof runtimeLive>,
@@ -274,6 +300,7 @@ function voiceDispatcher(
     gate: EffectGate;
     messages: ReturnType<typeof agentRuntime>['messages'];
     timers: Scheduler | undefined;
+    resolveToolInput: ReturnType<typeof agentToolInput>;
   },
 ) {
   return new ToolDispatcher({
@@ -295,6 +322,7 @@ function voiceDispatcher(
       },
     },
     allowed: (name, input) => callPolicy(provider, services)(name, input),
+    resolveInput: options.resolveToolInput,
     tools: () => services.tools.modelDefinitions(),
     canonical: () => provider.resolved().canonicalTools === true,
     userTranscript: (event) => {
@@ -437,6 +465,7 @@ function attachTyped(owned: ReturnType<typeof ownedVoice>, options: TypedRuntime
         .filter(({ name }) => !['request_answer', 'ask_answer', instructionReader].includes(name)),
     runToolBatch,
     policy: callToolPolicy,
+    resolveToolInput: agentToolInput(store, sessionId, ports.preferredAgent),
     instructions: () =>
       [
         backend_prompt ?? prompt ?? '',

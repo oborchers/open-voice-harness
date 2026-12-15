@@ -516,6 +516,13 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
       run(`change ${JSON.stringify(change)}`, () => value.capabilities),
     applyCapabilities: () =>
       run('apply', () => (value.capabilities = { ...value.capabilities, pending: false })),
+    selectAgent: (preferredAgent) =>
+      run(
+        `select agent ${preferredAgent}`,
+        () => (value.capabilities = { ...value.capabilities, preferredAgent }),
+      ),
+    checkAgent: (agent) =>
+      run(`check agent ${agent}`, () => ({ status: 'passed', detail: 'Fixture handshake' })),
     codingAgentToken: (change) =>
       run(`token ${JSON.stringify(change)}`, () => ({
         settings: value.capabilities,

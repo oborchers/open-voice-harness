@@ -58,6 +58,7 @@ interface Draft {
   tools: Partial<Tools>;
   agents: Record<string, NonNullable<Profile['agents']>[string]>;
   handWork: Set<string> | undefined;
+  voiceWork: NonNullable<Profile['voice_agent_targets']>;
   changed: boolean;
 }
 
@@ -102,6 +103,7 @@ function removeAgent(draft: Draft, state: UnlockState, name: CodingAgentKind): v
   if (!draft.agents[name])
     throw new CapabilityConflict(`${name} is defined in your profile files. Remove it there.`);
   delete draft.agents[name];
+  delete draft.voiceWork[name];
   if (draft.profile.agent_jobs?.agents?.includes(name)) setHandWork(draft, name, false);
   const others = Object.keys(draft.profile.agents ?? {}).filter((agent) => agent !== name);
   if (others.length || Object.keys(draft.agents).length) return;
@@ -150,6 +152,7 @@ function draftOf({ profile, layer }: UnlockState): Draft {
     tools: structuredClone(layer.profile?.tools ?? {}),
     agents: structuredClone(layer.profile?.agents ?? {}),
     handWork: undefined,
+    voiceWork: { ...layer.profile?.voice_agent_targets },
     changed: false,
   };
 }
@@ -170,6 +173,9 @@ function layerOf(draft: Draft, previous: ConfigLayer): ConfigLayer {
       ...(Object.keys(tools).length ? { tools } : {}),
       agents: draft.agents,
       ...(jobs ? { agent_jobs: jobs } : {}),
+      ...(previous.profile?.voice_agent_targets || Object.keys(draft.voiceWork).length
+        ? { voice_agent_targets: draft.voiceWork }
+        : {}),
     },
   };
 }
@@ -183,6 +189,14 @@ function setTools(
     const on = tools[name];
     if (on !== undefined) toggle(draft, state, name, on);
     if (on && interactiveBuiltins.has(name)) toggle(draft, state, 'request_answer', true);
+  }
+}
+
+function setVoiceWork(draft: Draft, voiceWork: NonNullable<CapabilityChange['voiceWork']>) {
+  for (const [name, on] of Object.entries(voiceWork)) {
+    if (!Object.hasOwn(draft.profile.agents ?? {}, name) && !Object.hasOwn(draft.agents, name))
+      throw new CapabilityConflict(`Add ${name} before enabling voice handoffs.`);
+    draft.voiceWork = { ...draft.voiceWork, [name]: on };
   }
 }
 
@@ -204,6 +218,7 @@ export function unlockLayer(state: UnlockState, input: LayerChange): ConfigLayer
       throw new CapabilityConflict(`Add ${name} before it can receive work.`);
     setHandWork(draft, name, on);
   }
+  setVoiceWork(draft, change.voiceWork ?? {});
   if (change.search) setSearch(draft, state, change.search);
   return layerOf(draft, state.layer);
 }

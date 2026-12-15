@@ -71,6 +71,7 @@ export { parseTypedMessageInput, parseAttachmentUpload } from './validation';
 
 export { parseLiveSettingsInput, parseSetupInput } from './validation';
 export { parseCapabilityChange, parseCodingAgentTokenChange } from './validation';
+export { parseAgentCheck, parseAgentSelection } from './validation';
 
 export { parseEarconSettingsInput } from './validation';
 

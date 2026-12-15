@@ -20,6 +20,7 @@ export interface AgentTargetOptions {
   executionRoute?: AgentExecutionRoute;
   model?: string | undefined;
   workingFolders?: AgentFolderResolver | undefined;
+  check?: (() => Promise<string>) | undefined;
 }
 
 export interface TaskSubmissionOptions {

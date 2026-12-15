@@ -60,6 +60,7 @@ export interface TypedConversationOptions {
   audio(): VoiceRelay;
   messages: Messages;
   policy?(): (name: string, input?: JsonValue) => boolean;
+  resolveToolInput?(name: string, input: JsonValue): JsonValue;
 }
 /** A conversation owns one ordered queue, independent of its selected UI or audio connection. */
 export class TypedConversation {
@@ -320,32 +321,32 @@ export class TypedConversation {
         through,
         typedOnly: !start,
       });
-      const batchTools = allowedInBatch(tools, response.toolCalls, allowed);
-      const results = await this.options.runToolBatch(
-        response.toolCalls,
-        tools,
-        async (call, index) => {
-          const result = await this.options.gate.run(
-            {
-              scope: 'typed',
-              providerCallId: `typed:${message.id}:${step}:${index}`,
-              providerGen: 0,
-              typedMessageId: message.id,
-              name: call.name,
-              input: call.input,
-            },
-            () => !signal.aborted,
-            {
-              canonical: true,
-              signal,
-              userTranscript,
-              allowedTools: batchTools(call),
-            },
-          );
-          if (!result) throw new InputError('Typed tool execution was interrupted');
-          return result;
-        },
-      );
+      const calls = response.toolCalls.map((call) => ({
+        ...call,
+        input: this.options.resolveToolInput?.(call.name, call.input) ?? call.input,
+      }));
+      const batchTools = allowedInBatch(tools, calls, allowed);
+      const results = await this.options.runToolBatch(calls, tools, async (call, index) => {
+        const result = await this.options.gate.run(
+          {
+            scope: 'typed',
+            providerCallId: `typed:${message.id}:${step}:${index}`,
+            providerGen: 0,
+            typedMessageId: message.id,
+            name: call.name,
+            input: call.input,
+          },
+          () => !signal.aborted,
+          {
+            canonical: true,
+            signal,
+            userTranscript,
+            allowedTools: batchTools(call),
+          },
+        );
+        if (!result) throw new InputError('Typed tool execution was interrupted');
+        return result;
+      });
       exchanges.push({ response, results });
     }
   }
