@@ -19,10 +19,10 @@ const mutations: Record<string, { file: string; before: string; after: string }>
   },
   'agent-double-start': {
     file: 'core/src/agent-tasks.ts',
-    before: '    if (created)\n      void this.run',
+    before: '    if (launch) void this.run',
     after:
-      "    if (created && key === 'project-tests') this.submit(name, prompt, key + '-duplicate', attachments, options);\n" +
-      '    if (created)\n      void this.run',
+      "    if (launch && key === 'project-tests') this.submit(name, prompt, key + '-duplicate', attachments, options);\n" +
+      '    if (launch) void this.run',
   },
   'agent-recovery': {
     file: 'core/src/agent-tasks.ts',

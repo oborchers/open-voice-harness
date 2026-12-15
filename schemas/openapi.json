@@ -7273,6 +7273,10 @@
             "type": "string",
             "description": "The absolute working directory pinned to this local ACP task."
           },
+          "sessionCwd": {
+            "type": "string",
+            "description": "The original configured ACP session path when it aliases the recorded task working directory."
+          },
           "resumeSessionId": {
             "type": "string",
             "minLength": 1
@@ -10452,6 +10456,10 @@
           },
           "cwd": {
             "type": "string"
+          },
+          "sessionCwd": {
+            "type": "string",
+            "description": "The path passed to ACP session setup when the configured default is a verified alias of cwd."
           },
           "configuredCwd": {
             "type": "string",
@@ -15613,6 +15621,10 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 120
+          },
+          "sessionCwd": {
+            "type": "string",
+            "description": "The configured ACP session path retained when the default is an alias of the task working directory."
           },
           "executionRoute": {
             "$ref": "#/components/schemas/AgentExecutionRoute"

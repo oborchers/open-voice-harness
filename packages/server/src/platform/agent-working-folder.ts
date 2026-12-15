@@ -1,6 +1,10 @@
 import { realpathSync, statSync } from 'node:fs';
 import { basename, isAbsolute, sep } from 'node:path';
-import { InputError, type AgentWorkingFolder } from '@ovh/core/contracts';
+import {
+  InputError,
+  type AgentFolderResolution,
+  type AgentFolderResolver,
+} from '@ovh/core/contracts';
 import { absolute } from './runtime';
 
 function directory(path: string): string | undefined {
@@ -17,9 +21,16 @@ export function agentWorkingFolders(
   configured: string,
   cwd: string,
   trusted: ReadonlySet<string> | undefined,
-): (selection?: string) => AgentWorkingFolder {
+): AgentFolderResolver {
   return (selection) => {
-    if (selection === undefined) return resolvedFolder(directory(configured) ?? configured);
+    if (selection === undefined) {
+      const workingFolder = directory(configured) ?? configured;
+      return {
+        selection: 'resolved',
+        workingFolder,
+        ...(workingFolder === configured ? {} : { sessionCwd: configured }),
+      };
+    }
     if (
       isAbsolute(selection) ||
       selection === '.' ||
@@ -36,7 +47,7 @@ export function agentWorkingFolders(
   };
 }
 
-function namedFolder(selection: string, known: readonly string[]): AgentWorkingFolder {
+function namedFolder(selection: string, known: readonly string[]): AgentFolderResolution {
   const name = selection.toLowerCase();
   const matches = new Set<string>();
   for (const candidate of known) {
@@ -51,6 +62,6 @@ function namedFolder(selection: string, known: readonly string[]): AgentWorkingF
   throw new InputError('No known working folder has that name. Ask for a specific path');
 }
 
-function resolvedFolder(workingFolder: string): AgentWorkingFolder {
+function resolvedFolder(workingFolder: string): AgentFolderResolution {
   return { selection: 'resolved', workingFolder };
 }

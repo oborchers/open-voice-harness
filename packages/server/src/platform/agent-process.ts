@@ -1,6 +1,6 @@
 import { spawn } from 'cross-spawn';
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
-import { readFileSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
 import { commandEnvironment } from './tool-process';
 import type {
@@ -41,7 +41,12 @@ export class AgentProcesses implements AgentProcess {
     const cwd = realpathSync(launch.cwd);
     if (launch.configuredCwd !== undefined && cwd !== launch.cwd)
       return Promise.reject(new Error('The task working folder has changed'));
-    const sourcesCwd = launch.configuredCwd ?? cwd;
+    if (launch.sessionCwd !== undefined && realpathSync(launch.sessionCwd) !== cwd)
+      return Promise.reject(
+        new Error('The task session folder no longer resolves to the working folder'),
+      );
+    const configured = launch.configuredCwd ?? cwd;
+    const sourcesCwd = existsSync(configured) ? realpathSync(configured) : configured;
     const command =
       launch.configuredCwd && (launch.command.includes('/') || launch.command.includes(sep))
         ? resolve(sourcesCwd, launch.command)

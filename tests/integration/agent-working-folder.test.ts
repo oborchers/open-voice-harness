@@ -6,6 +6,8 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -257,6 +259,33 @@ test('restart replays acceptance and resumption inherits the recorded folder acr
     sessionFolder: f.second,
   });
   expect(f.processes()).toHaveLength(3);
+});
+
+test('continuation keeps a configured session alias only while it points to the recorded task folder', async () => {
+  const f = fixture();
+  const alias = join(f.root, 'alias');
+  symlinkSync(f.first, alias, 'dir');
+  f.configure('', alias);
+  const runtime = f.start();
+  const first = await submit(runtime, submission('aliased-default'));
+  expect(first.workingFolder).toBe(f.first);
+  expect(await report(runtime, first.taskId)).toMatchObject({
+    processFolder: f.first,
+    sessionFolder: alias,
+    explicitlyTrusted: true,
+  });
+  const resume = { ...submission('resume-alias', f.first), resume_task_id: first.taskId };
+  const continued = await submit(runtime, resume);
+  expect(await report(runtime, continued.taskId)).toMatchObject({
+    method: 'session/load',
+    processFolder: f.first,
+    sessionFolder: alias,
+  });
+  unlinkSync(alias);
+  symlinkSync(f.second, alias, 'dir');
+  const moved = await submit(runtime, { ...resume, idempotency_key: 'moved-alias' });
+  await waitAgentTask(runtime.store, moved.taskId, 'failed');
+  expect(f.processes()).toHaveLength(2);
 });
 
 test('external jobs cannot preview or select a working directory', async () => {

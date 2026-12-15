@@ -832,6 +832,10 @@ export interface Task {
 export interface TaskData {
   agent: string;
   title: string;
+  /**
+   * The configured ACP session path retained when the default is an alias of the task working directory.
+   */
+  sessionCwd?: string;
   executionRoute?: AgentExecutionRoute;
   /**
    * The working directory recorded for this local ACP task.
@@ -2541,6 +2545,10 @@ export interface AgentSubmission {
    * The absolute working directory pinned to this local ACP task.
    */
   workingFolder?: string;
+  /**
+   * The original configured ACP session path when it aliases the recorded task working directory.
+   */
+  sessionCwd?: string;
   resumeSessionId?: string;
 }
 /**
@@ -2890,6 +2898,10 @@ export interface AgentOption {
 export interface AgentLaunch {
   agentId: AgentId;
   cwd: string;
+  /**
+   * The path passed to ACP session setup when the configured default is a verified alias of cwd.
+   */
+  sessionCwd?: string;
   /**
    * The original launch directory for configured sources and relative executables when a task pins its own cwd.
    */

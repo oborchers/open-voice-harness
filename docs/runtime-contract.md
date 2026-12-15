@@ -1296,6 +1296,10 @@ does not add it to `trusted_folders`.
 
 An omitted folder uses the configured default for a new task. Continuing a
 recorded ACP session inherits that task's folder and rejects a different one.
+When the configured default is a symlink, ACP keeps that alias in its session
+path while the runtime records the resolved directory. An explicitly selected
+path for a new task uses the resolved directory for both. Continuing a session through an
+alias requires that it still point to the recorded directory.
 Older records without a stored folder use the configured default. Replaying a
 submission with the same idempotency key and arguments returns the original
 acceptance. Reusing the key with a changed selector conflicts. External HTTP

@@ -10,7 +10,7 @@ import type {
   AgentProcess,
   AgentProfile,
   AgentSubmission,
-  AgentWorkingFolder,
+  AgentFolderResolver,
   AcpOutputWriter,
   TaskId,
 } from '@ovh/core/contracts';
@@ -27,7 +27,7 @@ export interface AgentBackendInstance {
   executionRoute?: AgentExecutionRoute;
   /** The backend enforces process capacity, queueing and startup deadlines itself. */
   managesLifecycle?: true;
-  workingFolders?: (selection?: string) => AgentWorkingFolder;
+  workingFolders?: AgentFolderResolver;
   receive?: (event: AgentEvent) => void;
 }
 interface AgentBackendContext {

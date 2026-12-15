@@ -1,11 +1,16 @@
 import { expect, test } from 'bun:test';
 import type { Task } from '@ovh/core/contracts';
-import { resumeAgentTask, selectFolder } from '../../packages/core/src/agent-task-folder';
+import {
+  acceptedFolder,
+  previewFolder,
+  resumeAgentTask,
+} from '../../packages/core/src/agent-task-folder';
 import { scriptedAgent, submission } from './agent-helper';
 
 test('folder selection refuses a backend that does not resolve local folders', () => {
-  expect(selectFolder(undefined)).toBeUndefined();
-  expect(() => selectFolder(undefined, 'website')).toThrow('available for local ACP');
+  expect(acceptedFolder(undefined)).toEqual({});
+  expect(() => acceptedFolder(undefined, 'website')).toThrow('available for local ACP');
+  expect(() => previewFolder(undefined)).toThrow('available for local ACP');
 });
 
 test('older ACP records inherit the configured folder, but an active session cannot be continued', () => {
@@ -26,19 +31,20 @@ test('older ACP records inherit the configured folder, but an active session can
   const existing = { name: 'worker', owner: undefined, target: { backend, principal: 'fixture' } };
   expect(resumeAgentTask(legacy, existing)).toEqual({
     reference: 'legacy-session',
-    workingFolder: undefined,
+    folder: undefined,
   });
 
   const withFolder = {
     ...existing,
     target: {
       ...existing.target,
-      workingFolders: () => ({ selection: 'resolved', workingFolder: '/workspace' }) as const,
+      workingFolders: () =>
+        ({ selection: 'resolved', workingFolder: '/workspace', sessionCwd: '/alias' }) as const,
     },
   };
   expect(resumeAgentTask(legacy, withFolder)).toEqual({
     reference: 'legacy-session',
-    workingFolder: '/workspace',
+    folder: { selection: 'resolved', workingFolder: '/workspace', sessionCwd: '/alias' },
   });
   expect(() => resumeAgentTask({ ...legacy, state: 'running' }, withFolder)).toThrow(
     'ACP session cannot be continued',

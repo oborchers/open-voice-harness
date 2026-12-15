@@ -2,6 +2,8 @@ import { InputError } from './contracts';
 import type {
   AgentBackend,
   AgentExecutionRoute,
+  AgentFolderResolution,
+  AgentFolderResolver,
   AgentWorkingFolder,
   JsonValue,
   Task,
@@ -10,12 +12,13 @@ import type {
 } from './contracts';
 import { terminal } from './agent-task-metadata';
 
-type WorkingFolders = (selection?: string) => AgentWorkingFolder;
+type ResolvedFolder = Extract<AgentFolderResolution, { selection: 'resolved' }>;
+type FolderFields = Pick<Task['data'], 'workingFolder' | 'sessionCwd'>;
 
 export interface AgentTargetOptions {
   startTimeoutMs?: number;
   executionRoute?: AgentExecutionRoute;
-  workingFolders?: WorkingFolders | undefined;
+  workingFolders?: AgentFolderResolver | undefined;
 }
 
 export interface TaskSubmissionOptions {
@@ -40,26 +43,54 @@ export function requestFingerprint(
   return JSON.stringify(parts);
 }
 
-export function selectFolder(
-  resolve: WorkingFolders | undefined,
+function selectFolder(
+  resolve: AgentFolderResolver | undefined,
   selection?: string,
-  inherited?: string,
+  inherited?: ResolvedFolder,
 ) {
   if (selection !== undefined && !resolve)
     throw new InputError('Working folder selection is available for local ACP agents');
-  if (inherited && selection === undefined)
-    return { selection: 'resolved', workingFolder: inherited } as const;
+  if (inherited && selection === undefined) return inherited;
   const folder = resolve?.(selection);
-  if (inherited && folder?.selection === 'resolved' && folder.workingFolder !== inherited)
-    throw new InputError(`This ACP session can only be continued in ${inherited}`);
-  return folder;
+  if (!inherited || folder?.selection !== 'resolved') return folder;
+  if (folder.workingFolder !== inherited.workingFolder)
+    throw new InputError(`This ACP session can only be continued in ${inherited.workingFolder}`);
+  return inherited;
+}
+
+export function previewFolder(
+  resolve: AgentFolderResolver | undefined,
+  selection?: string,
+  inherited?: ResolvedFolder,
+): AgentWorkingFolder {
+  const folder = selectFolder(resolve, selection, inherited);
+  if (!folder) throw new InputError('Working folder selection is available for local ACP agents');
+  if (folder.selection === 'ambiguous') return folder;
+  return { selection: 'resolved', workingFolder: folder.workingFolder };
+}
+
+export function acceptedFolder(
+  resolve: AgentFolderResolver | undefined,
+  selection?: string,
+  inherited?: ResolvedFolder,
+): FolderFields {
+  const folder = selectFolder(resolve, selection, inherited);
+  if (folder?.selection === 'ambiguous')
+    throw new InputError(`Choose a working folder: ${folder.candidates.join(', ')}`);
+  if (!folder) return {};
+  const { workingFolder, sessionCwd } = folder;
+  return { workingFolder, ...(sessionCwd ? { sessionCwd } : {}) };
+}
+
+export function folderFromTask({ workingFolder, sessionCwd }: FolderFields): FolderFields {
+  return workingFolder ? { workingFolder, ...(sessionCwd ? { sessionCwd } : {}) } : {};
 }
 
 export function resumeAgentTask(
   task: Task,
   options: {
     name: string;
-    target: { backend: AgentBackend; principal: string; workingFolders?: WorkingFolders };
+    target: { backend: AgentBackend; principal: string; workingFolders?: AgentFolderResolver };
     owner: string | undefined;
   },
 ) {
@@ -76,11 +107,9 @@ export function resumeAgentTask(
   )
     throw new InputError('ACP session cannot be continued from this task');
   // Older ACP tasks could only use the configured folder.
-  if (task.data.workingFolder) return { reference, workingFolder: task.data.workingFolder };
-  const defaultFolder = target.workingFolders?.();
-  return {
-    reference,
-    workingFolder:
-      defaultFolder?.selection === 'resolved' ? defaultFolder.workingFolder : undefined,
-  };
+  const recorded = folderFromTask(task.data);
+  const folder = recorded.workingFolder
+    ? { selection: 'resolved' as const, ...recorded, workingFolder: recorded.workingFolder }
+    : target.workingFolders?.();
+  return { reference, folder: folder?.selection === 'resolved' ? folder : undefined };
 }

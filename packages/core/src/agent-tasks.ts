@@ -19,16 +19,19 @@ import { askMessageForRequest } from './messages';
 import {
   requestFingerprint,
   resumeAgentTask,
-  selectFolder,
+  acceptedFolder,
+  folderFromTask,
+  previewFolder,
   type TaskSubmissionOptions,
   type AgentTargetOptions,
 } from './agent-task-folder';
-import { InputError, parseId } from './contracts';
+import { parseId } from './contracts';
 import type {
   AgentAcceptance,
   AgentBackend,
   AgentEvent,
   AgentExecutionRoute,
+  AgentFolderResolver,
   AgentId,
   AgentResult,
   AgentTaskPage,
@@ -61,7 +64,7 @@ type Target = {
   ready: boolean;
   principal: string;
   startTimeoutMs: number;
-  workingFolders?: (selection?: string) => AgentWorkingFolder;
+  workingFolders?: AgentFolderResolver;
   executionRoute: AgentExecutionRoute;
   unsubscribe: () => void;
 };
@@ -171,14 +174,11 @@ export class AgentTasks {
       requestFingerprint(name, prompt, attachments, options),
       () => {
         const resume = this.resumeReference(name, target, options);
-        const folder = selectFolder(
+        const location = acceptedFolder(
           target.workingFolders,
           options?.workingFolder,
-          resume?.workingFolder,
+          resume?.folder,
         );
-        if (folder?.selection === 'ambiguous')
-          throw new InputError(`Choose a working folder: ${folder.candidates.join(', ')}`);
-        const location = folder ? { workingFolder: folder.workingFolder } : {};
         launch = {
           key,
           attachments: resolveAgentAttachments(attachments, this.ports.attachments),
@@ -214,7 +214,7 @@ export class AgentTasks {
           taskId,
           startState: 'starting',
           executionRoute,
-          ...location,
+          ...(location.workingFolder ? { workingFolder: location.workingFolder } : {}),
         } as const;
       },
     );
@@ -227,13 +227,7 @@ export class AgentTasks {
   ): AgentWorkingFolder {
     const target = this.target(name);
     const resume = this.resumeReference(name, target, options);
-    const folder = selectFolder(
-      target.workingFolders,
-      options.workingFolder,
-      resume?.workingFolder,
-    );
-    if (!folder) throw new InputError('Working folder selection is available for local ACP agents');
-    return folder;
+    return previewFolder(target.workingFolders, options.workingFolder, resume?.folder);
   }
   private resumeReference(name: string, target: Target, options?: TaskSubmissionOptions) {
     if (!options?.resumeTaskId) return;
@@ -289,7 +283,7 @@ export class AgentTasks {
         conversationId: task.conversationId,
         idempotencyKey: task.data['requester'] ? taskId : key,
         attachments,
-        ...(task.data.workingFolder ? { workingFolder: task.data.workingFolder } : {}),
+        ...folderFromTask(task.data),
         ...(input.resumeSessionId ? { resumeSessionId: input.resumeSessionId } : {}),
       });
       if (this.closed || expired) return;

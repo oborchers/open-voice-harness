@@ -21,7 +21,7 @@ export class AcpStartupError extends Error {
 
 export function sessionSetup(input: AgentLaunch, capabilities: Fields, reference?: string) {
   const params = {
-    cwd: input.cwd,
+    cwd: input.sessionCwd ?? input.cwd,
     mcpServers: input.mcpServers,
     ...(input.session_meta ? { _meta: input.session_meta } : {}),
   };
