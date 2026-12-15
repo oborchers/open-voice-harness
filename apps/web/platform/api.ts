@@ -62,7 +62,10 @@ export interface Api {
   endDisplayedCall(id: string): Promise<CallEnd>;
   conversations(cursor?: number): Promise<ConversationPage>;
   /** All transcript pages of one conversation, oldest first. Reading selects nothing. */
-  view(id: string): Promise<{ conversation: Conversation; entries: TranscriptEntry[] }>;
+  view(
+    id: string,
+    options?: { includeAttachmentStatus: boolean },
+  ): Promise<{ conversation: Conversation; entries: TranscriptEntry[] }>;
   create(): Promise<ConversationSelection>;
   resume(id: string): Promise<ConversationSelection>;
   /** Unfinished tasks block deletion and are returned instead. */
@@ -197,6 +200,20 @@ function callControlApi(
   };
 }
 
+async function readConversation(json: Json, id: string, includeAttachmentStatus = false) {
+  const entries: TranscriptEntry[] = [];
+  const attachmentStatus = includeAttachmentStatus ? '&includeAttachmentStatus=true' : '';
+  let cursor = 0;
+  for (;;) {
+    const page = await json<ConversationView>(
+      `${base}/${id}?limit=100&cursor=${cursor}${attachmentStatus}`,
+    );
+    entries.push(...page.entries);
+    if (page.nextCursor === undefined) return { conversation: page.conversation, entries };
+    cursor = page.nextCursor;
+  }
+}
+
 export function httpApi(
   fetch: typeof globalThis.fetch = globalThis.fetch.bind(globalThis),
   key: () => string = () => crypto.randomUUID(),
@@ -230,16 +247,7 @@ export function httpApi(
       await json('/v1/settings/approvals', 'PUT', { mode });
     },
     conversations: (cursor) => json(cursor === undefined ? base : `${base}?cursor=${cursor}`),
-    async view(id) {
-      const entries: TranscriptEntry[] = [];
-      let cursor = 0;
-      for (;;) {
-        const page = await json<ConversationView>(`${base}/${id}?limit=100&cursor=${cursor}`);
-        entries.push(...page.entries);
-        if (page.nextCursor === undefined) return { conversation: page.conversation, entries };
-        cursor = page.nextCursor;
-      }
-    },
+    view: (id, options) => readConversation(json, id, options?.includeAttachmentStatus),
     create: () => json(base, 'POST'),
     resume: (id) => json(`${base}/${id}/resume`, 'POST'),
     async remove(id) {

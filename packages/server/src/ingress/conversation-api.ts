@@ -2,7 +2,14 @@ import { InputError } from '@ovh/core/contracts';
 import { Conflict, conversationId } from '@ovh/core';
 import type { Store } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
-import type { AttachmentPolicy, ConversationSelection, SessionId, Task } from '@ovh/core/contracts';
+import type {
+  ConversationAttachments,
+  ConversationId,
+  ConversationSelection,
+  ConversationView,
+  SessionId,
+  Task,
+} from '@ovh/core/contracts';
 
 export interface ConversationControl {
   current(): SessionId;
@@ -30,14 +37,44 @@ function integer(url: URL, name: string, fallback: number, max: number): number 
     throw new InputError(`Invalid ${name}`);
   return Number(value);
 }
-export function conversationApi(options: {
+function attachmentStatus(page: ConversationView, files: ConversationAttachments): void {
+  const prefix = `/v1/conversations/${page.conversation.id}/attachments/`;
+  for (const entry of page.entries) {
+    for (const attachment of entry.attachments ?? []) {
+      if (!attachment.reference.startsWith(prefix)) continue;
+      const suffix = attachment.reference.slice(prefix.length);
+      if (!/^upl_[0-9A-HJKMNP-TV-Z]{26}$/u.test(suffix)) continue;
+      const exists = files.exists(page.conversation.sessionId, parseId('upl', suffix));
+      attachment.availability = exists ? 'available' : 'missing';
+    }
+  }
+}
+
+function readPage(
+  { store, folder, attachments }: ConversationApiOptions,
+  url: URL,
+  id: ConversationId,
+): Response {
+  const page = store.conversations.page(
+    folder,
+    id,
+    integer(url, 'limit', 50, 100),
+    integer(url, 'cursor', 0, Number.MAX_SAFE_INTEGER),
+  );
+  if (attachments && url.searchParams.get('includeAttachmentStatus') === 'true')
+    attachmentStatus(page, attachments);
+  return Response.json(page);
+}
+
+interface ConversationApiOptions {
   store: Store;
   folder: string;
   control: ConversationControl;
   transport: 'websocket' | 'webrtc' | (() => 'websocket' | 'webrtc');
-  /** Upload limits, told to the browser with the list so it can refuse early. */
-  attachments?: AttachmentPolicy | undefined;
-}) {
+  attachments?: ConversationAttachments | undefined;
+}
+
+export function conversationApi(options: ConversationApiOptions) {
   const { store, folder, control, attachments } = options;
   const selection = (id: SessionId) =>
     voiceSelection(store, folder, id, selectedTransport(options.transport));
@@ -56,17 +93,9 @@ export function conversationApi(options: {
           integer(url, 'limit', 50, 100),
           integer(url, 'cursor', Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER),
         ),
-        ...(attachments ? { attachments } : {}),
+        ...(attachments ? { attachments: attachments.policy } : {}),
       });
-    if (operation === 'GET:item')
-      return Response.json(
-        store.conversations.page(
-          folder,
-          id!,
-          integer(url, 'limit', 50, 100),
-          integer(url, 'cursor', 0, Number.MAX_SAFE_INTEGER),
-        ),
-      );
+    if (operation === 'GET:item') return readPage(options, url, id!);
     if (!['POST:collection', 'POST:resume', 'DELETE:item'].includes(operation))
       return Response.json({ error: 'Route not found' }, { status: 404 });
     let removed: SessionId | undefined, replacement: SessionId | undefined;

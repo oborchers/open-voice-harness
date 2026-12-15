@@ -2,7 +2,7 @@ import { afterEach, expect, spyOn, test } from 'bun:test';
 import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseId } from '@ovh/core/contracts';
-import type { EarconSettings, LiveSettings } from '@ovh/core/contracts';
+import type { CapabilitySettings, EarconSettings, LiveSettings } from '@ovh/core/contracts';
 import {
   applyTransition,
   configuration,
@@ -339,7 +339,9 @@ enabled=[]
 
   const live = '/v1/settings/live?catalog=false';
   const sound = '/v1/settings/earcons';
+  const capabilities = '/v1/settings/capabilities';
   await visit({ ...options, profile: 'one' }, async (url) => {
+    expect((await request<CapabilitySettings>(url, capabilities)).file).toBe(oldUnlock);
     const value = await request<LiveSettings>(url, live);
     expect(value.language).toMatchObject({ value: 'fr-FR', origin: 'project-settings' });
     expect(
@@ -353,6 +355,9 @@ enabled=[]
     configuration(options).config.values.profile.live.adapters?.['gemini-live']?.secrets,
   ).toEqual({ api_key: 'env:FIXTURE_ONE' });
   await visit(options, async (url) => {
+    expect((await request<CapabilitySettings>(url, capabilities)).file).toBe(
+      workspaceSettingsPath(home, cwd),
+    );
     const value = await request<LiveSettings>(url, live);
     expect(value.language).toMatchObject({ value: 'fr-FR', origin: 'project-settings' });
     expect(
@@ -368,7 +373,7 @@ enabled=[]
       value: 'it-IT',
       origin: 'browser-settings',
     });
-    await request(url, '/v1/settings/capabilities', { tools: { read: true } });
+    await request(url, capabilities, { tools: { read: true } });
     await request(url, sound, { enabled: true });
     expect(() => restoreTransition(options)).toThrow('already running');
   });

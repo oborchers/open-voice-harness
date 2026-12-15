@@ -94,10 +94,10 @@ export function UnlockTools({
       title="Tools on this computer"
       intro="Tools run with your account’s permissions. Ask first requires approval for shell commands, file changes and local web requests in calls, typed conversations and built-in agent tasks. File reads need no approval. Tool hooks can still block calls."
     >
-      {locked && <p className="mb-2 text-sm">Set by this project’s profile. Edit it there.</p>}
+      {locked && <p className="mb-2 text-sm">A project setting controls this list.</p>}
       {settings.allTools && (
         <p className="mb-2 text-sm">
-          Your profile enables every tool. Switching one off saves an explicit list.
+          There is no explicit tool list. Switching a tool off saves one.
         </p>
       )}
       {groups.map((group) => (

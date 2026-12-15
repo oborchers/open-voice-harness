@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { endNotice, inCall } from '../state/call';
+import { conversationFilename, conversationMarkdown } from '../state/conversation-markdown';
 import type { Phase } from '../state/call';
 import { recordedActivity } from '../state/recorded-activity';
 import { taskBoard, type Board } from '../state/tasks';
@@ -86,10 +87,21 @@ export function useWorkspace(ports: Ports) {
     currentTyped,
     muted,
     toggleMute: () => call.mute(!muted),
+    download: (id: string) => downloadConversation(ports, id),
     ...actions,
   };
 }
 export type Workspace = ReturnType<typeof useWorkspace>;
+
+async function downloadConversation({ api, env }: Ports, id: string): Promise<void> {
+  const { conversation, entries } = await api.view(id, { includeAttachmentStatus: true });
+  if (conversation.id !== id || entries.some((entry) => entry.conversationId !== id))
+    throw new Error('Unexpected conversation in export');
+  const file = new Blob([conversationMarkdown(conversation, entries)], {
+    type: 'text/markdown;charset=utf-8',
+  });
+  env.download(file, conversationFilename(conversation));
+}
 
 type Page = ReturnType<typeof useConversations>['page'];
 const noActivity = taskBoard({}, {});
