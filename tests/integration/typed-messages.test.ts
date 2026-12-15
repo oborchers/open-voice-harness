@@ -183,6 +183,33 @@ async function submit(
   expect(response.status).toBe(200);
   return (await response.json()) as TypedMessage;
 }
+
+test('typed context drops a notice replaced after the previous turn', async () => {
+  const f = fixture();
+  try {
+    grantFixtureMessages({ cwd: f.cwd, home: f.home }, f.token, f.initial);
+    const notify = async (text: string) => {
+      const response = await fetch(new URL('/v1/messages/notify', f.runtime.url), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${f.token}` },
+        body: JSON.stringify({ sender: 'Worker', priority: 'silent', key: 'build', text }),
+      });
+      expect(response.status).toBe(200);
+    };
+    await notify('Previous estimate.');
+    const first = await submit(f, 'What is the estimate?');
+    await f.complete(first.id);
+    expect(f.turns[0]!.summary?.text).toContain('Previous estimate.');
+    await notify('Updated estimate.');
+    const second = await submit(f, 'What is the estimate now?');
+    await f.complete(second.id);
+    expect(f.turns[1]!.summary?.text).toContain('Updated estimate.');
+    expect(f.turns[1]!.summary?.text).not.toContain('Previous estimate.');
+  } finally {
+    f.close();
+  }
+});
+
 async function voice(f: ReturnType<typeof fixture>) {
   const socket = new WebSocket(
     new URL('/v1/audio', f.runtime.url.replace(/^http/, 'ws')),

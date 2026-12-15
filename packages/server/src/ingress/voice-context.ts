@@ -1,6 +1,13 @@
-import { externalEnvelope, profileText, deliverySuppressed } from '@ovh/core';
+import {
+  currentCallMessage,
+  deliverySuppressed,
+  externalEnvelope,
+  obsoleteProgress,
+  profileText,
+} from '@ovh/core';
 import type { Store } from '@ovh/core';
 import type { ExternalEnvelope, SessionId, RuntimeConfig } from '@ovh/core/contracts';
+import { parseMessageData } from '@ovh/core';
 
 export function voiceSnapshot(store: Store, id: SessionId) {
   const snapshot = store.snapshot(id);
@@ -16,9 +23,14 @@ export function voiceSnapshot(store: Store, id: SessionId) {
     requests: snapshot.requests.map(({ id, kind }) => ({ id, kind })),
     messages: [
       ...snapshot.messages
-        .filter(
-          (message) => !deliverySuppressed(store.deliveryAttempts(id, message.id), callGeneration),
-        )
+        .filter((message) => {
+          const details = parseMessageData(message.data);
+          return (
+            currentCallMessage(store, id, details) &&
+            !obsoleteProgress(store, message, details) &&
+            !deliverySuppressed(store.deliveryAttempts(id, message.id), callGeneration)
+          );
+        })
         .map(({ id, state }) => ({ id, state })),
       ...deferred.map(({ id }) => ({ id, state: 'deferred' as const })),
     ],

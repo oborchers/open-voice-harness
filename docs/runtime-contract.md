@@ -2719,14 +2719,18 @@ A waiting ask returns `details.deferred: true`, and its original handle and dead
 still apply. A later wait on that handle continues until answer, expiry, or
 the end of the requested wait window. The Live brief shows the deferred item's
 ID and state across calls. `message_resume({})` schedules deferred items and
-queued standalone messages at a pause when the caller asks to hear them or
-asks what is still open. The voice lets the
+queued standalone messages at a pause when the caller explicitly asks to hear them. The voice lets the
 delivery attempt read them. Previously deferred questions can still be
 answered through their original handles.
 
+On a return call, spoken updates left over from an earlier call wait for a
+request. [The recap tool](backchannel.md#ask-what-happened-while-you-were-away)
+reads saved outcomes and open questions in the current conversation. Repeated
+reads preserve the same answer targets and delivery evidence.
+
 Replies from MCP tools called by a voice conversation arrive through the
-[client task journal](#mcp-client-4b) and are offered at a pause. The conversation
-keeps the result if the call ends before the answer is available.
+[client task journal](#mcp-client-4b). An active call can offer a new reply at
+a pause. The conversation keeps the result if the call ends before it arrives.
 
 When a user transcript confirms that speech interrupted a question or notice, delivery
 offers it once more at the next pause. The attempt shows `interrupted` and

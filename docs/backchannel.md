@@ -203,8 +203,8 @@ JSON-RPC error). Deleting the conversation removes its grant. The permission
 does not grant transcript access, job submission or control of a call.
 
 Receiving a granted message stores it for the user. It does not start a call
-or request model output. When the caller asks what is still open, voice can
-offer the standalone items already queued for that conversation. Opening a
+or request model output. On request, voice can look up open questions and relevant notices. It can
+offer queued standalone items when the caller asks to hear them. Opening a
 call or delivering an unrelated update does not offer these items. A notice
 has no answer. A question can be answered through its exact open request, and
 the authenticated originating client can obtain that answer by the existing
@@ -322,18 +322,18 @@ attention path.
 | Accepted injection, observed complete content attribution, confirmed end, exact sample position and uninterrupted current-client rendering of every sample | `heard`                                                             |
 | Manual clear or speech clear confirmed by a subsequent user transcript                                                                                     | Attempt `interrupted`, message `uncertain`. A question or notice interrupted by speech gets one retry at the next pause. |
 | Unconfirmed device interruption                                                                                                                            | Attempt `interrupted`, message available for a later eligible pause |
-| Playback ends or the connection is lost before hearing is proven                                                                                           | Attempt and message `uncertain`, eligible in a later call           |
+| Playback ends or the connection is lost before hearing is proven                                                                                           | Attempt and message `uncertain`, available on request in a later call |
 
 GPT-Live does not supply reliable content-to-audio attribution or a content-end
 signal. Its production delivery therefore remains `uncertain`. Transcript text,
 an empty buffer and append acknowledgement alone cannot establish `heard`.
 The fake tests exercise complete evidence independently of that provider limit.
 
-A pending delivery can collect evidence for as long as it remains active. An
-uncertain attempt is eligible again when the next call begins. A confirmed
-manual stop suppresses automatic delivery. The transcript
-and message lookup retain the full message and its delivery history. Task
-results remain available through `agent_result`.
+A pending delivery can collect evidence for as long as it remains active.
+A confirmed manual stop suppresses automatic delivery. The transcript and
+message lookup retain the full message and its delivery history. Silent
+notices can supply context without starting a response. Acceptance by the
+provider is independent of playback evidence.
 See [the interruption replay](interruption-replay.md) for the recorded regression.
 
 Questions use `PendingInputs`, just like backend questions. They carry source,
@@ -355,6 +355,28 @@ them. The delivery attempt reads the items at a pause.
 Expiry records `timeout`; cancellation records `withdrawn`. Answering a question
 grants no permission and executes no requested action. The existing tool
 dispatcher handles only actual model tool calls, never incoming message text.
+
+### Ask what happened while you were away
+
+`conversation_updates` reads the current conversation. `overview` counts
+outcomes since the last confirmed call end and separates earlier results.
+`results` lists the outcomes recorded after that boundary. `history` lists
+saved outcomes of any age. When the call end is unavailable, the overview
+reports saved outcomes without classifying them by time. Reconnecting to the
+same call keeps its previous boundary.
+
+Use `questions` for answer targets that remain open, or `notices` for relevant
+back-channel notices. The result list includes agent work and confirmed
+external MCP tasks. It reports unknown outcomes separately.
+Use the exact task ID with `agent_result` or the call ID
+with `mcp_tasks` for full results. A question or notice ID opens the full text
+for that item. Continue with `nextOffset` where present.
+
+On a return call, queued spoken progress, results and questions wait for a
+request. Linked progress for a finished task gives way to its outcome. Older
+notices without a verified task link keep their original attribution. An open
+question keeps its own deadline and answer target after the task finishes.
+Reopening or interrupting a recap leaves the underlying entries available.
 
 Messages, requests, attempts and events remain in the existing SQLite store.
 Message and attempt changes commit together. On restart, interrupted attempts

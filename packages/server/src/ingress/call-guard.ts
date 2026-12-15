@@ -296,9 +296,12 @@ export class CallGuard {
     }
   }
 
-  close(): void {
+  close(confirmedEnd = false): void {
     const { store, sessionId } = this.options;
-    if (this.displayed) store.voice.calls.finish(sessionId, this.displayed.id, this.now());
+    if (this.displayed) {
+      if (confirmedEnd) store.voice.endCall(sessionId);
+      store.voice.calls.finish(sessionId, this.displayed.id, this.now());
+    }
     this.cancelCheckpoint?.();
     this.cancelCheckpoint = undefined;
     this.cancelIdle?.();

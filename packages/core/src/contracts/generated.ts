@@ -3632,6 +3632,10 @@ export interface MessageData {
    * The call ended with delivery uncertain. This message will not be delivered again.
    */
   callEnded?: true;
+  /**
+   * Call generation in which a spoken message was created or explicitly resumed.
+   */
+  deliveryCallGen?: number;
   sender: string;
   principal: string;
   /**
@@ -3962,6 +3966,18 @@ export interface TaskEffectCall {
   taskId: TaskId;
   step: number;
   index: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ConversationUpdatesInput".
+ */
+export interface ConversationUpdatesInput {
+  view: "overview" | "results" | "history" | "questions" | "notices";
+  offset: number | null;
+  /**
+   * A question or notice ID for its full text. Use null to list.
+   */
+  id: string | null;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
