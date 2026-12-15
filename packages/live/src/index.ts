@@ -11,6 +11,7 @@ export {
   ResponsesSummarizer,
   summaryInstructions,
   summaryDefaults,
+  summaryTextConfig,
   summaryUsage,
   fakeSummaryAdapter,
   summaryEndpoint,

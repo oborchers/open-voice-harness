@@ -157,9 +157,11 @@ export function ActiveCall({
             type="button"
             className="flex min-h-11 max-w-full cursor-pointer items-center text-left text-muted underline underline-offset-2 hover:text-ink"
             onClick={() => open(call.conversationId)}
-            title={displayTitle(call.title)}
+            title={displayTitle(call.title, call.titleSource)}
           >
-            <span className="line-clamp-2 wrap-anywhere">{displayTitle(call.title)}</span>
+            <span className="line-clamp-2 wrap-anywhere">
+              {displayTitle(call.title, call.titleSource)}
+            </span>
           </button>
         </div>
         <div className="flex items-center gap-1">

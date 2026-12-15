@@ -18,6 +18,7 @@
 - Save a local copy of the runtime database before a schema upgrade, including when a token command opens it first.
 - See how agents run delegated work alongside the call's reasoning model. Tasks keep their original execution route in conversation history.
 - Download a conversation's stored transcript as UTF-8 Markdown from its options menu. The file includes timestamps, speakers, tool activity and attachment references, with notes for interrupted playback and missing files.
+- Rename any conversation from its options menu. A profile can also opt into one short topic title through a configured text or summary model.
 
 ### Fixed
 

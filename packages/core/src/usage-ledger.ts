@@ -10,7 +10,7 @@ import type {
 } from './contracts';
 
 export interface UsageOwner {
-  source: 'voice' | 'reasoning' | 'text' | 'summary' | 'builtin' | 'tool' | 'agent';
+  source: 'voice' | 'reasoning' | 'text' | 'summary' | 'title' | 'builtin' | 'tool' | 'agent';
   payer: 'operator' | 'external' | 'unknown';
   executionRoute: AgentExecutionRoute;
   sessionId: SessionId;

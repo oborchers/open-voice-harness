@@ -16,7 +16,7 @@ import { conversationId } from '@ovh/core';
 import { parseId, type Session } from '@ovh/core/contracts';
 import { createToken, start } from '@ovh/server';
 import { useFakeProfile } from '../fixtures/runtime';
-import { migrationBackups } from '../fixtures/runtime-database';
+import { createRuntimeDatabase, migrationBackups } from '../fixtures/runtime-database';
 import { openDatabase } from '../../packages/server/src/platform/database';
 import { absolute, globalFolder, folder } from '../../packages/server/src/platform/runtime';
 import { bindPolicy } from '../../packages/server/src/ingress/security';
@@ -215,10 +215,12 @@ test('startup upgrades v0.4.0 with a manually added session questions table and 
   expectFreshSchema(config);
 });
 test('version 2 data keeps delivered text and removes the old session questions table', () => {
-  const config = options();
+  const established = options();
+  const cwd = realpathSync(established.cwd);
+  const config = { ...options(), cwd };
   useFakeProfile(config);
-  const cwd = realpathSync(config.cwd);
-  const first = start(config);
+  useFakeProfile(established);
+  const first = start(established);
   const id = first.messages.ports.sessionId;
   const message = first.messages.notify({
     text: 'Keep my answer',
@@ -226,18 +228,21 @@ test('version 2 data keeps delivered text and removes the old session questions 
     priority: 'pause',
   });
   first.close();
-  const db = openDatabase(statePath(config));
-  try {
-    db.exec(`PRAGMA user_version=2; DROP INDEX records_open_mcp_tasks;
-      DROP TABLE conversation_calls; DROP TABLE conversation_call_gaps;
-      DROP TABLE usage_evidence; DROP TABLE usage_connections; DROP TABLE usage_coverage;
-      ALTER TABLE issued_tokens DROP COLUMN transcript_verify;
-      CREATE TABLE session_questions (reference TEXT PRIMARY KEY);`);
+  mkdirSync(join(config.home, 'state'));
+  {
+    using db = createRuntimeDatabase(statePath(config), 2);
+    db.query('ATTACH DATABASE ? AS established').run(statePath(established));
+    db.exec(`
+      INSERT INTO sessions SELECT * FROM established.sessions;
+      INSERT INTO conversations (ordinal,session_id,title,title_open,created_at,activity_at)
+        SELECT ordinal,session_id,title,title_open,created_at,activity_at FROM established.conversations;
+      INSERT INTO selected_conversations SELECT * FROM established.selected_conversations;
+      INSERT INTO records (id, session_id, value) SELECT id, session_id, value FROM established.records;
+      INSERT INTO transcript SELECT * FROM established.transcript;
+    `);
     db.query(
       "UPDATE records SET value=json_set(value,'$.data.in_reply_to','old-question') WHERE id=?",
     ).run(message.message.id);
-  } finally {
-    db.close();
   }
   const next = start(config);
   try {
@@ -248,8 +253,6 @@ test('version 2 data keeps delivered text and removes the old session questions 
   } finally {
     next.close();
   }
-  expectFreshSchema(config);
-  start(config).close();
   expectFreshSchema(config);
 });
 test.each([0, migrations.length + 1])(

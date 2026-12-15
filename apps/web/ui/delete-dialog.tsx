@@ -25,7 +25,10 @@ function Explanation({ deletion }: { deletion: Deletion }) {
     );
   if (deletion.failed) return <p>The conversation could not be deleted. Try again.</p>;
   return (
-    <p>“{displayTitle(deletion.conversation.title)}” and its transcript are removed permanently.</p>
+    <p>
+      “{displayTitle(deletion.conversation.title, deletion.conversation.titleSource)}” and its
+      transcript are removed permanently.
+    </p>
   );
 }
 

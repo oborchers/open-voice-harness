@@ -1243,6 +1243,70 @@ test('deleting asks first, explains unfinished work and leaves the deleted view'
   expect(named('Release notes')).toBeUndefined();
   expect(page()).toContain('What can I do for you?');
 });
+test('rename validates the title and keeps the editor open for a retry', async () => {
+  const app = fakes();
+  await render(app);
+  await openOptions('Release notes');
+  await click('Rename');
+  const input = document.querySelector<HTMLInputElement>('#conversation-title')!;
+  expect(input.value).toBe('Release notes');
+  const change = (title: string) =>
+    push(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, title);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  await change('  ');
+  expect(get('Save').hasAttribute('disabled')).toBe(true);
+  await push(() =>
+    input.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })),
+  );
+  expect(app.log).not.toContain('rename');
+  await change('x'.repeat(121));
+  expect(page()).toContain('Use up to 120 characters.');
+  expect(get('Save').hasAttribute('disabled')).toBe(true);
+  await change('  Print run  ');
+  app.fail.add('rename');
+  await click('Save');
+  expect(page()).toContain('Could not save the title. Try again.');
+  expect(input.value).toBe('  Print run  ');
+  app.fail.delete('rename');
+  await click('Save');
+  expect(named('Options for Print run')).toBeDefined();
+  await openOptions('Print run');
+  await click('Rename');
+  await click('Cancel');
+  expect(named('Save')).toBeUndefined();
+  expect(app.log.filter((line) => line === 'rename')).toHaveLength(2);
+});
+
+test('a saved title updates a viewed live conversation and takes precedence over fresh fragments', async () => {
+  const app = fakes();
+  await render(app);
+  await click('Start conversation');
+  const id = conversationId(1);
+  const original = (await app.ports.api.view(id)).conversation;
+  const conversation = { ...original, title: 'Paper order', titleSource: 'model' };
+  const publishTitle = (data: typeof conversation, seq: number) =>
+    app.events().event({
+      ...record(null),
+      type: 'conversation.title',
+      sessionId: original.sessionId,
+      data,
+      seq,
+    });
+  await push(() => publishTitle(conversation, 2));
+  expect(named('Options for Paper order')).toBeDefined();
+  await push(() =>
+    publishTitle({ ...conversation, title: 'New conversation', titleSource: 'manual' }, 3),
+  );
+  await push(() => app.events().event(spoken(entry(1, 4, 'user', 'Further voice transcript'))));
+  await push(() => publishTitle(conversation, 5));
+  expect(named('Options for New conversation')).toBeDefined();
+  expect(document.querySelector('header')?.textContent).toContain('New conversation');
+  expect(page()).toContain('Further voice transcript');
+  expect(app.log.filter((line) => line.startsWith('resume'))).toEqual([]);
+});
+
 test('export retries the requested history and downloads once after a successful read', async () => {
   const app = fakes([narrowQuery]);
   const id = conversationId(2);

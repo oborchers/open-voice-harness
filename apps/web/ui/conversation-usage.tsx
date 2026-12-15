@@ -68,6 +68,7 @@ const sources = new Map([
   ['reasoning', 'Reasoning'],
   ['text', 'Text'],
   ['summary', 'Summary'],
+  ['title', 'Conversation title'],
   ['builtin', 'Built-in agent'],
   ['tool', 'Tool'],
   ['agent', 'Agent'],

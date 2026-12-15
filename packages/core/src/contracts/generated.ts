@@ -1406,6 +1406,10 @@ export interface ConfigLayer {
       [k: string]: AgentProfile;
     };
     summary?: SummaryConfig;
+    /**
+     * Generate one topic title through the configured dispatcher or summarizer. Defaults to off.
+     */
+    conversation_title_model?: "off" | "text" | "summary";
     report?: ReportConfig;
     minimum_effect_guarantee?: EffectGuarantee;
     credentials?: {
@@ -2140,6 +2144,10 @@ export interface RuntimeConfig {
       [k: string]: AgentProfile;
     };
     summary?: SummaryConfig;
+    /**
+     * Generate one topic title through the configured dispatcher or summarizer. Defaults to off.
+     */
+    conversation_title_model?: "off" | "text" | "summary";
     report?: ReportConfig;
     minimum_effect_guarantee?: EffectGuarantee;
     credentials?: {
@@ -3244,6 +3252,7 @@ export interface CallStatus {
     id: string;
     conversationId: ConversationId;
     title: string;
+    titleSource?: "manual" | "model";
     state: "connecting" | "ready" | "idle" | "disconnected";
     /**
      * Seconds since the first audio handshake, including time spent reconnecting.
@@ -3733,8 +3742,19 @@ export interface Conversation {
   id: ConversationId;
   sessionId: SessionId;
   title: string;
+  /**
+   * Present for durable titles. Omitted for the local transcript title.
+   */
+  titleSource?: "manual" | "model";
   createdAt: string;
   lastActivityAt: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ConversationRename".
+ */
+export interface ConversationRename {
+  title: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

@@ -94,7 +94,7 @@ export const displayedCallEnd = /^\/v1\/call\/([A-Za-z0-9_-]+)\/end$/;
 
 const patterns: readonly [RegExp, Operation][] = [
   [/^GET \/v1\/sessions\/[^/]+\/transcript$/, 'transcript:verify'],
-  [/^(GET|DELETE) \/v1\/conversations\/[^/]+$/, 'operator'],
+  [/^(GET|PATCH|DELETE) \/v1\/conversations\/[^/]+$/, 'operator'],
   [/^POST \/v1\/conversations\/[^/]+\/(resume|messages|attachments)$/, 'operator'],
   [/^GET \/v1\/conversations\/[^/]+\/(messages|attachments)\/[^/]+$/, 'operator'],
   [/^GET \/v1\/conversations\/[^/]+\/usage$/, 'operator'],
