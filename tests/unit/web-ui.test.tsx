@@ -3183,6 +3183,7 @@ test('search retries, pages with keyboard focus and opens a saved contribution w
   app.ports.api.view = () => Promise.reject(new ApiError(404));
   await push(() => (result() as HTMLButtonElement).click());
   expect(page()).toContain('This search result is no longer available.');
+  expect(named('Resume conversation')).toBeUndefined();
   expect(document.activeElement?.getAttribute('role')).toBe('log');
   await click('Clear search');
   expect(document.activeElement).toBe(input);

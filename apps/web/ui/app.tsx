@@ -116,7 +116,9 @@ function callInView(ws: Workspace, activeConversation: string | undefined) {
   const here = calling && (viewed === live || state.phase === 'starting');
   return {
     here,
-    writable: here || (!calling && (!activeConversation || viewed === activeConversation)),
+    writable:
+      !ws.searchDestination?.unavailable &&
+      (here || (!calling && (!activeConversation || viewed === activeConversation))),
     elsewhere: calling && live && !activeConversation && (
       <CallElsewhere back={() => ws.open(live)} finish={call.finish} />
     ),
