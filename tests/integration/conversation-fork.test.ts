@@ -1,3 +1,4 @@
+import { previousMessageRouting } from '../fixtures/message-access';
 import { expect, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -45,6 +46,7 @@ store=${store}
     return registry.resolveLive(profile);
   };
   let selection = writeProfile(true);
+  previousMessageRouting({ cwd, home });
   const startRuntime = () =>
     start(
       { cwd, home, port: 0 },
@@ -68,6 +70,9 @@ store=${store}
     peer,
     get store() {
       return app.store;
+    },
+    get messages() {
+      return app.messages;
     },
     fresh: () => select('/v1/conversations'),
     select: () => select(`/v1/conversations/${conversationId(id)}/resume`),
@@ -369,6 +374,61 @@ test('the fork appends the prefix that the provider never received at the previo
     f.close();
   }
 });
+
+for (const accepted of [true, false]) {
+  test(`stored GPT-Live context ${accepted ? 'can fork after confirmed' : 'falls back after uncertain'} call-only delivery`, async () => {
+    const f = fixture('websocket');
+    try {
+      typed(f, 'Earlier caller words.');
+      const first = f.call();
+      await startupAfter(f, 0, 'websocket');
+      f.peer.receive({ type: 'session.started', session: { id: 'provider-session' } });
+      await first.ready;
+      const marker = 'Available only during this call.';
+      const notice = f.messages.notify({
+        sender: 'External program',
+        text: marker,
+        priority: 'silent',
+        idempotency_key: 'call-only',
+        only_if_active: true,
+      });
+      const append = await until(() =>
+        f.peer.sent
+          .map((text) => JSON.parse(text) as { type: string; event_id: string; content?: string })
+          .find(
+            ({ type, content }) => type === 'session.thinking.append' && content?.includes(marker),
+          ),
+      );
+      if (accepted)
+        f.peer.receive({ type: 'session.thinking.appended', client_event_id: append.event_id });
+      await f.fresh();
+      await first.closed;
+      finalized(f);
+      const recording = await f.store.conversations.recording(f.id);
+      if (accepted) expect(recording?.id).toBe('provider-session');
+      else expect(recording).toBeUndefined();
+
+      const offset = f.peer.sent.length;
+      const next = f.call(await f.select());
+      const started = await startupAfter(f, offset, 'websocket');
+      if (accepted) {
+        expect(started).not.toHaveProperty('session.input');
+      } else {
+        expect(JSON.stringify(started)).toContain('Earlier caller words.');
+        expect(JSON.stringify(started)).not.toContain(marker);
+        expect(f.messages.get(notice.message.id)).toMatchObject({
+          message: { state: 'uncertain' },
+          details: { callEnded: true },
+        });
+      }
+      f.peer.receive({ type: 'session.started', session: { id: 'next-provider-session' } });
+      await next.ready;
+      if (!accepted) expect(JSON.stringify(f.peer.sent.slice(offset))).not.toContain(marker);
+    } finally {
+      f.close();
+    }
+  });
+}
 
 for (const reason of ['off', 'voice changed', 'unconfirmed'] as const) {
   test(`WebSocket starts locally with a recording ${reason}`, async () => {

@@ -219,9 +219,14 @@ or open questions. Completed tasks alone never bind later messages.
 An unbound principal uses the selected conversation. When a principal has tasks
 in several conversations, callers must supply `task_id` or `conversation_id`.
 Otherwise the request returns 409 instead of guessing. A supplied task must
-belong to the authenticated principal. These optional fields work on REST and
-MCP. Notifications and questions enter their owning transcript even while its
-voice connection is inactive, then become available when it resumes.
+be open and belong to the authenticated principal for a new message. These
+optional fields work on REST and MCP. Notifications and questions enter their
+owning transcript even while its voice connection is inactive, then become
+available when it resumes. A verified task ID stays with each message and
+transcript entry. For a question, this link identifies its subject while its
+message ID identifies the reply destination. The question keeps its own
+lifetime. See [the back-channel contract](backchannel.md#voice-presence-and-conditional-delivery)
+for existing client behavior and retries.
 
 Agent tasks keep their owning conversation when selection changes. Switching
 voice does not cancel tasks, close their backends or discard pending results.

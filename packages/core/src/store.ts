@@ -60,6 +60,12 @@ const automaticRequests = `${openRequests} AND NOT EXISTS (
     AND json_extract(m.value,'$.data.standalone')=1
 )`;
 type Row = { value: string };
+interface StoreOptions {
+  digest: Digest;
+  scrub?: { text(value: string): string; data(value: unknown): unknown };
+  logFailure?: (failure: RuntimeFailure) => void;
+}
+
 export class Store {
   readonly usage: UsageLedger;
   readonly typed: TypedInputs;
@@ -78,20 +84,19 @@ export class Store {
     private readonly db: DatabasePort,
     private readonly clock: Clock,
     private readonly ids: Identity,
-    private readonly scrub?: { text(value: string): string; data(value: unknown): unknown },
-    logFailure?: (failure: RuntimeFailure) => void,
+    private readonly options: StoreOptions,
   ) {
     initializeSchema(db);
     this.usage = new UsageLedger(db, clock);
     this.typed = new TypedInputs(db);
     this.approvals = new ApprovalModes(db);
-    this.conversations = new Conversations(db, clock);
+    this.conversations = new Conversations(db, clock, options.digest);
     this.messageAccess = new MessageAccess(db);
     this.conversation = new ConversationMemory(db, clock);
     this.voice = new VoiceState(db, clock);
     this.acpOutput = new AcpOutput(db);
     this.remoteMcp = new RemoteMcpJournal(this, db);
-    this.failures = new RuntimeFailures(db, clock, logFailure);
+    this.failures = new RuntimeFailures(db, clock, options.logFailure);
   }
 
   session(id: SessionId): Session {
@@ -181,11 +186,11 @@ export class Store {
       time,
       type,
       sessionId: session.id,
-      source: this.scrub?.text(source) ?? source,
+      source: this.options.scrub?.text(source) ?? source,
       refs,
       clientGen: session.clientGen,
       providerGen: session.providerGen,
-      data: this.scrub?.data(data) ?? data,
+      data: this.options.scrub?.data(data) ?? data,
     });
     this.db.query('UPDATE events SET value=? WHERE seq=?').run(JSON.stringify(event), seq);
     return event;
@@ -451,7 +456,7 @@ export class Store {
     field: string,
     text: string,
   ): void {
-    const clean = this.scrub?.text(text) ?? text;
+    const clean = this.options.scrub?.text(text) ?? text;
     const preview = diagnosticPreview(clean);
     this.transaction(() => {
       const row = this.db.query('SELECT value FROM sessions WHERE id=?').get(id) as Row | null;

@@ -30,12 +30,14 @@ export class TypedContext {
     const prefix = this.cached && this.cached.before <= before ? this.cached : undefined;
     const history = [
       prefix?.text,
-      ...conversations.modelHistory(session, (prefix?.before ?? 1) - 1, before),
+      ...conversations.modelHistory.before(session, (prefix?.before ?? 1) - 1, before),
     ]
       .filter(Boolean)
       .join(',');
     this.cached = history.length <= cacheCharacters ? { before, text: history } : undefined;
-    return [history, ...conversations.lateModelReplies(session, before)].filter(Boolean).join(',');
+    return [history, ...conversations.modelHistory.lateReplies(session, before)]
+      .filter(Boolean)
+      .join(',');
   }
   private summary(message: TypedMessage, before: number): ExternalEnvelope {
     const { store, session } = this.options;

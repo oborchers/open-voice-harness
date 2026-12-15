@@ -210,6 +210,13 @@ has no answer. A question can be answered through its exact open request, and
 the authenticated originating client can obtain that answer by the existing
 REST or MCP message handle. An answer to a question grants no permission.
 
+REST and MCP keep the existing request fields. Clients that used `task_id` only
+to select a conversation can use `conversation_id` for conversation-scoped
+messages under the existing destination checks. A task-scoped message includes
+the optional `details.taskId` in acceptance, status and lookup responses. Its
+transcript entry carries the same `taskId`. Messages accepted before this change
+retain their original data and can still be read, answered or cancelled by ID.
+
 `sender` is a display name. In token mode, the token's registered principal owns
 idempotency, replacement and polling access. Loopback can run without
 authentication.
@@ -262,10 +269,37 @@ restore the old allowances that have not been replaced or revoked.
 | `wait_seconds`                         | Default 0, maximum 25 seconds; timeout returns the handle, leaving the question open |
 | `expires_in`                           | No expiry by default; optional maximum 2592000 seconds, must be positive             |
 
-Notifications keep their requested priority. A replace `key` supersedes an
-undelivered message from the same authenticated sender in the same conversation,
-except an in-flight message. It always creates a new message ID. Already delivered
-messages remain delivered.
+Model context carries notices and questions as external quotes with their exact
+message ID, message kind, display name and verified task ID when available.
+A conversation-scoped source reference
+distinguishes authenticated clients with the same display name. One bridge can
+use different display names for its sessions while keeping the same authenticated
+source reference. The reference does not authorize actions or replies. The server
+checks ownership and resolves replies by the stored message ID. The server
+records the source reference at authenticated acceptance. Earlier records
+without this evidence retain the available quote and display name.
+
+Text reads quotes from the conversation being answered. Voice recovery keeps
+previously delivered quotes as passive context. For an ordinary silent notice,
+a transport receipt can contribute context while model acceptance and hearing
+remain uncertain. A notice limited to the previous call requires confirmed
+model acceptance for silent delivery. If that call ended with delivery
+uncertain, the quote stays in the saved transcript and stays out of the next
+call. If a stored provider session may contain that quote, the next call
+starts from local history instead of inheriting the recording. Queued,
+withdrawn and superseded messages do not enter locally restored history. Pending
+messages continue through their usual delivery path.
+
+The conversation summary remains separate from the original quotes. Live
+history is subject to the provider context window. The original transcript
+remains available in pages or in the conversation's text history. Reading
+history leaves open questions pending.
+
+Notifications keep their requested priority. A replace `key` supersedes
+undelivered messages from the same authenticated sender in the same conversation
+and bound to the same task. For messages without a task link, it supersedes
+only other unbound messages. In-flight and delivered messages keep their state.
+Each new notification gets its own message ID.
 
 ## Voice and evidence
 
@@ -303,7 +337,13 @@ results remain available through `agent_result`.
 See [the interruption replay](interruption-replay.md) for the recorded regression.
 
 Questions use `PendingInputs`, just like backend questions. They carry source,
-idempotency correlation, options and expiry. The existing `request_answer` tool
+idempotency correlation, options and expiry. An accepted task-linked question
+has a `relatedTaskId` and an independent reply path. It stays open when the task
+ends, subject to the question's own expiry, withdrawal and conditional call
+lifetime. Backend inputs that the task is waiting for still close with the task.
+`agent_status` and `agent_tasks` include open questions for their verified task in
+the current conversation. Return a back-channel answer via its exact message ID.
+The existing `request_answer` tool
 accepts an exact option or free text. `ask_answer(msg_id, answer)` is a small
 voice-facing alias for the same answer function. Answers persist on the
 message, wake waiting callers and appear in polling results. Decline is explicit.

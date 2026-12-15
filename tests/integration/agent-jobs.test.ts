@@ -1060,8 +1060,10 @@ test('a fresh client can update its confirmed open task at the origin after sele
   const owned = { ...update, task_id: taskId };
   const response = await send(owned);
   expect(response.status).toBe(200);
-  const { message } = (await response.json()) as { message: { id: string; sessionId: string } };
+  const view = (await response.json()) as import('@ovh/core/contracts').MessageView;
+  const { message } = view;
   expect(message.sessionId).toBe(origin);
+  expect(view.details.taskId).toBe(taskId);
   expect(f.app.messages.list()).toHaveLength(0);
 
   const mcpRetry = await f.call('notify', owned, false);
