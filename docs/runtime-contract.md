@@ -1257,6 +1257,10 @@ Set `agent_submit_clients` to explicitly grant both transports the right to subm
 jobs for that client. The profile's agent and approval rules still apply. The
 public API has no access to effective configuration, incoming agent events,
 configured HTTP tools, browser settings or secrets.
+For inbound notices and questions outside an open task, manage a separate
+[standalone message grant](backchannel.md#standalone-access). The local
+`ovh message-access preview` command shows the affected identities and targets
+before switching a previous installation to restricted mode.
 
 The service limits requests per endpoint across all clients. By default,
 `/register` accepts 12 requests per minute. This leaves room for connector

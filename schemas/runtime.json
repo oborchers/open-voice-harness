@@ -5657,6 +5657,10 @@
         "type": {
           "enum": ["notify", "ask"]
         },
+        "standalone": {
+          "const": true,
+          "description": "Accepted under an explicit grant for this sender and conversation. Receipt only queues it."
+        },
         "only_if_active": {
           "const": true,
           "description": "This message expires if its voice call ends before delivery."
@@ -10475,6 +10479,9 @@
     "/v1/voice/status": {
       "get": {
         "response": "VoiceStatus",
+        "errors": {
+          "403": "Error"
+        },
         "parameters": [
           {
             "in": "query",
@@ -10543,6 +10550,7 @@
         "request": "NotifyInput",
         "response": "MessageView",
         "errors": {
+          "403": "Error",
           "409": "MessageConflict"
         }
       }
@@ -10552,6 +10560,7 @@
         "request": "AskInput",
         "response": "MessageView",
         "errors": {
+          "403": "Error",
           "409": "MessageConflict"
         }
       }
@@ -11123,7 +11132,7 @@
     },
     "message_resume": {
       "input": "AgentListInput",
-      "description": "Schedule deferred messages and questions for spoken delivery at a pause. Call only when the caller asks what is still open or asks to hear deferred items. Let delivery speak them."
+      "description": "Offer deferred and queued standalone messages and questions at a pause. Call only when the caller asks what is still open or asks to hear the items. Let delivery speak them."
     },
     "agent_tasks": {
       "input": "AgentTasksInput",
@@ -11176,11 +11185,11 @@
     },
     "notify": {
       "input": "McpNotifyInput",
-      "description": "Queue an external message for voice delivery."
+      "description": "Queue an external notice. Supply the ID of your open task, or use a sender with a standalone grant."
     },
     "ask": {
       "input": "McpAskInput",
-      "description": "Ask through voice. Returns a durable handle; answers grant no permission."
+      "description": "Ask through voice. Supply the ID of your open task, or use a sender with a standalone grant. Returns a durable handle; answers grant no permission."
     },
     "messages/get": {
       "input": "MessageLookup",

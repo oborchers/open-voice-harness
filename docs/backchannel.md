@@ -131,8 +131,8 @@ MCP Tasks, poll `tasks/get` or subscribe to task updates.
 Use `GET /v1/voice/status` or call `voice_status`. Both use the back-channel
 permissions for local agent and remote OAuth client tokens. Pass `task_id`
 or `conversation_id` as a REST query parameter or MCP argument to use the same
-target rules as message delivery. With no arguments, the caller's owning
-conversation takes precedence over the selected conversation.
+target rules as message delivery. A standalone grant resolves presence in its
+configured conversation, including when a different conversation is selected.
 
 The result contains `active`, `state` and, while active, `since`.
 The states `connecting`, `idle` and `ready` indicate an active call.
@@ -183,13 +183,30 @@ remains available.
 
 Conversation selection does not change message identity. `get`, task polling and
 cancellation route by the stored owner, then check the authenticated principal.
-An `ask` or `notify` retry keeps its original conversation across selection and
-restart. New calls from an agent principal with unfinished tasks or open questions in
-one conversation go there. Completed tasks alone do not bind later messages.
-With several owning conversations, include optional `task_id` or `conversation_id`;
-an ambiguous request returns 409. A task ID must belong to that principal.
-A new unbound principal uses the currently selected conversation. Pending quotes
-for an inactive conversation are journaled there and spoken only when it resumes.
+An accepted `ask` or `notify` retry keeps its original conversation across
+selection, a restart or loss of standalone access. Pass the `task_id` of an
+open task you own to send a task update to its original conversation. If you also
+supply `conversation_id`, it must match. A closed task cannot accept new
+updates. An unknown task outcome is insufficient to authorize a new message.
+
+### Standalone access
+
+New installations require a grant for new messages without an open task ID.
+The operator can grant one existing conversation to an issued local token or a
+registered OAuth client. The grant belongs to the exact authenticated identity,
+survives rotation or refresh of that identity, and keeps its destination after
+selection or restart. The request can omit `conversation_id` or name that
+exact conversation. Requests from another working folder, ungranted
+credentials and a stale or mismatched target return HTTP 403 (MCP returns a
+JSON-RPC error). Deleting the conversation removes its grant. The permission
+does not grant transcript access, job submission or control of a call.
+
+Receiving a granted message stores it for the user. It does not start a call
+or request model output. In voice, the caller can ask what is still open,
+and pending items are available when the conversation's call starts. A notice
+has no answer. A question can be answered through its exact open request, and
+the authenticated originating client can obtain that answer by the existing
+REST or MCP message handle. An answer to a question grants no permission.
 
 `sender` is a display name. In token mode, the token's registered principal owns
 idempotency, replacement and polling access. Loopback can run without
@@ -198,6 +215,42 @@ Non-loopback hosting requires the existing token configuration. Configure
 `auth.mode = "token"` and use `ovh token create <name>` to register an
 agent token. Supply the returned token to the consuming client through its
 secret store and send it as a Bearer token. Never put it in a repository.
+
+#### Preview and switch an existing installation
+
+From the destination working folder, run `ovh message-access preview` (use
+`--home` for a non-default installation). It reports the configured listener
+and authentication, the current or pending mode, and each client ID and target
+in both modes. Preview does not create or upgrade a database. As a local
+operator, use the public conversation ID shown by the conversations API and
+the principal shown in the preview:
+
+```sh
+ovh message-access grant <token:ID-or-oauth:ID> <conversation-id>
+ovh message-access revoke <token:ID-or-oauth:ID>
+ovh message-access mode restricted
+```
+
+Grants, revocations and mode changes apply to new requests immediately. An
+explicit grant replaces any previous transition allowance for that identity.
+Revocation removes both kinds of access and leaves accepted messages and
+their answer paths available to the original credential.
+
+On upgrade, transition mode preserves the old routing for existing issued
+tokens, confirmed OAuth registrations, the enabled configured environment
+token and the local loopback identity in an existing conversation database.
+Only the old configured token value can use that allowance. A new
+registration or token acquires no transition access. An operator can grant
+access explicitly while still in transition mode. There is no ambient or
+environment-token grant in restricted mode. For clients without a grant, send
+an owned open `task_id` or migrate to an issued token or registered OAuth
+client before switching.
+
+Transition routing can use the selected conversation for an unbound caller
+or the uniquely owned conversation for an existing task or question. It stays
+available through at least June 30, 2027. After previewing the impact, an
+operator can deliberately select `ovh message-access mode transition` to
+restore the old allowances that have not been replaced or revoked.
 
 | Limit                                  | Behavior                                                                             |
 | -------------------------------------- | ------------------------------------------------------------------------------------ |
@@ -255,7 +308,7 @@ message, wake waiting callers and appear in polling results. Decline is explicit
 If the caller says to leave a question or notice for later, the voice calls
 `message_defer`. The sender can see `details.deferred: true` in message lookup or a waiting
 ask response. The question stays open until it is answered, withdrawn, or
-expires. `message_resume` schedules deferred items when the caller asks for
+expires. `message_resume` schedules deferred and queued standalone items when the caller asks for
 them. The delivery attempt reads the items at a pause.
 Expiry records `timeout`; cancellation records `withdrawn`. Answering a question
 grants no permission and executes no requested action. The existing tool

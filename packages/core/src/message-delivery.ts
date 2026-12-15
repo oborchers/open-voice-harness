@@ -100,7 +100,9 @@ export class MessageDelivery implements AttentionDelivery {
     const { store, attention } = this.messages.ports;
     const scheduled = store.transaction(() => {
       const deferred = this.messages.list('open').filter((view) => view.details.deferred);
-      let count = 0;
+      let count = this.messages
+        .list('queued')
+        .filter((view) => view.details.standalone && this.eligible(view, 'pause')).length;
       for (const view of deferred) {
         if (!this.requestStillOpen(view)) {
           this.messages.save(view, 'withdrawn');

@@ -8,6 +8,11 @@ export {
   configuration,
 } from './bootstrap';
 export { setTokenTranscriptVerify } from './bootstrap/tokens';
+export {
+  previewMessageAccess,
+  setMessageAccess,
+  setMessageAccessMode,
+} from './bootstrap/message-access';
 export type { LaunchOptions } from './bootstrap';
 export { report, formatReport, exportReportAudio } from './bootstrap/report';
 export { endCall } from './bootstrap/call-control';

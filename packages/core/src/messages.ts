@@ -17,6 +17,7 @@ import type {
   Record as StateRecord,
   Scheduler,
   SessionId,
+  TaskId,
   TranscriptInput,
   VoiceInactiveError,
   VoiceStatus,
@@ -43,7 +44,7 @@ export interface MessagePorts {
     input: NotifyInput | AskInput,
     principal: string,
     kind: 'notify' | 'ask',
-    operation: (owner: Messages) => MessageView,
+    operation: (owner: Messages, taskId?: TaskId, standalone?: true) => MessageView,
     backend?: string,
   ) => MessageView;
 }
@@ -110,7 +111,8 @@ export class Messages {
   }
   notify(value: unknown, principal = 'local', backend?: string): MessageView {
     const input = parseNotify(value);
-    const deliver = (owner: Messages) => owner.notifyInSession(input, principal);
+    const deliver = (owner: Messages, _taskId?: TaskId, standalone?: true) =>
+      owner.notifyInSession(input, principal, standalone);
     return this.ports.route?.(input, principal, 'notify', deliver, backend) ?? deliver(this);
   }
   toolResult(
@@ -124,7 +126,7 @@ export class Messages {
     });
     this.ports.attention.ready('pause');
   }
-  private notifyInSession(input: NotifyInput, principal: string): MessageView {
+  private notifyInSession(input: NotifyInput, principal: string, standalone?: true): MessageView {
     const id = this.ports.store.mutate(
       this.scope('notify', principal),
       input.idempotency_key ?? this.ports.ids.next('msg'),
@@ -150,21 +152,23 @@ export class Messages {
           requestedPriority: input.priority,
           text: input.text,
           createdAt: this.ports.clock.now(),
+          ...(standalone ? { standalone } : {}),
           ...(input.only_if_active ? { only_if_active: true } : {}),
           ...(input.key ? { key: input.key } : {}),
         });
       },
     );
     const result = this.get(id);
-    this.ports.attention.ready(result.details.priority);
+    if (!result.details.standalone) this.ports.attention.ready(result.details.priority);
     return result;
   }
   ask(value: unknown, principal = 'local', backend?: string): MessageView {
     const input = parseAsk(value);
-    const deliver = (owner: Messages) => owner.askInSession(input, principal);
+    const deliver = (owner: Messages, _taskId?: TaskId, standalone?: true) =>
+      owner.askInSession(input, principal, standalone);
     return this.ports.route?.(input, principal, 'ask', deliver, backend) ?? deliver(this);
   }
-  private askInSession(input: AskInput, principal: string): MessageView {
+  private askInSession(input: AskInput, principal: string, standalone?: true): MessageView {
     // A changed wait duration is a retry of the same question, not a second question.
     const content = { ...input };
     delete content.wait_seconds;
@@ -186,6 +190,7 @@ export class Messages {
             options: input.options ?? [],
             createdAt: this.ports.clock.now(),
             requestId,
+            ...(standalone ? { standalone } : {}),
             ...(input.only_if_active ? { only_if_active: true } : {}),
             ...(input.expires_in === undefined
               ? {}
@@ -201,7 +206,7 @@ export class Messages {
     );
     const result = this.get(id);
     if (!this.terminal(result.message)) this.restore(result);
-    this.ports.attention.ready('pause');
+    if (!result.details.standalone) this.ports.attention.ready('pause');
     return this.get(id);
   }
   announcement(
@@ -297,14 +302,18 @@ export class Messages {
     const data = jsonObject(record!.data);
     const input = parsePendingInput(data['input']);
     this.timers.set(id, () => {});
-    this.ports.inputs.restore(input, (answer) => {
-      try {
-        this.complete(id, answer);
-      } finally {
-        this.timers.delete(id);
-      }
-      return Promise.resolve();
-    });
+    this.ports.inputs.restore(
+      input,
+      (answer) => {
+        try {
+          this.complete(id, answer);
+        } finally {
+          this.timers.delete(id);
+        }
+        return Promise.resolve();
+      },
+      view.details.standalone,
+    );
   }
   private complete(id: MessageId, answer: RequestAnswer): void {
     const view = this.get(id);
