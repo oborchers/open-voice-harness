@@ -319,6 +319,9 @@ test('settings API uses server routes and same-origin mutations', async () => {
   await api.ruleFiles();
   await api.instructions();
   await api.reloadInstructions();
+  await api.skillSettings();
+  await api.reloadSkills();
+  await api.saveSkillSettings({ scope: 'project', skill_sources: ['pi'] });
   expect(sent.map((item) => [item.path, item.method])).toEqual([
     ['/v1/settings/live', 'GET'],
     ['/v1/settings/effective', 'GET'],
@@ -327,6 +330,9 @@ test('settings API uses server routes and same-origin mutations', async () => {
     ['/v1/settings/rule-files', 'GET'],
     ['/v1/settings/instructions', 'GET'],
     ['/v1/settings/instructions', 'POST'],
+    ['/v1/settings/skills', 'GET'],
+    ['/v1/settings/skills', 'POST'],
+    ['/v1/settings/skills', 'PUT'],
   ]);
   expect(sent[2]?.body).toBe(
     JSON.stringify({ adapters: { 'gpt-live': { configVersion: 1, values: { voice: 'juni' } } } }),
