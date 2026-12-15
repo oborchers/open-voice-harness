@@ -57,6 +57,10 @@ export interface ResolvedLive {
     priceVersion?: string;
     unit?: LiveAdapterDescriptor['usage']['unit'];
     usdPerMinute: number | null;
+    /** Historical rate estimate for the exact configured model, when known. */
+    usageUsdPerMinute?: number;
+    usageEstimateKnown?: boolean;
+    credentialed?: boolean;
   };
   transport: LiveTransport;
   interruptionSource: NonNullable<LiveDetection['interruptionSource']>;
@@ -111,6 +115,19 @@ export interface LiveHttpRequest {
   authorized?(): void;
 }
 
+export interface DelegatedUsage {
+  providerGen: number;
+  id: string;
+  source: 'reasoning' | 'tool';
+  model?: string;
+  time?: string;
+  inputTokens?: number;
+  outputTokens?: number;
+  totalTokens?: number;
+  /** A provider response confirms the preceding delegation, if reported. */
+  delegationId?: string;
+}
+
 export interface LiveAdapterPorts {
   scheduler: Scheduler;
   digest: Digest;
@@ -121,6 +138,7 @@ export interface LiveAdapterPorts {
   ): Promise<{ status: number; json(): Promise<unknown>; text?(): Promise<string> }>;
   webRtc?: WebRtcProvider;
   dispatcher?: ClientDispatcherPorts;
+  delegatedUsage?(this: void, event: DelegatedUsage): void;
 }
 
 export interface LiveModelCatalogPorts {

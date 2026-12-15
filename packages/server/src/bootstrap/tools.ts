@@ -4,6 +4,7 @@ import { externalEnvelope, taskToolResults, parseHooks, EffectGate } from '@ovh/
 import type { Store } from '@ovh/core';
 import type {
   EffectiveConfig,
+  RuntimeConfig,
   SessionId,
   JsonValue,
   SearchBackend,
@@ -118,6 +119,22 @@ function createGate(options: ConstructorParameters<typeof EffectGate>[0], mcp: M
 function withFolderPreview(enabled: string[] | undefined): string[] | undefined {
   return enabled?.includes('agent_submit') ? [...enabled, 'agent_working_folder'] : enabled;
 }
+function installConversationSources(
+  tools: Tools,
+  context: {
+    store: Store;
+    sessionId: SessionId;
+    sources: ReturnType<typeof loadSources>['sources'];
+    profile: RuntimeConfig['profile'];
+  },
+) {
+  const { store, sessionId, sources, profile } = context;
+  installSourceTools(tools, store, sessionId, sources);
+  const instructions = instructionSources(sources);
+  registerInstructionReader(tools, instructions, profile);
+  return instructions;
+}
+
 export function toolServices(
   store: Store,
   sessionId: SessionId,
@@ -150,10 +167,8 @@ export function toolServices(
     profile,
     builtinExecutor({ profile, store, sessionId, home: loaded.home, ports, mcp, runtime }),
   );
-  const http = installHttp(tools, loaded, { home: loaded.home, ...ports.secrets });
-  installSourceTools(tools, store, sessionId, sources);
-  const instructions = instructionSources(sources);
-  registerInstructionReader(tools, instructions, profile);
+  const http = installHttp(tools, loaded, ports.secrets, { store, sessionId });
+  const instructions = installConversationSources(tools, { store, sessionId, sources, profile });
   const hostedTools = searchCatalog(profile, tools, backends);
   return {
     envelope: (text: string) =>

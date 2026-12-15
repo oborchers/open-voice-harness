@@ -50,7 +50,7 @@ export interface TypedConversationOptions {
   files: ConversationAttachments;
   next(): string;
   now(): string;
-  model(): ModelProvider;
+  model(id: TypedMessageId): ModelProvider;
   tools(): LiveTool[];
   runToolBatch: ToolBatchRunner;
   instructions: string;
@@ -274,7 +274,7 @@ export class TypedConversation {
     signal: AbortSignal,
     start: TranscriptStart,
   ): Promise<string> {
-    const turn = this.context.turn(this.options.model(), message);
+    const turn = this.context.turn(this.options.model(message.id), message);
     const { store, session } = this.options;
     const through = store.conversations.typedSequence(session, message.id);
     const exchanges: ModelExchange[] = [];

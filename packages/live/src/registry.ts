@@ -45,7 +45,10 @@ export function registerLiveAdapter<C>(
       const config = definition.validate(raw);
       const resolved = definition.resolve(config);
       const { maxSessionSeconds, maxCostUsd } = raw.settings ?? {};
-      const { id, usage } = definition.descriptor;
+      const { id, usage, secrets, settings } = definition.descriptor;
+      const modelIsKnown =
+        resolved.connection.model === settings.find(({ key }) => key === 'model')?.default;
+      const usageRate = usage.pricing?.rates['activeUsdPerMinute'];
       return {
         descriptor: definition.descriptor,
         resolved: {
@@ -55,6 +58,9 @@ export function registerLiveAdapter<C>(
           billing: {
             adapter: id,
             unit: usage.unit,
+            credentialed: secrets.length > 0,
+            usageEstimateKnown: modelIsKnown,
+            ...(modelIsKnown && usageRate !== undefined ? { usageUsdPerMinute: usageRate } : {}),
             ...(usage.pricing ? { priceVersion: usage.pricing.version } : {}),
             usdPerMinute:
               usage.unit === 'none' ? 0 : (usage.pricing?.rates['activeUsdPerMinute'] ?? null),
@@ -196,25 +202,30 @@ function createGpt(config: GptConfig, ports: LiveAdapterPorts) {
       ? { closeGraceMs: gptStoredCloseGraceMs }
       : {}),
   };
-  if (config.transport === 'webrtc')
-    return new GptWebRtc(
-      ports.webRtc ?? gptWebRtcProvider(ports, authorization),
-      ports.scheduler,
-      ports.digest,
-      250,
-      {
-        ...(config.contextLimit === undefined ? {} : { contextLimit: config.contextLimit }),
-        ...(ports.dispatcher ? { client: ports.dispatcher } : {}),
-        ...(config.settings?.['typedInput'] === 'text-model' ? { typedInput: 'text-model' } : {}),
-      },
-    );
-  return new GptLive(
-    ports.socket(socketOptions),
-    ports.scheduler,
-    gptCapabilities(config),
-    ports.dispatcher,
-    (id) => ports.socket({ ...socketOptions, url: forkUrl(socketOptions.url, id) }),
-  );
+  const adapter =
+    config.transport === 'webrtc'
+      ? new GptWebRtc(
+          ports.webRtc ?? gptWebRtcProvider(ports, authorization),
+          ports.scheduler,
+          ports.digest,
+          250,
+          {
+            ...(config.contextLimit === undefined ? {} : { contextLimit: config.contextLimit }),
+            ...(ports.dispatcher ? { client: ports.dispatcher } : {}),
+            ...(config.settings?.['typedInput'] === 'text-model'
+              ? { typedInput: 'text-model' }
+              : {}),
+          },
+        )
+      : new GptLive(
+          ports.socket(socketOptions),
+          ports.scheduler,
+          gptCapabilities(config),
+          ports.dispatcher,
+          (id) => ports.socket({ ...socketOptions, url: forkUrl(socketOptions.url, id) }),
+        );
+  adapter.delegatedUsage = ports.delegatedUsage;
+  return adapter;
 }
 
 export const geminiSocketUrl =

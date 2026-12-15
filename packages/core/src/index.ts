@@ -68,3 +68,6 @@ export { parseCapabilityChange, parseCodingAgentTokenChange } from './validation
 export { parseEarconSettingsInput } from './validation';
 
 export { parseLiveAdapterDescriptor, readLiveUsage } from './validation';
+
+export { usageReport } from './usage-ledger';
+export type { UsageOwner, UsageMeasure } from './usage-ledger';

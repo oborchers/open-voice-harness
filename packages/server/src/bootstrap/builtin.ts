@@ -1,7 +1,8 @@
 import { profileText } from '@ovh/core';
-import type { EffectGate } from '@ovh/core';
+import type { EffectGate, Store } from '@ovh/core';
 import { sdkModelProvider } from '@ovh/live';
 import type {
+  AgentSubmission,
   ExternalEnvelope,
   LiveTool,
   ModelConfig,
@@ -10,6 +11,7 @@ import type {
   TaskEffectGate,
 } from '@ovh/core/contracts';
 import { modelAccess } from '../platform/model';
+import { modelUsage } from './usage';
 import type { SecretOptions } from '../platform/secrets';
 
 export interface BuiltinPorts {
@@ -17,18 +19,20 @@ export interface BuiltinPorts {
   effects: TaskEffectGate;
   tools: () => LiveTool[];
   instructions: ProfileText;
-  model: (config: ModelConfig) => ModelProvider;
+  model: (config: ModelConfig, input?: AgentSubmission) => ModelProvider;
 }
 export function builtinPorts(
   services: {
     tools: { modelDefinitions(task?: boolean): LiveTool[] };
     prompt: string;
     envelope: (text: string) => ExternalEnvelope;
+    usageStore?: Store;
   },
   gate: EffectGate,
   secrets: SecretOptions,
   readOnly = () => false,
 ): BuiltinPorts {
+  const { usageStore } = services;
   const catalog = () =>
     services.tools
       .modelDefinitions(true)
@@ -59,6 +63,28 @@ export function builtinPorts(
     tools: catalog,
     instructions: profileText(services.prompt),
     // A provider can receive and bill for an inference even when its response is lost.
-    model: (config) => sdkModelProvider({ config, ...modelAccess(config, secrets), maxRetries: 0 }),
+    model: (config, input) =>
+      sdkModelProvider({
+        config,
+        ...modelAccess(config, secrets),
+        maxRetries: 0,
+        ...(input && usageStore ? { usage: builtinUsage(usageStore, input)(config) } : {}),
+      }),
   };
+}
+
+function builtinUsage(store: Store, input: AgentSubmission) {
+  const { taskId, sessionId, workingFolder } = input;
+  const accepted = store.record(taskId);
+  const executionRoute =
+    accepted && 'conversationId' in accepted
+      ? (accepted.data.executionRoute ?? 'unknown')
+      : 'unknown';
+  return modelUsage(store, {
+    source: 'builtin',
+    sessionId,
+    taskId,
+    executionRoute,
+    ...(workingFolder ? { workingFolder } : {}),
+  });
 }

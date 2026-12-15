@@ -124,16 +124,17 @@ export class ResponsesSummarizer implements ConversationSummarizer {
       .filter((item) => object(item)['type'] === 'output_text')
       .map((item) => text(object(item)['text']))
       .join('');
-    const usage = object(result['usage']);
-    const inputTokens = number(usage['input_tokens']),
-      outputTokens = number(usage['output_tokens']);
-    if (inputTokens === undefined || outputTokens === undefined)
-      throw new Error('Missing summary usage');
-    return {
-      summary: JSON.parse(value) as SummaryResult['summary'],
-      usage: { inputTokens, outputTokens },
-    };
+    const usage = summaryUsage(result);
+    if (!usage) throw new Error('Missing summary usage');
+    return { summary: JSON.parse(value) as SummaryResult['summary'], usage };
   }
+}
+
+export function summaryUsage(response: unknown): SummaryUsage | undefined {
+  const usage = object(object(response)['usage']);
+  const inputTokens = number(usage['input_tokens']);
+  const outputTokens = number(usage['output_tokens']);
+  if (inputTokens !== undefined && outputTokens !== undefined) return { inputTokens, outputTokens };
 }
 
 /** Offline adapter retains quoted text deterministically, without claiming model quality. */
