@@ -2,9 +2,7 @@ import type { ResolvedSources, SkillSettingsInput, SkillSnapshot } from '@ovh/co
 import { resolveSources } from '@ovh/tools';
 import { skillDiscoveries } from '../platform/source-loader';
 import { clock } from '../platform/runtime';
-import { skillPreferences } from './skill-preferences';
-
-import type { SkillWorkspace } from './skill-preferences';
+import { skillPreferences, type SkillWorkspace } from './skill-preferences';
 
 function discover(
   loaded: SkillWorkspace,
@@ -34,8 +32,8 @@ function discover(
   const entries = new Map<string, SkillSnapshot['entries'][number]>();
   const installed = new Map<ResolvedSources['skills'][number], string>();
   discoveries.forEach(({ skills }, root) => {
-    for (const { skill, installedPath, linked } of skills) {
-      installed.set(skill, installedPath);
+    for (const { skill, installedPath, linked, displayPath } of skills) {
+      installed.set(skill, displayPath);
       entries.set(skill.path, {
         name: skill.name,
         description: skill.description,

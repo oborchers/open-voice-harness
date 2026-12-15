@@ -1141,3 +1141,22 @@ test('imported skill choices take precedence, retain their paths, and coexist wi
   expect(await savedSound.json()).toMatchObject({ values: { enabled: false } });
   expect(readFileSync(profile, 'utf8')).toBe(original);
 });
+
+test('same-name skills from explicit directories outside the home have distinct installed paths', async () => {
+  const base = workspace();
+  const opts = { ...base, home: join(base.root, 'installation', 'ovh') };
+  put(join(opts.home, 'config.toml'), 'config_version=1');
+  const directories = ['one', 'two'].map((name) => join(opts.root, name));
+  const [first, second] = directories.map((folder) => skill(folder, 'review'));
+  const app = launch(opts);
+  const { next } = await readSkills(app.url, 'PUT', {
+    scope: 'global',
+    skill_paths: directories,
+  });
+  expect(next.entries.map(({ installedPath, status }) => ({ installedPath, status }))).toEqual([
+    { installedPath: first, status: 'shadowed' },
+    { installedPath: second, status: 'selected' },
+  ]);
+  const legacy = await fetch(new URL('/v1/settings/rule-files', app.url));
+  expect(await legacy.json()).toEqual([{ path: '…/review/SKILL.md', kind: 'skill', loaded: true }]);
+});

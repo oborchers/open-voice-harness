@@ -85,11 +85,15 @@ export function skillDiscoveries(
     if (diagnostics.length) status = 'error';
     return {
       root: { ...root, status, diagnostics },
-      skills: (result?.skills ?? []).map(({ skill, installed }) => ({
-        skill,
-        linked: skill.path !== installed,
-        installedPath: sourceDisplayPath(loaded, installed, root.scope, root.path),
-      })),
+      skills: (result?.skills ?? []).map(({ skill, installed }) => {
+        const displayPath = sourceDisplayPath(loaded, installed, root.scope, root.path);
+        return {
+          skill,
+          linked: skill.path !== installed,
+          installedPath: displayPath.startsWith('…/') ? installed : displayPath,
+          displayPath,
+        };
+      }),
     };
   });
 }
