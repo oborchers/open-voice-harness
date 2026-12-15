@@ -6,6 +6,8 @@ import { effectiveConfig, parseConfig } from '@ovh/core';
 import type { ConfigLayer, EffectiveConfig } from '@ovh/core/contracts';
 import type { Layer } from '@ovh/core';
 import { absolute, folder, globalFolder, readLayer, writeLayer } from '../platform/runtime';
+import { readWorkspaceSettings, workspaceSettingsPath } from './workspace-settings';
+import type { ImportedLayers, WorkspaceSettings } from './workspace-settings';
 
 export interface LaunchOptions {
   cwd: string;
@@ -39,20 +41,17 @@ export function unlockPath(home: string, profileName: string): string {
 export function profilePath(home: string, profileName: string): string {
   return `${home}/profiles/${profileName}/profile.toml`;
 }
-export function configuration(
-  options: LaunchOptions,
-  starter?: ConfigLayer,
-  /** A candidate unlock layer to validate before it is written. */
-  unlock?: ConfigLayer,
-): {
-  config: EffectiveConfig;
-  cwd: string;
-  statePath: string;
+interface ConfigFiles {
   home: string;
-  trustedAgentFolders: ReadonlySet<string>;
-  canCreateDefault: boolean;
-  warnings: string[];
-} {
+  cwd: string;
+  global: ConfigLayer;
+  project: ConfigLayer;
+  trusted: boolean;
+  warn(this: void, message: string): void;
+  warnings: Set<string>;
+}
+
+export function configurationFiles(options: LaunchOptions): ConfigFiles {
   const cwd = folder(options.cwd);
   const home = options.home ?? globalFolder();
   const warnings = new Set<string>();
@@ -63,13 +62,89 @@ export function configuration(
   const trusted = global.trusted_folders?.includes(cwd) ?? false;
   const project: ConfigLayer = trusted
     ? parseConfig(readLayer(`${cwd}/.ovh/config.toml`) ?? { config_version: 1 }, warn)
-    : ({ config_version: 1 } as const);
-  const profileName = selectedProfile(options, project, global);
+    : { config_version: 1 };
+  return { home, cwd, global, project, trusted, warn, warnings };
+}
+
+export function configuredProfile(options: LaunchOptions, files: ConfigFiles): string {
+  return selectedProfile(options, files.project, files.global);
+}
+
+export function readProfileLayers(files: ConfigFiles, name: string): ImportedLayers {
+  const { home, cwd, trusted, warn } = files;
+  const read = (path: string) => {
+    const value = readLayer(path);
+    return value === undefined ? undefined : parseConfig(value, warn);
+  };
+  const global = read(profilePath(home, name));
+  const project = trusted ? read(profilePath(`${cwd}/.ovh`, name)) : undefined;
+  if (name !== 'default' && !global && !project) throw new Error('Profile not found');
+  const unlock = read(unlockPath(home, name));
+  return { ...(global && { global }), ...(unlock && { unlock }), ...(project && { project }) };
+}
+
+export function configuration(
+  options: LaunchOptions,
+  starter?: ConfigLayer,
+  /** A candidate unlock layer to validate before it is written. */
+  unlock?: ConfigLayer,
+) {
+  const files = configurationFiles(options);
+  const { home, cwd, trusted } = files;
+  const path = workspaceSettingsPath(home, cwd);
+  const imported = options.profile === undefined ? readWorkspaceSettings(path) : undefined;
+  if (imported?.requiresTrust && !trusted)
+    throw new Error(
+      'This working folder is no longer trusted. Run ovh migrate restore or explicitly trust it again.',
+    );
+  const name = configuredProfile(
+    imported ? { ...options, profile: imported.source } : options,
+    files,
+  );
+  const named = imported?.layers ?? readProfileLayers(files, name);
+  return resolveConfiguration(options, files, {
+    name,
+    named,
+    starter,
+    unlock,
+    workspace: imported && { path, settings: imported },
+  });
+}
+
+interface Selection {
+  name: string;
+  named: ImportedLayers;
+  starter?: ConfigLayer | undefined;
+  unlock?: ConfigLayer | undefined;
+  workspace?: { path: string; settings: WorkspaceSettings } | undefined;
+}
+
+function configurationLayers(
+  options: LaunchOptions,
+  files: ConfigFiles,
+  selection: Selection,
+): Layer[] {
+  const { global, project, trusted } = files;
+  const { name, named, starter } = selection;
   const layers: Layer[] = [{ name: 'global', value: global }];
-  const profiles = profileLayers({ home, cwd, profileName, trusted }, starter, unlock);
-  layers.push(...profiles);
+  const profile = named.global ?? starter;
+  const unlock = selection.unlock ?? named.unlock;
+  if (profile) layers.push({ name: `profile:global:${name}`, value: profile });
+  if (unlock) layers.push({ name: `unlock:${name}`, value: unlock });
+  if (trusted && named.project)
+    layers.push({ name: `profile:project:${name}`, value: named.project });
   if (trusted) layers.push({ name: 'project', value: project });
-  layers.push(cliLayer(options, profileName));
+  return [...layers, cliLayer(options, name)];
+}
+
+export function resolveConfiguration(
+  options: LaunchOptions,
+  files: ConfigFiles,
+  selection: Selection,
+) {
+  const { home, cwd, global, project, trusted, warn, warnings } = files;
+  const { name, named, workspace } = selection;
+  const layers = configurationLayers(options, files, selection);
   const config = effectiveConfig(layers, trusted, warn);
   validateProfile(config.values.profile);
   return {
@@ -77,16 +152,26 @@ export function configuration(
     warnings: [...warnings],
     cwd,
     home,
+    workspace,
+    unlock: { path: workspace?.path ?? unlockPath(home, name), layer: named.unlock },
+    profileFile:
+      workspace?.path ??
+      (named.global
+        ? profilePath(home, name)
+        : named.project
+          ? profilePath(`${cwd}/.ovh`, name)
+          : `${home}/config.toml`),
     trustedAgentFolders: new Set([
       cwd,
       ...(global.trusted_folders ?? []).map((path) => canonicalTrustEntry(path, home)),
     ]),
-    canCreateDefault: canCreateDefault(
-      profileName,
-      profiles.filter(({ name }) => !name.startsWith('unlock:')),
-      global,
-      project,
-    ),
+    canCreateDefault:
+      !workspace &&
+      name === 'default' &&
+      !named.global &&
+      !named.project &&
+      !global.profile &&
+      !project.profile,
     statePath: absolute(config.values.state_path ?? `${home}/state/runtime.sqlite`, home),
   };
 }
@@ -96,33 +181,6 @@ function canonicalTrustEntry(path: string, home: string): string {
   } catch {
     return path;
   }
-}
-
-function profileLayers(
-  context: { home: string; cwd: string; profileName: string; trusted: boolean },
-  starter: ConfigLayer | undefined,
-  candidate: ConfigLayer | undefined,
-): Layer[] {
-  const { home, cwd, profileName, trusted } = context;
-  const global = readLayer(profilePath(home, profileName));
-  const project = trusted ? readLayer(profilePath(`${cwd}/.ovh`, profileName)) : undefined;
-  if (profileName !== 'default' && !global && !project) throw new Error('Profile not found');
-  const layers: Layer[] = [];
-  if (global || starter)
-    layers.push({ name: `profile:global:${profileName}`, value: global ?? starter });
-  const unlock = candidate ?? readLayer(unlockPath(home, profileName));
-  if (unlock) layers.push({ name: `unlock:${profileName}`, value: unlock });
-  if (project) layers.push({ name: `profile:project:${profileName}`, value: project });
-  return layers;
-}
-
-function canCreateDefault(
-  name: string,
-  profiles: Layer[],
-  global: ConfigLayer,
-  project: ConfigLayer,
-) {
-  return name === 'default' && !profiles.length && !global.profile && !project.profile;
 }
 
 export function trust(options: LaunchOptions): void {

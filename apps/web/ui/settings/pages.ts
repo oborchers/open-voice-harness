@@ -22,7 +22,7 @@ export const groups = [
         label: 'Models',
         icon: Sparkles,
         description: 'Choose the voice and reasoning models, and set call limits.',
-        chips: ['This folder and profile', 'Next call'],
+        chips: ['This working folder', 'Next call'],
       },
       {
         id: 'voice',
@@ -48,14 +48,14 @@ export const groups = [
         label: 'Agents',
         icon: Bot,
         description: 'Coding agents the voice can use and connections from other agents.',
-        chips: ['This profile'],
+        chips: [],
       },
       {
         id: 'tools',
         label: 'Tools',
         icon: Wrench,
         description: 'What the voice may do on this computer, including web search.',
-        chips: ['This profile'],
+        chips: [],
       },
       {
         id: 'mcp',

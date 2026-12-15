@@ -62,6 +62,18 @@ const changes = (app: Fakes) =>
     .filter((line) => line.startsWith('change '))
     .map((line) => JSON.parse(line.slice(7)) as unknown);
 
+test.each([
+  ['Agents', 'state/workspaces/current.toml'],
+  ['Tools', 'profiles/office/unlock.toml'],
+])('%s shows the file that saves changes without a profile label', async (name, file) => {
+  const app = fakes();
+  app.capabilities.file = file;
+  await render(app, name);
+  expect(page()).toContain(`Changes are saved to ${file}.`);
+  expect(page()).not.toContain('This profile');
+  expect(page()).not.toContain('on top of your profile.toml');
+});
+
 test('reading tools switch on at once, writing and shell tools ask first', async () => {
   const app = fakes();
   await render(app);
@@ -106,8 +118,8 @@ test('agents are added, allowed to receive work and removed', async () => {
     otherAgents: ['local'],
   };
   await click('Add agent Claude Code');
-  expect(page()).toContain('Also configured in your profile: local');
-  expect(page()).toContain('Added in your profile file');
+  expect(page()).toContain('Also configured: local');
+  expect(page()).toContain('Configured in a settings file');
   await click('Let connected agents hand work to Claude Code');
   await click('Remove agent Claude Code');
   expect(changes(app).slice(-2)).toEqual([
@@ -225,8 +237,8 @@ test('saved changes wait behind Apply, and refusals are explained', async () => 
   };
   await render(app);
   expect(page()).toContain('Saved, not applied yet. A voice call is running.');
-  expect(page()).toContain('Set by this project’s profile');
-  expect(page()).toContain('enables every tool');
+  expect(page()).toContain('A project setting controls this list.');
+  expect(page()).toContain('There is no explicit tool list.');
   app.ports.api.applyCapabilities = () =>
     Promise.reject(new ApiError(409, 'A voice call is running. Apply again later.'));
   await click('Apply');

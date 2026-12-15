@@ -91,9 +91,7 @@ export function UnlockPanel({
     );
   return (
     <>
-      <p className="text-xs break-all text-muted">
-        Choices here are saved to {settings.file}, on top of your profile.toml.
-      </p>
+      <p className="text-xs break-all text-muted">Changes are saved to {settings.file}.</p>
       {children(settings, unlock)}
       <footer
         className={`sticky bottom-0 bg-bg ${settings.pending || notice ? 'border-t border-line py-3' : ''}`}
