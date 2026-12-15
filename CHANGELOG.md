@@ -5,10 +5,12 @@
 ### Added
 
 - Choose a working folder for a local ACP task from a voice or typed conversation. Each task keeps its own folder, including when its ACP session is continued.
+- See the current call across signed-in browsers and end the displayed call from another device. The workspace shows the call's conversation, duration and connection state, and independent work continues after hangup.
 - See how agents run delegated work alongside the call's reasoning model. Tasks keep their original execution route in conversation history.
 
 ### Fixed
 
+- Open Voice Harness loads one rule file per directory in its home and trusted project tree. The rule files view shows the selected files and whether they loaded.
 - Tasks and reply controls follow the conversation being read. Activity in the selected conversation is labeled separately, and background work links to its transcript or result.
 - Adjacent tool calls share an expandable transcript group even when they run in separate rounds. Speech and late replies keep their place between groups.
 - Built-in agents send each model request once, including when a provider loses the response.

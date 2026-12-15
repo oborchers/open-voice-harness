@@ -1,5 +1,14 @@
 import { afterEach, expect, test } from 'bun:test';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync, realpathSync } from 'node:fs';
+import {
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  readlinkSync,
+  writeFileSync,
+  rmSync,
+  symlinkSync,
+  realpathSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { trust, configuration } from '@ovh/server';
@@ -60,16 +69,69 @@ test('rules use OVH global and trusted project conventions, excluding foreign gl
   put(join(opts.root, 'AGENTS.md'), 'FORBIDDEN_ANCESTOR');
   trust(opts);
   const { sources, prompt } = loadSources(configuration(opts), []);
-  expect(sources.instructions.map((rule) => rule.text)).toEqual([
-    'GLOBAL',
-    'PROJECT',
-    'CLAUDE',
-    'LOCAL_CLAUDE',
-  ]);
+  expect(sources.instructions.map((rule) => rule.text)).toEqual(['GLOBAL', 'PROJECT']);
   expect(prompt).not.toContain('FORBIDDEN_ANCESTOR');
   expect(prompt).not.toContain('FOREIGN_');
   expect(prompt).not.toContain('NONSTANDARD_RULE');
   expect(sources.origins[`instructions.${opts.cwd}/AGENTS.md`]).toBe('project');
+});
+const ruleNames = ['AGENTS.override.md', 'AGENTS.md', 'CLAUDE.md', '.claude/CLAUDE.md'];
+test.each(ruleNames)('selects %s first in both the OVH home and trusted project', (first) => {
+  const opts = workspace();
+  const present = ruleNames.slice(ruleNames.indexOf(first));
+  for (const name of present) {
+    put(join(opts.home, name), `global ${name}`);
+    put(join(opts.cwd, name), `project ${name}`);
+  }
+  trust(opts);
+  const { sources, ruleFiles } = loadSources(configuration(opts), []);
+  expect(sources.instructions).toEqual([
+    { path: join(opts.home, first), text: `global ${first}`, source: 'global', trusted: true },
+    { path: join(opts.cwd, first), text: `project ${first}`, source: 'project', trusted: true },
+  ]);
+  expect(ruleFiles).toEqual([
+    { path: `~/global/${first}`, kind: 'global-rule', loaded: true },
+    { path: `./${first}`, kind: 'project-rule', loaded: true },
+  ]);
+  expect(sources.diagnostics).toEqual([]);
+  for (const name of present) {
+    expect(readFileSync(join(opts.home, name), 'utf8')).toBe(`global ${name}`);
+    expect(readFileSync(join(opts.cwd, name), 'utf8')).toBe(`project ${name}`);
+  }
+});
+test('missing rules leave the level empty without diagnostics', () => {
+  const opts = workspace();
+  put(join(opts.cwd, '.claude'), 'A regular file at the optional directory path');
+  trust(opts);
+  const { sources, ruleFiles } = loadSources(configuration(opts), []);
+  expect(sources.instructions).toEqual([]);
+  expect(sources.diagnostics).toEqual([]);
+  expect(ruleFiles).toEqual([]);
+});
+test('selected rule links are read in place and broken links do not fall back', () => {
+  const opts = workspace();
+  const missing = join(opts.root, 'missing.md');
+  const shared = join(opts.root, 'shared.md');
+  put(shared, 'Shared rule');
+  const global = join(opts.home, 'AGENTS.override.md');
+  const project = join(opts.cwd, 'AGENTS.md');
+  symlinkSync(missing, global);
+  symlinkSync(shared, project);
+  put(join(opts.home, 'CLAUDE.md'), 'Global fallback');
+  put(join(opts.cwd, 'CLAUDE.md'), 'Project fallback');
+  trust(opts);
+  const { sources, ruleFiles } = loadSources(configuration(opts), []);
+  expect(sources.instructions).toEqual([
+    { path: project, text: 'Shared rule', source: 'project', trusted: true },
+  ]);
+  expect(sources.diagnostics).toEqual([expect.stringContaining(`${global}: `)]);
+  expect(ruleFiles).toEqual([
+    { path: '~/global/AGENTS.override.md', kind: 'global-rule', loaded: false },
+    { path: './AGENTS.md', kind: 'project-rule', loaded: true },
+  ]);
+  expect(readlinkSync(global)).toBe(missing);
+  expect(readlinkSync(project)).toBe(shared);
+  expect(readFileSync(shared, 'utf8')).toBe('Shared rule');
 });
 test('untrusted project configuration, rules, hooks and skills are ignored; explicit reads stay external', async () => {
   const opts = workspace();
@@ -263,8 +325,7 @@ test('browser rule files report the runtime snapshot and omit source contents', 
   const home = join(root, 'private-home', 'home');
   const cwd = join(root, 'project');
   const global = join(home, 'AGENTS.md');
-  const invalid = join(cwd, 'CLAUDE.md');
-  const override = join(cwd, 'AGENTS.override.md');
+  const invalid = join(cwd, 'AGENTS.override.md');
   const skill = join(root, 'private-install/example/SKILL.md');
   const installed = join(cwd, '.ovh/skills/example');
   const hidden = join(home, 'skills/filtered/SKILL.md');
@@ -273,7 +334,7 @@ test('browser rule files report the runtime snapshot and omit source contents', 
     mkdirSync(dir, { recursive: true });
   writeFileSync(global, 'Global rule contents');
   writeFileSync(join(cwd, 'AGENTS.md'), 'Replaced project rule');
-  writeFileSync(override, 'Project rule contents');
+  writeFileSync(join(cwd, 'CLAUDE.md'), 'Fallback project rule');
   writeFileSync(skill, '---\nname: example\ndescription: Skill description\n---\nSkill contents');
   symlinkSync(dirname(skill), installed, 'dir');
   writeFileSync(hidden, '---\nname: filtered\ndescription: Filtered skill\n---\n');
@@ -287,14 +348,18 @@ test('browser rule files report the runtime snapshot and omit source contents', 
   );
   const runtime = start({ home, cwd, port: 0 });
   try {
-    put(join(cwd, '.claude/CLAUDE.md'), 'Added after start');
+    expect(runtime.sources.instructions.map(({ text }) => text)).toEqual(['Global rule contents']);
+    const diagnostics = runtime.store.events(0).filter(({ type }) => type === 'sources.diagnostic');
+    expect(JSON.stringify(diagnostics)).toContain(
+      `${invalid}: Error: Source must be a regular file`,
+    );
+    put(join(home, 'AGENTS.override.md'), 'Higher priority after start');
     const response = await fetch(new URL('/v1/settings/rule-files', runtime.url));
     expect(response.status).toBe(200);
     expect(response.headers.get('Cache-Control')).toBe('no-store');
     expect(await response.json()).toEqual([
       { path: '~/home/AGENTS.md', kind: 'global-rule', loaded: true },
-      { path: './AGENTS.override.md', kind: 'project-rule', loaded: true },
-      { path: './CLAUDE.md', kind: 'project-rule', loaded: false },
+      { path: './AGENTS.override.md', kind: 'project-rule', loaded: false },
       { path: './.ovh/skills/example/SKILL.md', kind: 'skill', loaded: true },
       { path: '…/detached/SKILL.md', kind: 'skill', loaded: true },
     ]);

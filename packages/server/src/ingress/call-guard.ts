@@ -1,18 +1,21 @@
 import { idleDefaults } from '@ovh/core';
 import type { Store } from '@ovh/core';
 import type {
+  CallStatus,
   ClientLink,
   LiveAdapter,
   LiveEvent,
   RuntimeConfig,
   Scheduler,
   SessionId,
+  VoiceStatus,
 } from '@ovh/core/contracts';
 
 type CallLimit = 'silence_timeout' | 'time_limit';
 export type RecoveryKind = 'control' | 'loss' | 'handover';
 const pausedWorkGraceMs = 30 * 60 * 1000;
 export class CallOwnerMismatch extends Error {}
+type DisplayedCall = Omit<NonNullable<CallStatus['call']>, 'conversationId' | 'title'>;
 
 /** Call deadlines survive provider and browser reconnects. Only conversation evidence renews idle time. */
 export class CallGuard {
@@ -21,6 +24,7 @@ export class CallGuard {
   private readonly recentMs: number;
   private readonly warningMs: number;
   private caller: string | undefined;
+  private displayed: { id: string; startedAt: number; device: DisplayedCall['device'] } | undefined;
   private startedAt: number | undefined;
   private lastActivity: number | undefined;
   private lastUserInput: number | undefined;
@@ -41,6 +45,7 @@ export class CallGuard {
       sessionId: SessionId;
       scheduler: Scheduler;
       live: LiveAdapter;
+      token: () => string;
       backgroundWork?: () => boolean;
     },
     private readonly actions: {
@@ -55,9 +60,18 @@ export class CallGuard {
     this.warningMs = Math.min(30000, this.idleMs / 2);
   }
 
-  claim(link: ClientLink): void {
+  claim(link: ClientLink, resumed: boolean): void {
     const { store, sessionId } = this.options;
     this.caller = link.caller;
+    // A replacement without a valid resume token must not inherit the previous hangup action.
+    const current = resumed ? this.displayed : undefined;
+    this.displayed = {
+      id: current?.id ?? this.options.token(),
+      startedAt: current?.startedAt ?? this.now(),
+      device: /\b(iPhone|iPad|Android)\b/.exec(
+        link.userAgent ?? '',
+      )?.[1] as DisplayedCall['device'],
+    };
     store.recordEvent(sessionId, this.startedAt === undefined ? 'call.started' : 'call.client', {
       userAgent: link.userAgent ?? null,
     });
@@ -71,6 +85,21 @@ export class CallGuard {
 
   ownedBy(owner: string): boolean {
     return this.caller === owner;
+  }
+
+  matches(owner: string | undefined, id: string): boolean {
+    return this.caller === owner && this.displayed?.id === id;
+  }
+
+  describe(owner: string, state: VoiceStatus['state']): DisplayedCall | undefined {
+    if (!this.displayed || !this.ownedBy(owner)) return;
+    const { id, startedAt, device } = this.displayed;
+    return {
+      id,
+      state: state === 'inactive' ? 'disconnected' : state,
+      durationSeconds: Math.max(0, Math.floor((this.now() - startedAt) / 1000)),
+      ...(device ? { device } : {}),
+    };
   }
 
   private now(): number {
@@ -215,6 +244,7 @@ export class CallGuard {
     this.cancelMax?.();
     this.cancelIdle = this.cancelMax = undefined;
     this.caller = undefined;
+    this.displayed = undefined;
     this.startedAt =
       this.lastActivity =
       this.lastUserInput =

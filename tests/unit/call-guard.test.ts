@@ -260,18 +260,19 @@ test('a new call starts a fresh user idle window even when the previous call hel
       sessionId,
       scheduler: time.scheduler,
       live: new FakeLive(),
+      token: () => 'call-control-fixture',
       backgroundWork: () => true,
     },
     { signal() {}, end() {} },
   );
   const link = { send: () => true, close() {} };
-  guard.claim(link);
+  guard.claim(link, false);
   guard.microphone('paused');
   time.advance(4000);
   expect(guard.holdAttention()).toBe(true);
   guard.close();
   time.advance(1000);
-  guard.claim(link);
+  guard.claim(link, false);
   guard.microphone('paused');
   time.advance(3999);
   expect(guard.holdAttention()).toBe(false);
@@ -296,6 +297,7 @@ test('the maximum timer rechecks wall time before ending the call', () => {
       sessionId: store.resume('/test').id,
       scheduler: time.scheduler,
       live: new FakeLive(),
+      token: () => 'call-control-fixture',
     },
     {
       signal() {},
@@ -304,7 +306,7 @@ test('the maximum timer rechecks wall time before ending the call', () => {
       },
     },
   );
-  guard.claim({ send: () => true, close() {} });
+  guard.claim({ send: () => true, close() {} }, false);
   wall += 2000;
   time.advance(5000);
   expect(ended).toEqual([]);

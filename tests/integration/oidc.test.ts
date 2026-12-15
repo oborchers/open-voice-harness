@@ -16,6 +16,8 @@ import { oidcProtocol } from '../../packages/server/src/platform/oidc';
 import { endRunningCall } from '../../packages/server/src/platform/call-control';
 import type {
   AudioWelcome,
+  CallStatus,
+  ConversationSelection,
   WebRtcProvider,
   OidcConfig,
   ConversationAttachment,
@@ -323,7 +325,12 @@ test('OIDC accepts a typed agent answer and requires a browser for automatic app
   expect((await update('auto', headers)).status).toBe(200);
 });
 
-function socket(app: ReturnType<typeof launch>, cookie: string, authorization?: string) {
+function socket(
+  app: ReturnType<typeof launch>,
+  cookie: string,
+  authorization?: string,
+  userAgent?: string,
+) {
   const Socket = WebSocket as unknown as {
     new (url: string, options: Bun.WebSocketOptions): WebSocket;
   };
@@ -333,6 +340,7 @@ function socket(app: ReturnType<typeof launch>, cookie: string, authorization?: 
       Host: new URL(origin).host,
       Origin: origin,
       Cookie: cookie,
+      ...(userAgent ? { 'User-Agent': userAgent } : {}),
       ...(authorization ? { Authorization: authorization } : {}),
     },
   });
@@ -1285,3 +1293,100 @@ test('only the browser call owner or a direct local bearer can end a hosted call
   expect(await endRunningCall(s.options.home, local)).toEqual({ ended: true });
   await another.closed;
 });
+
+async function operatorAudio(app: ReturnType<typeof launch>, cookie: string, resumeToken?: string) {
+  const audio = socket(app, cookie, undefined, 'Mozilla/5.0 (iPhone)');
+  await audio.opened;
+  audio.ws.send(
+    JSON.stringify({
+      type: 'hello',
+      version: 1,
+      ...(resumeToken === undefined ? { newStart: true } : { resumeToken }),
+    }),
+  );
+  const welcome = (await audio.next()) as AudioWelcome;
+  expect(welcome.type).toBe('welcome');
+  return { ...audio, welcome };
+}
+
+test('independent sign-ins can end only the displayed call after a reconnect, takeover or switch', async () => {
+  const s = setup('', [...email, { claim: 'email', value: 'elsewhere@example.test' }]);
+  const token = createToken(s.options, 'call-control-agent');
+  const app = launch(s);
+  const owner = await login(app);
+  const observer = await login(app);
+  s.idp.identity('other-subject', 'elsewhere@example.test');
+  const otherOwner = await login(app);
+
+  const get = (cookie = observer.cookie) =>
+    app.request('/v1/call', { headers: { Cookie: cookie, Origin: origin } });
+  const end = (id: string, cookie = observer.cookie) =>
+    app.request(`/v1/call/${id}/end`, {
+      method: 'POST',
+      headers: { Cookie: cookie, Origin: origin },
+    });
+  const read = async () => {
+    const response = await get();
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    return ((await response.json()) as CallStatus).call!;
+  };
+
+  const first = await operatorAudio(app, owner.cookie);
+  const original = await read();
+  expect(original.device).toBe('iPhone');
+  expect(await (await get(otherOwner.cookie)).json()).toEqual({ call: null });
+  expect(await (await end(original.id, otherOwner.cookie)).json()).toEqual({ ended: false });
+  expect((await app.request('/v1/call')).status).toBe(401);
+  expect(
+    (
+      await app.request(`/v1/call/${original.id}/end`, {
+        method: 'POST',
+        headers: { Origin: origin },
+      })
+    ).status,
+  ).toBe(401);
+  const authorization = { Authorization: `Bearer ${token}`, Origin: origin };
+  for (const [path, method] of [
+    ['/v1/call', 'GET'],
+    [`/v1/call/${original.id}/end`, 'POST'],
+  ] as const) {
+    expect((await app.request(path, { method, headers: authorization })).status).toBe(401);
+    expect(
+      (await fetch(new URL(path, app.runtime.apiUrl), { method, headers: authorization })).status,
+    ).toBe(404);
+  }
+
+  first.ws.close();
+  await first.closed;
+  expect(await read()).toMatchObject({ id: original.id, state: 'disconnected' });
+  const reconnected = await operatorAudio(app, owner.cookie, first.welcome.resumeToken);
+  expect(reconnected.welcome.resumed).toBe(true);
+  expect(await read()).toMatchObject({ id: original.id, conversationId: original.conversationId });
+
+  const replacement = await operatorAudio(app, owner.cookie, 'obsolete-token');
+  expect(replacement.welcome.resumed).toBe(false);
+  await reconnected.closed;
+  const displayed = await read();
+  expect(displayed.conversationId).toBe(original.conversationId);
+  expect(displayed.id).not.toBe(original.id);
+  expect(await (await end(original.id)).json()).toEqual({ ended: false });
+  expect(await read()).toMatchObject({ id: displayed.id });
+  expect(await (await end(displayed.id)).json()).toEqual({ ended: true });
+  await replacement.closed;
+
+  const successor = await operatorAudio(app, owner.cookie);
+  expect(await (await end(displayed.id)).json()).toEqual({ ended: false });
+  const beforeSwitch = await read();
+  const switched = (await (
+    await app.request('/v1/conversations', {
+      method: 'POST',
+      headers: { Cookie: observer.cookie, Origin: origin, 'Idempotency-Key': 'switch-call' },
+    })
+  ).json()) as ConversationSelection;
+  await successor.closed;
+  expect(await (await get()).json()).toEqual({ call: null });
+  await operatorAudio(app, owner.cookie);
+  expect(await (await end(beforeSwitch.id)).json()).toEqual({ ended: false });
+  expect(await read()).toMatchObject({ conversationId: switched.conversation.id });
+}, 10_000);

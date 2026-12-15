@@ -29,6 +29,7 @@
   --color-action-hover: var(--action-hover);
   --color-on-action: var(--on-action);
   --color-danger: var(--danger);
+  --color-danger-hover: var(--danger-hover);
   --color-on-danger: var(--on-danger);
   --color-warn: var(--warn);
   --color-bad: var(--bad);
@@ -51,6 +52,7 @@
   --action-hover: #235a40;
   --on-action: #ffffff;
   --danger: #d92d35;
+  --danger-hover: #bd252c;
   --on-danger: #ffffff;
   --warn: #8a4b00;
   --bad: #a4262c;
@@ -74,6 +76,7 @@
     --action-hover: #32654e;
     --on-action: #f4faf7;
     --danger: #d5333b;
+    --danger-hover: #c12a32;
     --on-danger: #ffffff;
     --warn: #e5bd7d;
     --bad: #f0a3a3;
@@ -96,6 +99,7 @@
   --action-hover: #32654e;
   --on-action: #f4faf7;
   --danger: #d5333b;
+  --danger-hover: #c12a32;
   --on-danger: #ffffff;
   --warn: #e5bd7d;
   --bad: #f0a3a3;

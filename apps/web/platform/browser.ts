@@ -74,6 +74,8 @@ export interface BrowserEnv {
   watch(query: string, changed: () => void): () => void;
   theme(dark: boolean): void;
   onPageHide(work: () => void): () => void;
+  pageVisible(): boolean;
+  watchPage(work: () => void): () => void;
   every(this: void, milliseconds: number, work: () => void): () => void;
   /** Runs the work once, after what is already queued. */
   later: (work: () => void) => () => void;
@@ -87,9 +89,28 @@ export const narrowQuery = '(max-width: 760px)';
 export const touchQuery = '(pointer: coarse)';
 export const darkQuery = '(prefers-color-scheme: dark)';
 
+function pageVisibility(view: Window): Pick<BrowserEnv, 'pageVisible' | 'watchPage'> {
+  return {
+    pageVisible: () => view.document.visibilityState === 'visible',
+    watchPage(work) {
+      view.document.addEventListener('visibilitychange', work);
+      view.addEventListener('pageshow', work);
+      view.addEventListener('online', work);
+      view.addEventListener('offline', work);
+      return () => {
+        view.document.removeEventListener('visibilitychange', work);
+        view.removeEventListener('pageshow', work);
+        view.removeEventListener('online', work);
+        view.removeEventListener('offline', work);
+      };
+    },
+  };
+}
+
 export function browserEnv(view: Window = window): BrowserEnv {
   return {
     route: browserRoute(view),
+    ...pageVisibility(view),
     copy: async (text) => view.navigator.clipboard.writeText(text),
     microphoneMeter,
     readSetupProgress() {

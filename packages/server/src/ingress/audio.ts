@@ -180,12 +180,13 @@ export class VoiceRelay implements AudioRelay {
   get callActive(): boolean {
     return this.active || (this.claimed && !this.stopped);
   }
-  endByOperator(owner?: string): boolean {
-    if (!this.callActive) return false;
+  endByOperator(owner?: string, id?: string): boolean {
+    if (!this.callActive || (id && !this.guard.matches(owner, id))) return false;
     if (owner !== undefined && !this.guard.ownedBy(owner)) throw new CallOwnerMismatch();
     this.endCall('call_ended', 'user_ended', 'call.end');
     return true;
   }
+  describeCall = (owner: string) => this.guard.describe(owner, this.voiceStatus.state);
   typedActivity(userInput: boolean): void {
     this.guard.activity(userInput);
   }
@@ -318,7 +319,7 @@ export class VoiceRelay implements AudioRelay {
     token: string,
   ): void {
     this.options.summary?.start();
-    this.guard.claim(link);
+    this.guard.claim(link, claim.resumed);
     this.claimed = true;
     this.gap = claim.gap;
     this.channel.claim(link, this.session, explicitCallStart(control));

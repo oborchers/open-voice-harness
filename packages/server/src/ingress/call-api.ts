@@ -1,8 +1,36 @@
-import type { CallEnd, EffectiveConfig } from '@ovh/core/contracts';
-import type { ListenerAccess } from './access';
+import type { CallEnd, CallStatus, EffectiveConfig } from '@ovh/core/contracts';
+import { displayedCallEnd, type ListenerAccess } from './access';
 import { CallOwnerMismatch } from './call-guard';
 import { validIdentity, type RequestIdentity } from './credentials';
 import { directLoopbackOrigin } from './security';
+
+export interface DisplayedCallControl {
+  status(owner: string): CallStatus['call'];
+  end(owner: string, id: string): boolean;
+}
+
+export function callControl(
+  request: Request,
+  options: { config: EffectiveConfig; displayedCall?: DisplayedCallControl },
+  identity: RequestIdentity,
+  peer: string | undefined,
+): Response {
+  if (!validIdentity(identity))
+    return Response.json({ error: 'Credential expired or revoked' }, { status: 401 });
+  if (
+    identity.kind !== 'operator' &&
+    (identity.kind !== 'local' ||
+      !directLoopbackOrigin(request, options.config.values.server, peer))
+  )
+    return Response.json({ error: 'Browser operator required' }, { status: 403 });
+
+  const control = options.displayedCall;
+  const id = displayedCallEnd.exec(new URL(request.url).pathname)?.[1];
+  const result: CallStatus | CallEnd = id
+    ? { ended: control?.end(identity.sender, id) ?? false }
+    : { call: control?.status(identity.sender) ?? null };
+  return Response.json(result, { headers: { 'Cache-Control': 'no-store' } });
+}
 
 export function callEnd(
   request: Request,
