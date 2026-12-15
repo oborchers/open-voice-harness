@@ -189,13 +189,8 @@ export function toolServices(
   const boundary = toolBoundary(store, sessionId, runtime, sources, cwd);
   const approval = builtinApproval({ store, sessionId, loaded });
   const tools = new Tools(boundary, withFolderPreview(profile.tools?.enabled));
-  const { mcp, closeMcp, remoteTasks } = diagnosedMcp(
-    loaded,
-    sources,
-    store,
-    sessionId,
-    ports.remoteTaskTiming,
-  );
+  const mcpServices = diagnosedMcp(loaded, sources, store, sessionId, ports.remoteTaskTiming);
+  const { mcp, closeMcp, remoteTasks } = mcpServices;
   let gate: EffectGate;
   if (sources.mcpServers.length) installMcpTools(mcp, tools, () => gate);
   config.mcp = { ...sources, instructions: [], skills: [], hooks: [] };
