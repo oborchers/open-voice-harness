@@ -2466,7 +2466,8 @@ test('a phone shows the list first, then one page with Back', async () => {
   await click('Show conversations');
   await openMenu(get('Settings'));
   await click('Voice and preferences');
-  expect(activePanel().textContent).toContain('Profile: work');
+  expect(activePanel().textContent).toContain('This working folder');
+  expect(activePanel().textContent).not.toContain('Profile:');
   await click('MCP servers');
   expect(activePanel().textContent).toContain('~/.ovh/mcp.toml');
   expect(activePanel().textContent).toContain('~/.ovh/profiles/work/profile.toml');
@@ -2475,7 +2476,7 @@ test('a phone shows the list first, then one page with Back', async () => {
   for (const [name, text] of [
     ['Personalization', '~/.ovh/AGENTS.md'],
     ['Account & session', 'No sign-in'],
-    ['Advanced', '~/.ovh/hooks.toml'],
+    ['Advanced', 'OVH home: hooks.toml'],
     ['Device', 'System default'],
   ] as const) {
     await click(name);
