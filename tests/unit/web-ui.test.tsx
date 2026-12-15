@@ -1354,6 +1354,95 @@ test('folder names, loading, conflicts and empty deletion are handled in the sid
   expect(named('Release folder')).toBeUndefined();
 });
 
+test('pin, archive and restore use the row identity and preserve the viewed history', async () => {
+  const app = fakes();
+  const api = app.ports.api;
+  const recent = await api.conversations();
+  const [other, saved] = recent.conversations;
+  const folder = { id: 1, name: 'Website' };
+  let current = { ...saved!, conversationFolder: folder };
+  let pending = Promise.resolve();
+  const requests: Parameters<typeof api.organizeConversation>[] = [];
+  api.conversations = (_cursor, _folder, archived) => {
+    const active = current.archived
+      ? [other!]
+      : current.pinned
+        ? [current, other!]
+        : [other!, current];
+    return Promise.resolve({
+      conversations: archived ? (current.archived ? [current] : []) : active,
+      selectedId: recent.selectedId,
+    });
+  };
+  api.organizeConversation = async (id, change) => {
+    requests.push([id, change]);
+    expect(id).toBe(current.id);
+    await pending;
+    current = { ...current, ...change };
+    return current;
+  };
+  const nav = () => document.querySelector<HTMLElement>('nav[aria-label="Conversations"]')!;
+  const items = () =>
+    [...nav().querySelectorAll('li > div > button:first-child')].map((row) => row.textContent);
+  const title = current.title;
+  const action = async (name: string) => {
+    await openOptions(title);
+    await click(name);
+  };
+  await render(app);
+  await click(title);
+  await action('Pin to top');
+  expect(items()).toEqual(['Pinned:' + title, other!.title]);
+  expect(nav().textContent).toContain('Conversation pinned.');
+
+  const archive = Promise.withResolvers<void>();
+  pending = archive.promise;
+  await action('Archive conversation');
+  expect(nav().textContent).toContain('Saving conversation changes…');
+  const menuName = 'Options for ' + title;
+  get(menuName).focus();
+  await push(archive.resolve);
+  expect(nav().textContent).toContain('Conversation moved to Archive.');
+  expect(named(menuName)).toBeUndefined();
+  expect(document.activeElement).toBe(get('Archive'));
+  expect(page()).toContain('Write the notes');
+
+  await click('Archive');
+  expect(document.activeElement).toBe(get('All conversations'));
+  expect(items()).toEqual(['Pinned:' + title + folder.name]);
+  const restore = Promise.withResolvers<void>();
+  pending = restore.promise;
+  await action('Restore from archive');
+  await push(() => restore.reject(new Error('Offline')));
+  expect(nav().querySelector('[role="alert"]')?.textContent).toContain(
+    'Could not restore this conversation. Open its options to try again.',
+  );
+  expect(named(menuName)).toBeDefined();
+
+  const retry = Promise.withResolvers<void>();
+  pending = retry.promise;
+  await action('Restore from archive');
+  get(menuName).focus();
+  await push(retry.resolve);
+  expect(nav().textContent).toContain('Conversation restored.');
+  expect(nav().textContent).toContain('No archived conversations.');
+  expect(document.activeElement).toBe(get('All conversations'));
+  await click('All conversations');
+  expect(document.activeElement).toBe(get('Archive'));
+  expect(items()).toEqual(['Pinned:' + title, other!.title]);
+  await action('Unpin');
+  expect(nav().textContent).toContain('Conversation unpinned.');
+  expect(items()).toEqual([other!.title, title]);
+  expect(requests).toEqual([
+    [current.id, { pinned: true }],
+    [current.id, { archived: true }],
+    [current.id, { archived: false }],
+    [current.id, { archived: false }],
+    [current.id, { pinned: false }],
+  ]);
+  expect(app.log.filter((line) => /^(resume|start|finish)/.test(line))).toEqual([]);
+});
+
 test('moving from the recent list and out of a folder preserves the opened conversation', async () => {
   const app = fakes();
   const api = app.ports.api;
