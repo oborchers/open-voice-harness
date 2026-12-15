@@ -9,7 +9,13 @@ import { definition } from '@ovh/tools';
 import { conversationId, effectiveConfig, externalEnvelope, profileText } from '@ovh/core';
 import { LiveConnectionRejected, parseId } from '@ovh/core/contracts';
 import { FakeAgent } from '@ovh/agents';
-import type { AudioWelcome, LiveConnect, LiveSocketEvents } from '@ovh/core/contracts';
+import type {
+  AudioWelcome,
+  CallStatus,
+  LiveConnect,
+  LiveSettings,
+  LiveSocketEvents,
+} from '@ovh/core/contracts';
 import { gptSignaling } from '../live/transport';
 import { configuredLive } from '../live/configured-adapter';
 import { liveInstructionSize } from '../../packages/live/src/instruction-budget';
@@ -187,6 +193,57 @@ function peer() {
   };
 }
 const events: LiveSocketEvents = { open() {}, message() {}, error() {}, closed() {} };
+
+test('WebRTC reports its voice and waits for acknowledgment before reporting a reasoning change', async () => {
+  const rtc = peer();
+  const app = start(options(), { webRtc: rtc.provider });
+  cleanup.push(() => app.close());
+  const b = browser(app.url);
+  await b.opened;
+  b.send({ type: 'hello', version: 1, capabilities: ['rtc'], newStart: true });
+  const { clientGen, providerGen, playbackEpoch } = await b.until('welcome');
+  await b.until('rtc.offer_requested');
+  b.send({ type: 'webrtc_offer', clientGen, providerGen, playbackEpoch, sdp: offer });
+  await b.until('ready');
+  const status = (await (await fetch(new URL('/v1/call', app.url))).json()) as CallStatus;
+  expect(status.call?.voice).toEqual({
+    adapter: 'gpt-live',
+    transport: 'webrtc',
+    model: 'gpt-live-1.1',
+  });
+  expect(rtc.requests).toHaveLength(1);
+  const { session } = rtc.requests[0]!.body as { session: Record<string, unknown> };
+  expect(session).toMatchObject({
+    model: 'gpt-live-1.1',
+    delegation: { responses: { model: 'test-backend' } },
+  });
+  expect(session).not.toHaveProperty('delegation.responses.reasoning');
+  expect(session).not.toHaveProperty('wake_policy');
+
+  const settings = new URL('/v1/settings/live?catalog=false', app.url);
+  const update = rtc.wait('session.update');
+  const saved = fetch(settings, {
+    method: 'PUT',
+    headers: { Origin: settings.origin },
+    body: JSON.stringify({
+      adapters: { 'gpt-live': { configVersion: 1, values: { responsesModel: 'gpt-6.2-sol' } } },
+    }),
+  });
+  const request = await update;
+  expect(request['session']).toEqual({
+    delegation: { type: 'responses', responses: { model: 'gpt-6.2-sol' } },
+  });
+  const pending = (await (await fetch(settings)).json()) as LiveSettings;
+  expect(pending.call).toMatchObject({ status: 'pending', model: 'gpt-6.2-sol' });
+  expect(pending.callReasoning?.model).toBe('test-backend');
+  rtc.sockets[0]!.send(
+    JSON.stringify({ type: 'session.updated', client_event_id: request['event_id'] }),
+  );
+  const confirmed = (await (await saved).json()) as LiveSettings;
+  expect(confirmed.call).toMatchObject({ status: 'applied', model: 'gpt-6.2-sol' });
+  expect(confirmed.callReasoning?.model).toBe('gpt-6.2-sol');
+  expect(rtc.requests).toHaveLength(1);
+});
 
 test('GPT-Live WebRTC uses sideband captions for one title through the text connection', async () => {
   const rtc = peer();

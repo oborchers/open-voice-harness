@@ -22,6 +22,7 @@ import {
   parseUserRequestAnswer,
   parseApprovalSettings,
   parseLiveSettingsInput,
+  parseCallLimitsInput,
   parseEarconSettingsInput,
   parseVoiceStatusInput,
 } from '@ovh/core';
@@ -91,6 +92,12 @@ export interface ApiOptions {
   remoteOAuth?: RemoteOAuth;
   agentEvents?: (event: AgentEvent, sender: string) => void;
   requestAnswer?: (answer: RequestAnswer) => Promise<RequestAnswer>;
+  callLimits?: {
+    get(): import('@ovh/core/contracts').CallLimits;
+    set(
+      value: import('@ovh/core/contracts').CallLimitsInput,
+    ): import('@ovh/core/contracts').CallLimits;
+  };
   earconSettings?: {
     get(): import('@ovh/core/contracts').EarconSettings;
     set(
@@ -369,7 +376,7 @@ async function protectedRoute(
       () => operatorRequest(request, options),
       () => validIdentity(identity),
     )) ??
-    (await earconSettingsRoute(request, options, identity)) ??
+    (await audioPreferencesRoute(request, options, identity)) ??
     (await liveSettingsRoute(request, options, identity)) ??
     (await approvalSettingsRoute(request, options, identity)) ??
     (await capabilitySettingsRoute(request, options, identity, handlers.peer)) ??
@@ -583,21 +590,26 @@ async function liveSettingsRoute(
   return json(await options.liveSettings.set(input, includeCatalog));
 }
 
-async function earconSettingsRoute(
+async function audioPreferencesRoute(
   request: Request,
   options: ApiOptions,
   identity: RequestIdentity,
 ): Promise<Response | undefined> {
-  if (
-    new URL(request.url).pathname !== '/v1/settings/earcons' ||
-    !['GET', 'PUT'].includes(request.method)
-  )
+  const path = new URL(request.url).pathname;
+  const limits = path === '/v1/settings/call-limits';
+  if (!(limits || path === '/v1/settings/earcons') || !['GET', 'PUT'].includes(request.method))
     return;
-  if (!options.earconSettings) throw new ServiceUnavailable('Sound settings unavailable');
-  if (request.method === 'GET') return json(options.earconSettings.get());
+  const settings = limits ? options.callLimits : options.earconSettings;
+  const label = limits ? 'call limits' : 'sound settings';
+  if (!settings) throw new ServiceUnavailable(`Unavailable: ${label}`);
+  if (request.method === 'GET') return json(settings.get());
   if (!operatorRequest(request, options))
-    return json({ error: 'Browser confirmation required for sound settings' }, 403);
-  const input = parseEarconSettingsInput(await readJson(request));
+    return json({ error: `Browser confirmation required for ${label}` }, 403);
+  const input = await readJson(request);
   if (!validIdentity(identity)) return revoked();
-  return json(options.earconSettings.set(input));
+  return json(
+    limits
+      ? options.callLimits!.set(parseCallLimitsInput(input))
+      : options.earconSettings!.set(parseEarconSettingsInput(input)),
+  );
 }

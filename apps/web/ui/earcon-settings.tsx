@@ -22,7 +22,7 @@ function Tone({
   name,
   choice,
   preview,
-  profile,
+  custom,
   disabled,
   player,
   change,
@@ -30,7 +30,7 @@ function Tone({
   name: string;
   choice: EarconChoice;
   preview: string;
-  profile: boolean;
+  custom: boolean;
   disabled: boolean;
   player: ReturnType<typeof useSoundPreview>;
   change: (choice: EarconChoice) => void;
@@ -38,8 +38,8 @@ function Tone({
   const label = labels[name] ?? name;
   const playing = player.current === name;
   const options = [
-    { value: 'stock', label: 'Standard' },
-    ...(profile ? [{ value: 'profile', label: 'Profile' }] : []),
+    { value: 'stock', label: 'Built-in sound' },
+    ...(custom ? [{ value: 'profile', label: 'Configured audio file' }] : []),
     { value: 'off', label: 'Off' },
   ];
   return (
@@ -118,7 +118,7 @@ function SoundRows({
             name={name}
             choice={choice}
             preview={preview}
-            profile={settings.defaults.assets?.[name] === 'profile'}
+            custom={settings.defaults.assets?.[name] === 'profile'}
             disabled={busy || !enabled}
             player={player}
             change={(next) => change({ assets: { ...settings.values.assets, [name]: next } })}
@@ -171,7 +171,6 @@ export function EarconOptions({
         </Switch.Root>
       </div>
       <SoundRows settings={settings} busy={status.busy} player={player} change={change} />
-      <p className="text-xs text-muted">Custom sounds come from your profile.</p>
       <SettingsFooter
         status={status}
         reset={() => void save({})}

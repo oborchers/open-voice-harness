@@ -64,7 +64,9 @@ export function auditedSettings(
     selection: LiveSelectionChanges;
     typedInput: (id: SessionId) => LiveSettings['typedInput'];
     agents: (id: SessionId) => LiveSettings['agents'];
-    callReasoning: (id: SessionId) => LiveSettings['callReasoning'];
+    callReasoning: (
+      id: SessionId,
+    ) => Pick<LiveSettings, 'callReasoning' | 'callReasoningApplies'> | undefined;
   },
 ) {
   const { selection } = context;
@@ -75,7 +77,7 @@ export function auditedSettings(
     return {
       ...(typedInput ? { typedInput } : {}),
       ...(agents ? { agents } : {}),
-      ...(callReasoning ? { callReasoning } : {}),
+      ...callReasoning,
     };
   };
   return {
@@ -93,6 +95,15 @@ export function auditedSettings(
         auditConfig(store, id, before, config.values);
         const call = result.call ?? selection.get(id);
         return { ...result, ...(call ? { call } : {}), ...runtimeSettings(id) };
+      },
+    },
+    callLimits: {
+      get: settings.callLimits.get,
+      set(value: Parameters<typeof settings.callLimits.set>[0]) {
+        const before = structuredClone(config.values);
+        const result = settings.callLimits.set(value);
+        auditConfig(store, current(), before, config.values);
+        return result;
       },
     },
     earconSettings: {

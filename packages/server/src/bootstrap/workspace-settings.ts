@@ -2,7 +2,12 @@ import { parseConfig } from '@ovh/core';
 import type { ConfigLayer } from '@ovh/core/contracts';
 import { digest, readLayer, writeLayer } from '../platform/runtime';
 
-export type BrowserGroups = { live?: unknown; earcons?: unknown; skills?: unknown };
+export type BrowserGroups = {
+  live?: unknown;
+  earcons?: unknown;
+  callLimits?: unknown;
+  skills?: unknown;
+};
 export type ImportedLayers = { global?: ConfigLayer; unlock?: ConfigLayer; project?: ConfigLayer };
 
 export interface WorkspaceSettings {

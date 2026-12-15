@@ -36,7 +36,7 @@ export function microphoneDevices(navigator: Navigator) {
         stream.getTracks().forEach((track) => track.stop());
       }
     },
-    watch(changed: () => void) {
+    watch(this: void, changed: () => void) {
       navigator.mediaDevices?.addEventListener('devicechange', changed);
       return () => navigator.mediaDevices?.removeEventListener('devicechange', changed);
     },

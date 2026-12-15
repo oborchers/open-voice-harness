@@ -92,7 +92,7 @@ export function Advanced({ configuration }: { configuration: BrowserEffectiveCon
         {
           title: 'Audio and call behaviour',
           detail:
-            '[profile.detector], [profile.player], [profile.recovery] and [profile.idle]. Imported files keep these sections under layers.',
+            '[profile.detector], [profile.player], [profile.recovery] and [profile.idle]. Edit call time limits in Models. Imported files keep these sections under layers.',
           paths,
         },
         {

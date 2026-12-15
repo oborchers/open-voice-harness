@@ -6511,6 +6511,208 @@
         }
       }
     },
+    "/v1/settings/call-limits": {
+      "get": {
+        "operationId": "get__v1_settings_call-limits",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallLimits"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "put__v1_settings_call-limits",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CallLimitsInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallLimits"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/settings/earcons": {
       "get": {
         "operationId": "get__v1_settings_earcons",
@@ -12859,6 +13061,28 @@
           "silent"
         ]
       },
+      "LiveVoiceSelection": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "adapter": {
+            "$ref": "#/components/schemas/AdapterName"
+          },
+          "model": {
+            "type": "string"
+          },
+          "transport": {
+            "enum": [
+              "websocket",
+              "webrtc"
+            ]
+          }
+        },
+        "required": [
+          "adapter",
+          "transport"
+        ]
+      },
       "CallStatus": {
         "type": "object",
         "description": "The current operator's call, including an audio client that can still reconnect.",
@@ -12893,6 +13117,10 @@
                       "idle",
                       "disconnected"
                     ]
+                  },
+                  "voice": {
+                    "$ref": "#/components/schemas/LiveVoiceSelection",
+                    "description": "Connection selected for this call. The call state indicates whether it is ready."
                   },
                   "durationSeconds": {
                     "type": "integer",
@@ -17905,7 +18133,15 @@
             }
           },
           "call": {
-            "$ref": "#/components/schemas/LiveSelectionStatus"
+            "$ref": "#/components/schemas/LiveSelectionStatus",
+            "description": "Status of the reasoning model or effort change."
+          },
+          "callReasoningApplies": {
+            "enum": [
+              "next-response",
+              "next-call"
+            ],
+            "description": "Where a reasoning change can apply on the current voice connection. Independent of whether its reasoning model is known."
           },
           "callReasoning": {
             "type": "object",
@@ -17962,6 +18198,68 @@
           "selected",
           "selectedOrigin",
           "adapters",
+          "applies"
+        ]
+      },
+      "CallLimitsInput": {
+        "type": "object",
+        "description": "Working-folder and profile overrides. Omit a limit to inherit it. Zero disables it.",
+        "additionalProperties": false,
+        "properties": {
+          "safetyCloseAfterSeconds": {
+            "$ref": "#/components/schemas/IdleConfig/properties/safetyCloseAfterSeconds"
+          },
+          "maxCallSeconds": {
+            "$ref": "#/components/schemas/IdleConfig/properties/maxCallSeconds"
+          }
+        },
+        "required": []
+      },
+      "CallLimitValue": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "seconds": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 86400
+          },
+          "origin": {
+            "type": "string"
+          },
+          "inheritedSeconds": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 86400
+          }
+        },
+        "required": [
+          "seconds",
+          "origin",
+          "inheritedSeconds"
+        ]
+      },
+      "CallLimits": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "safetyCloseAfterSeconds": {
+            "$ref": "#/components/schemas/CallLimitValue"
+          },
+          "maxCallSeconds": {
+            "$ref": "#/components/schemas/CallLimitValue"
+          },
+          "scope": {
+            "const": "folder-profile"
+          },
+          "applies": {
+            "const": "next-call"
+          }
+        },
+        "required": [
+          "safetyCloseAfterSeconds",
+          "maxCallSeconds",
+          "scope",
           "applies"
         ]
       },

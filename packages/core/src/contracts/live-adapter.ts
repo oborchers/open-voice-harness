@@ -70,6 +70,8 @@ export interface ResolvedLive {
   detection: LiveDetection;
   connection: LiveConnectionConfig;
   delegationSelection?: LiveDelegationSelection;
+  /** The selected voice endpoint, model and transport support in-call delegation updates. */
+  delegationUpdate?: true;
   /** Credential used by the adapter’s own reasoning requests during a call. */
   delegationCredentialSlot?: string;
   textModel?: { config: ModelConfig; credentialSlot: string };

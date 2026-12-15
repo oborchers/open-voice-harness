@@ -31,7 +31,7 @@ const notices: Record<string, string> = {
   provider_ended: 'The voice provider ended the conversation.',
   provider_expired: 'The voice provider’s time limit was reached.',
   provider_unavailable:
-    'The voice provider refused the connection. Check your API key under Settings > API keys, then try again.',
+    'The voice provider refused the connection. Check Settings > API keys or choose another voice in Settings > Models. Then resume this conversation.',
   lost: 'The connection was lost. Start again to continue.',
   error: 'The conversation could not continue. Check microphone access and start again.',
   setup_required:

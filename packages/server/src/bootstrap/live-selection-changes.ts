@@ -2,6 +2,8 @@ import type {
   Identity,
   LiveAdapter,
   LiveSelectionStatus,
+  LiveVoiceSelection,
+  ResolvedLive,
   RuntimeConfig,
   SessionId,
 } from '@ovh/core/contracts';
@@ -10,9 +12,25 @@ import type { LiveRegistry } from './live-registry';
 type Profile = RuntimeConfig['profile'];
 
 interface Runtime {
-  audio: { callActive: boolean };
+  audio: { callActive: boolean; callState: { ready: boolean } };
   liveProvider(): LiveAdapter;
-  liveAdapterId(): string;
+  liveVoice(): LiveVoiceSelection;
+  liveResolved(): ResolvedLive;
+}
+
+export function liveVoice(
+  adapter: string,
+  { connection, transport }: ResolvedLive,
+): LiveVoiceSelection {
+  return { adapter, transport, ...(connection.model ? { model: connection.model } : {}) };
+}
+
+export function matchesVoice(current: LiveVoiceSelection, next: LiveVoiceSelection): boolean {
+  return (
+    current.adapter === next.adapter &&
+    current.model === next.model &&
+    current.transport === next.transport
+  );
 }
 
 export function liveSelectionChanges(
@@ -29,19 +47,22 @@ export function liveSelectionChanges(
     const adapter = activeRuntime(id)?.liveProvider();
     return adapter && statuses.get(adapter);
   };
-  const selection = (profile: Profile) => {
+  const previousSelection = (profile: Profile) => {
     try {
       return registry.resolveLive(profile).resolved.delegationSelection;
     } catch {
       return undefined;
     }
   };
-
   return {
     get,
     onSave: (id: SessionId) => async (before: Profile, after: Profile) => {
-      const current = selection(after);
-      const previous = selection(before);
+      const { descriptor, resolved } = registry.resolveLive(after);
+      const current = resolved.delegationSelection;
+      const previous = previousSelection({
+        ...before,
+        live: { ...before.live, adapter: descriptor.id },
+      });
       if (
         !current ||
         (current.model === previous?.model && current.reasoningEffort === previous.reasoningEffort)
@@ -51,9 +72,14 @@ export function liveSelectionChanges(
       const changeId = identity.next('reasoning');
       const next = { ...current, changeId, status: 'next-call' } as const;
       const runtime = activeRuntime(id);
-      if (!runtime || runtime.liveAdapterId() !== after.live.adapter) return next;
+      if (!runtime) return next;
       const adapter = runtime.liveProvider();
-      if (!adapter.updateDelegation) {
+      if (
+        !runtime.audio.callState.ready ||
+        !adapter.updateDelegation ||
+        !runtime.liveResolved().delegationUpdate ||
+        !matchesVoice(runtime.liveVoice(), liveVoice(descriptor.id, resolved))
+      ) {
         statuses.set(adapter, next);
         return next;
       }
