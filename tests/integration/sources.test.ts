@@ -1146,12 +1146,14 @@ test('same-name skills from explicit directories outside the home have distinct 
   const base = workspace();
   const opts = { ...base, home: join(base.root, 'installation', 'ovh') };
   put(join(opts.home, 'config.toml'), 'config_version=1');
-  const directories = ['one', 'two'].map((name) => join(opts.root, name));
-  const [first, second] = directories.map((folder) => skill(folder, 'review'));
+  const one = join(opts.root, 'one');
+  const two = join(opts.root, 'two');
+  const first = skill(one, 'review');
+  const second = skill(two, 'review');
   const app = launch(opts);
   const { next } = await readSkills(app.url, 'PUT', {
     scope: 'global',
-    skill_paths: directories,
+    skill_paths: [one, two],
   });
   expect(next.entries.map(({ installedPath, status }) => ({ installedPath, status }))).toEqual([
     { installedPath: first, status: 'shadowed' },
