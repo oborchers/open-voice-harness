@@ -13,9 +13,11 @@ import type {
 
 type CallLimit = 'silence_timeout' | 'time_limit';
 export type RecoveryKind = 'control' | 'loss' | 'handover';
+const checkpointMs = 30_000;
 const pausedWorkGraceMs = 30 * 60 * 1000;
 export class CallOwnerMismatch extends Error {}
 type DisplayedCall = Omit<NonNullable<CallStatus['call']>, 'conversationId' | 'title'>;
+type CallIdentity = { id: string; durationMs: number; state: 'new' | 'continued' | 'recovered' };
 
 /** Call deadlines survive provider and browser reconnects. Only conversation evidence renews idle time. */
 export class CallGuard {
@@ -24,7 +26,14 @@ export class CallGuard {
   private readonly recentMs: number;
   private readonly warningMs: number;
   private caller: string | undefined;
-  private displayed: { id: string; startedAt: number; device: DisplayedCall['device'] } | undefined;
+  private displayed:
+    | {
+        id: string;
+        startedAt: number;
+        device: DisplayedCall['device'];
+        awayAt?: number;
+      }
+    | undefined;
   private startedAt: number | undefined;
   private lastActivity: number | undefined;
   private lastUserInput: number | undefined;
@@ -35,6 +44,7 @@ export class CallGuard {
   private established = false;
   private warned = false;
   private expiryWarned = false;
+  private cancelCheckpoint: (() => void) | undefined;
   private cancelIdle: (() => void) | undefined;
   private cancelMax: (() => void) | undefined;
 
@@ -61,26 +71,69 @@ export class CallGuard {
   }
 
   claim(link: ClientLink, resumed: boolean): void {
-    const { store, sessionId } = this.options;
-    this.caller = link.caller;
-    // A replacement without a valid resume token must not inherit the previous hangup action.
-    const current = resumed ? this.displayed : undefined;
-    this.displayed = {
-      id: current?.id ?? this.options.token(),
-      startedAt: current?.startedAt ?? this.now(),
-      device: /\b(iPhone|iPad|Android)\b/.exec(
-        link.userAgent ?? '',
-      )?.[1] as DisplayedCall['device'],
-    };
-    store.recordEvent(sessionId, this.startedAt === undefined ? 'call.started' : 'call.client', {
-      userAgent: link.userAgent ?? null,
-    });
+    const now = this.now();
+    this.claimDisplay(link, resumed, now);
     if (this.startedAt !== undefined) return;
-    this.startedAt = this.now();
+    this.startedAt = now;
     this.lastUserInput = this.startedAt;
     this.attentionHeld = false;
     if (this.idleMs) this.scheduleIdle();
     if (this.maxMs) this.scheduleMax();
+  }
+
+  private claimDisplay(link: ClientLink, resumed: boolean, now: number): void {
+    const { store, sessionId } = this.options;
+    this.caller = link.caller;
+    const identity = this.callIdentity(resumed, now);
+    this.displayed = {
+      id: identity.id,
+      startedAt: now - identity.durationMs,
+      device: /\b(iPhone|iPad|Android)\b/.exec(
+        link.userAgent ?? '',
+      )?.[1] as DisplayedCall['device'],
+    };
+    store.recordEvent(sessionId, identity.state === 'continued' ? 'call.client' : 'call.started', {
+      userAgent: link.userAgent ?? null,
+      ...(identity.state === 'recovered' ? { priorDurationMs: identity.durationMs } : {}),
+    });
+    this.cancelCheckpoint?.();
+    this.checkpoint();
+  }
+
+  private callIdentity(resumed: boolean, now: number): CallIdentity {
+    const { store, sessionId } = this.options;
+    const calls = store.voice.calls;
+    const previous = this.displayed;
+    if (resumed && previous) {
+      calls.resume(sessionId, previous.id, now);
+      return { id: previous.id, durationMs: now - previous.startedAt, state: 'continued' };
+    }
+    const recovered = resumed ? calls.recover(sessionId, now) : undefined;
+    if (recovered) return { ...recovered, state: 'recovered' };
+    // A replacement without a valid resume token must not inherit the previous hangup action.
+    if (previous) calls.finish(sessionId, previous.id, now);
+    const id = this.options.token();
+    calls.start(sessionId, id, now);
+    return { id, durationMs: 0, state: 'new' };
+  }
+
+  private checkpoint(): void {
+    this.cancelCheckpoint = this.options.scheduler.after(checkpointMs, () => {
+      const { store, sessionId } = this.options;
+      if (!this.displayed) return;
+      store.voice.calls.observe(sessionId, this.displayed.id, this.now());
+      this.checkpoint();
+    });
+  }
+
+  away(): void {
+    const { store, sessionId } = this.options;
+    if (this.displayed && this.displayed.awayAt === undefined) {
+      this.displayed.awayAt = this.now();
+      store.voice.calls.away(sessionId, this.displayed.id, this.displayed.awayAt);
+    }
+    this.cancelCheckpoint?.();
+    this.cancelCheckpoint = undefined;
   }
 
   get id(): string | undefined {
@@ -97,11 +150,11 @@ export class CallGuard {
 
   describe(owner: string, state: VoiceStatus['state']): DisplayedCall | undefined {
     if (!this.displayed || !this.ownedBy(owner)) return;
-    const { id, startedAt, device } = this.displayed;
+    const { id, startedAt, device, awayAt } = this.displayed;
     return {
       id,
       state: state === 'inactive' ? 'disconnected' : state,
-      durationSeconds: Math.max(0, Math.floor((this.now() - startedAt) / 1000)),
+      durationSeconds: Math.max(0, Math.floor(((awayAt ?? this.now()) - startedAt) / 1000)),
       ...(device ? { device } : {}),
     };
   }
@@ -244,6 +297,10 @@ export class CallGuard {
   }
 
   close(): void {
+    const { store, sessionId } = this.options;
+    if (this.displayed) store.voice.calls.finish(sessionId, this.displayed.id, this.now());
+    this.cancelCheckpoint?.();
+    this.cancelCheckpoint = undefined;
     this.cancelIdle?.();
     this.cancelMax?.();
     this.cancelIdle = this.cancelMax = undefined;

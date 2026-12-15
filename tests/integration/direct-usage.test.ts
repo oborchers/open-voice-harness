@@ -2,6 +2,7 @@ import { expect, spyOn, test } from 'bun:test';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { readUsage } from '@ovh/server';
+import type { ConversationUsage } from '@ovh/core/contracts';
 import { client, geminiPeer } from './live-tool-helper';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { workspace, cleanup } from './mcp-helpers';
@@ -80,14 +81,25 @@ transport="websocket"
       });
       expect(voice[0]).not.toHaveProperty('usd');
       expect(voice[0]).not.toHaveProperty('inputTokens');
-      peer.emit({ usageMetadata: { promptTokenCount: 100, responseTokenCount: 20 } });
+      peer.emit({
+        usageMetadata: {
+          promptTokenCount: 100,
+          responseTokenCount: 20,
+          promptTokensDetails: [{ modality: 'AUDIO', tokenCount: 100 }],
+          responseTokensDetails: [{ modality: 'AUDIO', tokenCount: 20 }],
+        },
+      });
       const measured = readUsage(options, range);
       expect(measured.evidence.filter(({ source }) => source === 'voice')).toHaveLength(2);
       const sample = measured.evidence.find(({ inputTokens }) => inputTokens === 100);
       expect(sample).toMatchObject({ outputTokens: 20 });
       if (model === 'gemini-4-live') {
         expect(sample?.usd).toBeCloseTo(0.00054, 9);
-        expect(sample?.estimated).toBe(true);
+        expect(sample).toMatchObject({
+          estimated: true,
+          priceVersion: '2026-12-12',
+          priceSource: 'Google Gemini 4 Live standard pricing',
+        });
       } else {
         expect(sample).not.toHaveProperty('usd');
         expect(sample).not.toHaveProperty('priceVersion');
@@ -96,6 +108,17 @@ transport="websocket"
           1,
         );
       }
+      const response = await fetch(new URL(`/v1/conversations/${conversation}/usage`, runtime.url));
+      expect(response.status).toBe(200);
+      const scoped = (await response.json()) as ConversationUsage;
+      expect(scoped.costs.knownUsd).toBe(model === 'gemini-4-live' ? 0.00054 : null);
+      expect(scoped.costs.complete).toBe(false);
+      expect(scoped.costs.totals.find(({ source }) => source === 'voice')).toMatchObject({
+        model,
+        transport: 'websocket',
+        inputTokens: 100,
+        outputTokens: 20,
+      });
     } finally {
       callbacks.forEach((close) => close());
       runtime.close();
@@ -151,6 +174,12 @@ transport="websocket"
       delegation_id: 'fixture-delegation',
       event: { type, response },
     });
+  const conversation = runtime.store.session(runtime.store.events(0)[0]!.sessionId).conversationId;
+  const scoped = async () => {
+    const response = await fetch(new URL(`/v1/conversations/${conversation}/usage`, runtime.url));
+    expect(response.status).toBe(200);
+    return (await response.json()) as ConversationUsage;
+  };
   try {
     const first = await client(runtime.url, callbacks);
     emit(0, {
@@ -206,8 +235,16 @@ transport="websocket"
       outputTokens: 9,
       missing: { amount_unavailable: 1 },
     });
+    const beforeRestart = await scoped();
+    expect(beforeRestart.costs.knownUsd).toBeCloseTo(0.4);
+    expect(beforeRestart.costs.totals.find(({ source }) => source === 'voice')).toMatchObject({
+      seconds: 480,
+      pricedSamples: 2,
+      transport: 'websocket',
+    });
     runtime.close();
     runtime = start(options, ports);
+    expect(await scoped()).toEqual(beforeRestart);
     expect(readUsage(options, window)).toEqual(usage);
   } finally {
     callbacks.forEach((close) => close());

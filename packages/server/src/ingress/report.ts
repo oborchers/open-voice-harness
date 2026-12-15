@@ -80,10 +80,13 @@ function reportCall(events: Event[], asOf: string) {
   }
   if (!start) return null;
   const userAgent = eventData(client ?? start)['userAgent'];
+  const previous = eventData(start)['priorDurationMs'];
   return {
     active: !end,
     startedAt: start.time,
-    durationMs: Math.max(0, Date.parse(end?.time ?? asOf) - Date.parse(start.time)),
+    durationMs:
+      (typeof previous === 'number' ? previous : 0) +
+      Math.max(0, Date.parse(end?.time ?? asOf) - Date.parse(start.time)),
     userAgent: typeof userAgent === 'string' && userAgent ? userAgent : null,
   };
 }

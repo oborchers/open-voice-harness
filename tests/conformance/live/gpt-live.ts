@@ -565,14 +565,15 @@ function finishUsage(f: LiveFixture) {
     seconds: 4,
   });
   f.peer.receive({ type: 'session.closed', usage: { seconds: 7 } });
-  expect(f.events.filter((event) => event.type === 'usage')).toMatchObject([
+  const observed = f.events.filter((event) => event.type === 'usage');
+  expect(observed.at(-1)?.priceVersion).toBe(f.selection.resolved.billing?.priceVersion);
+  expect(observed).toMatchObject([
     { reporting: 'cumulative', seconds: 4, estimate: false },
     {
       reporting: 'cumulative',
       seconds: 7,
       estimate: false,
       final: true,
-      priceVersion: f.selection.descriptor.usage.pricing!.version,
     },
   ]);
 }

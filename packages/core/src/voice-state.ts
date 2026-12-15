@@ -1,4 +1,5 @@
 import type { ActiveVoiceTool, Call, Clock, DatabasePort, SessionId, Digest } from './contracts';
+import { ConversationCalls } from './conversation-calls';
 import { activeVoiceTool } from './contracts';
 import { liveCalls } from './sqlite-schema';
 
@@ -15,13 +16,16 @@ interface VoiceData {
 }
 /** Durable resume ownership and conservative conversation memory, never PCM. */
 export class VoiceState {
+  readonly calls: ConversationCalls;
   // Presence belongs to a running relay. A restart can leave a durable session marked live.
   private readonly attachedSince = new Map<SessionId, string>();
 
   constructor(
     private readonly db: DatabasePort,
     private readonly clock: Clock,
-  ) {}
+  ) {
+    this.calls = new ConversationCalls(db, clock);
+  }
   hasLiveCalls(id: SessionId): boolean {
     return !!this.db
       .query(
