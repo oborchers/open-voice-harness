@@ -21,7 +21,6 @@ import type {
   MessageView,
   SessionId,
   Snapshot,
-  Task,
   TaskId,
 } from '@ovh/core/contracts';
 import type { AgentBackendFactory } from '../../packages/server/src/bootstrap/agent-backends';
@@ -46,13 +45,13 @@ class ObservableLive extends FakeLive {
   }
 }
 class ContinuingAgent extends FakeAgent {
-  readonly submissions: TaskId[] = [];
+  readonly submissions: AgentSubmission[] = [];
   observer: ((event: AgentEvent) => void) | undefined;
   closed = false;
   onClose?: () => void;
   completed = false;
   override submit(input: AgentSubmission) {
-    this.submissions.push(input.taskId);
+    this.submissions.push(input);
     return super.submit(input);
   }
   override subscribe(listener: (event: AgentEvent) => void): () => void {
@@ -146,10 +145,10 @@ function call(url: string, selection?: ConversationSelection) {
 }
 
 async function runningTask(store: ReturnType<typeof fixture>['runtime']['store'], id: TaskId) {
-  const started = Promise.withResolvers<Task>();
+  const started = Promise.withResolvers<NonNullable<ReturnType<typeof store.record>>>();
   const check = () => {
     const task = store.record(id);
-    if (task && 'conversationId' in task && task.state === 'running') started.resolve(task);
+    if (task?.state === 'running') started.resolve(task);
   };
   const unsubscribe = store.subscribe(check);
   const timeout = setTimeout(() => started.reject(new Error('Agent did not start')), 3000);
@@ -1025,7 +1024,8 @@ test('deleting a completed external job keeps retries from starting another back
   const f = fixture(2);
   const client = externalRequests(f);
   const input = { agent: 'worker', prompt: 'Private prompt', idempotency_key: 'original-job' };
-  const submissions = () => f.agents.flatMap((agent) => agent.submissions);
+  const submissions = () =>
+    f.agents.flatMap((agent) => agent.submissions.map(({ taskId }) => taskId));
   try {
     const submitted = await client.mcp('agent_submit', input);
     expect(submitted.error).toBeUndefined();
@@ -1048,8 +1048,8 @@ test('deleting a completed external job keeps retries from starting another back
     backend.observer!({
       type: 'completed',
       taskId,
-      agentId: task.data['agentId'] as AgentEvent['agentId'],
-      backendGen: task.data['backendGen'] as number,
+      agentId: backend.submissions[0]!.agentId,
+      backendGen: backend.backendGen,
       output: 'Private result',
     });
     expect(await (await client.rest('agents/result', { task_id: taskId })).json()).toMatchObject({
