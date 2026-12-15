@@ -344,6 +344,7 @@ function conversationReads(
   ReturnType<typeof conversationFolderApi> {
   return {
     ...conversationFolderApi(json),
+    inbox: readInbox(fetch, jsonResponse),
     organizeConversation: (id, change) => json(`${base}/${id}/organization`, 'PATCH', change),
     conversations: (cursor, folderId, archived) => {
       const params = new URLSearchParams();
@@ -439,7 +440,6 @@ export function httpApi(
       await json('/v1/settings/approvals', 'PUT', { mode });
     },
     ...conversationReads(fetch, json),
-    inbox: readInbox(fetch, jsonResponse),
     create: (reuseEmpty) => json(reuseEmpty ? `${base}?reuseEmpty=true` : base, 'POST'),
     rename: (id, title) => json(`${base}/${id}`, 'PATCH', { title }),
     resume: (id) => json(`${base}/${id}/resume`, 'POST'),
