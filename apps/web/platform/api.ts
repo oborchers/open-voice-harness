@@ -249,18 +249,27 @@ async function readConversation(json: Json, id: string, includeAttachmentStatus 
   }
 }
 
-function searchConversations(
+function conversationReads(
   fetch: typeof globalThis.fetch,
-  query: string,
-  cursor: string | undefined,
-  signal: AbortSignal | undefined,
-) {
-  const params = new URLSearchParams({ q: query });
-  if (cursor) params.set('cursor', cursor);
-  return fetch(`${base}/search?${params}`, {
-    credentials: 'same-origin',
-    ...(signal ? { signal } : {}),
-  }).then(jsonResponse<ConversationSearchPage>);
+  json: Json,
+): Pick<Api, 'conversations' | 'searchConversations' | 'view' | 'conversationUsage'> {
+  return {
+    conversations: (cursor) => json(cursor === undefined ? base : `${base}?cursor=${cursor}`),
+    searchConversations: (query, cursor, signal) => {
+      const params = new URLSearchParams({ q: query });
+      if (cursor) params.set('cursor', cursor);
+      return fetch(`${base}/search?${params}`, {
+        credentials: 'same-origin',
+        ...(signal ? { signal } : {}),
+      }).then(jsonResponse<ConversationSearchPage>);
+    },
+    view: (id, options) => readConversation(json, id, options?.includeAttachmentStatus),
+    conversationUsage: (id, signal) =>
+      fetch(`${base}/${encodeURIComponent(id)}/usage`, {
+        credentials: 'same-origin',
+        ...(signal ? { signal } : {}),
+      }).then(jsonResponse<ConversationUsage>),
+  };
 }
 
 export function httpApi(
@@ -300,15 +309,7 @@ export function httpApi(
     async setApprovalMode(mode) {
       await json('/v1/settings/approvals', 'PUT', { mode });
     },
-    conversations: (cursor) => json(cursor === undefined ? base : `${base}?cursor=${cursor}`),
-    searchConversations: (query, cursor, signal) =>
-      searchConversations(fetch, query, cursor, signal),
-    view: (id, options) => readConversation(json, id, options?.includeAttachmentStatus),
-    conversationUsage: (id, signal) =>
-      fetch(`${base}/${encodeURIComponent(id)}/usage`, {
-        credentials: 'same-origin',
-        ...(signal ? { signal } : {}),
-      }).then(jsonResponse<ConversationUsage>),
+    ...conversationReads(fetch, json),
     create: (reuseEmpty) => json(reuseEmpty ? `${base}?reuseEmpty=true` : base, 'POST'),
     rename: (id, title) => json(`${base}/${id}`, 'PATCH', { title }),
     resume: (id) => json(`${base}/${id}/resume`, 'POST'),
