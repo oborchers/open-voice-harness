@@ -85,7 +85,7 @@ export interface ClientDispatcherPorts {
   envelope(text: string): ExternalEnvelope;
   validate(name: string, input: JsonValue): boolean;
   now(): number;
-  strings: { clarify: string; progress: string };
+  strings: { clarify: string; progress: string; workingFolder?: string; folderChoices?: string };
 }
 
 export type LiveSecret = () => string | Promise<string>;

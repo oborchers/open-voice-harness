@@ -54,3 +54,11 @@ Every local call passes through the tool gate, argument validation and the
 durable tool journal. The progress and clarification text comes from the
 `client_progress` and `client_clarify` profile strings. Use
 [local web search](web-search.md) in Client delegation.
+
+For local ACP work, the same submission grant covers `agent_working_folder`.
+The dispatcher sends the resolved destination as spoken context before the
+separate submission round. For an ambiguous name it sends the candidate paths
+and waits for the caller to identify a folder by its path or a distinguishing
+path segment. It carries the pending order only into a matching reply. The
+profile strings `agent_folder_preview` and `agent_folder_choices` supply
+the wording.

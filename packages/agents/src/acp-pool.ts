@@ -99,6 +99,7 @@ export class AcpPool implements AgentBackend {
       input.prompt,
       input.attachments,
       input.resumeSessionId,
+      input.workingFolder,
     ]);
     const prior = this.keys.get(input.idempotencyKey);
     if (prior) {
@@ -196,7 +197,14 @@ export class AcpPool implements AgentBackend {
         this.settle(member, 'failed');
       });
     try {
-      await backend.startAgent(this.launch!, member.input.resumeSessionId);
+      const launch = this.launch!;
+      const workingFolder = member.input.workingFolder;
+      await backend.startAgent(
+        workingFolder === undefined
+          ? launch
+          : { ...launch, cwd: workingFolder, configuredCwd: launch.cwd },
+        member.input.resumeSessionId,
+      );
       if (member.phase !== 'starting') {
         backend.close();
         return;

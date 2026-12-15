@@ -76,6 +76,11 @@ function action(input: Record<string, unknown>): string {
   const shown = JSON.stringify(fields(input['details']));
   return shown === '{}' || /^\{"messageId":"[^"]*"\}$/.test(shown) ? '' : shown;
 }
+function detail(input: Record<string, unknown>): string {
+  const folder = text(input['workingFolder']);
+  const operation = action(input);
+  return folder ? [`Working folder: ${folder}`, operation].filter(Boolean).join('\n') : operation;
+}
 export function approvalView(request: Request): ApprovalView | undefined {
   if (request.state !== 'open') return undefined;
   const input = fields(fields(request.data)['input']);
@@ -88,7 +93,7 @@ export function approvalView(request: Request): ApprovalView | undefined {
     ...(taskId ? { taskId } : {}),
     kind: request.kind,
     question: text(input['question']) || 'Input needed',
-    detail: action(input),
+    detail: detail(input),
     ...grant(input, choices),
     choices,
   };

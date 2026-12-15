@@ -8,6 +8,32 @@ export const agentDefinitions: LiveTool[] = [
     parameters: { type: 'object', additionalProperties: false, properties: {}, required: [] },
   },
   {
+    name: 'agent_working_folder',
+    description:
+      "Preview the directory for one local ACP task without starting anything. Use the user's exact directory name or path. If ambiguous, give the distinguishing parent folders and wait for the user to name one. Do not combine this lookup with agent_submit in the same round. If resolved, tell the user the folder before submitting with the exact returned workingFolder. If the folder is unavailable, ask for a different path.",
+    effect: 'read',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        agent: { type: 'string' },
+        working_folder: {
+          type: ['string', 'null'],
+          minLength: 1,
+          description:
+            'A directory name from the known local folders or a specific path. Omit or set null to use the configured ACP folder, or inherit the folder of the task being continued.',
+        },
+        resume_task_id: {
+          type: ['string', 'null'],
+          minLength: 1,
+          description:
+            'Continue the ACP session of this settled task, owned by the same caller in the same conversation and agent.',
+        },
+      },
+      required: ['agent'],
+    },
+  },
+  {
     name: 'agent_start',
     description: 'Start or attach a configured agent.',
     parameters: {
@@ -20,7 +46,7 @@ export const agentDefinitions: LiveTool[] = [
   {
     name: 'agent_submit',
     description:
-      'Assign work. The initial startState is starting. A queued task waits for a free slot and starts automatically. Read statusNotice aloud when queued, and do not claim a confirmed start. Say the agent is starting, never running until status confirms it. Acceptance alone is not a confirmed start or completion. First check agent_list for the explicitly requested agent. If absent, name it as unavailable and ask before choosing another. Do not duplicate delegated research with your own web search; identify separate sources if both occurred.',
+      'Assign work. The initial startState is starting. A queued task waits for a free slot and starts automatically. Read statusNotice aloud when queued, and do not claim a confirmed start. Say the agent is starting, never running until status confirms it. Acceptance alone is not a confirmed start or completion. For a requested ACP folder, first use agent_working_folder and tell the user the resolved destination. Pass the exact returned workingFolder and never fall back to the default after a folder error. First check agent_list for the explicitly requested agent. If absent, name it as unavailable and ask before choosing another. Do not duplicate delegated research with your own web search; identify separate sources if both occurred.',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -32,6 +58,12 @@ export const agentDefinitions: LiveTool[] = [
           type: ['array', 'null'],
           description: 'Uploaded attachment IDs from this conversation. At most 20 unique IDs.',
           items: { type: 'string', minLength: 1 },
+        },
+        working_folder: {
+          type: ['string', 'null'],
+          minLength: 1,
+          description:
+            'A directory name from the known local folders or a specific path. Omit or set null to use the configured ACP folder, or inherit the folder of the task being continued.',
         },
         resume_task_id: {
           type: ['string', 'null'],

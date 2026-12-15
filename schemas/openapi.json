@@ -7269,6 +7269,10 @@
               "$ref": "#/components/schemas/AttachmentContent"
             }
           },
+          "workingFolder": {
+            "type": "string",
+            "description": "The absolute working directory pinned to this local ACP task."
+          },
           "resumeSessionId": {
             "type": "string",
             "minLength": 1
@@ -7305,6 +7309,10 @@
             "type": "string",
             "minLength": 1,
             "pattern": "\\S"
+          },
+          "workingFolder": {
+            "type": "string",
+            "description": "The working directory recorded at local ACP task acceptance."
           },
           "taskGeneration": {
             "type": "integer",
@@ -10417,6 +10425,10 @@
           "cwd": {
             "type": "string"
           },
+          "configuredCwd": {
+            "type": "string",
+            "description": "The original launch directory for configured sources and relative executables when a task pins its own cwd."
+          },
           "command": {
             "type": "string"
           },
@@ -10541,6 +10553,10 @@
           "title": {
             "type": "string"
           },
+          "workingFolder": {
+            "type": "string",
+            "description": "The working directory recorded for this local ACP task."
+          },
           "statusError": {
             "type": "string"
           },
@@ -10610,6 +10626,10 @@
           "backendGen": {
             "type": "integer",
             "minimum": 0
+          },
+          "workingFolder": {
+            "type": "string",
+            "description": "The working directory of the ACP task requesting permission."
           },
           "approval": {
             "$ref": "#/components/schemas/ApprovalTarget"
@@ -10948,6 +10968,14 @@
               "minLength": 1
             }
           },
+          "working_folder": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "description": "A directory name from the known local folders or a specific path. Omit or set null to use the configured ACP folder, or inherit the folder of the task being continued."
+          },
           "resume_task_id": {
             "type": [
               "string",
@@ -10961,6 +10989,74 @@
           "agent",
           "prompt",
           "idempotency_key"
+        ]
+      },
+      "AgentWorkingFolderInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "working_folder": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "description": "A directory name from the known local folders or a specific path. Omit or set null to use the configured ACP folder, or inherit the folder of the task being continued."
+          },
+          "resume_task_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "description": "Continue the ACP session of this settled task, owned by the same caller in the same conversation and agent."
+          }
+        },
+        "required": [
+          "agent"
+        ]
+      },
+      "AgentWorkingFolder": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "selection": {
+                "const": "resolved"
+              },
+              "workingFolder": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "selection",
+              "workingFolder"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "selection": {
+                "const": "ambiguous"
+              },
+              "candidates": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 2
+              }
+            },
+            "required": [
+              "selection",
+              "candidates"
+            ]
+          }
         ]
       },
       "AgentTaskInput": {
@@ -15450,6 +15546,10 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 120
+          },
+          "workingFolder": {
+            "type": "string",
+            "description": "The working directory recorded for this local ACP task."
           },
           "finishedAt": {
             "type": "string",

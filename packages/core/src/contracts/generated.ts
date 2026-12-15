@@ -656,6 +656,22 @@ export type TranscriptProofReference = {
 export type ApprovalScope = "once" | "task" | "session";
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentWorkingFolder".
+ */
+export type AgentWorkingFolder =
+  | {
+      selection: "resolved";
+      workingFolder: string;
+    }
+  | {
+      selection: "ambiguous";
+      /**
+       * @minItems 2
+       */
+      candidates: [string, string, ...string[]];
+    };
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "MessagePriority".
  */
 export type MessagePriority = "now" | "pause" | "silent";
@@ -809,6 +825,10 @@ export interface Task {
 export interface TaskData {
   agent: string;
   title: string;
+  /**
+   * The working directory recorded for this local ACP task.
+   */
+  workingFolder?: string;
   finishedAt?: string;
   rejectionCode?: AgentRejectionCode;
   [k: string]: JsonValue | string | AgentRejectionCode | undefined;
@@ -2509,6 +2529,10 @@ export interface AgentSubmission {
   title?: string;
   conversationId: ConversationId;
   attachments?: AttachmentContent[];
+  /**
+   * The absolute working directory pinned to this local ACP task.
+   */
+  workingFolder?: string;
   resumeSessionId?: string;
 }
 /**
@@ -2543,6 +2567,10 @@ export interface AgentAcceptance {
   taskId: TaskId;
   startState?: "starting" | "confirmed" | "unconfirmed" | "queued";
   backendSessionId?: string;
+  /**
+   * The working directory recorded at local ACP task acceptance.
+   */
+  workingFolder?: string;
   taskGeneration?: number;
 }
 /**
@@ -2845,6 +2873,10 @@ export interface AgentOption {
 export interface AgentLaunch {
   agentId: AgentId;
   cwd: string;
+  /**
+   * The original launch directory for configured sources and relative executables when a task pins its own cwd.
+   */
+  configuredCwd?: string;
   command: string;
   args: string[];
   rules: string[];
@@ -2886,6 +2918,10 @@ export interface AgentResult {
   outputTruncated?: boolean;
   agent?: string;
   title?: string;
+  /**
+   * The working directory recorded for this local ACP task.
+   */
+  workingFolder?: string;
   statusError?: string;
   /**
    * Active ACP silence warning duration. Absent when responsive; does not imply task termination.
@@ -2978,6 +3014,10 @@ export interface PendingInput {
   expiresAt?: string;
   taskId?: TaskId;
   backendGen?: number;
+  /**
+   * The working directory of the ACP task requesting permission.
+   */
+  workingFolder?: string;
   approval?: ApprovalTarget;
 }
 /**
@@ -3066,6 +3106,25 @@ export interface AgentSubmitInput {
    * Uploaded attachment IDs from this conversation. At most 20 unique IDs.
    */
   attachments?: string[] | null;
+  /**
+   * A directory name from the known local folders or a specific path. Omit or set null to use the configured ACP folder, or inherit the folder of the task being continued.
+   */
+  working_folder?: string | null;
+  /**
+   * Continue the ACP session of this settled task, owned by the same caller in the same conversation and agent.
+   */
+  resume_task_id?: string | null;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentWorkingFolderInput".
+ */
+export interface AgentWorkingFolderInput {
+  agent: string;
+  /**
+   * A directory name from the known local folders or a specific path. Omit or set null to use the configured ACP folder, or inherit the folder of the task being continued.
+   */
+  working_folder?: string | null;
   /**
    * Continue the ACP session of this settled task, owned by the same caller in the same conversation and agent.
    */

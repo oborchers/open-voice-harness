@@ -2,8 +2,10 @@ import { parseId, textPage, InputError } from '@ovh/core/contracts';
 import type {
   JsonValue,
   AgentResult,
+  AgentAcceptance,
   AgentResultInput,
   AgentTaskPage,
+  AgentWorkingFolder,
   TaskText,
   RequestAnswer,
   PendingInput,
@@ -13,6 +15,8 @@ import type {
 } from '@ovh/core/contracts';
 import { object, text } from './rpc';
 import { agentDefinitions } from './generated/tools';
+
+type FolderSelection = { resumeTaskId?: TaskId; workingFolder?: string };
 
 /** Structural service port keeps adapters independent of core implementation. */
 export interface AgentToolService {
@@ -25,8 +29,8 @@ export interface AgentToolService {
     prompt: TaskText,
     key: string,
     attachments?: import('@ovh/core/contracts').AttachmentId[],
-    options?: { resumeTaskId?: TaskId; voiceCallId?: string },
-  ): { taskId: string; state: string };
+    options?: FolderSelection & { voiceCallId?: string },
+  ): AgentAcceptance;
   status(taskId: TaskId): Promise<AgentResult>;
   canSteer(result: Pick<AgentResult, 'taskId' | 'state'>): boolean;
   fetchResult(taskId: TaskId): Promise<AgentResult>;
@@ -37,27 +41,32 @@ export interface AgentToolService {
 function taskId(value: string) {
   return parseId('task', value);
 }
-function submissionOptions(resume: JsonValue | undefined, voiceCallId?: string) {
+function folderSelection(args: { [key: string]: JsonValue }): FolderSelection {
+  const resume = args['resume_task_id'];
+  const folder = args['working_folder'];
   return {
     ...(typeof resume === 'string' ? { resumeTaskId: taskId(resume) } : {}),
-    ...(voiceCallId ? { voiceCallId } : {}),
+    ...(typeof folder === 'string' ? { workingFolder: folder } : {}),
   };
 }
 export function agentToolCatalog(options: {
   approvalMode: boolean;
   askAnswer: boolean;
   backchannel?: boolean;
+  workingFolder?: boolean;
 }) {
   return agentDefinitions.filter(
     ({ name }) =>
       (name !== 'approval_mode' || options.approvalMode) &&
       (name !== 'ask_answer' || options.askAnswer) &&
+      (name !== 'agent_working_folder' || options.workingFolder) &&
       (!['message_defer', 'message_resume'].includes(name) || options.backchannel),
   );
 }
 export function registerAgentTools(ports: {
   registry: ToolRegistration;
   agents: AgentToolService;
+  workingFolder?: (name: string, selection: FolderSelection) => AgentWorkingFolder;
   answer: (value: RequestAnswer) => Promise<RequestAnswer>;
   prompt: (text: string) => TaskText;
   pending?: () => PendingInput[];
@@ -79,6 +88,8 @@ export function registerAgentTools(ports: {
     agent_list: () => Promise.resolve(ports.agents.list()),
     agent_tasks: (args) => listTasks(ports, Number(args['offset'] ?? 0)),
     agent_start: (args) => ports.agents.start(text(args['agent'])),
+    agent_working_folder: (args) =>
+      Promise.resolve({ ...ports.workingFolder!(text(args['agent']), folderSelection(args)) }),
     agent_submit: (args, voiceCallId) =>
       Promise.resolve({
         ...ports.agents.submit(
@@ -86,28 +97,11 @@ export function registerAgentTools(ports: {
           ports.prompt(text(args['prompt'])),
           text(args['idempotency_key']),
           attachmentIds(args['attachments']),
-          submissionOptions(args['resume_task_id'], voiceCallId),
+          { ...folderSelection(args), ...(voiceCallId ? { voiceCallId } : {}) },
         ),
       }),
-    agent_status: async (args) => {
-      const result = await ports.agents.status(taskId(text(args['task_id'])));
-      return {
-        ...resultData(result),
-        canSteer: ports.agents.canSteer(result),
-        ...taskRequests(ports.pending?.() ?? [], result.taskId),
-      };
-    },
-    agent_result: async (args) => {
-      const input = args as unknown as AgentResultInput;
-      const id = taskId(input.task_id);
-      const result = await ports.agents.fetchResult(id);
-      return input.view === 'acp'
-        ? {
-            ...resultData(result),
-            ...object(ports.agents.acpResult(id, input.offset ?? 0, input.length ?? 16000)),
-          }
-        : resultPage(result, input);
-    },
+    agent_status: (args) => statusResult(ports, taskId(text(args['task_id']))),
+    agent_result: (args) => agentResult(ports.agents, args as unknown as AgentResultInput),
     agent_cancel: (args) => ports.agents.requestCancel(taskId(text(args['task_id']))),
     agent_steer: async (args, voiceCallId) => {
       const id = taskId(text(args['task_id']));
@@ -128,10 +122,38 @@ export function registerAgentTools(ports: {
     approvalMode: Boolean(ports.approvalMode),
     askAnswer: Boolean(ports.askAnswer),
     backchannel: Boolean(ports.backchannel),
+    workingFolder: Boolean(ports.workingFolder),
   }))
-    ports.registry.register(definition, (input, _signal, context) =>
-      handlers[definition.name]!(object(input), context?.voiceCallId),
-    );
+    ports.registry.register(definition, (input, _signal, context) => {
+      const args = object(input);
+      if (
+        context?.taskId &&
+        (definition.name === 'agent_working_folder' ||
+          (definition.name === 'agent_submit' && typeof args['working_folder'] === 'string'))
+      )
+        throw new InputError('Working folder selection requires the user conversation');
+      return handlers[definition.name]!(args, context?.voiceCallId);
+    });
+}
+async function statusResult(
+  ports: { agents: AgentToolService; pending?: () => PendingInput[] },
+  id: TaskId,
+) {
+  const result = await ports.agents.status(id);
+  return {
+    ...resultData(result),
+    canSteer: ports.agents.canSteer(result),
+    ...taskRequests(ports.pending?.() ?? [], id),
+  };
+}
+async function agentResult(agents: AgentToolService, input: AgentResultInput) {
+  const id = taskId(input.task_id);
+  const result = await agents.fetchResult(id);
+  if (input.view !== 'acp') return resultPage(result, input);
+  return {
+    ...resultData(result),
+    ...object(agents.acpResult(id, input.offset ?? 0, input.length ?? 16000)),
+  };
 }
 async function listTasks(
   ports: { agents: AgentToolService; pending?: () => PendingInput[] },
@@ -187,6 +209,7 @@ function resultData(result: AgentResult, maxOutput = 2000) {
     taskId: result.taskId,
     ...(result.agent !== undefined ? { agent: result.agent } : {}),
     ...(result.title !== undefined ? { title: result.title } : {}),
+    ...(result.workingFolder ? { workingFolder: result.workingFolder } : {}),
     ...(result.statusError ? { statusError: result.statusError } : {}),
     state: result.state,
     ...(result.statusNotice ? { statusNotice: result.statusNotice } : {}),
@@ -202,13 +225,14 @@ function resultData(result: AgentResult, maxOutput = 2000) {
 function taskRequests(pending: PendingInput[], id: TaskId) {
   const requests = pending
     .filter((request) => request.taskId === id)
-    .map(({ requestId, kind, source, question, options, details, approval }) => ({
+    .map(({ requestId, kind, source, question, options, details, approval, workingFolder }) => ({
       requestId,
       kind,
       source,
       question,
       options: options.map((option) => ({ ...option })),
       details,
+      ...(workingFolder ? { workingFolder } : {}),
       ...(approval ? { approval: { ...approval } } : {}),
     }));
   return requests.length ? { requests } : {};

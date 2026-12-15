@@ -1275,6 +1275,32 @@ runtime installs `acp`, `builtin` and `external-mcp`. Unknown selectors fail bef
 starting a process. The bootstrap accepts additional backend factories through a
 runtime registry. Agents start lazily, independently of the voice connection.
 
+For a local ACP task, a voice or typed conversation can preview a directory with
+`agent_working_folder` before calling `agent_submit` with `working_folder`.
+A bare name matches the directory names of the configured agent folder, the
+service's working folder and existing trusted folders, ignoring case. With
+several matches, the preview returns the full candidate paths so the user can
+name the intended parent folder. A path can also name an existing directory
+outside that list. Use an absolute path, a path beginning with `~/`, or a
+relative path such as `./website` from the conversation folder. A missing path
+or a file fails without starting the task.
+
+The preview and submission take separate tool rounds so the destination can be
+announced first. The submission records `workingFolder` when accepted, and
+status and result reads continue to show it. The process and ACP session use
+that folder, including after a queue wait. The conversation keeps its original
+folder, sources and hooks. Local ACP permissions show the task folder and use
+the normal approval rules. Source translation still resolves configured rule
+and skill paths from the original launch folder. Selecting a working folder
+does not add it to `trusted_folders`.
+
+An omitted folder uses the configured default for a new task. Continuing a
+recorded ACP session inherits that task's folder and rejects a different one.
+Older records without a stored folder use the configured default. Replaying a
+submission with the same idempotency key and arguments returns the original
+acceptance. Reusing the key with a changed selector conflicts. External HTTP
+and MCP job submissions do not accept the folder selector.
+
 ```toml
 [profile.agents.codex]
 backend = "acp"

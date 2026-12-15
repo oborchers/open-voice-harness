@@ -1,5 +1,5 @@
 import { externalEnvelope, profileText } from '@ovh/core';
-import { runtimeErrorClass, voiceToolName } from '@ovh/core/contracts';
+import { previewsAgentFolder, runtimeErrorClass, voiceToolName } from '@ovh/core/contracts';
 import { ToolOrder } from '@ovh/agents';
 import type { EffectGate, Store } from '@ovh/core';
 import type {
@@ -159,6 +159,7 @@ export class ToolDispatcher {
       name: event.name,
       input: parseArguments(event.arguments),
     }));
+    const preview = previewsAgentFolder(calls);
     try {
       await this.order.batch(
         calls,
@@ -168,7 +169,8 @@ export class ToolDispatcher {
           const { event, abort } = entry;
           if (abort.signal.aborted) return;
           try {
-            const result = await this.dispatch(entry, input, schedule, toolRoundId);
+            const denied = preview && event.name === 'agent_submit';
+            const result = await this.dispatch(entry, input, schedule, toolRoundId, denied);
             if (result && !entry.approvalReceipt && !entry.deferred && !abort.signal.aborted)
               this.submit(event, result);
           } finally {
@@ -207,6 +209,7 @@ export class ToolDispatcher {
     input: JsonValue,
     schedule: ToolSchedule,
     toolRoundId: string | undefined,
+    denied: boolean,
   ) {
     const {
       event,
@@ -236,7 +239,7 @@ export class ToolDispatcher {
         voice: true,
         ...(entry.userTranscript ? { userTranscript: entry.userTranscript } : {}),
         ...(this.options.canonical?.() ? { canonical: true, retainResultSource: true } : {}),
-        ...(this.options.allowed && !this.options.allowed(event.name, input)
+        ...(denied || (this.options.allowed && !this.options.allowed(event.name, input))
           ? { allowedTools: [] }
           : {}),
       },

@@ -1,6 +1,6 @@
 import { conversationId, externalEnvelope, taskText, profileText } from '@ovh/core';
 import type { EffectGate, Messages, Store } from '@ovh/core';
-import { InputError, parseId } from '@ovh/core/contracts';
+import { InputError, parseId, previewsAgentFolder } from '@ovh/core/contracts';
 import type {
   LiveAdapter,
   LiveEvent,
@@ -19,6 +19,18 @@ import type { ConversationAttachments } from '@ovh/core/contracts';
 import type { VoiceRelay } from './audio';
 import { TypedContext } from './typed-context';
 
+function allowedInBatch(
+  tools: readonly LiveTool[],
+  calls: readonly { name: string }[],
+  allowed: ((name: string, input: JsonValue) => boolean) | undefined,
+) {
+  const preview = previewsAgentFolder(calls);
+  const names = new Set(tools.map(({ name }) => name));
+  return ({ name, input }: { name: string; input: JsonValue }) =>
+    names.has(name) && (!preview || name !== 'agent_submit') && (!allowed || allowed(name, input))
+      ? [name]
+      : [];
+}
 function voiceReady(event: LiveEvent): boolean {
   return (
     event.type === 'ready' || (event.type === 'transportRenewed' && event.phase === 'completed')
@@ -308,6 +320,7 @@ export class TypedConversation {
         through,
         typedOnly: !start,
       });
+      const batchTools = allowedInBatch(tools, response.toolCalls, allowed);
       const results = await this.options.runToolBatch(
         response.toolCalls,
         tools,
@@ -326,8 +339,7 @@ export class TypedConversation {
               canonical: true,
               signal,
               userTranscript,
-              allowedTools:
-                allowed && !allowed(call.name, call.input) ? [] : tools.map((tool) => tool.name),
+              allowedTools: batchTools(call),
             },
           );
           if (!result) throw new InputError('Typed tool execution was interrupted');

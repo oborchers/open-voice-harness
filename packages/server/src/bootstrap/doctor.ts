@@ -114,6 +114,9 @@ function startupCatalog(
         approvalMode: true,
         askAnswer: true,
         backchannel: true,
+        workingFolder: Object.values(loaded.config.values.profile.agents ?? {}).some(
+          ({ backend }) => backend === 'acp',
+        ),
       }))
         bound.register(definition, () => Promise.reject(new Error('Doctor does not invoke tools')));
       const catalog = voiceToolCatalog(loaded.config.values.profile, {

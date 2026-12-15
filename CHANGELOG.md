@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Choose a working folder for a local ACP task from a voice or typed conversation. Each task keeps its own folder, including when its ACP session is continued.
+
 ### Fixed
 
 - Tasks and reply controls follow the conversation being read. Activity in the selected conversation is labeled separately, and background work links to its transcript or result.

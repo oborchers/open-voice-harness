@@ -1,7 +1,7 @@
 import { spawn } from 'cross-spawn';
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import { readFileSync, realpathSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { resolve, sep } from 'node:path';
 import { commandEnvironment } from './tool-process';
 import type {
   AgentChannel,
@@ -39,13 +39,20 @@ export class AgentProcesses implements AgentProcess {
     if (this.closed || (limit > 0 && this.children.size >= limit))
       return Promise.reject(new Error('Agent process limit reached'));
     const cwd = realpathSync(launch.cwd);
-    const child = spawn(launch.command, launch.args, {
+    if (launch.configuredCwd !== undefined && cwd !== launch.cwd)
+      return Promise.reject(new Error('The task working folder has changed'));
+    const sourcesCwd = launch.configuredCwd ?? cwd;
+    const command =
+      launch.configuredCwd && (launch.command.includes('/') || launch.command.includes(sep))
+        ? resolve(sourcesCwd, launch.command)
+        : launch.command;
+    const child = spawn(command, launch.args, {
       cwd,
       detached: process.platform !== 'win32',
       stdio: ['pipe', 'pipe', 'pipe'],
       env: this.launchEnvironment({ ...launch, cwd }, commandEnvironment(), process.env, {
-        readRule: (path) => readFileSync(resolve(cwd, path), 'utf8'),
-        skillPath: (path) => realpathSync(resolve(cwd, path)),
+        readRule: (path) => readFileSync(resolve(sourcesCwd, path), 'utf8'),
+        skillPath: (path) => realpathSync(resolve(sourcesCwd, path)),
       }),
     });
     const lifecycle = channel(child, events, (pid, event, stderr) => {
