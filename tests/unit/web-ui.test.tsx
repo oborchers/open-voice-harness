@@ -3,6 +3,7 @@ import { parseId } from '@ovh/core/contracts';
 import type {
   AdapterSettingsValues,
   CallStatus,
+  ConversationFolder,
   ConversationUsage,
   ConversationUsageGroup,
   CostWarningPreferences,
@@ -1273,6 +1274,145 @@ test('rename validates the title and keeps the editor open for a retry', async (
   await click('Cancel');
   expect(named('Save')).toBeUndefined();
   expect(app.log.filter((line) => line === 'rename')).toHaveLength(2);
+});
+
+function folderName(value: string) {
+  return push(() => {
+    const input = document.querySelector<HTMLInputElement>('#folder-name')!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+test('folder names, loading, conflicts and empty deletion are handled in the sidebar', async () => {
+  const app = fakes();
+  const api = app.ports.api;
+  const folders: ConversationFolder[] = [{ id: 2, name: 'Archive' }];
+  const first = Promise.withResolvers<never>();
+  api.conversationFolders = () => first.promise;
+  await render(app);
+  expect(page()).toContain('Loading folders…');
+  await push(() => first.reject(new Error('Offline')));
+  expect(page()).toContain('Folders could not be loaded.');
+  api.conversationFolders = (cursor) =>
+    Promise.resolve(
+      cursor ? { folders: folders.slice(1) } : { folders: folders.slice(0, 1), nextCursor: 2 },
+    );
+  await click('Try again');
+
+  await click('New folder');
+  expect(get('Create folder').hasAttribute('disabled')).toBe(true);
+  await folderName('x'.repeat(121));
+  expect(page()).toContain('Use up to 120 characters.');
+  await folderName(' Working notes ');
+  const saving = Promise.withResolvers<ConversationFolder>();
+  api.createConversationFolder = () => saving.promise;
+  await click('Create folder');
+  expect(get('Saving…').hasAttribute('disabled')).toBe(true);
+  await push(() => saving.reject(new Error('Offline')));
+  expect(page()).toContain('Could not save. Try again.');
+  api.createConversationFolder = (name) => {
+    const item = { id: 1, name };
+    folders.push(item);
+    return Promise.resolve(item);
+  };
+  await click('Create folder');
+  expect(get('Working notes')).toBeDefined();
+
+  await openMenu(get('Options for folder Working notes'));
+  await click('Rename folder');
+  expect(document.querySelector<HTMLInputElement>('#folder-name')?.value).toBe('Working notes');
+  await click('Cancel');
+  await openMenu(get('Options for folder Working notes'));
+  await click('Rename folder');
+  await folderName('Archive');
+  api.renameConversationFolder = () =>
+    Promise.reject(new ApiError(409, 'A folder already has that name'));
+  await click('Save');
+  expect(page()).toContain('A folder already has that name');
+  await folderName('Release folder');
+  api.renameConversationFolder = (id, name) => {
+    const item = folders.find((item) => item.id === id)!;
+    item.name = name;
+    return Promise.resolve(item);
+  };
+  await click('Save');
+  expect(get('Release folder')).toBeDefined();
+
+  await openMenu(get('Options for folder Release folder'));
+  api.deleteConversationFolder = () =>
+    Promise.reject(new ApiError(409, 'Move conversations out before deleting this folder'));
+  await click('Delete folder');
+  expect(page()).toContain('Move conversations out before deleting this folder');
+  await openMenu(get('Options for folder Release folder'));
+  const deleting = Promise.withResolvers<ConversationFolder>();
+  api.deleteConversationFolder = () => deleting.promise;
+  await click('Delete folder');
+  expect(page()).toContain('Deleting folder…');
+  await push(() => deleting.resolve(folders.pop()!));
+  expect(named('Release folder')).toBeUndefined();
+});
+
+test('moving from the recent list and out of a folder preserves the opened conversation', async () => {
+  const app = fakes();
+  const api = app.ports.api;
+  const folder = { id: 1, name: 'Website' };
+  const id = conversationId(2);
+  const recent = await api.conversations();
+  let current = recent.conversations.find((entry) => entry.id === id)!;
+  let loadFailed = true;
+  api.conversationFolders = () => Promise.resolve({ folders: [folder] });
+  api.conversations = (_cursor, folderId) => {
+    if (folderId && loadFailed) return Promise.reject(new Error('Offline'));
+    return Promise.resolve(
+      folderId
+        ? {
+            conversations: current.conversationFolder ? [current] : [],
+            selectedId: recent.selectedId,
+          }
+        : recent,
+    );
+  };
+  api.moveConversation = (target, folderId) => {
+    expect(target).toBe(id);
+    if (folderId === folder.id) current = { ...current, conversationFolder: folder };
+    else {
+      current = { ...current };
+      delete current.conversationFolder;
+    }
+    return Promise.resolve(current);
+  };
+  const destination = () => document.querySelector<HTMLSelectElement>('#conversation-folder')!;
+  await render(app);
+  await click('Release notes');
+  await openOptions('Release notes');
+  await click('Move to folder');
+  expect(get('Move').hasAttribute('disabled')).toBe(true);
+  await click('Cancel');
+  await openOptions('Release notes');
+  await click('Move to folder');
+  await push(() => {
+    destination().value = '1';
+    destination().dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await click('Move');
+  await click('Website');
+  expect(page()).toContain('Conversations could not be loaded.');
+  loadFailed = false;
+  await click('Try again');
+  expect(get('Release notes').getAttribute('aria-current')).toBe('page');
+  await openOptions('Release notes');
+  await click('Move to folder');
+  expect(destination().value).toBe('1');
+  await push(() => {
+    destination().value = '';
+    destination().dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await click('Remove from folder');
+  expect(page()).toContain('This folder is empty.');
+  await click('All conversations');
+  expect(get('Release notes').getAttribute('aria-current')).toBe('page');
+  expect(app.log).not.toContain('resume');
 });
 
 test('a saved title updates a viewed live conversation and takes precedence over fresh fragments', async () => {
@@ -4216,7 +4356,7 @@ test('search retries, pages with keyboard focus and opens a saved contribution w
     lastActivityAt: items[1]!.time,
   };
   const first = {
-    conversation,
+    conversation: { ...conversation, conversationFolder: { id: 1, name: 'Website' } },
     kind: 'title' as const,
     time: items[0]!.time,
     preview: 'Write the notes · Done',
@@ -4250,6 +4390,7 @@ test('search retries, pages with keyboard focus and opens a saved contribution w
   await enter('notes');
   expect(page()).toContain(first.preview);
   expect(page()).toContain('In inventory');
+  expect(page()).toContain('Folder: Website');
 
   fail = true;
   get('Show more results').focus();

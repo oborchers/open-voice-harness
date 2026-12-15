@@ -59,6 +59,49 @@ test('conversation routes follow every transcript page and key each mutation', a
   expect(sent.at(-1)!.body).toBe('{"requestId":"req_1","outcome":"declined"}');
 });
 
+test('folder navigation pages independently and sends only organization metadata on writes', async () => {
+  const { sent, api } = server(() => Response.json({}));
+  await api.conversationFolders();
+  await api.conversationFolders(7);
+  await api.conversations(3, 5);
+  await api.createConversationFolder('Website');
+  await api.renameConversationFolder(5, 'Website planning');
+  await api.moveConversation('conv_1', 5);
+  await api.moveConversation('conv_1', null);
+  await api.deleteConversationFolder(5);
+
+  expect(sent).toEqual([
+    { path: '/v1/conversations/folders', method: 'GET', key: undefined, body: undefined },
+    { path: '/v1/conversations/folders?cursor=7', method: 'GET', key: undefined, body: undefined },
+    {
+      path: '/v1/conversations?cursor=3&folderId=5',
+      method: 'GET',
+      key: undefined,
+      body: undefined,
+    },
+    { path: '/v1/conversations/folders', method: 'POST', key: 'key-1', body: '{"name":"Website"}' },
+    {
+      path: '/v1/conversations/folders/5',
+      method: 'PATCH',
+      key: 'key-1',
+      body: '{"name":"Website planning"}',
+    },
+    {
+      path: '/v1/conversations/conv_1/folder',
+      method: 'PUT',
+      key: 'key-1',
+      body: '{"folderId":5}',
+    },
+    {
+      path: '/v1/conversations/conv_1/folder',
+      method: 'PUT',
+      key: 'key-1',
+      body: '{"folderId":null}',
+    },
+    { path: '/v1/conversations/folders/5', method: 'DELETE', key: 'key-1', body: undefined },
+  ]);
+});
+
 test('an export asks for attachment status on every page and rejects a failed later page', async () => {
   let broken = true;
   const { sent, api } = server((path) => {
