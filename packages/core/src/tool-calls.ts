@@ -79,20 +79,18 @@ export class ToolCalls {
   finish(call: Call, result: ExternalEnvelope | undefined, state: Call['state']): boolean {
     const current = this.store.record(call.id) as Call | undefined;
     if (current?.sessionId !== this.sessionId || !interruptedState(current.state)) return false;
-    const details = { ...this.data(current) };
-    delete details.result;
-    call.data = {
-      ...details,
-      ...(result && {
-        result: {
-          id: result.id,
-          source: result.source,
-          kind: result.kind,
-          time: result.time,
-          text: result.text,
-        },
-      }),
-    };
+    call.data = result
+      ? {
+          ...this.data(current),
+          result: {
+            id: result.id,
+            source: result.source,
+            kind: result.kind,
+            time: result.time,
+            text: result.text,
+          },
+        }
+      : current.data;
     call.state = state;
     this.store.putRecord(call);
     return true;

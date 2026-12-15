@@ -132,7 +132,7 @@ export class ProjectInbox {
       proof?.sessionId === sessionId &&
       store.conversations.voiceReply(
         sessionId,
-        proof.entries
+        (proof.references ?? proof.entries)
           .filter(({ sequence }) => sequence > selected.after)
           .map(({ sequence }) => sequence),
       );

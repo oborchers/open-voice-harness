@@ -223,6 +223,12 @@ function finishAgents(app: ReturnType<typeof setup>, a: SessionId, taskId: TaskI
 async function buildAbsence(app: ReturnType<typeof setup>, a: SessionId, taskId: TaskId) {
   const target = { task_id: taskId, conversation_id: conversationId(a), sender: 'Worker' };
   const notices = { ...target, priority: 'pause' };
+  await send(
+    app,
+    'notify',
+    { ...notices, shared_topic: 'location', text: 'Task-only source' },
+    403,
+  );
   for (let n = 0; n < 20; n++)
     await send(app, 'notify', {
       ...notices,
@@ -235,7 +241,12 @@ async function buildAbsence(app: ReturnType<typeof setup>, a: SessionId, taskId:
     expires_in: 0.02,
     idempotency_key: 'expired',
   });
-  const current = { ...target, question, idempotency_key: 'current' };
+  const current = {
+    ...target,
+    question,
+    idempotency_key: 'current',
+    options: [{ id: 'release', label: 'Use release.' }],
+  };
   const fresh = await send(app, 'ask', current);
   finishAgents(app, a, taskId);
   await send(app, 'notify', { ...notices, text: 'Late progress', idempotency_key: 'late' }, 409);
@@ -685,6 +696,12 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
       },
     });
     const answerRef = (details.result as { answerRef: string }).answerRef;
+    expect(
+      await app.tool('read-question-again', 'inbox_read', { ...inbox, id: fresh.message.id }),
+    ).toMatchObject({ result: { answerRef, options: [{ id: 'release', label: 'Use release.' }] } });
+    expect(
+      outcome(await runtime.tools.invoke('inbox_read', { ...inbox, id: fresh.message.id })),
+    ).toMatchObject({ result: { answerRef: null } });
     const reply = { answer_ref: answerRef, answer: 'Use main.' };
     expect(
       await app.tool('unsupported', 'ask_answer', {
@@ -876,14 +893,13 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
           .some(({ text }) => text === 'Which value do you mean?'),
       );
       app.nextUserContribution();
-      app.user('Use -4.', 'confirmed');
-      await until(
-        () =>
-          runtime.store.conversations.history(b).filter(({ text }) => text === 'Use -4.').length ===
-          2,
+      const complete = 'Use -4. ' + 'Größe 🎵 '.repeat(400) + 'Ende.';
+      app.user(complete, 'confirmed');
+      await until(() =>
+        runtime.store.conversations.history(b).some(({ text }) => text === complete),
       );
-      expect(await app.tool('answer-selected', 'inbox_answer', reply('Use -4.'))).toMatchObject({
-        result: { requestId: secondQuestion.details.requestId, text: 'Use -4.' },
+      expect(await app.tool('answer-selected', 'inbox_answer', reply(complete))).toMatchObject({
+        result: { requestId: secondQuestion.details.requestId, text: complete },
       });
       expect(runtime.store.record(firstQuestion.message.id)?.state).toBe('queued');
       expect(runtime.store.record(secondQuestion.message.id)?.state).toBe('answered');

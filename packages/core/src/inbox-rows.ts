@@ -50,8 +50,10 @@ const explicitGrant = `EXISTS (SELECT 1 FROM standalone_message_grants g
 const messages = `${origin},substr(${details('sender')},1,160) AS source,
   ${details('sourceRef')} AS sourceRef,${details('createdAt')} AS time,
   ${details('expiresAt')} AS expiresAt,${quote(details('text'))} AS text`;
-const readMessages = `FROM sessions s JOIN conversations c ON c.session_id=s.id
-  JOIN records r ON r.session_id=s.id WHERE ${otherConversations} AND ${matchId} AND r.kind='msg'`;
+const readMessages = (index: 'records_inbox_questions' | 'records_inbox_notices') =>
+  `FROM sessions s JOIN conversations c ON c.session_id=s.id
+  JOIN records r INDEXED BY ${index} ON r.session_id=s.id
+  WHERE ${otherConversations} AND ${matchId} AND r.kind='msg'`;
 export const inboxPageSize = 5;
 
 /** Query only source records and the indexed outcome entries. No conversation runtime is loaded. */
@@ -82,8 +84,11 @@ export class InboxRows {
       JOIN conversations c ON c.session_id=s.id
       LEFT JOIN voice_state v ON v.session_id=s.id
       WHERE ${matchId} AND (?4 OR ${callEnd} IS NULL OR t.sequence>${callEnd})
-        AND (r.kind='task' OR (r.kind='call' AND ${details('remoteTask.taskId')} IS NOT NULL
-          AND json_type(r.value,'$.data.taskId') IS NULL))
+        AND (CASE r.kind
+          WHEN 'task' THEN r.state
+          WHEN 'call' THEN CASE WHEN ${details('remoteTask.taskId')} IS NOT NULL
+            AND json_type(r.value,'$.data.taskId') IS NULL THEN ${details('remoteTask.state')} END
+          END)=json_extract(t.value,'$.toolEvent.state')
       ORDER BY t.sequence DESC ${page}`,
       )
       .all(
@@ -100,7 +105,7 @@ export class InboxRows {
     return this.db
       .query(
         `SELECT ${messages},'question' AS kind,${details('taskId')} AS taskId
-      ${readMessages} AND ${details('type')}='ask'
+      ${readMessages('records_inbox_questions')} AND ${details('type')}='ask'
         AND r.state NOT IN ('answered','expired','withdrawn','superseded')
         AND ${details('callEnded')} IS NULL AND (${details('expiresAt')} IS NULL OR ${details('expiresAt')}>?4)
         AND EXISTS (SELECT 1 FROM records req
@@ -131,7 +136,7 @@ export class InboxRows {
           WHEN r.state IN ('expired','withdrawn','superseded') THEN r.state
           WHEN ${details('callEnded')}=1 OR ${details('expiresAt')}<=?4 THEN 'expired'
           ELSE 'current' END AS validity
-      ${readMessages} AND ${details('type')}='notify' AND json_type(r.value,'$.data.sharedTopic')='text'
+      ${readMessages('records_inbox_notices')} AND ${details('type')}='notify' AND json_type(r.value,'$.data.sharedTopic')='text'
         AND lower(${details('sharedTopic')})=lower(?7) AND ${explicitGrant}
         AND (?8 OR validity='current')
       ORDER BY time DESC,r.id DESC ${page}`,
