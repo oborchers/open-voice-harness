@@ -358,7 +358,7 @@ test('copy uses the original text of just the selected answer as it grows', asyn
 
 test('clipboard denial keeps the growing raw answer available for manual selection and retry', async () => {
   const app = fakes();
-  const copy = app.env.copy;
+  const copy = app.env.copy.bind(app.env);
   const attempts: string[] = [];
   app.env.copy = (text) => {
     attempts.push(text);
