@@ -83,3 +83,22 @@ test('empty conversations have a readable fallback and filenames retain their co
     `Übersicht _ Woche_-${conversation.id}.md`,
   );
 });
+
+test('adjacent voice fragments keep spoken word order and both stored timestamps', () => {
+  const entries = [
+    {
+      ...entry(1, 1, 'user', ' Welt'),
+      inputId: 'utterance',
+      providerTiming: { startMs: 200, endMs: 300 },
+    },
+    {
+      ...entry(1, 2, 'user', 'Hallo'),
+      inputId: 'utterance',
+      time: '2026-12-12T13:00:01.000Z',
+      providerTiming: { startMs: 100, endMs: 199 },
+    },
+  ];
+  expect(conversationMarkdown(conversation, entries)).toContain(
+    '## User · 2026-12-12T13:00:00.000Z to 2026-12-12T13:00:01.000Z\n\n~~~\nHallo Welt\n~~~',
+  );
+});

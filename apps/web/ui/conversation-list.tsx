@@ -27,7 +27,7 @@ export interface ConversationListProps {
   open: (id: string) => void;
   home: () => void;
   loadMore: () => void;
-  download: (id: string) => Promise<void>;
+  download: ReturnType<typeof useConversationDownload>;
   remove: (conversation: Conversation) => void;
   collapse?: () => void;
   /** Set instead of `collapse` when the list is a drawer. */
@@ -43,6 +43,24 @@ const downloadStatus = {
   failed: 'Could not download. Try Download Markdown again.',
   done: 'Download started.',
 };
+type DownloadStatus = keyof typeof downloadStatus;
+
+/** Navigation can close while the file is being prepared. Keep feedback by conversation. */
+export function useConversationDownload(download: (id: string) => Promise<void>) {
+  const [statuses, setStatuses] = useState<Record<string, DownloadStatus>>({});
+  const start = async (id: string) => {
+    const update = (status: DownloadStatus) =>
+      setStatuses((previous) => ({ ...previous, [id]: status }));
+    update('busy');
+    try {
+      await download(id);
+      update('done');
+    } catch {
+      update('failed');
+    }
+  };
+  return { statuses, start };
+}
 
 function Item({
   conversation,
@@ -54,23 +72,14 @@ function Item({
   conversation: Conversation;
   current: boolean;
 }) {
-  const [status, setStatus] = useState<keyof typeof downloadStatus>('idle');
-  const exportHistory = async () => {
-    setStatus('busy');
-    try {
-      await download(conversation.id);
-      setStatus('done');
-    } catch {
-      setStatus('failed');
-    }
-  };
+  const status = download.statuses[conversation.id] ?? 'idle';
   return (
     <li>
       <div className={cn('group flex items-center rounded-lg hover:bg-soft', current && 'bg-soft')}>
         <button
           type="button"
           aria-current={current ? 'page' : undefined}
-          className="min-h-10 min-w-0 flex-1 cursor-pointer truncate px-3 text-left text-sm"
+          className="min-h-10 min-w-0 flex-1 cursor-pointer truncate px-3 text-left text-sm pointer-coarse:min-h-11"
           onClick={() => open(conversation.id)}
         >
           {displayTitle(conversation.title)}
@@ -78,7 +87,7 @@ function Item({
         <DropdownMenu.Root>
           <DropdownMenu.Trigger
             aria-label={`Options for ${displayTitle(conversation.title)}`}
-            className="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted hover:text-ink md:opacity-0 md:group-focus-within:opacity-100 md:group-hover:opacity-100 md:data-[state=open]:opacity-100"
+            className="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted hover:text-ink pointer-coarse:size-11 md:pointer-fine:opacity-0 md:group-focus-within:opacity-100 md:group-hover:opacity-100 md:data-[state=open]:opacity-100"
           >
             <Ellipsis className="size-4" />
           </DropdownMenu.Trigger>
@@ -88,14 +97,17 @@ function Item({
               className="z-50 min-w-40 rounded-xl border border-line bg-raise p-1 shadow-lg"
             >
               <DropdownMenu.Item
-                className={cn(entry, 'data-disabled:cursor-default data-disabled:text-muted')}
+                className={cn(
+                  entry,
+                  'pointer-coarse:min-h-11 data-disabled:cursor-default data-disabled:text-muted',
+                )}
                 disabled={status === 'busy'}
-                onSelect={() => void exportHistory()}
+                onSelect={() => void download.start(conversation.id)}
               >
                 <Download aria-hidden="true" className="size-4 shrink-0" /> Download Markdown
               </DropdownMenu.Item>
               <DropdownMenu.Item
-                className="flex min-h-10 cursor-pointer items-center gap-2 rounded-lg px-3 text-sm text-bad outline-none data-highlighted:bg-soft"
+                className={cn(entry, 'text-bad pointer-coarse:min-h-11')}
                 onSelect={() => remove(conversation)}
               >
                 <Trash2 className="size-4" /> Delete

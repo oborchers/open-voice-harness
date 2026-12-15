@@ -12,6 +12,7 @@ import { responsesPeer } from './responses-peer';
 import type {
   ConversationAttachment,
   ConversationSelection,
+  ConversationView,
   LiveConnect,
   LiveSettings,
   ModelHttp,
@@ -369,6 +370,58 @@ test('uploads are scoped, bounded, authenticated and passed as real image/file c
     expect((await f.request(f.base, 'DELETE')).status).toBe(200);
     expect(existsSync(join(f.home, 'state/attachments', f.initial))).toBe(false);
     expect((await f.request(image.reference)).status).toBe(404);
+  } finally {
+    f.close();
+  }
+});
+
+test('a conversation view checks its own attachment files only when requested', async () => {
+  const f = fixture();
+  try {
+    const upload = { name: 'Übersicht.txt', mediaType: 'text/plain', data: btoa('hello') };
+    const create = async (path: string) => {
+      const response = await f.request(`${path}/attachments`, 'POST', upload);
+      expect(response.status).toBe(200);
+      return (await response.json()) as ConversationAttachment;
+    };
+    const own = await create(f.base);
+    const other = f.runtime.store.create(f.runtime.store.snapshot(f.initial).session.folder).id;
+    const foreign = await create(`/v1/conversations/${conversationId(other)}`);
+    const legacy = { kind: 'file' as const, reference: 'legacy:notes' };
+    const malformed = { kind: 'file' as const, reference: `${f.base}/attachments/unknown` };
+    const attachments = [own, foreign].map(({ kind, reference, name }) => ({
+      kind,
+      reference,
+      name,
+    }));
+    attachments.push(
+      { ...legacy, name: 'Old reference' },
+      { ...malformed, name: 'Unknown reference' },
+    );
+    f.runtime.store.transcript(f.initial, {
+      role: 'user',
+      origin: 'typed',
+      hearing: 'received',
+      text: 'Recorded attachment references',
+      attachments,
+    });
+    const view = async (query = '') => {
+      const response = await f.request(f.base + query);
+      expect(response.status).toBe(200);
+      return ((await response.json()) as ConversationView).entries[0]!.attachments;
+    };
+
+    expect(await view()).toEqual(attachments);
+    expect(await view('?includeAttachmentStatus=true')).toEqual([
+      { ...attachments[0]!, availability: 'available' },
+      ...attachments.slice(1),
+    ]);
+    rmSync(join(f.home, 'state/attachments', f.initial, own.id));
+    expect(await view('?includeAttachmentStatus=true')).toEqual([
+      { ...attachments[0]!, availability: 'missing' },
+      ...attachments.slice(1),
+    ]);
+    expect(await view()).toEqual(attachments);
   } finally {
     f.close();
   }

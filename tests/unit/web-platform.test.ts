@@ -58,6 +58,28 @@ test('conversation routes follow every transcript page and key each mutation', a
   ]);
   expect(sent.at(-1)!.body).toBe('{"requestId":"req_1","outcome":"declined"}');
 });
+
+test('an export asks for attachment status on every page and rejects a failed later page', async () => {
+  let broken = true;
+  const { sent, api } = server((path) => {
+    if (path.includes('cursor=0&')) return Response.json({ entries: [1], nextCursor: 199 });
+    return broken
+      ? new Response('Offline', { status: 503 })
+      : Response.json({ entries: [2], conversation: 'chosen' });
+  });
+  const read = () => api.view('conv_1', { includeAttachmentStatus: true });
+  expect(await read().catch((error: unknown) => error)).toMatchObject({ status: 503 });
+  broken = false;
+  expect(await read()).toEqual({ entries: [1, 2], conversation: 'chosen' } as never);
+  expect(sent.map((call) => call.path)).toEqual(
+    [0, 199, 0, 199].map(
+      (cursor) =>
+        `/v1/conversations/conv_1?limit=100&cursor=${cursor}&includeAttachmentStatus=true`,
+    ),
+  );
+  expect(sent.every((call) => call.method === 'GET')).toBe(true);
+});
+
 test('failures keep their status, busy deletion returns the tasks', async () => {
   let status = 409;
   let body: unknown = { tasks: ['t'] };
