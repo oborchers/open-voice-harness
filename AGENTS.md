@@ -28,8 +28,8 @@ integration that owns those sessions.
 ### Conversation and call
 
 - **Conversation** means the durable thread in one working folder. Its public
-  conversation ID maps to a stored session ID. It owns the transcript, work
-  and messages across calls and restarts. Age alone changes no state.
+  conversation ID maps to a stored session ID. It owns its transcript, work
+  and messages across calls and restarts. Age alone never closes a conversation.
 - **Viewed** means the history the user is reading. **Selected** means the
   conversation the server uses for that folder. Reading another history does
   not select it. Label activity with its owning conversation when these differ.
@@ -64,6 +64,36 @@ integration that owns those sessions.
   acceptance, playback evidence, interruption, uncertainty and the user's
   answer distinct. Never infer that the user heard something from a transcript.
 
+### Communication and the inbox
+
+These are design rules for changes to messaging. Check the contracts below
+for what each integration supports today.
+
+- **Sender** means the authenticated client. Keep its identity separate from
+  the name it reports. Preserve the source of quoted content through voice,
+  text, summaries and recovery. A display name grants no rights.
+- **Inbox** means a view of information the assistant may use across
+  conversations. Keep each item at its source. The user can inspect and
+  tidy the view. The assistant can use a notice without the user opening it.
+- **Standalone messages** are notices or questions without an open task.
+  Require explicit permission for that sender and destination. A question
+  needs a valid return path. Bind replies to the exact question, even when
+  two questions sound identical. Keep task updates linked to their original
+  task, including work delegated to an external system.
+- **Relevance** depends on the request and the validity of the information.
+  Load only the relevant items in bounded portions. A location given for
+  today can inform today's plans without an announcement. It says nothing
+  about tomorrow's location. Skip superseded updates. A notice expiring
+  never ends the underlying work.
+- **Delivery** has separate evidence for storage, handoff to a model, model
+  acceptance and playback. A notice needs no human acknowledgment. Reading
+  it answers no question and approves no action. Receiving it alone must
+  never start a paid model call.
+- **Forwarding** a notice requires a request to share it and an identified
+  recipient. “Tell my assistant I'm in town today” requests delivery.
+  “I'm in town today” alone does not. Sending a notice creates no job and
+  requires no reply. A receipt proves only the delivery stage it reports.
+
 ### Routing and recovery
 
 Use the [back channel](docs/backchannel.md#voice-presence-and-conditional-delivery)
@@ -75,6 +105,9 @@ same idempotency key and content retains its original destination.
 
 Suppose a user starts work in A, hangs up and speaks in B. A late result
 updates A. It must not interrupt B, start a call or submit the job again.
+On request in B, look up authorized results from A without switching calls
+or copying A's transcript into B. Archiving A leaves the work intact. Never
+redirect late results from a deleted conversation to the current one.
 Resuming A can make pending messages eligible for delivery. Distinguish a
 result from a fresh unsolicited message. Changes to who may send a new message
 or when it is spoken require an explicit contract change and routing tests.
