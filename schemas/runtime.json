@@ -6687,11 +6687,65 @@
       },
       "required": ["reference", "name", "store", "set", "writable"]
     },
+    "ProviderCredentialStatus": {
+      "enum": ["no_reference", "missing", "unreadable", "unverified", "verified", "rejected"]
+    },
+    "ProviderCredential": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "reference": { "type": "string" },
+        "provider": { "type": "string" },
+        "use": { "type": "string" },
+        "slot": { "type": "string" },
+        "source": { "type": "string" },
+        "name": { "type": "string" },
+        "status": { "$ref": "#/$defs/ProviderCredentialStatus" },
+        "shared": { "type": "array", "items": { "type": "string" } },
+        "writable": { "type": "boolean" },
+        "separateKey": { "type": "boolean" },
+        "writeTarget": { "type": "string" },
+        "catalogCheck": { "type": "boolean" },
+        "keyUrl": { "type": "string" }
+      },
+      "required": [
+        "reference",
+        "provider",
+        "use",
+        "slot",
+        "status",
+        "shared",
+        "writable",
+        "separateKey",
+        "catalogCheck",
+        "writeTarget"
+      ]
+    },
+    "ProviderCredentialCheckInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "reference": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "target": { "type": "string", "minLength": 1, "maxLength": 8000 }
+      },
+      "required": ["reference", "target"]
+    },
+    "ProviderCredentialCheck": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": ["verified", "rejected", "inconclusive", "missing", "unreadable", "forbidden"]
+        }
+      },
+      "required": ["status"]
+    },
     "SecretSlotList": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "keys": { "type": "array", "items": { "$ref": "#/$defs/SecretSlotStatus" } }
+        "keys": { "type": "array", "items": { "$ref": "#/$defs/SecretSlotStatus" } },
+        "providers": { "type": "array", "items": { "$ref": "#/$defs/ProviderCredential" } }
       },
       "required": ["keys"]
     },
@@ -6704,6 +6758,8 @@
           "minLength": 1,
           "maxLength": 256
         },
+        "target": { "type": "string", "maxLength": 8000 },
+        "separate": { "const": "true" },
         "value": {
           "type": "string",
           "minLength": 1,
@@ -7775,6 +7831,53 @@
         }
       },
       "required": ["conversations", "selectedId"]
+    },
+    "ConversationSearchHit": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "conversation": { "$ref": "#/$defs/Conversation" },
+        "kind": { "enum": ["title", "voice", "typed"] },
+        "time": { "type": "string", "format": "date-time", "pattern": "Z$" },
+        "sequence": {
+          "description": "First saved entry of the visible contribution. Omitted for title matches.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "preview": {
+          "description": "Opening contribution context for a title match.",
+          "type": "string",
+          "maxLength": 144
+        },
+        "snippet": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "before": { "type": "string" },
+            "match": { "type": "string", "minLength": 1 },
+            "after": { "type": "string" }
+          },
+          "required": ["before", "match", "after"]
+        }
+      },
+      "required": ["conversation", "kind", "time", "snippet"],
+      "if": { "properties": { "kind": { "const": "title" } } },
+      "then": { "not": { "required": ["sequence"] } },
+      "else": { "required": ["sequence"] }
+    },
+    "ConversationSearchPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "hits": {
+          "type": "array",
+          "maxItems": 100,
+          "items": { "$ref": "#/$defs/ConversationSearchHit" }
+        },
+        "nextCursor": { "type": "string", "maxLength": 33, "pattern": "^[1-9][0-9]*:[0-9]+$" }
+      },
+      "required": ["hits"]
     },
     "ConversationView": {
       "type": "object",
@@ -9966,6 +10069,12 @@
         "response": "SecretSlotList"
       }
     },
+    "/v1/settings/secrets/check": {
+      "post": {
+        "request": "ProviderCredentialCheckInput",
+        "response": "ProviderCredentialCheck"
+      }
+    },
     "/v1/settings/effective": {
       "get": {
         "response": "BrowserEffectiveConfig"
@@ -10157,6 +10266,31 @@
             "name": "reuseEmpty",
             "description": "Reuse the selected conversation if it is still unused.",
             "schema": { "type": "boolean", "default": false }
+          }
+        ]
+      }
+    },
+    "/v1/conversations/search": {
+      "get": {
+        "response": "ConversationSearchPage",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "description": "Case-insensitive text to find in saved titles and contributions.",
+            "schema": { "type": "string", "maxLength": 200 }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "description": "The nextCursor returned for this search query.",
+            "schema": { "type": "string", "maxLength": 33, "pattern": "^[1-9][0-9]*:[0-9]+$" }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 }
           }
         ]
       }

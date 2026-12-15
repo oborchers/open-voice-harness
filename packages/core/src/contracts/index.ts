@@ -22,7 +22,9 @@ export type * from './http';
 export { textPage } from './text';
 export {
   joinsVoiceContribution,
+  transcriptItemId,
   transcriptTitle,
+  voiceBlockText,
   voiceBlocks,
   voiceContributionId,
   voiceOverlapOpen,

@@ -195,12 +195,9 @@ function serverApi(
   });
   const apiOptions = (): ApiOptions => holder.active()?.apiOptions ?? initialApi;
   const mcp = mcpSettings(holder.current, browserAuth, () => holder.active()?.runtimes);
-  const initialApi = setupApi(
-    loaded,
-    state,
-    { registry, origins, browserAuth, setup },
-    ports.secrets,
-  );
+  const initialApi = setupApi(loaded, state, { registry, origins, browserAuth, setup }, ports);
+  initialApi.searchYield = () =>
+    new Promise<void>((resume) => (ports.liveScheduler ?? scheduler).after(0, resume));
   initialApi.capabilities = capabilities;
   initialApi.mcpSettings = mcp.route;
   return {
@@ -425,10 +422,9 @@ function runtimeApi(
   loaded: ReturnType<typeof configuration>,
   ports: VoiceRuntimePorts,
   runtimes: ReturnType<typeof conversationRuntimes<ReturnType<typeof createOwnedRuntime>>>,
-  state: { base: ApiOptions; jobs: AgentJobs },
+  { base, jobs }: { base: ApiOptions; jobs: AgentJobs },
   access: BrowserResources,
 ) {
-  const { base } = state;
   const { store, origins } = base;
   const { browserAuth, attachments } = access;
   const recordSession = (id: string) => owningSession(store, loaded.cwd, id) ?? runtimes.id();
@@ -439,6 +435,7 @@ function runtimeApi(
       return runtimes.id();
     },
     browserAuth,
+    ports,
   };
   return {
     ...base,
@@ -470,7 +467,7 @@ function runtimeApi(
         key: string,
       ) => runtimes.load(id).typed.submit(input, principal, key),
     },
-    jobs: state.jobs,
+    jobs,
     config: loaded.config,
     publicConfig: () => publicConfig(loaded.config, ports.liveRegistry),
     browserEffectiveConfig: () =>

@@ -6,11 +6,12 @@ import {
 } from '@assistant-ui/react';
 import type { ThreadMessageLike } from '@assistant-ui/react';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
-import type { ReactNode } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import type { ThreadItem } from '../state/thread';
 import { groupToolCalls, type ThreadRow } from '../state/tool-groups';
 import type { BrowserEnv } from '../platform/browser';
-import { AssistantMessage, MessageEnv, UserMessage } from './message';
+import { AssistantMessage, focusTranscriptItem, MessageEnv, UserMessage } from './message';
+import type { Workspace } from './workspace';
 
 interface Now {
   /** The user's turn being spoken. */
@@ -79,9 +80,36 @@ function FollowSentMessage({ sentCount }: { sentCount: number }) {
   return null;
 }
 
+function useSearchFocus(
+  env: BrowserEnv,
+  log: RefObject<HTMLDivElement | null>,
+  destination: Workspace['searchDestination'],
+) {
+  const after = useRef<NonNullable<Workspace['searchDestination']>['hit']>(undefined);
+  const hit = destination?.hit;
+  const itemId = destination?.itemId;
+  useEffect(() => {
+    if (!hit || after.current === hit) return;
+    // The thread renders the newly loaded history before the target receives focus.
+    return env.later(() => {
+      const area = log.current;
+      if (!area) return;
+      const item = itemId && area.ownerDocument.getElementById(`transcript-${itemId}`);
+      if (item && area.contains(item)) focusTranscriptItem(item);
+      else {
+        area.focus({ preventScroll: true });
+        area.scrollIntoView({ block: 'start' });
+      }
+      after.current = hit;
+    });
+  }, [env, log, hit, itemId]);
+}
+
 export function Thread({
   env,
   items,
+  destination,
+  openingResult,
   inCall,
   playing,
   sentCount,
@@ -90,6 +118,8 @@ export function Thread({
 }: {
   env: BrowserEnv;
   items: ThreadItem[];
+  destination: Workspace['searchDestination'];
+  openingResult: boolean;
   inCall: boolean;
   /** Provider audio is coming out of this device. */
   playing: boolean;
@@ -97,6 +127,8 @@ export function Thread({
   empty: string;
   footer?: ReactNode;
 }) {
+  const log = useRef<HTMLDivElement>(null);
+  useSearchFocus(env, log, destination);
   const last = items.at(-1);
   const liveId = inCall && last?.role === 'user' ? last.id : undefined;
   const playingId = inCall && playing ? playingAnswer(items) : undefined;
@@ -114,9 +146,15 @@ export function Thread({
     <MessageEnv.Provider value={env}>
       <AssistantRuntimeProvider runtime={runtime}>
         <ThreadPrimitive.Root className="flex min-h-0 flex-1 flex-col">
-          <ThreadPrimitive.Viewport className="fade-top min-h-0 flex-1 overflow-y-auto px-4">
+          <ThreadPrimitive.Viewport
+            className="fade-top min-h-0 flex-1 overflow-y-auto px-4"
+            scrollToBottomOnInitialize={!openingResult}
+            scrollToBottomOnThreadSwitch={!openingResult}
+          >
             <FollowSentMessage sentCount={sentCount} />
             <div
+              ref={log}
+              tabIndex={-1}
               role="log"
               aria-label="Transcript"
               className="mx-auto flex w-full max-w-3xl flex-col gap-6 pt-6 pb-4"

@@ -402,7 +402,38 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
           { reference: 'key', name: 'saved-key', store: 'file', set: false, writable: true },
           { reference: 'env', name: 'OPENAI_API_KEY', store: 'env', set: true, writable: false },
         ],
+        providers: [
+          {
+            reference: 'key',
+            provider: 'Google Gemini Live',
+            use: 'Voice',
+            slot: 'API key',
+            source: 'file',
+            name: 'saved-key',
+            status: 'missing',
+            shared: [],
+            writable: true,
+            separateKey: false,
+            catalogCheck: true,
+            writeTarget: 'fixture-key',
+          },
+          {
+            reference: 'env',
+            provider: 'OpenAI GPT-Live',
+            use: 'Voice',
+            slot: 'API key',
+            source: 'env',
+            name: 'OPENAI_API_KEY',
+            status: 'unverified',
+            shared: [],
+            writable: false,
+            separateKey: false,
+            catalogCheck: true,
+            writeTarget: 'fixture-env',
+          },
+        ],
       })),
+    checkSecret: () => Promise.resolve({ status: 'verified' }),
     saveSecret: (reference, key) =>
       run('secret', () => void value.log.push(`secret ${reference} ${key.length}`)),
     effectiveConfig: () =>
@@ -480,6 +511,7 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
           : { conversations: [conversation(3, 'Older')], selectedId: conversationId(selected) },
       );
     },
+    searchConversations: () => Promise.resolve({ hits: [] }),
     view: (id) =>
       run('view', () => ({
         conversation: list.find((c) => c.id === id) ?? conversation(3, 'Older'),

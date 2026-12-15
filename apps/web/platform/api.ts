@@ -24,12 +24,14 @@ import type {
   TypedMessage,
   TypedMessageInput,
   ConversationPage,
+  ConversationSearchPage,
   ConversationSelection,
   ConversationView,
   ConversationUsage,
   SetupInput,
   SetupResult,
   SecretSlotList,
+  ProviderCredentialCheck,
   SetupStatus,
   TranscriptEntry,
 } from '@ovh/core/contracts';
@@ -45,9 +47,10 @@ export interface Api {
   checkAgent(agent: string): Promise<AgentCheck>;
   codingAgentToken(change: CodingAgentTokenChange): Promise<CodingAgentTokenResult>;
   setupStatus(): Promise<SetupStatus>;
-  /** The key references of the profile. Stored values are never returned. */
+  /** Provider uses and credential sources. Stored values are never returned. */
   secrets(): Promise<SecretSlotList>;
-  saveSecret(reference: string, value: string): Promise<void>;
+  saveSecret(reference: string, value: string, target: string, separate: boolean): Promise<void>;
+  checkSecret(reference: string, target: string): Promise<ProviderCredentialCheck>;
   effectiveConfig(): Promise<BrowserEffectiveConfig>;
   ruleFiles(): Promise<RuleFiles>;
   instructions(): Promise<InstructionSettings>;
@@ -73,6 +76,11 @@ export interface Api {
   callStatus(signal?: AbortSignal): Promise<CallStatus>;
   endDisplayedCall(id: string): Promise<CallEnd>;
   conversations(cursor?: number): Promise<ConversationPage>;
+  searchConversations(
+    query: string,
+    cursor?: string,
+    signal?: AbortSignal,
+  ): Promise<ConversationSearchPage>;
   /** All transcript pages of one conversation, oldest first. Reading selects nothing. */
   view(
     id: string,
@@ -143,14 +151,12 @@ async function saveSetup(fetch: typeof globalThis.fetch, input: SetupInput): Pro
   return (await response.json()) as SetupResult;
 }
 
-async function saveSecret(fetch: typeof globalThis.fetch, reference: string, value: string) {
-  const response = await fetch('/settings/secrets', {
+function secretForm(fetch: typeof globalThis.fetch, path: string, fields: Record<string, string>) {
+  return fetch(path, {
     method: 'POST',
     credentials: 'same-origin',
-    body: new URLSearchParams({ reference, value }),
+    body: new URLSearchParams(fields),
   });
-  // The body is a page meant for a form post; the status says what happened.
-  if (!response.ok) throw new ApiError(response.status);
 }
 
 type Json = <T>(path: string, method?: string, body?: unknown) => Promise<T>;
@@ -179,10 +185,28 @@ function capabilityApi(
 function secretApi(
   fetch: typeof globalThis.fetch,
   json: Json,
-): Pick<Api, 'secrets' | 'saveSecret'> {
+): Pick<Api, 'secrets' | 'saveSecret' | 'checkSecret'> {
   return {
     secrets: () => json('/v1/settings/secrets'),
-    saveSecret: (reference, value) => saveSecret(fetch, reference, value),
+    async saveSecret(reference, value, target, separate) {
+      const response = await secretForm(fetch, '/settings/secrets', {
+        reference,
+        value,
+        target,
+        ...(separate ? { separate: 'true' } : {}),
+      });
+      if (!response.ok) throw new ApiError(response.status);
+    },
+    async checkSecret(reference, target) {
+      return jsonResponse<ProviderCredentialCheck>(
+        await fetch('/v1/settings/secrets/check', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ reference, target }),
+        }),
+      );
+    },
   };
 }
 
@@ -238,6 +262,29 @@ async function readConversation(json: Json, id: string, includeAttachmentStatus 
   }
 }
 
+function conversationReads(
+  fetch: typeof globalThis.fetch,
+  json: Json,
+): Pick<Api, 'conversations' | 'searchConversations' | 'view' | 'conversationUsage'> {
+  return {
+    conversations: (cursor) => json(cursor === undefined ? base : `${base}?cursor=${cursor}`),
+    searchConversations: (query, cursor, signal) => {
+      const params = new URLSearchParams({ q: query });
+      if (cursor) params.set('cursor', cursor);
+      return fetch(`${base}/search?${params}`, {
+        credentials: 'same-origin',
+        ...(signal ? { signal } : {}),
+      }).then(jsonResponse<ConversationSearchPage>);
+    },
+    view: (id, options) => readConversation(json, id, options?.includeAttachmentStatus),
+    conversationUsage: (id, signal) =>
+      fetch(`${base}/${encodeURIComponent(id)}/usage`, {
+        credentials: 'same-origin',
+        ...(signal ? { signal } : {}),
+      }).then(jsonResponse<ConversationUsage>),
+  };
+}
+
 export function httpApi(
   fetch: typeof globalThis.fetch = globalThis.fetch.bind(globalThis),
   key: () => string = () => crypto.randomUUID(),
@@ -275,13 +322,7 @@ export function httpApi(
     async setApprovalMode(mode) {
       await json('/v1/settings/approvals', 'PUT', { mode });
     },
-    conversations: (cursor) => json(cursor === undefined ? base : `${base}?cursor=${cursor}`),
-    view: (id, options) => readConversation(json, id, options?.includeAttachmentStatus),
-    conversationUsage: (id, signal) =>
-      fetch(`${base}/${encodeURIComponent(id)}/usage`, {
-        credentials: 'same-origin',
-        ...(signal ? { signal } : {}),
-      }).then(jsonResponse<ConversationUsage>),
+    ...conversationReads(fetch, json),
     create: (reuseEmpty) => json(reuseEmpty ? `${base}?reuseEmpty=true` : base, 'POST'),
     rename: (id, title) => json(`${base}/${id}`, 'PATCH', { title }),
     resume: (id) => json(`${base}/${id}/resume`, 'POST'),

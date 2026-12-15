@@ -722,6 +722,12 @@ export type ProviderCloseReason =
   | "cost_limit";
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ProviderCredentialStatus".
+ */
+export type ProviderCredentialStatus =
+  "no_reference" | "missing" | "unreadable" | "unverified" | "verified" | "rejected";
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "TranscriptVerificationResponse".
  */
 export type TranscriptVerificationResponse = TranscriptVerification | TranscriptCallVerification;
@@ -3839,10 +3845,45 @@ export interface SecretSlotStatus {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ProviderCredential".
+ */
+export interface ProviderCredential {
+  reference: string;
+  provider: string;
+  use: string;
+  slot: string;
+  source?: string;
+  name?: string;
+  status: ProviderCredentialStatus;
+  shared: string[];
+  writable: boolean;
+  separateKey: boolean;
+  writeTarget: string;
+  catalogCheck: boolean;
+  keyUrl?: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ProviderCredentialCheckInput".
+ */
+export interface ProviderCredentialCheckInput {
+  reference: string;
+  target: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ProviderCredentialCheck".
+ */
+export interface ProviderCredentialCheck {
+  status: "verified" | "rejected" | "inconclusive" | "missing" | "unreadable" | "forbidden";
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "SecretSlotList".
  */
 export interface SecretSlotList {
   keys: SecretSlotStatus[];
+  providers?: ProviderCredential[];
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -3850,6 +3891,8 @@ export interface SecretSlotList {
  */
 export interface SecretWrite {
   reference: string;
+  target?: string;
+  separate?: "true";
   value: string;
 }
 /**
@@ -4133,6 +4176,39 @@ export interface ConversationPage {
   conversations: Conversation[];
   selectedId: ConversationId;
   nextCursor?: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ConversationSearchHit".
+ */
+export interface ConversationSearchHit {
+  conversation: Conversation;
+  kind: "title" | "voice" | "typed";
+  time: string;
+  /**
+   * First saved entry of the visible contribution. Omitted for title matches.
+   */
+  sequence?: number;
+  /**
+   * Opening contribution context for a title match.
+   */
+  preview?: string;
+  snippet: {
+    before: string;
+    match: string;
+    after: string;
+  };
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ConversationSearchPage".
+ */
+export interface ConversationSearchPage {
+  /**
+   * @maxItems 100
+   */
+  hits: ConversationSearchHit[];
+  nextCursor?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

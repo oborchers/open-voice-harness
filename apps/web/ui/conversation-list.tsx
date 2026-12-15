@@ -11,7 +11,12 @@ import {
   UserRound,
   X,
 } from 'lucide-react';
-import type { Conversation } from '@ovh/core/contracts';
+import type { Conversation, ConversationSearchHit } from '@ovh/core/contracts';
+import {
+  ConversationSearchField,
+  ConversationSearchResults,
+  type ConversationSearch,
+} from './conversation-search';
 import { IconButton } from './button';
 import { cn } from './cn';
 import { Brand } from './logo';
@@ -20,6 +25,9 @@ import { RenameDialog } from './rename-dialog';
 
 export interface ConversationListProps {
   items: Conversation[];
+  folder: string | undefined;
+  search: ConversationSearch;
+  openResult: (hit: ConversationSearchHit) => void;
   current: string | undefined;
   more: boolean;
   failed: boolean;
@@ -238,29 +246,17 @@ export function ConversationList(props: ConversationListProps) {
         <button type="button" className={row} onClick={props.home}>
           <Plus className="size-4" /> New conversation
         </button>
+        <ConversationSearchField search={props.search} />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
-        <h2 className="px-3 pt-4 pb-1 text-xs font-semibold text-muted">Recent</h2>
-        {props.failed && (
-          <p className="px-3 py-2 text-sm text-muted">Conversations could not be loaded.</p>
-        )}
-        <ul>
-          {props.items.map((conversation) => (
-            <Item
-              key={conversation.id}
-              conversation={conversation}
-              current={conversation.id === props.current}
-              open={props.open}
-              download={props.download}
-              remove={props.remove}
-              rename={props.rename}
-            />
-          ))}
-        </ul>
-        {props.more && (
-          <button type="button" className={cn(row, 'text-muted')} onClick={props.loadMore}>
-            Show older
-          </button>
+        {props.search.active ? (
+          <ConversationSearchResults
+            search={props.search}
+            folder={props.folder}
+            open={props.openResult}
+          />
+        ) : (
+          <RecentConversations {...props} />
         )}
       </div>
       <Footer
@@ -269,5 +265,34 @@ export function ConversationList(props: ConversationListProps) {
         buttonRef={props.settingsButton}
       />
     </nav>
+  );
+}
+
+function RecentConversations(props: ConversationListProps) {
+  return (
+    <>
+      <h2 className="px-3 pt-4 pb-1 text-xs font-semibold text-muted">Recent</h2>
+      {props.failed && (
+        <p className="px-3 py-2 text-sm text-muted">Conversations could not be loaded.</p>
+      )}
+      <ul>
+        {props.items.map((conversation) => (
+          <Item
+            key={conversation.id}
+            conversation={conversation}
+            current={conversation.id === props.current}
+            open={props.open}
+            download={props.download}
+            remove={props.remove}
+            rename={props.rename}
+          />
+        ))}
+      </ul>
+      {props.more && (
+        <button type="button" className={cn(row, 'text-muted')} onClick={props.loadMore}>
+          Show older
+        </button>
+      )}
+    </>
   );
 }

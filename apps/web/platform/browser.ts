@@ -80,7 +80,7 @@ export interface BrowserEnv {
   watchPage(work: () => void): () => void;
   every(this: void, milliseconds: number, work: () => void): () => void;
   /** Runs the work once, after what is already queued. */
-  later: (work: () => void) => () => void;
+  later: (work: () => void, milliseconds?: number) => () => void;
   /** A local address for showing a file before it is uploaded. */
   preview(file: Blob): { url: string; release: () => void };
   uuid(): string;
@@ -200,8 +200,8 @@ export function browserEnv(view: Window = window): BrowserEnv {
       return { url, release: () => URL.revokeObjectURL(url) };
     },
     uuid: () => crypto.randomUUID(),
-    later(work) {
-      const timer = view.setTimeout(work);
+    later(work, milliseconds) {
+      const timer = view.setTimeout(work, milliseconds);
       return () => view.clearTimeout(timer);
     },
     every(milliseconds, work) {

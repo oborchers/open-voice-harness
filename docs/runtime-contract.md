@@ -838,7 +838,7 @@ these generated types. `GET /v1/openapi.json` serves the generated document.
 | `GET /v1/events?after=<seq>`   | Server-sent events after an exclusive cursor                                             |
 | `GET /v1/config/effective`     | Effective configuration and provenance                                                   |
 | `GET /v1/settings/effective`   | Read-only browser configuration with value sources                                       |
-| `GET /v1/settings/secrets`     | Key references with store, set state and whether this request may replace them           |
+| `GET /v1/settings/secrets`     | Provider uses, credential sources, shared references and check status                    |
 | `GET /v1/openapi.json`         | Generated API specification                                                              |
 
 All `/v1` rejections use JSON with an `error` string, including browser
@@ -1030,6 +1030,7 @@ Browser exceptions are explicit method/path pairs:
   bearer or browser sign-in identity.
 - `POST /v1/requests/answer`.
 - `GET /v1/conversations`, `POST /v1/conversations`.
+- `GET /v1/conversations/search`.
 - `GET /v1/conversations/:id`, `DELETE /v1/conversations/:id`.
 - `POST /v1/conversations/:id/resume`.
 - `POST /v1/conversations/:id/messages`, `GET /v1/conversations/:id/messages/:message`, and `POST /v1/conversations/:id/messages/:message/cancel`.
@@ -2909,14 +2910,43 @@ service is rejected when `NODE_ENV=test`.
 ### Browser key settings
 
 Open **Settings > API keys**, or visit `/settings/api-keys`.
-`GET /v1/settings/secrets` lists declared service slots with configured
-references, their store, set/not-set status and whether this request may replace
-them. It never returns saved values. Each password field replaces one reference
-through its selected store with `POST /settings/secrets`. `GET
-/settings/secrets` redirects to the page. The app's HTML is served with
-`X-Frame-Options: DENY` and `frame-ancestors 'none'`.
-Environment references are read-only. Changes apply when the provider next reads
-its credential, not to an already connected provider session.
+`GET /v1/settings/secrets` returns the provider uses and their credential
+sources. Each use distinguishes no reference, missing value, unreadable source,
+stored and unchecked, provider rejection, and a verified model list. A failing
+source leaves the other uses visible. The legacy `keys` array contains bound
+slots whose sources could be read. Neither list carries the stored value.
+
+The instance and credential name together identify a shared storage target.
+The page names every affected use in this working folder before a save.
+The selected voice key includes the adapter’s own reasoning and any text chat
+that uses the same adapter for inference. If explicitly enabled, conversation
+titles are shown on the text or summary credential selected for title generation. `POST /settings/secrets` requires the current `target` from the
+listing for a shared replacement. If either the source or its uses changed,
+reload the page before retrying. Any other workspace that refers to the same
+name in that store also reads the replacement.
+
+An eligible voice adapter can use a separate key in a private file on the server
+from a direct local browser. The key applies to this working folder, profile,
+adapter and configured source. It takes effect the next time the adapter reads
+its credential and leaves the original source available to other uses.
+Environment values are managed on the server and take effect on restart.
+An existing provider connection keeps its current authentication.
+
+`POST /v1/settings/secrets/check` explicitly requests access to the selected
+Live adapter's model catalog. It takes the use's `reference` and `target`. This is
+the catalog request used in initial setup. It makes no inference or voice
+connection. Success confirms that the credential could list models. A separate
+call would be needed to confirm call access. Network failure and catalog
+permission errors leave credential validity unresolved. OVH keeps confirmed
+catalog results on the server for the same credential, using a local signed
+record that contains no credential value. No catalog request runs when the
+key settings open or when a value is saved. Some integrations have no
+metadata-only test. A request to those services can incur usage charges.
+
+`GET /settings/secrets` redirects to the settings page. The app serves HTML
+with `X-Frame-Options: DENY` and `frame-ancestors 'none'`.
+Client access to OVH and sign-in for external MCP servers are managed in their
+own settings.
 
 Access requires either `auth.mode = "none"` on a loopback bind with no
 `public_url`, or an authenticated OIDC browser session. Token mode is forbidden,
@@ -2939,7 +2969,8 @@ while suppressing referrers sent to other origins.
 
 After Host/Origin and media-type checks, each write attempt counts toward five
 per TCP peer and twenty overall per fixed minute. A missing peer address is
-rejected. The listener obtains the address from `server.requestIP`, never from
+rejected. Explicit catalog checks use a separate limit with the same counts.
+The listener obtains the address from `server.requestIP`, never from
 forwarding headers. Behind a proxy, all users share the proxy's bucket. The global
 limit is the effective aggregate brake. Rejected body and store attempts also
 count. Restart resets these in-memory counters.

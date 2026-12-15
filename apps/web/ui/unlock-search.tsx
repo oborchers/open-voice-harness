@@ -84,7 +84,8 @@ function Provider({
         </label>
       ) : (
         <p className="text-sm text-muted">
-          Needs an API key from {choice?.label}. After applying, save it under{' '}
+          {choice?.label} needs an API key. After applying, see the active source or enter a key
+          under{' '}
           <a
             href="/settings/api-keys"
             className="text-accent underline"
@@ -95,7 +96,7 @@ function Provider({
           >
             API keys
           </a>
-          . The profile stores only a reference to it.
+          .
         </p>
       )}
     </div>
@@ -134,13 +135,13 @@ export function UnlockSearch({
     <Section title="Web search" intro="Let the voice look things up. Queries leave this computer.">
       {search.mode === 'custom' && (
         <p className="mb-2 text-sm">
-          Your profile file configures its own search. To turn that one off, remove it there.
+          Search is supplied by another integration. Check Settings for that integration to see its
+          access options.
         </p>
       )}
       {search.mode === 'hosted' && search.provider && (
         <p className="mb-2 text-sm">
-          Your profile file also configures {search.provider}. It stays available next to hosted
-          search.
+          {search.provider} is also configured and stays available next to hosted search.
         </p>
       )}
       <form onSubmit={save}>

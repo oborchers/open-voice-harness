@@ -7,14 +7,14 @@ import { agentToolCatalog } from '@ovh/agents';
 import type { RegisteredLiveAdapter, RuntimeConfig } from '@ovh/core/contracts';
 import { bindPolicy } from '../ingress/security';
 import { SetupFailure } from '../ingress/setup';
-import type { SecretSlot } from '../ingress/secret-settings';
+import type { SecretSlot } from '../ingress/provider-credentials';
 import { probePorts } from '../platform/listener';
 import { runningServer } from '../platform/server-lock';
 import { configuration, type LaunchOptions } from './configuration';
 import { liveRegistry } from './live-registry';
 import { configuredLiveSettings } from './live-settings';
 import { providerReachable, validateLiveModel } from './model-check';
-import { liveSecrets } from './secrets';
+import { liveSecrets, workspaceSecrets } from './secrets';
 import { loadSources } from './sources';
 import { databaseCheck } from './doctor-database';
 
@@ -36,7 +36,7 @@ export async function doctor(options: LaunchOptions): Promise<Check[]> {
     configuredLiveSettings(loaded, registry);
     const { profile, server } = loaded.config.values;
     const diagnostics = await Promise.all([
-      liveChecks(profile, registry, loaded.home),
+      liveChecks(profile, registry, workspaceSecrets(loaded)),
       portChecks(loaded.home, server),
     ]);
     const sources = loadSources(loaded, []).sources.diagnostics ?? [];
@@ -138,7 +138,7 @@ function startupCatalog(
 async function liveChecks(
   profile: RuntimeConfig['profile'],
   registry: ReturnType<typeof liveRegistry>,
-  home: string,
+  options: import('../platform/secrets').SecretOptions,
 ): Promise<Check[]> {
   if (!profile.live.adapter) {
     return [
@@ -182,7 +182,7 @@ async function liveChecks(
           'This adapter has no Live model list. Select a hosted provider to verify an API key.',
       },
     ];
-  const slot = liveSecrets(profile, descriptor, { home }).entries.get(
+  const slot = liveSecrets(profile, descriptor, options).entries.get(
     `live.${descriptor.id}.api_key`,
   );
   const { check, key } = await checkStorage(slot);

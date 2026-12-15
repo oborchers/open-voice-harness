@@ -30,6 +30,7 @@ function fixture(config: RuntimeConfig = effectiveConfig([], false).values) {
     config,
     origins: new Set([origin]),
     slots,
+    snapshot: () => ({ slots }),
     now: () => now,
     audit: (data: SecretAudit) => {
       audits.push(data);
@@ -115,7 +116,8 @@ test('all settings responses include security headers, forms never prefill and f
   secure((await f.route(f.request('POST', form()), 'peer'))!, 429);
   f.fail(true, false);
   const unavailable = (await f.route(f.list()))!;
-  secure(unavailable, 500);
+  secure(unavailable, 200);
+  expect(await unavailable.clone().json()).toEqual({ keys: [] });
   expect(await unavailable.text()).not.toContain('synthetic-sentinel');
 });
 
