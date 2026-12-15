@@ -556,12 +556,22 @@ test('messages and task status keep their principal and owner across selection, 
     const mcpAsk = await rpc(
       f.runtime.url,
       'tools/call',
-      { name: 'ask', arguments: { question: 'MCP question for A?', idempotency_key: 'mcp-ask' } },
+      {
+        name: 'ask',
+        arguments: {
+          question: 'MCP question for A?',
+          idempotency_key: 'mcp-ask',
+          task_id: accepted.result.taskId,
+        },
+      },
       false,
       { Authorization: `Bearer ${worker}` },
     );
     const mcpView = mcpAsk.result['structuredContent'] as import('@ovh/core/contracts').MessageView;
-    expect(mcpView.message.sessionId).toBe(id);
+    expect(mcpView).toMatchObject({
+      message: { sessionId: id },
+      details: { taskId: accepted.result.taskId },
+    });
     const mcpGet = await rpc(
       f.runtime.url,
       'tools/call',
@@ -650,7 +660,12 @@ test('messages and task status keep their principal and owner across selection, 
         f.runtime.attention.settle?.(attempt.id, { outcome: 'uncertain' });
     });
     await Bun.sleep(750);
-    expect(spoken.filter((input) => input.text.includes('MCP question for A?'))).toHaveLength(1);
+    const quotes = spoken.filter((input) => input.text.includes('MCP question for A?'));
+    expect(quotes).toHaveLength(1);
+    expect(JSON.parse(quotes[0]!.text)).toMatchObject({
+      messageId: mcpView.message.id,
+      taskId: accepted.result.taskId,
+    });
     expect(JSON.stringify(f.lives.get(fresh.snapshot.session.id)!.received)).not.toContain(
       'MCP question for A?',
     );
@@ -1366,6 +1381,11 @@ test('two identical questions retain their distinct task and reply route in the 
       ),
     ).toEqual([first, second, undefined]);
     expect(f.runtime.store.conversations.selected(f.cwd)).toBe(b.snapshot.session.id);
+    expect(
+      JSON.parse((await f.runtime.tools.invoke('agent_status', { task_id: second })).text),
+    ).toMatchObject({
+      status: 'failed',
+    });
     await f.request('/v1/conversations/' + a + '/resume', 'POST', 'test-questions-resume');
     const open = f.runtime.inputs.list();
     expect(
