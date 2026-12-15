@@ -17,7 +17,7 @@ import type { Workspace } from './workspace';
 
 interface CallViewTarget {
   call: DisplayedCall;
-  local: boolean;
+  onThisDevice: boolean;
 }
 
 type Reading = ReturnType<typeof useActiveCall>;
@@ -54,7 +54,7 @@ export function useCallView({
   const openCallView = reported
     ? () => {
         open(reported.conversationId);
-        setScreen({ target: { call: reported, local }, shown: true });
+        setScreen({ target: { call: reported, onThisDevice: local }, shown: true });
       }
     : undefined;
   const callStatus = (
@@ -97,10 +97,12 @@ export function useCallView({
 function callViewState(target: CallViewTarget, status: Reading, ws: Workspace) {
   const call = status.call?.id === target.call.id ? status.call : null;
   const ended = !call && !status.stale && status.observedAt !== undefined;
-  const local = !!call && target.local && ws.calling && ws.live === call.conversationId;
-  const ending = status.ending || (local && ws.state.phase === 'ending');
-  const connected = local && ws.state.phase === 'active' && ws.state.status !== 'reconnecting';
-  return { call, ended, local, ending, connected };
+  const onThisDevice =
+    !!call && target.onThisDevice && ws.calling && ws.live === call.conversationId;
+  const ending = status.ending || (onThisDevice && ws.state.phase === 'ending');
+  const connected =
+    onThisDevice && ws.state.phase === 'active' && ws.state.status !== 'reconnecting';
+  return { call, ended, onThisDevice, ending, connected };
 }
 
 function localLabel(ws: Workspace, connected: boolean) {
@@ -113,7 +115,7 @@ function localLabel(ws: Workspace, connected: boolean) {
 function statusLabel(view: ReturnType<typeof callViewState>, status: Reading, ws: Workspace) {
   if (view.ending) return 'Ending call';
   if (view.ended) return 'Call ended';
-  if (view.local) return localLabel(ws, view.connected);
+  if (view.onThisDevice) return localLabel(ws, view.connected);
   return view.call && !status.stale
     ? displayedCallLabel[view.call.state]
     : 'Call status unavailable';
@@ -151,7 +153,7 @@ function CallActions({
   ws: Workspace;
   close: () => void;
 }) {
-  const { call, connected, ended, ending, local } = view;
+  const { call, connected, ended, ending, onThisDevice } = view;
   const MuteIcon = ws.muted ? MicOff : Mic;
   return (
     <footer className="shrink-0 border-t border-line bg-raise pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
@@ -160,7 +162,7 @@ function CallActions({
           <History className="size-5" aria-hidden="true" />
           History
         </CallAction>
-        {local && (
+        {onThisDevice && (
           <>
             <CallAction
               className={ws.muted ? 'flex-1 border-warn bg-soft text-warn' : 'flex-1'}
@@ -186,8 +188,8 @@ function CallActions({
           <CallAction
             className="flex-1"
             variant="danger"
-            disabled={ending || !call || (!local && status.stale)}
-            onClick={() => call && finishCall(call, status, ws, local)}
+            disabled={ending || !call || (!onThisDevice && status.stale)}
+            onClick={() => call && finishCall(call, status, ws, onThisDevice)}
           >
             <PhoneOff className="size-5" aria-hidden="true" />
             End call
@@ -235,11 +237,11 @@ function CallViewNotices({
   failed: boolean;
 }) {
   const { state, call } = ws;
-  const warning = view.local ? (state.idleWarning ?? state.providerWarning) : undefined;
+  const warning = view.onThisDevice ? (state.idleWarning ?? state.providerWarning) : undefined;
   const notice = view.ended ? endNotice(state) : undefined;
   return (
     <>
-      {view.local && <AudioRecovery state={state} resume={call.resumeAudio} />}
+      {view.onThisDevice && <AudioRecovery state={state} resume={call.resumeAudio} />}
       {warning && (
         <div className="flex flex-wrap items-center gap-2 text-sm text-warn">
           <p role="status" className="wrap-anywhere">
@@ -269,14 +271,14 @@ function CallViewStatus({
   ws: Workspace;
   env: BrowserEnv;
 }) {
-  const { call, local } = view;
+  const { call, onThisDevice } = view;
   return (
     <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
       <p role="status" className="font-medium">
         {statusLabel(view, status, ws)}
       </p>
       {call && <CallElapsed env={env} reading={status} seconds={call.durationSeconds} />}
-      {call && !local && <p className="text-muted">{call.device ?? 'Another device'}</p>}
+      {call && !onThisDevice && <p className="text-muted">{call.device ?? 'Another device'}</p>}
     </div>
   );
 }
