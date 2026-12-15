@@ -335,6 +335,7 @@ function conversationReads(
 ): Pick<
   Api,
   | 'conversations'
+  | 'inbox'
   | 'organizeConversation'
   | 'searchConversations'
   | 'view'
