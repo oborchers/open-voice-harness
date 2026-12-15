@@ -35,13 +35,15 @@ export function taskState(view: MessageView): Record<string, unknown> {
         : {}),
   };
 }
-function stoppedDelivery({ details, message: { state }, validity }: MessageView) {
+function stoppedDelivery({ attempts, details, message: { state }, validity }: MessageView) {
   if (state === 'expired')
     return failure(details.type === 'ask' ? 'Question expired' : 'Message expired');
   if (state === 'uncertain' && details.callEnded) return failure('Voice delivery uncertain');
+  if (state === 'withdrawn' || state === 'superseded') return { status: 'cancelled' };
+  if (attempts.some((attempt) => attempt.state === 'pending')) return;
   if (validity === 'expired')
     return { ...failure('Message expired'), lastUpdatedAt: details.expiresAt ?? details.createdAt };
-  if (['withdrawn', 'superseded'].includes(validity ?? state)) return { status: 'cancelled' };
+  if (validity === 'withdrawn' || validity === 'superseded') return { status: 'cancelled' };
 }
 function failure(message: string) {
   return { status: 'failed', error: { code: -32000, message } };

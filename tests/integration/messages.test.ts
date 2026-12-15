@@ -418,6 +418,24 @@ test('MCP notice expiry ends pending delivery and keeps its original handle and 
       ...stored,
       validity: 'expired',
     });
+
+    const sent = runtime.messages.notify({
+      ...notice,
+      idempotency_key: 'in-flight-notice',
+      priority: 'silent',
+      expires_in: 1,
+    });
+    const attempt = runtime.attention.take?.('silent');
+    if (!attempt) throw new Error('Expected an in-flight delivery attempt');
+    const sentTask = () => rpc(runtime.url, 'tasks/get', { taskId: sent.message.id });
+    now += 1000;
+    expect(runtime.messages.get(sent.message.id).validity).toBe('expired');
+    expect((await sentTask()).result).toMatchObject({ status: 'working' });
+    runtime.attention.settle?.(attempt.attemptId, { outcome: 'accepted' });
+    expect((await sentTask()).result).toMatchObject({
+      status: 'completed',
+      result: { structuredContent: { validity: 'expired' } },
+    });
   } finally {
     controlled.mockRestore();
   }

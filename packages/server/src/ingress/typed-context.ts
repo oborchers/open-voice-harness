@@ -30,19 +30,14 @@ export class TypedContext {
       session,
       store: { conversations },
     } = this.options;
-    const at = this.options.now();
+    const asOf = Date.parse(this.options.now());
     const prefix =
-      this.cached && this.cached.before <= before && Date.parse(at) < this.cached.until
+      this.cached && this.cached.before <= before && asOf < this.cached.until
         ? this.cached
         : undefined;
     const history = [
       prefix?.text,
-      ...conversations.modelHistory.before(
-        session,
-        (prefix?.before ?? 1) - 1,
-        before,
-        Date.parse(at),
-      ),
+      ...conversations.modelHistory.before(session, (prefix?.before ?? 1) - 1, before, asOf),
     ]
       .filter(Boolean)
       .join(',');
@@ -51,7 +46,7 @@ export class TypedContext {
         ? {
             before,
             text: history,
-            until: prefix?.until ?? conversations.modelHistory.nextNoticeExpiry(session, at),
+            until: prefix?.until ?? conversations.modelHistory.nextNoticeExpiry(session, asOf),
           }
         : undefined;
     return [history, ...conversations.modelHistory.lateReplies(session, before)]

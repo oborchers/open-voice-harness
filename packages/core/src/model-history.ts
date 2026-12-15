@@ -98,7 +98,7 @@ export class ModelHistory {
     const validity = row && source ? noticeValidity(row, source, asOf) : undefined;
     return this.quoteMessage(messageId, quote, source, validity);
   }
-  nextNoticeExpiry(id: SessionId, at: string): number {
+  nextNoticeExpiry(id: SessionId, asOf: number): number {
     const { expiry } = this.db
       .query(
         `SELECT min(json_extract(value,'$.data.expiresAt')) AS expiry
@@ -106,7 +106,7 @@ export class ModelHistory {
       AND json_extract(value,'$.data.type')='notify'
       AND json_extract(value,'$.data.expiresAt')>?`,
       )
-      .get(id, at) as { expiry: string | null };
+      .get(id, new Date(asOf).toISOString()) as { expiry: string | null };
     return expiry ? Date.parse(expiry) : Infinity;
   }
   hasUnconfirmedCallQuote(id: SessionId, providerGen: number): boolean {
