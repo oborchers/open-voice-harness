@@ -240,16 +240,16 @@ function continuationContext(
       saved_history: entries.flatMap(({ sequence, role, text, taskId, attachments, messageId }) => {
         const gap = gaps.get(sequence);
         if (!gap) return [];
-        if (role === 'agent' && messageId) {
-          const external = store.conversations.modelHistory.historyMessage(
-            sessionId,
-            messageId,
-            text,
-            'restored',
-          );
-          return external ? [{ role, external }] : [];
-        }
-        return [{ role, text: text.slice(0, gap.prefix), taskId, attachments }];
+        const backChannel = role === 'agent' && messageId;
+        const external = backChannel
+          ? store.conversations.modelHistory.historyMessage(sessionId, messageId, text, 'restored')
+          : undefined;
+        if (backChannel && !external) return [];
+        return [
+          external
+            ? { role, external }
+            : { role, text: text.slice(0, gap.prefix), taskId, attachments },
+        ];
       }),
     }),
   });
