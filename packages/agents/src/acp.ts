@@ -91,6 +91,17 @@ export class AcpAgent implements AgentBackend {
     return () => this.listeners.delete(listener);
   }
   async startAgent(input: AgentLaunch, reference?: string): Promise<void> {
+    await this.open(input, async () => this.openSession(input, reference));
+  }
+  /** Use only on a disposable adapter. Initialization never opens an ACP session. */
+  async check(input: AgentLaunch): Promise<void> {
+    try {
+      await this.open(input, () => this.initialize());
+    } finally {
+      this.close();
+    }
+  }
+  private async open(input: AgentLaunch, next: () => Promise<unknown>): Promise<void> {
     if (input.agentId !== this.ports.agentId) throw new Error('Unknown agent');
     this.close();
     this.startTimeout = input.startTimeoutMs ?? 0;
@@ -119,13 +130,13 @@ export class AcpAgent implements AgentBackend {
     }
     this.rpc.connect(channel);
     try {
-      await this.openSession(input, reference);
+      await next();
     } catch (error) {
       if (token === this.connectionToken) this.close();
       throw error;
     }
   }
-  private async openSession(input: AgentLaunch, reference: string | undefined): Promise<void> {
+  private async initialize() {
     const init = object(
       await this.rpc.request(
         'initialize',
@@ -140,6 +151,10 @@ export class AcpAgent implements AgentBackend {
     if (init['protocolVersion'] !== 1) throw new Error('Unsupported ACP revision');
     const capabilities = object(init['agentCapabilities']);
     this.ports.capture?.({ phase: 'setup', capabilities });
+    return capabilities;
+  }
+  private async openSession(input: AgentLaunch, reference: string | undefined): Promise<void> {
+    const capabilities = await this.initialize();
     const { method, params } = sessionSetup(input, capabilities, reference);
     this.loading = method === 'session/load';
     this.session = reference ?? '';

@@ -4,20 +4,23 @@ export const agentDefinitions: LiveTool[] = [
   {
     name: 'agent_list',
     description:
-      'List configured agents with actual capabilities and executionRoute. direct_model_api means OVH calls the model API. agent_managed means access is managed outside OVH and may still incur costs. unknown means the route is unverified. Keep these separate from the call reasoning model. Never infer an account, subscription or price.',
+      'List configured agents with capabilities and executionRoute. preferred marks the default for new work when the user gives no agent name. direct_model_api means OVH calls the model API. agent_managed means access is managed outside OVH and may still incur costs. unknown means the route is unverified. Keep these separate from the call reasoning model. Never infer an account, subscription or price.',
     effect: 'read',
     parameters: { type: 'object', additionalProperties: false, properties: {}, required: [] },
   },
   {
     name: 'agent_working_folder',
     description:
-      "Preview the directory for one local ACP task without starting anything. Use the user's exact directory name or path. If ambiguous, give the distinguishing parent folders and wait for the user to name one. Do not combine this lookup with agent_submit in the same round. If resolved, tell the user the folder before submitting with the exact returned workingFolder. If the folder is unavailable, ask for a different path.",
+      "Preview the directory for one local ACP task without starting anything. Pass null for the selected default, or use the agent the user named. Use the user's exact directory name or path. If ambiguous, give the distinguishing parent folders and wait for the user to name one. Do not combine this lookup with agent_submit in the same round. If resolved, tell the user the folder before submitting with the returned agent and the exact returned workingFolder. If the folder is unavailable, ask for a different path.",
     effect: 'read',
     parameters: {
       type: 'object',
       additionalProperties: false,
       properties: {
-        agent: { type: 'string' },
+        agent: {
+          type: ['string', 'null'],
+          description: 'Use the named agent, or null for the agent selected in Settings.',
+        },
         working_folder: {
           type: ['string', 'null'],
           minLength: 1,
@@ -47,12 +50,15 @@ export const agentDefinitions: LiveTool[] = [
   {
     name: 'agent_submit',
     description:
-      'Assign work. The initial startState is starting. A queued task waits for a free slot and starts automatically. Read statusNotice aloud when queued, and do not claim a confirmed start. Say the agent is starting, never running until status confirms it. Acceptance alone is not a confirmed start or completion. First check agent_list for the explicitly requested agent. If absent, name it as unavailable and ask before choosing another. Tell the user the selected agent and its execution route when delegating. For a requested ACP folder, first use agent_working_folder and tell the user the resolved destination. Pass the exact returned workingFolder and never fall back to the default after a folder error. If the route is part of the choice, explain the options before submitting. Use the same idempotency key on replay. If an accepted task fails or its outcome is unknown, report its status. Never automatically resubmit it or substitute another agent or your own model. Do not duplicate delegated research with your own web search; identify separate sources if both occurred.',
+      'Assign work. The initial startState is starting. A queued task waits for a free slot and starts automatically. Read statusNotice aloud when queued, and do not claim a confirmed start. Say the agent is starting, never running until status confirms it. Acceptance alone is not a confirmed start or completion. First check agent_list. Use the explicitly requested agent when named. For new work without a named agent, use null if agent_list shows a preferred agent. Ask when no default is selected. When continuing a task, use its original agent. If absent, name it as unavailable and ask before choosing another. Tell the user the selected agent and its execution route when delegating. For a requested ACP folder, first use agent_working_folder and tell the user the resolved destination. Pass the exact returned workingFolder and never fall back to the default after a folder error. If the route is part of the choice, explain the options before submitting. Use the same idempotency key on replay. If an accepted task fails or its outcome is unknown, report its status. Never automatically resubmit it or substitute another agent or your own model. Do not duplicate delegated research with your own web search; identify separate sources if both occurred.',
     parameters: {
       type: 'object',
       additionalProperties: false,
       properties: {
-        agent: { type: 'string' },
+        agent: {
+          type: ['string', 'null'],
+          description: 'Use the named agent, or null for the agent selected in Settings.',
+        },
         prompt: { type: 'string' },
         idempotency_key: { type: 'string' },
         attachments: {

@@ -29,6 +29,8 @@ const operations = new Map<string, Operation>([
   ['PUT /v1/settings/capabilities', 'unlock'],
   ['POST /v1/settings/capabilities/apply', 'unlock'],
   ['POST /v1/settings/coding-agents', 'unlock'],
+  ['POST /v1/settings/agent-check', 'unlock'],
+  ['PUT /v1/settings/agent-target', 'unlock'],
   ['GET /v1/session', 'operator'],
   ['GET /v1/events', 'events'],
   ['GET /v1/audio', 'operator'],

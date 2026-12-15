@@ -27,6 +27,7 @@ import {
   type LayerChange,
   type OfferedTool,
 } from './unlock-layer';
+import { agentSettingsTargets, checkAgent, type AgentSettingsRuntime } from './agent-settings';
 
 type Profile = RuntimeConfig['profile'];
 
@@ -38,6 +39,9 @@ export interface CapabilityOptions {
   offered(): OfferedTool[];
   busy(): string | undefined;
   reload(): void;
+  agentRuntime(): AgentSettingsRuntime | undefined;
+  agentTargets(): NonNullable<CapabilitySettings['agentTargets']>;
+  preferredAgent: { name: string | null };
   mcpUrl(): string;
   hasProgram?: ((name: string) => boolean) | undefined;
 }
@@ -136,8 +140,13 @@ function agents(config: EffectiveConfig, has: (name: string) => boolean): Capabi
 }
 
 function capabilitySections({ values }: EffectiveConfig): string {
-  const { tools, agents: configured, agent_jobs: jobs } = values.profile;
-  return JSON.stringify([tools, configured, jobs]);
+  const {
+    tools,
+    agents: configured,
+    agent_jobs: jobs,
+    voice_agent_targets: targets,
+  } = values.profile;
+  return JSON.stringify([tools, configured, jobs, targets]);
 }
 
 export function capabilityTools<T extends string>(
@@ -167,6 +176,8 @@ function current(options: CapabilityOptions): CapabilitySettings {
     skillTools: capabilityTools(profile, readingByDefault, skillToggleTools),
     allTools: !enabled,
     agents: agents(config, has),
+    agentTargets: options.agentTargets(),
+    preferredAgent: options.agentRuntime()?.preferredAgent() ?? null,
     otherAgents: Object.keys(profile.agents ?? {}).filter(
       (name) => !Object.hasOwn(codingAgents, name),
     ),
@@ -196,6 +207,7 @@ function tookEffect(profile: Profile, change: CapabilityChange): boolean {
     same(change.tools, (name) => enabled?.includes(name) ?? true) &&
     same(change.agents, (name) => Boolean(profile.agents?.[name])) &&
     same(change.handWork, (name) => profile.agent_jobs?.agents?.includes(name) ?? false) &&
+    same(change.voiceWork, (name) => profile.voice_agent_targets?.[name] === true) &&
     (!change.search || searchMode(profile) === change.search.mode)
   );
 }
@@ -283,6 +295,22 @@ function capabilityControl(options: CapabilityOptions): CapabilityControl {
   };
   return {
     get,
+    check: (name) =>
+      checkAgent(
+        options.agentRuntime(),
+        options.agentTargets().find((target) => target.name === name),
+      ),
+    select(name) {
+      if (
+        name !== null &&
+        !options.agentTargets().some((target) => target.name === name && target.voice === 'allowed')
+      )
+        throw new CapabilityConflict(
+          'Choose an agent that can receive work on the current voice route.',
+        );
+      options.preferredAgent.name = name;
+      return get();
+    },
     set(change) {
       requireAddable(change, get().agents);
       save(options, change);
@@ -306,23 +334,35 @@ function capabilityControl(options: CapabilityOptions): CapabilityControl {
 /** Binds the settings to the running server. */
 export function runtimeCapabilities(
   holder: {
-    current(): { config: EffectiveConfig };
+    current(): ReturnType<typeof configuration>;
     active():
       | {
           runtimes: {
             busy(): string | undefined;
-            current(): { services: { tools: { modelDefinitions(): OfferedTool[] } } };
+            current(): {
+              services: { tools: { modelDefinitions(): OfferedTool[] } };
+              agentSettings(): AgentSettingsRuntime;
+            };
           };
         }
       | undefined;
     reload(): void;
   },
-  options: Pick<CapabilityOptions, 'launch' | 'registry' | 'tokens' | 'mcpUrl' | 'hasProgram'> & {
+  options: Pick<
+    CapabilityOptions,
+    'launch' | 'registry' | 'tokens' | 'mcpUrl' | 'hasProgram' | 'preferredAgent'
+  > & {
     audit?: (before: EffectiveConfig['values'], after: EffectiveConfig['values']) => void;
   },
 ): CapabilityControl {
+  const agentRuntime = () => holder.active()?.runtimes.current().agentSettings();
   return capabilityControl({
     ...options,
+    agentRuntime,
+    agentTargets: () => {
+      const runtime = agentRuntime();
+      return runtime ? agentSettingsTargets(holder.current(), runtime) : [];
+    },
     active: () => holder.current().config,
     offered: () => holder.active()?.runtimes.current().services.tools.modelDefinitions() ?? [],
     busy: () => holder.active()?.runtimes.busy(),

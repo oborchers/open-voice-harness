@@ -41,6 +41,8 @@ function useUnlock(api: Api, openKeys: () => void) {
     secret,
     openKeys,
     change: (change) => run(() => api.changeCapabilities(change)),
+    selectAgent: (agent) => run(() => api.selectAgent(agent)),
+    checkAgent: (agent) => api.checkAgent(agent),
     token: (change) => {
       setSecret(undefined);
       run(async () => {
