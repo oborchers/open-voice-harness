@@ -47,6 +47,14 @@ export function revokeToken(options: LaunchOptions, id: string): void {
   withTokens(options, (tokens) => tokens.revoke(id));
 }
 
+export function setTokenTranscriptVerify(
+  options: LaunchOptions,
+  id: string,
+  enabled: boolean,
+): void {
+  withTokens(options, (tokens) => tokens.setTranscriptVerify(id, enabled));
+}
+
 export function rotateToken(options: LaunchOptions, id: string): string {
   const token = newToken();
   withTokens(options, (tokens) => tokens.rotate(id, token));

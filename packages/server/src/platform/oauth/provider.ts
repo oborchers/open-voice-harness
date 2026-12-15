@@ -1,4 +1,4 @@
-import type { OidcConfig, RemoteOAuthConfig } from '@ovh/core/contracts';
+import type { OAuthClientAccess, OidcConfig, RemoteOAuthConfig } from '@ovh/core/contracts';
 import type {
   AuthorizationParams,
   OAuthServerProvider,
@@ -164,6 +164,22 @@ export class HarnessOAuthProvider implements OAuthServerProvider {
     const family = this.store.revoke(client.client_id, request.token);
     if (family) this.revoke(family);
     return Promise.resolve();
+  }
+  clients(): OAuthClientAccess[] {
+    const ids = new Set(
+      this.store
+        .activeGrants()
+        .filter((grant) => this.allowed(grant))
+        .map(({ clientId }) => clientId),
+    );
+    const clients: OAuthClientAccess[] = [];
+    for (const id of [...ids].sort()) {
+      const client = this.store.client(id);
+      if (!client) continue;
+      const name = client.client_name;
+      clients.push({ id, ...(name ? { name } : {}), submit: this.canSubmit(id) });
+    }
+    return clients;
   }
   credential(token: string) {
     const grant = this.access(token);
