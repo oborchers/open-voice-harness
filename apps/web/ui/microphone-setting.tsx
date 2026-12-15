@@ -43,24 +43,13 @@ function useMicrophones(microphones: BrowserEnv['microphones']) {
 export function MicrophoneSetting({ env }: { env: BrowserEnv }) {
   const [selected, setSelected] = useState(() => env.stored(microphoneKey) ?? '');
   const { devices, error, busy, allow } = useMicrophones(env.microphones);
-  const listed = devices?.map(({ deviceId, label }, index) => ({
-    value: `device:${deviceId}`,
-    label: label || `Microphone ${index + 1}`,
-  }));
-  const value = selected ? `device:${selected}` : 'default';
-  const unavailable = selected && devices && !listed?.some((option) => option.value === value);
+  const { value, options, unavailable } = microphoneOptions(selected, devices);
   return (
     <div className="space-y-2">
       <SettingSelect
         label="Microphone"
         value={value}
-        options={[
-          { value: 'default', label: 'System default' },
-          ...(listed ?? []),
-          ...(selected && (!devices || unavailable)
-            ? [{ value, label: unavailable ? 'Saved microphone unavailable' : 'Saved microphone' }]
-            : []),
-        ]}
+        options={options}
         change={(next) => {
           const id = next === 'default' ? '' : next.slice('device:'.length);
           env.store(microphoneKey, id);
@@ -86,4 +75,18 @@ export function MicrophoneSetting({ env }: { env: BrowserEnv }) {
       )}
     </div>
   );
+}
+
+function microphoneOptions(selected: string, devices: MediaDeviceInfo[] | undefined) {
+  const listed = (devices ?? []).map(({ deviceId, label }, index) => ({
+    value: `device:${deviceId}`,
+    label: label || `Microphone ${index + 1}`,
+  }));
+  const value = selected ? `device:${selected}` : 'default';
+  const options = [{ value: 'default', label: 'System default' }, ...listed];
+  if (!selected || listed.some((option) => option.value === value))
+    return { value, options, unavailable: false };
+  const unavailable = devices !== undefined;
+  options.push({ value, label: unavailable ? 'Saved microphone unavailable' : 'Saved microphone' });
+  return { value, options, unavailable };
 }

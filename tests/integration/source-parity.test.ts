@@ -11,6 +11,7 @@ import { workspace, put, cleanup, outcome } from './mcp-helpers';
 import { modelPeer } from './model-peer';
 
 const close: (() => unknown)[] = [];
+const previousNativeSkillSources = 'skill_sources=["codex","opencode","claude"]';
 afterEach(() => {
   close
     .splice(0)
@@ -139,6 +140,7 @@ transport="websocket"
 [profile.idle]
 policy="active"
 [profile.sources]
+${previousNativeSkillSources}
 [profile.agents.worker]
 backend="builtin"
 prompt="TASK_SPECIFIC_INSTRUCTIONS"
@@ -336,7 +338,7 @@ test('GPT-Live delegates catalog questions and pages only deferred rule files', 
 });
 
 test('trust excludes native project sources and permits ancestor discovery only inside a trusted boundary', () => {
-  const opts = workspace();
+  const opts = workspace(`[profile.sources]\n${previousNativeSkillSources}`);
   sourcesFixture(opts);
   let loaded = loadSources(configuration(opts), []);
   expect(loaded.sources.skills).toHaveLength(50);
@@ -361,7 +363,7 @@ test('trust excludes native project sources and permits ancestor discovery only 
 });
 
 test('recursive discovery deduplicates installed aliases, preserves project precedence and reads large YAML headers', () => {
-  const opts = workspace();
+  const opts = workspace('[profile.sources]\nskill_sources=["claude"]');
   const global = skill(join(opts.root, '.agents/skills/nested'), 'shared', 'Global description');
   mkdirSync(join(opts.root, '.claude/skills'), { recursive: true });
   symlinkSync(join(opts.root, '.agents/skills'), join(opts.root, '.claude/skills/alias'));
@@ -403,26 +405,47 @@ test('standard metadata boundaries and malformed agent definitions are diagnosed
   expect(sources.diagnostics).toHaveLength(6);
 });
 
-test('native default roots and supported path overrides are selected without importing foreign global rules', async () => {
+test('native path overrides apply only with opt-in in the standard OVH home', async () => {
   const { sourceLocations } = await import('../../packages/server/src/platform/source-locations');
   const { globalFolder } = await import('../../packages/server/src/platform/runtime');
-  const opts = workspace();
+  const opts = workspace('[profile.sources]\nskill_sources=["pi","codex","opencode","claude"]');
   const loaded = configuration(opts);
-  const previous = ['CODEX_HOME', 'CLAUDE_CONFIG_DIR', 'XDG_CONFIG_HOME'].map(
-    (name) => [name, process.env[name]] as const,
-  );
+  const standard = { ...loaded, home: globalFolder() };
+  const previous = [
+    'CODEX_HOME',
+    'CLAUDE_CONFIG_DIR',
+    'XDG_CONFIG_HOME',
+    'PI_CODING_AGENT_DIR',
+  ].map((name) => [name, process.env[name]] as const);
   try {
     for (const [name] of previous) delete process.env[name];
-    const defaults = sourceLocations({ ...loaded, home: globalFolder() })[0]!;
+    const defaults = sourceLocations(standard)[0]!;
     expect(defaults.skills.some((path) => path.endsWith('/.agents/skills'))).toBe(true);
+    expect(defaults.skills.some((path) => path.endsWith('/.pi/agent/skills'))).toBe(true);
     process.env['CODEX_HOME'] = join(opts.root, 'codex-config');
     process.env['CLAUDE_CONFIG_DIR'] = join(opts.root, 'claude-config');
     process.env['XDG_CONFIG_HOME'] = join(opts.root, 'xdg-config');
-    const global = sourceLocations({ ...loaded, home: globalFolder() })[0]!;
+    process.env['PI_CODING_AGENT_DIR'] = join(opts.root, 'pi-config');
+    const global = sourceLocations(standard)[0]!;
     expect(global.skills).toContain(join(opts.root, 'codex-config/skills'));
     expect(global.skills).toContain(join(opts.root, 'claude-config/skills'));
     expect(global.skills).toContain(join(opts.root, 'xdg-config/opencode/skills'));
+    expect(global.skills).toContain(join(opts.root, 'pi-config/skills'));
+    expect(global.skills.some((path) => path.endsWith('/.pi/agent/skills'))).toBe(false);
     expect(global.ruleRoot).toBe(globalFolder());
+
+    skill(join(opts.root, 'codex-config/skills'), 'ambient-codex');
+    skill(join(opts.root, 'claude-config/skills'), 'ambient-claude');
+    skill(join(opts.root, 'xdg-config/opencode/skills'), 'ambient-opencode');
+    skill(join(opts.root, 'pi-config/skills'), 'ambient-pi');
+    skill(join(opts.root, '.pi/agent/skills'), 'isolated-pi');
+    expect(loadSources(loaded, []).sources.skills.map(({ name }) => name)).toEqual(['isolated-pi']);
+
+    process.env['PI_CODING_AGENT_DIR'] = '~/moved-pi';
+    const user = join(globalFolder(), '..');
+    expect(sourceLocations(standard)[0]!.skills).toContain(join(user, 'moved-pi/skills'));
+    process.env['PI_CODING_AGENT_DIR'] = '~';
+    expect(sourceLocations(standard)[0]!.skills).toContain(join(user, 'skills'));
   } finally {
     for (const [name, value] of previous) {
       if (value === undefined) delete process.env[name];
