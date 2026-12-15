@@ -94,15 +94,6 @@ function ConversationMenu({ conversation, download, remove, rename }: RowAction)
             className="z-50 min-w-40 rounded-xl border border-line bg-raise p-1 shadow-lg"
           >
             <DropdownMenu.Item
-              className={cn(entry, 'pointer-coarse:min-h-11')}
-              onSelect={() => {
-                openingRename.current = true;
-                setRenaming(true);
-              }}
-            >
-              <Pencil aria-hidden="true" className="size-4 shrink-0" /> Rename
-            </DropdownMenu.Item>
-            <DropdownMenu.Item
               className={cn(
                 entry,
                 'pointer-coarse:min-h-11 data-disabled:cursor-default data-disabled:text-muted',
@@ -111,6 +102,15 @@ function ConversationMenu({ conversation, download, remove, rename }: RowAction)
               onSelect={() => void download.start(conversation.id)}
             >
               <Download aria-hidden="true" className="size-4 shrink-0" /> Download Markdown
+            </DropdownMenu.Item>
+            <DropdownMenu.Item
+              className={cn(entry, 'pointer-coarse:min-h-11')}
+              onSelect={() => {
+                openingRename.current = true;
+                setRenaming(true);
+              }}
+            >
+              <Pencil aria-hidden="true" className="size-4 shrink-0" /> Rename
             </DropdownMenu.Item>
             <DropdownMenu.Item
               className={cn(entry, 'text-bad pointer-coarse:min-h-11')}
