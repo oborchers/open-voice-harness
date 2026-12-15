@@ -14,7 +14,7 @@ import { InputError } from '@ovh/core/contracts';
 import { messageRouting } from './message-routing';
 import { AttachmentFiles } from '../platform/attachments';
 import type { BrowserAuth } from '../ingress/browser-auth';
-import { bindVoicePorts, createOwnedRuntime } from './conversation-runtime';
+import { bindVoicePorts, prepareVoice } from './conversation-runtime';
 import type { RuntimePorts, VoiceRuntimePorts } from './conversation-runtime';
 import { conversationRuntimes } from './conversation-runtimes';
 import { serverLock } from '../platform/server-lock';
@@ -30,7 +30,8 @@ import {
   startListeners,
 } from './listeners';
 import type { ApiOptions } from '../ingress/api';
-import { handleMcp } from '../ingress/mcp';
+import { handleMcp, MessageMcp } from '../ingress/mcp';
+import { mcpTransport } from '../platform/mcp-transport';
 import { type RequestIdentity } from '../ingress/credentials';
 import { remoteOAuth } from './oauth';
 import { discardHearingCapture, startHearingCapture } from '../platform/hearing-capture';
@@ -375,6 +376,47 @@ function assembleRuntime(
       runtimes.close();
     },
   };
+}
+
+function createOwnedRuntime(
+  loaded: ReturnType<typeof configuration>,
+  ports: VoiceRuntimePorts,
+  store: Store,
+  id: import('@ovh/core/contracts').SessionId,
+  context: {
+    attachments: AttachmentFiles;
+    routing: ReturnType<typeof messageRouting>;
+    jobs: AgentJobs;
+  },
+) {
+  const { attachments, routing, jobs } = context;
+  const voice = prepareVoice(loaded, ports, store, id, {
+    files: attachments,
+    messageRouting: routing,
+  });
+  try {
+    const mcp = new MessageMcp(
+      voice.agentControl.messages,
+      mcpTransport,
+      routing.status,
+      voice.services.httpBridge(voice.gate),
+      jobs,
+    );
+    return {
+      ...voice,
+      get audio() {
+        return voice.audio;
+      },
+      mcp,
+      close(deleted = false) {
+        mcp.close();
+        voice.close(deleted);
+      },
+    };
+  } catch (error) {
+    voice.close();
+    throw error;
+  }
 }
 
 function runtimeApi(

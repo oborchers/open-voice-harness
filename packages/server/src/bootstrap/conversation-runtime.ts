@@ -1,7 +1,3 @@
-import type { AgentJobs } from '../ingress/mcp-jobs';
-import { MessageMcp } from '../ingress/mcp';
-import { mcpTransport } from '../platform/mcp-transport';
-import type { messageRouting } from './message-routing';
 import { runToolBatch } from '@ovh/agents';
 import type { agentAdmission } from './agent-admission';
 import type { LiveRegistry } from './live-registry';
@@ -584,45 +580,4 @@ function runtimeLive(
       observeUsage,
     };
   });
-}
-
-export function createOwnedRuntime(
-  loaded: ReturnType<typeof configuration>,
-  ports: VoiceRuntimePorts,
-  store: Store,
-  id: SessionId,
-  context: {
-    attachments: AttachmentFiles;
-    routing: MessageRouting & Pick<ReturnType<typeof messageRouting>, 'status'>;
-    jobs: AgentJobs;
-  },
-) {
-  const { attachments, routing, jobs } = context;
-  const voice = prepareVoice(loaded, ports, store, id, {
-    files: attachments,
-    messageRouting: routing,
-  });
-  try {
-    const mcp = new MessageMcp(
-      voice.agentControl.messages,
-      mcpTransport,
-      routing.status,
-      voice.services.httpBridge(voice.gate),
-      jobs,
-    );
-    return {
-      ...voice,
-      get audio() {
-        return voice.audio;
-      },
-      mcp,
-      close(deleted = false) {
-        mcp.close();
-        voice.close(deleted);
-      },
-    };
-  } catch (error) {
-    voice.close();
-    throw error;
-  }
 }
