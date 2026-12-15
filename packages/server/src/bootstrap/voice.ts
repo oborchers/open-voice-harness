@@ -137,12 +137,7 @@ export function voiceRelay(
 function voiceHooks(
   tools: Pick<
     RelayOptions,
-    | 'attention'
-    | 'endSession'
-    | 'expireVoiceMessages'
-    | 'callState'
-    | 'backgroundWork'
-    | 'finishCall'
+    'attention' | 'endSession' | 'expireVoiceMessages' | 'callState' | 'backgroundWork'
   >,
 ) {
   const { attention, endSession, expireVoiceMessages, callState, backgroundWork } = tools;
