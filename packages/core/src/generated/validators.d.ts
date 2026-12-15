@@ -195,6 +195,8 @@ export function TranscriptCallProof(data: unknown): data is import('../contracts
 export function TranscriptCallVerification(data: unknown): data is import('../contracts/generated').TranscriptCallVerification;
 export function TranscriptVerificationResponse(data: unknown): data is import('../contracts/generated').TranscriptVerificationResponse;
 export function ConversationPage(data: unknown): data is import('../contracts/generated').ConversationPage;
+export function ConversationSearchHit(data: unknown): data is import('../contracts/generated').ConversationSearchHit;
+export function ConversationSearchPage(data: unknown): data is import('../contracts/generated').ConversationSearchPage;
 export function ConversationView(data: unknown): data is import('../contracts/generated').ConversationView;
 export function ConversationUsageGroup(data: unknown): data is import('../contracts/generated').ConversationUsageGroup;
 export function ConversationUsage(data: unknown): data is import('../contracts/generated').ConversationUsage;
@@ -214,6 +216,10 @@ export function CapabilityChange(data: unknown): data is import('../contracts/ge
 export function CapabilityAgent(data: unknown): data is import('../contracts/generated').CapabilityAgent;
 export function CapabilitySearch(data: unknown): data is import('../contracts/generated').CapabilitySearch;
 export function CodingAgentToken(data: unknown): data is import('../contracts/generated').CodingAgentToken;
+export function AgentCheckInput(data: unknown): data is import('../contracts/generated').AgentCheckInput;
+export function AgentSelection(data: unknown): data is import('../contracts/generated').AgentSelection;
+export function AgentCheck(data: unknown): data is import('../contracts/generated').AgentCheck;
+export function AgentSettingsTarget(data: unknown): data is import('../contracts/generated').AgentSettingsTarget;
 export function CapabilitySettings(data: unknown): data is import('../contracts/generated').CapabilitySettings;
 export function CodingAgentTokenChange(data: unknown): data is import('../contracts/generated').CodingAgentTokenChange;
 export function CodingAgentTokenResult(data: unknown): data is import('../contracts/generated').CodingAgentTokenResult;

@@ -30,8 +30,6 @@ import type {
   AgentAcceptance,
   AgentBackend,
   AgentEvent,
-  AgentExecutionRoute,
-  AgentFolderResolver,
   AgentId,
   AgentResult,
   AgentTaskPage,
@@ -48,6 +46,7 @@ import type {
   Scheduler,
 } from './contracts';
 import { Conflict, type Store } from './store';
+import { inspectTarget, type Target } from './agent-target';
 import type { PendingInputs } from './pending-input';
 import { parseAgentEvent } from './validation';
 import { activityData } from './agent-presentation';
@@ -56,19 +55,6 @@ import { agentCallTranscript } from './tool-transcript';
 
 type StoredTaskResult = AgentResult & Pick<Task['data'], 'agent' | 'title'>;
 
-type Target = {
-  id: AgentId;
-  backend: AgentBackend;
-  connect: () => Promise<void>;
-  connection?: Promise<void>;
-  ready: boolean;
-  principal: string;
-  startTimeoutMs: number;
-  workingFolders?: AgentFolderResolver;
-  executionRoute: AgentExecutionRoute;
-  model?: string | undefined;
-  unsubscribe: () => void;
-};
 export class AgentTasks {
   private readonly targets = new Map<string, Target>();
   private closed = false;
@@ -82,6 +68,7 @@ export class AgentTasks {
       inputs: PendingInputs;
       attention: AttentionSignal;
       principal?: (name: string) => string;
+      preferredAgent?: (() => string | null) | undefined;
       scheduler: Scheduler;
       startFailure: string;
       cancellation?: CancellationPresentation;
@@ -126,19 +113,29 @@ export class AgentTasks {
       startTimeoutMs: options?.startTimeoutMs ?? 30_000,
       executionRoute: options?.executionRoute ?? 'unknown',
       model: options?.model,
+      ...(options?.check ? { check: options.check } : {}),
       ...(options?.workingFolders ? { workingFolders: options.workingFolders } : {}),
       unsubscribe: backend.subscribe((event) => this.event(target, event)),
     };
     this.targets.set(name, target);
   }
   list(): JsonValue {
+    const preferred = this.preferredAgent();
     return [...this.targets].map(([name, target]) => ({
       name,
       agentId: target.id,
       executionRoute: target.executionRoute,
       capabilities: { ...target.backend.capabilities },
       ...(target.workingFolders ? { supportsWorkingFolder: true } : {}),
+      ...(name === preferred ? { preferred: true } : {}),
     }));
+  }
+  preferredAgent(): string | null {
+    return this.ports.preferredAgent?.() ?? null;
+  }
+  inspect(name: string) {
+    const target = this.targets.get(name);
+    return target && inspectTarget(target);
   }
   hasWorkingFolders(): boolean {
     return [...this.targets.values()].some((target) => target.workingFolders !== undefined);

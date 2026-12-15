@@ -196,12 +196,17 @@ The profile prompt, back-channel and agent-task handling stay inline.
 When a call with a skill or agent catalog exceeds the inline budget, OVH
 prefers references when the call can use the reader.
 With Responses delegation, OVH includes the complete catalog metadata in
-`delegation.responses.instructions`. When the catalog exceeds the voice budget,
-the voice prompt tells the model to delegate catalog questions and tasks.
+`delegation.responses.instructions` when it fits the startup context budget.
+When the catalog exceeds the voice budget and fits in Responses, the voice prompt
+tells the model to delegate catalog questions and tasks. A catalog that also
+exceeds the startup context budget is available through the reader.
 Deferred rule files remain available through the reader.
 For other GPT-Live calls with room in the context budget, OVH sends trusted
 continuation packets after `session.started` using
 [`session.instructions.append`][openai-context]. Each packet stays within 500 tokens.
+On both transports, the context estimate counts the serialized setup
+including the Responses instructions and tool declarations, plus the tokens in
+the split continuation packets. OVH uses the same budget when restoring history.
 The provider consumes these packets over time, so the startup prompt tells it to
 wait for the final marker before handling requests. WebRTC media flows independently\nof relay readiness. This prompt instruction is the only control keeping the model\nfrom acting on audio before the continuation arrives. WebRTC sideband reattachment
 keeps the existing continuation. Sessions that need continuation use a fresh

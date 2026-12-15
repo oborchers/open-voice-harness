@@ -1025,12 +1025,14 @@ Browser exceptions are explicit method/path pairs:
   tokens, command lines and credentials. If this server cannot offer local
   editing, the snapshot includes a relative display path to `profile.toml`.
 - `GET` and `PUT` for `/v1/settings/approvals`, `/v1/settings/earcons` and `/v1/settings/live`.
-- `GET` and `PUT` for `/v1/settings/capabilities`, `POST /v1/settings/capabilities/apply`
-  and `POST /v1/settings/coding-agents`. These also require the local operator:
+- `GET` and `PUT` for `/v1/settings/capabilities`, `POST /v1/settings/capabilities/apply`,
+  `POST /v1/settings/coding-agents`, `POST /v1/settings/agent-check` and
+  `PUT /v1/settings/agent-target`. These also require the local operator:
   a direct loopback request to a loopback server without `public_url`, with no
   bearer or browser sign-in identity.
 - `POST /v1/requests/answer`.
 - `GET /v1/conversations`, `POST /v1/conversations`.
+- `GET /v1/conversations/search`.
 - `GET /v1/conversations/:id`, `DELETE /v1/conversations/:id`.
 - `POST /v1/conversations/:id/resume`.
 - `POST /v1/conversations/:id/messages`, `GET /v1/conversations/:id/messages/:message`, and `POST /v1/conversations/:id/messages/:message/cancel`.
@@ -1041,6 +1043,28 @@ operations return 404. The public browser requires an OIDC session for operator
 actions. Local agent tokens and OAuth clients can use their own messages and
 jobs. Configured HTTP tools are available through voice and through MCP on a
 shared loopback server in the explicit unauthenticated mode.
+
+Agent settings report the actions the active voice catalog and adapter support.
+Task status remains authoritative for a particular task. The connection check
+evaluates the active voice submission policy before contacting an adapter.
+For Agent Client Protocol (ACP), it opens a separate process and sends only
+`initialize`. The launcher may install its adapter package. The reply confirms
+the protocol handshake, while account sign-in, model access and task-specific
+approvals are still unverified. External MCP and direct model agents have no
+configured neutral readiness check. The check never runs submission hooks.
+
+`profile.voice_agent_targets` overrides the local dispatcher's target permission
+per agent. An unset entry inherits `profile.agent_jobs.agents`. The incoming job
+API still requires a client with submit access and a target in that existing list.
+Adding a local agent grants no external submission rights.
+
+The local operator can select a default for new conversation tasks while OVH
+runs. A conversation tool can pass `agent: null` for that default. An explicit
+agent name takes precedence. Retries with the same submission key keep the
+accepted target. OVH clears a default whose handoff permission is no longer
+effective. Pending settings use the current route until applied. Access checks
+and hooks receive the resolved target, and incoming jobs still require an
+explicit name.
 
 `api_port` defaults to 0, selecting an available port. Startup prints the resulting
 address, and `GET /v1/config/effective` on the agent port reports the actual
@@ -2004,13 +2028,14 @@ call journal and external envelopes. Skill origin trust never bypasses the gate.
 Resources always carry `trusted: false`. When a call with a catalog exceeds its
 startup budget, OVH prefers references to `read_live_instructions`. With
 GPT-Live Responses delegation, the voice model delegates catalog questions and
-tasks to the backend when the catalog exceeds the voice budget. The backend
-receives the complete catalog metadata in its startup instructions. GPT-Live can also send
-extra sources as trusted appends when its context budget has room.
+tasks to the backend when the catalog exceeds the voice budget and fits in the
+backend's startup instructions. Otherwise the reader can supply the catalog as
+well. GPT-Live can also send extra sources as trusted appends when its context
+budget has room for the serialized setup and the continuation packets.
 Follow `nextOffset` from zero until it is null to retrieve the resolved source.
-The tool follows the profile tool selection and normal effect gate. If the tool
-is unavailable or the core instructions are too large, the call stops locally
-with file paths and sizes. `ovh doctor` reports both cases. See the
+The tool follows the profile tool selection and normal effect gate. If OVH cannot
+fit the setup using the available delivery methods, the call stops locally
+with file paths and sizes. `ovh doctor` reports the same decision. See the
 [Live capability matrix](live-capabilities.md#long-instruction-sources) for
 provider limits and how OVH estimates them.
 
@@ -3280,7 +3305,9 @@ call or restarts its agent work. If the provider refuses the next call, check
 the key in Settings > API keys or choose an earlier combination in Models,
 then resume the same conversation.
 
-`callReasoning` describes reasoning for the active call. An update to the
+`callReasoning` describes the confirmed reasoning model for the active call when
+it is known. `callReasoningApplies` gives the timing of the next change based
+on the connection, including when a rejection leaves the model unknown. An update to the
 separate GPT-Live Responses model or effort can apply after the provider
 acknowledges the change on a supported voice connection. The `call` member
 reports that update as pending, applied, rejected or saved for the next call.

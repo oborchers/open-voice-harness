@@ -17,10 +17,17 @@ export function clientToolAllowed(
 
 function submissionAllowed(profile: Profile, input: JsonValue | undefined): boolean {
   if (input === undefined)
-    return (
-      profile.agent_jobs?.agents?.some((agent) => agentJobTargetAllowed(profile, agent)) === true
+    return Object.keys(profile.agents ?? {}).some((agent) =>
+      voiceAgentTargetAllowed(profile, agent),
     );
   const target =
     input && typeof input === 'object' && !Array.isArray(input) ? input['agent'] : undefined;
-  return typeof target === 'string' && agentJobTargetAllowed(profile, target);
+  return typeof target === 'string' && voiceAgentTargetAllowed(profile, target);
+}
+
+export function voiceAgentTargetAllowed(profile: Profile, agent: string): boolean {
+  const overrides = profile.voice_agent_targets ?? {};
+  return Object.hasOwn(overrides, agent)
+    ? Object.hasOwn(profile.agents ?? {}, agent) && overrides[agent] === true
+    : agentJobTargetAllowed(profile, agent);
 }

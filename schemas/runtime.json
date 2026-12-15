@@ -1182,6 +1182,11 @@
             "approvals": {
               "$ref": "#/$defs/ApprovalSettings"
             },
+            "voice_agent_targets": {
+              "type": "object",
+              "additionalProperties": { "type": "boolean" },
+              "description": "Per-agent permission for the local voice dispatcher. Unset entries inherit the existing agent_jobs.agents setting."
+            },
             "agent_jobs": {
               "type": "object",
               "additionalProperties": false,
@@ -1594,6 +1599,11 @@
             },
             "approvals": {
               "$ref": "#/$defs/ApprovalSettings"
+            },
+            "voice_agent_targets": {
+              "type": "object",
+              "additionalProperties": { "type": "boolean" },
+              "description": "Per-agent permission for the local voice dispatcher. Unset entries inherit the existing agent_jobs.agents setting."
             },
             "agent_jobs": {
               "type": "object",
@@ -5312,7 +5322,8 @@
       "additionalProperties": false,
       "properties": {
         "agent": {
-          "type": "string"
+          "type": ["string", "null"],
+          "description": "Use the named agent, or null for the agent selected in Settings."
         },
         "prompt": {
           "type": "string"
@@ -5346,7 +5357,8 @@
       "additionalProperties": false,
       "properties": {
         "agent": {
-          "type": "string"
+          "type": ["string", "null"],
+          "description": "Use the named agent, or null for the agent selected in Settings."
         },
         "working_folder": {
           "type": ["string", "null"],
@@ -7834,6 +7846,53 @@
       },
       "required": ["conversations", "selectedId"]
     },
+    "ConversationSearchHit": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "conversation": { "$ref": "#/$defs/Conversation" },
+        "kind": { "enum": ["title", "voice", "typed"] },
+        "time": { "type": "string", "format": "date-time", "pattern": "Z$" },
+        "sequence": {
+          "description": "First saved entry of the visible contribution. Omitted for title matches.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "preview": {
+          "description": "Opening contribution context for a title match.",
+          "type": "string",
+          "maxLength": 144
+        },
+        "snippet": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "before": { "type": "string" },
+            "match": { "type": "string", "minLength": 1 },
+            "after": { "type": "string" }
+          },
+          "required": ["before", "match", "after"]
+        }
+      },
+      "required": ["conversation", "kind", "time", "snippet"],
+      "if": { "properties": { "kind": { "const": "title" } } },
+      "then": { "not": { "required": ["sequence"] } },
+      "else": { "required": ["sequence"] }
+    },
+    "ConversationSearchPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "hits": {
+          "type": "array",
+          "maxItems": 100,
+          "items": { "$ref": "#/$defs/ConversationSearchHit" }
+        },
+        "nextCursor": { "type": "string", "maxLength": 33, "pattern": "^[1-9][0-9]*:[0-9]+$" }
+      },
+      "required": ["hits"]
+    },
     "ConversationView": {
       "type": "object",
       "additionalProperties": false,
@@ -8246,6 +8305,10 @@
             }
           }
         },
+        "voiceWork": {
+          "type": "object",
+          "additionalProperties": { "type": "boolean" }
+        },
         "handWork": {
           "type": "object",
           "additionalProperties": false,
@@ -8333,6 +8396,55 @@
       },
       "required": ["id", "sender", "submit"]
     },
+    "AgentCheckInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "agent": { "type": "string", "minLength": 1 }
+      },
+      "required": ["agent"]
+    },
+    "AgentSelection": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "agent": { "type": ["string", "null"], "minLength": 1 }
+      },
+      "required": ["agent"]
+    },
+    "AgentCheck": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "status": { "enum": ["passed", "failed", "blocked", "unsupported"] },
+        "detail": { "type": "string" }
+      },
+      "required": ["status", "detail"]
+    },
+    "AgentSettingsTarget": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "source": { "type": "string" },
+        "workingFolder": { "type": "string" },
+        "folderSource": { "type": "string" },
+        "executionRoute": { "$ref": "#/$defs/AgentExecutionRoute" },
+        "voice": { "enum": ["allowed", "ask-to-enable", "disabled"] },
+        "voiceWork": { "type": "boolean" },
+        "voiceWorkLocked": { "type": "boolean" },
+        "inheritsHandWork": { "type": "boolean" },
+        "handWork": { "type": "boolean" },
+        "check": { "type": "boolean" },
+        "actions": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "enum": ["follow-up", "questions", "permissions", "cancel", "working-folder"] }
+        },
+        "recovery": { "enum": ["reattach", "lost"] }
+      },
+      "required": ["name", "source", "executionRoute", "voice", "handWork", "check", "actions"]
+    },
     "CapabilitySettings": {
       "type": "object",
       "additionalProperties": false,
@@ -8386,6 +8498,11 @@
           "items": {
             "$ref": "#/$defs/CapabilityAgent"
           }
+        },
+        "preferredAgent": { "type": ["string", "null"] },
+        "agentTargets": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/AgentSettingsTarget" }
         },
         "otherAgents": {
           "type": "array",
@@ -9034,6 +9151,10 @@
         "call": {
           "$ref": "#/$defs/LiveSelectionStatus",
           "description": "Status of the reasoning model or effort change."
+        },
+        "callReasoningApplies": {
+          "enum": ["next-response", "next-call"],
+          "description": "Where a reasoning change can apply on the current voice connection. Independent of whether its reasoning model is known."
         },
         "callReasoning": {
           "type": "object",
@@ -10168,6 +10289,31 @@
         ]
       }
     },
+    "/v1/conversations/search": {
+      "get": {
+        "response": "ConversationSearchPage",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "description": "Case-insensitive text to find in saved titles and contributions.",
+            "schema": { "type": "string", "maxLength": 200 }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "description": "The nextCursor returned for this search query.",
+            "schema": { "type": "string", "maxLength": 33, "pattern": "^[1-9][0-9]*:[0-9]+$" }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 }
+          }
+        ]
+      }
+    },
     "/v1/conversations/{id}": {
       "get": {
         "response": "ConversationView",
@@ -10452,6 +10598,18 @@
         "response": "CapabilitySettings"
       }
     },
+    "/v1/settings/agent-check": {
+      "post": {
+        "request": "AgentCheckInput",
+        "response": "AgentCheck"
+      }
+    },
+    "/v1/settings/agent-target": {
+      "put": {
+        "request": "AgentSelection",
+        "response": "CapabilitySettings"
+      }
+    },
     "/v1/settings/coding-agents": {
       "post": {
         "request": "CodingAgentTokenChange",
@@ -10580,12 +10738,12 @@
     "agent_list": {
       "effect": "read",
       "input": "AgentListInput",
-      "description": "List configured agents with actual capabilities and executionRoute. direct_model_api means OVH calls the model API. agent_managed means access is managed outside OVH and may still incur costs. unknown means the route is unverified. Keep these separate from the call reasoning model. Never infer an account, subscription or price."
+      "description": "List configured agents with capabilities and executionRoute. preferred marks the default for new work when the user gives no agent name. direct_model_api means OVH calls the model API. agent_managed means access is managed outside OVH and may still incur costs. unknown means the route is unverified. Keep these separate from the call reasoning model. Never infer an account, subscription or price."
     },
     "agent_working_folder": {
       "effect": "read",
       "input": "AgentWorkingFolderInput",
-      "description": "Preview the directory for one local ACP task without starting anything. Use the user's exact directory name or path. If ambiguous, give the distinguishing parent folders and wait for the user to name one. Do not combine this lookup with agent_submit in the same round. If resolved, tell the user the folder before submitting with the exact returned workingFolder. If the folder is unavailable, ask for a different path."
+      "description": "Preview the directory for one local ACP task without starting anything. Pass null for the selected default, or use the agent the user named. Use the user's exact directory name or path. If ambiguous, give the distinguishing parent folders and wait for the user to name one. Do not combine this lookup with agent_submit in the same round. If resolved, tell the user the folder before submitting with the returned agent and the exact returned workingFolder. If the folder is unavailable, ask for a different path."
     },
     "agent_start": {
       "input": "AgentStartInput",
@@ -10593,7 +10751,7 @@
     },
     "agent_submit": {
       "input": "AgentSubmitInput",
-      "description": "Assign work. The initial startState is starting. A queued task waits for a free slot and starts automatically. Read statusNotice aloud when queued, and do not claim a confirmed start. Say the agent is starting, never running until status confirms it. Acceptance alone is not a confirmed start or completion. First check agent_list for the explicitly requested agent. If absent, name it as unavailable and ask before choosing another. Tell the user the selected agent and its execution route when delegating. For a requested ACP folder, first use agent_working_folder and tell the user the resolved destination. Pass the exact returned workingFolder and never fall back to the default after a folder error. If the route is part of the choice, explain the options before submitting. Use the same idempotency key on replay. If an accepted task fails or its outcome is unknown, report its status. Never automatically resubmit it or substitute another agent or your own model. Do not duplicate delegated research with your own web search; identify separate sources if both occurred."
+      "description": "Assign work. The initial startState is starting. A queued task waits for a free slot and starts automatically. Read statusNotice aloud when queued, and do not claim a confirmed start. Say the agent is starting, never running until status confirms it. Acceptance alone is not a confirmed start or completion. First check agent_list. Use the explicitly requested agent when named. For new work without a named agent, use null if agent_list shows a preferred agent. Ask when no default is selected. When continuing a task, use its original agent. If absent, name it as unavailable and ask before choosing another. Tell the user the selected agent and its execution route when delegating. For a requested ACP folder, first use agent_working_folder and tell the user the resolved destination. Pass the exact returned workingFolder and never fall back to the default after a folder error. If the route is part of the choice, explain the options before submitting. Use the same idempotency key on replay. If an accepted task fails or its outcome is unknown, report its status. Never automatically resubmit it or substitute another agent or your own model. Do not duplicate delegated research with your own web search; identify separate sources if both occurred."
     },
     "agent_status": {
       "input": "AgentTaskInput",

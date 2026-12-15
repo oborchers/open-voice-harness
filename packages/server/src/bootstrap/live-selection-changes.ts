@@ -12,7 +12,7 @@ import type { LiveRegistry } from './live-registry';
 type Profile = RuntimeConfig['profile'];
 
 interface Runtime {
-  audio: { callActive: boolean };
+  audio: { callActive: boolean; callState: { ready: boolean } };
   liveProvider(): LiveAdapter;
   liveVoice(): LiveVoiceSelection;
   liveResolved(): ResolvedLive;
@@ -75,6 +75,7 @@ export function liveSelectionChanges(
       if (!runtime) return next;
       const adapter = runtime.liveProvider();
       if (
+        !runtime.audio.callState.ready ||
         !adapter.updateDelegation ||
         !runtime.liveResolved().delegationUpdate ||
         !matchesVoice(runtime.liveVoice(), liveVoice(descriptor.id, resolved))

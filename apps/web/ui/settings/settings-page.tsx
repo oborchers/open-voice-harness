@@ -229,7 +229,8 @@ export function SettingsPage({ page, folder, status, livePreferences, ...content
                 title={!phone}
                 heading={phone ? null : heading}
                 reasoning={
-                  shown === 'models' && livePreferences.settings?.callReasoning?.selectable === true
+                  shown === 'models' &&
+                  livePreferences.settings?.callReasoningApplies === 'next-response'
                 }
               />
               <LiveContent preferences={livePreferences} env={env} page={shown} folder={folder} />

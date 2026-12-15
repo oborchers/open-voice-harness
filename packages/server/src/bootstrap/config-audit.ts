@@ -64,7 +64,9 @@ export function auditedSettings(
     selection: LiveSelectionChanges;
     typedInput: (id: SessionId) => LiveSettings['typedInput'];
     agents: (id: SessionId) => LiveSettings['agents'];
-    callReasoning: (id: SessionId) => LiveSettings['callReasoning'];
+    callReasoning: (
+      id: SessionId,
+    ) => Pick<LiveSettings, 'callReasoning' | 'callReasoningApplies'> | undefined;
   },
 ) {
   const { selection } = context;
@@ -75,7 +77,7 @@ export function auditedSettings(
     return {
       ...(typedInput ? { typedInput } : {}),
       ...(agents ? { agents } : {}),
-      ...(callReasoning ? { callReasoning } : {}),
+      ...callReasoning,
     };
   };
   return {

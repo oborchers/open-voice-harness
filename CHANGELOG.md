@@ -22,12 +22,16 @@
 - Save a local copy of the runtime database before a schema upgrade, including when a token command opens it first.
 - Run `ovh update` to refresh a verified installer-managed archive or see how to update a Homebrew or source installation. Restart OVH separately to use the update.
 - See how agents run delegated work alongside the call's reasoning model. Tasks keep their original execution route in conversation history.
+- Check a coding agent’s connection in Settings without submitting work. See the supported actions and billing route, allow local voice handoffs separately and choose a default for new tasks.
 - Download a conversation's stored transcript as UTF-8 Markdown from its options menu. The file includes timestamps, speakers, tool activity and attachment references, with notes for interrupted playback and missing files.
 - Rename any conversation from its options menu. A profile can also opt into one short topic title through a configured text or summary model.
+- Search saved conversation titles and messages in the current working folder. Open a match directly in the transcript while a call continues elsewhere.
 
 ### Fixed
 
 - Process long, unbroken text in diagnostic messages without repeatedly scanning the same word for URL credentials.
+- Start GPT-Live calls with large local rules by measuring the full setup and using the instruction reader when continuations would exceed the context budget. If the reader is unavailable and the rules cannot fit, report the cause without retrying.
+- Starting OVH during an update now tolerates a brief database lock when another command opens the same history.
 - Open Voice Harness loads one rule file per directory in its home and trusted project tree. The rule files view shows the selected files and whether they loaded.
 - Tasks and reply controls follow the conversation being read. Activity in the selected conversation is labeled separately, and background work links to its transcript or result.
 - Adjacent tool calls share an expandable transcript group even when they run in separate rounds. Speech and late replies keep their place between groups.

@@ -68,8 +68,42 @@ function readPage(
   return Response.json(page);
 }
 
+function searchCursor(value: string | null) {
+  if (value === null) return;
+  const [ordinal, sequence] = value.split(':').map(Number);
+  if (
+    !/^[1-9]\d{0,15}:(?:0|[1-9]\d{0,15})$/.test(value) ||
+    !Number.isSafeInteger(ordinal) ||
+    !Number.isSafeInteger(sequence)
+  )
+    throw new InputError('Invalid search cursor');
+  return { ordinal: ordinal!, sequence: sequence! };
+}
+
+async function searchConversations(
+  { store, folder, searchYield }: ConversationApiOptions,
+  url: URL,
+  signal: AbortSignal,
+  allowed: () => boolean,
+): Promise<Response> {
+  const text = url.searchParams.get('q');
+  if (text === null || Array.from(text).length > 200) throw new InputError('Invalid search query');
+  const limit = integer(url, 'limit', 20, 100);
+  const after = searchCursor(url.searchParams.get('cursor'));
+  const page = await store.conversations.search(folder, { text, limit, after }, async () => {
+    await searchYield?.();
+    return !signal.aborted && allowed();
+  });
+  if (signal.aborted) return new Response(null, { status: 499 });
+  if (!allowed()) return Response.json({ error: 'Credential expired or revoked' }, { status: 401 });
+  return Response.json(page, {
+    headers: { 'Cache-Control': 'no-store' },
+  });
+}
+
 interface ConversationApiOptions {
   store: Store;
+  searchYield?: (() => Promise<void>) | undefined;
   folder: string;
   control: ConversationControl;
   transport: 'websocket' | 'webrtc' | (() => 'websocket' | 'webrtc');
@@ -80,6 +114,8 @@ export function conversationApi(options: ConversationApiOptions) {
   return async (request: Request, sender: { principal: string; valid: () => boolean }) => {
     const url = new URL(request.url);
     if (!isConversationPath(url.pathname)) return;
+    if (url.pathname === '/v1/conversations/search' && request.method === 'GET')
+      return searchConversations(options, url, request.signal, sender.valid);
     const match = /^\/v1\/conversations(?:\/([^/]+)(?:\/(resume|usage))?)?$/.exec(url.pathname);
     if (!match) return Response.json({ error: 'Route not found' }, { status: 404 });
     const id = match[1] ? parseId('conv', match[1]) : undefined;

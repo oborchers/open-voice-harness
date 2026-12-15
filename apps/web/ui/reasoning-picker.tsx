@@ -17,6 +17,7 @@ function pickerLabel(
   live: boolean,
 ) {
   const change = live ? settings?.call : undefined;
+  if (change?.status === 'rejected' && !change.previousModel) return 'Unconfirmed';
   const current = change?.status === 'applied' ? change.model : change?.previousModel;
   const model = current ?? (live ? settings?.callReasoning?.model : undefined);
   return model && model !== reasoning.adapter.values[reasoning.model.key]

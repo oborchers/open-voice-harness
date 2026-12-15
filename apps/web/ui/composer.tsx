@@ -296,9 +296,10 @@ function ModelChoice({
   disabled: boolean;
   direct: boolean;
 }) {
-  const { typedInput, callReasoning } = preferences.settings ?? {};
+  const { typedInput, callReasoning, callReasoningApplies } = preferences.settings ?? {};
   const call = inCall ? callReasoning : undefined;
-  if (call && !call.selectable)
+  const canUpdate = inCall && (callReasoningApplies === 'next-response' || call?.selectable);
+  if (call && !canUpdate)
     return (
       <p className="flex min-h-9 min-w-0 items-center px-2 text-sm text-muted">
         <span className="truncate">
@@ -306,13 +307,14 @@ function ModelChoice({
         </span>
       </p>
     );
-  if (!call && typedInput && !typedInput.selectable) return null;
+  const typedOnly = !canUpdate && !call && !!typedInput;
+  if (typedOnly && !typedInput.selectable) return null;
   return (
     <ReasoningPicker
       preferences={preferences}
       inCall={inCall}
       disabled={disabled}
-      textOnly={!call && !!typedInput && !direct}
+      textOnly={typedOnly && !direct}
     />
   );
 }

@@ -118,7 +118,7 @@ function renderReasoning(settings: LiveSettings, save: LivePreferences['save'], 
     <section className="space-y-3">
       <h4 className="text-xs font-medium text-muted">Reasoning model</h4>
       <p className="text-xs text-muted">
-        {settings.callReasoning?.selectable
+        {settings.callReasoningApplies === 'next-response'
           ? 'Changes apply to the next answer after the provider confirms.'
           : 'Changes apply when you start the next call.'}
       </p>

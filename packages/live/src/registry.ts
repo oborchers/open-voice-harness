@@ -17,6 +17,7 @@ import type {
   LiveConnectionConfig,
   LiveDetection,
   LiveCapabilities,
+  LiveConnect,
   LiveTransport,
   RegisteredLiveAdapter,
   ResolvedLive,
@@ -27,11 +28,16 @@ import { geminiInvalidKey, listGeminiLiveModels, listGptLiveModels } from './mod
 import { GeminiLive, geminiLiveCapabilities } from './gemini-live';
 import { GptLive, gptLiveCapabilities } from './gpt-live';
 import { gptDelegationUpdateSupported, gptLiveModels } from './gpt-capabilities';
+import { gptStartupSize } from './gpt-context';
 import { observeDelegation } from './gpt-accounting';
 import { gptAuthorization, gptSocketOptions, gptStoredCloseGraceMs } from './gpt-transport';
 import { gptWebRtcProvider } from './gpt-webrtc-provider';
 import { forkUrl, recordingConfiguration } from './gpt-recording';
 import { GptWebRtc, webRtcCapabilities, webRtcIdleTimeout } from './webrtc';
+
+export function liveStartupContextSize(adapter: string, input: LiveConnect, window?: number) {
+  if (adapter === gptDescriptor.id && window !== undefined) return gptStartupSize(input, window);
+}
 
 export function registerLiveAdapter<C>(
   definition: LiveAdapterDefinition<C>,

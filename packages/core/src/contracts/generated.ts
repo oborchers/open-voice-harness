@@ -1441,6 +1441,12 @@ export interface ConfigLayer {
      */
     event_replay_limit?: number;
     approvals?: ApprovalSettings;
+    /**
+     * Per-agent permission for the local voice dispatcher. Unset entries inherit the existing agent_jobs.agents setting.
+     */
+    voice_agent_targets?: {
+      [k: string]: boolean;
+    };
     agent_jobs?: {
       agents?: string[];
       require_idle_voice?: boolean;
@@ -2179,6 +2185,12 @@ export interface RuntimeConfig {
      */
     event_replay_limit?: number;
     approvals?: ApprovalSettings;
+    /**
+     * Per-agent permission for the local voice dispatcher. Unset entries inherit the existing agent_jobs.agents setting.
+     */
+    voice_agent_targets?: {
+      [k: string]: boolean;
+    };
     agent_jobs?: {
       agents?: string[];
       require_idle_voice?: boolean;
@@ -3185,7 +3197,10 @@ export interface AgentStartInput {
  * via the `definition` "AgentSubmitInput".
  */
 export interface AgentSubmitInput {
-  agent: string;
+  /**
+   * Use the named agent, or null for the agent selected in Settings.
+   */
+  agent: string | null;
   prompt: string;
   idempotency_key: string;
   /**
@@ -3206,7 +3221,10 @@ export interface AgentSubmitInput {
  * via the `definition` "AgentWorkingFolderInput".
  */
 export interface AgentWorkingFolderInput {
-  agent: string;
+  /**
+   * Use the named agent, or null for the agent selected in Settings.
+   */
+  agent: string | null;
   /**
    * A directory name from the known local folders or a specific path. Omit or set null to use the configured ACP folder, or inherit the folder of the task being continued.
    */
@@ -4179,6 +4197,39 @@ export interface ConversationPage {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ConversationSearchHit".
+ */
+export interface ConversationSearchHit {
+  conversation: Conversation;
+  kind: "title" | "voice" | "typed";
+  time: string;
+  /**
+   * First saved entry of the visible contribution. Omitted for title matches.
+   */
+  sequence?: number;
+  /**
+   * Opening contribution context for a title match.
+   */
+  preview?: string;
+  snippet: {
+    before: string;
+    match: string;
+    after: string;
+  };
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ConversationSearchPage".
+ */
+export interface ConversationSearchPage {
+  /**
+   * @maxItems 100
+   */
+  hits: ConversationSearchHit[];
+  nextCursor?: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "ConversationView".
  */
 export interface ConversationView {
@@ -4612,6 +4663,9 @@ export interface CapabilityChange {
     codex?: boolean;
     pi?: boolean;
   };
+  voiceWork?: {
+    [k: string]: boolean;
+  };
   handWork?: {
     claude?: boolean;
     codex?: boolean;
@@ -4654,6 +4708,47 @@ export interface CodingAgentToken {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentCheckInput".
+ */
+export interface AgentCheckInput {
+  agent: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentSelection".
+ */
+export interface AgentSelection {
+  agent: string | null;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentCheck".
+ */
+export interface AgentCheck {
+  status: "passed" | "failed" | "blocked" | "unsupported";
+  detail: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentSettingsTarget".
+ */
+export interface AgentSettingsTarget {
+  name: string;
+  source: string;
+  workingFolder?: string;
+  folderSource?: string;
+  executionRoute: AgentExecutionRoute;
+  voice: "allowed" | "ask-to-enable" | "disabled";
+  voiceWork?: boolean;
+  voiceWorkLocked?: boolean;
+  inheritsHandWork?: boolean;
+  handWork: boolean;
+  check: boolean;
+  actions: ("follow-up" | "questions" | "permissions" | "cancel" | "working-folder")[];
+  recovery?: "reattach" | "lost";
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "CapabilitySettings".
  */
 export interface CapabilitySettings {
@@ -4670,6 +4765,8 @@ export interface CapabilitySettings {
   }[];
   allTools: boolean;
   agents: CapabilityAgent[];
+  preferredAgent?: string | null;
+  agentTargets?: AgentSettingsTarget[];
   otherAgents: string[];
   search: CapabilitySearch;
   locked: ("tools" | "agents" | "search" | "handWork")[];
@@ -4892,6 +4989,10 @@ export interface LiveSettings {
   };
   adapters: LiveAdapterSettings[];
   call?: LiveSelectionStatus1;
+  /**
+   * Where a reasoning change can apply on the current voice connection. Independent of whether its reasoning model is known.
+   */
+  callReasoningApplies?: "next-response" | "next-call";
   /**
    * Reasoning model for the active call, independent of typed input and agent execution.
    */

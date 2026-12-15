@@ -1,5 +1,5 @@
 import type { TranscriptEntry, TypedMessage } from '@ovh/core/contracts';
-import { voiceBlocks } from '@ovh/core/contracts';
+import { transcriptItemId, voiceBlocks, voiceBlockText } from '@ovh/core/contracts';
 
 export type Playback = 'unconfirmed' | 'interrupted';
 export interface ThreadItem {
@@ -66,10 +66,7 @@ function threadItem(
   typed: Record<string, TypedMessage>,
 ): ThreadItem {
   return {
-    id:
-      entry.role === 'assistant' && entry.typedMessageId
-        ? entry.typedMessageId
-        : String(entry.sequence),
+    id: transcriptItemId(entry),
     role: entry.role,
     ...(entry.taskId ? { taskId: entry.taskId } : {}),
     ...(entry.toolEvent?.state === 'waiting_reply' ? { remoteTask: true } : {}),
@@ -172,7 +169,7 @@ function mergeToolRow(
 }
 
 function speech(item: ThreadItem, fragments: TranscriptEntry[], known: Set<number>): void {
-  item.text = fragments.map(({ text }) => text).join('');
+  item.text = voiceBlockText(fragments);
   item.fresh = fragments.some(({ sequence }) => !known.has(sequence));
   for (const entry of fragments) {
     if (item.playback === 'interrupted') break;

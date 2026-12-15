@@ -35,7 +35,7 @@ import {
   splitForAppend,
   startupInstructionEvent,
 } from './gpt-injection';
-import { startupContext } from './gpt-context';
+import { startupAppends, startupContext } from './gpt-context';
 import { gptLiveCapabilities } from './gpt-capabilities';
 import { gptFinalUsage, gptUsage, withGptPriceVersion } from './gpt-usage';
 import { ClientDispatcher } from './client-dispatcher';
@@ -151,9 +151,7 @@ export class GptLive implements LiveAdapter {
     const connection = gptConnectionOptions(input.options);
     this.validate(input, connection);
     const { delegation, audioFormat } = connection;
-    const overflow = input.instructionOverflow
-      ? splitForAppend(input.instructionOverflow, (part) => part)
-      : [];
+    const overflow = startupAppends(input);
     const context = startupContext(input, this.capabilities.contextLimit!, overflow);
 
     this.close('replacing');

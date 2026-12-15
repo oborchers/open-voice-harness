@@ -511,6 +511,7 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
           : { conversations: [conversation(3, 'Older')], selectedId: conversationId(selected) },
       );
     },
+    searchConversations: () => Promise.resolve({ hits: [] }),
     view: (id) =>
       run('view', () => ({
         conversation: list.find((c) => c.id === id) ?? conversation(3, 'Older'),
@@ -563,6 +564,13 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
       run(`change ${JSON.stringify(change)}`, () => value.capabilities),
     applyCapabilities: () =>
       run('apply', () => (value.capabilities = { ...value.capabilities, pending: false })),
+    selectAgent: (preferredAgent) =>
+      run(
+        `select agent ${preferredAgent}`,
+        () => (value.capabilities = { ...value.capabilities, preferredAgent }),
+      ),
+    checkAgent: (agent) =>
+      run(`check agent ${agent}`, () => ({ status: 'passed', detail: 'Fixture handshake' })),
     codingAgentToken: (change) =>
       run(`token ${JSON.stringify(change)}`, () => ({
         settings: value.capabilities,

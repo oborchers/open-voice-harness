@@ -1602,6 +1602,79 @@ test('Settings saves only changed values immediately, shows friendly labels and 
   expect(combo('Voice').dataset['value']).toBe('nuri');
 });
 
+test('Models restores the active voice combination and explains how to set up an unavailable provider', async () => {
+  const app = fakes();
+  const { initial, saves } = voiceSettings(app);
+  initial.selected = 'fake';
+  initial.adapters[1]!.values.transport = 'websocket';
+  initial.callReasoning = { model: 'confirmed-reasoning' };
+  const call: NonNullable<CallStatus['call']> = {
+    id: 'existing-call',
+    conversationId: conversationId(1),
+    title: 'Release notes',
+    durationSeconds: 30,
+    state: 'connecting',
+    voice: { adapter: 'gpt-live', transport: 'webrtc', model: 'current-custom' },
+  };
+  app.ports.api.callStatus = () => Promise.resolve({ call });
+  await settings(app);
+  expect(activePanel().textContent).toContain(
+    'OpenAI GPT-Live · current-custom · WebRTC · Connecting',
+  );
+  expect(activePanel().textContent).not.toContain('confirmed-reasoning');
+  call.state = 'ready';
+  await push(() => app.env.tick());
+  expect(activePanel().textContent).toContain('Call reasoning · confirmed-reasoning');
+  await click('Cancel voice change');
+  expect(saves.at(-1)).toEqual({ adapter: 'gpt-live', ...changed({ model: 'current-custom' }) });
+  expect(activePanel().textContent).not.toContain('Cancel voice change');
+
+  const unavailable = initial.adapters[1]!;
+  unavailable.selectable = false;
+  unavailable.issues = ['Set the provider key in the profile.'];
+  await push(() => app.status('ready', 'active'));
+  expect(activePanel().textContent).toContain('Set the provider key in the profile.');
+  await click('Manage voice provider API keys');
+  expect(activePanel().textContent).toContain('API keys');
+});
+
+test('Models offers checked voice IDs and deliberately saves a custom ID', async () => {
+  const app = fakes();
+  const { initial, saves } = voiceSettings(app);
+  initial.adapters[0]!.descriptor.settings[0] = {
+    ...field('model', 'Live model', ['gpt-live-1.1', 'gpt-live-1']),
+    customChoice: true,
+    description: 'Provider model ID',
+  };
+  const save = app.ports.api.saveLiveSettings.bind(app.ports.api);
+  app.ports.api.saveLiveSettings = () =>
+    Promise.reject(new ApiError(400, 'Fixture refused the Live model.'));
+  await settings(app);
+  expect(activePanel().textContent).toContain('Provider model ID');
+  await choose('Live model', 'model:gpt-live-1');
+  expect(activePanel().querySelector('[role=alert]')?.textContent).toBe(
+    'Fixture refused the Live model.',
+  );
+  expect(combo('Live model').dataset['value']).toBe('model:gpt-live-1.1');
+  app.ports.api.saveLiveSettings = save;
+  await choose('Live model', 'model:gpt-live-1');
+  expect(saves.at(-1)).toEqual(changed({ model: 'gpt-live-1' }));
+  await choose('Live model', 'custom');
+  const input = activePanel().querySelector<HTMLInputElement>('form input')!;
+  expect(input.value).toBe('');
+  await push(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+      input,
+      'custom-live-id',
+    );
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await click('Use model');
+  expect(saves.at(-1)).toEqual(changed({ model: 'custom-live-id' }));
+  await choose('Live model', 'custom');
+  expect(activePanel().querySelector<HTMLInputElement>('form input')?.value).toBe('custom-live-id');
+});
+
 test('switching between Models and Voice & audio waits for the current save', async () => {
   const app = fakes();
   const { initial, saves } = voiceSettings(app);
@@ -2029,6 +2102,27 @@ test('the composer exposes reasoning only for Responses and saves compatible mod
   expect(f.saves.at(-1)).toEqual(changed({ responsesModel: 'custom-responses' }));
 });
 
+test('reasoning settings describe the next answer after a late rejection and the next call for staged voice', async () => {
+  const app = fakes();
+  const f = reasoningFixture(app);
+  f.set({ changeId: 'reasoning-test', model: 'gpt-6.1-terra', status: 'rejected' });
+  let applies: LiveSettings['callReasoningApplies'] = 'next-response';
+  const load = app.ports.api.liveSettings.bind(app.ports.api);
+  app.ports.api.liveSettings = async (catalog) => ({
+    ...(await load(catalog)),
+    callReasoningApplies: applies!,
+  });
+  await settings(app);
+  expect(activePanel().textContent).toContain('The current reasoning model is unconfirmed.');
+  expect(activePanel().textContent).toContain(
+    'Changes apply to the next answer after the provider confirms.',
+  );
+  applies = 'next-call';
+  await click('Voice & audio');
+  await click('Models');
+  expect(activePanel().textContent).toContain('Changes apply when you start the next call.');
+});
+
 test('the call picker polls briefly, reads provider status again after reconnect and displays rejection details', async () => {
   const app = fakes();
   const f = reasoningFixture(app);
@@ -2063,7 +2157,7 @@ test('the call picker polls briefly, reads provider status again after reconnect
   f.set({ ...change, status: 'rejected', message: 'Fixture validation failed.' });
   await push(() => app.status('reconnecting', 'reconnecting'));
   await push(() => app.status('ready', 'active'));
-  expect(page()).toContain('Delegated answers may fail for the rest of this call.');
+  expect(page()).toContain('The current reasoning model is unconfirmed.');
   f.set({ ...change, status: 'next-call' });
   await push(() => app.status('reconnecting', 'reconnecting'));
   await push(() => app.status('ready', 'active'));
@@ -3422,4 +3516,80 @@ test('running voice tools show readable labels, raw names and elapsed time after
   expect(
     document.querySelector('[aria-label="Running voice tools"] [title="read"]')?.textContent,
   ).toBe('Read file');
+});
+
+test('search retries, pages with keyboard focus and opens a saved contribution without selecting it', async () => {
+  const app = fakes();
+  const id = conversationId(2);
+  const items = app.histories[id]!;
+  const conversation = {
+    id,
+    sessionId: parseId('ses', session(2)),
+    title: 'Release notes',
+    createdAt: items[0]!.time,
+    lastActivityAt: items[1]!.time,
+  };
+  const first = {
+    conversation,
+    kind: 'title' as const,
+    time: items[0]!.time,
+    preview: 'Write the notes · Done',
+    snippet: { before: '', match: 'Release', after: ' notes' },
+  };
+  const second = {
+    conversation,
+    kind: 'voice' as const,
+    sequence: 2,
+    time: items[1]!.time,
+    snippet: { before: '', match: 'Done', after: '' },
+  };
+  let fail = true;
+  app.ports.api.searchConversations = (query, cursor) => {
+    if (fail) return Promise.reject(new Error('Offline'));
+    if (query === 'unmatched') return Promise.resolve({ hits: [] });
+    return Promise.resolve(cursor ? { hits: [second] } : { hits: [first], nextCursor: '1:0' });
+  };
+  await render(app);
+  const input = document.querySelector<HTMLInputElement>('[aria-label="Search conversations"]')!;
+  const enter = (value: string) =>
+    push(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  await enter('unmatched');
+  expect(page()).toContain('Search could not be completed.');
+  fail = false;
+  await click('Try again');
+  expect(page()).toContain('No matching titles or messages.');
+  await enter('notes');
+  expect(page()).toContain(first.preview);
+  expect(page()).toContain('In inventory');
+
+  fail = true;
+  get('Show more results').focus();
+  await click('Show more results');
+  expect(page()).toContain('Search could not be completed.');
+  expect(document.activeElement).toBe(get('Try again'));
+  fail = false;
+  await click('Try again');
+  const result = () =>
+    [...document.querySelectorAll('section[aria-label="Search results"] li button')].at(-1)!;
+  expect(document.activeElement).toBe(result());
+  expect(result().textContent).toContain('Done');
+  await push(() => (result() as HTMLButtonElement).click());
+  const anchor = document.querySelector('#transcript-2')!;
+  expect(document.activeElement).toBe(anchor);
+  expect(anchor.textContent).toContain('Done');
+  expect(app.log).not.toContain('resume');
+  expect(app.log).not.toContain('start');
+
+  app.ports.api.view = () => Promise.reject(new ApiError(404));
+  await push(() => (result() as HTMLButtonElement).click());
+  expect(page()).toContain('This search result is no longer available.');
+  expect(named('Resume conversation')).toBeUndefined();
+  expect(document.activeElement?.getAttribute('role')).toBe('log');
+  await click('Clear search');
+  expect(document.activeElement).toBe(input);
+  expect(input.value).toBe('');
+  expect(page()).toContain('Recent');
 });

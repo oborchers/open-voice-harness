@@ -96,6 +96,7 @@ test('a configured voice and reasoning change waits when it targets a different 
     });
     expect(next.call).toMatchObject({ status: 'next-call', model: 'gpt-6.1-terra' });
     expect(next.callReasoning).toEqual({ model: 'gpt-6-luna' });
+    expect(next.callReasoningApplies).toBe('next-call');
     expect((await f.currentCall()).call).toMatchObject({
       id: active.call!.id,
       conversationId: active.call!.conversationId,
@@ -178,6 +179,44 @@ async function nextCommand(peer: ReturnType<typeof provider>, count: number) {
   }
   throw new Error(`Fixture did not receive update ${count}`);
 }
+
+test('a late backend rejection keeps the next reasoning change available on the current call', async () => {
+  const f = fixture();
+  const cleanup = [() => f.close()];
+  try {
+    await f.connect(cleanup);
+    const original = (await f.currentCall()).call!;
+    const first = f.read({ responsesModel: 'gpt-6.1-terra', responsesEffort: 'low' });
+    const firstEvent = await nextCommand(f.peer, 1);
+    f.peer.receive({ type: 'session.updated', client_event_id: firstEvent['event_id'] });
+    expect((await first).call?.status).toBe('applied');
+    f.peer.receive({
+      type: 'error',
+      error: {
+        type: 'invalid_request_error',
+        code: 'responses_validation_failed',
+        message: 'Fixture backend unavailable',
+        client_event_id: firstEvent['event_id'],
+      },
+    });
+    const rejected = await f.read();
+    expect(rejected.call?.status).toBe('rejected');
+    expect(rejected.call?.previousModel).toBeUndefined();
+    expect(rejected.callReasoning).toBeUndefined();
+    expect(rejected.callReasoningApplies).toBe('next-response');
+
+    const next = f.read({ responsesModel: 'gpt-6.3-astra', responsesEffort: 'high' });
+    const secondEvent = await nextCommand(f.peer, 2);
+    f.peer.receive({ type: 'session.updated', client_event_id: secondEvent['event_id'] });
+    const confirmed = await next;
+    expect(confirmed.call?.status).toBe('applied');
+    expect(confirmed.callReasoning?.model).toBe('gpt-6.3-astra');
+    expect((await f.currentCall()).call?.id).toBe(original.id);
+    expect(f.peer.requests.filter(({ type }) => type === 'session.start')).toHaveLength(1);
+  } finally {
+    for (const close of cleanup.reverse()) close();
+  }
+});
 
 test('overlapping PUTs keep the latest saved pair and ignore stale provider results', async () => {
   const f = fixture();

@@ -205,8 +205,8 @@ export function ReasoningStatus({
       : 'OpenAI rejected the change.';
     const current = result.previousModel
       ? `This call keeps ${modelLabel(settings, result.previousModel)}.`
-      : 'Delegated answers may fail for the rest of this call.';
-    message = `${rejection} ${current} The saved setting applies from the next call.`;
+      : 'The current reasoning model is unconfirmed.';
+    message = `${rejection} ${current} Choose another model to try again.`;
   }
   return (
     <p

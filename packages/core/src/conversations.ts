@@ -1,3 +1,4 @@
+import { searchEntryPages, searchHistories, type SearchQuery } from './conversation-search';
 import { ConversationTitles } from './conversation-titles';
 import { conversationId } from './backend-contracts';
 import {
@@ -36,6 +37,7 @@ interface Metadata {
   title: string;
   title_state: Conversation['titleSource'] | 'attempted' | null;
 }
+type OrderedConversation = Metadata & { ordinal: number };
 interface Row {
   sequence: number;
   value: string;
@@ -199,16 +201,43 @@ export class Conversations {
     return transcriptTitle(text);
   }
   list(folder: string, limit: number, cursor = Number.MAX_SAFE_INTEGER): ConversationPage {
-    const rows = this.db
-      .query(
-        'SELECT c.* FROM conversations c JOIN sessions s ON s.id=c.session_id WHERE s.folder=? AND c.ordinal<? ORDER BY c.ordinal DESC LIMIT ?',
-      )
-      .all(folder, cursor, limit + 1) as (Metadata & { ordinal: number })[];
+    const rows = this.ordered(folder, cursor, limit + 1);
     return {
       conversations: rows.slice(0, limit).map((row) => this.metadata(row)),
       selectedId: conversationId(this.selected(folder)!),
       ...(rows.length > limit ? { nextCursor: rows[limit - 1]!.ordinal } : {}),
     };
+  }
+  search(folder: string, query: SearchQuery, continueSearch?: () => Promise<boolean>) {
+    return searchHistories(this.searchHistory(folder, query.after?.ordinal), query, continueSearch);
+  }
+  private ordered(folder: string, before: number, limit: number): OrderedConversation[] {
+    return this.db
+      .query(
+        'SELECT c.* FROM conversations c JOIN sessions s ON s.id=c.session_id WHERE s.folder=? AND c.ordinal<? ORDER BY c.ordinal DESC LIMIT ?',
+      )
+      .all(folder, before, limit) as OrderedConversation[];
+  }
+  private *searchHistory(folder: string, ordinal?: number) {
+    let before = ordinal === undefined ? Number.MAX_SAFE_INTEGER : ordinal + 1;
+    for (;;) {
+      const rows = this.ordered(folder, before, 32);
+      for (const row of rows)
+        yield {
+          ordinal: row.ordinal,
+          conversation: this.metadata(row),
+          pages: () =>
+            searchEntryPages(this.db, row.session_id, (cursor) =>
+              this.rows(row.session_id, cursor, 256),
+            ),
+          exists: () =>
+            Boolean(
+              this.db.query('SELECT 1 FROM conversations WHERE session_id=?').get(row.session_id),
+            ),
+        };
+      if (rows.length < 32) return;
+      before = rows.at(-1)!.ordinal;
+    }
   }
   page(folder: string, id: ConversationId, limit: number, cursor = 0): ConversationView {
     const conversation = this.get(folder, id);

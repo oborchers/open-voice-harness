@@ -3253,6 +3253,135 @@
         }
       }
     },
+    "/v1/conversations/search": {
+      "get": {
+        "operationId": "get__v1_conversations_search",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "description": "Case-insensitive text to find in saved titles and contributions.",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "description": "The nextCursor returned for this search query.",
+            "schema": {
+              "type": "string",
+              "maxLength": 33,
+              "pattern": "^[1-9][0-9]*:[0-9]+$"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationSearchPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/conversations/{id}": {
       "get": {
         "operationId": "get__v1_conversations_{id}",
@@ -5498,6 +5627,220 @@
         }
       }
     },
+    "/v1/settings/agent-check": {
+      "post": {
+        "operationId": "post__v1_settings_agent-check",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentCheckInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentCheck"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/settings/agent-target": {
+      "put": {
+        "operationId": "put__v1_settings_agent-target",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentSelection"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CapabilitySettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/settings/coding-agents": {
       "post": {
         "operationId": "post__v1_settings_coding-agents",
@@ -7195,6 +7538,13 @@
               "approvals": {
                 "$ref": "#/components/schemas/ApprovalSettings"
               },
+              "voice_agent_targets": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "boolean"
+                },
+                "description": "Per-agent permission for the local voice dispatcher. Unset entries inherit the existing agent_jobs.agents setting."
+              },
               "agent_jobs": {
                 "type": "object",
                 "additionalProperties": false,
@@ -7646,6 +7996,13 @@
               },
               "approvals": {
                 "$ref": "#/components/schemas/ApprovalSettings"
+              },
+              "voice_agent_targets": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "boolean"
+                },
+                "description": "Per-agent permission for the local voice dispatcher. Unset entries inherit the existing agent_jobs.agents setting."
               },
               "agent_jobs": {
                 "type": "object",
@@ -12196,7 +12553,11 @@
         "additionalProperties": false,
         "properties": {
           "agent": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Use the named agent, or null for the agent selected in Settings."
           },
           "prompt": {
             "type": "string"
@@ -12243,7 +12604,11 @@
         "additionalProperties": false,
         "properties": {
           "agent": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Use the named agent, or null for the agent selected in Settings."
           },
           "working_folder": {
             "type": [
@@ -15586,6 +15951,105 @@
           "selectedId"
         ]
       },
+      "ConversationSearchHit": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "conversation": {
+            "$ref": "#/components/schemas/Conversation"
+          },
+          "kind": {
+            "enum": [
+              "title",
+              "voice",
+              "typed"
+            ]
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "Z$"
+          },
+          "sequence": {
+            "description": "First saved entry of the visible contribution. Omitted for title matches.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "preview": {
+            "description": "Opening contribution context for a title match.",
+            "type": "string",
+            "maxLength": 144
+          },
+          "snippet": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "before": {
+                "type": "string"
+              },
+              "match": {
+                "type": "string",
+                "minLength": 1
+              },
+              "after": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "before",
+              "match",
+              "after"
+            ]
+          }
+        },
+        "required": [
+          "conversation",
+          "kind",
+          "time",
+          "snippet"
+        ],
+        "if": {
+          "properties": {
+            "kind": {
+              "const": "title"
+            }
+          }
+        },
+        "then": {
+          "not": {
+            "required": [
+              "sequence"
+            ]
+          }
+        },
+        "else": {
+          "required": [
+            "sequence"
+          ]
+        }
+      },
+      "ConversationSearchPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "hits": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/ConversationSearchHit"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "maxLength": 33,
+            "pattern": "^[1-9][0-9]*:[0-9]+$"
+          }
+        },
+        "required": [
+          "hits"
+        ]
+      },
       "ConversationView": {
         "type": "object",
         "additionalProperties": false,
@@ -16160,6 +16624,12 @@
               }
             }
           },
+          "voiceWork": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "boolean"
+            }
+          },
           "handWork": {
             "type": "object",
             "additionalProperties": false,
@@ -16269,6 +16739,127 @@
           "submit"
         ]
       },
+      "AgentCheckInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "agent"
+        ]
+      },
+      "AgentSelection": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1
+          }
+        },
+        "required": [
+          "agent"
+        ]
+      },
+      "AgentCheck": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "enum": [
+              "passed",
+              "failed",
+              "blocked",
+              "unsupported"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "detail"
+        ]
+      },
+      "AgentSettingsTarget": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "workingFolder": {
+            "type": "string"
+          },
+          "folderSource": {
+            "type": "string"
+          },
+          "executionRoute": {
+            "$ref": "#/components/schemas/AgentExecutionRoute"
+          },
+          "voice": {
+            "enum": [
+              "allowed",
+              "ask-to-enable",
+              "disabled"
+            ]
+          },
+          "voiceWork": {
+            "type": "boolean"
+          },
+          "voiceWorkLocked": {
+            "type": "boolean"
+          },
+          "inheritsHandWork": {
+            "type": "boolean"
+          },
+          "handWork": {
+            "type": "boolean"
+          },
+          "check": {
+            "type": "boolean"
+          },
+          "actions": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "enum": [
+                "follow-up",
+                "questions",
+                "permissions",
+                "cancel",
+                "working-folder"
+              ]
+            }
+          },
+          "recovery": {
+            "enum": [
+              "reattach",
+              "lost"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "source",
+          "executionRoute",
+          "voice",
+          "handWork",
+          "check",
+          "actions"
+        ]
+      },
       "CapabilitySettings": {
         "type": "object",
         "additionalProperties": false,
@@ -16327,6 +16918,18 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CapabilityAgent"
+            }
+          },
+          "preferredAgent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "agentTargets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentSettingsTarget"
             }
           },
           "otherAgents": {
@@ -17131,6 +17734,13 @@
           "call": {
             "$ref": "#/components/schemas/LiveSelectionStatus",
             "description": "Status of the reasoning model or effort change."
+          },
+          "callReasoningApplies": {
+            "enum": [
+              "next-response",
+              "next-call"
+            ],
+            "description": "Where a reasoning change can apply on the current voice connection. Independent of whether its reasoning model is known."
           },
           "callReasoning": {
             "type": "object",
