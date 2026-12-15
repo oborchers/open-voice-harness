@@ -1,3 +1,4 @@
+import { previousMessageRouting } from '../fixtures/message-access';
 import { expect, test } from 'bun:test';
 import {
   chmodSync,
@@ -714,6 +715,7 @@ test('typed models cannot answer pending requests even during a live call', asyn
     },
   });
   try {
+    previousMessageRouting(f);
     const socket = await voice(f);
     try {
       const { inputs, messages, store } = f.runtime;

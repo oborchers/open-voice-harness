@@ -14,11 +14,12 @@ export function previewMessageAccess(options: LaunchOptions) {
     remoteOAuth: config.values.auth.remote_oauth?.enabled ?? false,
     mode: preview?.mode ?? 'restricted',
     migrationPending: preview?.migrationPending ?? false,
-    clients: (preview?.clients ?? []).map(({ principal, name, legacy, target }) => ({
+    clients: (preview?.clients ?? []).map(({ principal, name, previousAccess, target }) => ({
       principal,
       name,
       target,
-      transition: target?.folder === cwd ? 'conversation' : legacy ? 'legacy' : 'task-only',
+      transition:
+        target?.folder === cwd ? 'conversation' : previousAccess ? 'previous-routing' : 'task-only',
       restricted: target?.folder === cwd ? 'conversation' : 'task-only',
     })),
   };

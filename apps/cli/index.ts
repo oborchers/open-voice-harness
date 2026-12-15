@@ -272,6 +272,7 @@ export function main(args = process.argv.slice(2)): void | Promise<void> {
     console.log(help);
     return;
   }
+  if (args[0] === 'message-access') return messageAccessCommand(args.slice(1));
   return runCommand(args);
 }
 
@@ -294,8 +295,6 @@ function runCommand(args: string[]): void | Promise<void> {
       return;
     case 'token':
       return tokenCommand(args.slice(1));
-    case 'message-access':
-      return messageAccessCommand(args.slice(1));
     case 'mcp':
       return mcpCommand(args.slice(1));
     case 'migrate':

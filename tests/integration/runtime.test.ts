@@ -1,3 +1,4 @@
+import { grantFixtureMessages } from '../fixtures/message-access';
 import { afterEach, expect, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -193,6 +194,7 @@ test('tokens authenticate the loopback API and bind idempotency to the credentia
   ).toBe(401);
   const ids = [];
   for (const token of [a, b]) {
+    grantFixtureMessages(options, token, runtime.messages.ports.sessionId);
     const response = await fetch(localUrl, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Idempotency-Key': 'same-key' },

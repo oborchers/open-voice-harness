@@ -1,3 +1,7 @@
+import {
+  previousMessageRouting,
+  previousMessageToken as createToken,
+} from '../fixtures/message-access';
 import { expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { copyFileSync, mkdtempSync, mkdirSync, realpathSync, writeFileSync, rmSync } from 'node:fs';
@@ -8,7 +12,7 @@ import { createRuntimeDatabase, migrationBackups } from '../fixtures/runtime-dat
 import { FakeLive } from '@ovh/live';
 import { FakeAgent } from '@ovh/agents';
 import { conversationId, messageScope, runtimeSchemaVersion } from '@ovh/core';
-import { createToken, listTokens } from '@ovh/server';
+import { listTokens } from '@ovh/server';
 import { rpc } from './mcp-helper';
 import type {
   AgentEvent,
@@ -100,6 +104,7 @@ maxConcurrentTasks=${maxConcurrentTasks}
     },
     agents: { backends: new Map([['continuing-test', factory]]) },
   };
+  previousMessageRouting({ cwd, home });
   let runtime = start({ cwd, home, port: 0 }, ports);
   const request = (path: string, method = 'GET', key = path) =>
     fetch(new URL(path, runtime.url), { method, headers: { 'Idempotency-Key': key } });
@@ -458,7 +463,6 @@ test('agent work and its result stay with the original conversation across voice
 
 test('messages and task status keep their principal and owner across selection, retries and deferred voice delivery', async () => {
   const f = fixture();
-  const { createToken } = await import('@ovh/server');
   const { rpc } = await import('./mcp-helper');
   const worker = createToken({ cwd: f.cwd, home: join(f.cwd, 'home') }, 'worker');
   const observer = createToken({ cwd: f.cwd, home: join(f.cwd, 'home') }, 'observer');
@@ -709,7 +713,6 @@ test('messages and task status keep their principal and owner across selection, 
 
 test('an ambiguous sender must name its task or conversation instead of speaking into another conversation', async () => {
   const f = fixture();
-  const { createToken } = await import('@ovh/server');
   const worker = createToken({ cwd: f.cwd, home: join(f.cwd, 'home') }, 'worker');
   const send = (value: unknown, principalToken = worker) =>
     fetch(new URL('/v1/messages/notify', f.runtime.url), {
@@ -858,7 +861,6 @@ test('failed deletion keeps runtime and questions alive, committed deletion expi
 for (const finishedConversations of [1, 2]) {
   test(`completed tasks in ${finishedConversations} conversations do not bind new messages away from the selected conversation`, async () => {
     const f = fixture();
-    const { createToken } = await import('@ovh/server');
     const worker = createToken({ cwd: f.cwd, home: join(f.cwd, 'home') }, 'worker');
     const submit = async (key: string) =>
       JSON.parse(

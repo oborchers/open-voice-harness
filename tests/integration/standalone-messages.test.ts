@@ -1,18 +1,27 @@
 import { afterEach, expect, test } from 'bun:test';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { conversationId, Tokens } from '@ovh/core';
 import type { ConversationSelection, MessageView } from '@ovh/core/contracts';
 import { createToken, listTokens, previewMessageAccess, setMessageAccess } from '@ovh/server';
+import { FakeLive } from '@ovh/live';
 import { digest, identity } from '../../packages/server/src/platform/runtime';
 import { openDatabase } from '../../packages/server/src/platform/database';
 import { createRuntimeDatabase, migrationBackups } from '../fixtures/runtime-database';
+import { startTestRuntime } from '../fixtures/runtime';
 import { cleanup, launch, workspace } from './mcp-helpers';
 import { post, rpc } from './mcp-helper';
+import { client } from './live-tool-helper';
 
 afterEach(() => {
   for (const close of cleanup.splice(0).reverse()) close();
 });
+
+function preview(options: ReturnType<typeof workspace>) {
+  return JSON.parse(command(options.cwd, options.home, ['preview'])) as ReturnType<
+    typeof previewMessageAccess
+  >;
+}
 
 const notice = { text: 'Meeting moved.', priority: 'now', sender: 'Calendar' };
 const question = { question: 'Does Tuesday work?', sender: 'Calendar' };
@@ -50,32 +59,25 @@ test('standalone messages use a granted conversation, preserve exact answer and 
   let runtime = launch(options);
   const target = runtime.messages.ports.sessionId;
   const id = conversationId(target);
+  expect(() => setMessageAccess(options, 'token:missing', id)).toThrow('client not found');
   const notify = { ...notice, idempotency_key: 'notice' };
   const ask = { ...question, idempotency_key: 'question' };
 
   expect((await rest(runtime.url, 'notify', owner, notify)).status).toBe(403);
   expect((await rest(runtime.url, 'ask', other, ask)).status).toBe(403);
-  expect(JSON.parse(command(options.cwd, options.home, ['preview']))).toMatchObject({
-    mode: 'restricted',
-    clients: expect.arrayContaining([
-      {
-        principal,
-        name: 'Calendar',
-        target: null,
-        transition: 'task-only',
-        restricted: 'task-only',
-      },
-    ]),
+  const before = preview(options);
+  expect(before.mode).toBe('restricted');
+  expect(before.clients.find((entry) => entry.principal === principal)).toEqual({
+    principal,
+    name: 'Calendar',
+    target: null,
+    transition: 'task-only',
+    restricted: 'task-only',
   });
   command(options.cwd, options.home, ['grant', principal, id]);
-  expect(JSON.parse(command(options.cwd, options.home, ['preview']))).toMatchObject({
-    clients: expect.arrayContaining([
-      expect.objectContaining({
-        principal,
-        target: { conversationId: id, folder: options.cwd },
-        restricted: 'conversation',
-      }),
-    ]),
+  expect(preview(options).clients.find((entry) => entry.principal === principal)).toMatchObject({
+    target: { conversationId: id, folder: options.cwd },
+    restricted: 'conversation',
   });
   runtime.close(); // The allowance survives reopening the state database.
   runtime = launch(options);
@@ -142,6 +144,11 @@ test('standalone messages use a granted conversation, preserve exact answer and 
   expect(await (await rest(runtime.url, 'notify', owner, notify)).json()).toMatchObject({
     message: { id: view.message.id },
   });
+  const retry = await rest(runtime.url, 'ask', owner, ask);
+  expect(await retry.json()).toMatchObject({
+    message: { id: asked.message.id },
+    details: { answer: { text: 'Tuesday' } },
+  });
   expect(runtime.store.messages(target)).toHaveLength(3);
 });
 
@@ -177,6 +184,7 @@ test('a pinned grant ignores selection and another working folder, and deletion 
   mkdirSync(folder);
   runtime.close();
   const elsewhere = launch({ ...options, cwd: folder });
+  const active = await client(elsewhere.url, cleanup);
   expect(
     (await rest(elsewhere.url, 'notify', token, { ...notice, conversation_id: id })).status,
   ).toBe(403);
@@ -184,6 +192,10 @@ test('a pinned grant ignores selection and another working folder, and deletion 
   expect(() => setMessageAccess({ ...options, cwd: folder }, principal, id)).toThrow(
     'Conversation not found',
   );
+  expect(active.ws.readyState).toBe(WebSocket.OPEN);
+  expect(elsewhere.store.session(elsewhere.messages.ports.sessionId).providerGen).toBe(1);
+  active.ws.close();
+  await active.closed;
   elsewhere.close();
 
   const returned = launch(options);
@@ -213,7 +225,10 @@ test('schema eight retains only its previous callers and previews the cutover wi
     'state_path="legacy.sqlite"\n[auth]\nmode="token"\ntoken_env="OVH_TEST_STANDALONE_ENV"',
   );
   const path = join(options.home, 'legacy.sqlite');
+  expect(preview(options)).toMatchObject({ mode: 'restricted', migrationPending: false });
+  expect(existsSync(path)).toBe(false);
   createRuntimeDatabase(path, 8).close();
+  expect(preview(options)).toMatchObject({ mode: 'restricted', migrationPending: true });
   const db = openDatabase(path);
   const tokens = new Tokens(db, digest, identity);
   const old = 'fixture-original-sender-000000000001';
@@ -222,17 +237,11 @@ test('schema eight retains only its previous callers and previews the cutover wi
   tokens.configure(env);
   tokens.configure(undefined);
   db.close();
-  const before = JSON.parse(command(options.cwd, options.home, ['preview']));
-  expect(before).toMatchObject({
-    mode: 'transition',
-    migrationPending: true,
-    clients: expect.arrayContaining([
-      expect.objectContaining({
-        principal: 'token:' + oldId,
-        transition: 'legacy',
-        restricted: 'task-only',
-      }),
-    ]),
+  const before = preview(options);
+  expect(before).toMatchObject({ mode: 'transition', migrationPending: true });
+  expect(before.clients.find((entry) => entry.principal === 'token:' + oldId)).toMatchObject({
+    transition: 'previous-routing',
+    restricted: 'task-only',
   });
   expect(migrationBackups(path)).toHaveLength(0);
   const fresh = createToken(options, 'Calendar', false, true);
@@ -265,8 +274,55 @@ test('a fresh anonymous client has no standalone return path', async () => {
     arguments: { ...question, idempotency_key: 'anon' },
   });
   expect(denied.status).toBe(403);
-  expect(await denied.json()).toMatchObject({
-    error: { message: expect.stringContaining('Standalone messages require') },
-  });
+  const body = (await denied.json()) as { error: { message: string } };
+  expect(body.error.message).toContain('Standalone messages require');
   expect(runtime.messages.list()).toHaveLength(0);
 });
+
+for (const kind of ['notify', 'ask'] as const) {
+  test(`opening another call and delivering an unrelated update leave standalone ${kind} for the caller to request`, async () => {
+    const options = workspace();
+    const bearer = createToken(options, 'Calendar');
+    const original = launch(options);
+    const id = original.messages.ports.sessionId;
+    setMessageAccess(options, 'token:' + listTokens(options)[0]!.id, conversationId(id));
+    const input = {
+      ...(kind === 'notify' ? notice : question),
+      idempotency_key: 'received-while-away',
+    };
+    const accepted = await rest(original.url, kind, bearer, input);
+    expect(accepted.status).toBe(200);
+    const { message } = (await accepted.json()) as MessageView;
+    original.close();
+    const peer = new FakeLive();
+    const runtime = startTestRuntime(options, { live: () => peer });
+    cleanup.push(runtime.close);
+    await client(runtime.url, cleanup);
+    expect(runtime.store.attentionRecords(id)).toHaveLength(0);
+    if (kind === 'ask') expect(runtime.inputs.list()).toHaveLength(1);
+
+    runtime.messages.announcement('other-item', 'internal', 'Other update', {
+      text: 'Other update',
+    });
+    runtime.attention.ready('pause');
+    await Bun.sleep(850);
+    expect(peer.received.map(({ text }) => text).join('')).toContain('Other update');
+    runtime.attention.settle(runtime.store.pendingDelivery(id)[0]!.id, { outcome: 'uncertain' });
+    await Bun.sleep(850);
+    expect(peer.received).toHaveLength(1);
+    expect(runtime.store.deliveryAttempts(id, message.id)).toHaveLength(0);
+
+    const result = await runtime.tools.invoke('message_resume', {});
+    expect(JSON.parse(result.text)).toMatchObject({ result: { scheduled: 1 } });
+    await Bun.sleep(850);
+    expect(peer.received[1]).toMatchObject({ kind, source: 'Calendar' });
+    expect(runtime.store.deliveryAttempts(id, message.id)).toHaveLength(1);
+    if (kind === 'ask') {
+      expect(runtime.inputs.list()).toHaveLength(1);
+      await runtime.messages.answer(message.id, 'Yes, Tuesday');
+      expect(
+        await (await rest(runtime.url, 'get', bearer, { message_id: message.id })).json(),
+      ).toMatchObject({ details: { answer: { text: 'Yes, Tuesday' } } });
+    }
+  });
+}

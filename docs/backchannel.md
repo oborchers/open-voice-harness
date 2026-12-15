@@ -131,7 +131,8 @@ MCP Tasks, poll `tasks/get` or subscribe to task updates.
 Use `GET /v1/voice/status` or call `voice_status`. Both use the back-channel
 permissions for local agent and remote OAuth client tokens. Pass `task_id`
 or `conversation_id` as a REST query parameter or MCP argument to use the same
-target rules as message delivery. A standalone grant resolves presence in its
+destination rules as message delivery. Polling presence by an owned task ID
+can also use a closed task. A standalone grant resolves presence in its
 configured conversation, including when a different conversation is selected.
 
 The result contains `active`, `state` and, while active, `since`.
@@ -202,8 +203,9 @@ JSON-RPC error). Deleting the conversation removes its grant. The permission
 does not grant transcript access, job submission or control of a call.
 
 Receiving a granted message stores it for the user. It does not start a call
-or request model output. In voice, the caller can ask what is still open,
-and pending items are available when the conversation's call starts. A notice
+or request model output. When the caller asks what is still open, voice can
+offer the standalone items already queued for that conversation. Opening a
+call or delivering an unrelated update does not offer these items. A notice
 has no answer. A question can be answered through its exact open request, and
 the authenticated originating client can obtain that answer by the existing
 REST or MCP message handle. An answer to a question grants no permission.

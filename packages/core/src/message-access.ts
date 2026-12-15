@@ -11,7 +11,7 @@ export class MessageAccessDenied extends Error {
 interface Sender {
   principal: string;
   name: string | null;
-  legacy: boolean;
+  previousAccess: boolean;
 }
 
 interface Grant {
@@ -29,7 +29,7 @@ function messageMode(db: Pick<DatabasePort, 'query'>): Mode {
   ).mode;
 }
 
-const activeLegacy = `(configured_digest IS NULL OR EXISTS (
+const activeTransition = `(configured_digest IS NULL OR EXISTS (
   SELECT 1 FROM configured_token
   WHERE principal='token:' || id AND configured_digest=digest AND enabled=1 AND revoked=0
 ))`;
@@ -47,10 +47,10 @@ export class MessageAccess {
     return row ?? undefined;
   }
 
-  legacy(principal: string): boolean {
+  inTransition(principal: string): boolean {
     return !!this.db
       .query(
-        `SELECT 1 FROM legacy_message_senders WHERE principal=? AND ${activeLegacy}
+        `SELECT 1 FROM transition_message_senders WHERE principal=? AND ${activeTransition}
        AND (SELECT mode FROM standalone_message_policy WHERE singleton=1)='transition'`,
       )
       .get(principal);
@@ -81,7 +81,7 @@ export class MessageAccess {
       } else {
         this.db.query('DELETE FROM standalone_message_grants WHERE principal=?').run(principal);
       }
-      this.db.query('DELETE FROM legacy_message_senders WHERE principal=?').run(principal);
+      this.db.query('DELETE FROM transition_message_senders WHERE principal=?').run(principal);
     });
   }
 }
@@ -89,22 +89,22 @@ export class MessageAccess {
 /** Read the policy without creating, upgrading or writing the runtime database. */
 export function messageAccessPreview(db: Pick<DatabasePort, 'query'>) {
   const installed = !!db
-    .query("SELECT 1 FROM sqlite_schema WHERE name='legacy_message_senders'")
+    .query("SELECT 1 FROM sqlite_schema WHERE name='transition_message_senders'")
     .get();
   const previous = installed
-    ? `SELECT principal FROM legacy_message_senders WHERE ${activeLegacy}`
-    : `SELECT principal FROM clients WHERE legacy`;
+    ? `SELECT principal FROM transition_message_senders WHERE ${activeTransition}`
+    : `SELECT principal FROM clients WHERE previousAccess`;
   const senders = db
     .query(
-      `WITH clients(principal,name,legacy) AS (
+      `WITH clients(principal,name,previousAccess) AS (
       SELECT 'token:' || id,sender,1 FROM issued_tokens
       UNION ALL SELECT 'token:' || id,'configured',1 FROM configured_token WHERE enabled=1 AND revoked=0
       UNION ALL SELECT 'oauth:' || id,NULL,confirmed FROM oauth_clients
       UNION ALL SELECT 'local',NULL,EXISTS(SELECT 1 FROM sessions)
     )
-    SELECT principal,name,principal IN (${previous}) AS legacy FROM clients ORDER BY principal`,
+    SELECT principal,name,principal IN (${previous}) AS previousAccess FROM clients ORDER BY principal`,
     )
-    .all() as Array<Omit<Sender, 'legacy'> & { legacy: number }>;
+    .all() as Array<Omit<Sender, 'previousAccess'> & { previousAccess: number }>;
   const rows = installed
     ? (db
         .query(
@@ -119,16 +119,16 @@ export function messageAccessPreview(db: Pick<DatabasePort, 'query'>) {
       { conversationId: conversationId(session_id), folder },
     ]),
   );
-  const clients = senders.map(({ principal, name, legacy }) => ({
+  const clients = senders.map(({ principal, name, previousAccess }) => ({
     principal,
     name,
-    legacy: legacy === 1,
+    previousAccess: previousAccess === 1,
     target: grants.get(principal) ?? null,
   }));
   return {
     mode: installed
       ? messageMode(db)
-      : clients.some((client) => client.legacy)
+      : clients.some((client) => client.previousAccess)
         ? ('transition' as const)
         : ('restricted' as const),
     migrationPending: !installed,
