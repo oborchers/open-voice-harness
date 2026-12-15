@@ -7,6 +7,7 @@ import { FakeAgent } from '@ovh/agents';
 import { conversationId, taskText } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
 import { startTestRuntime as start } from '../fixtures/runtime';
+import { geminiPeer } from './live-tool-helper';
 import type {
   AgentStatus,
   AgentSubmission,
@@ -26,14 +27,20 @@ function deferred<T>() {
   });
   return { promise, resolve };
 }
-function fixture(extra = '', capacity = 4) {
+function fixture(extra = '', capacity = 4, adapter: 'gpt-live' | 'gemini-live' = 'gpt-live') {
+  const gemini = adapter === 'gemini-live' ? geminiPeer() : undefined;
   const cwd = mkdtempSync(join(tmpdir(), 'ovh-voice-tasks-'));
   const home = join(cwd, 'home');
   mkdirSync(home);
-  const profile = readFileSync('examples/german/profile.toml', 'utf8').replace(
-    'transport = "webrtc"',
-    'transport = "websocket"',
-  );
+  const example = readFileSync('examples/german/profile.toml', 'utf8');
+  const profile = gemini
+    ? example
+        .replace('adapter = "gpt-live"', 'adapter = "gemini-live"')
+        .replace(
+          '[profile.live.adapters.gpt-live]',
+          '[profile.live.adapters.gemini-live]\nmodel = "gemini-4-live"\ntransport = "websocket"\n\n[profile.live.adapters.gpt-live]',
+        )
+    : example.replace('transport = "webrtc"', 'transport = "websocket"');
   writeFileSync(
     join(home, 'config.toml'),
     profile.replace('[profile]', `[profile]\nagent_process_limit=${capacity}`) +
@@ -41,10 +48,10 @@ function fixture(extra = '', capacity = 4) {
       extra,
   );
   let provider!: LiveSocketEvents;
-  let backend!: FakeAgent;
   let state: AgentStatus = 'running';
   let failStatus = false;
   let statusReads = 0;
+  let backendGeneration = 1;
   let cancellations = 0;
   const submitted: AgentSubmission[] = [];
   const steered: { taskId: TaskId; prompt: TaskText }[] = [];
@@ -54,7 +61,7 @@ function fixture(extra = '', capacity = 4) {
   const runtime = start(
     { cwd, home, port: 0 },
     {
-      liveSockets: {
+      liveSockets: gemini?.factory ?? {
         open: (events) => {
           provider = events;
           queueMicrotask(() => events.open());
@@ -88,13 +95,15 @@ function fixture(extra = '', capacity = 4) {
         backends: new Map([
           [
             'scripted',
-            ({ id }) => {
-              backend = new FakeAgent(id);
+            ({ id, name }) => {
+              const backend = new FakeAgent(id);
               return {
                 connect: () => Promise.resolve(),
                 backend: {
-                  backendGen: 1,
-                  capabilities: { ...backend.capabilities, steer: true },
+                  get backendGen() {
+                    return backendGeneration;
+                  },
+                  capabilities: { ...backend.capabilities, steer: name === 'worker' },
                   listAgents: () => backend.listAgents(),
                   startAgent: (input) => backend.startAgent(input),
                   attach: (agent, ref) => backend.attach(agent, ref),
@@ -133,6 +142,11 @@ function fixture(extra = '', capacity = 4) {
   let client = new WebSocket(runtime.url.replace('http:', 'ws:') + 'v1/audio', 'ovh.audio.v1');
   client.onopen = () => client.send(JSON.stringify({ type: 'hello', version: 1, newStart: true }));
   const call = async (name: string, args: JsonValue, id: string) => {
+    if (gemini) {
+      const result = gemini.result(id);
+      gemini.call({ id, name, args });
+      return (await result).response.output;
+    }
     const output = deferred<ExternalInput>();
     outputs.set(id, output);
     const event = (value: object) =>
@@ -184,6 +198,9 @@ function fixture(extra = '', capacity = 4) {
       unsubscribe();
     },
     statusReads: () => statusReads,
+    replaceAgentConnection: () => {
+      backendGeneration++;
+    },
     cancellations: () => cancellations,
     state: (next: AgentStatus) => {
       state = next;
@@ -198,12 +215,12 @@ function fixture(extra = '', capacity = 4) {
     },
   };
 }
-async function submit(s: ReturnType<typeof fixture>) {
+async function submit(s: ReturnType<typeof fixture>, agent = 'worker') {
   await s.ready;
   const result = await s.call(
     'agent_submit',
-    { agent: 'worker', prompt: 'Research game reviews', idempotency_key: 'one' },
-    'submit',
+    { agent, prompt: 'Research game reviews', idempotency_key: agent },
+    'submit-' + agent,
   );
   expect(result.status).toBe('succeeded');
   await new Promise<void>((resolve) => setImmediate(resolve));
@@ -258,7 +275,9 @@ test('voice reads real task state, steers once, and cancels only after target re
       result: { taskId, state: 'waiting_input' },
     });
     const steer = { task_id: taskId, prompt: 'Include the release date' };
-    await s.call('agent_steer', steer, 'steer');
+    expect(await s.call('agent_steer', steer, 'steer')).toMatchObject({
+      result: { taskId, state: 'requested' },
+    });
     await s.reconnect();
     await s.call('agent_steer', steer, 'steer');
     expect(s.steered).toEqual([{ taskId, prompt: taskText('Include the release date') }]);
@@ -311,6 +330,66 @@ test('voice reads real task state, steers once, and cancels only after target re
   }
 });
 
+for (const adapter of ['gpt-live', 'gemini-live'] as const) {
+  test(`${adapter} verifies the exact follow-up target and never submits a replacement`, async () => {
+    const s = fixture('[profile.agents.other]\nbackend="scripted"\n', 4, adapter);
+    try {
+      const supported = await submit(s);
+      const unsupported = await submit(s, 'other');
+      const steer = (taskId: TaskId, id: string) =>
+        s.call('agent_steer', { task_id: taskId, prompt: 'Only run the tests' }, id);
+      expect(await s.call('agent_list', {}, 'agents')).toMatchObject({
+        result: [
+          { name: 'worker', capabilities: { steer: true } },
+          { name: 'other', capabilities: { steer: false } },
+        ],
+      });
+      const page = await s.call('agent_tasks', { offset: null }, 'tasks');
+      const { tasks } = page.result as { tasks: { taskId: TaskId }[] };
+      expect(tasks).toHaveLength(2);
+      expect(tasks.find(({ taskId }) => taskId === supported)).toMatchObject({
+        agent: 'worker',
+        state: 'running',
+        canSteer: true,
+      });
+      expect(tasks.find(({ taskId }) => taskId === unsupported)).toMatchObject({
+        agent: 'other',
+        state: 'running',
+        canSteer: false,
+      });
+      expect(await s.call('agent_status', { task_id: unsupported }, 'other')).toMatchObject({
+        result: { taskId: unsupported, canSteer: false },
+      });
+      expect(await steer(unsupported, 'unsupported')).toMatchObject({
+        status: 'failed',
+        result: { error: 'Steering unavailable for this agent' },
+      });
+      expect(await steer(supported, 'supported')).toMatchObject({
+        status: 'succeeded',
+        result: { taskId: supported, state: 'requested' },
+      });
+      // The peer changes state before the next request, without a new status read by the caller.
+      s.state('unknown');
+      expect(await steer(supported, 'unknown')).toMatchObject({
+        status: 'failed',
+        result: { error: 'Task status is unknown' },
+      });
+      expect(await s.call('agent_status', { task_id: supported }, 'unknown-status')).toMatchObject({
+        result: { taskId: supported, state: 'unknown', canSteer: false },
+      });
+      s.state('completed');
+      expect(await steer(unsupported, 'ended')).toMatchObject({ status: 'failed' });
+      expect(await s.call('agent_status', { task_id: unsupported }, 'ended-status')).toMatchObject({
+        result: { taskId: unsupported, state: 'completed', canSteer: false },
+      });
+      expect(s.steered).toEqual([{ taskId: supported, prompt: taskText('Only run the tests') }]);
+      expect(s.submitted.map(({ taskId }) => taskId)).toEqual([supported, unsupported]);
+    } finally {
+      s.close();
+    }
+  });
+}
+
 test('decline and configured expiry never cancel, while direct cancellation stays direct', async () => {
   const s = fixture('requestTimeoutMs=100\n');
   try {
@@ -345,12 +424,12 @@ test('finished tasks are listed accurately, reject follow-ups and do not open ca
   try {
     const taskId = await submit(s);
     s.state('completed');
-    expect(await s.call('agent_tasks', { offset: null }, 'done-list')).toMatchObject({
-      result: { tasks: [{ state: 'completed' }] },
-    });
     expect(
       (await s.call('agent_steer', { task_id: taskId, prompt: 'More work' }, 'late-steer')).status,
     ).toBe('failed');
+    expect(await s.call('agent_tasks', { offset: null }, 'done-list')).toMatchObject({
+      result: { tasks: [{ state: 'completed', canSteer: false }] },
+    });
     expect(await s.call('agent_cancel', { task_id: taskId }, 'done-cancel')).toMatchObject({
       result: { state: 'completed' },
     });
@@ -365,11 +444,41 @@ test('finished tasks are listed accurately, reject follow-ups and do not open ca
 test('a failed status read is explicit instead of repeating a stale running state', async () => {
   const s = fixture();
   try {
-    await submit(s);
+    const taskId = await submit(s);
     s.failStatus();
     expect(await s.call('agent_tasks', { offset: null }, 'offline')).toMatchObject({
-      result: { tasks: [{ state: 'unknown', statusError: 'Task status unavailable' }] },
+      result: {
+        tasks: [{ state: 'unknown', statusError: 'Task status unavailable', canSteer: false }],
+      },
     });
+    expect(
+      await s.call('agent_steer', { task_id: taskId, prompt: 'More work' }, 'offline-steer'),
+    ).toMatchObject({
+      status: 'failed',
+      result: { error: 'Task status is unknown' },
+    });
+    expect(s.steered).toEqual([]);
+  } finally {
+    s.close();
+  }
+});
+
+test('a replaced agent connection cannot take a follow-up for its previous task', async () => {
+  const s = fixture();
+  try {
+    const taskId = await submit(s);
+    s.replaceAgentConnection();
+    expect(await s.call('agent_status', { task_id: taskId }, 'stale-status')).toMatchObject({
+      result: { taskId, state: 'running', canSteer: false },
+    });
+    expect(
+      await s.call('agent_steer', { task_id: taskId, prompt: 'More work' }, 'stale-steer'),
+    ).toMatchObject({
+      status: 'failed',
+      result: { error: 'Steering unavailable for this task connection' },
+    });
+    expect(s.steered).toEqual([]);
+    expect(s.submitted.map((task) => task.taskId)).toEqual([taskId]);
   } finally {
     s.close();
   }

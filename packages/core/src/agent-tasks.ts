@@ -10,8 +10,10 @@ import {
   terminal,
   usageData,
   usageFields,
+  usesStoredResult,
 } from './agent-task-metadata';
 import { requestCancellation } from './agent-cancellation';
+import { forwardFollowUp, steeringBackend } from './agent-follow-up';
 import type { CancellationPresentation } from './agent-cancellation';
 import { conversationId, taskTitle } from './backend-contracts';
 import { askMessageForRequest } from './messages';
@@ -366,10 +368,7 @@ export class AgentTasks {
   async fetchResult(taskId: TaskId): Promise<StoredTaskResult> {
     const task = this.task(taskId),
       target = this.forTask(task);
-    if (
-      ['queued', 'starting', 'completed', 'failed', 'cancelled'].includes(task.state) ||
-      unrecoverable(task, target)
-    )
+    if (usesStoredResult(task.state, target.backend.capabilities.recovery))
       return this.result(taskId);
     const result = await target.backend.result(taskId);
     return this.refresh(task, result);
@@ -383,28 +382,28 @@ export class AgentTasks {
   async status(taskId: TaskId): Promise<StoredTaskResult> {
     const task = this.task(taskId),
       target = this.forTask(task);
-    if (
-      ['queued', 'starting', 'completed', 'failed', 'cancelled'].includes(task.state) ||
-      unrecoverable(task, target)
-    )
+    if (usesStoredResult(task.state, target.backend.capabilities.recovery))
       return this.result(taskId);
     if (task.state === 'cancel_requested' && task.data['backendGen'] === undefined)
       return this.result(taskId);
     const state = await target.backend.status(taskId);
     const result = await target.backend.result(taskId);
-    return this.refresh(task, { ...result, state });
+    // The later result can establish completion or loss without a backend event.
+    const resultSettled = terminal(result.state) || result.state === 'unknown';
+    const observed = !terminal(state) && resultSettled ? result.state : state;
+    return this.refresh(task, { ...result, state: observed });
   }
   private refresh(before: Task, result: AgentResult): StoredTaskResult {
     if (this.closed) {
-      const terminal = ['completed', 'failed', 'cancelled'].includes(before.state);
+      const finished = terminal(before.state);
       return {
         taskId: before.id,
-        state: terminal ? before.state : 'unknown',
+        state: finished ? before.state : 'unknown',
         agent: before.data.agent,
         title: before.data.title,
         output: asText(before.data['output']),
         ...usageData(before.data),
-        ...activityData({ activity: before.data['activity'] }, terminal ? 'historical' : 'unknown'),
+        ...activityData({ activity: before.data['activity'] }, finished ? 'historical' : 'unknown'),
       };
     }
     const current = this.task(before.id);
@@ -434,15 +433,24 @@ export class AgentTasks {
     }
     return 'requested';
   }
-  async steer(taskId: TaskId, prompt: TaskText, voiceCallId?: string): Promise<void> {
-    const task = this.task(taskId);
-    if (!['running', 'waiting_input'].includes(task.state)) throw new Error('Task is not running');
-    const target = this.forTask(task);
-    if (!target.backend.capabilities.steer) throw new Error('Steering unavailable');
-    await target.backend.steer(taskId, prompt);
-    this.ports.store.transcript(
-      task.sessionId,
-      agentCallTranscript(task, 'agent_steer', prompt, voiceCallId),
+  canSteer(result: Pick<AgentResult, 'taskId' | 'state'>): boolean {
+    const task = this.task(result.taskId);
+    return (
+      !this.closed &&
+      typeof steeringBackend(task, result.state, this.targets.get(task.data.agent)) !== 'string'
+    );
+  }
+  steer(taskId: TaskId, prompt: TaskText, voiceCallId?: string): Promise<void> {
+    return forwardFollowUp(
+      {
+        task: (id) => this.task(id),
+        status: (id) => this.status(id),
+        target: (task) => (this.closed ? undefined : this.targets.get(task.data.agent)),
+        store: this.ports.store,
+      },
+      taskId,
+      prompt,
+      voiceCallId,
     );
   }
   private event(target: Target, value: AgentEvent): void {
@@ -595,7 +603,4 @@ export class AgentTasks {
     }
     this.closed = true;
   }
-}
-function unrecoverable(task: Task, target: Target): boolean {
-  return task.state === 'unknown' && target.backend.capabilities.recovery === 'lost';
 }

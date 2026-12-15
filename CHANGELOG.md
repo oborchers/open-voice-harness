@@ -6,6 +6,8 @@
 
 - Adjacent tool calls share an expandable transcript group even when they run in separate rounds. Speech and late replies keep their place between groups.
 
+- Voice follow-ups use the capabilities of the specific agent task. Unsupported follow-ups leave the existing work alone, and a requested follow-up does not confirm delivery or execution.
+
 ## v0.8.1
 
 Calls now have idle and duration limits. You can end a call from the server. Tool servers can verify cited entries in the user transcript.
