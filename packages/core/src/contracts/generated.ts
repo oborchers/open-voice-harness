@@ -3933,6 +3933,10 @@ export interface TranscriptAttachment {
   reference: string;
   name?: string;
   mediaType?: string;
+  /**
+   * Reported for local attachments when the conversation view checks file availability.
+   */
+  availability?: "available" | "missing";
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

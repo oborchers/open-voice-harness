@@ -7348,6 +7348,10 @@
         },
         "mediaType": {
           "type": "string"
+        },
+        "availability": {
+          "enum": ["available", "missing"],
+          "description": "Reported for local attachments when the conversation view checks file availability."
         }
       },
       "required": ["kind", "reference"]
@@ -9794,6 +9798,15 @@
               "minimum": 1,
               "maximum": 100,
               "default": 50
+            }
+          },
+          {
+            "in": "query",
+            "name": "includeAttachmentStatus",
+            "description": "Check availability of this conversation's local attachments without reading their content.",
+            "schema": {
+              "type": "boolean",
+              "default": false
             }
           }
         ]

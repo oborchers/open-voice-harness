@@ -84,10 +84,26 @@ export interface BrowserEnv {
   uuid(): string;
   /** Rejects when the browser does not allow writing to the clipboard. */
   copy(text: string): Promise<void>;
+  download(file: Blob, name: string): void;
 }
 export const narrowQuery = '(max-width: 760px)';
 export const touchQuery = '(pointer: coarse)';
 export const darkQuery = '(prefers-color-scheme: dark)';
+
+function downloadFile(view: Window, file: Blob, name: string): void {
+  const url = URL.createObjectURL(file);
+  const link = view.document.createElement('a');
+  link.href = url;
+  link.download = name;
+  view.document.body.append(link);
+  try {
+    link.click();
+  } finally {
+    link.remove();
+    // Give the browser time to consume the URL after the click.
+    view.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  }
+}
 
 function pageVisibility(view: Window): Pick<BrowserEnv, 'pageVisible' | 'watchPage'> {
   return {
@@ -112,6 +128,7 @@ export function browserEnv(view: Window = window): BrowserEnv {
     route: browserRoute(view),
     ...pageVisibility(view),
     copy: async (text) => view.navigator.clipboard.writeText(text),
+    download: (file, name) => downloadFile(view, file, name),
     microphoneMeter,
     readSetupProgress() {
       try {
