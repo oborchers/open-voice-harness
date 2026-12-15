@@ -1,6 +1,8 @@
 import { afterEach, expect, test } from 'bun:test';
 import { mkdirSync, readFileSync, symlinkSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { conversationId } from '@ovh/core';
+import { createToken, listTokens } from '@ovh/server';
 import { cleanup, workspace, put, launch } from './mcp-helpers';
 import { rpc } from './mcp-helper';
 
@@ -46,6 +48,13 @@ test('every skill CLI command and option is supported by the executable', async 
   const app = launch(opts);
   const sessionId = app.store.events(0)[0]!.sessionId;
   app.close();
+  createToken(opts, 'docs-fixture');
+  const substitutions: Record<string, string> = {
+    '<home>': opts.home,
+    '<session-id>': sessionId,
+    '<conversation-id>': conversationId(sessionId),
+    '<principal>': 'token:' + listTokens(opts).find(({ sender }) => sender === 'docs-fixture')!.id,
+  };
   expect(commands.length).toBeGreaterThan(4);
   const help = run(['--help'], opts).stdout.toString();
   for (const command of commands) {
@@ -53,7 +62,7 @@ test('every skill CLI command and option is supported by the executable', async 
       .replace(/^bun run /, '')
       .split(/\s+/)
       .slice(1)
-      .map((arg) => (arg === '<home>' ? opts.home : arg === '<session-id>' ? sessionId : arg));
+      .map((arg) => substitutions[arg] ?? arg);
     for (const option of args.filter((arg) => arg.startsWith('--')))
       expect(help.includes(option)).toBe(true);
     if (!args.includes('--home')) args.push('--home', opts.home);
@@ -135,6 +144,11 @@ test('skill MCP tools match discovery, send an offline notice, ask and read a JS
   const clientEnvironment = { OVH_SENDER_TOKEN: issued.stdout.toString().trim() };
   const headers = { Authorization: `Bearer ${clientEnvironment.OVH_SENDER_TOKEN}` };
   const app = launch(opts);
+  const principal = 'token:' + listTokens(opts).find(({ sender }) => sender === 'coding-agent')!.id;
+  const destination = conversationId(app.messages.ports.sessionId);
+  expect(
+    run(['message-access', 'grant', principal, destination, '--home', opts.home], opts).exitCode,
+  ).toBe(0);
   expect((await rpc(app.url, 'server/discover', {}, false, headers)).result).toMatchObject({
     supportedVersions: ['2026-07-28'],
   });
