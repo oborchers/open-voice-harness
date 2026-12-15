@@ -1,6 +1,6 @@
+import type { AgentTasks } from '@ovh/core';
 import type { AgentCheck, AgentSettingsTarget } from '@ovh/core/contracts';
 import type { configuration } from './configuration';
-import type { prepareVoice } from './conversation-runtime';
 import { voiceAgentTargetAllowed } from './client-policy';
 import { voiceToolCatalog } from './voice';
 
@@ -9,7 +9,10 @@ type Route = {
   profile: Loaded['config']['values']['profile'];
   catalog: Parameters<typeof voiceToolCatalog>[1];
 };
-export type AgentSettingsRuntime = ReturnType<ReturnType<typeof prepareVoice>['agentSettings']>;
+export interface AgentSettingsRuntime extends Route {
+  agents: Pick<AgentTasks, 'inspect'>;
+  preferredAgent(): string | null;
+}
 
 function source(loaded: Loaded, key: string, fallback: string): string {
   const origin = loaded.config.origins[key];

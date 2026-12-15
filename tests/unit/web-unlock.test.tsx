@@ -2,6 +2,7 @@ import { unregisterDom, registerDom } from './web-dom';
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
 import { fakes, type Fakes } from './web-fakes';
 import { ApiError } from '../../apps/web/platform/api';
+import type { AgentCheck, AgentSettingsTarget } from '@ovh/core/contracts';
 
 beforeAll(registerDom);
 afterAll(unregisterDom);
@@ -126,6 +127,98 @@ test('agents are added, allowed to receive work and removed', async () => {
     { handWork: { claude: true } },
     { agents: { claude: false } },
   ]);
+});
+
+test('agent actions, checks and default choices reflect the active route', async () => {
+  const app = fakes();
+  const local: AgentSettingsTarget = {
+    name: 'codex',
+    source: 'Settings',
+    executionRoute: 'agent_managed',
+    workingFolder: '/fixture/usual',
+    folderSource: 'OVH working folder',
+    voice: 'allowed',
+    voiceWork: true,
+    handWork: false,
+    inheritsHandWork: true,
+    recovery: 'lost',
+    check: true,
+    actions: ['questions', 'permissions', 'cancel', 'working-folder'],
+  };
+  app.capabilities.agents = [
+    { name: 'codex', detected: true, runner: true, handWork: false, configured: 'unlock' },
+    { name: 'pi', detected: true, runner: false, handWork: false },
+  ];
+  app.capabilities.agentTargets = [
+    local,
+    {
+      name: 'relay',
+      source: 'Profile settings',
+      executionRoute: 'unknown',
+      voice: 'allowed',
+      handWork: true,
+      recovery: 'reattach',
+      check: false,
+      actions: ['follow-up'],
+    },
+    {
+      name: 'paused',
+      source: 'Project configuration',
+      executionRoute: 'unknown',
+      voice: 'ask-to-enable',
+      voiceWork: false,
+      voiceWorkLocked: true,
+      handWork: false,
+      check: true,
+      actions: [],
+    },
+    {
+      name: 'offline',
+      source: 'Global configuration',
+      executionRoute: 'direct_model_api',
+      voice: 'disabled',
+      handWork: false,
+      check: false,
+      actions: [],
+    },
+  ];
+  const check = Promise.withResolvers<AgentCheck>();
+  const checked: string[] = [];
+  app.ports.api.checkAgent = (name) => {
+    checked.push(name);
+    return check.promise;
+  };
+  await render(app, 'Agents');
+  expect(page()).toContain('/fixture/usual');
+  expect(page()).toContain('Restart: OVH cannot reconnect');
+  expect(page()).toContain('the adapter can attempt to reconnect');
+  expect(page()).toContain('no check that can run without sending work');
+  expect(page()).toContain('Enable voice handoffs to check and use this agent');
+  expect(page()).toContain('The active voice configuration cannot send work');
+  expect(page()).toContain('Install Node.js for npx');
+  expect(control('Allow voice handoffs to paused').hasAttribute('disabled')).toBe(true);
+  await click('Check connection for codex');
+  expect(page()).toContain('Checking the adapter');
+  await click('Check connection for codex');
+  expect(checked).toEqual(['codex']);
+  await act(async () => check.resolve({ status: 'passed', detail: 'Fixture handshake' }));
+  await settle();
+  expect(page()).toContain('Fixture handshake');
+  app.ports.api.checkAgent = () => Promise.reject(new Error('offline'));
+  await click('Check connection for codex');
+  expect(page()).toContain('Check that it is running and try again');
+
+  const picker = document.querySelector('select')!;
+  expect(Array.from(picker.options).map(({ value }) => value)).toEqual(['', 'codex', 'relay']);
+  await act(async () => {
+    picker.value = 'codex';
+    picker.dispatchEvent(new Event('change', { bubbles: true }));
+    await Promise.resolve();
+  });
+  await settle();
+  expect(app.log).toContain('select agent codex');
+  await click('Allow voice handoffs to Codex');
+  expect(changes(app).at(-1)).toEqual({ voiceWork: { codex: false } });
 });
 
 test('search saves the chosen option, with a URL where the service needs one', async () => {

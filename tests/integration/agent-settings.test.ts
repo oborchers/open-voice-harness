@@ -3,7 +3,13 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { applyTransition, createToken, previewTransition } from '@ovh/server';
-import type { AgentCheck, CapabilitySettings, JsonValue, ModelProvider } from '@ovh/core/contracts';
+import type {
+  AgentCheck,
+  CapabilitySettings,
+  ExternalEnvelope,
+  JsonValue,
+  ModelProvider,
+} from '@ovh/core/contracts';
 import { startTestRuntime } from '../fixtures/runtime';
 import { client, provider } from './live-tool-helper';
 
@@ -11,7 +17,7 @@ const capabilities = '/v1/settings/capabilities';
 const selection = '/v1/settings/agent-target';
 const connection = '/v1/settings/agent-check';
 
-function fixture(root: string) {
+function fixture(root: string, delegation: 'client' | 'responses' = 'client') {
   const usual = join(root, 'usual');
   const chosen = join(root, 'chosen');
   const profile = join(root, 'profiles/test');
@@ -25,7 +31,8 @@ adapter="gpt-live"
 [profile.live.adapters.gpt-live]
 model="test-live"
 transport="websocket"
-delegation="client"
+delegation=${JSON.stringify(delegation)}
+${delegation === 'responses' ? 'responsesModel="test-backend"' : ''}
 [profile.dispatcher]
 adapter="openai-compatible"
 model="fixture-dispatcher"
@@ -355,6 +362,46 @@ test('a default is cleared when its revocation takes effect and stays clear afte
     expect((await settings(request)).preferredAgent).toBeNull();
     await client(runtime.url, cleanup);
     expect(JSON.stringify(await listed(runtime))).not.toContain('preferred');
+  } finally {
+    cleanup.forEach((close) => close());
+    runtime.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a submission replay still names the original task after switching the default', async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'ovh-agent-settings-')));
+  const { options, usual } = fixture(root, 'responses');
+  const local = localPeers();
+  const voice = provider();
+  const runtime = startTestRuntime(options, { liveSockets: voice.factory, agents: local.agents });
+  const request = requests(runtime.url);
+  const cleanup: (() => void)[] = [];
+  const input = { agent: null, prompt: 'Report the folder', idempotency_key: 'original' };
+  const call = async (id: string, name: string, args: JsonValue) => {
+    const output = voice.result(id);
+    voice.call(id, name, args);
+    const value = JSON.parse((await output).item.output) as { external: ExternalEnvelope };
+    return JSON.parse(value.external.text) as { status: string; result: JsonValue };
+  };
+  try {
+    expect((await request(selection, 'PUT', { agent: 'worker' })).status).toBe(200);
+    await client(runtime.url, cleanup);
+    expect(await call('preview', 'agent_working_folder', { agent: null })).toMatchObject({
+      result: { agent: 'worker', workingFolder: usual },
+    });
+    const accepted = await call('first', 'agent_submit', input);
+    expect(accepted).toMatchObject({ status: 'succeeded', result: { workingFolder: usual } });
+    expect((await request(selection, 'PUT', { agent: 'relay' })).status).toBe(200);
+    expect(await call('retry', 'agent_submit', input)).toEqual(accepted);
+    expect(
+      (await call('continue', 'agent_submit', { ...input, resume_task_id: 'task_fixture' })).status,
+    ).not.toBe('succeeded');
+    expect((await runtime.agents.tasks()).tasks).toHaveLength(1);
+    expect(local.methods.filter(({ name }) => name === 'session/prompt')).toEqual([
+      { name: 'session/prompt', folder: usual },
+    ]);
+    expect(local.external).toEqual([]);
   } finally {
     cleanup.forEach((close) => close());
     runtime.close();

@@ -1058,8 +1058,10 @@ Adding a local agent grants no external submission rights.
 The local operator can select a default for new conversation tasks while OVH
 runs. A conversation tool can pass `agent: null` for that default. An explicit
 agent name takes precedence. Retries with the same submission key keep the
-accepted target. Access checks and hooks receive the resolved target, and
-incoming jobs still require an explicit name.
+accepted target. OVH clears a default whose handoff permission is no longer
+effective. Pending settings use the current route until applied. Access checks
+and hooks receive the resolved target, and incoming jobs still require an
+explicit name.
 
 `api_port` defaults to 0, selecting an available port. Startup prints the resulting
 address, and `GET /v1/config/effective` on the agent port reports the actual
