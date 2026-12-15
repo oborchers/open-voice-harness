@@ -342,6 +342,9 @@ test('an approval shows the exact action and what a wider grant would also allow
   const push = make({ details: { rawInput: { command: 'git push --force', cwd: '/work' } } });
   expect([push.detail, push.grant]).toEqual(['git push --force\nin /work', 'bun test']);
   expect(make({ details: { rawInput: { command: 'ls' } } }).detail).toBe('ls');
+  expect(
+    make({ workingFolder: '/work/website', details: { rawInput: { command: 'bun test' } } }).detail,
+  ).toBe('Working folder: /work/website\nbun test');
   expect(make({ details: { rawInput: { url: 'x' } } }).detail).toContain('"url": "x"');
   const shown = { details: { rawInput: { command: 'rm file' } }, approval: undefined };
   expect([make(shown).detail, make(shown).grant]).toEqual(['rm file', undefined]);

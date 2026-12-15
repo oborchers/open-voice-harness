@@ -12,6 +12,7 @@ import type {
   Scheduler,
 } from '@ovh/core/contracts';
 import { ClientFormation } from './client-formation';
+import { folderLabels, requestedFolder } from './client-folder-choice';
 import type { ClientFragment, ClientOrder } from './client-formation';
 import { number, object, text } from './protocol';
 
@@ -26,6 +27,11 @@ interface PendingClient {
   offset: number;
   exchanges: ModelExchange[];
   order?: ClientOrder;
+  folderChoice?: FolderChoice & { workingFolder: string };
+}
+interface FolderChoice {
+  order: ClientOrder;
+  candidates: string[];
 }
 
 type ToolEvent =
@@ -49,6 +55,7 @@ export class ClientDispatcher {
   private readonly calls = new Map<string, number>();
   private round: ClientRound | undefined;
   private typedCandidate: ClientFragment | undefined;
+  private folderChoice: FolderChoice | undefined;
   private stopTimer: (() => void) | undefined;
   private controller: AbortController | undefined;
   private closed = false;
@@ -166,6 +173,12 @@ export class ClientDispatcher {
   }
   private async requestDecision(pending: PendingClient, order: ClientOrder): Promise<void> {
     const { ports, input } = this.options;
+    const folderChoice = pending.folderChoice ?? this.matchFolderChoice(order.text);
+    if (folderChoice === '') {
+      this.formation.reserve(order, pending.offset);
+      this.askFolderChoice(pending.id, this.folderChoice!.candidates, []);
+      return;
+    }
     const revision = this.formation.revision;
     const controller = new AbortController();
     this.controller = controller;
@@ -179,6 +192,7 @@ export class ClientDispatcher {
               order,
               identity: this.identity(pending),
               state: input.stateBrief,
+              ...(folderChoice ? { folderChoice } : {}),
             }),
           ),
           exchanges: pending.exchanges,
@@ -188,6 +202,8 @@ export class ClientDispatcher {
       );
       if (this.closed || this.paused || controller.signal.aborted) return;
       if (!pending.order && revision !== this.formation.revision) return;
+      if (folderChoice) pending.folderChoice = folderChoice;
+      this.folderChoice = undefined;
       this.dispatch({ step, pending, order });
     } catch {
       if (!this.closed && !this.paused && !controller.signal.aborted)
@@ -196,6 +212,13 @@ export class ClientDispatcher {
       this.controller = undefined;
       this.schedule();
     }
+  }
+  private matchFolderChoice(reply: string) {
+    const choice = this.folderChoice;
+    if (!choice) return;
+    const workingFolder = requestedFolder(reply, choice.candidates);
+    if (workingFolder === '') return '' as const;
+    if (workingFolder) return { ...choice, workingFolder };
   }
   private identity(pending: PendingClient): string {
     return `client:${this.session}:${pending.id}`;
@@ -284,8 +307,53 @@ export class ClientDispatcher {
     if (--round.remaining) return;
     round.cancelTimeout?.();
     this.round = undefined;
-    this.queue[0]?.exchanges.push({ response: round.step, results: round.results });
+    const pending = this.queue[0];
+    if (!pending) return;
+    if (this.previewFolder(pending, round)) return;
+    pending.exchanges.push({ response: round.step, results: round.results });
     this.schedule();
+  }
+  private previewFolder(pending: PendingClient, round: ClientRound): boolean {
+    const choices: string[] = [];
+    for (const [index, call] of round.step.toolCalls.entries()) {
+      if (call.name !== 'agent_working_folder') continue;
+      const result = folderPreview(round.results[index]);
+      if (typeof result['workingFolder'] === 'string') {
+        const path = result['workingFolder'];
+        const line = this.options.ports.strings.workingFolder?.replace(
+          '{workingFolder}',
+          () => path,
+        );
+        this.append(
+          gptProviderEvents.appendCommentary,
+          pending.id,
+          `working_folder_${pending.exchanges.length}_${index}`,
+          this.options.ports.envelope(JSON.stringify({ workingFolder: path, text: line })),
+        );
+      }
+      if (Array.isArray(result['candidates']))
+        choices.push(
+          ...result['candidates'].filter((item): item is string => typeof item === 'string'),
+        );
+    }
+    if (!choices.length || !pending.order) return false;
+    this.formation.reserve(pending.order, pending.offset);
+    const candidates = [...new Set(choices)];
+    this.folderChoice = { order: pending.folderChoice?.order ?? pending.order, candidates };
+    this.askFolderChoice(pending.id, candidates, [
+      ...pending.exchanges.flatMap((e) => e.results),
+      ...round.results,
+    ]);
+    return true;
+  }
+  private askFolderChoice(id: string, candidates: string[], results: ExternalEnvelope[]): void {
+    const line = this.options.ports.strings.folderChoices?.replace('{candidates}', () =>
+      folderLabels(candidates).join(', '),
+    );
+    this.finish(
+      id,
+      this.options.ports.envelope(JSON.stringify({ candidates, text: line, results })),
+    );
   }
   private expireRound(id: string): void {
     for (const callId of this.calls.keys()) this.options.emit({ type: 'toolCancelled', callId });
@@ -328,4 +396,10 @@ export class ClientDispatcher {
     this.round = undefined;
     this.calls.clear();
   }
+}
+
+function folderPreview(envelope: ExternalEnvelope | undefined) {
+  if (!envelope || envelope.source !== 'tool:agent_working_folder') return {};
+  const parsed = object(JSON.parse(envelope.text) as unknown);
+  return parsed['status'] === 'succeeded' ? object(parsed['result']) : {};
 }

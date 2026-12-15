@@ -30,7 +30,11 @@ export function builtinPorts(
   readOnly = () => false,
 ): BuiltinPorts {
   const catalog = () =>
-    services.tools.modelDefinitions(true).filter((tool) => !readOnly() || tool.effect === 'read');
+    services.tools
+      .modelDefinitions(true)
+      .filter(
+        (tool) => tool.name !== 'agent_working_folder' && (!readOnly() || tool.effect === 'read'),
+      );
   return {
     envelope: services.envelope,
     effects: {

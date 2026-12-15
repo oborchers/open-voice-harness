@@ -1,3 +1,4 @@
+import { activityData } from './agent-presentation';
 import type {
   AgentActivity,
   AgentBackend,
@@ -6,8 +7,9 @@ import type {
   JsonValue,
   Task,
 } from './contracts';
-export function taskMetadata(value: Task['data']) {
+function taskMetadata(value: Task['data']) {
   return {
+    ...(value.workingFolder ? { workingFolder: value.workingFolder } : {}),
     ...(typeof value['taskGeneration'] === 'number'
       ? { taskGeneration: value['taskGeneration'] }
       : {}),
@@ -15,7 +17,7 @@ export function taskMetadata(value: Task['data']) {
   };
 }
 
-export function usageData(value: Task['data']): { usage?: BuiltinUsage } {
+function usageData(value: Task['data']): { usage?: BuiltinUsage } {
   const usage = value['usage'];
   return usage ? { usage: structuredClone(usage) as unknown as BuiltinUsage } : {};
 }
@@ -92,10 +94,39 @@ export function taskNotice(
   };
 }
 
-export function silence(value: JsonValue | undefined): { silenceMs?: number } {
+function silence(value: JsonValue | undefined): { silenceMs?: number } {
   return typeof value === 'number' ? { silenceMs: value } : {};
 }
 
-export function asText(value: JsonValue | undefined): string {
+function asText(value: JsonValue | undefined): string {
   return typeof value === 'string' ? value : '';
+}
+
+function taskResult(task: Task) {
+  return {
+    taskId: task.id,
+    state: task.state,
+    agent: task.data.agent,
+    title: task.data.title,
+    executionRoute: task.data.executionRoute ?? 'unknown',
+    output: asText(task.data['output']),
+    ...taskMetadata(task.data),
+    ...usageData(task.data),
+  };
+}
+export function storedTaskResult(task: Task, queuedNotice?: string) {
+  return {
+    ...taskResult(task),
+    ...(task.state === 'queued' ? { statusNotice: queuedNotice ?? '' } : {}),
+    ...silence(task.data['silenceMs']),
+    ...activityData({ activity: task.data['activity'] }),
+  };
+}
+export function closedTaskResult(task: Task) {
+  const finished = terminal(task.state);
+  return {
+    ...taskResult(task),
+    state: finished ? task.state : ('unknown' as const),
+    ...activityData({ activity: task.data['activity'] }, finished ? 'historical' : 'unknown'),
+  };
 }

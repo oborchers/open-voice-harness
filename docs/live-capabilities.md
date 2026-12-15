@@ -8,6 +8,14 @@ requests sent by each test adapter. The separate text and summary endpoints
 are described in [the runtime contract](runtime-contract.md). Model Context Protocol
 and Agent Client Protocol use a [separate matrix](protocol-capabilities.md).
 
+Local ACP folder selection uses the existing function-tool transport. Gemini
+Live declares the preview and submission in its WebSocket setup. GPT-Live
+Responses declares both tools on WebSocket and WebRTC. GPT-Live Client
+delegation offers them to the local dispatcher on either transport when
+submission is enabled for the requested agent. The selected path is carried
+as tool result data. Client delegation also sends its readback as speakable
+commentary before the next tool round.
+
 ## fake
 
 | Capability | Provider can | OVH uses | Reason for any difference |
