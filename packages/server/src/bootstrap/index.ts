@@ -88,7 +88,8 @@ function startLocked(
   const origins = new Set<string>();
   const resources = [retention, browserAuth, registry, store];
   const hearingCapture = optionalHearingCapture(loaded.home, seconds);
-  const voicePorts = { ...ports, hearingCapture };
+  const preferredAgent: NonNullable<RuntimePorts['preferredAgent']> = { name: null };
+  const voicePorts = { ...ports, hearingCapture, preferredAgent };
   const prepare = activation({
     loaded,
     ports,
@@ -101,7 +102,7 @@ function startLocked(
   const holder = activeRuntime(loaded, { load: () => configuration(options), prepare });
   const access = serverApi(
     options,
-    ports,
+    voicePorts,
     { loaded, state, registry, browserAuth, origins },
     holder,
   );
@@ -145,7 +146,7 @@ function startLocked(
 
 function serverApi(
   options: LaunchOptions,
-  ports: RuntimePorts,
+  ports: RuntimePorts & { preferredAgent: NonNullable<RuntimePorts['preferredAgent']> },
   parts: {
     loaded: ReturnType<typeof configuration>;
     state: ReturnType<typeof runtimeState>;
@@ -169,6 +170,7 @@ function serverApi(
     audit: (before, after) =>
       auditConfig(store, apiOptions().conversations?.current() ?? state.session.id, before, after),
     hasProgram: ports.hasProgram,
+    preferredAgent: ports.preferredAgent,
   });
   const setup = setupControl({
     launch: options,

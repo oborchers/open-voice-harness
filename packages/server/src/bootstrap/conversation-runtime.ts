@@ -5,11 +5,13 @@ import { replaceableLive } from './replaceable-live';
 import { toolServices } from './tools';
 import { ToolDispatcher } from './tool-dispatcher';
 import { agentRuntime } from './agents';
+import { agentToolInput } from './agent-tool-input';
+import { activePreferredAgent } from './agent-settings';
 import type { AgentPorts, MessageRouting } from './agents';
 import { builtinPorts } from './builtin';
 import { clientDispatcherPorts } from './client-dispatcher';
 import { clientToolAllowed } from './client-policy';
-import { liveAdapter, voiceRelay, voiceToolCatalog } from './voice';
+import { activeCallReasoning, liveAdapter, voiceRelay, voiceToolCatalog } from './voice';
 import { mcpVoiceTools } from './mcp-voice-tools';
 import { liveSecrets, summarySecrets, workspaceSecrets } from './secrets';
 import type { configuration } from './configuration';
@@ -50,6 +52,7 @@ export interface RuntimePorts {
   liveModelGet?: LiveModelCatalogPorts['get'];
   /** Looks up coding agent programs on the server's PATH. */
   hasProgram?: (name: string) => boolean;
+  preferredAgent?: { name: string | null };
   earconAssets?: AudioWelcome['earconAssets'] | (() => NonNullable<AudioWelcome['earconAssets']>);
   voiceActivity?: (id: SessionId, active: boolean) => void;
   textModel?: import('@ovh/core/contracts').ModelProvider;
@@ -163,7 +166,6 @@ function assembleVoice(
   const { files, messageRouting, services, gate, tools, cleanup } = context;
   const provider = runtimeLive(loaded, ports, store, sessionId, services);
   cleanup.unshift(() => provider.adapter.close());
-  const callToolPolicy = () => callPolicy(provider, services);
   const adapters = agentAdapters(services, ports.agents);
   adapters.builtin ??= builtinPorts(
     { ...services, usageStore: store },
@@ -178,6 +180,7 @@ function assembleVoice(
     cwd: loaded.cwd,
     trustedAgentFolders: loaded.trustedAgentFolders,
     adapters,
+    preferredAgent: provider.preferredAgent,
     beforePermission: services.beforePermission,
     attachments: (ids) => agentAttachmentContent(files, store, sessionId, ids),
     ...(messageRouting ? { messageRouting } : {}),
@@ -189,6 +192,7 @@ function assembleVoice(
     gate,
     messages: agentControl.messages,
     timers: ports.liveScheduler,
+    resolveToolInput: agentToolInput(store, sessionId, provider.preferredAgent),
   });
   cleanup.unshift(() => dispatcher.close());
   const owned = ownedVoice(
@@ -199,7 +203,7 @@ function assembleVoice(
       agentControl,
       dispatcher,
       gate,
-      callToolPolicy,
+      callToolPolicy: () => callPolicy(provider, services),
       callProfile: provider.profile,
     },
     () =>
@@ -215,15 +219,27 @@ function assembleVoice(
     liveProvider: provider.current,
     liveAdapterId: provider.adapterId,
     reloadMcpTools: voiceMcpReload(provider, services, () => owned.audio.callState.ready),
-    callReasoning: () =>
-      owned.audio.callActive
-        ? callReasoning(
-            provider,
-            loaded.config.values.profile.live.adapter,
-            !!ports.dispatcherModel,
-          )
-        : undefined,
+    callReasoning: activeCallReasoning(
+      () => owned.audio.callActive,
+      provider,
+      () => loaded.config.values.profile.live.adapter,
+      Boolean(ports.dispatcherModel),
+    ),
+    agentSettings: agentSettings(provider, services, agentControl.agents),
   };
+}
+
+function agentSettings(
+  provider: ReturnType<typeof runtimeLive>,
+  services: ReturnType<typeof toolServices>,
+  agents: ReturnType<typeof agentRuntime>['agents'],
+) {
+  return () => ({
+    profile: provider.profile(),
+    catalog: callCatalog(provider.resolved(), services),
+    agents,
+    preferredAgent: provider.preferredAgent,
+  });
 }
 function voiceMcpReload(
   provider: ReturnType<typeof runtimeLive>,
@@ -248,26 +264,6 @@ function callCatalog(resolved: ResolvedLive, services: ReturnType<typeof toolSer
     resolved,
   };
 }
-function callReasoning(
-  provider: ReturnType<typeof runtimeLive>,
-  selected: string | undefined,
-  dispatcherOverride: boolean,
-): import('@ovh/core/contracts').LiveSettings['callReasoning'] {
-  const { connection, delegationSelection, needsDispatcher } = provider.resolved();
-  if (needsDispatcher && dispatcherOverride) return undefined;
-  const usesVoiceModel = !needsDispatcher && !delegationSelection;
-  const model = needsDispatcher
-    ? provider.profile().dispatcher?.model
-    : (delegationSelection?.model ?? connection.model);
-  return model
-    ? {
-        model,
-        ...(usesVoiceModel ? { usesVoiceModel: true } : {}),
-        ...(delegationSelection && provider.adapterId() === selected ? { selectable: true } : {}),
-      }
-    : undefined;
-}
-
 function voiceDispatcher(
   store: Store,
   sessionId: SessionId,
@@ -277,6 +273,7 @@ function voiceDispatcher(
     gate: EffectGate;
     messages: ReturnType<typeof agentRuntime>['messages'];
     timers: Scheduler | undefined;
+    resolveToolInput: ReturnType<typeof agentToolInput>;
   },
 ) {
   return new ToolDispatcher({
@@ -298,6 +295,7 @@ function voiceDispatcher(
       },
     },
     allowed: (name, input) => callPolicy(provider, services)(name, input),
+    resolveInput: options.resolveToolInput,
     tools: () => services.tools.modelDefinitions(),
     canonical: () => provider.resolved().canonicalTools === true,
     userTranscript: (event) => {
@@ -334,6 +332,7 @@ function profileRevision(
       const next = profile();
       if (revision !== next) {
         provider.refresh();
+        provider.preferredAgent();
         revision = next;
       }
     },
@@ -440,6 +439,7 @@ function attachTyped(owned: ReturnType<typeof ownedVoice>, options: TypedRuntime
         .filter(({ name }) => !['request_answer', 'ask_answer', instructionReader].includes(name)),
     runToolBatch,
     policy: callToolPolicy,
+    resolveToolInput: agentToolInput(store, sessionId, () => agentControl.agents.preferredAgent()),
     captureContext: services.ruleState.captureContext,
     instructions: () =>
       [
@@ -553,7 +553,7 @@ function runtimeLive(
   sessionId: SessionId,
   services: ReturnType<typeof toolServices>,
 ) {
-  return replaceableLive(() => {
+  const provider = replaceableLive(() => {
     const profile = structuredClone(loaded.config.values.profile);
     const secrets = workspaceSecrets(loaded, ports.secrets);
     const selection = ports.liveRegistry.resolveLive(profile);
@@ -585,4 +585,12 @@ function runtimeLive(
       observeUsage,
     };
   });
+  return {
+    ...provider,
+    preferredAgent: () =>
+      activePreferredAgent(ports.preferredAgent, {
+        profile: provider.profile(),
+        catalog: callCatalog(provider.resolved(), services),
+      }),
+  };
 }
