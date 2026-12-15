@@ -1203,6 +1203,56 @@ the entry's timestamp is at or before the UTC `requestedAt` of the associated
 [MCP clients](mcp-clients.md#verify-the-users-words-on-inbound-voice-tool-calls)
 for the opt-in setting, overflow behavior, and limits of transcript evidence.
 
+### Incoming webhook notices
+
+`POST /v1/webhooks/notify` accepts a JSON object with two fields:
+
+| Field      | Value                                                                                                                |
+| ---------- | -------------------------------------------------------------------------------------------------------------------- |
+| `event_id` | A string of up to 200 characters containing a non-whitespace character. Keep the same value when retrying one event. |
+| `text`     | The notice text, containing a non-whitespace character. The runtime keeps the text as an external quote.             |
+
+Use `Authorization: Bearer <token>` even on an unauthenticated loopback server.
+Use an issued local token on a shared or local API listener. On the public
+browser listener, use an access token from [remote OAuth](#remote-oauth-for-rest-and-mcp).
+Grant the credential access to one conversation using
+[`ovh message-access grant`](backchannel.md#standalone-access). For example,
+create a local token with `ovh token create report-monitor`, find its ID with
+`ovh token list`, and run
+`ovh message-access grant 'token:<token-id>' '<conversation-id>'`.
+Use an `oauth:<client-id>` principal for a registered remote client.
+The source comes from the authenticated credential. The grant supplies the
+destination. Additional JSON fields, including sender, target and priority,
+are rejected.
+
+```sh
+curl --fail-with-body http://127.0.0.1:7879/v1/webhooks/notify \
+  -H "Authorization: Bearer ${OVH_WEBHOOK_TOKEN}" \
+  -H 'Content-Type: application/json' \
+  --data '{"event_id":"report-8","text":"The analysis is ready."}'
+```
+
+Set `OVH_WEBHOOK_TOKEN` through the sender's credential store and use the
+address of its configured listener. The sender needs to support this format
+and bearer authentication. A sender with a fixed, different format needs a
+translation outside OVH.
+
+HTTP 200 returns `{"message_id":"msg_..."}` after the silent notice is stored.
+The receipt confirms storage only. The receiver starts no call or model
+request. In the granted conversation, a caller can ask what the source
+reported and the model can read the quote through `conversation_updates`.
+
+With the same grant, authenticated source, event ID and text, a retry returns
+the original receipt after a restart. Another source can use the same event
+ID. Direct REST and MCP notices have separate retry keys. Reusing the event ID
+with changed text or after granting a different destination returns HTTP 409
+while the credential has an active grant. Deleting the conversation removes
+the grant and retires its accepted event IDs, so a later grant cannot
+recreate those notices. Invalid payloads return HTTP 400. Missing or invalid
+bearer credentials return HTTP 401. A browser session alone and missing or
+revoked conversation grants return HTTP 403. Use
+`ovh message-access revoke <principal>` to remove access.
+
 ### Remote OAuth for REST and MCP
 
 Enable remote access with the single `auth.remote_oauth.enabled` switch. Its
@@ -1250,6 +1300,7 @@ opens the following operations on that service:
   grant is revoked. Reconnect with a current access token.
 - REST `POST /v1/messages/notify`, `/v1/messages/ask`, `/v1/messages/get`
   and `/v1/messages/cancel`.
+- REST `POST /v1/webhooks/notify` for silent notices with an explicit grant.
 - REST `POST /v1/agents/submit`, `/v1/agents/status`, `/v1/agents/result` and
   `/v1/agents/cancel`.
 

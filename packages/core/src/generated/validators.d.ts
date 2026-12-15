@@ -108,6 +108,8 @@ export function VoiceStatus(data: unknown): data is import('../contracts/generat
 export function VoiceStatusInput(data: unknown): data is import('../contracts/generated').VoiceStatusInput;
 export function VoiceInactiveError(data: unknown): data is import('../contracts/generated').VoiceInactiveError;
 export function MessageConflict(data: unknown): data is import('../contracts/generated').MessageConflict;
+export function WebhookNoticeInput(data: unknown): data is import('../contracts/generated').WebhookNoticeInput;
+export function WebhookNoticeReceipt(data: unknown): data is import('../contracts/generated').WebhookNoticeReceipt;
 export function NotifyInput(data: unknown): data is import('../contracts/generated').NotifyInput;
 export function AskInput(data: unknown): data is import('../contracts/generated').AskInput;
 export function NoticeValidity(data: unknown): data is import('../contracts/generated').NoticeValidity;

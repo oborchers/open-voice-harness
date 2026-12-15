@@ -218,6 +218,10 @@ credentials and a stale or mismatched target return HTTP 403 (MCP returns a
 JSON-RPC error). Deleting the conversation removes its grant. The permission
 does not grant transcript access, job submission or control of a call.
 
+For an external sender that only needs to leave a silent notice, use the
+[incoming webhook](runtime-contract.md#incoming-webhook-notices) with the
+same explicit conversation grant.
+
 Receiving a granted message stores it for the user. It does not start a call
 or request model output. On request, voice can look up open questions and relevant notices. It can
 offer queued standalone items when the caller asks to hear them. Opening a

@@ -75,6 +75,7 @@ const operations = new Map<string, Operation>([
   ['GET /v1/call', 'call-control'],
   ['POST /v1/call/end', 'call-end'],
   ['POST /v1/messages/notify', 'agent'],
+  ['POST /v1/webhooks/notify', 'agent'],
   ['POST /v1/messages/ask', 'agent'],
   ['POST /v1/messages/get', 'agent'],
   ['POST /v1/messages/cancel', 'agent'],

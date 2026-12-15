@@ -5,7 +5,12 @@ import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import type { ClientAccessSettings, ModelStep, TypedMessage } from '@ovh/core/contracts';
+import type {
+  ClientAccessSettings,
+  ModelStep,
+  TypedMessage,
+  WebhookNoticeReceipt,
+} from '@ovh/core/contracts';
 import { createToken, setMessageAccess } from '@ovh/server';
 import { grantFixtureMessages } from '../fixtures/message-access';
 import { startTestRuntime as start } from '../fixtures/runtime';
@@ -339,12 +344,49 @@ test('disabled OAuth hides discovery, authorization and both public APIs', async
     ['/oauth/consent', 'GET'],
     ['/mcp', 'POST'],
     ['/v1/messages/notify', 'POST'],
+    ['/v1/webhooks/notify', 'POST'],
   ] as const) {
     expect((await app.request(path, { method, headers: authorization(local) })).status).toBe(404);
   }
   expect(
     (await post(app.runtime.apiUrl!, 'server/discover', {}, true, authorization(local))).status,
   ).toBe(200);
+});
+
+test('a remote webhook uses the OAuth registration and keeps its receipt after token refresh', async () => {
+  const f = fixture();
+  const local = createToken(f.options, 'local-agent');
+  const app = launch(f);
+  const registered = await client(app);
+  const { exchange, session } = await authorizeOperator(app, registered);
+  const issued = await tokens(await app.request('/token', form(exchange)));
+  const path = '/v1/webhooks/notify';
+  const event = { event_id: 'analysis-1', text: 'Analysis finished.' };
+  expect((await app.request(path, json(event))).status).toBe(401);
+  expect((await app.request(path, { ...json(event), headers: { Cookie: session } })).status).toBe(
+    403,
+  );
+  expect((await rest(app, path, local, event)).status).toBe(401);
+  expect((await rest(app, path, issued.access_token, event)).status).toBe(403);
+  const destination = app.runtime.messages.ports.sessionId;
+  const principal = 'oauth:' + registered.client_id;
+  setMessageAccess(f.options, principal, app.runtime.store.session(destination).conversationId);
+  const accepted = await rest(app, path, issued.access_token, event);
+  expect(accepted.status).toBe(200);
+  const receipt = (await accepted.json()) as WebhookNoticeReceipt;
+  const { details } = app.runtime.messages.get(receipt.message_id);
+  expect(details).toMatchObject({ principal, sender: '<fixture client>', standalone: true });
+  expect(details.sourceRef).toMatch(/^source_/);
+  const rotated = await tokens(
+    await app.request('/token', refresh(registered, issued.refresh_token)),
+  );
+  expect((await rest(app, path, issued.access_token, event)).status).toBe(401);
+  const retry = await rest(app, path, rotated.access_token, event);
+  expect(retry.status).toBe(200);
+  expect(await retry.json()).toEqual(receipt);
+  setMessageAccess(f.options, principal, null);
+  expect((await rest(app, path, rotated.access_token, event)).status).toBe(403);
+  expect(app.runtime.store.messages(destination)).toHaveLength(1);
 });
 
 test('only the signed-in browser operator can cancel a running text response', async () => {

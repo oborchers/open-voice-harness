@@ -5568,6 +5568,35 @@
     "MessageConflict": {
       "oneOf": [{ "$ref": "#/$defs/Error" }, { "$ref": "#/$defs/VoiceInactiveError" }]
     },
+    "WebhookNoticeInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "\\S",
+          "description": "Event identifier used for retries by this authenticated source."
+        },
+        "text": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "External text stored as a silent notice."
+        }
+      },
+      "required": ["event_id", "text"]
+    },
+    "WebhookNoticeReceipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "message_id": {
+          "$ref": "#/$defs/MessageId",
+          "description": "The stored notice. This receipt only confirms storage."
+        }
+      },
+      "required": ["message_id"]
+    },
     "NotifyInput": {
       "type": "object",
       "additionalProperties": false,
@@ -10710,6 +10739,12 @@
       "post": {
         "request": "UserRequestAnswer",
         "response": "RequestAnswer"
+      }
+    },
+    "/v1/webhooks/notify": {
+      "post": {
+        "request": "WebhookNoticeInput",
+        "response": "WebhookNoticeReceipt"
       }
     },
     "/v1/messages/notify": {

@@ -3383,6 +3383,30 @@ export interface VoiceInactiveError {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "WebhookNoticeInput".
+ */
+export interface WebhookNoticeInput {
+  /**
+   * Event identifier used for retries by this authenticated source.
+   */
+  event_id: string;
+  /**
+   * External text stored as a silent notice.
+   */
+  text: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "WebhookNoticeReceipt".
+ */
+export interface WebhookNoticeReceipt {
+  /**
+   * The stored notice. This receipt only confirms storage.
+   */
+  message_id: string & {readonly __brand: "MessageId"};
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "NotifyInput".
  */
 export interface NotifyInput {

@@ -18,6 +18,7 @@ interface LocalCredential extends Omit<JobAccess, 'valid' | 'watch'>, Credential
 interface OAuthCredential extends Omit<JobAccess, 'valid' | 'watch'>, CredentialLifetime {
   kind: 'oauth-client';
   sender: string;
+  displayName?: string;
   remote: true;
 }
 
