@@ -28,6 +28,7 @@ export interface ServerOptions {
   ttlMs?: number;
   refuseCancel?: boolean;
   immediate?: boolean;
+  syncTool?: () => { name: string; text: string } | undefined;
 }
 
 export function taskServer(options: ServerOptions = {}) {
@@ -61,6 +62,7 @@ export function taskServer(options: ServerOptions = {}) {
       const success = (result: unknown) => Response.json({ jsonrpc: '2.0', id, result });
       const error = (code: number, message: string) =>
         Response.json({ jsonrpc: '2.0', id, error: { code, message } });
+      const syncTool = options.syncTool?.();
       requests.push({ method, at: Date.now(), ...(method === 'tasks/get' && { state }) });
       expect(request.headers.get('mcp-protocol-version')).toBe(fixture.protocolVersion);
       expect(request.headers.get('mcp-method')).toBe(method);
@@ -89,6 +91,19 @@ export function taskServer(options: ServerOptions = {}) {
                 },
               },
             },
+            ...(syncTool
+              ? [
+                  {
+                    name: syncTool.name,
+                    inputSchema: {
+                      type: 'object',
+                      additionalProperties: false,
+                      properties: {},
+                      required: [],
+                    },
+                  },
+                ]
+              : []),
           ],
         });
       expect(params._meta['io.modelcontextprotocol/clientCapabilities']).toEqual(
@@ -101,6 +116,11 @@ export function taskServer(options: ServerOptions = {}) {
       if (method === 'tools/call') {
         calls.push(params.arguments);
         proofs.push(params._meta['ovh/userTranscript']);
+        if (syncTool && params.name === syncTool.name)
+          return success({
+            resultType: 'complete',
+            content: [{ type: 'text', text: syncTool.text }],
+          });
         called.resolve();
         if (holdReceipt) await blocked.promise;
         if (options.immediate)

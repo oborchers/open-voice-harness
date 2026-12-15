@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from 'bun:test';
 import { existsSync, mkdirSync, symlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import type { JsonValue, McpSettings } from '@ovh/core/contracts';
 import { cleanup, httpPeer, launch, outcome, put, stdioFixture, workspace } from './mcp-helpers';
 import { client, geminiPeer, provider } from './live-tool-helper';
 import { startTestRuntime as start } from '../fixtures/runtime';
@@ -346,6 +347,90 @@ transport="websocket"
     expect(f.calls).toEqual(['new']);
   });
 }
+
+test.each(['gpt-live', 'gemini-live'] as const)(
+  '%s keeps a dispatched tool call and its server selection across a browser reconnect',
+  async (adapter) => {
+    const gptPeer = provider((frame, events) => {
+      if (frame['type'] === 'session.update')
+        events.message(
+          JSON.stringify({ type: 'session.updated', client_event_id: frame['event_id'] }),
+        );
+    });
+    const gemini = geminiPeer();
+    const f =
+      adapter === 'gpt-live'
+        ? fixture(gpt, { liveSockets: gptPeer.factory })
+        : fixture(
+            `[profile]
+prompt="Reconnect fixture"
+[profile.live]
+adapter="gemini-live"
+[profile.live.adapters.gemini-live]
+model="gemini-4-live"
+`,
+            { liveSockets: gemini.factory },
+          );
+    const invoke = async (id: string, name: string, input: JsonValue = {}) => {
+      if (adapter === 'gemini-live') {
+        const reply = gemini.result(id);
+        gemini.call({ id, name, args: input });
+        return (await reply).response.output;
+      }
+      const reply = gptPeer.result(id);
+      gptPeer.call(id, name, input);
+      return JSON.parse(resultText((await reply).item.output)) as { status: string };
+    };
+    const setups = () =>
+      adapter === 'gemini-live'
+        ? gemini.frames.filter(({ setup }) => setup).length
+        : gptPeer.requests.filter((frame) => frame['type'] === 'session.start').length;
+    await f.reload('a');
+    await f.reload('b');
+    const first = await client(f.app.url, cleanup);
+    const held = invoke('held', 'a__old');
+    await f.running;
+    const address = new URL('/v1/settings/mcp', f.app.url);
+    const list = async () => (await (await fetch(address)).json()) as McpSettings;
+    const settings = await list();
+    const selected = settings.servers.find(({ name }) => name === 'a');
+    const changed = await fetch(address.href + '/selection', {
+      method: 'PUT',
+      headers: { Origin: address.origin, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ server: 'a', selected: false, revision: selected?.selectionRevision }),
+    });
+    expect(changed.status).toBe(200);
+    expect((await f.reload('a')).status).toBe(404);
+    expect((await list()).servers).toMatchObject([
+      { name: 'a', enabled: true, selected: false },
+      { name: 'b', enabled: true, selected: true },
+    ]);
+
+    first.ws.close();
+    await first.closed;
+    const resumed = await client(f.app.url, cleanup, {
+      type: 'hello',
+      version: 1,
+      resumeToken: first.welcome!.resumeToken!,
+    });
+    expect(resumed.welcome).toMatchObject({
+      resumed: true,
+      providerGen: first.welcome!.providerGen,
+    });
+    expect(setups()).toBe(1);
+    f.finish();
+    expect(await held).toMatchObject({
+      status: 'succeeded',
+      result: { structuredContent: { tool: 'old' } },
+    });
+    expect((await invoke('stale-a', 'a__old')).status).not.toBe('succeeded');
+    expect(await invoke('still-b', 'b__echo', { text: 'Still available' })).toMatchObject({
+      status: 'succeeded',
+    });
+    expect(f.a.counts.call).toBe(1);
+    expect(f.b.counts.call).toBe(1);
+  },
+);
 
 test.each([false, true])(
   'reload does not start an imported executable before disclosure (deny=%s)',

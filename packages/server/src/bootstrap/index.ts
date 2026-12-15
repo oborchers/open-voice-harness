@@ -173,13 +173,14 @@ function serverApi(
   const { store } = state;
   let closed = false;
   let listenerUrl = '';
+  const recordConfigChange = (before: unknown, after: unknown) =>
+    auditConfig(store, apiOptions().conversations?.current() ?? state.session.id, before, after);
   const capabilities = runtimeCapabilities(holder, {
     launch: options,
     registry,
     tokens: state.tokens,
     mcpUrl: () => new URL('/mcp', listenerUrl).href,
-    audit: (before, after) =>
-      auditConfig(store, apiOptions().conversations?.current() ?? state.session.id, before, after),
+    audit: recordConfigChange,
     hasProgram: ports.hasProgram,
     preferredAgent: ports.preferredAgent,
   });
@@ -194,12 +195,7 @@ function serverApi(
       return () => {
         const before = holder.current().config.values;
         activate();
-        auditConfig(
-          store,
-          apiOptions().conversations?.current() ?? state.session.id,
-          before,
-          target.config.values,
-        );
+        recordConfigChange(before, target.config.values);
       };
     },
     open: () => !closed,
@@ -210,6 +206,7 @@ function serverApi(
     browserAuth,
     () => holder.active()?.runtimes,
     ports.mcpConnections,
+    capabilities.mcpPermissions,
   );
   const updates = releaseSettings(loaded.home, version, ports.releaseFetch);
   const initialApi = setupApi(loaded, state, { registry, origins, browserAuth, setup }, ports);
