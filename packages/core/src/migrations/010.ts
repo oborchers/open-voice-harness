@@ -10,7 +10,7 @@ export const migration10 = {
       WHERE kind='msg' AND json_extract(value,'$.data.type')='ask'
         AND state NOT IN ('answered','expired','withdrawn','superseded');
     CREATE INDEX records_inbox_notices ON records(lower(json_extract(value,'$.data.sharedTopic')),
-      session_id,json_extract(value,'$.data.createdAt') DESC)
+      json_extract(value,'$.data.createdAt') DESC,id DESC)
       WHERE kind='msg' AND json_extract(value,'$.data.type')='notify'
         AND json_type(value,'$.data.sharedTopic')='text';
   `,

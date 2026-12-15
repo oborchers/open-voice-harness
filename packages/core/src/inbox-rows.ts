@@ -50,9 +50,8 @@ const explicitGrant = `EXISTS (SELECT 1 FROM standalone_message_grants g
 const messages = `${origin},substr(${details('sender')},1,160) AS source,
   ${details('sourceRef')} AS sourceRef,${details('createdAt')} AS time,
   ${details('expiresAt')} AS expiresAt,${quote(details('text'))} AS text`;
-const readMessages = (index: 'records_inbox_questions' | 'records_inbox_notices') =>
-  `FROM sessions s JOIN conversations c ON c.session_id=s.id
-  JOIN records r INDEXED BY ${index} ON r.session_id=s.id
+const readQuestions = `FROM sessions s JOIN conversations c ON c.session_id=s.id
+  JOIN records r INDEXED BY records_inbox_questions ON r.session_id=s.id
   WHERE ${otherConversations} AND ${matchId} AND r.kind='msg'`;
 export const inboxPageSize = 5;
 
@@ -105,7 +104,7 @@ export class InboxRows {
     return this.db
       .query(
         `SELECT ${messages},'question' AS kind,${details('taskId')} AS taskId
-      ${readMessages('records_inbox_questions')} AND ${details('type')}='ask'
+      ${readQuestions} AND ${details('type')}='ask'
         AND r.state NOT IN ('answered','expired','withdrawn','superseded')
         AND ${details('callEnded')} IS NULL AND (${details('expiresAt')} IS NULL OR ${details('expiresAt')}>?4)
         AND EXISTS (SELECT 1 FROM records req
@@ -129,6 +128,7 @@ export class InboxRows {
   }
 
   notices(input: Lookup, topic: string): NoticeRow[] {
+    // Keep records first so SQLite can stop at the end of the ordered topic page.
     return this.db
       .query(
         `SELECT ${messages},${details('sharedTopic')} AS topic,
@@ -136,7 +136,11 @@ export class InboxRows {
           WHEN r.state IN ('expired','withdrawn','superseded') THEN r.state
           WHEN ${details('callEnded')}=1 OR ${details('expiresAt')}<=?4 THEN 'expired'
           ELSE 'current' END AS validity
-      ${readMessages('records_inbox_notices')} AND ${details('type')}='notify' AND json_type(r.value,'$.data.sharedTopic')='text'
+      FROM records r INDEXED BY records_inbox_notices
+      CROSS JOIN sessions s ON s.id=r.session_id
+      CROSS JOIN conversations c ON c.session_id=s.id
+      WHERE ${otherConversations} AND ${matchId} AND r.kind='msg'
+        AND ${details('type')}='notify' AND json_type(r.value,'$.data.sharedTopic')='text'
         AND lower(${details('sharedTopic')})=lower(?7) AND ${explicitGrant}
         AND (?8 OR validity='current')
       ORDER BY time DESC,r.id DESC ${page}`,

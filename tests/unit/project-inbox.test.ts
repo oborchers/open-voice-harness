@@ -127,3 +127,47 @@ test('a voice reply requires all fragments to belong to one identified contribut
     f.close();
   }
 });
+
+test('shared notices use stable pages across origins with equal timestamps', () => {
+  const f = messagesFixture();
+  try {
+    const origins = [f.store.create('/test').id, f.store.create('/test').id];
+    for (const [index, origin] of origins.entries()) {
+      f.db
+        .query('INSERT INTO standalone_message_grants VALUES(?,?)')
+        .run(`token:fixture-${index}`, origin);
+    }
+    const newest = [];
+    for (let n = 0; n < 7; n++) {
+      const index = n % 2;
+      const id = parseId('msg', f.ids.next('msg'));
+      f.store.putRecord({
+        id,
+        sessionId: origins[index]!,
+        state: 'queued',
+        data: {
+          type: 'notify',
+          sender: 'Fixture',
+          principal: `token:fixture-${index}`,
+          standalone: true,
+          sharedTopic: 'location',
+          priority: 'silent',
+          createdAt: f.clock.now(),
+          text: `Shared location ${n}`,
+        },
+      });
+      newest.unshift(id);
+    }
+    const inbox = new ProjectInbox(f.messages);
+    const input = { ...recap, view: 'shared_notices', topic: 'Location' } as const;
+    const first = inbox.read(input);
+    const next = inbox.read({ ...input, offset: 5 });
+    if (!('items' in first) || !('items' in next))
+      throw new Error('Inbox notice pages are missing');
+    expect(first.nextOffset).toBe(5);
+    expect(next.nextOffset).toBeNull();
+    expect([...first.items, ...next.items].map(({ id }) => id)).toEqual(newest);
+  } finally {
+    f.close();
+  }
+});
