@@ -138,6 +138,11 @@ export type PageId = Page['id'];
 export const root = '/settings';
 export const pathOf = (id: PageId) => `${root}/${id}`;
 
+const callLimitsSection = 'call-time-limits';
+export const callLimitsPath = `${pathOf('models')}?section=${callLimitsSection}`;
+export const targetsCallLimits = (search: string) =>
+  new URLSearchParams(search).get('section') === callLimitsSection;
+
 /** undefined outside settings; '' for the list of pages. */
 export function sectionOf(path: string): PageId | '' | undefined {
   const [, first, second = ''] = path.split('/');

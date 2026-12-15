@@ -9,6 +9,7 @@
 - Read direct API usage across conversations and restarts with `ovh usage`. The report identifies the payer and shows which amounts are estimates or have missing evidence.
 - Set a shared conversation language and override it for a trusted working folder. See the language in effect and where it came from. Choose a microphone separately in each browser.
 - Test the selected microphone and audio output locally before a call. Set call inactivity and duration limits for the working folder and profile and see the values in effect for the next call.
+- In Advanced settings, retry a failed configuration load to see the active profile file. Open the existing call time limits in Models directly from Advanced.
 - Reload a configured MCP server’s tool catalog from Settings. The result shows added and removed tools and when the call can use them.
 - Add and check HTTP MCP connections in Settings. Disable new calls to one server while its accepted calls finish. Address changes take effect after the server restarts.
 - See which local rule files are loaded, when they were read and which files have lower priority. Reload rules from Personalization for the next call, new text requests and new built-in agent tasks.

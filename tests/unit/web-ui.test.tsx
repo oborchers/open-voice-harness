@@ -3219,6 +3219,50 @@ test('effective configuration supports retry and offers sign-in for an expired s
   );
 });
 
+test('Advanced loads its own configuration, retries in place and hides sources if access is lost', async () => {
+  const app = fakes();
+  const effective = await app.ports.api.effectiveConfig();
+  const profileFile = 'OVH home: state/workspaces/imported.toml';
+  const configuration = {
+    ...effective,
+    capabilities: { profileFile, tools: [], agents: [], handWork: [] },
+  };
+  const first = Promise.withResolvers<typeof configuration>();
+  let requests = 0;
+  app.ports.api.effectiveConfig = async () => {
+    requests++;
+    if (requests === 1) return first.promise;
+    if (requests === 2) return configuration;
+    throw new ApiError(requests === 3 ? 403 : 401);
+  };
+
+  await settings(app);
+  expect(requests).toBe(0);
+  await click('Advanced');
+  expect(requests).toBe(1);
+  expect(activePanel().textContent).toContain('Loading settings');
+  expect(activePanel().textContent).not.toContain(profileFile);
+  await act(() => first.reject(new ApiError(500)));
+  expect(activePanel().querySelector('[role=alert]')?.textContent).toContain(
+    'Settings could not be loaded.',
+  );
+  await click('Try again');
+  expect(requests).toBe(2);
+  expect(activePanel().textContent).toContain(profileFile);
+
+  await click('Edit call time limits in Models');
+  expect(app.env.route.path()).toBe('/settings/models');
+  expect(document.activeElement?.textContent).toBe('Call time limits');
+  await click('Advanced');
+  expect(activePanel().textContent).toContain('This browser may not view these settings.');
+  expect(activePanel().textContent).not.toContain(profileFile);
+  await click('Try again');
+  expect(get('Sign in to view these settings').getAttribute('href')).toBe(
+    '/auth/login?returnTo=%2Fsettings%2Fadvanced',
+  );
+  expect(activePanel().textContent).not.toContain(profileFile);
+});
+
 test('effective configuration keeps loading feedback in its own tab', async () => {
   const app = fakes();
   app.ports.api.effectiveConfig = () => new Promise(() => {});
