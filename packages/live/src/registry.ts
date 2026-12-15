@@ -227,6 +227,7 @@ function createGpt(config: GptConfig, ports: LiveAdapterPorts) {
         );
   if (ports.delegatedUsage && config.optionsResolved.delegation !== 'client')
     adapter.delegatedUsage = observeDelegation(ports.delegatedUsage);
+  if (ports.lateVoiceUsage) adapter.lateVoiceUsage = ports.lateVoiceUsage;
   return adapter;
 }
 

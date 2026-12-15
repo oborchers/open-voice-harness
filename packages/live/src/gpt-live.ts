@@ -1,4 +1,5 @@
-import { lateAccounting, type ObserveDelegation } from './gpt-accounting';
+import type { VoiceUsageObserver } from '@ovh/core/contracts';
+import { accountLateVoice, lateAccounting, type ObserveDelegation } from './gpt-accounting';
 import { GptDelegationUpdate } from './gpt-delegation-update';
 import { GptToolUpdate } from './gpt-tool-update';
 import { providerDiagnostic, type ProviderDiagnostic } from './provider-diagnostic';
@@ -82,8 +83,9 @@ export class GptLive implements LiveAdapter {
   private readonly delegationUpdate: GptDelegationUpdate;
   private readonly toolUpdate: GptToolUpdate;
   delegatedUsage?: ObserveDelegation;
+  lateVoiceUsage?: VoiceUsageObserver;
   protected lateAccounting() {
-    return lateAccounting(this.generation, this.delegatedUsage, (event) => this.emit(event));
+    return lateAccounting(this.generation, this.delegatedUsage, this.lateVoiceUsage);
   }
   constructor(
     private readonly factory: LiveSocketFactory,
@@ -289,7 +291,7 @@ export class GptLive implements LiveAdapter {
       this.closedEvent(event);
       return;
     }
-    if (!this.active) return this.inactiveUsage(type, event);
+    if (!this.active) return accountLateVoice(event, this.generation, this.lateVoiceUsage);
     if (type === gptProviderEvents.sessionStarted) {
       this.started(event);
       return;
@@ -304,9 +306,6 @@ export class GptLive implements LiveAdapter {
     else if (gptAppendAcknowledgments.includes(type))
       this.ack(text(event['client_event_id']), number(event['end_ms']));
     else this.delegationEvent(type, event);
-  }
-  private inactiveUsage(type: string, event: Record<string, unknown>) {
-    if (type === gptProviderEvents.usageUpdated) this.emit(gptUsage(event, this.generation).usage);
   }
   private started(event: Record<string, unknown>): void {
     const session = object(event['session']);

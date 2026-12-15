@@ -1,16 +1,18 @@
 import { readLiveUsage } from '@ovh/core';
 import type { Store, UsageOwner } from '@ovh/core';
-import type { DelegatedUsage, LiveAdapter, ResolvedLive, SessionId } from '@ovh/core/contracts';
+import type {
+  DelegatedUsage,
+  ResolvedLive,
+  SessionId,
+  VoiceUsageObserver,
+} from '@ovh/core/contracts';
 
-export function trackLiveUsage(
-  live: LiveAdapter,
+export function voiceUsage(
   store: Store,
   session: SessionId,
   billing: ResolvedLive['billing'],
-): void {
-  // Accounting is scoped to the adapter, so its late receipts survive relay replacement.
-  live.subscribe((event) => {
-    if (event.type !== 'usage') return;
+): VoiceUsageObserver {
+  return (event) => {
     const usage = readLiveUsage(event);
     if (!usage) return;
     const { tokens, seconds, final, reporting, evidenceId } = usage;
@@ -30,7 +32,7 @@ export function trackLiveUsage(
       ...(final ? { final } : {}),
       ...(evidenceId ? { evidenceId } : {}),
     });
-  });
+  };
 }
 
 export function delegatedUsage(store: Store, sessionId: SessionId, provider: string) {

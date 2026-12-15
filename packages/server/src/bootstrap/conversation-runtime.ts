@@ -38,7 +38,7 @@ import type { AttachmentFiles } from '../platform/attachments';
 import { TypedConversation } from '../ingress/typed-conversation';
 import { noTextModel, requireTextModel, typedModelRoute } from './typed-model';
 import { modelUsage } from './usage';
-import { delegatedUsage, trackLiveUsage } from './live-usage';
+import { delegatedUsage, voiceUsage } from './live-usage';
 import type { TypedMessageId } from '@ovh/core/contracts';
 export interface RuntimePorts {
   hearingCapture?: HearingCapture | undefined;
@@ -541,6 +541,7 @@ function runtimeLive(
     const profile = structuredClone(loaded.config.values.profile);
     const secrets = { home: loaded.home, ...ports.secrets };
     const selection = ports.liveRegistry.resolveLive(profile);
+    const observeUsage = voiceUsage(store, sessionId, selection.resolved.billing);
     const adapter =
       ports.live?.(sessionId) ??
       liveAdapter(selection, {
@@ -549,6 +550,7 @@ function runtimeLive(
         timers: ports.liveScheduler,
         secret: liveSecrets(profile, selection.descriptor, secrets).resolve,
         delegatedUsage: delegatedUsage(store, sessionId, selection.descriptor.id),
+        lateVoiceUsage: observeUsage,
         dispatcher: clientDispatcherPorts({
           enabled: selection.resolved.needsDispatcher,
           profile,
@@ -559,7 +561,9 @@ function runtimeLive(
           ...(ports.dispatcherModel ? { model: ports.dispatcherModel } : {}),
         }),
       });
-    trackLiveUsage(adapter, store, sessionId, selection.resolved.billing);
+    adapter.subscribe((event) => {
+      if (event.type === 'usage') observeUsage(event);
+    });
     return { adapter, adapterId: selection.descriptor.id, resolved: selection.resolved, profile };
   });
 }

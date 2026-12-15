@@ -1,4 +1,4 @@
-import type { DelegatedUsage, LiveEvent } from '@ovh/core/contracts';
+import type { DelegatedUsage, LiveEvent, VoiceUsageObserver } from '@ovh/core/contracts';
 import { gptProviderEvents as events } from './provider-events';
 import { gptUsage, gptFinalUsage } from './gpt-usage';
 import { number, object, text } from './protocol';
@@ -77,6 +77,16 @@ function lateGptUsage(
   if (packet['type'] === events.usageUpdated) return gptUsage(packet, providerGen).usage;
 }
 
+export function accountLateVoice(
+  packet: Record<string, unknown>,
+  generation: number,
+  observe: VoiceUsageObserver | undefined,
+): void {
+  if (!observe) return;
+  const usage = lateGptUsage(packet, generation);
+  if (usage) observe(usage);
+}
+
 export type ObserveDelegation = (packet: Record<string, unknown>, generation: number) => void;
 
 export function observeDelegation(observe: (event: DelegatedUsage) => void): ObserveDelegation {
@@ -89,7 +99,7 @@ export function observeDelegation(observe: (event: DelegatedUsage) => void): Obs
 export function lateAccounting(
   generation: number,
   observe: ObserveDelegation | undefined,
-  emit: (usage: Extract<LiveEvent, { type: 'usage' }>) => void,
+  observeVoice: VoiceUsageObserver | undefined,
 ) {
   return (data: string) => {
     let packet: Record<string, unknown>;
@@ -98,8 +108,7 @@ export function lateAccounting(
     } catch {
       return;
     }
-    const usage = lateGptUsage(packet, generation);
-    if (usage) emit(usage);
+    accountLateVoice(packet, generation, observeVoice);
     observe?.(packet, generation);
   };
 }

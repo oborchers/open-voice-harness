@@ -7,6 +7,7 @@ import type {
   LiveAdapterDescriptor,
   LiveCapabilities,
   LiveConnect,
+  LiveEvent,
   ModelConfig,
   ProfileText,
   TaskText,
@@ -129,6 +130,9 @@ export interface DelegatedUsage {
   delegationId?: string;
 }
 
+/** Accounting receipts from a fenced provider connection never reenter its live event stream. */
+export type VoiceUsageObserver = (event: Extract<LiveEvent, { type: 'usage' }>) => void;
+
 export interface LiveAdapterPorts {
   scheduler: Scheduler;
   digest: Digest;
@@ -140,6 +144,7 @@ export interface LiveAdapterPorts {
   webRtc?: WebRtcProvider;
   dispatcher?: ClientDispatcherPorts;
   delegatedUsage?(this: void, event: DelegatedUsage): void;
+  lateVoiceUsage?: VoiceUsageObserver;
 }
 
 export interface LiveModelCatalogPorts {
