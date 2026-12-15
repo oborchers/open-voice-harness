@@ -31,6 +31,12 @@ function draftOf(settings: CallLimits): Record<Limit, string> {
   };
 }
 
+function limitSource(origin: string) {
+  if (origin === 'defaults') return 'Built-in default';
+  if (origin === 'browser-settings') return 'Working folder settings';
+  return settingSource(origin);
+}
+
 function LimitField({
   field,
   setting,
@@ -67,7 +73,7 @@ function LimitField({
       <p id={`${id}-effective`} className="text-sm text-muted">
         Next call: {setting.seconds === 0 ? 'Off' : `${setting.seconds} s`}
         {' · '}
-        {setting.origin === 'defaults' ? 'Built-in default' : settingSource(setting.origin)}
+        {limitSource(setting.origin)}
       </p>
     </div>
   );
@@ -111,8 +117,8 @@ export function CallLimitOptions({
           Call time limits
         </h3>
         <p className="text-sm text-muted">
-          These limits apply to the next call for this working folder and profile, across browsers.
-          Enter 0 to turn a limit off or leave the field blank to inherit it.
+          These limits apply to the next call for this working folder across browsers. Enter 0 to
+          turn a limit off or leave the field blank to inherit it.
         </p>
       </div>
       <fieldset disabled={status.busy} className="space-y-4">

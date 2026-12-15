@@ -68,7 +68,12 @@ function simulateAudio(supported: boolean) {
   ): MediaDeviceInfo => ({ kind, deviceId, label, groupId, toJSON: () => ({ deviceId }) });
   media.enumerateDevices = () =>
     Promise.resolve([
-      info('audioinput', 'speaker-in', 'Built-in microphone', 'speaker'),
+      info(
+        'audioinput',
+        'speaker-in',
+        'Built-in microphone with a long audio device name reported by the browser',
+        'speaker',
+      ),
       info('audiooutput', 'default', 'System output', 'speaker'),
       info('audiooutput', 'speaker-out', 'Built-in speaker', 'speaker'),
       ...(!probe.missingInput
@@ -338,6 +343,20 @@ implementation="manual"
       const otherMicrophone = observer.getByRole('combobox', { name: 'Microphone', exact: true });
       await otherMicrophone.waitFor();
       expect(await otherMicrophone.innerText()).toBe('System default');
+      await otherMicrophone.press('Enter');
+      const option = observer.getByRole('option', { name: /Built-in microphone with a long/ });
+      await option.waitFor();
+      expect(
+        await option.evaluate((node) => {
+          const menu = node.closest('[role=listbox]')!;
+          const text = node.querySelector('span')!;
+          return (
+            menu.getBoundingClientRect().right <= innerWidth &&
+            text.getBoundingClientRect().width <= node.clientWidth
+          );
+        }),
+      ).toBe(true);
+      await observer.keyboard.press('Escape');
       expect(
         await observer.getByRole('combobox', { name: 'Audio output', exact: true }).count(),
       ).toBe(0);
@@ -444,24 +463,20 @@ test('the next call limits show the effective source across browsers and can be 
     const form = editor.getByRole('form', { name: 'Call time limits' });
     await form.getByText('Next call: 125 s · Global configuration', { exact: true }).waitFor();
     await form.getByText('Next call: 240 s · Global configuration', { exact: true }).waitFor();
-    await form
-      .getByText(/next call for this working folder and profile, across browsers/)
-      .waitFor();
+    await form.getByText(/next call for this working folder across browsers/).waitFor();
     await form.getByRole('spinbutton', { name: 'End after inactivity (seconds)' }).fill('173');
     await form.getByRole('spinbutton', { name: 'Maximum call duration (seconds)' }).fill('0');
     await form.getByRole('button', { name: 'Save call time limits' }).press('Enter');
-    await form
-      .getByText('Next call: 173 s · Folder and profile settings', { exact: true })
-      .waitFor();
-    await form.getByText('Next call: Off · Folder and profile settings', { exact: true }).waitFor();
+    await form.getByText('Next call: 173 s · Working folder settings', { exact: true }).waitFor();
+    await form.getByText('Next call: Off · Working folder settings', { exact: true }).waitFor();
 
     await phone.goto(path);
     const sameLimits = phone.getByRole('form', { name: 'Call time limits' });
     await sameLimits
-      .getByText('Next call: 173 s · Folder and profile settings', { exact: true })
+      .getByText('Next call: 173 s · Working folder settings', { exact: true })
       .waitFor();
     await sameLimits
-      .getByText('Next call: Off · Folder and profile settings', { exact: true })
+      .getByText('Next call: Off · Working folder settings', { exact: true })
       .waitFor();
     expect(
       await sameLimits

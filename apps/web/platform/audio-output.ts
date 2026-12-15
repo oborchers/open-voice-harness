@@ -51,7 +51,12 @@ export async function localOutputTest(
   signal: AbortSignal,
   routed: (sink: string) => void,
 ): Promise<void> {
-  const close = () => void context.close().catch(() => {});
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    void context.close().catch(() => {});
+  };
   signal.addEventListener('abort', close, { once: true });
   try {
     signal.throwIfAborted();
@@ -61,7 +66,7 @@ export async function localOutputTest(
     await testTone(context, signal);
   } finally {
     signal.removeEventListener('abort', close);
-    if (!signal.aborted) close();
+    close();
   }
 }
 
