@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { provider, client } from './live-tool-helper';
 import { afterEach, expect, test } from 'bun:test';
 import { join } from 'node:path';
-import { configuration } from '@ovh/server';
+import { configuration, readUsage } from '@ovh/server';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { BuiltinAgent } from '@ovh/agents';
 import { parseId } from '@ovh/core/contracts';
@@ -347,4 +347,55 @@ test('MCP search cannot advance imported executable disclosure implicitly on a r
     expect(JSON.stringify(response.result)).toContain('explicit mcp_discover disclosure');
   }
   expect(existsSync(marker)).toBe(false);
+});
+
+test('keyed search amounts are recorded for the operator under the correct provider', async () => {
+  const opts = workspace(
+    automatic +
+      `[profile.tools.search]
+provider="exa"
+api_key="secret:search"
+secret_store="fake"`,
+  );
+  const app = start(opts, {
+    secrets: {
+      registry: new Map([
+        [
+          'fake',
+          {
+            get: () => Promise.resolve('fixture-search-key'),
+            set: () => Promise.resolve(),
+          },
+        ],
+      ]),
+    },
+    searchHttp: () =>
+      Promise.resolve(
+        Response.json({
+          results: [{ ...result, highlights: [result.snippet] }],
+          costDollars: { total: 0.007 },
+        }),
+      ),
+  });
+  close.push(() => app.close());
+  expect(outcome(await app.tools.invoke('web_search', { query: 'fixture' })).status).toBe(
+    'succeeded',
+  );
+  const now = Date.now();
+  const usage = readUsage(opts, {
+    from: new Date(now - 60_000).toISOString(),
+    until: new Date(now + 60_000).toISOString(),
+    offset: 0,
+  });
+  expect(usage.evidence).toMatchObject([
+    {
+      source: 'tool',
+      reference: 'web_search',
+      payer: 'operator',
+      provider: 'exa',
+      requests: 1,
+      usd: 0.007,
+      estimated: true,
+    },
+  ]);
 });

@@ -156,14 +156,16 @@ existing `[profile]` configuration keys still work in configuration files.
 
 ### SQLite schema version
 
-OVH 0.8.1 uses SQLite schema version 4. The last entry in the
+The current development build uses SQLite schema version 5. The last entry in the
 [migration register](../packages/core/src/migrations/index.ts) determines the
 version for a given build. Startup and token commands apply the same migrations
 to a fresh database or upgrade an older one in place.
 
 Upgrades preserve conversation history. Version 3 removes the obsolete session
 questions table and legacy reply references from messages. Version 4 adds the
-transcript verification permission, disabled for all existing tokens.
+transcript verification permission, disabled for all existing tokens. Version 5
+adds the [direct usage journal](direct-usage.md) and its collection start time.
+Earlier diagnostic events stay available in their conversation reports.
 
 OVH rejects newer versions and unversioned databases with existing schema objects.
 The error reports the database path and the found and expected versions. The

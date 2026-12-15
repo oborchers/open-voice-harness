@@ -4,6 +4,7 @@ import type {
   LiveTool,
   ResolvedLive,
   RuntimeConfig,
+  VoiceUsageObserver,
 } from '@ovh/core/contracts';
 
 interface Offer {
@@ -61,21 +62,25 @@ export function replaceableLive(
     adapterId: string;
     resolved: ResolvedLive;
     profile: RuntimeConfig['profile'];
+    observeUsage?: VoiceUsageObserver;
   },
 ) {
   let current = create();
   const offer = replaceableToolOffer();
   const listeners = new Set<(event: LiveEvent) => void>();
   const forward = (event: LiveEvent) => listeners.forEach((listener) => listener(event));
-  const subscribe = (adapter: LiveAdapter) => {
+  const subscribe = ({ adapter, observeUsage }: ReturnType<typeof create>) => {
     try {
-      return adapter.subscribe(forward);
+      return adapter.subscribe((event) => {
+        if (event.type === 'usage') observeUsage?.(event);
+        forward(event);
+      });
     } catch (error) {
       adapter.close();
       throw error;
     }
   };
-  let unsubscribe = subscribe(current.adapter);
+  let unsubscribe = subscribe(current);
   const adapter: LiveAdapter = {
     get capabilities() {
       return current.adapter.capabilities;
@@ -120,7 +125,7 @@ export function replaceableLive(
       current = next;
       offer.set();
       bindOptionalPorts(adapter, current.adapter);
-      unsubscribe = subscribe(next.adapter);
+      unsubscribe = subscribe(next);
     },
   };
 }

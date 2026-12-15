@@ -9518,6 +9518,11 @@
                 "type": "number",
                 "minimum": 0
               },
+              "evidenceId": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Stable provider event identifier when supplied."
+              },
               "remainingSeconds": {
                 "type": "number",
                 "minimum": 0,

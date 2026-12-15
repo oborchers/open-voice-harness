@@ -7,6 +7,7 @@ import type {
   AgentResult,
   AgentSubmission,
   LiveTool,
+  ModelProvider,
   RequestAnswer,
   TaskId,
   TaskText,
@@ -39,7 +40,13 @@ export class BuiltinAgent implements AgentBackend {
   private readonly keys = new Map<string, Run>();
   private readonly listeners = new Set<(event: AgentEvent) => void>();
   private closed = false;
-  constructor(private readonly ports: LoopPorts & { agentId: AgentId; tools: () => LiveTool[] }) {
+  constructor(
+    private readonly ports: LoopPorts & {
+      agentId: AgentId;
+      tools: () => LiveTool[];
+      taskModel?(input: AgentSubmission): ModelProvider;
+    },
+  ) {
     this.capabilities = {
       ...this.capabilities,
       maxConcurrentTasks: ports.limits?.maxConcurrentTasks ?? builtinDefaults.maxConcurrentTasks,
@@ -129,7 +136,8 @@ export class BuiltinAgent implements AgentBackend {
       run.controller.signal.throwIfAborted();
       run.result.state = 'running';
       this.emit(run, { type: 'progress' });
-      outcome = await builtinLoop(this.ports, run, tools, {
+      const model = this.ports.taskModel?.(run.input) ?? this.ports.model;
+      outcome = await builtinLoop({ ...this.ports, model }, run, tools, {
         usage: (usage) => {
           run.result.usage = usage;
           this.emit(run, { type: 'progress' });

@@ -477,3 +477,49 @@ test('an unfinished default can still set up when a named configuration exists o
   expect(configuration(options).config.values.profile.live.adapter).toBe('fake');
   expect(configuration(options).config.values.profile.tools?.enabled).toEqual([]);
 });
+
+test('the usage command follows the imported database and the explicit original selection', () => {
+  const { options } = conflicting();
+  trust(options);
+  for (const [profile, usd] of [
+    ['one', 1.25],
+    ['two', 5.5],
+  ] as const) {
+    const runtime = start({ ...options, profile });
+    try {
+      runtime.store.usage.record(
+        'usage-fixture',
+        {
+          source: 'text',
+          payer: 'operator',
+          executionRoute: 'direct_model_api',
+          sessionId: selected(runtime, options.cwd).id,
+          provider: 'fixture',
+        },
+        { requests: 1, usd },
+      );
+    } finally {
+      runtime.close();
+    }
+  }
+
+  const total = (...args: string[]) => {
+    const report = cli(
+      options,
+      'usage',
+      '--from',
+      '2000-01-01T00:00:00Z',
+      '--until',
+      '2100-01-01T00:00:00Z',
+      ...args,
+    );
+    expect(report.exitCode).toBe(0);
+    return (JSON.parse(report.stdout.toString()) as { knownUsd: number }).knownUsd;
+  };
+  expect(total()).toBe(5.5);
+  applyTransition(options, plan(previewTransition({ ...options, profile: 'one' })));
+  expect(total()).toBe(1.25);
+  expect(total('--profile', 'two')).toBe(5.5);
+  restoreTransition(options);
+  expect(total()).toBe(5.5);
+});

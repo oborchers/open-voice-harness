@@ -32,8 +32,7 @@ export async function modelCapabilities(
 ): Promise<ModelCapabilities> {
   signal.throwIfAborted();
   let entry: CatalogModel | undefined;
-  const base = config.base_url ? new URL(config.base_url) : undefined;
-  if (base?.origin === 'https://openrouter.ai' && base.pathname.replace(/\/$/, '') === '/api/v1') {
+  if (openRouter(config)) {
     try {
       entry = (await catalog(http, signal, now))?.find((model) => model.id === config.model);
     } catch {
@@ -55,12 +54,29 @@ function windowCapabilities(
     ...(maxOutputTokens === undefined ? {} : { maxOutputTokens }),
   };
 }
-function capabilities(entry: CatalogModel | undefined, config: ModelConfig): ModelCapabilities {
+export function openRouter(config: ModelConfig): boolean {
+  const base = config.base_url ? new URL(config.base_url) : undefined;
+  return base?.origin === 'https://openrouter.ai' && base.pathname.replace(/\/$/, '') === '/api/v1';
+}
+
+export function cachedModelRates(config: ModelConfig, http: ModelHttp) {
+  const cached = catalogs.get(http);
+  const entry =
+    openRouter(config) && cached && cached.expiresAt > Date.now()
+      ? cached.models.find(({ id }) => id === config.model)
+      : undefined;
+  return modelRates(entry, config);
+}
+
+function modelRates(entry: CatalogModel | undefined, config: ModelConfig) {
   const inputCostPerToken = price(entry?.pricing?.prompt) ?? config.input_cost_per_token;
   const outputCostPerToken = price(entry?.pricing?.completion) ?? config.output_cost_per_token;
   return {
-    ...windowCapabilities(entry, config),
     ...(inputCostPerToken === undefined ? {} : { inputCostPerToken }),
     ...(outputCostPerToken === undefined ? {} : { outputCostPerToken }),
   };
+}
+
+function capabilities(entry: CatalogModel | undefined, config: ModelConfig): ModelCapabilities {
+  return { ...windowCapabilities(entry, config), ...modelRates(entry, config) };
 }

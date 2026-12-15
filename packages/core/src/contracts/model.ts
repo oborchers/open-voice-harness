@@ -71,3 +71,14 @@ export type ToolBatchRunner = <T>(
   tools: readonly LiveTool[],
   run: (call: ModelStep['toolCalls'][number], index: number) => Promise<T>,
 ) => Promise<T[]>;
+
+/** One provider HTTP attempt. Dispatch can be billable even when the response is lost. */
+export type ModelUsageObserver = (
+  credentialed: boolean,
+) => (usage: {
+  inputTokens?: number;
+  outputTokens?: number;
+  totalTokens?: number;
+  usd?: number;
+  estimated?: true;
+}) => void;

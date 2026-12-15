@@ -9,6 +9,7 @@ import {
   trust,
   setSecret,
   report,
+  readUsage,
   endCall,
   formatReport,
   exportReportAudio,
@@ -49,6 +50,7 @@ Commands:
   setup                         Choose a Live provider and enter its key without echo
   doctor                        Check configuration, credentials, connectivity, and ports
   report [session-id]           Report the active call or latest recorded session
+  usage --from <time> --until <time> [--offset <n>]  Read installation usage as JSON
   call end                      End the running voice call in this home
 
 Options:
@@ -74,6 +76,7 @@ Examples:
   ovh --open
   ovh trust
   ovh report --json
+  ovh usage --from 2027-01-01T00:00:00Z --until 2027-02-01T00:00:00Z
 `;
 
 export function argumentsFor(args: string[], cwd: string): LaunchOptions {
@@ -121,6 +124,13 @@ function printReport(args: string[], cwd: string): void | Promise<void> {
   };
   if (bundle) return exportDiagnosticBundle(options, result, bundle).then(print);
   print();
+}
+function printUsage(args: string[], cwd: string): void {
+  const from = takeValue(args, '--from');
+  const until = takeValue(args, '--until');
+  const offset = Number(takeValue(args, '--offset') ?? '0');
+  if (!from || !until) throw new Error('Usage requires --from and --until');
+  console.log(JSON.stringify(readUsage(argumentsFor(args, cwd), { from, until, offset }), null, 2));
 }
 function takeValue(args: string[], flag: string): string | undefined {
   const index = args.indexOf(flag);
@@ -218,36 +228,45 @@ export function main(args = process.argv.slice(2)): void | Promise<void> {
     return;
   }
   const command = args[0];
-  if (args.length === 1 && command === '--version') {
-    console.log(version);
-  } else if (command === 'secrets') {
-    return secretCommand(args);
-  } else if (command === 'report') {
-    return printReport(args.slice(1), process.cwd());
-  } else if (command === 'call') {
-    return callCommand(args);
-  } else if (command === 'trust') {
-    trust(argumentsFor(args.slice(1), process.cwd()));
-    console.log('Project configuration trusted.');
-  } else if (command === 'token') {
-    tokenCommand(args.slice(1));
-  } else if (command === 'mcp') {
-    return mcpCommand(args.slice(1));
-  } else if (command === 'migrate') {
-    migrateCommand(args.slice(1));
-  } else if (command === 'setup') {
-    return setupTerminal(argumentsFor(args.slice(1), process.cwd()));
-  } else if (command === 'doctor') {
-    return doctor(argumentsFor(args.slice(1), process.cwd())).then((checks) => {
-      for (const { status, message } of checks) console.log(`${status} ${message}`);
-      if (checks.some(({ status }) => status === 'FAIL')) process.exitCode = 1;
-    });
-  } else {
-    return serve(args);
+  switch (command) {
+    case '--version':
+      return printVersion(args);
+    case 'secrets':
+      return secretCommand(args);
+    case 'report':
+      return printReport(args.slice(1), process.cwd());
+    case 'usage':
+      return printUsage(args.slice(1), process.cwd());
+    case 'call':
+      return callCommand(args);
+    case 'trust':
+      trust(argumentsFor(args.slice(1), process.cwd()));
+      console.log('Project configuration trusted.');
+      return;
+    case 'token':
+      return tokenCommand(args.slice(1));
+    case 'mcp':
+      return mcpCommand(args.slice(1));
+    case 'migrate':
+      return migrateCommand(args.slice(1));
+    case 'setup':
+      return setupTerminal(argumentsFor(args.slice(1), process.cwd()));
+    case 'doctor':
+      return doctor(argumentsFor(args.slice(1), process.cwd())).then((checks) => {
+        for (const { status, message } of checks) console.log(`${status} ${message}`);
+        if (checks.some(({ status }) => status === 'FAIL')) process.exitCode = 1;
+      });
+    default:
+      return serve(args);
   }
 }
 
-function callCommand(args: string[]): Promise<void> {
+function printVersion(args: string[]) {
+  if (args.length !== 1) return serve(args);
+  console.log(version);
+}
+
+function callCommand(args: string[]) {
   if (args[1] !== 'end') throw new Error('Usage: ovh call end [--home <path>]');
   return endCall(argumentsFor(args.slice(2), process.cwd())).then(({ ended }) => {
     console.log(ended ? 'Call ended.' : 'No call is running.');

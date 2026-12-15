@@ -28,3 +28,4 @@ export {
   applyTransition,
   restoreTransition,
 } from './bootstrap/migrate-settings';
+export { readUsage } from './bootstrap/usage';
