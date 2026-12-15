@@ -6,7 +6,11 @@ import { Earcons } from '../../apps/web/platform/earcons';
 import { connectBrowser, signInPath } from '../../apps/web/platform/network';
 import { createCall } from '../../apps/web/platform/call';
 import { browserEnv } from '../../apps/web/platform/browser';
-import { captureMicrophone, microphoneKey } from '../../apps/web/platform/microphones';
+import {
+  captureMicrophone,
+  microphoneDevices,
+  microphoneKey,
+} from '../../apps/web/platform/microphones';
 import type { DeviceEvents, DeviceState } from '../../apps/web/client/ports';
 import type { ProbabilityModel, SpeechEvent } from '../../apps/web/audio/detector';
 import type { WorkletControl, WorkletEvent } from '../../apps/web/audio/bridge';
@@ -560,6 +564,73 @@ test('capture falls back to system default when the selected microphone is gone'
   expect(await captureMicrophone(media, 'unplugged')).toBe(stream);
   expect(requests[0]?.audio).toHaveProperty('deviceId', { exact: 'unplugged' });
   expect(requests[1]?.audio).not.toHaveProperty('deviceId');
+});
+
+test('capture reports a permission denial without trying system default', async () => {
+  const reason = new DOMException('Denied', 'NotAllowedError');
+  let requests = 0;
+  const media = {
+    getUserMedia() {
+      requests++;
+      return Promise.reject(reason);
+    },
+  };
+  expect(await captureMicrophone(media, 'headset').catch((error: unknown) => error)).toBe(reason);
+  expect(requests).toBe(1);
+});
+
+test('browser microphone access lists named inputs while capture is open and releases it', async () => {
+  let listener: (() => void) | undefined;
+  let capturing = false;
+  let offline = false;
+  const input = { kind: 'audioinput', deviceId: 'headset', label: 'Headset' };
+  const devices = microphoneDevices({
+    mediaDevices: {
+      enumerateDevices: () =>
+        offline
+          ? Promise.reject(new Error('Cannot enumerate'))
+          : Promise.resolve([
+              { kind: 'audiooutput', deviceId: 'speaker' },
+              { kind: 'audioinput', deviceId: 'default' },
+              { kind: 'audioinput', deviceId: '' },
+              { ...input, label: capturing ? input.label : '' },
+            ]),
+      getUserMedia(constraints: MediaStreamConstraints) {
+        expect(constraints).toEqual({ audio: true });
+        capturing = true;
+        return Promise.resolve({
+          getTracks: () => [
+            {
+              stop: () => {
+                capturing = false;
+              },
+            },
+          ],
+        });
+      },
+      addEventListener(_type: string, notice: () => void) {
+        listener = notice;
+      },
+      removeEventListener(_type: string, notice: () => void) {
+        expect(notice).toBe(listener);
+        listener = undefined;
+      },
+    },
+  } as unknown as Navigator);
+  const remove = devices.watch(() => {
+    offline = true;
+  });
+  expect(await devices.list()).toEqual([{ ...input, label: '' }]);
+  expect(await devices.allow()).toEqual([input]);
+  expect(capturing).toBe(false);
+  listener!();
+  expect(await devices.allow().catch((error: unknown) => error)).toMatchObject({
+    message: 'Cannot enumerate',
+  });
+  expect(capturing).toBe(false);
+  remove();
+  expect(listener).toBeUndefined();
+  microphoneDevices({} as Navigator).watch(() => {})();
 });
 
 test('reconfigure retains one model and capture; cursor requests come from the worklet and settle on close', async () => {
