@@ -14,6 +14,7 @@ import { askMessageForRequest } from './messages';
 import { jsonObject } from './json';
 import { externalEnvelope } from './envelope';
 import { parsePendingInput } from './validation';
+import { currentCallMessage, obsoleteProgress } from './message-relevance';
 
 /** One durable delivery batch at a time; missing attribution can never become heard. */
 export class MessageDelivery implements AttentionDelivery {
@@ -80,8 +81,9 @@ export class MessageDelivery implements AttentionDelivery {
       .list('queued')
       .filter(
         (view) =>
-          (!view.details.standalone || this.offeredStandalone.has(view.message.id)) &&
-          this.eligible(view, priority),
+          (view.details.standalone
+            ? this.offeredStandalone.has(view.message.id)
+            : currentCallMessage(store, sessionId, view.details)) && this.eligible(view, priority),
       );
     const view = eligible[0];
     if (!view) return;
@@ -121,6 +123,7 @@ export class MessageDelivery implements AttentionDelivery {
       let count = 0;
       for (const view of deferred) {
         if ((view.validity ?? 'current') !== 'current') continue;
+        if (obsoleteProgress(store, view.message, view.details)) continue;
         if (!this.requestStillOpen(view)) {
           this.messages.save(view, 'withdrawn');
           continue;
@@ -130,6 +133,7 @@ export class MessageDelivery implements AttentionDelivery {
             store.putRecord({ ...attempt, data: { ...attempt.data, beforeResume: true } });
         }
         delete view.details.deferred;
+        view.details.deliveryCallGen = store.voice.deliveryGeneration(view.message.sessionId);
         this.messages.save(view, 'queued');
         if (!view.details.standalone) count++;
       }
@@ -179,6 +183,7 @@ export class MessageDelivery implements AttentionDelivery {
       return false;
     }
     const { store, sessionId } = this.messages.ports;
+    if (obsoleteProgress(store, view.message, view.details)) return false;
     const callGen = store.voice.callGeneration(sessionId);
     const toolResult = view.details.originId?.startsWith('call_');
     const mayHaveAnnounced =
@@ -338,11 +343,14 @@ export class MessageDelivery implements AttentionDelivery {
   }
   private materialize(): void {
     const { store, sessionId } = this.messages.ports;
+    const generation = store.voice.deliveryGeneration(sessionId);
     for (const record of store.openRequests(sessionId)) {
       if (askMessageForRequest(store, record)) continue;
+      const { input: rawInput, deliveryCallGen } = jsonObject(record.data);
+      if (generation > 1 && deliveryCallGen !== generation) continue;
       let input;
       try {
-        input = parsePendingInput(jsonObject(record.data)['input']);
+        input = parsePendingInput(rawInput);
       } catch {
         store.recordEvent(sessionId, 'request.announcement_invalid', { requestId: record.id });
         continue;
@@ -354,7 +362,11 @@ export class MessageDelivery implements AttentionDelivery {
         ...(input.taskId ? { taskId: input.taskId } : {}),
       });
     }
+    const started = store.voice.transcriptStart(sessionId);
     for (const record of store.pendingNotices(sessionId)) {
+      const updatedAt = record.data['updatedAt'] ?? record.data.finishedAt;
+      if (generation > 1 && started && (typeof updatedAt !== 'string' || updatedAt <= started.time))
+        continue;
       this.messages.announcement(record.id, 'agent', JSON.stringify(record), {
         kind: 'task_notice',
         text: `Agent task (${record.data.title}): ${record.state.replaceAll('_', ' ')}.`,

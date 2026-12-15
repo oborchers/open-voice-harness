@@ -45,7 +45,15 @@ export { MessageAccessDenied, messageAccessPreview } from './message-access';
 export { terminal as isTerminalTask } from './agent-task-metadata';
 export { MessageDelivery, deliverySuppressed } from './message-delivery';
 export { noticeIsCurrent, noticeValidity } from './notice-validity';
-export { parseNotify, parseAsk, parseMessageLookup, parseVoiceStatusInput } from './validation';
+export { currentCallMessage, obsoleteProgress } from './message-relevance';
+export { conversationUpdates } from './conversation-updates';
+export {
+  parseNotify,
+  parseAsk,
+  parseMessageData,
+  parseMessageLookup,
+  parseVoiceStatusInput,
+} from './validation';
 
 export { parseCompactionSummary, parseSummaryResult } from './validation';
 export { BrowserSessions } from './browser-sessions';
@@ -84,8 +92,10 @@ export { parseAgentCheck, parseAgentSelection } from './validation';
 
 export { parseCallLimitsInput, parseEarconSettingsInput } from './validation';
 export { parseUpdateCheckPreference } from './validation';
+export { parseCostWarningPreferences } from './validation';
 
 export { parseLiveAdapterDescriptor, readLiveUsage } from './validation';
 
-export { usageReport } from './usage-ledger';
+export { usageReport, costWarningReport } from './usage-ledger';
+export { costPeriods } from './cost-periods';
 export type { UsageOwner, UsageMeasure } from './usage-ledger';

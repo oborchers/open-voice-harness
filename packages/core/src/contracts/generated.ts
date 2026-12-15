@@ -3643,6 +3643,10 @@ export interface MessageData {
    * The call ended with delivery uncertain. This message will not be delivered again.
    */
   callEnded?: true;
+  /**
+   * Call generation in which a spoken message was created or explicitly resumed.
+   */
+  deliveryCallGen?: number;
   sender: string;
   principal: string;
   /**
@@ -3978,6 +3982,18 @@ export interface TaskEffectCall {
   taskId: TaskId;
   step: number;
   index: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ConversationUpdatesInput".
+ */
+export interface ConversationUpdatesInput {
+  view: "overview" | "results" | "history" | "questions" | "notices" | "notice_history";
+  offset: number | null;
+  /**
+   * A question or notice ID for its full text. Use null to list.
+   */
+  id: string | null;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -5198,6 +5214,49 @@ export interface LiveSelectionStatus1 {
   reasoningEffort?: "none" | "low" | "medium" | "high" | "xhigh" | "max";
   message?: string;
   previousModel?: string;
+}
+/**
+ * Installation-wide warning thresholds in USD. Omit a threshold to turn it off. Calendar periods use the named time zone.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CostWarningPreferences".
+ */
+export interface CostWarningPreferences {
+  timeZone: string;
+  dailyUsd?: number;
+  monthlyUsd?: number;
+}
+/**
+ * Current local calendar period. A null amount means there are no recorded amounts of that kind. Estimates and missing evidence can change.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CostWarningPeriod".
+ */
+export interface CostWarningPeriod {
+  period: "day" | "month";
+  from: string;
+  until: string;
+  thresholdUsd: number | null;
+  reached: boolean;
+  reportedUsd: number | null;
+  estimatedUsd: number | null;
+  missing: {
+    [k: string]: number;
+  };
+  externalSamples: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CostWarnings".
+ */
+export interface CostWarnings {
+  preferences: CostWarningPreferences;
+  /**
+   * False if the saved preferences could not be read. The response uses the defaults in that case.
+   */
+  preferencesAvailable: boolean;
+  coverageSince: string;
+  periods: CostWarningPeriod[];
 }
 /**
  * Whether this server checks for a newer release when the Updates page is open.

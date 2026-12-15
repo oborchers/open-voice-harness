@@ -10,7 +10,7 @@ import type { MobileCall } from './mobile-call';
 
 export interface Call {
   /** Runs in the user's tap. The conversation is selected after microphone permission. */
-  start(select: (current: () => boolean) => Promise<void>): void;
+  start(select: (current: () => boolean) => Promise<void>, exchanged?: () => void): void;
   stopPlayback(): void;
   mute(muted: boolean): void;
   finish(this: void): void;
@@ -21,7 +21,7 @@ export interface Call {
 interface CallClient {
   mute(muted: boolean): void;
   readonly phase: Phase;
-  start(): Promise<void>;
+  start(exchanged?: () => void): Promise<void>;
   stopPlayback(): void;
   finish(): Promise<void>;
   keepCall?(): void;
@@ -182,13 +182,13 @@ export function createCall(
   const { values, reset, warning, ...observations } = callSignals(mobile, publish);
   const client = factory(report, () => pending, { ...options, health, ...observations });
   const call: Call = {
-    start(next) {
+    start(next, exchanged) {
       if (client.phase !== 'idle') return;
       const own = ++attempt;
       const current = () => own === attempt;
       pending = () => (current() ? next(current) : Promise.resolve());
       mobile?.begin({ finish: call.finish, toggleMute: () => call.mute(!muted) });
-      void client.start().catch((error: unknown) => report(startFailure(error)));
+      void client.start(exchanged).catch((error: unknown) => report(startFailure(error)));
     },
     stopPlayback: () => client.stopPlayback(),
     mute(next) {

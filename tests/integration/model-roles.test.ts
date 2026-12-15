@@ -1,9 +1,16 @@
 import { afterEach, expect, test } from 'bun:test';
-import type { LiveSettings, LiveSettingsInput, TypedMessage } from '@ovh/core/contracts';
+import type {
+  CostWarningPreferences,
+  CostWarnings,
+  LiveSettings,
+  LiveSettingsInput,
+  TypedMessage,
+} from '@ovh/core/contracts';
 import { parseId } from '@ovh/core/contracts';
 import { waitAgentTask } from './agent-wait';
 import { modelPeer } from './model-peer';
 import { conversationId } from '@ovh/core';
+import { readUsage } from '@ovh/server';
 import { startTestRuntime } from '../fixtures/runtime';
 import { client, geminiPeer, provider } from './live-tool-helper';
 import { cleanup, workspace } from './mcp-helpers';
@@ -81,6 +88,7 @@ function fixture(profile: string, ports: Ports) {
   }
   const settings = (input?: LiveSettingsInput) =>
     request('/v1/settings/live?catalog=false', input ? 'PUT' : 'GET', input);
+  const usageFrom = new Date(Date.now() - 1000).toISOString();
   return {
     get app() {
       return app;
@@ -93,6 +101,17 @@ function fixture(profile: string, ports: Ports) {
       return app.store.conversations.selected(options.cwd)!;
     },
     settings,
+    usage: () =>
+      readUsage(options, {
+        from: usageFrom,
+        until: new Date(Date.now() + 1000).toISOString(),
+        offset: 0,
+      }).evidence,
+    async costs(input?: CostWarningPreferences) {
+      const response = await request('/v1/settings/cost-warnings', input ? 'PUT' : 'GET', input);
+      expect(response.status).toBe(200);
+      return (await response.json()) as CostWarnings;
+    },
     async read(input?: LiveSettingsInput) {
       const result = await settings(input);
       expect(result.status).toBe(200);
@@ -391,6 +410,131 @@ test('a configured client dispatcher is shared and Gemini starts without any add
   });
   await client(alone.app.url, cleanup);
   expect(voice.frames[0]?.setup).toMatchObject({ model: 'models/gemini-4-live' });
+});
+
+test('calendar warnings follow live role changes and do not dispatch model work', async () => {
+  const voice = provider();
+  const text = responsesPeer();
+  const memory = fakeSummary();
+  cleanup.push(() => text.close());
+  const f = fixture(
+    `conversation_title_model = "off"\n${gpt}${dispatcher}${summary.replace('inputUsdPerMillion = 0.1', 'inputUsdPerMillion = 1')}`,
+    {
+      liveSockets: voice.factory,
+      summaryTransport: memory.port,
+      textModelHttp: (_url, init) => fetch(`${text.url}/responses`, init),
+    },
+  );
+  const first = await client(f.app.url, cleanup);
+  await f.costs({ timeZone: 'UTC', dailyUsd: 0.000008, monthlyUsd: 0.01 });
+  text.release();
+  const initial = await f.send('Check the original direct text price');
+  await waitFor(() => f.app.store.typed.get(initial.id)?.state === 'completed');
+  expect(f.usage().find(({ source }) => source === 'text')).toMatchObject({
+    model: 'gpt-6.1-terra',
+    payer: 'operator',
+    executionRoute: 'direct_model_api',
+    estimated: true,
+    usd: 0.000008,
+  });
+  expect((await f.costs()).periods[0]?.reached).toBe(true);
+
+  const changed = await f.read({
+    modelRoles: {
+      dispatcher: { model: 'gpt-6.2-sol' },
+      summary: { model: 'gpt-6-luna' },
+      titles: 'summary',
+    },
+  });
+  expect(changed.modelRoles).toMatchObject({
+    dispatcher: { model: 'gpt-6.2-sol', modelOrigin: 'browser-settings' },
+    summary: { model: 'gpt-6-luna', modelOrigin: 'browser-settings' },
+    titles: { selected: 'summary', origin: 'browser-settings' },
+  });
+  const next = await f.send('Find a paper stock for the newsletter');
+  await waitFor(() => f.app.store.typed.get(next.id)?.state === 'completed');
+  await waitFor(() => f.usage().some(({ source, usd }) => source === 'title' && usd !== undefined));
+  expect(text.requests.map(({ body }) => body['model'])).toEqual([
+    'gpt-6.1-terra',
+    'gpt-6.2-sol',
+    'gpt-6-luna',
+  ]);
+  const current = f.usage();
+  expect(
+    current.find(({ source, model }) => source === 'text' && model === 'gpt-6.2-sol'),
+  ).toMatchObject({
+    payer: 'operator',
+    inputTokens: 2,
+    outputTokens: 3,
+  });
+  expect(
+    current.find(({ source, model }) => source === 'text' && model === 'gpt-6.2-sol'),
+  ).not.toHaveProperty('usd');
+  expect(current.find(({ source }) => source === 'title')).toMatchObject({
+    model: 'gpt-6-luna',
+    payer: 'operator',
+    executionRoute: 'direct_model_api',
+    estimated: true,
+  });
+  expect(current.find(({ source }) => source === 'title')?.usd).toBeCloseTo(0.0000017, 12);
+  voice.receive({ type: 'session.input_transcript.delta', delta: 'A new part of the briefing' });
+  await waitFor(() =>
+    f
+      .usage()
+      .some(
+        ({ source, model, usd }) =>
+          source === 'summary' && model === 'fixture-memory' && usd !== undefined,
+      ),
+  );
+  expect(f.usage().find(({ source }) => source === 'summary')).toMatchObject({
+    model: 'fixture-memory',
+    priceSource: 'Configured summary token rates',
+    payer: 'operator',
+  });
+  expect(f.usage().find(({ source }) => source === 'summary')?.usd).toBeCloseTo(0.000045, 12);
+  expect((await f.costs()).periods[0]).toMatchObject({
+    reached: true,
+    missing: { amount_unavailable: 1 },
+  });
+  expect(first.ws.readyState).toBe(WebSocket.OPEN);
+  expect(voice.requests.filter((frame) => frame['type'] === 'session.start')).toHaveLength(1);
+
+  first.ws.send(JSON.stringify({ type: 'finish' }));
+  await first.closed;
+  const second = await client(f.app.url, cleanup);
+  voice.receive({ type: 'session.input_transcript.delta', delta: 'Remember the next proof' });
+  await waitFor(() =>
+    f
+      .usage()
+      .some(
+        ({ source, model, usd }) =>
+          source === 'summary' && model === 'gpt-6-luna' && usd !== undefined,
+      ),
+  );
+  const updatedSummary = f
+    .usage()
+    .find(({ source, model }) => source === 'summary' && model === 'gpt-6-luna');
+  expect(updatedSummary).toMatchObject({
+    priceSource: 'Built-in GPT-6 Luna summary rates',
+    payer: 'operator',
+    estimated: true,
+  });
+  expect(updatedSummary?.usd).toBeCloseTo(0.000009, 12);
+  const counts = [
+    voice.requests.length,
+    text.requests.length,
+    memory.requests.length,
+    f.catalogRequests,
+  ];
+  await f.costs();
+  await f.costs();
+  expect([
+    voice.requests.length,
+    text.requests.length,
+    memory.requests.length,
+    f.catalogRequests,
+  ]).toEqual(counts);
+  expect(second.ws.readyState).toBe(WebSocket.OPEN);
 });
 
 async function waitFor(value: () => unknown) {

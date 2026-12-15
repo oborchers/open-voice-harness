@@ -130,7 +130,7 @@ function recordingConnection(
   const signature = context.digest.hash(
     JSON.stringify({
       profile: recording.profile,
-      historyFormat: 3,
+      historyFormat: 4,
       inactiveNotices: inactiveNoticeIds(store, sessionId, now),
       settings,
     }),

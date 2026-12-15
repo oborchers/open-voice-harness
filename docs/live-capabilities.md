@@ -349,7 +349,10 @@ Gemini call, because OVH does not send image bytes to Gemini Live. Gemini's
 separate history update path continues to carry silent context. Delayed MCP Task
 replies use the back-channel at an idle boundary, with the server name and the
 reply text quoted as external content. Sending that update confirms transport
-acceptance, without evidence of playback.
+acceptance, without evidence of playback. On a continued provider session,
+a notice already sent can remain in context. For both Live adapters, a fresh
+`conversation_updates` read returns the current notices for the conversation.
+See [notice validity](backchannel.md#notice-validity-in-model-context).
 
 Set `clientReadOnly = true` in the same section to restrict Client delegation
 to tools classified as reads. Use `profile.tools.enabled` to grant named
@@ -365,7 +368,8 @@ keeps recordings for 30 days and disables storage under Zero Data Retention.
 OVH sends the current task state and any local history missing from the
 recording. Omit `store` or set it to `false` to start from local history.
 OVH also uses local history if finalization is unconfirmed, the recording is
-unavailable, or the requested settings cannot be inherited or overridden.
+unavailable, a notice has become invalid since the recording was started,
+or the requested settings cannot be inherited or overridden.
 The fork inherits the voice model, voice, and startup instructions. The
 WebRTC fork endpoint offers no override for standby or speech wake settings.
 OVH uses the provider's last reported context usage, when available, to

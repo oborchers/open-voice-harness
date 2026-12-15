@@ -119,6 +119,7 @@ interface FakeEnv extends BrowserEnv {
   values: Map<string, string>;
   queries: Set<string>;
   hide: () => void;
+  refreshPage: () => void;
   /** Runs every live interval once. */
   tick: () => void;
   dark: boolean;
@@ -162,6 +163,7 @@ function fakeRoute(): BrowserEnv['route'] {
 
 function fakeEnv(queries: string[] = []): FakeEnv {
   const hidden = new Set<() => void>();
+  const pageWatchers = new Set<() => void>();
   const watchers = new Set<() => void>();
   const intervals = new Set<() => void>();
   let ids = 0;
@@ -223,7 +225,11 @@ function fakeEnv(queries: string[] = []): FakeEnv {
       return () => intervals.delete(work);
     },
     pageVisible: () => true,
-    watchPage: () => () => {},
+    watchPage(work) {
+      pageWatchers.add(work);
+      return () => pageWatchers.delete(work);
+    },
+    refreshPage: () => [...pageWatchers].forEach((work) => work()),
     tick: () => [...intervals].forEach((work) => work()),
     onPageHide(work) {
       hidden.add(work);
@@ -463,6 +469,14 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
         applies: 'next-call',
       }),
     saveCallLimits: () => Promise.reject(new Error('Unexpected call limits save')),
+    costWarnings: () =>
+      Promise.resolve({
+        preferences: { timeZone: 'UTC' },
+        preferencesAvailable: true,
+        coverageSince: '2026-12-10T12:00:00.000Z',
+        periods: [],
+      }),
+    saveCostWarnings: () => Promise.reject(new Error('Unexpected cost warnings save')),
     updateSettings: () =>
       Promise.resolve({ enabled: true, runningVersion: '0.9.0', status: 'current' }),
     saveUpdateSettings: () => Promise.reject(new Error('Unexpected update settings save')),

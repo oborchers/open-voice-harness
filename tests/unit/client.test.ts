@@ -230,8 +230,8 @@ function fixture(
     deferEndTone(value: Promise<void>) {
       endTone = value;
     },
-    async start() {
-      await client.start();
+    async start(exchanged?: () => void) {
+      await client.start(exchanged);
       network.open();
       network.data(JSON.stringify({ type: 'ready', providerGen: 1 }));
       network.data(JSON.stringify(welcome));
@@ -239,6 +239,94 @@ function fixture(
     },
   };
 }
+function transcript(
+  f: ReturnType<typeof fixture>,
+  role: 'user' | 'assistant',
+  text: string,
+  responseId?: string,
+  providerGen = 1,
+) {
+  f.network.data(JSON.stringify({ type: 'transcript', providerGen, role, text, responseId }));
+}
+
+for (const resumed of [false, true]) {
+  test(`voice exchange after replacement with resumed=${resumed}`, async () => {
+    const f = fixture();
+    let exchanges = 0;
+    await f.start(() => exchanges++);
+    expect(exchanges).toBe(0);
+    transcript(f, 'user', 'Can you hear me?');
+    expect(exchanges).toBe(0);
+
+    const old = f.network;
+    old.closed();
+    f.time.advance(1000);
+    f.network.open();
+    f.network.data(JSON.stringify({ ...welcome, clientGen: 2, resumed }));
+    f.network.data(JSON.stringify({ type: 'ready', providerGen: 1 }));
+    await settle();
+    old.data(JSON.stringify({ type: 'transcript', providerGen: 1, role: 'user', text: 'Old' }));
+    transcript(f, 'assistant', resumed ? 'Yes.' : 'Good morning.', 'earlier');
+    expect(exchanges).toBe(resumed ? 1 : 0);
+
+    transcript(f, 'user', 'What is seven plus two?');
+    transcript(f, 'assistant', ' More from the earlier response.', 'earlier');
+    expect(exchanges).toBe(resumed ? 1 : 0);
+    transcript(f, 'assistant', 'Nine.', 'answer');
+    expect(exchanges).toBe(1);
+    await f.client.finish();
+  });
+}
+
+test('a provider change or hangup cannot turn an unanswered question into an exchange', async () => {
+  const f = fixture();
+  let exchanges = 0;
+  await f.start(() => exchanges++);
+  transcript(f, 'user', 'Can you hear me?');
+  f.network.data(
+    JSON.stringify({ type: 'connection', reason: 'provider_generation', providerGen: 2 }),
+  );
+  await settle();
+  transcript(f, 'assistant', 'Old answer.', 'old');
+  transcript(f, 'assistant', 'Hello!', 'greeting', 2);
+  expect(exchanges).toBe(0);
+  transcript(f, 'user', 'What is seven plus two?', undefined, 2);
+  const old = f.network;
+  await f.client.finish();
+  old.data(JSON.stringify({ type: 'transcript', providerGen: 2, role: 'assistant', text: 'Late' }));
+  await f.start(() => exchanges++);
+  transcript(f, 'assistant', 'Hello again!', 'new-greeting');
+  expect(exchanges).toBe(0);
+  transcript(f, 'user', 'Can you hear me?');
+  transcript(f, 'assistant', 'Yes.');
+  expect(exchanges).toBe(1);
+  await f.client.finish();
+});
+
+test('a late voice caption timed before the question cannot complete the exchange', async () => {
+  const f = fixture();
+  let exchanges = 0;
+  await f.start(() => exchanges++);
+  const send = (role: 'user' | 'assistant', text: string, startMs: number, endMs: number) => {
+    f.network.data(
+      JSON.stringify({
+        type: 'transcript',
+        providerGen: 1,
+        role,
+        text,
+        providerTiming: { startMs, endMs },
+      }),
+    );
+  };
+  send('assistant', 'Good morning.', 0, 1000);
+  send('user', 'Can you hear me?', 2500, 3200);
+  send('assistant', 'Welcome.', 1200, 1800);
+  expect(exchanges).toBe(0);
+  send('assistant', 'Yes.', 3300, 3600);
+  expect(exchanges).toBe(1);
+  await f.client.finish();
+});
+
 test('context snapshots survive transport renewal and reset for a new provider generation', async () => {
   const f = fixture();
   await f.start();

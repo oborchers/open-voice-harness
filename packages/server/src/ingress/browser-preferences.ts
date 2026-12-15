@@ -1,11 +1,14 @@
 import {
   parseCallLimitsInput,
+  parseCostWarningPreferences,
   parseEarconSettingsInput,
   parseUpdateCheckPreference,
 } from '@ovh/core';
 import type {
   CallLimits,
   CallLimitsInput,
+  CostWarningPreferences,
+  CostWarnings,
   EarconSettings,
   EarconSettingsInput,
   UpdateCheckPreference,
@@ -14,14 +17,18 @@ import type {
 import { readJson } from './request-json';
 
 interface Preference<Input, Settings> {
-  get(): Settings;
-  set(value: Input): Settings;
+  get(): Settings | Promise<Settings>;
+  set(value: Input): Settings | Promise<Settings>;
 }
 
 export interface BrowserPreferences {
   callLimits?: Preference<CallLimitsInput, CallLimits>;
   earconSettings?: Preference<EarconSettingsInput, EarconSettings>;
   updateSettings?: Preference<UpdateCheckPreference, UpdateSettings>;
+  costWarnings?: {
+    get(includeDisabled: boolean): Promise<CostWarnings>;
+    set(value: CostWarningPreferences): Promise<CostWarnings>;
+  };
 }
 
 interface Access {
@@ -41,14 +48,16 @@ async function servePreference<Input, Settings>(
   },
 ): Promise<Response> {
   if (!preference) return Response.json({ error: detail.unavailable }, { status: 503 });
-  if (request.method === 'GET') return Response.json(preference.get(), detail.response);
+  if (request.method === 'GET') return Response.json(await preference.get(), detail.response);
   if (!access.confirm())
     return Response.json(
       { error: `Browser confirmation required for ${detail.label}` },
       { status: 403 },
     );
   const input = await readJson(request);
-  return access.revoked() ?? Response.json(preference.set(detail.parse(input)), detail.response);
+  return (
+    access.revoked() ?? Response.json(await preference.set(detail.parse(input)), detail.response)
+  );
 }
 
 export function browserPreferencesRoute(
@@ -57,7 +66,25 @@ export function browserPreferencesRoute(
   access: Access,
 ): Promise<Response> | undefined {
   if (request.method !== 'GET' && request.method !== 'PUT') return;
-  switch (new URL(request.url).pathname) {
+  const url = new URL(request.url);
+  switch (url.pathname) {
+    case '/v1/settings/cost-warnings': {
+      const costs = settings.costWarnings;
+      return servePreference<CostWarningPreferences, CostWarnings>(
+        request,
+        costs && {
+          get: () => costs.get(url.searchParams.get('includeDisabled') === 'true'),
+          set: (value) => costs.set(value),
+        },
+        access,
+        {
+          parse: parseCostWarningPreferences,
+          label: 'cost warnings',
+          unavailable: 'Cost warnings unavailable',
+          response: { headers: { 'Cache-Control': 'no-store' } },
+        },
+      );
+    }
     case '/v1/settings/call-limits':
       return servePreference(request, settings.callLimits, access, {
         parse: parseCallLimitsInput,

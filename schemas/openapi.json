@@ -6832,6 +6832,219 @@
         }
       }
     },
+    "/v1/settings/cost-warnings": {
+      "get": {
+        "operationId": "get__v1_settings_cost-warnings",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "includeDisabled",
+            "description": "Include the current reports for disabled periods.",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CostWarnings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "put__v1_settings_cost-warnings",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CostWarningPreferences"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CostWarnings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/settings/updates": {
       "get": {
         "operationId": "get__v1_settings_updates",
@@ -13892,6 +14105,11 @@
             "const": true,
             "description": "The call ended with delivery uncertain. This message will not be delivered again."
           },
+          "deliveryCallGen": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Call generation in which a spoken message was created or explicitly resumed."
+          },
           "sender": {
             "type": "string",
             "minLength": 1
@@ -15703,6 +15921,42 @@
           "source",
           "format",
           "trusted"
+        ]
+      },
+      "ConversationUpdatesInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "view": {
+            "enum": [
+              "overview",
+              "results",
+              "history",
+              "questions",
+              "notices",
+              "notice_history"
+            ]
+          },
+          "offset": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A question or notice ID for its full text. Use null to list."
+          }
+        },
+        "required": [
+          "view",
+          "offset",
+          "id"
         ]
       },
       "AgentTasksInput": {
@@ -19040,6 +19294,124 @@
           "selectedOrigin",
           "adapters",
           "applies"
+        ]
+      },
+      "CostWarningPreferences": {
+        "description": "Installation-wide warning thresholds in USD. Omit a threshold to turn it off. Calendar periods use the named time zone.",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "timeZone": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9_+/.-]*$"
+          },
+          "dailyUsd": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "monthlyUsd": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          }
+        },
+        "required": [
+          "timeZone"
+        ]
+      },
+      "CostWarningPeriod": {
+        "description": "Current local calendar period. A null amount means there are no recorded amounts of that kind. Estimates and missing evidence can change.",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "period": {
+            "enum": [
+              "day",
+              "month"
+            ]
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "thresholdUsd": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "exclusiveMinimum": 0
+          },
+          "reached": {
+            "type": "boolean"
+          },
+          "reportedUsd": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "estimatedUsd": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "missing": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "externalSamples": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "period",
+          "from",
+          "until",
+          "thresholdUsd",
+          "reached",
+          "reportedUsd",
+          "estimatedUsd",
+          "missing",
+          "externalSamples"
+        ]
+      },
+      "CostWarnings": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "preferences": {
+            "$ref": "#/components/schemas/CostWarningPreferences"
+          },
+          "preferencesAvailable": {
+            "type": "boolean",
+            "description": "False if the saved preferences could not be read. The response uses the defaults in that case."
+          },
+          "coverageSince": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "periods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CostWarningPeriod"
+            }
+          }
+        },
+        "required": [
+          "preferences",
+          "preferencesAvailable",
+          "coverageSince",
+          "periods"
         ]
       },
       "UpdateCheckPreference": {

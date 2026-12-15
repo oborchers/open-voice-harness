@@ -2,12 +2,24 @@ import { Check, Moon, Sun } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { Tooltip } from 'radix-ui';
+import { signInPath } from '../platform/network';
 import { IconButton } from './button';
 import { cn } from './cn';
 import type { useTheme } from './hooks';
 import { Brand } from './logo';
 
 const steps = ['Provider', 'API key', 'Microphone', 'First call'];
+
+export function SetupSignIn({ path }: { path?: string }) {
+  return (
+    <a
+      href={signInPath(path)}
+      className="inline-flex min-h-11 items-center text-sm font-medium text-accent underline"
+    >
+      Sign in
+    </a>
+  );
+}
 
 export function SetupFrame({
   theme,
@@ -26,7 +38,7 @@ export function SetupFrame({
   }, [title]);
   return (
     <Tooltip.Provider delayDuration={300}>
-      <div className="min-h-dvh bg-bg text-ink">
+      <div className="min-h-dvh bg-bg text-ink [&_button]:outline-accent">
         <header className="mx-auto grid max-w-2xl grid-cols-[1fr_auto_1fr] items-center px-5 py-3 sm:px-8">
           <Brand className="col-start-2" />
           <IconButton

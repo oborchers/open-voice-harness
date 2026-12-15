@@ -19,6 +19,9 @@ import type { Clock, Digest, Identity } from '@ovh/core/contracts';
 const ulid = monotonicFactory();
 export const identity: Identity = { next: (prefix) => `${prefix}_${ulid()}` };
 export const clock: Clock = { now: () => new Date().toISOString() };
+export function yieldToRuntime(): Promise<void> {
+  return new Promise((resume) => setImmediate(resume));
+}
 export const digest: Digest = { hash: (text) => createHash('sha256').update(text).digest('hex') };
 export function newToken(): string {
   return randomBytes(32).toString('base64url');
@@ -39,6 +42,16 @@ export function globalFolder(): string {
 }
 export function readLayer(path: string): unknown {
   return existsSync(path) ? parse(readFileSync(path, 'utf8')) : undefined;
+}
+
+/** Some preferences need to distinguish a missing file from an unreadable one. */
+export function readLayerStrict(path: string): unknown {
+  try {
+    return parse(readFileSync(path, 'utf8'));
+  } catch (error) {
+    if ((error as { code?: string }).code === 'ENOENT') return undefined;
+    throw error;
+  }
 }
 export function findProgram(name: string): boolean {
   return Bun.which(name) !== null;

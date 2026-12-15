@@ -167,6 +167,7 @@ export function AgentPlanEntry(data: unknown): data is import('../contracts/gene
 export function AgentActivity(data: unknown): data is import('../contracts/generated').AgentActivity;
 export function AgentSubagentActivity(data: unknown): data is import('../contracts/generated').AgentSubagentActivity;
 export function AgentDefinitionSource(data: unknown): data is import('../contracts/generated').AgentDefinitionSource;
+export function ConversationUpdatesInput(data: unknown): data is import('../contracts/generated').ConversationUpdatesInput;
 export function AgentTasksInput(data: unknown): data is import('../contracts/generated').AgentTasksInput;
 export function AgentTaskPage(data: unknown): data is import('../contracts/generated').AgentTaskPage;
 export function AgentResultInput(data: unknown): data is import('../contracts/generated').AgentResultInput;
@@ -252,6 +253,9 @@ export function SetupStatus(data: unknown): data is import('../contracts/generat
 export function SetupResult(data: unknown): data is import('../contracts/generated').SetupResult;
 export function LiveSelectionStatus(data: unknown): data is import('../contracts/generated').LiveSelectionStatus;
 export function LiveSettings(data: unknown): data is import('../contracts/generated').LiveSettings;
+export function CostWarningPreferences(data: unknown): data is import('../contracts/generated').CostWarningPreferences;
+export function CostWarningPeriod(data: unknown): data is import('../contracts/generated').CostWarningPeriod;
+export function CostWarnings(data: unknown): data is import('../contracts/generated').CostWarnings;
 export function UpdateCheckPreference(data: unknown): data is import('../contracts/generated').UpdateCheckPreference;
 export function UpdateSettings(data: unknown): data is import('../contracts/generated').UpdateSettings;
 export function CallLimitsInput(data: unknown): data is import('../contracts/generated').CallLimitsInput;

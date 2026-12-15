@@ -10,6 +10,7 @@ import type {
   RequestAnswer,
   PendingInput,
   MessageDeferInput,
+  ConversationUpdatesInput,
   TaskId,
   ToolRegistration,
 } from '@ovh/core/contracts';
@@ -61,6 +62,7 @@ export function agentToolCatalog(options: {
   approvalMode: boolean;
   askAnswer: boolean;
   backchannel?: boolean;
+  updates?: boolean;
   workingFolder?: boolean;
 }) {
   return agentDefinitions.filter(
@@ -68,6 +70,7 @@ export function agentToolCatalog(options: {
       (name !== 'approval_mode' || options.approvalMode) &&
       (name !== 'ask_answer' || options.askAnswer) &&
       (name !== 'agent_working_folder' || options.workingFolder) &&
+      (name !== 'conversation_updates' || options.updates) &&
       (!['message_defer', 'message_resume'].includes(name) || options.backchannel),
   );
 }
@@ -80,6 +83,7 @@ export function registerAgentTools(ports: {
   pending?: () => PendingInput[];
   approvalMode?: (mode: 'get' | 'ask' | 'auto') => JsonValue;
   askAnswer?: (id: string, text: string) => Promise<RequestAnswer>;
+  updates?: (input: ConversationUpdatesInput) => JsonValue;
   backchannel?: {
     defer(id: MessageDeferInput['msg_id']): { deferred: number };
     resume(): { scheduled: number };
@@ -126,12 +130,15 @@ export function registerAgentTools(ports: {
         ports.backchannel!.defer(args['msg_id'] === null ? null : text(args['msg_id'])),
       ),
     message_resume: () => Promise.resolve(ports.backchannel!.resume()),
+    conversation_updates: (args) =>
+      Promise.resolve(ports.updates!(args as unknown as ConversationUpdatesInput)),
     request_answer: async (args) => ({ ...(await ports.answer(requestAnswer(args))) }),
   };
   for (const definition of agentToolCatalog({
     approvalMode: Boolean(ports.approvalMode),
     askAnswer: Boolean(ports.askAnswer),
     backchannel: Boolean(ports.backchannel),
+    updates: Boolean(ports.updates),
     workingFolder: Boolean(ports.workingFolder),
   }))
     ports.registry.register(definition, (input, _signal, context) => {

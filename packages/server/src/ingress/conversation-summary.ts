@@ -20,6 +20,7 @@ export class ConversationSummaryWorker {
   private cancel: (() => void) | undefined;
   private abort: AbortController | undefined;
   private stopped = true;
+  private waitingForUser = false;
   private epoch = 0;
   private dirtyAt: number | undefined;
   private attemptedAt = -Infinity;
@@ -36,15 +37,18 @@ export class ConversationSummaryWorker {
       config: SummaryConfig;
     },
   ) {}
-  start(): void {
+  start(waitForUser = false): void {
     this.stopped = false;
+    this.waitingForUser = waitForUser;
     this.changed();
   }
   transcript(role: HistoryItem['role'], text: string): void {
     this.options.store.conversation.append(this.options.id, role, text);
     this.changed();
   }
-  refresh(): void {
+  refresh(userInput = true): void {
+    if (this.waitingForUser && !userInput) return;
+    this.waitingForUser = false;
     if (this.retryAt === Infinity) this.retryAt = -Infinity;
     this.changed();
   }
@@ -52,7 +56,7 @@ export class ConversationSummaryWorker {
     return this.options.store.voice.now();
   }
   private changed(): void {
-    if (this.stopped || this.abort || this.retryAt === Infinity) return;
+    if (this.stopped || this.waitingForUser || this.abort || this.retryAt === Infinity) return;
     const { store, id, config, scheduler } = this.options;
     if (!store.conversation.hasPending(id)) return;
     this.dirtyAt ??= this.now();

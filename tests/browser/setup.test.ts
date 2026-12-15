@@ -3,10 +3,10 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { start } from '@ovh/server';
-import { FakeLive } from '@ovh/live';
-import type { WebRtcProvider } from '@ovh/core/contracts';
+import type { CallStatus, LiveSocketEvents, WebRtcProvider } from '@ovh/core/contracts';
 import { chromium, type Page } from 'playwright';
 import { LiveCatalogError } from '../../packages/server/src/platform/provider';
+import { geminiPeer } from '../integration/live-tool-helper';
 
 const key = 'fixture-browser-setup-key';
 const layouts = [
@@ -66,8 +66,10 @@ async function checkWorkspaceBrand(page: Page, name: string) {
   }
 }
 
-function localPeer(page: Page, connected: () => void): WebRtcProvider {
-  return {
+function localPeer(page: Page) {
+  let connection: LiveSocketEvents | undefined;
+  let connected = 0;
+  const provider: WebRtcProvider = {
     async create(_session, offer) {
       const answer = await page.evaluate(async (sdp) => {
         const peer = new RTCPeerConnection();
@@ -82,12 +84,32 @@ function localPeer(page: Page, connected: () => void): WebRtcProvider {
           });
         return peer.localDescription!.sdp;
       }, offer);
-      connected();
+      connected++;
       return {
         answer,
-        attach: () => Promise.resolve({ send: () => true, close() {} }),
+        attach: (events) => {
+          connection = events;
+          queueMicrotask(() => events.open());
+          return Promise.resolve({ send: () => true, close() {} });
+        },
         close: () => Promise.resolve(),
       };
+    },
+  };
+  return {
+    provider,
+    count: () => connected,
+    caption(role: 'user' | 'assistant', text: string, [start, end]: readonly [number, number]) {
+      if (!connection) throw new Error('GPT-Live sideband is not attached');
+      const direction = role === 'user' ? 'input' : 'output';
+      connection.message(
+        JSON.stringify({
+          type: `session.${direction}_transcript.delta`,
+          delta: text,
+          start_ms: start,
+          end_ms: end,
+        }),
+      );
     },
   };
 }
@@ -110,55 +132,69 @@ async function observeLocalAnswer(page: Page): Promise<void> {
 function setupRuntime(useEnvironment: boolean, page: Page) {
   const home = mkdtempSync(join(tmpdir(), 'ovh-browser-setup-'));
   const keys = new Map<string, string>();
+  const rtc = localPeer(page);
+  const gemini = geminiPeer();
   let modelChecks = 0;
-  let connected = 0;
-  const runtime = start(
-    { home, cwd: home, port: 0 },
-    {
-      ...(useEnvironment
-        ? {
-            live: () => {
-              const adapter = new FakeLive();
-              const connect = adapter.connect.bind(adapter);
-              adapter.connect = (input) => {
-                connected++;
-                return connect(input);
-              };
-              return adapter;
-            },
+  const launch = (port: number) =>
+    start(
+      { home, cwd: home, port },
+      {
+        ...(useEnvironment ? { liveSockets: gemini.factory } : { webRtc: rtc.provider }),
+        async liveModelGet(url, auth) {
+          modelChecks++;
+          if ((await auth.secret()) !== key) throw new LiveCatalogError(401);
+          if (useEnvironment) {
+            expect(new URL(url).hostname).toBe('generativelanguage.googleapis.com');
+            return {
+              models: [
+                {
+                  name: 'models/gemini-4-live',
+                  supportedGenerationMethods: ['bidiGenerateContent'],
+                },
+              ],
+            };
           }
-        : {
-            webRtc: localPeer(page, () => {
-              connected++;
-            }),
-          }),
-      async liveModelGet(url, auth) {
-        modelChecks++;
-        if ((await auth.secret()) !== key) throw new LiveCatalogError(401);
-        if (useEnvironment) {
-          expect(new URL(url).hostname).toBe('generativelanguage.googleapis.com');
-          return {
-            models: [
-              { name: 'models/gemini-4-live', supportedGenerationMethods: ['bidiGenerateContent'] },
-            ],
-          };
-        }
-        expect(new URL(url).hostname).toBe('api.openai.com');
-        return { data: [{ id: 'gpt-live-1.1' }] };
-      },
-      secrets: {
-        service: 'ovh-test-setup-browser',
-        native: {
-          get: (_service, name) => Promise.resolve(keys.get(name) ?? null),
-          set: (_service, name, value) => {
-            keys.set(name, value);
-            return Promise.resolve();
+          expect(new URL(url).hostname).toBe('api.openai.com');
+          return { data: [{ id: 'gpt-live-1.1' }] };
+        },
+        secrets: {
+          service: 'ovh-test-setup-browser',
+          native: {
+            get: (_service, name) => Promise.resolve(keys.get(name) ?? null),
+            set: (_service, name, value) => {
+              keys.set(name, value);
+              return Promise.resolve();
+            },
           },
         },
       },
+    );
+  let runtime = launch(0);
+  return {
+    get url() {
+      return runtime.url;
     },
-  );
-  return { runtime, home, keys, modelChecks: () => modelChecks, connected: () => connected };
+    restart() {
+      const port = Number(new URL(runtime.url).port);
+      runtime.close();
+      runtime = launch(port);
+    },
+    close: () => runtime.close(),
+    home,
+    keys,
+    modelChecks: () => modelChecks,
+    connected: () =>
+      useEnvironment ? gemini.frames.filter(({ setup }) => setup).length : rtc.count(),
+    caption(role: 'user' | 'assistant', text: string, timing: readonly [number, number]) {
+      if (!useEnvironment) return rtc.caption(role, text, timing);
+      gemini.emit({
+        serverContent:
+          role === 'user'
+            ? { inputTranscription: { text } }
+            : { outputTranscription: { text }, turnComplete: true },
+      });
+    },
+  };
 }
 
 async function reachKeyStep(page: Page, name: string, useEnvironment: boolean) {
@@ -170,7 +206,7 @@ async function reachKeyStep(page: Page, name: string, useEnvironment: boolean) {
   await screenshot(page, name, '01-provider');
   if (name === 'desktop-dark') await checkDarkContrast(page);
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
-  await page.getByRole('heading', { name: 'Connect your API key' }).waitFor();
+  await page.getByRole('heading', { name: 'Connect to your voice provider' }).waitFor();
   expect(await page.getByRole('spinbutton').inputValue()).toBe('');
   await screenshot(page, name, '02-key');
   if (useEnvironment) {
@@ -185,15 +221,17 @@ async function reachKeyStep(page: Page, name: string, useEnvironment: boolean) {
       .getByText(/Enter a number of 0 or more/)
       .waitFor();
     await cost.fill('2.5');
-  } else {
-    await page.getByLabel('API key', { exact: true }).fill('invalid-fixture-key');
-    await page.getByRole('button', { name: 'Check and save' }).click();
-    await page
-      .getByRole('alert')
-      .getByText(/create a new key and try again/)
-      .waitFor();
-    await page.getByLabel('API key', { exact: true }).fill(key);
   }
+  const environment = page.getByRole('checkbox', { name: /GEMINI_API_KEY/ });
+  if (useEnvironment) await environment.uncheck();
+  await page.getByLabel('API key', { exact: true }).fill('invalid-fixture-key');
+  await page.getByRole('button', { name: 'Check and save' }).click();
+  await page
+    .getByRole('alert')
+    .getByText(/create a new key and try again/)
+    .waitFor();
+  if (useEnvironment) await environment.check();
+  else await page.getByLabel('API key', { exact: true }).fill(key);
   await page.getByRole('button', { name: 'Check and save' }).click();
 }
 
@@ -214,6 +252,23 @@ async function checkDarkContrast(page: Page) {
   expect(await ratio()).toBeGreaterThanOrEqual(4.5);
   await primary.hover();
   expect(await ratio()).toBeGreaterThanOrEqual(4.5);
+}
+
+async function checkStartFocus(page: Page) {
+  const start = page.getByRole('button', { name: 'Start conversation', exact: true });
+  await page.keyboard.press('Tab');
+  const focus = await start.evaluate((button) => {
+    const style = getComputedStyle(button);
+    return {
+      active: document.activeElement === button && button.matches(':focus-visible'),
+      width: style.outlineWidth,
+      color: style.outlineColor,
+      background: getComputedStyle(document.body).backgroundColor,
+    };
+  });
+  expect(focus.active).toBe(true);
+  expect(focus.width).toBe('2px');
+  expect(focus.color).not.toBe(focus.background);
 }
 
 async function mockAudioCapture(page: Page, denyFirst: boolean) {
@@ -246,7 +301,6 @@ async function mockAudioCapture(page: Page, denyFirst: boolean) {
 
 async function testMicrophone(page: Page, name: string) {
   await page.getByRole('heading', { name: 'Test your microphone' }).waitFor();
-  await page.getByText('API key verified', { exact: false }).waitFor();
   await mockAudioCapture(page, true);
   await page.getByRole('button', { name: 'Test microphone' }).click();
   await page
@@ -256,57 +310,114 @@ async function testMicrophone(page: Page, name: string) {
   await page.getByRole('button', { name: 'Try microphone again' }).click();
   await page.getByText('Microphone on', { exact: true }).waitFor();
   await page.locator('[role=meter]:not([aria-valuenow="0"])').waitFor();
+  const next = page.getByRole('button', { name: 'Continue', exact: true });
+  expect(await next.evaluate((button) => document.activeElement === button)).toBe(true);
   await screenshot(page, name, '03-microphone');
-  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await next.press('Enter');
   await page.locator('html[data-mic-released=true]').waitFor();
 }
 
+const progress = (page: Page) => page.evaluate(() => localStorage.getItem('ovh.setup-progress'));
+
+async function beginCall(page: Page) {
+  await page.getByRole('button', { name: 'Start conversation', exact: true }).click();
+  await page.getByRole('button', { name: 'End call', exact: true }).waitFor();
+  await page.getByText('Listening', { exact: true }).waitFor();
+}
+
+async function testFirstExchange(page: Page, name: string, app: ReturnType<typeof setupRuntime>) {
+  const firstCall = page.getByRole('heading', { name: 'Start your first conversation' });
+  await firstCall.waitFor();
+  const provider = name === 'mobile-dark' ? 'Google Gemini Live' : 'OpenAI GPT-Live';
+  await page.getByText(`${provider} receives your microphone audio`, { exact: false }).waitFor();
+  expect(app.connected()).toBe(0);
+  if (name === 'desktop-light') await checkStartFocus(page);
+  await screenshot(page, name, '04-first-call');
+  await beginCall(page);
+  expect(await progress(page)).toBe('call');
+  await page.getByRole('button', { name: 'End call', exact: true }).click();
+  await firstCall.waitFor();
+  await page.getByText(/No voice answer yet/).waitFor();
+  expect(await progress(page)).toBe('call');
+  expect(app.connected()).toBe(1);
+  await screenshot(page, name, '04b-silent');
+
+  app.restart();
+  await page.goto(app.url);
+  await firstCall.waitFor();
+  await mockAudioCapture(page, false);
+  await beginCall(page);
+  await page.getByText(/Ask a short question after the tone/).waitFor();
+  await screenshot(page, name, '05-connected');
+  await checkWorkspaceBrand(page, name);
+
+  const status = (await (
+    await page.request.get(new URL('/v1/call', app.url).href)
+  ).json()) as CallStatus;
+  expect(status.call?.voice?.adapter).toBe(name === 'mobile-dark' ? 'gemini-live' : 'gpt-live');
+  const transcript = page.getByRole('log');
+  app.caption('assistant', 'Good morning.', [0, 1000]);
+  await transcript.getByText('Good morning.', { exact: true }).waitFor();
+  expect(await progress(page)).toBe('call');
+  app.caption('user', 'Can you hear me?', [2500, 3200]);
+  await transcript.getByText('Can you hear me?', { exact: true }).waitFor();
+  expect(await progress(page)).toBe('call');
+  if (name !== 'mobile-dark') {
+    app.caption('assistant', 'Welcome.', [1200, 1800]);
+    await transcript.getByText('Welcome.', { exact: false }).waitFor();
+    expect(await progress(page)).toBe('call');
+  }
+  app.caption('assistant', 'Yes, I can hear you.', [3300, 3600]);
+  await transcript.getByText('Yes, I can hear you.', { exact: true }).waitFor();
+  await page.getByText(/Voice test complete/).waitFor();
+  expect(await progress(page)).toBe('done');
+  await screenshot(page, name, '07-answered');
+  await page.getByRole('button', { name: 'Mute microphone' }).waitFor();
+  await page.getByRole('button', { name: 'Interrupt' }).waitFor();
+  await page.getByRole('button', { name: 'End call', exact: true }).click();
+  await page.reload();
+  await page.getByRole('heading', { name: 'What can I do for you?' }).waitFor();
+  expect(app.connected()).toBe(2);
+}
+
 for (const { name, ...layout } of layouts) {
-  test(`fresh browser setup reaches a connected call on ${name}`, async () => {
+  test(`fresh browser setup reaches an answered voice question on ${name}`, async () => {
     const useEnvironment = name === 'mobile-dark';
     const browser = await chromium.launch();
     const page = await browser.newPage(layout);
+    const pageErrors: Error[] = [];
+    page.on('pageerror', (error) => pageErrors.push(error));
     const previous = process.env['GEMINI_API_KEY'];
     if (useEnvironment) process.env['GEMINI_API_KEY'] = key;
-    const { runtime, home, keys, modelChecks, connected } = setupRuntime(useEnvironment, page);
+    const app = setupRuntime(useEnvironment, page);
     try {
       page.setDefaultTimeout(7500);
       if (!useEnvironment) await observeLocalAnswer(page);
-      await page.goto(runtime.url);
+      await page.goto(app.url);
       await reachKeyStep(page, name, useEnvironment);
+      await page.getByText(/API key verified/).waitFor();
       if (useEnvironment) {
         await page.getByRole('heading', { name: 'Test your microphone' }).waitFor();
         await page.reload();
       }
       await testMicrophone(page, name);
-      if (useEnvironment) {
-        await page.reload();
-        await mockAudioCapture(page, false);
-      }
-      await page.getByRole('heading', { name: 'Start your first conversation' }).waitFor();
-      await screenshot(page, name, '04-first-call');
-      await page.getByRole('button', { name: 'Start conversation', exact: true }).click();
-      await page.getByRole('button', { name: 'End call', exact: true }).waitFor();
-      await page.getByText('Listening', { exact: true }).waitFor();
-      expect(await page.evaluate(() => sessionStorage.getItem('ovh.setup-progress'))).toBeNull();
-      await screenshot(page, name, '05-connected');
-      await checkWorkspaceBrand(page, name);
-      expect(connected()).toBeGreaterThan(0);
-      expect(modelChecks()).toBe(useEnvironment ? 1 : 2);
-      const profile = readFileSync(join(home, 'profiles/default/profile.toml'), 'utf8');
+      await testFirstExchange(page, name, app);
+      expect(pageErrors).toEqual([]);
+      expect(app.modelChecks()).toBe(2);
+      const profile = readFileSync(join(app.home, 'profiles/default/profile.toml'), 'utf8');
       expect(profile).not.toContain(key);
       if (useEnvironment) {
-        expect(keys.size).toBe(0);
+        expect(app.keys.size).toBe(0);
         expect(profile).toContain('env:GEMINI_API_KEY');
         expect(profile).toContain('maxCostUsd = 2.5');
       } else {
-        expect([...keys.values()]).toEqual([key]);
+        expect([...app.keys.values()]).toEqual([key]);
         expect(profile).not.toContain('maxCostUsd');
       }
     } finally {
       await browser.close();
-      runtime.close();
-      rmSync(home, { recursive: true, force: true });
+      app.close();
+      rmSync(app.home, { recursive: true, force: true });
       if (previous === undefined) delete process.env['GEMINI_API_KEY'];
       else process.env['GEMINI_API_KEY'] = previous;
     }

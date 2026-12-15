@@ -154,6 +154,16 @@ export const parseCallLimitsInput = (value: unknown): import('./contracts').Call
   assertValid(validators.CallLimitsInput, value, 'call limits');
 export const parseUpdateCheckPreference = (value: unknown) =>
   assertValid(validators.UpdateCheckPreference, value, 'update check preference');
+
+export function parseCostWarningPreferences(value: unknown) {
+  const preferences = assertValid(validators.CostWarningPreferences, value, 'cost warnings');
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: preferences.timeZone });
+  } catch {
+    throw new InputError('Choose a named time zone such as UTC or Europe/Berlin');
+  }
+  return preferences;
+}
 export const parseEarconSettingsInput = (
   value: unknown,
 ): import('./contracts').EarconSettingsInput =>
