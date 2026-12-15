@@ -6,7 +6,7 @@ import { ReasoningControls, reasoningSettings, ReasoningStatus } from './reasoni
 import { AdapterSetting } from './adapter-setting';
 import { SettingSelect } from './setting-select';
 import { SettingsFooter } from './settings-status';
-import { LanguageSetting } from './language-setting';
+import { LanguageSetting, ScopedLanguageSetting } from './language-setting';
 
 type Part = 'models' | 'voice';
 type Field = LiveSettings['adapters'][number]['descriptor']['settings'][number];
@@ -20,12 +20,13 @@ export function LiveOptions({
   part,
   settings,
   changes: { status, save },
+  folder,
 }: {
   part: Part;
   settings: LiveSettings;
   changes: LivePreferences;
+  folder: string | undefined;
 }) {
-  const reasoning = part === 'models' ? reasoningSettings(settings) : undefined;
   const current = settings.adapters.find(({ descriptor }) => descriptor.id === settings.selected)!;
   const saveFields = (values: AdapterSettingsValues, resetLanguage = false) => {
     save({
@@ -46,10 +47,11 @@ export function LiveOptions({
     current.descriptor.settings.filter((field) => partOf(field) === part).map(({ key }) => key),
   );
   const language = part === 'voice' ? settings.language : undefined;
+  const resetLanguage = language?.overridden && !language.preferences;
   const reset = () =>
     saveFields(
       Object.fromEntries(Object.entries(current.overrides).filter(([key]) => !here.has(key))),
-      language?.overridden,
+      resetLanguage,
     );
   return (
     <section aria-labelledby="live-settings-heading" className="space-y-5">
@@ -67,33 +69,72 @@ export function LiveOptions({
         change={change}
         language={
           language && (
-            <LanguageSetting
-              key={language.value}
+            <LanguageOptions
               settings={language}
               disabled={status.busy}
-              save={(language) => save({ language })}
+              save={save}
+              folder={folder}
             />
           )
         }
-        reasoning={
-          reasoning && (
-            <section className="space-y-3">
-              <h4 className="text-xs font-medium text-muted">Reasoning model</h4>
-              <ReasoningControls settings={reasoning} save={save} disabled={status.busy} />
-              <ReasoningStatus result={settings.call} settings={reasoning} />
-            </section>
-          )
-        }
+        reasoning={part === 'models' && renderReasoning(settings, save, status.busy)}
       />
       <SettingsFooter
         status={status}
         reset={reset}
-        resetLabel={part === 'voice' ? 'Reset voice' : 'Reset to defaults'}
-        disabled={
-          !language?.overridden && !Object.keys(current.overrides).some((key) => here.has(key))
+        resetLabel={
+          part === 'voice'
+            ? language?.preferences
+              ? 'Reset voice options'
+              : 'Reset voice'
+            : 'Reset to defaults'
         }
+        disabled={!resetLanguage && !Object.keys(current.overrides).some((key) => here.has(key))}
       />
     </section>
+  );
+}
+
+function renderReasoning(settings: LiveSettings, save: LivePreferences['save'], disabled: boolean) {
+  const selection = reasoningSettings(settings);
+  if (!selection) return null;
+  return (
+    <section className="space-y-3">
+      <h4 className="text-xs font-medium text-muted">Reasoning model</h4>
+      <ReasoningControls settings={selection} save={save} disabled={disabled} />
+      <ReasoningStatus result={settings.call} settings={selection} />
+    </section>
+  );
+}
+
+function LanguageOptions({
+  settings,
+  save,
+  disabled,
+  folder,
+}: {
+  settings: NonNullable<LiveSettings['language']>;
+  save: LivePreferences['save'];
+  disabled: boolean;
+  folder: string | undefined;
+}) {
+  if (settings.preferences)
+    return (
+      <ScopedLanguageSetting
+        settings={settings}
+        preferences={settings.preferences}
+        disabled={disabled}
+        save={save}
+        folder={folder}
+      />
+    );
+  return (
+    <LanguageSetting
+      key={settings.value}
+      settings={settings}
+      disabled={disabled}
+      save={(language) => save({ language })}
+    />
   );
 }
 

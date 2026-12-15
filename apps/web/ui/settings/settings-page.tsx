@@ -245,7 +245,7 @@ export function SettingsPage({ page, folder, status, livePreferences, ...content
                   shown === 'models' && Boolean(reasoningSettings(livePreferences.settings))
                 }
               />
-              <LiveContent preferences={livePreferences} env={env} page={shown} />
+              <LiveContent preferences={livePreferences} env={env} page={shown} folder={folder} />
               {!list && <PageContent key={shown} {...content} page={shown} profile={profile} />}
             </div>
           </div>

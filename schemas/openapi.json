@@ -15562,8 +15562,15 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "scope": {
+            "enum": [
+              "global",
+              "project"
+            ],
+            "description": "Set or clear only the language preference for this installation or its trusted working folder. Omit for the existing folder and profile settings."
+          },
           "language": {
-            "description": "Set the profile language for the next call. Null clears the browser override.",
+            "description": "Set the language for the next call. Null clears the override in the requested scope.",
             "oneOf": [
               {
                 "type": "string",
@@ -15819,6 +15826,34 @@
               },
               "default": {
                 "type": "string"
+              },
+              "origin": {
+                "type": "string"
+              },
+              "preferences": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "global": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "project": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "folderProfile": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "global"
+                ],
+                "description": "Saved language by scope. Null means inherited. The project property is available only for a trusted working folder."
               },
               "overridden": {
                 "type": "boolean"

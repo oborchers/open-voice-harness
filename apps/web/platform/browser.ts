@@ -1,4 +1,5 @@
 import { microphoneMeter, type MicrophoneMeter } from './microphone-meter';
+import { microphoneDevices } from './microphones';
 
 export interface SoundPreview {
   play(): Promise<void>;
@@ -65,6 +66,7 @@ function browserRoute(view: Window): Route {
 export interface BrowserEnv {
   route: Route;
   microphoneMeter(signal: AbortSignal): Promise<MicrophoneMeter>;
+  microphones: ReturnType<typeof microphoneDevices>;
   readSetupProgress(): SetupProgress | undefined;
   writeSetupProgress(step?: SetupProgress): void;
   sound(path: string, ended: () => void): SoundPreview;
@@ -107,12 +109,37 @@ function pageVisibility(view: Window): Pick<BrowserEnv, 'pageVisible' | 'watchPa
   };
 }
 
+function browserStorage(view: Window): Pick<BrowserEnv, 'stored' | 'store'> {
+  const local = new Map<string, string>();
+  return {
+    stored(key) {
+      if (local.has(key)) return local.get(key);
+      try {
+        return view.localStorage.getItem(key) ?? undefined;
+      } catch {
+        return undefined;
+      }
+    },
+    store(key, value) {
+      try {
+        view.localStorage.setItem(key, value);
+        local.delete(key);
+      } catch {
+        // Private browsing may refuse storage. The choice then lasts for this page.
+        local.set(key, value);
+      }
+    },
+  };
+}
+
 export function browserEnv(view: Window = window): BrowserEnv {
   return {
     route: browserRoute(view),
     ...pageVisibility(view),
+    ...browserStorage(view),
     copy: async (text) => view.navigator.clipboard.writeText(text),
     microphoneMeter,
+    microphones: microphoneDevices(view.navigator),
     readSetupProgress() {
       try {
         const step = view.sessionStorage.getItem(setupProgressKey);
@@ -141,20 +168,6 @@ export function browserEnv(view: Window = window): BrowserEnv {
           audio.currentTime = 0;
         },
       };
-    },
-    stored(key) {
-      try {
-        return view.localStorage.getItem(key) ?? undefined;
-      } catch {
-        return undefined;
-      }
-    },
-    store(key, value) {
-      try {
-        view.localStorage.setItem(key, value);
-      } catch {
-        // Private browsing may refuse storage. The choice then lasts for this page.
-      }
     },
     matches: (query) => view.matchMedia(query).matches,
     watch(query, changed) {

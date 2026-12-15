@@ -221,7 +221,8 @@ test('browser facts survive refused storage and report media and page changes', 
   expect(env.stored('b')).toBeUndefined();
   refuse = true;
   env.store('a', '2');
-  expect(env.stored('a')).toBeUndefined();
+  expect(env.stored('a')).toBe('2');
+  expect(stored.get('a')).toBe('1');
   expect(env.matches('yes')).toBe(true);
   const stop = env.watch('yes', () => {});
   let left = 0;

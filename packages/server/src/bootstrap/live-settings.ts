@@ -20,6 +20,7 @@ import type { configuration } from './configuration';
 import type { RuntimePorts } from './conversation-runtime';
 import { liveModels } from './live-models';
 import type { LiveRegistry } from './live-registry';
+import { languageSettings } from './language-settings';
 
 type Profile = RuntimeConfig['profile'];
 type AfterSave = (before: Profile, after: Profile) => Promise<LiveSelectionStatus | undefined>;
@@ -38,7 +39,7 @@ export function configuredLiveSettings(
 ) {
   return liveSettings(
     loaded.config,
-    settingsPath(loaded.home, loaded.cwd, loaded.config.values.default_profile),
+    loaded,
     earconPaths,
     registry,
     liveModels(loaded.config.values.profile, {
@@ -51,12 +52,14 @@ export function configuredLiveSettings(
 
 export function liveSettings(
   config: EffectiveConfig,
-  path: string,
+  { home, cwd }: { home: string; cwd: string },
   earconPaths: Record<string, string>,
   registry: LiveRegistry,
   listModels: ModelList,
 ) {
   const base = structuredClone(config);
+  const path = settingsPath(home, cwd, base.values.default_profile);
+  const language = languageSettings(home, cwd, base);
   const defs = new Map(
     registry.definitions.map((definition) => [definition.descriptor.id, definition]),
   );
@@ -67,9 +70,17 @@ export function liveSettings(
     ? loadLive(stored.live, base.values.profile, defs, registry, issues)
     : {};
   let soundOverrides = savedGroup('sound', stored.earcons, sounds.validate, {});
-  const apply = () => applySettings(base, config, overrides, soundOverrides);
+  const apply = () =>
+    applySettings(base, config, overrides, soundOverrides, language.resolve(overrides.language));
   const get = (includeCatalog = true) =>
-    publicSettings(base, config, overrides, { registry, listModels, issues, includeCatalog });
+    publicSettings(base, config, {
+      saved: overrides,
+      language,
+      registry,
+      listModels,
+      issues,
+      includeCatalog,
+    });
   apply();
   return {
     get,
@@ -88,6 +99,11 @@ export function liveSettings(
       afterSave?: AfterSave,
       includeCatalog = true,
     ): Promise<LiveSettings> {
+      if (value.scope !== undefined) {
+        language.set(value.scope, value);
+        apply();
+        return get(includeCatalog);
+      }
       const changes = Object.entries(value.adapters ?? {});
       await Promise.all(
         changes.map(([id, block]) =>
@@ -105,7 +121,7 @@ export function liveSettings(
       overrides = next;
       for (const [id] of changes) issues.delete(id);
       apply();
-      const call = await afterSave?.(before, target);
+      const call = await afterSave?.(before, config.values.profile);
       return { ...(await get(includeCatalog)), ...(call ? { call } : {}) };
     },
   };
@@ -147,26 +163,29 @@ async function validateChange(
 async function publicSettings(
   base: EffectiveConfig,
   config: EffectiveConfig,
-  saved: LiveSettingsInput,
   context: {
+    saved: LiveSettingsInput;
+    language: ReturnType<typeof languageSettings>;
     registry: LiveRegistry;
     listModels: ModelList;
     issues: ReadonlyMap<string, string>;
     includeCatalog: boolean;
   },
 ): Promise<LiveSettings> {
-  const { registry, listModels, issues, includeCatalog } = context;
+  const { saved, language, registry, listModels, issues, includeCatalog } = context;
   const snapshot = { ...config, values: { ...config.values } };
   const selected = snapshot.values.profile.live.adapter;
   if (!selected) throw new InputError('Live setup required');
-  const value = configuredLanguage(snapshot);
-  const defaultLanguage = configuredLanguage(base);
+  const origin = snapshot.origins['profile.language'] ?? 'defaults';
+  const inherited = language.resolve();
   return {
     selected,
     selectedOrigin: snapshot.origins['profile.live.adapter'] ?? 'defaults',
     language: {
-      ...(value === undefined ? {} : { value }),
-      ...(defaultLanguage === undefined ? {} : { default: defaultLanguage }),
+      ...(origin === 'defaults' ? {} : { value: snapshot.values.profile.language }),
+      ...(inherited.origin === 'defaults' ? {} : { default: inherited.value }),
+      origin,
+      preferences: language.preferences(saved.language),
       overridden: saved.language != null,
       options: liveLanguages(selected),
     },
@@ -407,7 +426,6 @@ function originPath(id: string, key: string): string {
 
 function mergedProfile(base: Profile, overrides: LiveSettingsInput): Profile {
   const profile = structuredClone(base);
-  if (overrides.language != null) profile.language = overrides.language;
   if (overrides.adapter) profile.live.adapter = overrides.adapter;
   const adapters = new Map(Object.entries(profile.live.adapters ?? {}));
   for (const [id, block] of Object.entries(overrides.adapters ?? {}))
@@ -421,6 +439,7 @@ function applySettings(
   config: EffectiveConfig,
   overrides: LiveSettingsInput,
   soundOverrides: EarconSettingsInput,
+  language: ReturnType<ReturnType<typeof languageSettings>['resolve']>,
 ): void {
   const profile = mergedProfile(base.values.profile, overrides);
   const origins = {
@@ -430,7 +449,9 @@ function applySettings(
     ),
   };
   if (overrides.adapter) origins['profile.live.adapter'] = 'browser-settings';
-  if (overrides.language != null) origins['profile.language'] = 'browser-settings';
+  if (language.value === undefined) delete profile.language;
+  else profile.language = language.value;
+  origins['profile.language'] = language.origin;
   for (const [id, block] of Object.entries(overrides.adapters ?? {}))
     for (const key of Object.keys(block.values)) origins[originPath(id, key)] = 'browser-settings';
   applyEarcons(profile, origins, soundOverrides);
@@ -441,10 +462,4 @@ function applySettings(
       name: profile.live.adapter,
       origin: origins['profile.live.adapter'] ?? 'defaults',
     };
-}
-
-function configuredLanguage(config: EffectiveConfig): string | undefined {
-  return config.origins['profile.language'] === 'defaults'
-    ? undefined
-    : config.values.profile.language;
 }

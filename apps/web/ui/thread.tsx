@@ -55,6 +55,9 @@ function converter({ liveId, playingId, inCall }: Now) {
           live: item.id === liveId,
           fresh: inCall && item.fresh,
           text,
+          ...(item.role === 'assistant' && !item.toolEvent && text
+            ? { answerText: item.text }
+            : {}),
           ...(item.attachments ? { attachments: item.attachments } : {}),
           ...(item.error ? { error: item.error } : {}),
         },
