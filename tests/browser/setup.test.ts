@@ -253,6 +253,23 @@ async function checkDarkContrast(page: Page) {
   expect(await ratio()).toBeGreaterThanOrEqual(4.5);
 }
 
+async function checkStartFocus(page: Page) {
+  const start = page.getByRole('button', { name: 'Start conversation', exact: true });
+  await page.keyboard.press('Tab');
+  const focus = await start.evaluate((button) => {
+    const style = getComputedStyle(button);
+    return {
+      active: document.activeElement === button && button.matches(':focus-visible'),
+      width: style.outlineWidth,
+      color: style.outlineColor,
+      background: getComputedStyle(document.body).backgroundColor,
+    };
+  });
+  expect(focus.active).toBe(true);
+  expect(focus.width).toBe('2px');
+  expect(focus.color).not.toBe(focus.background);
+}
+
 async function mockAudioCapture(page: Page, denyFirst: boolean) {
   await page.evaluate((deny) => {
     const devices = navigator.mediaDevices;
@@ -313,6 +330,7 @@ async function testFirstExchange(page: Page, name: string, app: ReturnType<typeo
   const provider = name === 'mobile-dark' ? 'Google Gemini Live' : 'OpenAI GPT-Live';
   await page.getByText(`${provider} receives your microphone audio`, { exact: false }).waitFor();
   expect(app.connected()).toBe(0);
+  if (name === 'desktop-light') await checkStartFocus(page);
   await screenshot(page, name, '04-first-call');
   await beginCall(page);
   expect(await progress(page)).toBe('call');
