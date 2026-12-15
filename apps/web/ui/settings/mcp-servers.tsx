@@ -45,6 +45,10 @@ function GrantStatus({ expiresAt }: { expiresAt: number | undefined }) {
   );
 }
 
+function showsLoadedConnection({ restartRequired, activeTarget }: McpServerStatus) {
+  return !restartRequired || Boolean(activeTarget);
+}
+
 function ServerRow({
   server,
   api,
@@ -64,7 +68,7 @@ function ServerRow({
   const enabled = server.enabled !== false;
   const reload = useToolReload(api, name, refresh);
   const canReload = enabled && selected && transport !== 'unsupported';
-  const canSignIn = oauth && (!server.restartRequired || Boolean(server.activeTarget));
+  const canSignIn = oauth && showsLoadedConnection(server);
   return (
     <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-4 py-3.5">
       <ServerDetails server={server} />
@@ -137,9 +141,7 @@ function ServerDetails({ server }: { server: McpServerStatus }) {
         <code className="block break-all text-xs text-muted">{sourcePath}</code>
       )}
       <ConnectionTarget server={server} />
-      {signedIn && (!server.restartRequired || server.activeTarget) && (
-        <GrantStatus expiresAt={expiresAt} />
-      )}
+      {signedIn && showsLoadedConnection(server) && <GrantStatus expiresAt={expiresAt} />}
     </div>
   );
 }
