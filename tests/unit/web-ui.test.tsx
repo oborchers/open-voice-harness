@@ -323,6 +323,69 @@ test('live transcript renders as text, updates and never loads remote images', a
   await push(() => app.events().signIn!());
   expect(page()).toContain('Sign in again');
 });
+test('copy uses the original text of just the selected answer as it grows', async () => {
+  const app = fakes([], true);
+  const first = { ...entry(1, 4, 'assistant', '  Grüß dich.\n'), responseId: 'first' };
+  const second = { ...entry(1, 7, 'assistant', '  Grüß dich.\n'), origin: 'typed' } as const;
+  const continuation = '\n```ts\n' + '  const größe = "Öl";\n'.repeat(100) + '```\n';
+  await render(app);
+  await click('Start conversation');
+  await push(() => {
+    app.events().event(spoken(entry(1, 3, 'user', 'User words')));
+    app.events().event(spoken(first));
+    app.events().event(
+      spoken({
+        ...entry(1, 5, 'agent', 'Tool output'),
+        toolEvent: { kind: 'tool_result', tool: 'read', state: 'completed', detail: 'Details' },
+      }),
+    );
+    app.events().event(spoken(entry(1, 6, 'agent', 'Agent update')));
+    app.events().event(spoken(second));
+  });
+  const buttons = all().filter((node) => node.getAttribute('aria-label') === 'Copy answer');
+  expect(buttons).toHaveLength(2);
+  await push(() => buttons[0]!.click());
+  expect(app.env.values.get('clipboard')).toBe(first.text);
+  expect(page()).toContain('Copied');
+
+  await push(() => app.events().event(spoken({ ...first, sequence: 8, text: continuation })));
+  expect(page()).toContain('Copied earlier text');
+  await push(() => buttons[0]!.click());
+  expect(app.env.values.get('clipboard')).toBe(first.text + continuation);
+  await push(() => buttons[1]!.click());
+  expect(app.env.values.get('clipboard')).toBe(second.text);
+  expect(get('End conversation')).toBeDefined();
+});
+
+test('clipboard denial keeps the growing raw answer available for manual selection and retry', async () => {
+  const app = fakes();
+  const copy = app.env.copy.bind(app.env);
+  const attempts: string[] = [];
+  app.env.copy = (text) => {
+    attempts.push(text);
+    return Promise.reject(new Error('Clipboard permission denied'));
+  };
+  const first = { ...entry(1, 3, 'assistant', '  **Grüß dich.**\n'), responseId: 'reply' };
+  const continuation = '\n  Grüße aus Köln.';
+  await render(app);
+  await click('Start conversation');
+  await push(() => app.events().event(spoken(first)));
+  await click('Copy answer');
+  const fallback = document.querySelector<HTMLTextAreaElement>('textarea[readonly]')!;
+  expect(fallback.value).toBe(first.text);
+  await push(() => app.events().event(spoken({ ...first, sequence: 4, text: continuation })));
+  expect(fallback.value).toBe(first.text + continuation);
+  expect(attempts).toEqual([first.text]);
+  await push(() => fallback.focus());
+  expect(fallback.selectionStart).toBe(0);
+  expect(fallback.selectionEnd).toBe(fallback.value.length);
+  expect(page()).toContain('Copying was blocked.');
+  app.env.copy = copy;
+  await click('Copy answer');
+  expect(document.querySelector('textarea[readonly]')).toBeNull();
+  expect(app.env.values.get('clipboard')).toBe(first.text + continuation);
+});
+
 test('a playback update removes the hint for the rendered answer only', async () => {
   const app = fakes();
   await render(app);
