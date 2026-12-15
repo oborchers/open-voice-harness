@@ -74,7 +74,7 @@ export class TypedConversation {
   private readonly unsubscribe: () => void;
   constructor(private readonly options: TypedConversationOptions) {
     this.context = new TypedContext(options);
-    this.unsubscribe = options.live.subscribe((event) => {
+    const unsubscribeLive = options.live.subscribe((event) => {
       this.typedReceipt(event);
       if (
         voiceReady(event) &&
@@ -83,6 +83,18 @@ export class TypedConversation {
       )
         this.voiceContext(this.active.message);
     });
+    const unsubscribeContext = options.store.subscribe((event) => {
+      if (
+        event.sessionId === options.session &&
+        event.type === 'record.changed' &&
+        event.refs.some((id) => id.startsWith('msg_') || id.startsWith('task_'))
+      )
+        this.context.invalidate();
+    });
+    this.unsubscribe = () => {
+      unsubscribeContext();
+      unsubscribeLive();
+    };
   }
   private typedReceipt(event: LiveEvent): void {
     if (event.type === 'injectAck') {

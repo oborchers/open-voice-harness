@@ -135,9 +135,7 @@ test('agent service durably accepts before dispatch, deduplicates, announces com
       text: 'Passed',
     },
   ]);
-  expect(s.store.conversations.voiceHistory(s.session.id).map(({ text }) => text)).toEqual([
-    'Passed',
-  ]);
+  expect(s.store.conversations.voiceHistory(s.session.id)).toEqual([]);
   expect(s.store.record(accepted.taskId)?.data).toHaveProperty('finishedAt', clock.now());
   expect(s.signals).toEqual(['pause']);
   expect(await s.agents.cancel(accepted.taskId)).toBe('requested');
@@ -236,7 +234,7 @@ test('failed startup is reported once and retry can start later without repeatin
   await flush();
   await flush();
   expect(s.agents.result(accepted.taskId).state).toBe('failed');
-  expect(s.store.conversations.voiceHistory(s.session.id).at(-1)).toMatchObject({
+  expect(s.store.conversations.history(s.session.id).at(-1)).toMatchObject({
     toolEvent: { kind: 'agent_result', state: 'failed' },
     text: 'The start could not be confirmed.',
   });

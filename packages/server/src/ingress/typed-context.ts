@@ -22,6 +22,9 @@ export class TypedContext {
       now(): string;
     },
   ) {}
+  invalidate(): void {
+    this.cached = undefined;
+  }
   private history(before: number): string {
     const {
       session,

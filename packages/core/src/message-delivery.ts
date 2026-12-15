@@ -335,7 +335,7 @@ export class MessageDelivery implements AttentionDelivery {
     }
     const started = store.voice.transcriptStart(sessionId);
     for (const record of store.pendingNotices(sessionId)) {
-      const { updatedAt } = record.data;
+      const updatedAt = record.data['updatedAt'] ?? record.data.finishedAt;
       if (generation > 1 && started && (typeof updatedAt !== 'string' || updatedAt <= started.time))
         continue;
       this.messages.announcement(record.id, 'agent', JSON.stringify(record), {
