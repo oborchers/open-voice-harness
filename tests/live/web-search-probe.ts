@@ -13,7 +13,7 @@ import { ToolDispatcher } from '../../packages/server/src/bootstrap/tool-dispatc
 import { liveSecrets } from '../../packages/server/src/bootstrap/secrets';
 import { liveRegistry } from '../../packages/server/src/bootstrap/live-registry';
 import { openDatabase } from '../../packages/server/src/platform/database';
-import { clock, identity } from '../../packages/server/src/platform/runtime';
+import { digest, clock, identity } from '../../packages/server/src/platform/runtime';
 import { gptSockets } from './transport';
 import { scheduler } from '../../packages/server/src/platform/provider';
 import { modelAccess } from '../../packages/server/src/platform/model';
@@ -105,7 +105,7 @@ async function run() {
     search_backend: 'builtin',
     search: { ...search!, max_calls_per_session: 1 },
   };
-  const store = new Store(openDatabase(':memory:'), clock, identity);
+  const store = new Store(openDatabase(':memory:'), clock, identity, { digest });
   const sessionId = store.create(loaded.cwd).id;
   const services = toolServices(store, sessionId, loaded);
   const gate = services.createGate();

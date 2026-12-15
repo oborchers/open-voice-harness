@@ -17,6 +17,7 @@ import type {
   Record as StateRecord,
   Scheduler,
   SessionId,
+  TaskId,
   TranscriptInput,
   VoiceInactiveError,
   VoiceStatus,
@@ -43,7 +44,7 @@ export interface MessagePorts {
     input: NotifyInput | AskInput,
     principal: string,
     kind: 'notify' | 'ask',
-    operation: (owner: Messages) => MessageView,
+    operation: (owner: Messages, taskId?: TaskId) => MessageView,
     backend?: string,
   ) => MessageView;
 }
@@ -110,7 +111,8 @@ export class Messages {
   }
   notify(value: unknown, principal = 'local', backend?: string): MessageView {
     const input = parseNotify(value);
-    const deliver = (owner: Messages) => owner.notifyInSession(input, principal);
+    const deliver = (owner: Messages, taskId?: TaskId) =>
+      owner.notifyInSession(input, principal, taskId);
     return this.ports.route?.(input, principal, 'notify', deliver, backend) ?? deliver(this);
   }
   toolResult(
@@ -124,7 +126,7 @@ export class Messages {
     });
     this.ports.attention.ready('pause');
   }
-  private notifyInSession(input: NotifyInput, principal: string): MessageView {
+  private notifyInSession(input: NotifyInput, principal: string, taskId?: TaskId): MessageView {
     const id = this.ports.store.mutate(
       this.scope('notify', principal),
       input.idempotency_key ?? this.ports.ids.next('msg'),
@@ -135,6 +137,7 @@ export class Messages {
           for (const prior of this.list('queued')) {
             if (
               prior.details.principal === principal &&
+              prior.details.taskId === taskId &&
               prior.details.key === input.key &&
               ['queued', 'uncertain'].includes(prior.message.state) &&
               !prior.attempts.some((attempt) => attempt.state === 'pending')
@@ -146,6 +149,7 @@ export class Messages {
           type: 'notify',
           sender: input.sender,
           principal,
+          ...(taskId ? { taskId } : {}),
           priority: input.priority,
           requestedPriority: input.priority,
           text: input.text,
@@ -161,10 +165,11 @@ export class Messages {
   }
   ask(value: unknown, principal = 'local', backend?: string): MessageView {
     const input = parseAsk(value);
-    const deliver = (owner: Messages) => owner.askInSession(input, principal);
+    const deliver = (owner: Messages, taskId?: TaskId) =>
+      owner.askInSession(input, principal, taskId);
     return this.ports.route?.(input, principal, 'ask', deliver, backend) ?? deliver(this);
   }
-  private askInSession(input: AskInput, principal: string): MessageView {
+  private askInSession(input: AskInput, principal: string, taskId?: TaskId): MessageView {
     // A changed wait duration is a retry of the same question, not a second question.
     const content = { ...input };
     delete content.wait_seconds;
@@ -180,6 +185,7 @@ export class Messages {
             type: 'ask',
             sender: input.sender,
             principal,
+            ...(taskId ? { taskId } : {}),
             priority: 'pause',
             text: input.question,
             idempotency_key: input.idempotency_key,
@@ -254,18 +260,24 @@ export class Messages {
     ask?: AskInput,
     transcript?: Partial<TranscriptInput>,
   ): MessageId {
+    const { store, sessionId } = this.ports;
     const id = parseId('msg', this.ports.ids.next('msg'));
-    this.ports.store.putRecord({
+    const sourceRef = store.conversations.modelHistory.sourceReference(
+      sessionId,
+      details.principal,
+    );
+    store.putRecord({
       id,
-      sessionId: this.ports.sessionId,
+      sessionId,
       state: 'queued',
-      data: jsonValue(details),
+      data: jsonValue({ ...details, ...(sourceRef && { sourceRef }) }),
     });
-    this.ports.store.transcript(this.ports.sessionId, {
+    store.transcript(sessionId, {
       role: 'agent',
       origin: 'agent',
       text: details.text,
       hearing: 'uncertain',
+      ...(details.taskId ? { taskId: details.taskId } : {}),
       ...transcript,
       messageId: id,
     });
@@ -278,11 +290,12 @@ export class Messages {
         question: details.text,
         options: ask.options ?? [],
         details: { messageId: id },
+        ...(details.taskId ? { relatedTaskId: details.taskId } : {}),
         ...(details.expiresAt === undefined ? {} : { expiresAt: details.expiresAt }),
       };
-      this.ports.store.putRecord({
+      store.putRecord({
         id: input.requestId,
-        sessionId: this.ports.sessionId,
+        sessionId,
         kind: 'input',
         state: 'open',
         data: jsonValue({ input, answer: null, forward_failed: false }),

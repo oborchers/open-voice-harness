@@ -11,7 +11,11 @@ export function openState(path: string) {
   try {
     return openRuntimeDatabase(path, schema, (db) => ({
       db,
-      store: new Store(db, clock, identity, diagnosticSecrets, logRuntimeFailure),
+      store: new Store(db, clock, identity, {
+        digest,
+        scrub: diagnosticSecrets,
+        logFailure: logRuntimeFailure,
+      }),
     }));
   } catch (error) {
     const reason = (error as Error).message;

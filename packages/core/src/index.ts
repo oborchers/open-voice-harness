@@ -34,6 +34,7 @@ export { PendingInputs, RequestAnswerConflict, StateAttention } from './pending-
 export { parsePendingInput, parseRequestAnswer, parseAgentEvent } from './validation';
 
 export { AgentTasks } from './agent-tasks';
+export { terminal as isTerminalTask } from './agent-task-metadata';
 
 export { ToolCalls, taskToolResults } from './tool-calls';
 export { IdlePolicy } from './idle-policy';

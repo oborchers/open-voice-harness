@@ -1,5 +1,6 @@
 import { searchEntryPages, searchHistories, type SearchQuery } from './conversation-search';
 import { ConversationTitles } from './conversation-titles';
+import { ModelHistory, voiceModelVisible } from './model-history';
 import { conversationId } from './backend-contracts';
 import {
   joinsVoiceContribution,
@@ -17,6 +18,7 @@ import type {
   ConversationPage,
   ConversationView,
   DatabasePort,
+  Digest,
   SessionId,
   TranscriptEntry,
   TranscriptProofEntry,
@@ -42,7 +44,6 @@ interface Row {
   sequence: number;
   value: string;
 }
-type Prepared = { sequence: number; model_value: string };
 const transcriptReference = `CAST(sequence AS TEXT) AS id,sequence,json_extract(value,'$.time') AS time`;
 const modelTranscript = "json_extract(value,'$.role')='assistant'";
 const inlineTextBytes = 4096;
@@ -56,8 +57,6 @@ interface TranscriptWindow {
 function reference({ id, sequence }: TranscriptProofEntry) {
   return { id, sequence };
 }
-const modelVisible = `AND coalesce(json_extract(value,'$.toolEvent.kind'), '')
-  NOT IN ('tool_call','tool_result','agent_call')`;
 export interface LiveRecordingCheckpoint {
   id: string;
   signature: string;
@@ -75,12 +74,15 @@ interface PendingRecording {
 /** One durable session is one conversation, independent of call/provider generations. */
 export class Conversations {
   readonly titles: ConversationTitles;
+  readonly modelHistory: ModelHistory;
   private readonly recordings = new Map<SessionId, PendingRecording>();
   constructor(
     private readonly db: DatabasePort,
     private readonly clock: Clock,
+    digest: Digest,
   ) {
     this.titles = new ConversationTitles(db);
+    this.modelHistory = new ModelHistory(db, digest);
   }
   create(id: SessionId): void {
     const time = this.clock.now();
@@ -249,14 +251,7 @@ export class Conversations {
     };
   }
   private rows(id: SessionId, cursor: number, limit: number, forVoice = false): TranscriptEntry[] {
-    const visible = forVoice
-      ? `${modelVisible} AND NOT EXISTS (
-          SELECT 1 FROM records AS message
-          WHERE message.id=json_extract(transcript.value,'$.messageId')
-            AND json_extract(message.value,'$.data.only_if_active')=1
-            AND message.state NOT IN ('heard','context_accepted','answered')
-        )`
-      : '';
+    const visible = forVoice ? voiceModelVisible : '';
     return (
       this.db
         .query(
@@ -380,31 +375,6 @@ export class Conversations {
     if (!row) throw new Error('Typed message has no transcript entry');
     return row.sequence;
   }
-  *modelHistory(id: SessionId, after: number, before: number): Iterable<string> {
-    const history = this.db.query(`SELECT sequence,model_value FROM transcript
-      WHERE session_id=? AND sequence>? AND sequence<? ${modelVisible} ORDER BY sequence LIMIT 128`);
-    yield* this.modelPages((cursor) => history.all(id, cursor, before) as Prepared[], after);
-  }
-  *lateModelReplies(id: SessionId, before: number): Iterable<string> {
-    const lateReplies = this.db.query(`SELECT reply.sequence,reply.model_value
-      FROM transcript AS reply INDEXED BY transcript_typed_replies
-      WHERE reply.session_id=? AND reply.sequence>? AND json_extract(reply.value,'$.role')='assistant'
-        AND json_type(reply.value,'$.typedMessageId') IS NOT NULL
-        AND EXISTS (SELECT 1 FROM transcript AS prompt INDEXED BY transcript_typed
-          WHERE prompt.session_id=reply.session_id AND json_extract(prompt.value,'$.role')='user'
-            AND json_extract(prompt.value,'$.typedMessageId')=json_extract(reply.value,'$.typedMessageId')
-            AND prompt.sequence<?)
-      ORDER BY reply.sequence LIMIT 128`);
-    yield* this.modelPages((cursor) => lateReplies.all(id, cursor, before) as Prepared[], before);
-  }
-  private *modelPages(read: (cursor: number) => Prepared[], cursor: number): Iterable<string> {
-    for (;;) {
-      const rows = read(cursor);
-      if (!rows.length) return;
-      yield rows.map((row) => row.model_value).join(',');
-      cursor = rows.at(-1)!.sequence;
-    }
-  }
   rememberModelAttachments(id: SessionId, sequence: number, attachments: AttachmentId[]): void {
     const insert = this.db.query(`INSERT INTO model_attachments VALUES(?,?,?,?)
       ON CONFLICT(session_id,attachment_id) DO NOTHING`);
@@ -430,7 +400,7 @@ export class Conversations {
       .get(id) as Row | null;
     return row ? (JSON.parse(row.value) as LiveRecordingCheckpoint) : undefined;
   }
-  beginRecording(id: SessionId): (value?: () => LiveRecordingCheckpoint) => void {
+  beginRecording(id: SessionId): (value?: () => LiveRecordingCheckpoint | undefined) => void {
     this.discardRecording(id);
     let settle!: PendingRecording['settle'];
     const result = new Promise<LiveRecordingCheckpoint | undefined>((resolve) => {

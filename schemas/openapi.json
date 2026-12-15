@@ -13260,7 +13260,12 @@
             "format": "date-time"
           },
           "taskId": {
-            "$ref": "#/components/schemas/TaskId"
+            "$ref": "#/components/schemas/TaskId",
+            "description": "The task waiting for this input. Ending the task closes the input."
+          },
+          "relatedTaskId": {
+            "$ref": "#/components/schemas/TaskId",
+            "description": "The verified task reference of an accepted back-channel question with its own reply lifetime."
           },
           "backendGen": {
             "type": "integer",
@@ -14089,6 +14094,11 @@
             "type": "string",
             "minLength": 1
           },
+          "sourceRef": {
+            "type": "string",
+            "pattern": "^source_[0-9a-f]{32}$",
+            "description": "Conversation-scoped source recorded by the server on authenticated acceptance. Omitted when unverified. Grants no authority."
+          },
           "priority": {
             "$ref": "#/components/schemas/MessagePriority"
           },
@@ -14110,6 +14120,10 @@
           },
           "requestId": {
             "$ref": "#/components/schemas/RequestId"
+          },
+          "taskId": {
+            "$ref": "#/components/schemas/TaskId",
+            "description": "The task whose ownership was verified when accepting the message."
           },
           "answer": {
             "$ref": "#/components/schemas/RequestAnswer"
