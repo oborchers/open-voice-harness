@@ -691,16 +691,22 @@ async function pressFocusedSkip(page: Page) {
 }
 
 async function skipRemoteAgentSetup(page: Page, name: string) {
-  await page.route('**/v1/settings/capabilities', async (route) => {
-    if (route.request().method() === 'GET') await route.fulfill({ status: 403 });
-    else await route.continue();
-  });
-  await page.reload();
-  await page.getByText('Open the server’s local address to add agents in Settings.').waitFor();
-  expect(await progress(page)).toBe('agents');
-  await screenshot(page, name, '09-settings-forbidden');
-  await page.keyboard.press('Tab');
-  await pressFocusedSkip(page);
+  const errors: unknown[] = [];
+  await page.route(
+    '**/v1/settings/capabilities',
+    (route) => route.fulfill({ status: 403 }).catch((error: unknown) => void errors.push(error)),
+    { times: 1 },
+  );
+  try {
+    await page.reload();
+    await page.getByText('Open the server’s local address to add agents in Settings.').waitFor();
+    expect(await progress(page)).toBe('agents');
+    await screenshot(page, name, '09-settings-forbidden');
+    await page.keyboard.press('Tab');
+    await pressFocusedSkip(page);
+  } finally {
+    expect(errors).toEqual([]);
+  }
 }
 
 async function testAgentStep(

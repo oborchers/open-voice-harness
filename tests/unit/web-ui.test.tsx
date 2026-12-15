@@ -3204,20 +3204,24 @@ test('returning from API key settings resumes the saved first call', async () =>
   expect(app.env.readSetupProgress()).toBe('call');
 });
 
-test('finished voice setup can offer compatible agents again until skipped', async () => {
-  const app = fakes();
-  app.env.writeSetupProgress('agents');
-  await render(app);
-  expect(page()).toContain('Add your coding agents');
-  expect(get('Add agent Claude Code')).toBeDefined();
-  expect(named('Add agent Codex')).toBeUndefined();
-  expect(app.log).toContain('capabilities');
-  expect(app.log).not.toContain('create');
-  await click('Skip');
-  expect(app.env.readSetupProgress()).toBeUndefined();
-  expect(named('Add agent Claude Code')).toBeUndefined();
-  expect(get('Start conversation')).toBeDefined();
-});
+test.each([false, true])(
+  'restored agent setup can finish with an added agent: %s',
+  async (added) => {
+    const app = fakes();
+    app.env.writeSetupProgress('agents');
+    if (added) app.capabilities.agents[0]!.configured = 'unlock';
+    await render(app);
+    expect(page()).toContain('Add your coding agents');
+    expect(get(added ? 'Remove agent Claude Code' : 'Add agent Claude Code')).toBeDefined();
+    expect(named('Add agent Codex')).toBeUndefined();
+    expect(app.log).toContain('capabilities');
+    expect(app.log).not.toContain('create');
+    await click(added ? 'Done' : 'Skip');
+    expect(app.env.readSetupProgress()).toBeUndefined();
+    expect(page()).not.toContain('Add your coding agents');
+    expect(get('Start conversation')).toBeDefined();
+  },
+);
 
 for (const code of [401, 403, 404, 500]) {
   test(`saved microphone step waits for current setup status after HTTP ${code}`, async () => {

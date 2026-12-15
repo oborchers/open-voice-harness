@@ -10,7 +10,7 @@ function reasonOf(error: unknown): string {
     : 'That did not work. Check that OVH is running and try again.';
 }
 
-function useUnlock(api: Api, openKeys: () => void) {
+function useUnlock(api: Api) {
   const [settings, setSettings] = useState<CapabilitySettings>();
   const [loadError, setLoadError] = useState<'remote' | 'failed'>();
   const [notice, setNotice] = useState<{ text: string; failed: boolean }>();
@@ -37,7 +37,6 @@ function useUnlock(api: Api, openKeys: () => void) {
   };
   const unlock: Unlock = {
     busy,
-    openKeys,
     change: (change) => run(() => api.changeCapabilities(change)),
     selectAgent: (agent) => run(() => api.selectAgent(agent)),
     checkAgent: (agent) => api.checkAgent(agent),
@@ -55,20 +54,18 @@ function useUnlock(api: Api, openKeys: () => void) {
 /** Loads the unlock settings for one page and keeps Apply within reach. */
 export function UnlockPanel({
   api,
-  openKeys,
   readOnly,
   children,
   showFile = true,
   actions,
 }: {
   api: Api;
-  openKeys: () => void;
   readOnly: ReactNode;
   children: (settings: CapabilitySettings, unlock: Unlock) => ReactNode;
   showFile?: boolean;
   actions?: (settings: CapabilitySettings | undefined, busy: boolean) => ReactNode;
 }) {
-  const state = useUnlock(api, openKeys);
+  const state = useUnlock(api);
   return (
     <>
       <UnlockContent state={state} readOnly={readOnly} showFile={showFile}>

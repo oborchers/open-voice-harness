@@ -1,7 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Button } from './button';
 import type { Ports } from './hooks';
-import { pathOf } from './settings/pages';
 import { UnlockPanel } from './unlock';
 import { UnlockAgents } from './unlock-agents';
 
@@ -21,7 +20,6 @@ export function SetupAgents({ ports, finish }: { ports: Ports; finish: () => voi
         <div className="mt-5">
           <UnlockPanel
             api={ports.api}
-            openKeys={() => ports.env.route.go(pathOf('api-keys'))}
             readOnly={
               <p className="text-sm text-muted">
                 Open the server’s local address to add agents in Settings.
