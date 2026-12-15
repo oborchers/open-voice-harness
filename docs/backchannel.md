@@ -216,9 +216,19 @@ checks ownership and resolves replies by the stored message ID. Earlier records
 without a verifiable source retain the available quote and display name.
 
 Text reads quotes from the conversation being answered. Voice recovery keeps
-previously delivered quotes as passive context. A silent transport receipt
-allows recovery of the quote and leaves model acceptance and hearing uncertain.
-The conversation summary remains separate from the original quotes. Reading
+previously delivered quotes as passive context. For an ordinary silent notice,
+a transport receipt can contribute context while model acceptance and hearing
+remain uncertain. A notice limited to the previous call requires confirmed
+model acceptance for silent delivery. If that call ended with delivery
+uncertain, the quote stays in the saved transcript and stays out of the next
+call. If a stored provider session may contain that quote, the next call
+starts from local history instead of inheriting the recording. Queued,
+withdrawn and superseded messages do not enter locally restored history. Pending
+messages continue through their usual delivery path.
+
+The conversation summary remains separate from the original quotes. Live
+history is subject to the provider context window. The original transcript
+remains available in pages or in the conversation's text history. Reading
 history leaves open questions pending.
 
 Notifications keep their requested priority. A replace `key` supersedes an

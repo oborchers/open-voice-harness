@@ -6,24 +6,25 @@ type MessageSource = Partial<Pick<MessageData, 'principal' | 'sender' | 'type'>>
 const modelVisible = `AND coalesce(json_extract(value,'$.toolEvent.kind'), '')
   NOT IN ('tool_call','tool_result','agent_call')`;
 
-export const voiceModelVisible = `${modelVisible} AND (
-    json_extract(value,'$.role')<>'agent' OR json_extract(value,'$.messageId') IS NULL OR EXISTS (
-      SELECT 1 FROM records AS message
-      WHERE message.id=json_extract(transcript.value,'$.messageId')
-        AND message.session_id=transcript.session_id AND message.kind='msg'
-        AND json_extract(message.value,'$.data.principal') IS NOT 'runtime'
-        AND (
-          message.state IN ('heard','context_accepted','answered')
-          OR (message.state='uncertain' AND json_extract(message.value,'$.data.priority')='silent'
-            AND EXISTS (
-              SELECT 1 FROM records AS attempt
-              WHERE attempt.session_id=message.session_id AND attempt.kind='att'
-                AND json_extract(attempt.value,'$.data.messageId')=message.id
-                AND json_extract(attempt.value,'$.data.transportAccepted')=1
-            ))
-        )
-    )
-  )`;
+export const voiceModelVisible = `${modelVisible} AND NOT EXISTS (
+  SELECT 1 FROM records AS message
+  WHERE message.id=json_extract(transcript.value,'$.messageId')
+    AND json_extract(message.value,'$.data.only_if_active')=1
+    AND message.state NOT IN ('heard','context_accepted','answered')
+)`;
+
+const restoredQuote = `AND (
+  message.state IN ('heard','context_accepted','answered')
+  OR (message.state='uncertain'
+    AND json_extract(message.value,'$.data.priority')='silent'
+    AND json_extract(message.value,'$.data.only_if_active') IS NOT 1
+    AND EXISTS (
+      SELECT 1 FROM records AS attempt
+      WHERE attempt.session_id=message.session_id AND attempt.kind='att'
+        AND json_extract(attempt.value,'$.data.messageId')=message.id
+        AND json_extract(attempt.value,'$.data.transportAccepted')=1
+    ))
+)`;
 
 export class ModelHistory {
   constructor(
@@ -38,15 +39,31 @@ export class ModelHistory {
       : undefined;
     return { messageId, kind, sender, sourceRef, quote };
   }
-  historyMessage(id: SessionId, messageId: MessageId, quote: string) {
+  historyMessage(id: SessionId, messageId: MessageId, quote: string, selection?: 'restored') {
+    const visible = selection === 'restored' ? restoredQuote : '';
     const row = this.db
       .query(
-        `SELECT json_extract(value,'$.data') AS value FROM records
-        WHERE id=? AND session_id=? AND kind='msg'`,
+        `SELECT json_extract(value,'$.data') AS value FROM records AS message
+        WHERE id=? AND session_id=? AND kind='msg' ${visible}`,
       )
       .get(messageId, id) as { value: string } | null;
+    if (!row && selection === 'restored') return;
     const source = row ? (JSON.parse(row.value) as MessageSource) : undefined;
     if (source?.principal !== 'runtime') return this.quoteMessage(id, messageId, quote, source);
+  }
+  hasUnconfirmedCallQuote(id: SessionId, providerGen: number): boolean {
+    return Boolean(
+      this.db
+        .query(
+          `SELECT 1 FROM records AS attempt JOIN records AS message
+        ON message.id=json_extract(attempt.value,'$.data.messageId')
+        WHERE attempt.session_id=? AND attempt.kind='att' AND message.kind='msg'
+          AND json_extract(attempt.value,'$.data.providerGen')=?
+          AND json_extract(message.value,'$.data.only_if_active')=1
+          AND message.state NOT IN ('heard','context_accepted','answered') LIMIT 1`,
+        )
+        .get(id, providerGen),
+    );
   }
   *before(id: SessionId, after: number, before: number): Iterable<string> {
     const history = this.db.query(`SELECT sequence,model_value,

@@ -69,11 +69,13 @@ ${settings}`);
     const session = runtime.store.events(0)[0]!.sessionId;
     const call = await client(runtime.url, cleanup);
     const quote = 'External update: the shipment arrived.';
+    const guardedQuote = 'Only for the current call.';
     const received: Quote[] = [];
-    for (const [token, sender, key] of [
-      [first, 'Shared name', 'same-key'],
-      [second, 'Shared name', 'same-key'],
-      [first, 'Other session', 'other-key'],
+    for (const [token, sender, key, text, conditional] of [
+      [first, 'Shared name', 'same-key', quote, false],
+      [second, 'Shared name', 'same-key', quote, false],
+      [first, 'Other session', 'other-key', quote, false],
+      [first, 'Other session', 'this-call', guardedQuote, true],
     ] as const) {
       const response = await fetch(new URL('/v1/messages/notify', runtime.url), {
         method: 'POST',
@@ -81,9 +83,9 @@ ${settings}`);
         body: JSON.stringify({
           sender,
           priority: 'silent',
-          text: quote,
+          text,
           idempotency_key: key,
-          only_if_active: true,
+          only_if_active: conditional,
         }),
       });
       expect(response.status).toBe(200);
@@ -99,7 +101,12 @@ ${settings}`);
       const external = envelope(frame.value).external!;
       const body = JSON.parse(external.text) as Quote;
       expect(external).toMatchObject({ kind: 'notify', source: sender });
-      expect(body).toMatchObject({ messageId: view.message.id, sender, kind: 'notify', quote });
+      expect(body).toMatchObject({
+        messageId: view.message.id,
+        sender,
+        kind: 'notify',
+        quote: text,
+      });
       expect(body.sourceRef).toMatch(/^source_/);
       for (const secret of [
         first,
@@ -120,7 +127,8 @@ ${settings}`);
     }
     expect(received[0]!.sourceRef).toBe(received[2]!.sourceRef);
     expect(received[0]!.sourceRef).not.toBe(received[1]!.sourceRef);
-    expect(new Set(received.map(({ messageId }) => messageId)).size).toBe(3);
+    const guarded = received.find(({ quote }) => quote === guardedQuote)!;
+    expect(new Set(received.map(({ messageId }) => messageId)).size).toBe(4);
     expect(runtime.store.conversation.hasPending(session)).toBe(false);
     if (google) {
       expect(gemini.frames.every((frame) => frame.clientContent?.turnComplete !== true)).toBe(true);
@@ -144,6 +152,36 @@ ${settings}`);
     );
     call.ws.send(JSON.stringify({ type: 'finish' }));
     await call.closed;
+    if (google) {
+      expect(runtime.messages.get(guarded.messageId)).toMatchObject({
+        message: { state: 'uncertain' },
+        details: { callEnded: true },
+        attempts: [{ data: { transportAccepted: true } }],
+      });
+    } else {
+      expect(runtime.messages.get(guarded.messageId).message.state).toBe('context_accepted');
+    }
+    const waiting = runtime.messages.ask({
+      question: 'Pending before the next call?',
+      sender: 'Offline',
+      idempotency_key: 'waiting',
+    });
+    const displaced = runtime.messages.notify({
+      text: 'Replaced before the next call.',
+      priority: 'silent',
+      sender: 'Offline',
+      key: 'slot',
+      idempotency_key: 'old',
+    });
+    const withdrawn = runtime.messages.notify({
+      text: 'Withdrawn before the next call.',
+      priority: 'silent',
+      sender: 'Offline',
+      key: 'slot',
+      idempotency_key: 'new',
+    });
+    expect(runtime.messages.get(displaced.message.id).message.state).toBe('superseded');
+    expect(runtime.messages.cancel(withdrawn.message.id, 'local').message.state).toBe('withdrawn');
     runtime.close();
     const offset = google ? gemini.frames.length : gpt.requests.length;
     runtime = start(app, { liveSockets });
@@ -162,18 +200,30 @@ ${settings}`);
               ({ content }) => content.map(({ text }) => text),
             ),
           );
+    expect(runtime.store.conversations.history(session)).toContainEqual(
+      expect.objectContaining({ messageId: guarded.messageId, text: guardedQuote }),
+    );
+    expect(runtime.messages.get(waiting.message.id).details.answer).toBeUndefined();
     const context = startup.find((value) => value.includes('externalMessages'))!;
     const restored = JSON.parse(envelope(context).external!.text) as { externalMessages: Quote[] };
     expect(restored.externalMessages).toEqual(
-      received.map(({ messageId, kind, sender, sourceRef, quote }) => ({
-        messageId,
-        kind,
-        sender,
-        sourceRef,
-        quote,
-      })),
+      received
+        .filter((item) => !google || item !== guarded)
+        .map(({ messageId, kind, sender, sourceRef, quote }) => ({
+          messageId,
+          kind,
+          sender,
+          sourceRef,
+          quote,
+        })),
     );
-    expect(startup.filter((value) => value.includes(quote))).toEqual([context]);
+    if (google) {
+      expect(
+        startup.some((value) => value.includes(guardedQuote) || value.includes(guarded.messageId)),
+      ).toBe(false);
+    }
+    for (const view of [waiting, displaced, withdrawn])
+      expect(context).not.toContain(view.details.text);
     expect(startup.some((value) => value.includes('The caller asked about the shipment.'))).toBe(
       true,
     );

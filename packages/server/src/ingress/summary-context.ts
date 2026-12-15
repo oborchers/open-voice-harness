@@ -34,6 +34,7 @@ export function restoration(store: Store, id: SessionId, profile: RuntimeConfig[
           id,
           entry.messageId,
           entry.text,
+          'restored',
         );
         if (quote) externalMessages.push(quote);
       } else agentResults.push({ taskId: entry.taskId, text: entry.text });
