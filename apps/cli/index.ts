@@ -259,7 +259,8 @@ function runCommand(args: string[]): void | Promise<void> {
       return setupTerminal(argumentsFor(args.slice(1), process.cwd()));
     case 'update':
       if (args.length !== 1) throw new Error('Usage: ovh update');
-      return updateInstallation();
+      console.log(updateInstallation());
+      return;
     case 'doctor':
       return doctor(argumentsFor(args.slice(1), process.cwd())).then((checks) => {
         for (const { status, message } of checks) console.log(`${status} ${message}`);

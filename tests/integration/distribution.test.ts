@@ -22,6 +22,7 @@ import { migrations } from '../../packages/core/src/migrations';
 import { migrationBackups } from '../fixtures/runtime-database';
 import { client } from './live-tool-helper';
 import type { ConversationPage, ConversationView } from '@ovh/core/contracts';
+import { updateInstallation } from '@ovh/server';
 
 const asset = `ovh-${nativeTarget()}.tar.gz`;
 const archive = resolve(`dist/distribution/${asset}`);
@@ -77,6 +78,9 @@ test('update explains Homebrew and leaves unverified archive layouts alone', asy
       expect(result.exitCode).toBe(0);
       expect(result.stdout.toString()).toContain(layout.origin);
       expect(result.stdout.toString()).toContain('restart OVH');
+      expect(updateInstallation({ executable: command, installer: 'exit 1' })).toContain(
+        layout.origin,
+      );
       expect(statSync(executable).ino).toBe(statSync(command).ino);
       expect(lstatSync(command).ino).toBe(before.ino);
       expect(existsSync(join(prefix, layout.dir, '.ovh-installer-receipt'))).toBe(false);
@@ -89,6 +93,7 @@ test('update explains Homebrew and leaves unverified archive layouts alone', asy
     });
     expect(source.exitCode).toBe(0);
     expect(source.stdout.toString()).toContain('Update your checkout');
+    expect(updateInstallation()).toContain('Update your checkout');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -141,6 +146,12 @@ test('archive update verifies the release, preserves failures, and restarts with
     const cli = (...args: string[]) => Bun.spawnSync([command, ...args], { env, cwd: root });
     const initialLink = readlinkSync(command);
     const initialVersion = cli('--version').stdout.toString();
+    expect(updateInstallation({ executable: command, installer: 'exit 0' })).toContain(
+      'restart OVH',
+    );
+    expect(() => updateInstallation({ executable: command, installer: 'exit 1' })).toThrow(
+      'run ovh update again',
+    );
     const help = cli('update', '--help');
     expect(help.exitCode).toBe(0);
     expect(help.stdout.toString()).toContain('Update an installer-managed archive');

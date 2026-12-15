@@ -24,10 +24,10 @@ function isHomebrew(executable: string): boolean {
   return receipt?.source?.tap === 'oborchers/tap';
 }
 
-function detectInstallation(): Installation {
-  if (typeof OVH_INSTALLER_SCRIPT === 'undefined') return { kind: 'source' };
+function detectInstallation(path: string | undefined): Installation {
+  if (!path) return { kind: 'source' };
   try {
-    const executable = realpathSync(process.execPath);
+    const executable = realpathSync(path);
     if (isHomebrew(executable)) return { kind: 'homebrew' };
     const directory = dirname(executable);
     const digest = basename(directory);
@@ -53,27 +53,25 @@ function detectInstallation(): Installation {
 
 const restart = 'After updating, restart OVH using the same command or service.';
 
-export function updateInstallation(): void {
-  const installation = detectInstallation();
+function bundledUpdater() {
+  if (typeof OVH_INSTALLER_SCRIPT !== 'undefined')
+    return { executable: process.execPath, installer: OVH_INSTALLER_SCRIPT };
+}
+
+export function updateInstallation(bundle = bundledUpdater()): string {
+  const installation = detectInstallation(bundle?.executable);
   switch (installation.kind) {
     case 'homebrew':
-      console.log(`Run brew upgrade --formula oborchers/tap/ovh. ${restart}`);
-      return;
+      return `Run brew upgrade --formula oborchers/tap/ovh. ${restart}`;
     case 'source':
-      console.log(
-        `Update your checkout, then run bun install --frozen-lockfile and bun run build. ${restart}`,
-      );
-      return;
+      return `Update your checkout, then run bun install --frozen-lockfile and bun run build. ${restart}`;
     case 'unknown':
-      console.log(
-        `Installation method could not be verified. Update it using its original installation method. ${restart}`,
-      );
-      return;
+      return `Installation method could not be verified. Update it using its original installation method. ${restart}`;
     case 'archive': {
       const { status, error } = spawnSync(
         '/bin/sh',
         ['-s', '--', '--prefix', installation.prefix, '--update-from', installation.digest],
-        { input: OVH_INSTALLER_SCRIPT, stdio: ['pipe', 'inherit', 'inherit'] },
+        { input: bundle?.installer, stdio: ['pipe', 'inherit', 'inherit'] },
       );
       if (status !== 0) {
         const detail = error ? ` (${error.message})` : '';
@@ -81,7 +79,7 @@ export function updateInstallation(): void {
           `Archive update failed${detail}. Resolve the error and run ovh update again.`,
         );
       }
-      console.log(restart);
+      return restart;
     }
   }
 }
