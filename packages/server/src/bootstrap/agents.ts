@@ -239,7 +239,7 @@ function registerBackends({
       name,
       config,
       cwd: ports.cwd,
-      ...(ports.trustedAgentFolders ? { trustedAgentFolders: ports.trustedAgentFolders } : {}),
+      trustedAgentFolders: ports.trustedAgentFolders,
       ...(ports.adapters.sources ? { sources: ports.adapters.sources } : {}),
     });
     requireEffectGuarantee(

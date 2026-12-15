@@ -12,7 +12,7 @@ import type {
   Scheduler,
 } from '@ovh/core/contracts';
 import { ClientFormation } from './client-formation';
-import { folderChoiceMatches, folderLabels } from './client-folder-choice';
+import { folderLabels, requestedFolder } from './client-folder-choice';
 import type { ClientFragment, ClientOrder } from './client-formation';
 import { number, object, text } from './protocol';
 
@@ -27,7 +27,7 @@ interface PendingClient {
   offset: number;
   exchanges: ModelExchange[];
   order?: ClientOrder;
-  folderChoice?: FolderChoice;
+  folderChoice?: FolderChoice & { workingFolder: string };
 }
 interface FolderChoice {
   order: ClientOrder;
@@ -173,10 +173,15 @@ export class ClientDispatcher {
   }
   private async requestDecision(pending: PendingClient, order: ClientOrder): Promise<void> {
     const { ports, input } = this.options;
+    const folderChoice = pending.folderChoice ?? this.matchFolderChoice(order.text);
+    if (folderChoice === '') {
+      this.formation.reserve(order);
+      this.askFolderChoice(pending.id, this.folderChoice!.candidates, []);
+      return;
+    }
     const revision = this.formation.revision;
     const controller = new AbortController();
     this.controller = controller;
-    const folderChoice = pending.folderChoice ?? this.matchFolderChoice(order.text);
     try {
       const step = await ports.model.turn(
         {
@@ -208,9 +213,12 @@ export class ClientDispatcher {
       this.schedule();
     }
   }
-  private matchFolderChoice(reply: string): FolderChoice | undefined {
-    if (this.folderChoice && folderChoiceMatches(reply, this.folderChoice.candidates))
-      return this.folderChoice;
+  private matchFolderChoice(reply: string) {
+    const choice = this.folderChoice;
+    if (!choice) return;
+    const workingFolder = requestedFolder(reply, choice.candidates);
+    if (workingFolder === '') return '' as const;
+    if (workingFolder) return { ...choice, workingFolder };
   }
   private identity(pending: PendingClient): string {
     return `client:${this.session}:${pending.id}`;
@@ -331,20 +339,20 @@ export class ClientDispatcher {
     if (!choices.length || !pending.order) return false;
     const candidates = [...new Set(choices)];
     this.folderChoice = { order: pending.folderChoice?.order ?? pending.order, candidates };
+    this.askFolderChoice(pending.id, candidates, [
+      ...pending.exchanges.flatMap((e) => e.results),
+      ...round.results,
+    ]);
+    return true;
+  }
+  private askFolderChoice(id: string, candidates: string[], results: ExternalEnvelope[]): void {
     const line = this.options.ports.strings.folderChoices?.replace('{candidates}', () =>
       folderLabels(candidates).join(', '),
     );
     this.finish(
-      pending.id,
-      this.options.ports.envelope(
-        JSON.stringify({
-          candidates,
-          text: line,
-          results: [...pending.exchanges.flatMap((e) => e.results), ...round.results],
-        }),
-      ),
+      id,
+      this.options.ports.envelope(JSON.stringify({ candidates, text: line, results })),
     );
-    return true;
   }
   private expireRound(id: string): void {
     for (const callId of this.calls.keys()) this.options.emit({ type: 'toolCancelled', callId });

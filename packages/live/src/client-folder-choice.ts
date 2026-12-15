@@ -26,18 +26,44 @@ export function folderLabels(paths: readonly string[]): string[] {
   });
 }
 
-export function folderChoiceMatches(reply: string, paths: readonly string[]): boolean {
-  const exact = paths.filter((path) => reply.toLowerCase().includes(path.toLowerCase()));
-  if (exact.length) return exact.length === 1;
+interface Mention {
+  path: string;
+  start: number;
+  end: number;
+}
+function mentions(words: string, name: string, path: string): Mention[] {
+  const found: Mention[] = [];
+  if (!name.trim()) return found;
+  for (let start = words.indexOf(name); start >= 0; start = words.indexOf(name, start + 1))
+    found.push({ path, start, end: start + name.length });
+  return found;
+}
+function strictlyContains(outer: Mention, inner: Mention): boolean {
+  return (
+    outer.start <= inner.start &&
+    outer.end >= inner.end &&
+    (outer.start < inner.start || outer.end > inner.end)
+  );
+}
+
+export function requestedFolder(reply: string, paths: readonly string[]): string | undefined {
   const words = normalized(reply);
   const segments = paths.map((path) => pathSegments(path).map(normalized));
   const labels = folderLabels(paths).map(normalized);
-  return (
-    segments.filter((candidate, index) => {
-      const others = segments.filter((_, position) => position !== index).flat();
-      return [...candidate, labels[index]!].some(
-        (part) => part.trim() && !others.includes(part) && words.includes(part),
-      );
-    }).length === 1
+  const names = paths.map((path, index) => [...segments[index]!, labels[index]!, normalized(path)]);
+  const hits = names.flatMap((candidate, index) => {
+    const others = names.filter((_, position) => position !== index).flat();
+    return candidate
+      .filter((name) => !others.includes(name))
+      .flatMap((name) => mentions(words, name, paths[index]!));
+  });
+  // “Alpha two” contains “Alpha” once. A separate mention of “Alpha” still counts.
+  const selected = new Set(
+    hits
+      .filter((hit) => !hits.some((other) => strictlyContains(other, hit)))
+      .map(({ path }) => path),
   );
+  if (selected.size === 1) return [...selected][0];
+  // Repeating a shared directory name still refers to the question, without choosing a path.
+  if (selected.size > 1 || segments.some((parts) => words.includes(parts.at(-1)!))) return '';
 }

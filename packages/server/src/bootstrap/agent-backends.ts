@@ -35,7 +35,7 @@ interface AgentBackendContext {
   name?: string;
   config: AgentProfile;
   cwd: string;
-  trustedAgentFolders?: ReadonlySet<string>;
+  trustedAgentFolders?: ReadonlySet<string> | undefined;
   sources?: AgentSources;
 }
 export type AgentBackendFactory = (context: AgentBackendContext) => AgentBackendInstance;

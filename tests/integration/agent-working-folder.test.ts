@@ -486,6 +486,7 @@ base_url="http://127.0.0.1:1/v1"
         expect(context.folderChoice).toMatchObject({
           order: { text: 'Run the tests in Website.' },
           candidates: [f.first, f.second],
+          workingFolder: f.second,
         });
         if (input.exchanges.length === 0)
           return Promise.resolve({
@@ -566,7 +567,10 @@ base_url="http://127.0.0.1:1/v1"
   expect(f.processes()).toEqual([]);
   say('Run the tests in Website.', 'new-order', 4000);
   await commentary('new-order');
-  say('Website in second-project', 'selection', 6000);
+  say('Website', 'still-ambiguous', 6000);
+  expect((await commentary('still-ambiguous')).text).toBe(clarification.text);
+  expect(f.processes()).toEqual([]);
+  say('Website in second-project', 'selection', 8000);
   const progress = await commentary('selection', 'working_folder_');
   expect(progress).toMatchObject({ workingFolder: f.second });
   await until(() => {
