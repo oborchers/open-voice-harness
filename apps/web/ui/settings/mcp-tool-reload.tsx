@@ -4,7 +4,7 @@ import { ApiError, type Api } from '../../platform/api';
 
 type Catalog = Extract<McpToolReload, { status: 'ready' }>;
 
-export function useToolReload(api: Api, server: string) {
+export function useToolReload(api: Api, server: string, refresh: () => void) {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<McpToolReload>();
   const [catalog, setCatalog] = useState<Catalog>();
@@ -18,6 +18,7 @@ export function useToolReload(api: Api, server: string) {
       const reply = await api.mcpReloadTools(server);
       setResult(reply);
       if (reply.status === 'ready') setCatalog(reply);
+      refresh();
     } catch (error) {
       setUnavailable(error instanceof ApiError && error.status === 404);
       setResult({ status: 'failed' });
@@ -104,10 +105,10 @@ export function ToolReloadFeedback({
   result,
   catalog,
   unavailable,
-}: ReturnType<typeof useToolReload>) {
+  enabled,
+  oauth,
+}: ReturnType<typeof useToolReload> & { enabled: boolean; oauth: boolean }) {
   if (!busy && !result && !catalog) return null;
-  const failure =
-    result && result.status in failures ? failures[result.status as keyof typeof failures] : '';
   return (
     <div className="w-full min-w-0 space-y-2 border-t border-line pt-3 text-sm">
       {busy && (
@@ -120,28 +121,58 @@ export function ToolReloadFeedback({
           Reloading starts <code>{result.command}</code>. Select Reload Tools again to continue.
         </p>
       )}
-      {failure && (
-        <p role="alert" className="text-bad">
-          {unavailable ? 'This server is unavailable in the active profile.' : failure}
-          {catalog && ' Showing tools from the last successful reload.'}
-        </p>
+      {enabled && (
+        <ReloadFailure
+          result={result}
+          oauth={oauth}
+          unavailable={unavailable}
+          hasCatalog={Boolean(catalog)}
+        />
       )}
-      {result?.status === 'ready' && <CatalogChanges catalog={result} />}
-      {catalog && <CatalogDetails tools={catalog.tools} />}
+      {enabled && result?.status === 'ready' && <CatalogChanges catalog={result} />}
+      {catalog && <CatalogDetails tools={catalog.tools} enabled={enabled} />}
     </div>
   );
 }
 
-function CatalogDetails({ tools }: { tools: McpReloadedTool[] }) {
+function ReloadFailure({
+  result,
+  oauth,
+  unavailable,
+  hasCatalog,
+}: {
+  result: McpToolReload | undefined;
+  oauth: boolean;
+  unavailable: boolean;
+  hasCatalog: boolean;
+}) {
+  if (!result || !(result.status in failures)) return null;
+  const failure =
+    result.status === 'needs-auth' && !oauth
+      ? 'The server rejected the credentials. Check its authentication settings, then reload tools.'
+      : failures[result.status as keyof typeof failures];
+  return (
+    <p role="alert" className="text-bad">
+      {unavailable ? 'This connection is unavailable to this call.' : failure}
+      {hasCatalog && ' Showing tools from the last successful reload.'}
+    </p>
+  );
+}
+
+function CatalogDetails({ tools, enabled }: { tools: McpReloadedTool[]; enabled: boolean }) {
   if (!tools.length) return <p className="text-muted">This server lists no enabled tools.</p>;
   return (
     <details>
       <summary className="min-h-11 cursor-pointer py-3 text-muted hover:text-ink">
         {tools.length} {tools.length === 1 ? 'tool' : 'tools'} at last reload
+        {!enabled && ' · Currently disabled'}
       </summary>
       <ul className="space-y-2 pl-3">
         {tools.map((tool) => (
-          <ToolAvailability key={tool.qualifiedName} tool={tool} />
+          <ToolAvailability
+            key={tool.qualifiedName}
+            tool={enabled ? tool : { ...tool, direct: 'unavailable', generic: 'unavailable' }}
+          />
         ))}
       </ul>
     </details>

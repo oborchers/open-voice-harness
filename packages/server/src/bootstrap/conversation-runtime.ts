@@ -13,6 +13,7 @@ import { clientDispatcherPorts } from './client-dispatcher';
 import { clientToolAllowed } from './client-policy';
 import { activeCallReasoning, liveAdapter, voiceRelay, voiceToolCatalog } from './voice';
 import { mcpVoiceTools } from './mcp-voice-tools';
+import type { McpConnections } from './mcp-connections';
 import { liveSecrets, summarySecrets, workspaceSecrets } from './secrets';
 import type { configuration } from './configuration';
 import { externalEnvelope } from '@ovh/core';
@@ -66,6 +67,7 @@ export interface RuntimePorts {
   searchBackends?: ReadonlyMap<string, SearchBackend>;
   agents?: AgentPorts;
   secrets?: Omit<SecretOptions, 'home'>;
+  mcpConnections?: McpConnections;
 }
 
 export type VoiceRuntimePorts = RuntimePorts & {
@@ -97,7 +99,7 @@ function agentAdapters(
   return {
     registry: services.tools,
     sources: services.sources,
-    ...(services.sources.mcpServers.length ? { mcp: services.mcp } : {}),
+    mcp: services.mcp,
     ...overrides,
   };
 }
@@ -211,6 +213,7 @@ function assembleVoice(
     profileRevision(loaded.config, provider),
   );
   cleanup.splice(0, cleanup.length, () => owned.close());
+  const mcp = voiceMcpReload(provider, services, () => owned.audio.callState.ready);
   return {
     ...attachTyped(owned, { loaded, ports, store, sessionId, files }),
     get audio() {
@@ -218,7 +221,7 @@ function assembleVoice(
     },
     liveProvider: provider.current,
     liveAdapterId: provider.adapterId,
-    reloadMcpTools: voiceMcpReload(provider, services, () => owned.audio.callState.ready),
+    ...mcp,
     callReasoning: activeCallReasoning(
       () => owned.audio.callActive,
       provider,
@@ -252,9 +255,14 @@ function voiceMcpReload(
     () => voiceToolCatalog(provider.profile(), callCatalog(provider.resolved(), services)).tools,
     (name) => services.mcp.serverFor(name),
   );
-  return async (name: string, signal: AbortSignal) => {
-    const catalog = await services.reloadMcpTools(name, signal);
-    return catalog?.status === 'ready' ? describe(name, catalog) : catalog;
+  return {
+    mcpStatus: (name: string) => services.mcp.taskClient(name)?.status,
+    async reloadMcpTools(name: string, signal: AbortSignal) {
+      const catalog = await services.reloadMcpTools(name, signal);
+      return catalog?.status === 'ready' ? describe(name, catalog) : catalog;
+    },
+    withdrawMcpTools: (name: string) =>
+      describe(name, { status: 'ready', tools: [], added: [], updated: [], removed: [] }),
   };
 }
 function callCatalog(resolved: ResolvedLive, services: ReturnType<typeof toolServices>) {

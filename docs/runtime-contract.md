@@ -2316,12 +2316,32 @@ by the first exchange. The authorization-code exchange uses the sign-in flow's
 five-minute deadline.
 Logout removes local access. Provider-side revocation is separate.
 
-Open **Settings → MCP servers** to check configured servers and sign in or out
-from the browser. The page shows the same connection checks as the command line,
-including servers outside the current profile. It also shows access token expiry
-when the provider supplies it. Older grants show an expiry after their next
-token exchange if the provider supplies one. Sign-out removes the shared local
-grant. It affects all operators using this OVH home.
+Open **Settings → MCP servers** to manage outgoing connections from Open Voice
+Harness. A direct loopback browser operator can add a Streamable HTTP
+connection for the working folder. Enter an HTTPS address or an HTTP loopback
+address. Use OAuth or refer to a bearer token by the name of its server
+environment variable. The browser form excludes URL credentials, queries and
+fragments so it can store and display the address without embedding tokens.
+Use the configuration files for endpoints that require query parameters or
+local commands. The page shows each source, including entries excluded by
+the active server selection. Opening it never starts a local command.
+
+Connection settings and enablement are saved under the OVH home for the
+working folder. The source files stay intact. A new connection can be checked
+with **Reload Tools** as soon as it is saved. The active server selection
+still applies. Editing an existing connection saves the new target for the
+next server restart. **Check saved address** contacts the displayed saved
+target without switching the running connection or publishing tools. You can
+reload the current connection's tools until the restart. Disabling a server
+immediately blocks new calls through OVH's existing routes for that server.
+Already dispatched calls retain their original connection and outcome.
+If the voice provider cannot withdraw declarations mid-call, the old tool
+names can remain visible until the next call.
+
+Authenticated browser operators can still check loaded servers, reload tools
+and manage OAuth sign-in. The page shows access token expiry when the provider
+supplies it. Sign-out removes the shared local grant for this OVH home.
+Programs connecting to Open Voice Harness use their own client permissions.
 
 **Reload Tools** reads every tool page for one enabled server in the selected
 conversation. It replaces that server’s catalog after all pages succeed. The

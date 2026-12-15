@@ -1,7 +1,11 @@
-import { parseMcpServerInput } from '@ovh/core';
+import { parseMcpConnectionInput, parseMcpEnabledInput, parseMcpServerInput } from '@ovh/core';
 import { mcpGrantLockTimeoutMessage } from '@ovh/core/contracts';
 import type {
   McpSettings,
+  McpConnectionInput,
+  McpConnectionChange,
+  McpConnectionCheck,
+  McpEnabledInput,
   McpSignIn,
   McpSignOut,
   McpToolReload,
@@ -9,7 +13,7 @@ import type {
 } from '@ovh/core/contracts';
 import { cookie, type BrowserAuth } from './browser-auth';
 import { readJson } from './request-json';
-import { directLoopbackOrigin } from './security';
+import { directLoopbackOrigin, localOperatorRequest } from './security';
 import { validIdentity, type CredentialLifetime, type RequestIdentity } from './credentials';
 
 const base = '/v1/settings/mcp';
@@ -22,7 +26,10 @@ interface McpBrowserOwner {
   watch?: CredentialLifetime['watch'];
 }
 export interface McpSettingsControl {
-  list(): Promise<McpSettings>;
+  list(canManage: boolean): Promise<McpSettings>;
+  save(input: McpConnectionInput): McpConnectionChange;
+  setEnabled(input: McpEnabledInput): Promise<McpConnectionChange | undefined>;
+  checkSaved(server: string, signal: AbortSignal): Promise<McpConnectionCheck | undefined>;
   begin(
     server: string,
     redirect: string,
@@ -49,13 +56,21 @@ export async function mcpSettingsRoute(request: Request, context: Context): Prom
   const origin = browserOrigin(request, context);
   if (!origin) return json({ error: 'Browser operator required' }, 403);
   const { control, browserAuth, identity } = context;
-  if (url.pathname === base) return json(await control.list());
+  const canManage = localOperatorRequest(request, context.server, context.peer, identity.kind);
+  if (url.pathname === base) return json(await control.list(canManage));
   const session = browserAuth?.authenticatedSession(request);
   if (url.pathname === callbackPath) return finish(url, origin, control, request, session?.id);
   if (request.headers.get('origin') !== origin)
     return json({ error: 'Same-origin browser request required' }, 403);
-  const { server } = parseMcpServerInput(await readJson(request));
+  const body = await readJson(request);
   if (!validIdentity(identity)) return json({ error: 'Browser session expired' }, 401);
+  if (
+    url.pathname === `${base}/connection` ||
+    url.pathname === `${base}/enabled` ||
+    url.pathname === `${base}/check-saved`
+  )
+    return manage(url.pathname, { canManage, body, control, signal: request.signal });
+  const { server } = parseMcpServerInput(body);
   if (url.pathname === `${base}/sign-out`) return signOut(control, server);
   if (url.pathname === `${base}/reload-tools`) return reloadTools(control, server, request.signal);
   const owner =
@@ -63,6 +78,29 @@ export async function mcpSettingsRoute(request: Request, context: Context): Prom
       ? { id: session.id, watch: identity.watch }
       : { id: crypto.randomUUID() };
   return signIn(control, server, origin, owner, session !== undefined);
+}
+
+async function manage(
+  path: string,
+  {
+    canManage,
+    body,
+    control,
+    signal,
+  }: {
+    canManage: boolean;
+    body: unknown;
+    control: McpSettingsControl;
+    signal: AbortSignal;
+  },
+) {
+  if (!canManage) return json({ error: 'Local operator required' }, 403);
+  if (path === `${base}/connection`) return json(control.save(parseMcpConnectionInput(body)));
+  const result =
+    path === `${base}/enabled`
+      ? await control.setEnabled(parseMcpEnabledInput(body))
+      : await control.checkSaved(parseMcpServerInput(body).server, signal);
+  return result ? json(result) : json({ error: 'Configured MCP server not found' }, 404);
 }
 
 async function reloadTools(control: McpSettingsControl, server: string, signal: AbortSignal) {

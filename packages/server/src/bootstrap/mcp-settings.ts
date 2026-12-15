@@ -1,127 +1,83 @@
-import { McpClient, type McpLogin } from '@ovh/tools';
-import { mcpGrantLockTimeoutMessage, type McpSettings, type SessionId } from '@ovh/core/contracts';
+import { type McpSettings, type SessionId } from '@ovh/core/contracts';
 import { mcpSettingsRoute, type McpSettingsControl } from '../ingress/mcp-settings';
 import type { BrowserAuth } from '../ingress/browser-auth';
 import type { RequestIdentity } from '../ingress/credentials';
-import { removeMcpGrant, mcpRuntime } from '../platform/mcp-runtime';
-import { McpGrantLockTimeout, mcpGrantProbeWaitMs } from '../platform/mcp-grant-lock';
-import { settingsDisplayPath, sourceDisplayPath } from '../platform/source-locations';
+import { mcpRuntime } from '../platform/mcp-runtime';
+import { mcpGrantProbeWaitMs } from '../platform/mcp-grant-lock';
 import type { configuration } from './configuration';
-import { accountStatus } from './mcp-account';
-import { mcpSources } from './mcp-sources';
+import { probeMcp } from './mcp-account';
+import { browserMcpLogin } from './mcp-browser-login';
+import { sameMcpSource, type McpConnections } from './mcp-connections';
+import { listMcpSettings, mcpTarget } from './mcp-settings-list';
 
 type Loaded = ReturnType<typeof configuration>;
-type Flow = Extract<McpLogin, { status: 'needs auth' }>;
 
-async function list(loaded: Loaded): Promise<McpSettings> {
-  const { allServers, servers, paths, diagnostics } = mcpSources(loaded);
-  const selected = new Set(servers);
-  const runtime = mcpRuntime(loaded.cwd, `${loaded.home}/state`, undefined, mcpGrantProbeWaitMs);
-  const display = (path: string, source: string) => sourceDisplayPath(loaded, path, source);
-  return {
-    servers: await Promise.all(
-      allServers.map((source) =>
-        accountStatus(source, runtime, {
-          sourcePath: display(paths[source.source as keyof typeof paths]!, source.source),
-          selected: selected.has(source),
-        }),
-      ),
-    ),
-    configFiles: Object.entries(paths).map(([source, path]) => display(path, source)),
-    configError: diagnostics.length > 0,
-    profileFile: settingsDisplayPath(loaded, loaded.profileFile),
-  };
-}
-
-interface Pending {
-  owner: string;
-  close(this: void): void;
-  unwatch?: () => void;
-  state?: string;
-  finish?: Flow['acceptRedirect'];
-}
 type Reload = McpSettingsControl['reloadTools'];
+interface McpRuntimeSettings {
+  reloadMcpTools: Reload;
+  mcpStatus(name: string): string | undefined;
+  withdrawMcpTools(name: string): ReturnType<Reload>;
+}
 interface ReloadRuntimes {
   id(): SessionId;
-  use<R>(id: SessionId, operation: (runtime: { reloadMcpTools: Reload }) => R): R;
-}
-async function reloadTools(
-  runtimes: ReloadRuntimes | undefined,
-  name: string,
-  signal: AbortSignal,
-) {
-  return runtimes?.use(runtimes.id(), (runtime) => runtime.reloadMcpTools(name, signal));
-}
-
-function configured(loaded: Loaded, name: string) {
-  return mcpSources(loaded).allServers.find(
-    ({ name: server, config }) => server === name && config.transport === 'http' && config.oauth,
-  );
+  use<R>(id: SessionId, operation: (runtime: McpRuntimeSettings) => R): R;
 }
 
 export function mcpSettings(
   current: () => Loaded,
   browserAuth: BrowserAuth | undefined,
   active: () => ReloadRuntimes | undefined,
+  connections: McpConnections,
 ) {
-  const pending = new Map<string, Pending>();
-  const begin: McpSettingsControl['begin'] = async (name, redirect, owner) => {
-    const loaded = current();
-    const source = configured(loaded, name);
-    if (!source) return;
-    pending.get(name)?.close();
-    let locked = false;
-    const runtime = mcpRuntime(loaded.cwd, `${loaded.home}/state`, (_source, text) => {
-      if (text === mcpGrantLockTimeoutMessage) locked = true;
-    });
-    const client = new McpClient(source, runtime);
-    const entry: Pending = {
-      owner: owner.id,
-      close() {
-        client.close();
-        entry.unwatch?.();
-        if (pending.get(name) === entry) pending.delete(name);
-      },
-    };
-    pending.set(name, entry);
-    if (owner.watch) entry.unwatch = owner.watch(entry.close);
-    if (pending.get(name) !== entry) {
-      entry.close();
-      return 'failed';
-    }
-    const login = await client.login(AbortSignal.timeout(15000), redirect, mcpGrantProbeWaitMs);
-    if (login.status !== 'needs auth' || pending.get(name) !== entry) {
-      entry.close();
-      return locked ? 'locked' : 'failed';
-    }
-    entry.state = new URL(login.authorizationUrl).searchParams.get('state')!;
-    entry.finish = login.acceptRedirect;
-    void login.completion.then(entry.close);
-    return { authorizationUrl: login.authorizationUrl };
+  const login = browserMcpLogin(current, connections.loaded);
+  const runtimeUse = <R>(operation: (runtime: McpRuntimeSettings) => R) => {
+    const runtimes = active();
+    return runtimes?.use(runtimes.id(), operation);
   };
   const control: McpSettingsControl = {
-    list: () => list(current()),
-    begin,
-    reloadTools: (name, signal) => reloadTools(active(), name, signal),
-    async finish(state, callback, owner) {
-      const entry = [...pending.values()].find((flow) => flow.state === state);
-      if (!entry?.finish || entry.owner !== owner) return false;
-      const finish = entry.finish;
-      delete entry.finish;
-      return finish(callback);
-    },
-    async signOut(name) {
+    list: (canManage): Promise<McpSettings> =>
+      listMcpSettings(current(), connections, {
+        canManage,
+        status: (name) => runtimeUse((runtime) => runtime.mcpStatus(name)),
+      }),
+    save: (input) => ({ saved: true, restartRequired: connections.save(current(), input) }),
+    async setEnabled(input) {
       const loaded = current();
-      if (!configured(loaded, name)) return false;
-      pending.get(name)?.close();
-      try {
-        await removeMcpGrant(`${loaded.home}/state`, name);
-        return true;
-      } catch (error) {
-        if (error instanceof McpGrantLockTimeout) return 'locked';
-        throw error;
-      }
+      if (!connections.setEnabled(loaded, input)) return;
+      const name = input.server;
+      const tools = input.enabled
+        ? undefined
+        : await runtimeUse((runtime) => runtime.withdrawMcpTools(name));
+      const saved = connections.saved(loaded).entries.get(name);
+      return {
+        saved: true,
+        restartRequired: !sameMcpSource(connections.loaded(name), saved),
+        ...(tools && { tools }),
+      };
     },
+    async checkSaved(name, signal) {
+      const loaded = current();
+      const source = connections.saved(loaded).entries.get(name);
+      const target = mcpTarget(source);
+      if (!source || source.config.transport !== 'http' || !target) return;
+      const runtime = mcpRuntime(
+        loaded.cwd,
+        `${loaded.home}/state`,
+        undefined,
+        mcpGrantProbeWaitMs,
+      );
+      const { status } = await probeMcp(
+        source,
+        runtime,
+        AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+      );
+      return { status, target };
+    },
+    ...login.control,
+    reloadTools: async (name, signal) =>
+      connections.enabled(name)
+        ? runtimeUse((runtime) => runtime.reloadMcpTools(name, signal))
+        : undefined,
   };
   return {
     route: (request: Request, identity: RequestIdentity, peer?: string) =>
@@ -132,8 +88,6 @@ export function mcpSettings(
         browserAuth,
         peer,
       }),
-    close() {
-      for (const flow of pending.values()) flow.close();
-    },
+    close: login.close,
   };
 }

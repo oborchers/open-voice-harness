@@ -7,6 +7,10 @@ import type {
   Task,
   UserRequestAnswer,
   McpSettings,
+  McpConnectionInput,
+  McpConnectionChange,
+  McpConnectionCheck,
+  McpEnabledInput,
   McpSignIn,
   McpToolReload,
 } from '@ovh/core/contracts';
@@ -61,6 +65,9 @@ export interface Api {
   reloadSkills(): Promise<SkillSettings>;
   saveSkillSettings(input: SkillSettingsInput): Promise<SkillSettings>;
   mcpSettings(): Promise<McpSettings>;
+  mcpSaveConnection(input: McpConnectionInput): Promise<McpConnectionChange>;
+  mcpSetEnabled(input: McpEnabledInput): Promise<McpConnectionChange>;
+  mcpCheckSaved(server: string): Promise<McpConnectionCheck>;
   mcpSignIn(server: string): Promise<McpSignIn>;
   mcpSignOut(server: string): Promise<void>;
   mcpReloadTools(server: string): Promise<McpToolReload>;
@@ -238,9 +245,21 @@ function voiceSettingsApi(
 
 function mcpSettingsApi(
   json: Json,
-): Pick<Api, 'mcpSettings' | 'mcpSignIn' | 'mcpSignOut' | 'mcpReloadTools'> {
+): Pick<
+  Api,
+  | 'mcpSettings'
+  | 'mcpSaveConnection'
+  | 'mcpSetEnabled'
+  | 'mcpCheckSaved'
+  | 'mcpSignIn'
+  | 'mcpSignOut'
+  | 'mcpReloadTools'
+> {
   return {
     mcpSettings: () => json(mcpSettings),
+    mcpSaveConnection: (input) => json(`${mcpSettings}/connection`, 'PUT', input),
+    mcpSetEnabled: (input) => json(`${mcpSettings}/enabled`, 'PUT', input),
+    mcpCheckSaved: (server) => json(`${mcpSettings}/check-saved`, 'POST', { server }),
     mcpSignIn: (server) => json(`${mcpSettings}/sign-in`, 'POST', { server }),
     mcpReloadTools: (server) => json(`${mcpSettings}/reload-tools`, 'POST', { server }),
     async mcpSignOut(server) {

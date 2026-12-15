@@ -1,0 +1,73 @@
+import type { McpServerStatus, McpSettings, McpSource } from '@ovh/core/contracts';
+import { mcpRuntime } from '../platform/mcp-runtime';
+import { mcpGrantProbeWaitMs } from '../platform/mcp-grant-lock';
+import { settingsDisplayPath, sourceDisplayPath } from '../platform/source-locations';
+import type { configuration } from './configuration';
+import { accountStatus } from './mcp-account';
+import { sameMcpSource, type McpConnections } from './mcp-connections';
+
+type Loaded = ReturnType<typeof configuration>;
+type Source = NonNullable<McpServerStatus['source']>;
+
+export function mcpTarget(source: McpSource | undefined): string | undefined {
+  const config = source?.config;
+  if (config?.transport === 'stdio') return config.command?.split(/[/\\]/).at(-1);
+  if (config?.transport !== 'http' || !config.url || !URL.canParse(config.url)) return;
+  const url = new URL(config.url);
+  return url.origin + url.pathname + (url.search ? '?…' : '');
+}
+
+export async function listMcpSettings(
+  loaded: Loaded,
+  connections: McpConnections,
+  browser: { canManage: boolean; status(name: string): string | undefined },
+): Promise<McpSettings> {
+  const saved = connections.saved(loaded);
+  const active = connections.sources(loaded);
+  const selected = new Set(active.servers.map(({ name }) => name));
+  const runtime = mcpRuntime(loaded.cwd, `${loaded.home}/state`, undefined, mcpGrantProbeWaitMs);
+  const paths = { ...active.paths, ...saved.paths, settings: connections.path };
+  const display = (path: string, source: string) =>
+    source === 'settings'
+      ? settingsDisplayPath(loaded, path)
+      : sourceDisplayPath(loaded, path, source);
+  const entries = new Map(
+    [...connections.entries(), ...saved.entries.values()].map((source) => [source.name, source]),
+  );
+  async function row([name, entry]: [string, McpSource]): Promise<McpServerStatus> {
+    const running = connections.loaded(name);
+    const next = saved.entries.get(name);
+    const source = entry.source as Source;
+    const enabled = connections.enabled(name);
+    const status = await accountStatus(
+      running ?? entry,
+      runtime,
+      { sourcePath: display(paths[source]!, source), selected: selected.has(name) },
+      running && enabled && running.source !== 'settings'
+        ? undefined
+        : {
+            status: enabled && running ? browser.status(name) : undefined,
+          },
+    );
+    const editable =
+      browser.canManage && source === 'settings' ? connections.editable(name) : undefined;
+    const activeTarget = mcpTarget(running);
+    const savedTarget = mcpTarget(next);
+    return {
+      ...status,
+      source,
+      enabled,
+      restartRequired: !sameMcpSource(running, next),
+      ...(editable && { editable }),
+      ...(activeTarget !== undefined && { activeTarget }),
+      ...(savedTarget !== undefined && { savedTarget }),
+    };
+  }
+  return {
+    servers: await Promise.all([...entries].map(row)),
+    configFiles: Object.entries(paths).map(([source, path]) => display(path, source)),
+    configError: connections.error || saved.diagnostics.length > 0,
+    profileFile: settingsDisplayPath(loaded, loaded.profileFile),
+    canManage: browser.canManage,
+  };
+}

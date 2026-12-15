@@ -64,7 +64,12 @@ export { messageScope } from './messages';
 
 export { voiceApprovalMode } from './approval-mode';
 export { parseApprovalSettings } from './validation';
-export { parseMcpServerInput } from './validation';
+export {
+  parseMcpServerInput,
+  parseMcpConnectionInput,
+  parseMcpEnabledInput,
+  parseMcpConnectionPreferences,
+} from './validation';
 
 export { parseExternalAgentSubmit, parseAgentTaskInput, parseAgentResultInput } from './validation';
 export { parseTypedMessageInput, parseAttachmentUpload } from './validation';
