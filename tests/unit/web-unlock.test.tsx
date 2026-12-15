@@ -367,7 +367,7 @@ test('revoking a configured bearer reports a refusal and a retry moves focus out
       configuredId: 'tok_configured',
       issued: [],
     });
-  const change = app.ports.api.codingAgentToken;
+  const change = app.ports.api.codingAgentToken.bind(app.ports.api);
   app.ports.api.codingAgentToken = () =>
     Promise.reject(new ApiError(409, 'Retry from the server.'));
   await render(app, 'Access to this server');
