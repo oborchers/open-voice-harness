@@ -207,6 +207,20 @@ secret store and send it as a Bearer token. Never put it in a repository.
 | `wait_seconds`                         | Default 0, maximum 25 seconds; timeout returns the handle, leaving the question open |
 | `expires_in`                           | No expiry by default; optional maximum 2592000 seconds, must be positive             |
 
+Model context carries notices and questions as external quotes with their exact
+message ID, message kind and display name. A conversation-scoped source reference
+distinguishes authenticated clients with the same display name. One bridge can
+use different display names for its sessions while keeping the same authenticated
+source reference. The reference does not authorize actions or replies. The server
+checks ownership and resolves replies by the stored message ID. Earlier records
+without a verifiable source retain the available quote and display name.
+
+Text reads quotes from the conversation being answered. Voice recovery keeps
+previously delivered quotes as passive context. A silent transport receipt
+allows recovery of the quote and leaves model acceptance and hearing uncertain.
+The conversation summary remains separate from the original quotes. Reading
+history leaves open questions pending.
+
 Notifications keep their requested priority. A replace `key` supersedes an
 undelivered message from the same authenticated sender in the same conversation,
 except an in-flight message. It always creates a new message ID. Already delivered

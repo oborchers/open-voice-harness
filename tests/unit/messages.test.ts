@@ -89,9 +89,11 @@ test('reconstruction expires undelivered call-bound messages and their stored in
   expect(messages.get(delivered.message.id).message.state).toBe('context_accepted');
   expect(f.store.conversations.voiceHistory(f.sessionId).map((entry) => entry.messageId)).toEqual([
     answered.message.id,
-    durable.message.id,
     delivered.message.id,
   ]);
+  expect(f.store.conversations.history(f.sessionId).map((entry) => entry.messageId)).toContain(
+    durable.message.id,
+  );
   messages.close();
   pending.close();
   f.close();

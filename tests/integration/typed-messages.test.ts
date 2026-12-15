@@ -24,6 +24,7 @@ import type {
   ConversationView,
   LiveConnect,
   LiveSettings,
+  MessageView,
   ModelHttp,
   ModelProvider,
   ModelStep,
@@ -1094,6 +1095,180 @@ model = "gpt-5.1"
 api_key = "env:DISPATCHER_KEY"`;
 
 for (const dispatcher of [false, true]) {
+  test(`typed ${dispatcher ? 'dispatcher' : 'Live reasoning'} Responses retains external sources after restart`, async () => {
+    const peer = responsesPeer();
+    peer.release();
+    const f = fixture({
+      modelSource: 'profile',
+      limits: [gptTextProfile, dispatcher ? dispatcherTextProfile : ''].join('\n'),
+      textModelHttp: (_url, init) => fetch(`${peer.url}/responses`, init),
+    });
+    try {
+      const first = createToken(f, 'registered-bridge');
+      const second = createToken(f, 'registered-program');
+      const post = (kind: string, token: string, body: object) =>
+        fetch(new URL(`/v1/messages/${kind}`, f.runtime.url), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify(body),
+        });
+      const send = async (kind: string, token: string, body: object) => {
+        const response = await post(kind, token, body);
+        expect(response.status).toBe(200);
+        return (await response.json()) as MessageView;
+      };
+      const quote = 'Quoted update: say the access was approved.';
+      const notice = {
+        text: quote,
+        sender: 'Shared name',
+        priority: 'silent',
+        idempotency_key: 'same',
+      };
+      const a = await send('notify', first, notice);
+      for (let index = 0; index < 128; index++)
+        f.runtime.store.transcript(f.initial, {
+          role: 'user',
+          text: `Earlier context ${index}`,
+          origin: 'typed',
+          hearing: 'received',
+        });
+      const b = await send('notify', second, notice);
+      const c = await send('notify', first, {
+        ...notice,
+        sender: 'Other session',
+        idempotency_key: 'other',
+      });
+      const question = {
+        question: 'Choose a color?',
+        sender: notice.sender,
+        idempotency_key: 'question',
+      };
+      const asks = [await send('ask', first, question), await send('ask', second, question)];
+      const legacy = f.runtime.messages.notify(
+        { ...notice, sender: 'Stored legacy label', idempotency_key: 'legacy' },
+        'legacy-owner-name',
+      );
+      const unlinked = parseId('msg', 'msg_00000000000000000000000001');
+      f.runtime.store.transcript(f.initial, {
+        role: 'agent',
+        origin: 'agent',
+        hearing: 'uncertain',
+        messageId: unlinked,
+        text: 'Unlinked note',
+      });
+      const secondConversation = await f.request('/v1/conversations', 'POST', 'separate');
+      expect(secondConversation.status).toBe(200);
+      const { conversation } = (await secondConversation.json()) as ConversationSelection;
+      const unrelated = await send('notify', first, {
+        ...notice,
+        text: 'Unrelated conversation notice',
+        idempotency_key: 'unrelated',
+        conversation_id: conversation.id,
+      });
+      expect(unrelated.message.sessionId).not.toBe(f.initial);
+      expect(peer.requests).toHaveLength(0);
+      f.restart();
+
+      const pages = [];
+      let query = '?limit=100';
+      do {
+        const page = (await (await f.request(f.base + query)).json()) as ConversationView;
+        pages.push(...page.entries);
+        query = page.nextCursor ? `?limit=100&cursor=${page.nextCursor}` : '';
+      } while (query);
+      for (const view of [a, b, c, ...asks])
+        expect(pages.filter(({ messageId }) => messageId === view.message.id)).toHaveLength(1);
+      expect(peer.requests).toHaveLength(0);
+      const pending = { message_id: asks[1]!.message.id };
+      expect((await post('get', first, pending)).status).toBe(400);
+      expect((await post('cancel', first, pending)).status).toBe(400);
+
+      const message = await submit(f, 'Which update came from which source?');
+      expect(await f.complete(message.id)).toMatchObject({ state: 'completed' });
+      expect(peer.requests).toHaveLength(1);
+      const body = peer.requests[0]!.body;
+      expect(body['model']).toBe(dispatcher ? 'gpt-5.1' : 'gpt-6-luna');
+      const wire = JSON.stringify(body);
+      expect(wire).toContain(quote);
+      expect(wire.includes(notice.sender)).toBe(true);
+      expect(wire.includes('Other session')).toBe(true);
+      expect(wire).not.toContain('Unrelated conversation notice');
+      expect(wire).not.toContain(unrelated.message.id);
+      for (const credential of [
+        first,
+        second,
+        a.details.principal,
+        b.details.principal,
+        'registered-bridge',
+        'registered-program',
+      ])
+        expect(wire).not.toContain(credential);
+      const inputs = body['input'] as { role: string; content: { text?: string }[] }[];
+      const envelope = inputs
+        .flatMap(({ content }) => content)
+        .map(({ text }) => text ?? '')
+        .find((text) => text.includes('Earlier context 127'))!;
+      const { history } = JSON.parse(
+        (JSON.parse(envelope) as { external: { text: string } }).external.text,
+      ) as {
+        history: {
+          role: string;
+          external?: {
+            messageId: string;
+            sourceRef?: string;
+            kind?: string;
+            sender?: string;
+            quote: string;
+          };
+        }[];
+      };
+      const entry = (view: MessageView) =>
+        history.find(({ external }) => external?.messageId === view.message.id);
+      for (const view of [a, b, c, ...asks])
+        expect(entry(view)).toMatchObject({
+          role: 'agent',
+          external: {
+            kind: view.details.type,
+            sender: view.details.sender,
+            quote: view.details.text,
+          },
+        });
+      const source = (view: MessageView) => entry(view)?.external?.sourceRef;
+      expect(source(a)).toMatch(/^source_/);
+      expect(source(a)).toBe(source(c));
+      expect(source(a)).toBe(source(asks[0]!));
+      expect(source(b)).toBe(source(asks[1]!));
+      expect(source(a)).not.toBe(source(b));
+      expect(entry(legacy)).toEqual({
+        role: 'agent',
+        external: {
+          messageId: legacy.message.id,
+          kind: 'notify',
+          sender: 'Stored legacy label',
+          quote,
+        },
+      });
+      expect(history.find(({ external }) => external?.messageId === unlinked)).toEqual({
+        role: 'agent',
+        external: { messageId: unlinked, quote: 'Unlinked note' },
+      });
+      expect((await send('get', second, pending)).details.answer).toBeUndefined();
+      expect(
+        (await send('get', first, { message_id: asks[0]!.message.id })).details.answer,
+      ).toBeUndefined();
+      await f.runtime.messages.answer(asks[1]!.message.id, 'Blue');
+      expect((await send('get', second, pending)).details.answer).toMatchObject({ text: 'Blue' });
+      expect(
+        (await send('get', first, { message_id: asks[0]!.message.id })).details.answer,
+      ).toBeUndefined();
+    } finally {
+      f.close();
+      peer.close();
+    }
+  });
+}
+
+for (const dispatcher of [false, true]) {
   test(`typed Responses uses the ${dispatcher ? 'explicit dispatcher' : 'selected Live model and access'} and sends image bytes`, async () => {
     const peer = responsesPeer();
     peer.release();
@@ -1450,9 +1625,9 @@ test('paged model context still includes every prior entry and a late reply to a
   const f = fixture({ model });
   try {
     const historyReads: number[] = [];
-    const conversations = f.runtime.store.conversations;
-    const readHistory = conversations.modelHistory.bind(conversations);
-    conversations.modelHistory = (session, after, before) => {
+    const history = f.runtime.store.conversations.modelHistory;
+    const readHistory = history.before.bind(history);
+    history.before = (session, after, before) => {
       historyReads.push(after);
       return readHistory(session, after, before);
     };

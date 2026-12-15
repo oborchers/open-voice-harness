@@ -33,6 +33,8 @@
 
 ### Fixed
 
+- Ask who sent a back-channel notice after switching from a call to text or reopening the conversation. Model context keeps each quote and distinguishes authenticated sources that use the same display name.
+
 - Downloading an attachment whose stored content has been removed now returns HTTP 404. Same-name uploads remain independent.
 - Process long, unbroken text in diagnostic messages without repeatedly scanning the same word for URL credentials.
 - Start GPT-Live calls with large local rules by measuring the full setup and using the instruction reader when continuations would exceed the context budget. If the reader is unavailable and the rules cannot fit, report the cause without retrying.
