@@ -77,6 +77,7 @@ export class PendingInputs implements PendingInputPort {
     input: PendingInput,
     callback: Entry['callback'],
     agentPermission = false,
+    quiet = false,
   ): void {
     const value = structuredClone(input);
     const entry: Entry = { input: value, callback, cancel: () => {}, agentPermission };
@@ -97,9 +98,13 @@ export class PendingInputs implements PendingInputPort {
         Date.parse(input.expiresAt) > Date.parse(this.ports.clock.now()))
     )
       this.answerInBackground(approved, automatic !== undefined);
-    else this.ports.attention.ready('pause');
+    else if (!quiet) this.ports.attention.ready('pause');
   }
-  restore(input: PendingInput, callback: (answer: RequestAnswer) => Promise<void>): void {
+  restore(
+    input: PendingInput,
+    callback: (answer: RequestAnswer) => Promise<void>,
+    quiet = false,
+  ): void {
     if (this.entries.has(input.requestId)) return;
     parsePendingInput(input);
     const prior = this.ports.store.record(input.requestId);
@@ -114,7 +119,7 @@ export class PendingInputs implements PendingInputPort {
         data: { ...data, openedAt: this.openedAt },
       });
       void callback(answer);
-    } else this.register(input, callback);
+    } else this.register(input, callback, false, quiet);
   }
   expireRequest(id: RequestId | undefined): RequestAnswer | undefined {
     if (!id) return;

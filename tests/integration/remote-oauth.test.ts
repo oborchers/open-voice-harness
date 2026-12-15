@@ -6,7 +6,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { ClientAccessSettings, ModelStep, TypedMessage } from '@ovh/core/contracts';
-import { createToken } from '@ovh/server';
+import { createToken, setMessageAccess } from '@ovh/server';
+import { grantFixtureMessages } from '../fixtures/message-access';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { fakeIdp } from '../fixtures/oidc-provider';
 import { post, rpc } from './mcp-helper';
@@ -288,6 +289,17 @@ test('voice presence is available to agent tokens only on their authorized liste
     fetch(new URL(path, app.runtime.apiUrl), token ? { headers: authorization(token) } : {});
   expect((await localStatus()).status).toBe(401);
   expect((await localStatus(issued.access_token)).status).toBe(401);
+  expect((await localStatus(local)).status).toBe(403);
+  expect((await app.request(path, { headers: authorization(issued.access_token) })).status).toBe(
+    403,
+  );
+  const sessionId = app.runtime.messages.ports.sessionId;
+  grantFixtureMessages(f.options, local, sessionId);
+  setMessageAccess(
+    f.options,
+    'oauth:' + registered.client_id,
+    app.runtime.store.session(sessionId).conversationId,
+  );
   expect(await (await localStatus(local)).json()).toEqual({ active: false, state: 'inactive' });
   expect((await app.request(path)).status).toBe(401);
   expect((await app.request(path, { headers: authorization(local) })).status).toBe(401);
@@ -503,12 +515,18 @@ test('one OAuth access token reaches MCP and REST through discovery, registratio
   expect(
     (await rpc(app.base, 'tools/call', { name: 'agent_submit' }, false, remote)).error?.code,
   ).toBe(-32003);
-  const message = await rest(app, '/v1/messages/ask', issued.access_token, {
+  const question = {
     question: 'Which branch?',
     sender: 'Fixture client',
     idempotency_key: 'remote-ask',
     wait_seconds: 0,
-  });
+  };
+  expect((await rest(app, '/v1/messages/ask', issued.access_token, question)).status).toBe(403);
+  const destination = app.runtime.store.session(
+    app.runtime.messages.ports.sessionId,
+  ).conversationId;
+  setMessageAccess(f.options, 'oauth:' + primary.client_id, destination);
+  const message = await rest(app, '/v1/messages/ask', issued.access_token, question);
   expect(message.status).toBe(200);
   const {
     message: { id },
@@ -522,12 +540,23 @@ test('one OAuth access token reaches MCP and REST through discovery, registratio
   delete withoutSecret.client_secret;
   expect((await app.request('/token', form(withoutSecret))).status).toBe(400);
   const foreign = await tokens(await app.request('/token', form(otherExchange)));
+  expect((await rest(app, '/v1/messages/ask', foreign.access_token, question)).status).toBe(403);
+  expect(
+    (
+      await rest(app, '/v1/messages/notify', foreign.access_token, {
+        text: 'Ready',
+        priority: 'silent',
+        sender: question.sender,
+      })
+    ).status,
+  ).toBe(403);
   expect(
     (await rest(app, '/v1/messages/get', foreign.access_token, { message_id: id })).status,
   ).toBe(400);
   expect(
     (await rpc(app.base, 'tasks/get', { taskId: id }, true, mcpAuth(foreign.access_token))).error,
   ).toBeDefined();
+  setMessageAccess(f.options, 'oauth:' + other.client_id, destination);
   const otherMessage = await rest(app, '/v1/messages/ask', foreign.access_token, {
     question: 'Which client?',
     sender: 'Fixture client',
@@ -565,6 +594,13 @@ test('one OAuth access token reaches MCP and REST through discovery, registratio
   expect(new TextDecoder().decode((await replacedReader.read()).value)).toContain('acknowledged');
   const rotated = await tokens(await app.request('/token', refresh(primary, issued.refresh_token)));
   expect(rotated.refresh_token).not.toBe(issued.refresh_token);
+  const notice = { text: 'Ready', priority: 'silent', sender: question.sender };
+  expect((await rest(app, '/v1/messages/notify', rotated.access_token, notice)).status).toBe(200);
+  setMessageAccess(f.options, 'oauth:' + primary.client_id, null);
+  expect((await rest(app, '/v1/messages/notify', rotated.access_token, notice)).status).toBe(403);
+  expect(
+    (await rest(app, '/v1/messages/get', rotated.access_token, { message_id: id })).status,
+  ).toBe(200);
   expect((await replacedReader.read()).done).toBe(true);
   expect((await post(app.base, 'server/discover', {}, true, remote)).status).toBe(401);
   expect(
