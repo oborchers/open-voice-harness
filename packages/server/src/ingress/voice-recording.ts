@@ -77,23 +77,38 @@ function openVoiceUsage(
   callId: string | undefined,
 ) {
   const { billing } = resolved;
-  if (billing && billing.unit !== 'none')
-    store.usage.openVoice(
-      {
-        source: 'voice',
-        payer: billing.credentialed ? 'operator' : 'unknown',
-        executionRoute: billing.credentialed ? 'direct_model_api' : 'unknown',
-        sessionId,
-        providerGen: input.providerGen,
-        provider: billing.adapter,
-        ...(input.model ? { model: input.model } : {}),
-        ...(callId ? { reference: callId } : {}),
-        ...(billing.priceVersion && billing.usageEstimateKnown
-          ? { priceVersion: billing.priceVersion }
-          : {}),
-      },
-      profile.report?.liveUsdPerMinute ?? billing.usageUsdPerMinute ?? null,
-    );
+  const profileRate =
+    billing?.usageUsdPerMinute === undefined ? undefined : profile.report?.liveUsdPerMinute;
+  if (!billing || billing.unit === 'none') return;
+  const route = billing.credentialed
+    ? ({ payer: 'operator', executionRoute: 'direct_model_api' } as const)
+    : ({ payer: 'unknown', executionRoute: 'unknown' } as const);
+  store.usage.openVoice(
+    {
+      source: 'voice',
+      ...route,
+      sessionId,
+      providerGen: input.providerGen,
+      provider: billing.adapter,
+      transport: resolved.transport,
+      ...(input.model ? { model: input.model } : {}),
+      ...(callId ? { reference: callId } : {}),
+      ...(billing.priceVersion && profileRate !== null
+        ? {
+            priceVersion: billing.priceVersion,
+            priceSource: priceSource(billing.adapter, profileRate),
+          }
+        : {}),
+    },
+    profileRate === null ? null : (profileRate ?? billing.usageUsdPerMinute ?? null),
+  );
+}
+
+function priceSource(adapter: string, profileRate: number | null | undefined): string {
+  if (profileRate !== undefined && profileRate !== null) return 'Configured active-minute rate';
+  if (adapter === 'gemini-live') return 'Google Gemini 4 Live standard pricing';
+  if (adapter === 'gpt-live') return 'OpenAI GPT-Live active-minute rate';
+  return 'Adapter pricing';
 }
 
 function recordingConnection(

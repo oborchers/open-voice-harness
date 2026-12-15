@@ -3,6 +3,7 @@ import { migration2 } from './002';
 import { migration3 } from './003';
 import { migration4 } from './004';
 import { migration5 } from './005';
+import { migration6 } from './006';
 
 export interface Migration {
   readonly version: number;
@@ -16,4 +17,5 @@ export const migrations: readonly Migration[] = [
   migration3,
   migration4,
   migration5,
+  migration6,
 ];

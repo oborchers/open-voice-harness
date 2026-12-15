@@ -62,7 +62,7 @@ export function registerLiveAdapter<C>(
             credentialed: secrets.length > 0,
             usageEstimateKnown: modelIsKnown,
             ...(modelIsKnown && usageRate !== undefined ? { usageUsdPerMinute: usageRate } : {}),
-            ...(usage.pricing ? { priceVersion: usage.pricing.version } : {}),
+            ...(modelIsKnown && usage.pricing ? { priceVersion: usage.pricing.version } : {}),
             usdPerMinute:
               usage.unit === 'none' ? 0 : (usage.pricing?.rates['activeUsdPerMinute'] ?? null),
           },

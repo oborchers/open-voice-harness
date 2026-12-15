@@ -532,7 +532,7 @@ test('streaming resampling keeps duration, polarity and carry across packet boun
   expect([view.getInt16(0, true), view.getInt16(2, true)]).toEqual([-2000, 2000]);
 });
 
-test('cost accounting prices modalities, history on every report, thoughts and missing details conservatively', () => {
+test('only observed modalities on the priced model contribute to the displayed estimate', () => {
   const usage = {
     promptTokenCount: 100000,
     responseTokenCount: 10000,
@@ -545,16 +545,34 @@ test('cost accounting prices modalities, history on every report, thoughts and m
       { modality: 'AUDIO', tokenCount: 9000 },
     ],
   };
-  expect(geminiUsage(usage).estimatedUsd).toBeCloseTo(0.39);
-  expect(
-    geminiUsage({
+  const priced = 'gemini-4-live';
+  expect(geminiUsage(usage, priced).estimatedUsd).toBeCloseTo(0.39);
+  const unknown = geminiUsage(usage, 'custom-live');
+  expect(unknown).not.toHaveProperty('estimatedUsd');
+  expect(unknown).not.toHaveProperty('priceVersion');
+  expect(unknown.limitEstimateUsd).toBeCloseTo(0.39);
+  expect(unknown.inputTokens).toBe(100000);
+
+  const partial = geminiUsage(
+    {
       promptTokenCount: 10000,
       responseTokenCount: 10000,
+      responseTokensDetails: [{ modality: 'TEXT', tokenCount: 10000 }],
       thoughtsTokenCount: 1000,
       totalTokenCount: 22000,
-    }).estimatedUsd,
-  ).toBeCloseTo(0.174);
-  expect(geminiUsage({ totalTokenCount: 10000 }).estimatedUsd).toBeCloseTo(0.12);
+    },
+    priced,
+  );
+  expect(partial.estimatedUsd).toBeCloseTo(0.045);
+  expect(partial.pricingGap).toBe('token_pricing_incomplete');
+  expect(partial.limitEstimateUsd).toBeCloseTo(0.099);
+  expect(geminiUsage({ totalTokenCount: 10000 }, priced)).toMatchObject({
+    totalTokens: 10000,
+    limitEstimateUsd: 0.12,
+    pricingGap: 'token_pricing_incomplete',
+  });
+  expect(geminiUsage({}, priced)).not.toHaveProperty('estimatedUsd');
+  expect(geminiUsage({ totalTokenCount: 0 }, priced).estimatedUsd).toBe(0);
 });
 
 test('Gemini rejects hosted tools and missing model, ignores stale socket callbacks and reports transport failures', () => {

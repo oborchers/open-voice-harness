@@ -3774,6 +3774,15 @@
             "tokens": {
               "$ref": "#/$defs/LiveUsageTokens"
             },
+            "inputTokens": { "type": "number", "minimum": 0 },
+            "outputTokens": { "type": "number", "minimum": 0 },
+            "totalTokens": { "type": "number", "minimum": 0 },
+            "pricingGap": { "const": "token_pricing_incomplete" },
+            "limitEstimateUsd": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Conservative input to the existing spending limit. This is not a cost receipt."
+            },
             "estimatedUsd": {
               "type": "number",
               "minimum": 0
@@ -7748,6 +7757,88 @@
       },
       "required": ["conversation", "entries"]
     },
+    "ConversationUsageGroup": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "source": { "enum": ["voice", "reasoning", "text", "summary", "builtin", "tool", "agent"] },
+        "payer": { "enum": ["operator", "external", "unknown"] },
+        "executionRoute": { "$ref": "#/$defs/AgentExecutionRoute" },
+        "provider": { "type": "string" },
+        "model": { "type": "string" },
+        "transport": { "enum": ["websocket", "webrtc"] },
+        "priceVersion": { "type": "string" },
+        "priceSource": { "type": "string" },
+        "requests": { "type": "number", "minimum": 0 },
+        "credits": { "type": "number", "minimum": 0 },
+        "seconds": { "type": "number", "minimum": 0 },
+        "inputTokens": { "type": "number", "minimum": 0 },
+        "outputTokens": { "type": "number", "minimum": 0 },
+        "totalTokens": { "type": "number", "minimum": 0 },
+        "measured": {
+          "type": "array",
+          "items": {
+            "enum": ["requests", "credits", "seconds", "inputTokens", "outputTokens", "totalTokens"]
+          }
+        },
+        "reportedUsd": { "type": "number", "minimum": 0 },
+        "estimatedUsd": { "type": "number", "minimum": 0 },
+        "pricedSamples": { "type": "integer", "minimum": 0 },
+        "missing": {
+          "type": "object",
+          "additionalProperties": { "type": "integer", "minimum": 1 }
+        }
+      },
+      "required": [
+        "source",
+        "payer",
+        "executionRoute",
+        "requests",
+        "credits",
+        "seconds",
+        "inputTokens",
+        "outputTokens",
+        "totalTokens",
+        "measured",
+        "reportedUsd",
+        "estimatedUsd",
+        "pricedSamples",
+        "missing"
+      ]
+    },
+    "ConversationUsage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "time": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "durationMs": { "type": "number", "minimum": 0 },
+            "complete": { "type": "boolean" },
+            "active": { "type": "boolean" }
+          },
+          "required": ["durationMs", "complete", "active"]
+        },
+        "costs": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "coverageSince": { "type": ["string", "null"], "format": "date-time" },
+            "currency": { "const": "USD" },
+            "complete": { "type": "boolean" },
+            "knownUsd": {
+              "type": ["number", "null"],
+              "minimum": 0,
+              "description": "Known direct costs, or null when no direct amount was measured or estimated."
+            },
+            "totals": { "type": "array", "items": { "$ref": "#/$defs/ConversationUsageGroup" } }
+          },
+          "required": ["coverageSince", "currency", "complete", "knownUsd", "totals"]
+        }
+      },
+      "required": ["time", "costs"]
+    },
     "ConversationSelection": {
       "type": "object",
       "additionalProperties": false,
@@ -9846,6 +9937,19 @@
           }
         ],
         "conflict": "ConversationBusy"
+      }
+    },
+    "/v1/conversations/{id}/usage": {
+      "get": {
+        "response": "ConversationUsage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": { "$ref": "#/$defs/ConversationId" }
+          }
+        ]
       }
     },
     "/v1/conversations/{id}/resume": {

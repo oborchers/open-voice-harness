@@ -222,7 +222,11 @@ function verifyUsage(f: LiveFixture) {
     reporting: 'delta',
     estimate: true,
     priceVersion: f.selection.descriptor.usage.pricing!.version,
-    tokens: { input: { text: 60, audio: 40 }, output: { text: 10, audio: 30 }, thoughts: 7 },
+    tokens: { input: { text: 60, audio: 0 }, output: { text: 10, audio: 0 }, thoughts: 7 },
+    inputTokens: 100,
+    outputTokens: 47,
+    estimatedUsd: 0.00009,
+    pricingGap: 'token_pricing_incomplete',
   });
   expect(f.events.at(-1)).not.toHaveProperty('final');
 }

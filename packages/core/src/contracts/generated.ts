@@ -545,6 +545,14 @@ export type LiveEvent =
        */
       remainingSeconds?: number;
       tokens?: LiveUsageTokens;
+      inputTokens?: number;
+      outputTokens?: number;
+      totalTokens?: number;
+      pricingGap?: "token_pricing_incomplete";
+      /**
+       * Conservative input to the existing spending limit. This is not a cost receipt.
+       */
+      limitEstimateUsd?: number;
       estimatedUsd?: number;
       priceVersion?: string;
       estimate: boolean;
@@ -4090,6 +4098,54 @@ export interface ConversationView {
   conversation: Conversation;
   entries: TranscriptEntry[];
   nextCursor?: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ConversationUsageGroup".
+ */
+export interface ConversationUsageGroup {
+  source: "voice" | "reasoning" | "text" | "summary" | "builtin" | "tool" | "agent";
+  payer: "operator" | "external" | "unknown";
+  executionRoute: AgentExecutionRoute;
+  provider?: string;
+  model?: string;
+  transport?: "websocket" | "webrtc";
+  priceVersion?: string;
+  priceSource?: string;
+  requests: number;
+  credits: number;
+  seconds: number;
+  inputTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  measured: ("requests" | "credits" | "seconds" | "inputTokens" | "outputTokens" | "totalTokens")[];
+  reportedUsd: number;
+  estimatedUsd: number;
+  pricedSamples: number;
+  missing: {
+    [k: string]: number;
+  };
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ConversationUsage".
+ */
+export interface ConversationUsage {
+  time: {
+    durationMs: number;
+    complete: boolean;
+    active: boolean;
+  };
+  costs: {
+    coverageSince: string | null;
+    currency: "USD";
+    complete: boolean;
+    /**
+     * Known direct costs, or null when no direct amount was measured or estimated.
+     */
+    knownUsd: number | null;
+    totals: ConversationUsageGroup[];
+  };
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

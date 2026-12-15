@@ -75,27 +75,18 @@ interface ConversationApiOptions {
 }
 
 export function conversationApi(options: ConversationApiOptions) {
-  const { store, folder, control, attachments } = options;
+  const { store, folder, control } = options;
   const selection = (id: SessionId) =>
     voiceSelection(store, folder, id, selectedTransport(options.transport));
   return (request: Request, sender: string): Response | undefined => {
     const url = new URL(request.url);
     if (!isConversationPath(url.pathname)) return;
-    const match = /^\/v1\/conversations(?:\/([^/]+)(\/resume)?)?$/.exec(url.pathname);
+    const match = /^\/v1\/conversations(?:\/([^/]+)(?:\/(resume|usage))?)?$/.exec(url.pathname);
     if (!match) return Response.json({ error: 'Route not found' }, { status: 404 });
     const id = match[1] ? parseId('conv', match[1]) : undefined;
-    const action = id ? (match[2] ? 'resume' : 'item') : 'collection';
+    const action = id ? (match[2] ?? 'item') : 'collection';
     const operation = `${request.method}:${action}`;
-    if (operation === 'GET:collection')
-      return Response.json({
-        ...store.conversations.list(
-          folder,
-          integer(url, 'limit', 50, 100),
-          integer(url, 'cursor', Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER),
-        ),
-        ...(attachments ? { attachments: attachments.policy } : {}),
-      });
-    if (operation === 'GET:item') return readPage(options, url, id!);
+    if (request.method === 'GET') return readConversation(options, url, action, id);
     if (!['POST:collection', 'POST:resume', 'DELETE:item'].includes(operation))
       return Response.json({ error: 'Route not found' }, { status: 404 });
     let removed: SessionId | undefined, replacement: SessionId | undefined;
@@ -136,6 +127,34 @@ export function conversationApi(options: ConversationApiOptions) {
     if (removed) control.remove(removed);
     return Response.json(result);
   };
+}
+
+function readConversation(
+  options: ConversationApiOptions,
+  url: URL,
+  action: string,
+  id?: ConversationId,
+): Response {
+  const { store, folder, attachments } = options;
+  if (action === 'collection')
+    return Response.json({
+      ...store.conversations.list(
+        folder,
+        integer(url, 'limit', 50, 100),
+        integer(url, 'cursor', Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER),
+      ),
+      ...(attachments ? { attachments: attachments.policy } : {}),
+    });
+  if (action === 'item') return readPage(options, url, id!);
+  if (action !== 'usage') return Response.json({ error: 'Route not found' }, { status: 404 });
+  const { sessionId, createdAt } = store.conversations.get(folder, id!);
+  return Response.json(
+    {
+      time: store.voice.calls.total(sessionId),
+      costs: store.usage.conversation(sessionId, createdAt),
+    },
+    { headers: { 'Cache-Control': 'no-store' } },
+  );
 }
 
 function voiceSelection(

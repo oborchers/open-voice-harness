@@ -1,5 +1,5 @@
 import type { LiveEvent } from '@ovh/core/contracts';
-import { gptLiveCapabilities, gptPriceVersion } from './gpt-capabilities';
+import { gptLiveCapabilities } from './gpt-capabilities';
 import { number, object, text } from './protocol';
 
 export function gptUsage(
@@ -19,7 +19,6 @@ export function gptUsage(
     providerGen,
     reporting: 'cumulative',
     estimate: false,
-    priceVersion: gptPriceVersion,
     ...(evidenceId ? { evidenceId } : {}),
     ...(seconds === undefined ? {} : { seconds }),
     ...(remainingSeconds === undefined ? {} : { remainingSeconds }),
@@ -47,7 +46,6 @@ export function gptFinalUsage(event: Record<string, unknown>, providerGen: numbe
     reporting: 'cumulative',
     seconds,
     estimate: false,
-    priceVersion: gptPriceVersion,
     final: true,
     ...(evidenceId ? { evidenceId } : {}),
   } as const;

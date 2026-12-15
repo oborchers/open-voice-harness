@@ -52,6 +52,10 @@ export function conversationSummary(
   const config = profile.summary;
   if (!config || config.adapter === 'none') return;
   const model = config.model ?? summaryDefaults.model;
+  const priceSource =
+    config.inputUsdPerMillion !== undefined || config.outputUsdPerMillion !== undefined
+      ? 'Configured summary token rates'
+      : 'Built-in GPT-6 Luna summary rates';
   const dispatched = (): ((response: unknown) => void) => {
     const receipt = identity.next('usage');
     store.usage.record(
@@ -63,13 +67,22 @@ export function conversationSummary(
         model,
         payer: 'operator',
         executionRoute: 'direct_model_api',
+        priceSource,
       },
       { requests: 1, gap: 'summary_usage_unconfirmed' },
     );
     return (response) => {
       const usage = summaryUsage(response);
-      if (usage)
-        store.usage.resolve(receipt, { ...usage, usd: summarizer.cost(usage), estimated: true });
+      if (!usage) return;
+      const actual = (response as { model?: unknown }).model;
+      const reportedModel = typeof actual === 'string' ? actual : model;
+      store.usage.finishResponse(receipt, {
+        ...usage,
+        model: reportedModel,
+        ...(reportedModel === model
+          ? { usd: summarizer.cost(usage), estimated: true }
+          : { gap: 'summary_model_rate_unavailable' }),
+      });
     };
   };
   const summarizer: FakeSummarizer | ResponsesSummarizer =

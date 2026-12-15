@@ -10,6 +10,7 @@ import { AudioRecovery } from './device-options';
 import { CallElsewhere } from './call-elsewhere';
 import { useCallView } from './call-view';
 import { Composer } from './composer';
+import { ConversationUsagePanel } from './conversation-usage';
 import { ConversationList, useConversationDownload } from './conversation-list';
 import { DeleteDialog } from './delete-dialog';
 import { Drawer } from './drawer';
@@ -515,6 +516,15 @@ function WorkspaceView({ ports, theme, ws }: { ports: Ports; theme: Theme; ws: W
           {!inSettings && callStatus}
           <AnswerNotice {...answerFeedback} />
           <AudioRecovery state={ws.state} resume={ws.call.resumeAudio} />
+          {ws.viewed && auth && auth !== 'signed-out' && (
+            <ConversationUsagePanel
+              key={`usage:${ws.viewed}`}
+              ports={ports}
+              id={ws.viewed}
+              calling={activeConversation === ws.viewed}
+              revision={ws.callStatusRevision}
+            />
+          )}
           <Content
             ws={ws}
             panels={panels}
