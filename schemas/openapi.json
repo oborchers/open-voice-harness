@@ -13999,6 +13999,12 @@
             "minLength": 1,
             "maxLength": 200
           },
+          "expires_in": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 2592000,
+            "description": "Notice validity in seconds from first acceptance. If omitted, the notice has no time limit."
+          },
           "only_if_active": {
             "type": "boolean",
             "description": "Require an attached voice client in the destination conversation when accepting this message."
@@ -14068,6 +14074,15 @@
           "idempotency_key"
         ]
       },
+      "NoticeValidity": {
+        "enum": [
+          "current",
+          "superseded",
+          "withdrawn",
+          "expired"
+        ],
+        "description": "Whether an external notice is current at the time of this read, independent of delivery evidence."
+      },
       "MessageData": {
         "type": "object",
         "additionalProperties": false,
@@ -14127,6 +14142,26 @@
             "type": "string",
             "format": "date-time"
           },
+          "noticeInvalidation": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "reason": {
+                "enum": [
+                  "superseded",
+                  "withdrawn"
+                ]
+              },
+              "at": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "reason",
+              "at"
+            ]
+          },
           "requestId": {
             "$ref": "#/components/schemas/RequestId"
           },
@@ -14180,6 +14215,9 @@
           },
           "details": {
             "$ref": "#/components/schemas/MessageData"
+          },
+          "validity": {
+            "$ref": "#/components/schemas/NoticeValidity"
           },
           "attempts": {
             "type": "array",
@@ -15895,7 +15933,8 @@
               "results",
               "history",
               "questions",
-              "notices"
+              "notices",
+              "notice_history"
             ]
           },
           "offset": {
@@ -17493,6 +17532,12 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 200
+          },
+          "expires_in": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 2592000,
+            "description": "Notice validity in seconds from first acceptance. If omitted, the notice has no time limit."
           },
           "only_if_active": {
             "type": "boolean",

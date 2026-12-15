@@ -705,6 +705,13 @@ export type MessagePriority = "now" | "pause" | "silent";
  */
 export type MessageConflict = Error | VoiceInactiveError;
 /**
+ * Whether an external notice is current at the time of this read, independent of delivery evidence.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "NoticeValidity".
+ */
+export type NoticeValidity = "current" | "superseded" | "withdrawn" | "expired";
+/**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "ProviderCloseReason".
  */
@@ -3380,6 +3387,10 @@ export interface NotifyInput {
   key?: string;
   idempotency_key?: string;
   /**
+   * Notice validity in seconds from first acceptance. If omitted, the notice has no time limit.
+   */
+  expires_in?: number;
+  /**
    * Require an attached voice client in the destination conversation when accepting this message.
    */
   only_if_active?: boolean;
@@ -3647,6 +3658,10 @@ export interface MessageData {
   createdAt: string;
   key?: string;
   expiresAt?: string;
+  noticeInvalidation?: {
+    reason: "superseded" | "withdrawn";
+    at: string;
+  };
   requestId?: RequestId;
   /**
    * The task whose ownership was verified when accepting the message.
@@ -3670,6 +3685,7 @@ export interface MessageData {
 export interface MessageView {
   message: Message;
   details: MessageData;
+  validity?: NoticeValidity;
   attempts: Attempt[];
 }
 /**
@@ -3972,7 +3988,7 @@ export interface TaskEffectCall {
  * via the `definition` "ConversationUpdatesInput".
  */
 export interface ConversationUpdatesInput {
-  view: "overview" | "results" | "history" | "questions" | "notices";
+  view: "overview" | "results" | "history" | "questions" | "notices" | "notice_history";
   offset: number | null;
   /**
    * A question or notice ID for its full text. Use null to list.
@@ -4448,6 +4464,10 @@ export interface McpNotifyInput {
   sender?: string;
   key?: string;
   idempotency_key?: string;
+  /**
+   * Notice validity in seconds from first acceptance. If omitted, the notice has no time limit.
+   */
+  expires_in?: number;
   /**
    * Require an attached voice client in the destination conversation when accepting this message.
    */

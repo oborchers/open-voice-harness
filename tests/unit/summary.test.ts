@@ -21,8 +21,50 @@ import { startup } from '../../packages/live/src/protocol';
 import { harness } from './helpers';
 import { virtualTime } from './time';
 import { fixture } from './relay.test';
+import { messagesFixture } from './messages-fixture';
 
 const empty = () => ({ conversation: '', important: '' });
+test('notice receipt and expiry stay out of automatic compaction', async () => {
+  const f = messagesFixture();
+  const model = new FakeSummarizer();
+  const received: ExternalEnvelope[] = [];
+  const summarize = model.summarize.bind(model);
+  model.summarize = (input, signal) => {
+    received.push(input);
+    return summarize(input, signal);
+  };
+  const summary = new ConversationSummaryWorker({
+    store: f.store,
+    id: f.sessionId,
+    model,
+    pricing: model,
+    scheduler: f.scheduler,
+    config: { adapter: 'fake' },
+  });
+  try {
+    summary.start();
+    const notice = f.messages.notify({
+      sender: 'External program',
+      text: 'Office before the deadline',
+      priority: 'silent',
+      expires_in: 1,
+    });
+    summary.refresh();
+    f.time.advance(6000);
+    await settle();
+    expect(received).toHaveLength(0);
+    expect(f.messages.get(notice.message.id).validity).toBe('expired');
+    summary.transcript('user', 'Plan a meeting.');
+    f.time.advance(5000);
+    await settle();
+    expect(received).toHaveLength(1);
+    expect(received[0]!.text).toContain('Plan a meeting.');
+    expect(received[0]!.text).not.toContain(notice.details.text);
+  } finally {
+    summary.close();
+    f.close();
+  }
+});
 async function settle() {
   for (let i = 0; i < 12; i++) await Promise.resolve();
 }

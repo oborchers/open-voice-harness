@@ -4,6 +4,7 @@
 
 ### Added
 
+- Give a back-channel notice an optional validity period. Corrections and expiry update the current model context while the original notice remains in the conversation.
 - Try a first voice question during browser setup. See who handles the call and may charge for it, then check the reply. Retry an unanswered call or explicitly skip the voice test.
 
 - Configure API keys by provider and use. See which uses share a key before changing it, save an independent voice key locally, and explicitly check Live model list access without starting a call.

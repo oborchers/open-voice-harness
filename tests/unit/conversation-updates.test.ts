@@ -232,3 +232,30 @@ test('a backend question held over from a previous call stays available on reque
     f.close();
   }
 });
+
+test('notice history keeps the source and time of a notice stored before validity metadata', () => {
+  const f = messagesFixture();
+  try {
+    const read = conversationUpdates(f.messages, f.inputs);
+    const input = { sender: 'Worker', priority: 'silent' };
+    const principal = `token:${f.ids.next('tok')}`;
+    const earlier = f.messages.notify({ ...input, text: 'Previous office' }, principal);
+    f.messages.save(earlier, 'superseded');
+    const current = f.messages.notify({ ...input, text: 'Current office' }, principal);
+    expect(read({ ...overview, view: 'notices' })).toMatchObject({
+      items: [{ id: current.message.id, validity: 'current' }],
+      nextOffset: null,
+    });
+    expect(read({ ...overview, view: 'notice_history', id: earlier.message.id })).toMatchObject({
+      source: input.sender,
+      sourceRef: earlier.details.sourceRef,
+      createdAt: earlier.details.createdAt,
+      expiresAt: null,
+      deliveryState: 'superseded',
+      validity: 'superseded',
+      text: earlier.details.text,
+    });
+  } finally {
+    f.close();
+  }
+});

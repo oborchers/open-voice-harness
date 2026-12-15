@@ -1,9 +1,10 @@
 import { InputError, textPage } from './contracts';
-import type { ConversationUpdatesInput, Message, MessageData, PendingInput } from './contracts';
+import type { ConversationUpdatesInput, Message, PendingInput } from './contracts';
 import { askMessageForRequest, type Messages } from './messages';
 import type { PendingInputs } from './pending-input';
+import { noticeValidity } from './notice-validity';
 import { obsoleteProgress } from './message-relevance';
-import { parseMessageData } from './validation';
+import { readMessageData } from './validation';
 
 const pageSize = 5;
 
@@ -12,7 +13,8 @@ export function conversationUpdates(messages: Messages, inputs: PendingInputs) {
   return ({ view, offset, id }: ConversationUpdatesInput) => {
     const start = offset ?? 0;
     if (view === 'results' || view === 'history') return outcomes(messages, view, start, id);
-    if (view === 'notices') return notices(messages, start, id);
+    if (view === 'notices' || view === 'notice_history')
+      return notices(messages, { start, id, history: view === 'notice_history' });
     const now = Date.parse(clock.now());
     const pending = inputs
       .list()
@@ -82,60 +84,64 @@ function questionTarget(messages: Messages, input: PendingInput) {
   };
 }
 
-function notices(messages: Messages, offset: number, id: string | null) {
-  const { store, sessionId } = messages.ports;
+function notices(
+  messages: Messages,
+  { start, id, history }: { start: number; id: string | null; history: boolean },
+) {
+  const { store, sessionId, clock } = messages.ports;
+  const asOf = clock.now();
+  const now = Date.parse(asOf);
+  const describe = (message: Message) => {
+    const details = readMessageData(message.data);
+    if (!details) return;
+    const validity = noticeValidity(message, details, now);
+    if (!validity) return;
+    if (
+      !history &&
+      (validity !== 'current' ||
+        details.only_if_active ||
+        obsoleteProgress(store, message, details))
+    )
+      return;
+    return {
+      details,
+      reference: {
+        id: message.id,
+        source: details.sender,
+        sourceRef: details.sourceRef ?? null,
+        taskId: details.taskId ?? null,
+        createdAt: details.createdAt,
+        expiresAt: details.expiresAt ?? null,
+        invalidatedAt: details.noticeInvalidation?.at ?? null,
+        validity,
+        deliveryState: message.state,
+      },
+    };
+  };
   if (id) {
     const record = store.record(id);
-    if (!record?.id.startsWith('msg_') || record.sessionId !== sessionId)
-      throw new InputError('Notice is unavailable in this conversation');
-    const message = record as Message;
-    const details = parseMessageData(message.data);
-    if (!validNotice(messages, message, details))
-      throw new InputError('Notice is unavailable in this conversation');
-    return { ...noticeRef(message, details), ...readText(details.text, offset) };
+    const item =
+      record?.id.startsWith('msg_') && record.sessionId === sessionId
+        ? describe(record as Message)
+        : undefined;
+    if (!item) throw new InputError('Notice is unavailable in this conversation');
+    return { asOf, ...item.reference, ...readText(item.details.text, start) };
   }
-  const visible = store
+  const tasks = new Set<string>();
+  const items = store
     .messages(sessionId)
     .reverse()
     .flatMap((message) => {
-      const details = parseMessageData(message.data);
-      return validNotice(messages, message, details) ? [{ message, details }] : [];
+      const item = describe(message);
+      if (!item) return [];
+      const { taskId } = item.details;
+      if (!history && taskId) {
+        if (tasks.has(taskId)) return [];
+        tasks.add(taskId);
+      }
+      return [{ ...item.reference, preview: textPage(item.details.text, 0, 160).text }];
     });
-  const tasks = new Set<string>();
-  const current = visible.filter(({ details: { taskId } }) => {
-    if (!taskId) return true;
-    if (tasks.has(taskId)) return false;
-    tasks.add(taskId);
-    return true;
-  });
-  return page(
-    current.slice(offset, offset + pageSize + 1).map(({ message, details }) => ({
-      ...noticeRef(message, details),
-      preview: textPage(details.text, 0, 160).text,
-    })),
-    offset,
-  );
-}
-
-function validNotice(messages: Messages, message: Message, data: MessageData) {
-  return (
-    data.type === 'notify' &&
-    data.principal !== 'runtime' &&
-    !data.only_if_active &&
-    !['expired', 'withdrawn', 'superseded'].includes(message.state) &&
-    !obsoleteProgress(messages.ports.store, message, data)
-  );
-}
-
-function noticeRef(message: Message, data: MessageData) {
-  return {
-    id: message.id,
-    source: data.sender,
-    sourceRef: data.sourceRef ?? null,
-    taskId: data.taskId ?? null,
-    createdAt: data.createdAt,
-    deliveryState: message.state,
-  };
+  return { asOf, ...page(items.slice(start, start + pageSize + 1), start) };
 }
 
 function page<T>(items: T[], offset: number) {

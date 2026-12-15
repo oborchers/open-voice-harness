@@ -2,7 +2,7 @@ import {
   previousMessageRouting,
   previousMessageToken as createToken,
 } from '../fixtures/message-access';
-import { afterEach, expect, test } from 'bun:test';
+import { afterEach, expect, spyOn, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,6 +12,7 @@ import { startTestRuntime as start } from '../fixtures/runtime';
 import { rpc } from './mcp-helper';
 import { client, provider } from './live-tool-helper';
 import { virtualTime } from '../unit/time';
+import { clock } from '../../packages/server/src/platform/runtime';
 import type {
   MessageView,
   ExternalInput,
@@ -385,6 +386,61 @@ test('REST operations share durable IDs after real process-state restart; the sp
     (await post(runtime.url + 'v1/messages/ask', { ...ask, question: 'Changed' })).status,
   ).toBe(409);
 });
+test('MCP notice expiry ends pending delivery and keeps its original handle and deadline', async () => {
+  let now = Date.now();
+  const controlled = spyOn(clock, 'now').mockImplementation(() => new Date(now).toISOString());
+  try {
+    const runtime = launch(setup());
+    const params = { name: 'notify', arguments: { ...notice, expires_in: 1 } };
+    const first = (await rpc(runtime.url, 'tools/call', params)).result;
+    expect(first).toMatchObject({ status: 'working', resultType: 'task' });
+    const taskId = first['taskId'] as string;
+    const get = () => rpc(runtime.url, 'tasks/get', { taskId });
+    const fetchNotice = () =>
+      rpc(runtime.url, 'tools/call', {
+        name: 'messages/get',
+        arguments: { message_id: taskId },
+      });
+    const stored = runtime.messages.get(taskId);
+    now += 999;
+    expect((await get()).result['status']).toBe('working');
+    now++;
+    expect((await get()).result).toMatchObject({
+      status: 'failed',
+      lastUpdatedAt: stored.details.expiresAt,
+      error: { message: 'Message expired' },
+    });
+    expect((await rpc(runtime.url, 'tools/call', params)).result).toMatchObject({
+      taskId,
+      status: 'failed',
+    });
+    expect((await fetchNotice()).result['structuredContent']).toEqual({
+      ...stored,
+      validity: 'expired',
+    });
+
+    const sent = runtime.messages.notify({
+      ...notice,
+      idempotency_key: 'in-flight-notice',
+      priority: 'silent',
+      expires_in: 1,
+    });
+    const attempt = runtime.attention.take?.('silent');
+    if (!attempt) throw new Error('Expected an in-flight delivery attempt');
+    const sentTask = () => rpc(runtime.url, 'tasks/get', { taskId: sent.message.id });
+    now += 1000;
+    expect(runtime.messages.get(sent.message.id).validity).toBe('expired');
+    expect((await sentTask()).result).toMatchObject({ status: 'working' });
+    runtime.attention.settle?.(attempt.attemptId, { outcome: 'accepted' });
+    expect((await sentTask()).result).toMatchObject({
+      status: 'completed',
+      result: { structuredContent: { validity: 'expired' } },
+    });
+  } finally {
+    controlled.mockRestore();
+  }
+});
+
 test('REST validates idempotency, keeps long notices and returns handles for polling', async () => {
   const runtime = launch(setup());
   const input = { ...notice };

@@ -25,6 +25,13 @@ export const messageTools = [
         sender: { type: 'string', minLength: 1, maxLength: 200 },
         key: { type: 'string', minLength: 1, maxLength: 200 },
         idempotency_key: { type: 'string', minLength: 1, maxLength: 200 },
+        expires_in: {
+          type: 'number',
+          exclusiveMinimum: 0,
+          maximum: 2592000,
+          description:
+            'Notice validity in seconds from first acceptance. If omitted, the notice has no time limit.',
+        },
         only_if_active: {
           type: 'boolean',
           description:

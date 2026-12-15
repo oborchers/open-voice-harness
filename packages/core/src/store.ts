@@ -20,17 +20,20 @@ import type {
   Digest,
   SecretAudit,
   Task,
+  TaskId,
   ToolCallData,
 } from './contracts';
 import { ApprovalModes } from './approval-mode';
 import { TypedInputs } from './typed-inputs';
 import { Conversations } from './conversations';
 import { ConversationMemory } from './conversation-memory';
+import { noticeIsCurrent } from './notice-validity';
 import { VoiceState } from './voice-state';
 import {
   actionableCalls,
   failedForwards,
   initializeSchema,
+  noticeReplacementCandidates,
   openMessages,
   openRequests,
   openTasks,
@@ -318,7 +321,10 @@ export class Store {
         ORDER BY rowid`,
       )
       .all(id, id, id, id) as Row[];
-    return rows.map(({ value }) => parseRecord(JSON.parse(value)));
+    const now = this.voice.now();
+    return rows
+      .map(({ value }) => parseRecord(JSON.parse(value)))
+      .filter((record) => !record.id.startsWith('msg_') || noticeIsCurrent(record as Message, now));
   }
   taskPage(id: SessionId, limit: number, offset: number): { tasks: Task[]; total: number } {
     return this.db.transaction(() => {
@@ -394,6 +400,9 @@ export class Store {
     if (selection === 'queued')
       return this.matchRecords(id, deliverableMessages, [], 'records_queued_messages');
     return this.matchRecords(id, "kind='msg'");
+  }
+  keyedNotices(id: SessionId, key: string, principal: string, taskId?: TaskId): Message[] {
+    return this.matchRecords(id, noticeReplacementCandidates, [key, principal, taskId ?? null]);
   }
   hasAnnouncement(id: SessionId, origin: string, text: string): boolean {
     return !!this.db
@@ -514,11 +523,12 @@ export class Store {
     ).map((row) => parseRecord(JSON.parse(row.value)) as T);
   }
   snapshot(id: SessionId, includeTyped = false): Snapshot {
+    const now = this.voice.now();
     return this.db.transaction(() => ({
       session: this.session(id),
       tasks: this.matchRecords(id, openTasks, [], 'records_open_tasks'),
       requests: this.openRequests(id),
-      messages: this.messages(id, 'queued'),
+      messages: this.messages(id, 'queued').filter((message) => noticeIsCurrent(message, now)),
       ...(includeTyped
         ? { typed: this.typed.active(id), activeVoiceTools: this.voice.activeTools(id) }
         : {}),

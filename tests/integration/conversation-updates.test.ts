@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from 'bun:test';
+import { afterEach, expect, spyOn, test } from 'bun:test';
 import { FakeAgent } from '@ovh/agents';
 import { conversationId } from '@ovh/core';
 import type {
@@ -13,6 +13,8 @@ import type {
   TaskId,
 } from '@ovh/core/contracts';
 import { createToken } from '@ovh/server';
+import { clock } from '../../packages/server/src/platform/runtime';
+import { grantFixtureMessages } from '../fixtures/message-access';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { client, geminiPeer, provider } from './live-tool-helper';
 import { cleanup, outcome, workspace } from './mcp-helpers';
@@ -94,6 +96,7 @@ debounceSeconds=1`);
   };
   return {
     ...launch(),
+    options,
     launch,
     agents,
     token,
@@ -138,7 +141,7 @@ type Runtime = ReturnType<typeof start>;
 
 async function send(
   app: { runtime: Runtime; token: string },
-  kind: 'notify' | 'ask' | 'get',
+  kind: 'notify' | 'ask' | 'get' | 'cancel',
   value: object,
   status = 200,
 ) {
@@ -426,4 +429,162 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
     expect(repeated.result).toEqual(outcomePage.result);
     expect(app.agents.reduce((total, backend) => total + backend.submissions, 0)).toBe(2);
   }, 10000);
+}
+
+for (const adapter of ['gpt-live', 'gemini-live'] as const) {
+  test(`${adapter} refreshes live notice facts and reads their history on request`, async () => {
+    let now = Date.now();
+    const controlled = spyOn(clock, 'now').mockImplementation(() => new Date(now).toISOString());
+    try {
+      const app = setup(adapter);
+      const session = app.runtime.store.events(0)[0]!.sessionId;
+      const task = outcome(
+        await app.runtime.tools.invoke('agent_submit', {
+          agent: 'worker',
+          prompt: 'Run the test suite',
+          idempotency_key: 'independent-suite',
+        }),
+      );
+      expect(task.status).toBe('succeeded');
+      const { taskId } = task.result as { taskId: TaskId };
+      await until(() => app.agents[0]!.submissions === 1);
+      finishAgents(app, session, taskId);
+      const completed = app.runtime.store.record(taskId)!;
+      if (!('conversationId' in completed)) throw new Error('Expected completed task');
+      app.runtime.store.putRecord({
+        ...completed,
+        data: { ...completed.data, noticePending: false },
+      });
+      const second = createToken(app.options, 'independent');
+      for (const token of [app.token, second]) grantFixtureMessages(app.options, token, session);
+      const call = await client(app.runtime.url, cleanup);
+      expect(JSON.stringify(app.frames())).toContain('Previously delivered notices');
+      const before = app.frames().length;
+      const postNotice = (token: string, text: string, expires_in?: number) =>
+        send({ runtime: app.runtime, token }, 'notify', {
+          sender: 'Shared name',
+          priority: 'silent',
+          key: 'location',
+          idempotency_key: text,
+          text,
+          expires_in,
+        });
+      const old = await postNotice(app.token, 'Earlier office');
+      const independent = await postNotice(second, 'Independent office');
+      expect(app.frames()).toHaveLength(before);
+      const notices = { ...overview, view: 'notices' };
+      const read = (label: string, input: JsonValue = notices) =>
+        app.tool(label, 'conversation_updates', input);
+      expect(await read('before-correction')).toMatchObject({
+        result: {
+          items: [
+            { id: independent.message.id, preview: independent.details.text },
+            { id: old.message.id, preview: old.details.text, validity: 'current' },
+          ],
+        },
+      });
+      const current = await postNotice(app.token, 'Office until the deadline', 1);
+      expect(current.details.sourceRef).toBe(old.details.sourceRef);
+      expect(current.details.sourceRef).not.toBe(independent.details.sourceRef);
+      const questionView = await send(app, 'ask', {
+        sender: 'Shared name',
+        question,
+        idempotency_key: 'separate-question',
+        expires_in: 60,
+      });
+      const callerText = 'Where should I plan the meeting now?';
+      const typedOffset = app.frames().length;
+      const typed = await fetch(
+        new URL(`v1/conversations/${conversationId(session)}/messages`, app.runtime.url),
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'typed-location' },
+          body: JSON.stringify({ text: callerText }),
+        },
+      );
+      expect(typed.status).toBe(200);
+      await until(() => JSON.stringify(app.frames().slice(typedOffset)).includes(callerText));
+      const updated = await read('after-correction');
+      expect(updated).toMatchObject({
+        result: {
+          items: [
+            {
+              id: current.message.id,
+              preview: current.details.text,
+              expiresAt: current.details.expiresAt,
+            },
+            { id: independent.message.id, preview: independent.details.text },
+          ],
+        },
+      });
+      expect(JSON.stringify(updated)).not.toContain(old.details.text);
+      const historic = { ...overview, view: 'notice_history' };
+      expect(await read('read-superseded', { ...historic, id: old.message.id })).toMatchObject({
+        result: {
+          source: 'Shared name',
+          sourceRef: old.details.sourceRef,
+          createdAt: old.details.createdAt,
+          validity: 'superseded',
+          text: old.details.text,
+        },
+      });
+      const after = app.frames().length;
+      now += 1000;
+      expect((await postNotice(app.token, current.details.text, 1)).validity).toBe('expired');
+      expect(app.frames()).toHaveLength(after);
+      expect(app.summaryRequests()).toBe(0);
+      expect(await read('after-deadline')).toMatchObject({
+        result: {
+          items: [{ id: independent.message.id, preview: independent.details.text }],
+          nextOffset: null,
+        },
+      });
+      expect(await read('read-expired', { ...historic, id: current.message.id })).toMatchObject({
+        result: {
+          sourceRef: current.details.sourceRef,
+          createdAt: current.details.createdAt,
+          expiresAt: current.details.expiresAt,
+          validity: 'expired',
+          text: current.details.text,
+        },
+      });
+      expect(
+        await read('questions-after-deadline', { ...overview, view: 'questions' }),
+      ).toMatchObject({
+        result: { items: [{ id: questionView.message.id, answerTool: 'ask_answer' }] },
+      });
+      expect(
+        await app.tool('completed-task', 'agent_result', {
+          task_id: taskId,
+          offset: 0,
+          length: 2000,
+          view: null,
+        }),
+      ).toMatchObject({ result: { output: answer, state: 'completed' } });
+      await send({ runtime: app.runtime, token: second }, 'cancel', {
+        message_id: independent.message.id,
+      });
+      expect(await read('after-withdrawal')).toMatchObject({ result: { items: [] } });
+      expect(
+        await read('read-withdrawn', { ...historic, id: independent.message.id }),
+      ).toMatchObject({
+        result: {
+          validity: 'withdrawn',
+          text: independent.details.text,
+          sourceRef: independent.details.sourceRef,
+        },
+      });
+      call.ws.send(JSON.stringify({ type: 'finish' }));
+      await call.closed;
+      app.close();
+      const reopened = app.launch().runtime;
+      const saved = await history(reopened, session);
+      for (const notice of [old, current])
+        expect(saved.filter(({ messageId }) => messageId === notice.message.id)).toMatchObject([
+          { text: notice.details.text },
+        ]);
+    } finally {
+      controlled.mockRestore();
+    }
+  });
 }
