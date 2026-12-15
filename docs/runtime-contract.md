@@ -2186,6 +2186,21 @@ when the provider supplies it. Older grants show an expiry after their next
 token exchange if the provider supplies one. Sign-out removes the shared local
 grant. It affects all operators using this OVH home.
 
+**Reload Tools** reads every tool page for one enabled server in the selected
+conversation. It replaces that server’s catalog after all pages succeed. The
+row shows additions, removals and changed descriptors. If a page fails, retry
+from the same row. The operation uses the profile’s discovery permissions and
+`pre_tool` hook. For an imported executable, the first action discloses the
+executable and a second action can start it.
+
+The refreshed routes are available to `mcp_call` if that tool is offered in
+the current call. Integrations that use the conversation’s shared `McpCall`
+port use the same routes. Agents with their own connections retain their own
+discovery and authorization. A catalog change leaves calls already dispatched
+to the server running and starts no model turn. See the capability matrices
+for [GPT-Live](live-capabilities.md#gpt-live) and
+[Gemini Live](live-capabilities.md#gemini-live) for direct declarations during calls.
+
 The browser uses the same OAuth discovery, PKCE, refresh and grant store as the
 command line. Its callback is `<public_url>/v1/settings/mcp/callback` for an
 OpenID Connect deployment. On a direct loopback browser, it uses the current
@@ -2197,8 +2212,10 @@ and command-line sign-in registers a new client for the different callback URI.
 Providers that only accept a separate loopback callback can still use
 `ovh mcp login` on the host. A browser sign-in expires after five minutes.
 
-The browser listener admits the list, sign-in, callback and sign-out routes to
-signed-in browser operators or a direct unauthenticated loopback browser.
+The browser listener admits the list, sign-in, callback, sign-out and reload
+routes to signed-in browser operators or a direct unauthenticated loopback
+browser. Send `POST /v1/settings/mcp/reload-tools` from the same origin with the
+configured server name in the `server` field.
 Sign-in and sign-out are same-origin writes for already configured HTTP OAuth
 servers. The callback also requires the initiating browser session or, on
 loopback, its short-lived HttpOnly cookie. A callback can be used once.

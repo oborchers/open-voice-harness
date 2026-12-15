@@ -1,4 +1,5 @@
 import { GptDelegationUpdate } from './gpt-delegation-update';
+import { GptToolUpdate } from './gpt-tool-update';
 import { providerDiagnostic, type ProviderDiagnostic } from './provider-diagnostic';
 import { gptConnectionOptions } from './adapter-settings';
 import { audioSpec, LiveConnectionRejected } from '@ovh/core/contracts';
@@ -78,6 +79,7 @@ export class GptLive implements LiveAdapter {
   private omittedOnFallback = 0;
   protected startupInstructions: string[] = [];
   private readonly delegationUpdate: GptDelegationUpdate;
+  private readonly toolUpdate: GptToolUpdate;
   constructor(
     private readonly factory: LiveSocketFactory,
     private readonly scheduler?: Scheduler,
@@ -98,6 +100,11 @@ export class GptLive implements LiveAdapter {
     this.delegationUpdate = new GptDelegationUpdate(
       (event) => this.ready && (this.socket?.send(JSON.stringify(event)) ?? false),
       scheduler,
+    );
+    this.toolUpdate = new GptToolUpdate(
+      (event) => this.socket?.send(JSON.stringify(event)) ?? false,
+      scheduler,
+      (error) => this.commandRejected(providerDiagnostic(error), ''),
     );
   }
   subscribe(listener: (event: LiveEvent) => void): () => void {
@@ -123,6 +130,13 @@ export class GptLive implements LiveAdapter {
   ): Promise<LiveSelectionStatus['status']> {
     return this.delegationUpdate.update(selection, changeId, report);
   }
+  updateTools: NonNullable<LiveAdapter['updateTools']> = (tools, rejected) =>
+    this.toolUpdate.update(
+      this.ready ? this.startupInput : undefined,
+      tools,
+      rejected,
+      this.client,
+    );
   connect(input: LiveConnect, recording?: LiveRecording): void {
     input = this.delegationUpdate.connect(input);
     const connection = gptConnectionOptions(input.options);
@@ -140,8 +154,7 @@ export class GptLive implements LiveAdapter {
     this.contextUsed = context.used;
     this.generation = input.providerGen;
     this.connectionId = 'connection-' + ++connectionSequence;
-    this.position = 0;
-    this.segment = 0;
+    this.position = this.segment = 0;
     this.codec = new GptAudio(audioFormat);
     this.expiresAt = undefined;
     this.active = true;
@@ -236,6 +249,7 @@ export class GptLive implements LiveAdapter {
     if (!this.active && !this.ready) return;
     this.active = false;
     this.ready = false;
+    this.toolUpdate.close();
     this.injections.clear();
     this.speechIdle?.();
     this.speechIdle = undefined;
@@ -270,7 +284,7 @@ export class GptLive implements LiveAdapter {
       this.started(event);
       return;
     }
-    if (this.delegationUpdate.event(type, event)) return;
+    if (this.delegationUpdate.event(type, event) || this.toolUpdate.event(type, event)) return;
     this.client?.event(event);
     if (type === gptProviderEvents.usageUpdated) this.usage(event);
     else if (this.powerEvent(type)) return;

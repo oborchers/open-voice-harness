@@ -82,12 +82,26 @@ export interface GptSessionUpdate {
     delegation: {
       type: "responses";
       responses: {
-        model: string;
+        [k: string]: unknown;
+      } & {
+        model?: string;
+        tools?: JsonValue[];
         reasoning?: {
           effort?: "none" | "low" | "medium" | "high" | "xhigh" | "max";
           summary?: "auto" | "concise" | "detailed";
         };
       };
+    };
+  };
+}
+/**
+ * This interface was referenced by `HttpsJsonSchemaOrgOvhLiveProviders`'s JSON-Schema
+ * via the `definition` "GeminiToolUpdate".
+ */
+export interface GeminiToolUpdate {
+  contextUpdate: {
+    tools: {
+      tools: JsonValue[];
     };
   };
 }

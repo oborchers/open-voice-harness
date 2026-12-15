@@ -9,7 +9,7 @@ export interface EffectPermit {
 export interface ToolEffect {
   handler: ToolHandler;
   validate(input: JsonValue): boolean;
-  source: string | ((input: JsonValue, result: JsonValue) => string);
+  source: string | ((input: JsonValue, result: JsonValue, dispatchSource?: string) => string);
   target?: (input: JsonValue) => { name: string; input: JsonValue; approvalKey?: string };
 }
 /** Raw handlers require the gate's permit even when the registry is available for registration. */
