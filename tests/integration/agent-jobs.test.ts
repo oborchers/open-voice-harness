@@ -967,8 +967,12 @@ test('changing transcript verification keeps a local token, its question and its
     });
   expect((await verify()).status).toBe(403);
   expect((await change(true, same)).status).toBe(403);
+  const beforeGrant = (await rest('/v1/events', owner)).body!.getReader();
+  cleanup.push(() => void beforeGrant.cancel().catch(() => {}));
+  expect((await beforeGrant.read()).done).toBe(false);
   const grant = await change(true);
   expect(grant.status).toBe(200);
+  expect((await beforeGrant.read()).done).toBe(true);
   expect(await grant.json()).not.toHaveProperty('token');
   expect(await (await verify()).json()).toMatchObject({ entries: [{ text: 'Proof fixture' }] });
   expect((await verify(same)).status).toBe(403);

@@ -327,6 +327,7 @@ test('permission and revoke actions identify the correct same-name token before 
   await render(app, 'Access to this server');
   await click('Allow transcript verification for laptop (tok_2)');
   expect(page()).toContain('read user speech and typed text by ID');
+  expect(page()).toContain('Reconnect with the same token to use the new permission');
   expect(app.log.some((line) => line.startsWith('token '))).toBe(false);
   await click('Confirm allow transcript verification for laptop (tok_2)');
   expect(app.log).toContain(

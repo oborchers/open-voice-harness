@@ -97,7 +97,7 @@ function consequence(mode: ReviewAction, transcriptVerify: boolean) {
     return 'The old token stops working and its open connections close. The new token keeps the same permissions and access to open questions and jobs.';
   return transcriptVerify
     ? 'The client loses access to transcript proofs and user text. Its open connections close. It can reconnect with the same token and retrieve its own answers and job results.'
-    : transcriptScope;
+    : `${transcriptScope} Open connections for this identity will close. Reconnect with the same token to use the new permission.`;
 }
 
 function Review({
