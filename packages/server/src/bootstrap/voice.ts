@@ -63,7 +63,8 @@ export function voiceRelay(
     language?: string | undefined;
     definitions(): LiveTool[];
     hostedTools: HostedTool[];
-    instructions: ReturnType<typeof instructionSources>;
+    instructions(): ReturnType<typeof instructionSources>;
+    startCall(): void;
     attention?: AttentionSignal;
     endSession?: () => void;
     expireVoiceMessages?: () => void;
@@ -92,10 +93,9 @@ export function voiceRelay(
     spend: tools.spend,
     hearingCapture: tools.hearingCapture,
     digest,
-    recordingProfile: recordingProfile(
-      config.profile,
-      [...core.core, ...tools.instructions].map(({ text }) => text).join('\n'),
-    ),
+    startCall: () => tools.startCall(),
+    recordingProfile: () =>
+      recordingProfile(config.profile, [...core.core, ...tools.instructions()]),
     token: newToken,
     summary: !resolved.summary
       ? undefined
@@ -108,7 +108,7 @@ export function voiceRelay(
         : undefined;
       const plan = planLiveInstructions(
         instructionCore(loaded, timestamp),
-        tools.instructions,
+        tools.instructions(),
         resolved,
         available,
       );
@@ -149,10 +149,10 @@ function voiceHooks(
   };
 }
 
-function recordingProfile(profile: RuntimeConfig['profile'], prompt: string) {
+function recordingProfile(profile: RuntimeConfig['profile'], parts: { text: string }[]) {
   const adapter = profile.live.adapter;
   return JSON.stringify({
-    prompt,
+    prompt: parts.map(({ text }) => text).join('\n'),
     adapter,
     credentials: profile.live.adapters?.[adapter ?? '']?.secrets,
     secretStore: profile.secret_store,

@@ -110,11 +110,7 @@ export function PageContent({ page, ...props }: ContentProps & { page: PageId })
     case 'diagnostics':
       return <EffectiveConfiguration api={api} signIn={signIn} />;
     case 'personalization':
-      return (
-        <Loaded load={() => api.ruleFiles()} signIn={signIn}>
-          {(files) => <Personalization files={files} />}
-        </Loaded>
-      );
+      return <Personalization api={api} calling={props.calling} signIn={signIn} />;
     case 'mcp':
       return <McpServers api={api} env={env} calling={props.calling} signIn={signIn} />;
     case 'account':

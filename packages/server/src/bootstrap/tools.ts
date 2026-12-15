@@ -1,4 +1,8 @@
-import { instructionSources, registerInstructionReader } from './live-instructions';
+import {
+  instructionReader,
+  instructionSources,
+  registerInstructionReader,
+} from './live-instructions';
 import { searchBackends } from '@ovh/live';
 import { externalEnvelope, taskToolResults, parseHooks, EffectGate } from '@ovh/core';
 import type { Store } from '@ovh/core';
@@ -13,11 +17,18 @@ import type {
   ResolvedSources,
   PendingInput,
 } from '@ovh/core/contracts';
-import { Tools, builtins, skillTools, McpTools, registerTaskResult } from '@ovh/tools';
+import {
+  Tools,
+  builtins,
+  skillTools,
+  McpTools,
+  registerTaskResult,
+  sourcePrompt,
+} from '@ovh/tools';
 import type { SourceLayer } from '@ovh/tools';
 import { clock, identity, readLayer } from '../platform/runtime';
 import { ToolRuntime } from '../platform/tool-runtime';
-import { loadSources } from './sources';
+import { loadSources, selectedRuleFiles, withRules, workspaceRules } from './sources';
 import { sourceFile, skillResource } from '../platform/source-files';
 import { mcpRuntime } from '../platform/mcp-runtime';
 import { builtinExecutor } from './search';
@@ -146,27 +157,27 @@ export function toolServices(
   sessionId: SessionId,
   loaded: { cwd: string; home: string; config: EffectiveConfig },
   backends: ReadonlyMap<string, SearchBackend> = searchBackends,
-  ports: { secrets?: Omit<SecretOptions, 'home'>; searchHttp?: SearchHttp } = {},
+  ports: {
+    secrets?: Omit<SecretOptions, 'home'>;
+    searchHttp?: SearchHttp;
+    rules?: ReturnType<typeof workspaceRules>;
+  } = {},
 ) {
   const { config, cwd } = loaded;
   const profile = config.values.profile;
-  const { sources, prompt, ruleFiles } = loadSources(loaded, hookLayers(loaded));
-  for (const message of sources.diagnostics ?? [])
+  const rules = ports.rules ?? workspaceRules(loaded);
+  const local = loadSources(loaded, hookLayers(loaded), rules.current());
+  const { sources } = local;
+  const diagnostic = (message: string) =>
     store.recordEvent(sessionId, 'sources.diagnostic', { message });
+  sources.diagnostics?.forEach(diagnostic);
   const runtime = new ToolRuntime(cwd, profile);
   const boundary = toolBoundary(store, sessionId, runtime, sources, cwd);
   const approval = builtinApproval({ store, sessionId, loaded });
   const tools = new Tools(boundary, withFolderPreview(profile.tools?.enabled));
   const { mcp, closeMcp, remoteTasks } = diagnosedMcp(loaded, sources, store, sessionId);
   let gate: EffectGate;
-  if (sources.mcpServers.length)
-    mcp.install(
-      tools,
-      { invoke: (...args) => gate.invoke(...args) },
-      {
-        invoke: (name, input, _id, _background, signal) => gate.invokeModel(name, input, signal),
-      },
-    );
+  if (sources.mcpServers.length) installMcpTools(mcp, tools, () => gate);
   config.mcp = { ...sources, instructions: [], skills: [], hooks: [] };
   builtins(
     tools,
@@ -174,7 +185,8 @@ export function toolServices(
     builtinExecutor({ profile, store, sessionId, home: loaded.home, ports, mcp, runtime }),
   );
   const http = installHttp(tools, loaded, ports.secrets, { store, sessionId });
-  const instructions = installSourceTools(tools, store, sessionId, sources, profile);
+  installSourceTools(tools, store, sessionId, sources);
+  const ruleState = ruleTools(tools, rules, local, config, diagnostic);
   const hostedTools = searchCatalog(profile, tools, backends);
   return {
     reloadMcpTools: mcpReload(mcp, boundary, approval, profile.tools?.enabled),
@@ -196,28 +208,79 @@ export function toolServices(
       createGate({ store, sessionId, identity, executor: tools, boundary, approval }, mcp),
     bind(effectGate: EffectGate) {
       gate = effectGate;
-      return {
-        register: tools.register.bind(tools),
-        definitions: tools.definitions.bind(tools),
-        unavailable: tools.unavailable,
-        invoke: gate.invoke.bind(gate),
-        cancel: gate.cancel.bind(gate),
-        close() {
-          closeMcp();
-          gate.close();
-          runtime.close();
-          http.close();
-        },
-      };
+      return bindTools(tools, gate, () => {
+        closeMcp();
+        gate.close();
+        runtime.close();
+        http.close();
+      });
     },
     mcp,
     remoteTasks,
     sources,
-    ruleFiles,
+    ruleState,
     runtime,
     hostedTools,
-    prompt,
-    voiceTools: { definitions: () => tools.definitions(), hostedTools, instructions },
+    voiceTools: { definitions: () => tools.definitions(), hostedTools, ...ruleState.voice },
+  };
+}
+
+function installMcpTools(mcp: McpTools, tools: Tools, gate: () => EffectGate): void {
+  mcp.install(
+    tools,
+    { invoke: (...args) => gate().invoke(...args) },
+    {
+      invoke: (name, input, _id, _background, signal) => gate().invokeModel(name, input, signal),
+    },
+  );
+}
+
+function bindTools(tools: Tools, gate: EffectGate, close: () => void) {
+  return {
+    register: tools.register.bind(tools),
+    definitions: tools.definitions.bind(tools),
+    unavailable: tools.unavailable,
+    invoke: gate.invoke.bind(gate),
+    cancel: gate.cancel.bind(gate),
+    close,
+  };
+}
+
+function ruleTools(
+  tools: Tools,
+  rules: ReturnType<typeof workspaceRules>,
+  { catalog, skillFiles }: Pick<ReturnType<typeof loadSources>, 'catalog' | 'skillFiles'>,
+  { projectTrusted, values: { profile } }: EffectiveConfig,
+  diagnostic: (message: string) => void,
+) {
+  let pinned = rules.current();
+  let parts = instructionSources(withRules(catalog, pinned));
+  const sources = () => withRules(catalog, rules.current());
+  registerInstructionReader(tools, parts, profile);
+  return {
+    sources,
+    prompt: () => sourcePrompt(sources()),
+    files: () => [...selectedRuleFiles(rules.current().snapshot), ...skillFiles],
+    settings(active: boolean, reload: boolean) {
+      if (reload) rules.reload().diagnostics.forEach(diagnostic);
+      return {
+        active: active ? pinned.snapshot : null,
+        next: rules.current().snapshot,
+        projectTrusted,
+        skills: skillFiles,
+      };
+    },
+    voice: {
+      instructions: () => parts,
+      startCall() {
+        const next = rules.current();
+        if (pinned === next) return;
+        pinned = next;
+        parts = instructionSources(withRules(catalog, pinned));
+        tools.removeTool(instructionReader, `tool:${instructionReader}`);
+        registerInstructionReader(tools, parts, profile);
+      },
+    },
   };
 }
 
@@ -261,7 +324,6 @@ function installSourceTools(
   store: Store,
   sessionId: SessionId,
   sources: ResolvedSources,
-  profile: EffectiveConfig['values']['profile'],
 ) {
   registerTaskResult(tools, (taskId) => taskToolResults(store, sessionId, taskId));
   skillTools(tools, sources, {
@@ -274,9 +336,6 @@ function installSourceTools(
       });
     },
   });
-  const instructions = instructionSources(sources);
-  registerInstructionReader(tools, instructions, profile);
-  return instructions;
 }
 
 function searchCatalog(

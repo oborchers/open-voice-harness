@@ -358,6 +358,17 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
     callStatus: () => Promise.resolve({ call: null }),
     endDisplayedCall: () => Promise.resolve({ ended: false }),
     ruleFiles: () => Promise.resolve([]),
+    instructions: () =>
+      Promise.resolve({
+        active: null,
+        next: {
+          loadedAt: at,
+          levels: [{ kind: 'global-rule', folder: '~/.ovh', file: null, shadowed: [] }],
+        },
+        projectTrusted: false,
+        skills: [],
+      }),
+    reloadInstructions: () => api.instructions(),
     mcpSettings: () =>
       Promise.resolve({
         servers: [],

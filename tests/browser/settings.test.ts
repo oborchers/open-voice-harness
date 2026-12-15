@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, type Page } from 'playwright';
@@ -10,7 +10,7 @@ const wide = { width: 1200, height: 900 };
 
 async function withSettings(
   path: string,
-  work: (page: Page) => Promise<void>,
+  work: (page: Page, home: string) => Promise<void>,
   viewport = wide,
   setup?: (home: string) => void,
 ) {
@@ -37,7 +37,7 @@ async function withSettings(
     const page = await browser.newPage({ viewport });
     page.setDefaultTimeout(5000);
     await page.goto(new URL(path, runtime.url).href);
-    await work(page);
+    await work(page, home);
   } finally {
     for (const close of cleanup) await close();
   }
@@ -75,13 +75,24 @@ test('choose a documented language, save a custom tag, and restore the default',
   );
 }, 15000);
 
-test('Personalization shows rule paths and load status with no editable fields', async () => {
+test('Personalization reloads a higher priority rule and shows why the old file was skipped', async () => {
   await withSettings(
     '/settings/personalization',
-    async (page) => {
-      await page.getByText('Loaded', { exact: true }).waitFor();
+    async (page, home) => {
+      await page.getByText(/\/CLAUDE\.md$/).waitFor();
+      const rule = join(home, 'AGENTS.md');
+      writeFileSync(rule, 'Fixture rule content');
+      expect(await page.getByText(/\/AGENTS\.md$/).count()).toBe(0);
+      await page.getByRole('button', { name: 'Reload rules' }).press('Enter');
+      await page.getByText('Rules reloaded', { exact: true }).waitFor();
       expect(await page.getByText(/\/AGENTS\.md$/).count()).toBe(1);
+      expect(await page.getByText(/\/CLAUDE\.md$/).count()).toBe(1);
+      expect(await page.getByText('Skipped because the selected file takes priority').count()).toBe(
+        1,
+      );
+      expect(await page.getByText('Loaded', { exact: true }).count()).toBe(1);
       expect(await page.getByText('Fixture rule content', { exact: true }).count()).toBe(0);
+      expect(readFileSync(rule, 'utf8')).toBe('Fixture rule content');
       expect(
         await page
           .locator('main')
@@ -90,8 +101,8 @@ test('Personalization shows rule paths and load status with no editable fields',
           .count(),
       ).toBe(0);
     },
-    wide,
-    (home) => writeFileSync(join(home, 'AGENTS.md'), 'Fixture rule content'),
+    narrow,
+    (home) => writeFileSync(join(home, 'CLAUDE.md'), 'Original fixture rule'),
   );
 });
 

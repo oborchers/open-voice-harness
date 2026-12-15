@@ -3163,12 +3163,29 @@ language, if set. Send a language tag in `PUT /v1/settings/live` to save it
 for the next call. Omit the field to keep the current choice, or send
 `"language": null` to restore the profile default.
 
-`GET /v1/settings/rule-files` returns the current runtime’s selected rule
+`GET /v1/settings/rule-files` returns the next selected rule
 files and discovered, allowed skills with their load status to browser
 operators. Paths are relative to the project
 (`./`), the home used for source discovery (`~/`), or a configured skill
 directory outside those roots (`…/`). Skill symlinks show the path used for
 discovery. The response contains no rule text or diagnostic details.
+
+`GET /v1/settings/instructions` reports the loaded rule snapshot for the
+next call and new text-model requests, plus the active call snapshot if
+one exists. Each snapshot records its load time and the rule selection at
+each eligible directory. It lists existing files skipped because of priority
+and marks a selected file that could not be read. An unreadable winner still
+takes priority over the other files. The response uses the same display
+paths as the rule-files endpoint and includes the current skill inventory.
+
+Send `POST /v1/settings/instructions` from the browser to read local rule
+files again. This updates the next snapshot for the working folder.
+The active call, including reconnections and provider renewals, keeps its
+original rules. Messages routed directly through that call keep its rules
+too. Text-model requests and built-in agent tasks keep the snapshot they
+had when accepted, including while queued.
+Reloading rules does not change installed skills, start tools or providers,
+edit files or switch conversations.
 
 The server discovers models using each adapter’s own credential. It caches
 results for five minutes and logs provider lookup failures. Send

@@ -317,12 +317,16 @@ test('settings API uses server routes and same-origin mutations', async () => {
   });
   await api.setApprovalMode('ask');
   await api.ruleFiles();
+  await api.instructions();
+  await api.reloadInstructions();
   expect(sent.map((item) => [item.path, item.method])).toEqual([
     ['/v1/settings/live', 'GET'],
     ['/v1/settings/effective', 'GET'],
     ['/v1/settings/live', 'PUT'],
     ['/v1/settings/approvals', 'PUT'],
     ['/v1/settings/rule-files', 'GET'],
+    ['/v1/settings/instructions', 'GET'],
+    ['/v1/settings/instructions', 'POST'],
   ]);
   expect(sent[2]?.body).toBe(
     JSON.stringify({ adapters: { 'gpt-live': { configVersion: 1, values: { voice: 'juni' } } } }),
