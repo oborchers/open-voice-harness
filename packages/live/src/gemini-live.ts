@@ -104,6 +104,9 @@ export class GeminiLive implements LiveAdapter {
   private emit(event: LiveEvent): void {
     this.listeners.forEach((listener) => listener(event));
   }
+  updateTools(tools: NonNullable<LiveConnect['tools']>) {
+    return this.session.updateTools(tools);
+  }
   connect(input: LiveConnect): void {
     if (!input.model) throw new LiveConnectionRejected('Gemini requires a model');
     if (input.hostedTools?.length || input.options !== undefined)

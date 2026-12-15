@@ -191,7 +191,7 @@ function serverApi(
     open: () => !closed,
   });
   const apiOptions = (): ApiOptions => holder.active()?.apiOptions ?? initialApi;
-  const mcp = mcpSettings(holder.current, browserAuth);
+  const mcp = mcpSettings(holder.current, browserAuth, () => holder.active()?.runtimes);
   const initialApi = setupApi(
     loaded,
     state,

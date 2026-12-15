@@ -8,6 +8,7 @@ import type {
   ExternalEnvelope,
   LiveCapabilities,
   LiveConnect,
+  LiveTool,
   InjectionMode,
   AgentCapabilities,
   TaskText,
@@ -54,6 +55,7 @@ export interface Digest {
 }
 
 export type LiveDelegationSelection = Pick<LiveSelectionStatus, 'model' | 'reasoningEffort'>;
+export type LiveToolUpdate = 'current-call' | 'sent' | 'next-call';
 
 export interface LiveAdapter {
   readonly capabilities: LiveCapabilities;
@@ -77,6 +79,8 @@ export interface LiveAdapter {
     context?: { interruptionId: string; responseId: string | null },
   ): boolean;
   power?(state: string): boolean;
+  /** Replaces declarations without starting a turn or reconnecting. */
+  updateTools?(tools: LiveTool[], rejected: () => void): LiveToolUpdate | Promise<LiveToolUpdate>;
   updateDelegation?(
     selection: LiveDelegationSelection,
     changeId: string,

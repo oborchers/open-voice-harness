@@ -4,6 +4,7 @@
 
 ### Added
 
+- Reload a configured MCP server’s tool catalog from Settings. The result shows added and removed tools and when the call can use them.
 - See how agents run delegated work alongside the call's reasoning model. Tasks keep their original execution route in conversation history.
 
 ### Fixed

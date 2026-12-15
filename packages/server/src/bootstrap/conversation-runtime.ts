@@ -9,7 +9,8 @@ import type { AgentPorts, MessageRouting } from './agents';
 import { builtinPorts } from './builtin';
 import { clientDispatcherPorts } from './client-dispatcher';
 import { clientToolAllowed } from './client-policy';
-import { liveAdapter, voiceRelay } from './voice';
+import { liveAdapter, voiceRelay, voiceToolCatalog } from './voice';
+import { mcpVoiceTools } from './mcp-voice-tools';
 import { liveSecrets, summarySecrets } from './secrets';
 import type { configuration } from './configuration';
 import { externalEnvelope } from '@ovh/core';
@@ -26,6 +27,7 @@ import type {
   RegisteredLiveAdapter,
   JsonValue,
   RuntimeConfig,
+  ResolvedLive,
   Scheduler,
 } from '@ovh/core/contracts';
 import type { SecretOptions } from '../platform/secrets';
@@ -170,7 +172,6 @@ function assembleVoice(
   cleanup.unshift(() => agentControl.close());
   services.approval.bind(agentControl.inputs);
   services.remoteTasks.start(agentControl.messages);
-  const live = provider.adapter;
   const dispatcher = voiceDispatcher(store, sessionId, provider, services, {
     gate,
     messages: agentControl.messages,
@@ -179,7 +180,7 @@ function assembleVoice(
   cleanup.unshift(() => dispatcher.close());
   const owned = ownedVoice(
     {
-      live,
+      live: provider.adapter,
       services,
       tools,
       agentControl,
@@ -200,6 +201,7 @@ function assembleVoice(
     },
     liveProvider: provider.current,
     liveAdapterId: provider.adapterId,
+    reloadMcpTools: voiceMcpReload(provider, services, () => owned.audio.callState.ready),
     callReasoning: () =>
       owned.audio.callActive
         ? callReasoning(
@@ -209,6 +211,29 @@ function assembleVoice(
           )
         : undefined,
     ruleFiles: services.ruleFiles,
+  };
+}
+function voiceMcpReload(
+  provider: ReturnType<typeof runtimeLive>,
+  services: ReturnType<typeof toolServices>,
+  ready: () => boolean,
+) {
+  const describe = mcpVoiceTools(
+    provider,
+    ready,
+    () => voiceToolCatalog(provider.profile(), callCatalog(provider.resolved(), services)).tools,
+    (name) => services.mcp.serverFor(name),
+  );
+  return async (name: string, signal: AbortSignal) => {
+    const catalog = await services.reloadMcpTools(name, signal);
+    return catalog?.status === 'ready' ? describe(name, catalog) : catalog;
+  };
+}
+function callCatalog(resolved: ResolvedLive, services: ReturnType<typeof toolServices>) {
+  return {
+    ...services.voiceTools,
+    ...(resolved.canonicalTools ? { definitions: () => services.tools.modelDefinitions() } : {}),
+    resolved,
   };
 }
 function callReasoning(
@@ -325,9 +350,7 @@ function callAudio(
     { ...loaded, config: { ...loaded.config, values: { ...loaded.config.values, profile } } },
     provider.adapter,
     {
-      ...services.voiceTools,
-      ...(resolved.canonicalTools ? { definitions: () => services.tools.modelDefinitions() } : {}),
-      resolved,
+      ...callCatalog(resolved, services),
       language:
         loaded.config.origins['profile.language'] === 'defaults' ? undefined : profile.language,
       timers: ports.liveScheduler,

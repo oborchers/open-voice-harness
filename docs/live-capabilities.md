@@ -209,6 +209,20 @@ reader is unavailable or the core prompt is too large, the call gives a local
 error with source paths and sizes. `ovh doctor` reports the planned delivery
 and identifies sources that cannot fit.
 
+## Refreshing MCP tools
+
+| Adapter and mode                                         | Direct tools in an open call                                                                                                                                                                                                                                                         |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| GPT-Live with Responses delegation (WebSocket or WebRTC) | Replaces the tool list with `session.update` on the existing control channel. The row reports the provider acknowledgment. Responses validation can still fail after that acknowledgment. [GPT-Live delegation guide](https://developers.openai.com/api/docs/guides/live-delegation) |
+| GPT-Live with client delegation (WebSocket or WebRTC)    | The next local dispatcher request uses the new declarations and the existing profile’s permissions.                                                                                                                                                                                  |
+| Gemini 4 Live (WebSocket)                                | Sends `contextUpdate.tools` on the existing socket. Gemini applies updates in message order and sends no separate acknowledgment. [Gemini session management](https://aistudio.google.com/docs/live-api/session-management#context-updates)                                          |
+| Other Gemini models (WebSocket)                          | Direct changes appear at the next call or normal provider setup. These models have no verified live update in OVH.                                                                                                                                                                   |
+
+If the current call already offers `mcp_call`, it can use the refreshed routes
+as soon as the reload succeeds, including tools that lack a direct declaration.
+Reloading starts no model turn. An explicit retry can resend an unconfirmed
+catalog update.
+
 ## Text inference
 
 This matrix applies to `profile.dispatcher`, the built-in agent's `model`, and

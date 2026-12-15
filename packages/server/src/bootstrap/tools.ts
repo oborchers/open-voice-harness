@@ -115,6 +115,29 @@ function createGate(options: ConstructorParameters<typeof EffectGate>[0], mcp: M
     toolDisplayName: (name) => mcp.displayName(name),
   });
 }
+function mcpReload(
+  mcp: McpTools,
+  boundary: ToolBoundary,
+  approval: ReturnType<typeof builtinApproval>,
+  enabled: string[] | undefined,
+) {
+  return async (name: string, signal: AbortSignal) => {
+    if (!mcp.taskClient(name)) return;
+    const tool = 'mcp_discover';
+    if (enabled && !enabled.includes(tool)) return { status: 'denied' as const };
+    if (approval.required(tool)) return { status: 'denied' as const };
+    const decision = await boundary.before(
+      boundary.next(),
+      tool,
+      { server: name, cursor: null },
+      { source: 'mcp:catalog' },
+      signal,
+    );
+    if (!decision.allowed) return { status: 'denied' as const };
+    signal.throwIfAborted();
+    return mcp.reload(name, signal);
+  };
+}
 export function toolServices(
   store: Store,
   sessionId: SessionId,
@@ -148,11 +171,10 @@ export function toolServices(
     builtinExecutor({ profile, store, sessionId, home: loaded.home, ports, mcp, runtime }),
   );
   const http = installHttp(tools, loaded, { home: loaded.home, ...ports.secrets });
-  installSourceTools(tools, store, sessionId, sources);
-  const instructions = instructionSources(sources);
-  registerInstructionReader(tools, instructions, profile);
+  const instructions = installSourceTools(tools, store, sessionId, sources, profile);
   const hostedTools = searchCatalog(profile, tools, backends);
   return {
+    reloadMcpTools: mcpReload(mcp, boundary, approval, profile.tools?.enabled),
     envelope: (text: string) =>
       boundary.envelope({
         id: boundary.next(),
@@ -236,7 +258,8 @@ function installSourceTools(
   store: Store,
   sessionId: SessionId,
   sources: ResolvedSources,
-): void {
+  profile: EffectiveConfig['values']['profile'],
+) {
   registerTaskResult(tools, (taskId) => taskToolResults(store, sessionId, taskId));
   skillTools(tools, sources, {
     load: (skill, resource) => {
@@ -248,6 +271,9 @@ function installSourceTools(
       });
     },
   });
+  const instructions = instructionSources(sources);
+  registerInstructionReader(tools, instructions, profile);
+  return instructions;
 }
 
 function searchCatalog(

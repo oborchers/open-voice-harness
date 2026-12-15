@@ -3,13 +3,14 @@ import { harness } from './helpers';
 import { expect, test } from 'bun:test';
 import { FakeLive } from '@ovh/live';
 import { replaceableLive } from '../../packages/server/src/bootstrap/replaceable-live';
+import { mcpVoiceTools } from '../../packages/server/src/bootstrap/mcp-voice-tools';
 import { effectiveConfig, externalEnvelope, profileText } from '@ovh/core';
 const fakeConfig = () =>
   effectiveConfig(
     [{ name: 'test', value: { config_version: 1, profile: { live: { adapter: 'fake' } } } }],
     false,
   );
-import type { LiveAdapter, LiveEvent } from '@ovh/core/contracts';
+import type { LiveAdapter, LiveEvent, LiveTool } from '@ovh/core/contracts';
 
 test('provider replacement retains subscriptions and forwards optional and required ports', async () => {
   const first = new FakeLive();
@@ -94,3 +95,64 @@ test('provider replacement retains subscriptions and forwards optional and requi
   expect(seen).toHaveLength(2);
   live.close();
 });
+
+test.each([['new'], []])(
+  'retries an unconfirmed replacement from an explicit reload (%j)',
+  async (...names) => {
+    const adapter: LiveAdapter = new FakeLive();
+    const requests: string[][] = [];
+    let reject!: () => void;
+    adapter.updateTools = (tools, rejected) => {
+      reject = rejected;
+      requests.push(tools.map(({ name }) => name));
+      return requests.length === 1 ? 'sent' : 'current-call';
+    };
+    const profile = fakeConfig().values.profile;
+    const owner = replaceableLive(() => ({
+      adapter,
+      adapterId: 'fixture',
+      resolved: resolvedLive(profile),
+      profile,
+    }));
+    const tool = (name: string): LiveTool => ({ name, description: name, parameters: {} });
+    const current = [
+      tool('b__other'),
+      tool('mcp_call'),
+      ...names.map((name) => tool(`a__${name}`)),
+    ];
+    owner.adapter.connect({
+      providerGen: 1,
+      history: [],
+      instructions: profileText('fixture'),
+      tools: [tool('a__old'), tool('b__other'), tool('mcp_call')],
+    });
+    const reload = mcpVoiceTools(
+      owner,
+      () => true,
+      () => current,
+      (name) => name.split('__')[0],
+    );
+    const catalog = {
+      status: 'ready' as const,
+      tools: names.map((name) => ({ name, qualifiedName: `a__${name}` })),
+      added: names,
+      removed: ['old'],
+      updated: [],
+    };
+    expect(await reload('a', catalog)).toMatchObject({
+      directUpdate: 'sent',
+      tools: names.map(() => ({ direct: 'sent', generic: 'current-call' })),
+    });
+    const same = { ...catalog, added: [], removed: [] };
+    expect(await reload('a', same)).toMatchObject({
+      directUpdate: 'current-call',
+      tools: names.map(() => ({ direct: 'current-call' })),
+    });
+    expect(await reload('a', same)).toMatchObject({ directUpdate: 'unchanged' });
+    expect(requests).toEqual([current.map(({ name }) => name), current.map(({ name }) => name)]);
+    reject();
+    expect(await reload('a', same)).toMatchObject({ directUpdate: 'current-call' });
+    expect(requests).toHaveLength(3);
+    owner.adapter.close();
+  },
+);

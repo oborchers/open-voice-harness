@@ -39,6 +39,10 @@ const echoSchema = {
 export function httpPeer(
   options: {
     tools?: { name: string; description?: string; inputSchema: JsonValue; _meta?: JsonValue }[];
+    listTools?: (cursor?: string) => {
+      tools: { name: string; inputSchema: JsonValue }[];
+      nextCursor?: string;
+    } | null;
     capabilities?: JsonValue;
     result?: JsonValue | ((name: string | undefined, args: JsonValue | undefined) => JsonValue);
     callGate?: Promise<void>;
@@ -224,6 +228,14 @@ export function httpPeer(
         };
       } else if (value.method === 'tools/list') {
         counts.list++;
+        if (options.listTools) {
+          const result = options.listTools(value.params?.cursor);
+          return Response.json({
+            jsonrpc: '2.0',
+            id: value.id,
+            ...(result ? { result } : { error: { code: -32603, message: 'Fixture page failed' } }),
+          });
+        }
         if (options.tools)
           return Response.json({ jsonrpc: '2.0', id: value.id, result: { tools: options.tools } });
         if (options.mode === 'agent') {

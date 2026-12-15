@@ -294,10 +294,12 @@ test('MCP settings send only the configured server name with each write', async 
   await api.mcpSettings();
   await api.mcpSignIn('linear');
   await api.mcpSignOut('linear');
+  await api.mcpReloadTools('linear');
   expect(sent.map((item) => [item.path, item.method, item.body])).toEqual([
     ['/v1/settings/mcp', 'GET', undefined],
     ['/v1/settings/mcp/sign-in', 'POST', JSON.stringify({ server: 'linear' })],
     ['/v1/settings/mcp/sign-out', 'POST', JSON.stringify({ server: 'linear' })],
+    ['/v1/settings/mcp/reload-tools', 'POST', JSON.stringify({ server: 'linear' })],
   ]);
 });
 

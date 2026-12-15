@@ -56,6 +56,9 @@ export class ClientDispatcher {
   get pending(): boolean {
     return this.queue.length > 0 || this.calls.size > 0;
   }
+  updateTools(tools: LiveTool[]): void {
+    this.options.input.tools = tools;
+  }
   constructor(
     private readonly options: {
       ports: ClientDispatcherPorts;
