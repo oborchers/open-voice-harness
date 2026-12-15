@@ -259,6 +259,11 @@ export interface SecretStore {
   remove?(name: string): Promise<void>;
 }
 
+export type AttachmentAvailability = NonNullable<
+  | import('./generated').TranscriptAttachment['availability']
+  | import('./generated').TranscriptAttachment['availabilityIssue']
+>;
+
 /** Local attachment storage is supplied by the platform and scoped to a conversation. */
 export interface ConversationAttachments {
   readonly policy: import('./generated').AttachmentPolicy;
@@ -270,8 +275,13 @@ export interface ConversationAttachments {
     session: SessionId,
     id: import('./generated').AttachmentId,
   ): import('./generated').ConversationAttachment;
-  read(session: SessionId, id: import('./generated').AttachmentId): Uint8Array;
-  exists(session: SessionId, id: import('./generated').AttachmentId): boolean;
+  download(
+    session: SessionId,
+    id: import('./generated').AttachmentId,
+  ):
+    | { attachment: import('./generated').ConversationAttachment; bytes: Uint8Array }
+    | { status: 'missing' | 'forbidden' };
+  availability(session: SessionId, id: import('./generated').AttachmentId): AttachmentAvailability;
   source(
     session: SessionId,
     id: import('./generated').AttachmentId,

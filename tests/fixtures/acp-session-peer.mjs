@@ -26,7 +26,7 @@ const settings = () => variant === 'dedicated' ? {
 } : { configOptions: configs };
 
 function turn(prompt, reply) {
-  block({ type: 'text', text: 'Neue Antwort 🔊' });
+  block({ type: 'text', text: variant === 'files' ? 'Plain path: /agent/not-returned.pdf' : 'Neue Antwort 🔊' });
   if (prompt[0].text === 'lose') {
     process.stdout.write('', () => process.exit(1));
     return;
@@ -34,9 +34,13 @@ function turn(prompt, reply) {
   block({ type: 'image', data: 'aW1hZ2U=', mimeType: 'image/png' });
   block({ type: 'audio', data: 'YXVkaW8=', mimeType: 'audio/wav' });
   block({ type: 'resource_link', uri: 'file:///agent/docs', name: 'Docs' });
-  block({ type: 'resource', resource: { uri: 'file:///agent/text', mimeType: 'text/plain', text: 'ö🔊'.repeat(6500) } });
+  const document = (variant === 'files' ? prompt[0].text : '') + 'ö🔊'.repeat(6500);
+  block({ type: 'resource', resource: { uri: 'file:///agent/text', mimeType: 'text/plain', text: document } });
   block({ type: 'resource', resource: { uri: 'file:///agent/blob', mimeType: 'application/octet-stream', blob: 'YmxvYg==' } });
   block({ type: 'text', text: 'Internal deliberation' }, 'agent_thought_chunk');
+  if (variant === 'files') block({
+    type: 'resource', resource: { uri: 'file:///agent/thought', text: 'Internal resource' },
+  }, 'agent_thought_chunk');
   update({ sessionUpdate: 'plan', entries: Array.from({ length: 40 }, (_, i) => ({
     content: `Plan ${i} ${'ü'.repeat(250)}`, priority: 'medium', status: 'pending',
   })) });
@@ -74,6 +78,9 @@ for await (const line of createInterface({ input: process.stdin })) {
     if (method === 'session/load') {
       block({ type: 'text', text: 'Prior user prompt' }, 'user_message_chunk');
       block({ type: 'text', text: 'Prior answer' });
+      if (variant === 'files') block({
+        type: 'resource', resource: { uri: 'file:///agent/replayed', text: 'Prior resource' },
+      });
     }
     reply(settings());
     pendingModeUpdate = true;

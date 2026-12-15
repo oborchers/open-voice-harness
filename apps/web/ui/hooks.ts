@@ -169,17 +169,19 @@ export function useHistory(
   useEffect(() => {
     if (!id) return;
     let current = true;
-    api.view(id).then(
+    api.view(id, { includeAttachmentStatus: true }).then(
       (view) => current && setHistory({ id, target, ...view, failed: false }),
-      (error: unknown) =>
-        current &&
-        setHistory({
+      (error: unknown) => {
+        if (!current) return;
+        const missing = error instanceof ApiError && error.status === 404;
+        setHistory((previous) => ({
+          ...(previous?.id === id && !missing ? previous : { entries: [] }),
           id,
           target,
-          entries: [],
           failed: true,
-          missing: error instanceof ApiError && error.status === 404,
-        }),
+          missing,
+        }));
+      },
     );
     return () => {
       current = false;

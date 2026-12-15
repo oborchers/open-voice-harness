@@ -4018,6 +4018,10 @@ export interface TranscriptAttachment {
    * Reported for local attachments when the conversation view checks file availability.
    */
   availability?: "available" | "missing";
+  /**
+   * Why this local attachment could not be checked. Forbidden means access was denied. Unavailable means the storage check failed for another reason.
+   */
+  availabilityIssue?: "forbidden" | "unavailable";
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

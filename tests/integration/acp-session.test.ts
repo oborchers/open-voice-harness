@@ -1,10 +1,19 @@
 import { afterEach, expect, test } from 'bun:test';
-import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { Database } from 'bun:sqlite';
+import {
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { taskText } from '@ovh/core';
+import { conversationId, taskText } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
-import type { ExternalAgentResult } from '@ovh/core/contracts';
+import type { ConversationView, ExternalAgentResult } from '@ovh/core/contracts';
 import { createToken } from '@ovh/server';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { waitAgentTask } from './agent-wait';
@@ -86,6 +95,107 @@ args=${JSON.stringify([resolve('tests/fixtures/acp-session-peer.mjs'), log, vari
       .map((line) => JSON.parse(line) as Call);
   return { app, auth, other, messages, options };
 }
+
+test('embedded results remain distinct by task, survive the journal index upgrade, and download exact bytes', async () => {
+  const f = fixture('files');
+  const session = f.app.store.conversations.selected(f.options.cwd)!;
+  const conversation = conversationId(session);
+  const other = conversationId(f.app.store.create(f.options.cwd).id);
+  const prefix = `/v1/conversations/${conversation}`;
+  const files = async (app: ReturnType<typeof start>) => {
+    const response = await fetch(app.url + prefix + '?includeAttachmentStatus=true');
+    expect(response.status).toBe(200);
+    const body = await response.text();
+    expect(body).not.toContain('ö🔊'.repeat(20));
+    expect(body).not.toContain('YmxvYg==');
+    expect(body).not.toContain('Internal resource');
+    expect(body).not.toContain('Prior resource');
+    expect(body).not.toContain('file:///agent/docs');
+    return (JSON.parse(body) as ConversationView).entries.filter(
+      ({ attachments }) => attachments?.length,
+    );
+  };
+  const first = f.app.agents.submit('worker', taskText('blue'), 'blue');
+  await waitAgentTask(f.app.store, first.taskId, 'completed');
+  const second = f.app.agents.submit('worker', taskText('yellow'), 'yellow', [], {
+    resumeTaskId: first.taskId,
+  });
+  await waitAgentTask(f.app.store, second.taskId, 'completed');
+  const calls = f.messages();
+  expect(calls.map(({ method }) => method)).toContain('session/load');
+  const verify = async (app: ReturnType<typeof start>) => {
+    const results = await files(app);
+    expect(results.map(({ taskId }) => taskId)).toEqual([first.taskId, second.taskId]);
+    const references = [];
+    for (const [index, result] of results.entries()) {
+      expect(result.toolEvent?.kind).toBe('agent_result');
+      const attachments = result.attachments!;
+      expect(attachments.map(({ name, availability }) => [name, availability])).toEqual(
+        ['Agent image.png', 'Agent audio.wav', 'text', 'blob'].map((name) => [name, 'available']),
+      );
+      references.push(...attachments.map(({ reference }) => reference));
+      const read = async (reference: string) => {
+        const reply = await fetch(app.url + reference);
+        expect(reply.status).toBe(200);
+        expect(reply.headers.get('x-content-type-options')).toBe('nosniff');
+        return reply.text();
+      };
+      expect(await read(attachments[0]!.reference)).toBe('image');
+      expect(await read(attachments[1]!.reference)).toBe('audio');
+      expect(await read(attachments[2]!.reference)).toBe(
+        ['blue', 'yellow'][index] + 'ö🔊'.repeat(6500),
+      );
+      expect(await read(attachments[3]!.reference)).toBe('blob');
+      expect(
+        (await fetch(app.url + attachments[2]!.reference.replace(conversation, other))).status,
+      ).toBe(404);
+    }
+    expect(new Set(references).size).toBe(8);
+    expect(f.messages()).toEqual(calls);
+    return references;
+  };
+  await verify(f.app);
+  f.app.close();
+
+  // The recorded frame format has not changed. Removing the new index leaves
+  // the exact state written by the previous runtime in this disposable database.
+  const path = join(f.options.home, 'state', 'runtime.sqlite');
+  const previous = new Database(path, { create: false });
+  try {
+    previous.exec('DROP TABLE acp_result_files; PRAGMA user_version=7');
+  } finally {
+    previous.close();
+  }
+
+  const upgraded = start(f.options);
+  cleanup.push(() => upgraded.close());
+  const references = await verify(upgraded);
+  const backups = `${path}.backups`;
+  const [backup] = readdirSync(backups).filter((name) => name.endsWith('.sqlite'));
+  expect(backup).toBeDefined();
+  using saved = new Database(join(backups, backup!), { readonly: true });
+  expect(saved.query('PRAGMA user_version').get()).toEqual({ user_version: 7 });
+  expect(
+    (saved.query('SELECT count(*) AS total FROM acp_output').get() as { total: number }).total,
+  ).toBeGreaterThan(0);
+  upgraded.close();
+  const reopened = start(f.options);
+  cleanup.push(() => reopened.close());
+  expect(await verify(reopened)).toEqual(references);
+  expect(
+    (
+      await fetch(reopened.url + prefix, {
+        method: 'DELETE',
+        headers: { 'Idempotency-Key': 'remove-with-results' },
+      })
+    ).status,
+  ).toBe(200);
+  expect((await fetch(reopened.url + references[0]!)).status).toBe(404);
+  using removed = new Database(path, { readonly: true });
+  expect(removed.query('SELECT count(*) AS total FROM acp_result_files').get()).toEqual({
+    total: 0,
+  });
+});
 
 test('stdio negotiates grouped and boolean settings and retains every block and tool update across bounded pages', async () => {
   const { app, messages } = fixture(

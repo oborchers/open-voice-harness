@@ -23,6 +23,13 @@ export interface ThreadItem {
   /** Why a typed message got no answer. */
   error?: string;
 }
+
+export function threadItemTarget(item: Pick<ThreadItem, 'id' | 'toolEvent' | 'replyTo'>): string {
+  if (!item.toolEvent) return `transcript-${item.id}`;
+  const prefix = item.toolEvent.kind === 'task_reply' || item.replyTo ? 'result' : 'tool';
+  return `${prefix}-${item.id}`;
+}
+
 function playback(entry: TranscriptEntry): { playback?: Playback } {
   if (entry.role === 'user' || entry.toolEvent) return {};
   if (entry.hearing === 'interrupted') return { playback: 'interrupted' };
@@ -124,6 +131,8 @@ function startToolRow(item: ThreadItem, entry: TranscriptEntry, key: string | un
 function mergeToolOutcome(prior: ToolRow, item: ThreadItem): void {
   const previous = prior.item.toolEvent!;
   const next = item.toolEvent!;
+  if (item.attachments)
+    prior.item.attachments = [...(prior.item.attachments ?? []), ...item.attachments];
   // The submit receipt reports acceptance. The agent result reports the task outcome.
   if (
     previous.kind === 'agent_call' &&
@@ -170,6 +179,8 @@ function mergeToolRow(
 
 function speech(item: ThreadItem, fragments: TranscriptEntry[], known: Set<number>): void {
   item.text = voiceBlockText(fragments);
+  const attachments = fragments.flatMap((entry) => entry.attachments ?? []);
+  if (attachments.length) item.attachments = attachments;
   item.fresh = fragments.some(({ sequence }) => !known.has(sequence));
   for (const entry of fragments) {
     if (item.playback === 'interrupted') break;
@@ -184,9 +195,11 @@ function visibleEntries(
   conversationId: string,
 ): TranscriptEntry[] {
   const bySequence = new Map<number, TranscriptEntry>();
-  for (const entry of [...history, ...Object.values(live)])
-    if (entry.conversationId === conversationId && !entry.toolDelivery)
-      bySequence.set(entry.sequence, entry);
+  for (const entry of [...history, ...Object.values(live)]) {
+    if (entry.conversationId !== conversationId || entry.toolDelivery) continue;
+    const attachments = entry.attachments ?? bySequence.get(entry.sequence)?.attachments;
+    bySequence.set(entry.sequence, attachments ? { ...entry, attachments } : entry);
+  }
   const entries = [...bySequence.values()].sort((a, b) => a.sequence - b.sequence);
   const representedTasks = new Set(
     entries
@@ -196,7 +209,8 @@ function visibleEntries(
       .map(({ taskId }) => taskId),
   );
   return entries.filter(
-    ({ kind, taskId }) => kind !== 'task_notice' || !representedTasks.has(taskId),
+    ({ kind, taskId, attachments }) =>
+      kind !== 'task_notice' || !representedTasks.has(taskId) || !!attachments?.length,
   );
 }
 

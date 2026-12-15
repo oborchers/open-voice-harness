@@ -24,8 +24,11 @@
 - Download a conversation's stored transcript as UTF-8 Markdown from its options menu. The file includes timestamps, speakers, tool activity and attachment references, with notes for interrupted playback and missing files.
 - Rename any conversation from its options menu. A profile can also opt into one short topic title through a configured text or summary model.
 - Search saved conversation titles and messages in the current working folder. Open a match directly in the transcript while a call continues elsewhere.
+- Open **Files** in a conversation to find uploads and files embedded in Agent Client Protocol results across the saved transcript. Repeated references share one row, with links back to their messages.
 
 ### Fixed
+
+- Downloading an attachment whose stored content has been removed now returns HTTP 404. Same-name uploads remain independent.
 
 - Process long, unbroken text in diagnostic messages without repeatedly scanning the same word for URL credentials.
 - Starting OVH during an update now tolerates a brief database lock when another command opens the same history.
