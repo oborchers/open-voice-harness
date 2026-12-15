@@ -198,6 +198,7 @@ ${textRoute}`);
     try {
       const a = app.store.conversations.selected(options.cwd)!;
       const voice = await client(app.url, cleanup);
+      peer.answer('Bereit.');
       peer.input(greeting);
       peer.answer('Ja, ich höre dich.');
       await Bun.sleep(20);
@@ -330,6 +331,7 @@ model="fixture-summary"
 api_key="env:OVH_FIXTURE_KEY"
 contextWindowTokens=4096
 maxOutputTokens=48
+networkIdleMs=3000
 maxUsdPerHour=${limit}
 inputUsdPerMillion=0.1
 outputUsdPerMillion=0.5

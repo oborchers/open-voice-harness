@@ -464,9 +464,64 @@ test('title input uses transcript neighbors within the conversation despite glob
     expect(visible).toBe('Die Druckerei sucht neues Papier. Was empfiehlst du?');
     expect(store.conversations.titles.question(a, answer)).toBe(visible);
 
-    const next = store.transcript(a, { ...user, text: 'Wie lange ist das Museum geöffnet?' })!;
+    const next = store.transcript(a, { ...user, text: 'Wie lange ist ' })!;
+    store.transcript(a, {
+      role: 'agent',
+      origin: 'agent',
+      text: 'Found the hours',
+      hearing: 'received',
+    });
+    store.transcript(a, {
+      ...assistant,
+      text: '',
+      toolEvent: { kind: 'tool_result', tool: 'read', state: 'running' },
+    });
+    const last = store.transcript(a, { ...user, text: 'das Museum geöffnet?' })!;
     const secondAnswer = store.transcript(a, { ...assistant, text: 'Bis achtzehn Uhr.' })!;
-    expect(store.conversations.titles.question(a, secondAnswer)).toBe(next.text);
+    expect(store.conversations.titles.question(a, secondAnswer)).toBe(next.text + last.text);
+
+    const afterReconnect = store.transcript(a, { ...assistant, providerGen: 2, text: 'Ready.' })!;
+    expect(store.conversations.titles.question(a, afterReconnect)).toBe('');
+    store.transcript(a, {
+      role: 'user',
+      origin: 'typed',
+      text: 'This is a typed turn.',
+      hearing: 'received',
+    });
+    const unsolicited = store.transcript(a, {
+      ...assistant,
+      providerGen: 2,
+      text: 'Ready again.',
+    })!;
+    expect(store.conversations.titles.question(a, unsolicited)).toBe('');
+  } finally {
+    store.close();
+  }
+});
+
+test('the selected event stream includes other titles from the same folder only', () => {
+  const { store } = harness();
+  try {
+    const active = store.create('/project').id;
+    const other = store.create('/project').id;
+    const foreign = store.create('/elsewhere').id;
+    const watermark = store.watermark();
+    store.recordEvent(other, 'conversation.title', { title: 'Paper order' });
+    store.recordEvent(other, 'conversation.transcript', { text: 'Other transcript' });
+    store.recordEvent(foreign, 'conversation.title', { title: 'Other folder' });
+    const scope = { folder: '/project', conversationTitles: true };
+    const seen = store.events(watermark, 10, active, scope);
+    expect(seen).toMatchObject([{ type: 'conversation.title', sessionId: other }]);
+    expect(store.events(watermark, 10, active)).toEqual([]);
+    store.recordEvent(other, 'record.changed', {
+      id: 'task_fixture',
+      data: { requester: 'worker' },
+    });
+    const owned = store.events(watermark, 10, undefined, {
+      folder: '/project',
+      own: { owner: 'worker', principal: 'worker' },
+    });
+    expect(owned).toMatchObject([{ type: 'record.changed', sessionId: other }]);
   } finally {
     store.close();
   }

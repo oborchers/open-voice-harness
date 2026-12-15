@@ -52,7 +52,6 @@ function titleModel(
     const maxInput = new TextEncoder().encode(JSON.stringify(turn)).length + 512;
     if (maxInput + maxOutput > window) return;
     let charge: number | undefined;
-    let sent = false;
     const track = modelUsage(store, {
       source: 'title',
       sessionId,
@@ -63,28 +62,23 @@ function titleModel(
       http,
       key: async () => selected.key(),
       maxRetries: 0,
-      usage: (credentialed) => {
-        if (!store.conversations.titles.pending(sessionId))
-          throw new Error('Conversation already named');
-        if (hourly !== undefined) {
-          charge = store.conversation.reserve(cost(maxInput, maxOutput), hourly);
-          if (charge === undefined) throw new Error('Title budget exhausted');
-        }
-        const settle = track(credentialed);
-        sent = true;
-        return settle;
-      },
+      usage: (credentialed) =>
+        store.transaction(() => {
+          if (!store.conversations.titles.pending(sessionId))
+            throw new Error('Conversation already named');
+          if (hourly !== undefined) {
+            charge = store.conversation.reserve(cost(maxInput, maxOutput), hourly);
+            if (charge === undefined) throw new Error('Title budget exhausted');
+          }
+          return track(credentialed);
+        }),
     });
     const signal = idle ? AbortSignal.any([lifetime, AbortSignal.timeout(idle)]) : lifetime;
-    try {
-      const result = await provider.turn(turn, signal);
-      const measured = result.inputTokens !== undefined && result.outputTokens !== undefined;
-      if (charge !== undefined && measured)
-        store.conversation.settle(charge, cost(result.inputTokens!, result.outputTokens!));
-      if (measured && result.finish === 'stop') return result.text;
-    } finally {
-      if (!sent && charge !== undefined) store.conversation.settle(charge, 0);
-    }
+    const result = await provider.turn(turn, signal);
+    const measured = result.inputTokens !== undefined && result.outputTokens !== undefined;
+    if (charge !== undefined && measured)
+      store.conversation.settle(charge, cost(result.inputTokens!, result.outputTokens!));
+    if (measured && result.finish === 'stop') return result.text;
   };
 }
 

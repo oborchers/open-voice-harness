@@ -1,5 +1,4 @@
 import { configuredTitles } from './title-model';
-import { createOwnedRuntime } from './owned-runtime';
 import { liveSelectionChanges } from './live-selection-changes';
 import { approvalSettings, auditConfig, auditedSettings } from './config-audit';
 import { version } from '../version';
@@ -15,7 +14,7 @@ import { InputError } from '@ovh/core/contracts';
 import { messageRouting } from './message-routing';
 import { AttachmentFiles } from '../platform/attachments';
 import type { BrowserAuth } from '../ingress/browser-auth';
-import { bindVoicePorts } from './conversation-runtime';
+import { bindVoicePorts, createOwnedRuntime } from './conversation-runtime';
 import type { RuntimePorts, VoiceRuntimePorts } from './conversation-runtime';
 import { conversationRuntimes } from './conversation-runtimes';
 import { serverLock } from '../platform/server-lock';

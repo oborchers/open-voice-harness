@@ -52,8 +52,8 @@ export class ConversationTitles {
     }
     if (!newest) return '';
     // Match the history's ordering when the provider supplies timing or contribution IDs.
-    const fragments = voiceBlocks(entries.reverse()).get(newest.sequence);
-    return fragments?.map(({ text }) => text).join('') ?? '';
+    const fragments = voiceBlocks(entries.reverse()).get(newest.sequence)!;
+    return fragments.map(({ text }) => text).join('');
   }
 
   private *before(id: SessionId, cursor: number): Iterable<TranscriptEntry> {
