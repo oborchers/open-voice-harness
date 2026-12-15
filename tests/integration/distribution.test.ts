@@ -218,6 +218,12 @@ test('archive update verifies the release, preserves failures, and restarts with
         fetch(new URL(path, url), { ...init, signal: AbortSignal.timeout(5000) });
       const cleanup: (() => void)[] = [];
       try {
+        const updates = await request('v1/settings/updates', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', Origin: new URL(url).origin },
+          body: JSON.stringify({ enabled: false }),
+        });
+        expect(updates.status).toBe(200);
         await client(url, cleanup);
         const page = (await (await request('v1/conversations')).json()) as ConversationPage;
         const path = `v1/conversations/${page.selectedId}`;
@@ -237,6 +243,11 @@ test('archive update verifies the release, preserves failures, and restarts with
         expect(updated.exitCode).toBe(0);
         expect(updated.stdout.toString()).toContain('restart OVH');
         expect(await (await request('healthz')).text()).toBe(`ok ${initialVersion}`);
+        expect(await (await request('v1/settings/updates')).json()).toEqual({
+          enabled: false,
+          runningVersion: initialVersion.trim(),
+          status: 'disabled',
+        });
         return saved;
       } finally {
         for (const close of cleanup) close();
@@ -255,6 +266,11 @@ test('archive update verifies the release, preserves failures, and restarts with
     expect(readdirSync(join(prefix, 'lib/ovh'))).toHaveLength(2);
     await withInstalledServer(command, root, async (url) => {
       expect(await (await fetch(url + 'healthz')).text()).toBe(`ok ${nextVersion}`);
+      expect(await (await fetch(url + 'v1/settings/updates')).json()).toEqual({
+        enabled: false,
+        runningVersion: nextVersion.trim(),
+        status: 'disabled',
+      });
       const page = (await (await fetch(url + 'v1/conversations')).json()) as ConversationPage;
       expect(page.selectedId).toBe(saved.conversation.id);
       const reopened = (await (

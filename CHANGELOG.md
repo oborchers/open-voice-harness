@@ -23,6 +23,7 @@
 - Copy the original text of a single spoken or typed answer from its transcript entry. If the clipboard is unavailable, the answer remains available for manual selection.
 - Save a local copy of the runtime database before a schema upgrade, including when a token command opens it first.
 - Run `ovh update` to refresh a verified installer-managed archive or see how to update a Homebrew or source installation. Restart OVH separately to use the update.
+- In Settings → Updates, see the running version and how to install an available release. You can turn off the server’s background release check.
 - See how agents run delegated work alongside the call's reasoning model. Tasks keep their original execution route in conversation history.
 - Check a coding agent’s connection in Settings without submitting work. See the supported actions and billing route, allow local voice handoffs separately and choose a default for new tasks.
 - Review who can use this server’s API and MCP under Access to this server. Create, renew and revoke local tokens, and change transcript verification while keeping the same token, messages and jobs.

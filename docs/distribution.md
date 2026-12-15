@@ -143,6 +143,12 @@ directory together in `libexec`. Once the maintainer has published the formula t
 
 ### Updates
 
+**Settings > Updates** shows the version running on the server. If GitHub has a
+newer release, the page shows the matching update instructions. The server
+checks when the page opens and reuses the result for an hour. Turn off
+**Check for updates** to stop these requests across browsers and server
+restarts. The running version stays visible if GitHub cannot be reached.
+
 Run `ovh update` through the active command installed by the archive installer.
 It downloads and verifies the latest release before changing the command link.
 If the download or verification fails, resolve the reported error and retry.

@@ -1045,6 +1045,10 @@ Browser exceptions are explicit method/path pairs:
   tokens, command lines and credentials. If this server cannot offer local
   editing, the snapshot includes a relative display path to `profile.toml`.
 - `GET` and `PUT` for `/v1/settings/approvals`, `/v1/settings/earcons` and `/v1/settings/live`.
+- `GET` and `PUT` for `/v1/settings/updates`. Reads show the running build and the
+  state of the release check. An authenticated same-origin browser can save the
+  server-wide preference with `PUT`. The server starts a background check on
+  demand when enabled and shares the result across browsers for an hour.
 - `GET /v1/settings/client-access` for the browser operator. This reports the
   authentication mode, issued token IDs and permissions, the active configured
   token ID if present, and OAuth clients with an active grant when remote OAuth

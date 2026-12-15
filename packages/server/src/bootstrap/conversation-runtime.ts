@@ -53,6 +53,7 @@ export interface RuntimePorts {
   liveScheduler?: Scheduler;
   remoteTaskTiming?: RemoteTaskTiming;
   liveModelGet?: LiveModelCatalogPorts['get'];
+  releaseFetch?: import('../platform/release-settings').ReleaseFetch;
   /** Looks up coding agent programs on the server's PATH. */
   hasProgram?: (name: string) => boolean;
   preferredAgent?: { name: string | null };
