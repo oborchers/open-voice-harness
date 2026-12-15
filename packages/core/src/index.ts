@@ -54,7 +54,7 @@ export { EffectGate } from './effect-gate';
 export { RuntimeFailure as isRuntimeFailure } from './generated/validators.js';
 export { initializeSchema, runtimeSchemaVersion } from './sqlite-schema';
 
-export { parseSecretWrite } from './validation';
+export { parseProviderCredentialCheck, parseSecretWrite } from './validation';
 
 export { parseAgentActivity } from './validation';
 
@@ -69,7 +69,7 @@ export { parseMcpServerInput } from './validation';
 export { parseExternalAgentSubmit, parseAgentTaskInput, parseAgentResultInput } from './validation';
 export { parseTypedMessageInput, parseAttachmentUpload } from './validation';
 
-export { parseLiveSettingsInput, parseSetupInput } from './validation';
+export { parseLiveSettingsInput, parseSetupInput, parseSkillSettingsInput } from './validation';
 export { parseCapabilityChange, parseCodingAgentTokenChange } from './validation';
 
 export { parseEarconSettingsInput } from './validation';

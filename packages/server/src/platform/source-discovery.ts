@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, realpathSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { parse as parseToml, TomlError } from 'smol-toml';
 import type { ResolvedSources, SkillSource } from '@ovh/core/contracts';
 import { markdownMetadata, skillMetadata } from './source-metadata';
@@ -11,12 +11,16 @@ function walk(
   root: string,
   visit: (real: string, installed: string) => boolean,
   diagnostics: string[],
-): void {
-  if (!existsSync(root)) return;
+  skillRoot = false,
+): boolean {
+  if (!skillRoot && !existsSync(root)) return false;
+  let present = true;
   const seen = new Set<string>();
   function directory(path: string): void {
     try {
       const real = realpathSync(path);
+      if (skillRoot && dirname(real) === real)
+        throw new Error('Choose a skill directory inside the filesystem root');
       if (visit(real, path)) return;
       if (seen.has(real)) return;
       seen.add(real);
@@ -28,14 +32,23 @@ function walk(
         if (entry.isDirectory() || entry.isSymbolicLink()) directory(child);
       }
     } catch (error) {
-      diagnostics.push(`${path}: ${String(error)}`);
+      const code = (error as NodeJS.ErrnoException).code;
+      if (path === root && code === 'ENOENT') present = false;
+      else diagnostics.push(sourceError(path, error, skillRoot && path === root));
     }
   }
   directory(root);
+  return present;
 }
+function sourceError(path: string, error: unknown, root: boolean): string {
+  if (root && (error as NodeJS.ErrnoException).code === 'ENOTDIR')
+    return `${path}: Choose a directory instead of a file.`;
+  return `${path}: ${String(error)}`;
+}
+
 export function discoverSkills(root: string, source: string, diagnostics: string[]) {
   const skills: { skill: SkillSource; installed: string }[] = [];
-  walk(
+  const present = walk(
     root,
     (directory, installed) => {
       const path = join(directory, 'SKILL.md');
@@ -54,8 +67,9 @@ export function discoverSkills(root: string, source: string, diagnostics: string
       return true;
     },
     diagnostics,
+    true,
   );
-  return skills;
+  return { skills, present };
 }
 export function discoverAgents(location: SourceLocation, diagnostics: string[]) {
   const definitions: NonNullable<ResolvedSources['agentDefinitions']> = [];

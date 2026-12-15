@@ -65,6 +65,7 @@ export function voiceRelay(
     hostedTools: HostedTool[];
     instructions(): ReturnType<typeof instructionSources>;
     startCall(): void;
+    finishCall?(): void;
     attention?: AttentionSignal;
     endSession?: () => void;
     expireVoiceMessages?: () => void;
@@ -93,7 +94,7 @@ export function voiceRelay(
     spend: tools.spend,
     hearingCapture: tools.hearingCapture,
     digest,
-    startCall: () => tools.startCall(),
+    callLifecycle: tools,
     recordingProfile: () =>
       recordingProfile(config.profile, [...core.core, ...tools.instructions()]),
     token: newToken,

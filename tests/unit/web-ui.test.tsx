@@ -12,6 +12,8 @@ import type {
   LiveSelectionStatus,
   McpServerStatus,
   McpToolReload,
+  SkillSettings,
+  SkillSourceSelection,
 } from '@ovh/core/contracts';
 import { unregisterDom, registerDom } from './web-dom';
 import { afterAll, afterEach, beforeAll, expect, spyOn, test } from 'bun:test';
@@ -2733,8 +2735,10 @@ test('API keys replaces a stored key and explains the ones it cannot change', as
   const app = fakes();
   await settings(app);
   await click('API keys');
-  expect(activePanel().textContent).toContain('saved-keyNot set');
-  expect(activePanel().textContent).toContain('Change it where it is stored');
+  expect(activePanel().textContent).toContain('saved-key');
+  expect(activePanel().textContent).toContain('Key missing');
+  expect(activePanel().textContent).toContain('Set or change this variable on the server');
+  await click('Enter key');
   expect(activePanel().querySelectorAll('form')).toHaveLength(1);
   const submit = async () => {
     const form = activePanel().querySelector('form')!;
@@ -2744,14 +2748,15 @@ test('API keys replaces a stored key and explains the ones it cannot change', as
   await submit();
   expect(app.log).toContain('secret key 6');
   expect(activePanel().textContent).toContain('Saved');
+  await click('Enter key');
   expect(activePanel().querySelector('input')!.value).toBe('');
   app.ports.api.saveSecret = () => Promise.reject(new ApiError(429));
   await submit();
-  expect(activePanel().textContent).toContain('Too many writes.');
+  expect(activePanel().textContent).toContain('Too many attempts.');
   app.ports.api.saveSecret = () => Promise.reject(new ApiError(500, 'internal'));
   await submit();
   expect(activePanel().textContent).toContain(
-    'Key could not be saved. Check the configured store.',
+    'The key could not be saved. Check access to its source.',
   );
 });
 
@@ -2880,6 +2885,196 @@ test('Personalization can retry a reload and keeps the active call rules visible
   expect(active?.textContent).toContain('./CLAUDE.md');
   expect(active?.textContent).not.toContain('./AGENTS.md');
   expect(activePanel().textContent).toContain('Rules reloaded');
+});
+
+test('Personalization keeps the current skill catalog visible through a reload and reports its sources', async () => {
+  const app = fakes();
+  const base = await app.ports.api.skillSettings();
+  const next: SkillSettings['next'] = {
+    loadedAt: '2026-12-15T12:00:00.000Z',
+    roots: [
+      { path: '/shared', kind: 'standard', scope: 'global', status: 'ready', diagnostics: [] },
+      { path: '/project', kind: 'standard', scope: 'project', status: 'missing', diagnostics: [] },
+      {
+        path: '/pi',
+        kind: 'native',
+        native: 'pi',
+        scope: 'global',
+        status: 'ready',
+        diagnostics: [],
+      },
+      { path: '/missing', kind: 'explicit', scope: 'profile', status: 'missing', diagnostics: [] },
+      {
+        path: '/manual',
+        kind: 'explicit',
+        scope: 'profile',
+        status: 'error',
+        diagnostics: ['/manual: Directory read failed', '/manual/folder: Folder read failed'],
+      },
+    ],
+    entries: [
+      {
+        name: 'review',
+        description: 'From Pi',
+        installedPath: '/pi/review/SKILL.md',
+        resolvedPath: '/pi/review/SKILL.md',
+        linked: false,
+        root: 2,
+        status: 'shadowed',
+      },
+      {
+        name: 'review',
+        description: 'From shared',
+        installedPath: '/shared/review/SKILL.md',
+        resolvedPath: '/target/review/SKILL.md',
+        linked: true,
+        root: 0,
+        status: 'selected',
+      },
+      {
+        name: 'filtered',
+        description: 'Filtered description',
+        installedPath: '/manual/filtered/SKILL.md',
+        resolvedPath: '/manual/filtered/SKILL.md',
+        linked: false,
+        root: 4,
+        status: 'filtered',
+      },
+    ],
+  };
+  const shared: SkillSourceSelection = {
+    skill_sources: { value: [], origin: 'global-settings' },
+    skill_paths: { value: ['/manual'], origin: 'profile:global:work' },
+  };
+  const folder: SkillSourceSelection = {
+    skill_sources: { value: ['pi'], origin: 'imported-profile' },
+    skill_paths: { value: ['/missing', '/manual'], origin: 'folder-settings' },
+  };
+  app.ports.api.skillSettings = () =>
+    Promise.resolve({
+      ...base,
+      next,
+      active: next,
+      selection: folder,
+      global: shared,
+      folder,
+    });
+  const reply = Promise.withResolvers<SkillSettings>();
+  const load = spyOn(app.ports.api, 'reloadSkills')
+    .mockRejectedValueOnce(new Error('Offline'))
+    .mockImplementation(() => reply.promise);
+  await settings(app);
+  await click('Personalization');
+  for (const label of [
+    'Skills for the active call',
+    'the imported configuration',
+    'working folder settings',
+    'Lower priority',
+    'Excluded by skill filter',
+    '/target/review/SKILL.md',
+    'Directory read failed',
+    '/manual/folder: Folder read failed',
+    'Directory not found',
+    'A different setting takes priority here',
+  ])
+    expect(activePanel().textContent).toContain(label);
+  await click('Reload skills');
+  expect(activePanel().querySelector('[role="alert"]')?.textContent).toContain('Try again.');
+  expect(activePanel().textContent).toContain('From shared');
+  await click('Reload skills');
+  await click('Reload skills');
+  expect(load).toHaveBeenCalledTimes(2);
+  expect(activePanel().textContent).toContain('Reloading skills');
+  await push(() => reply.resolve({ ...base, selection: shared, global: shared }));
+  expect(activePanel().textContent).toContain('Skills reloaded');
+  expect(activePanel().textContent).toContain('No skills found');
+  expect(activePanel().textContent).toContain('shared profile');
+});
+
+test('Personalization edits a trusted scope, retries an invalid directory and resets its preferences', async () => {
+  const app = fakes();
+  const base = await app.ports.api.skillSettings();
+  const shared: SkillSourceSelection = {
+    skill_sources: { value: [], origin: 'global' },
+    skill_paths: { value: [], origin: 'global' },
+  };
+  const project: SkillSourceSelection = {
+    skill_sources: { value: ['codex'], origin: 'project-settings' },
+    skill_paths: { value: ['/configured'], origin: 'profile:project:work' },
+  };
+  const configured: SkillSettings = {
+    ...base,
+    global: shared,
+    project,
+    projectTrusted: true,
+    selection: project,
+  };
+  app.ports.api.skillSettings = () => Promise.resolve(configured);
+  const pending = Promise.withResolvers<SkillSettings>();
+  const save = spyOn(app.ports.api, 'saveSkillSettings')
+    .mockRejectedValueOnce(new ApiError(400, 'Enter an absolute directory path'))
+    .mockImplementationOnce(() => pending.promise)
+    .mockResolvedValue(configured);
+  await settings(app);
+  await click('Personalization');
+  const scope = activePanel().querySelector('select')!;
+  await push(() => {
+    scope.value = 'project';
+    scope.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  expect(activePanel().textContent).toContain('trusted folder profile');
+  const native = (name: string) =>
+    [...activePanel().querySelectorAll<HTMLInputElement>('input[type=checkbox]')].find(
+      (input) => input.closest('label')?.textContent === name,
+    )!;
+  await push(() => native('Codex').click());
+  await push(() => native('Pi').click());
+  await click('Remove /configured');
+  const input = activePanel().querySelector<HTMLInputElement>(
+    '[aria-describedby="skill-directory-format"]',
+  )!;
+  await push(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+      input,
+      '/added',
+    );
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter' }));
+  });
+  await click('Save skill sources');
+  expect(activePanel().querySelector('[role="alert"]')?.textContent).toContain(
+    'Enter an absolute directory path',
+  );
+  await click('Save skill sources');
+  expect(activePanel().textContent).toContain('Saving skill sources');
+  await click('Save skill sources');
+  expect(save).toHaveBeenCalledTimes(2);
+  expect(save).toHaveBeenLastCalledWith({
+    scope: 'project',
+    skill_sources: ['pi'],
+    skill_paths: ['/added'],
+  });
+  await push(() =>
+    pending.resolve({
+      ...configured,
+      project: {
+        skill_sources: { value: ['pi'], origin: 'project-settings' },
+        skill_paths: { value: ['/added'], origin: 'project-settings' },
+      },
+    }),
+  );
+  expect(activePanel().textContent).toContain('Skill sources saved');
+  await click('Use inherited sources');
+  expect(save).toHaveBeenLastCalledWith({
+    scope: 'project',
+    skill_sources: null,
+    skill_paths: null,
+  });
+  await push(() => native('Codex').click());
+  await push(() => native('Codex').click());
+  await click('Remove /configured');
+  await click('Save skill sources');
+  expect(save).toHaveBeenLastCalledWith({ scope: 'project', skill_paths: [] });
 });
 
 test('MCP settings show profile membership, authorize and remove a shared grant', async () => {
@@ -3040,6 +3235,118 @@ test('MCP reload shows a server’s complete catalog, retries and keeps the prev
   expect(page()).toContain('This server lists no enabled tools.');
 });
 
+test('a separate voice key names its text and reasoning uses before entry', async () => {
+  const app = fakes();
+  const load = app.ports.api.secrets.bind(app.ports.api);
+  app.ports.api.secrets = async () => {
+    const list = await load();
+    const voice = list.providers!.find(({ reference }) => reference === 'env')!;
+    voice.use = 'Voice (selected), integrated reasoning, text chat with or without attachments';
+    voice.separateKey = true;
+    return list;
+  };
+  await settings(app);
+  await click('API keys');
+  await click('Save a key on this server');
+  const scope = activePanel().querySelector('form')!;
+  expect(scope.textContent).toContain(
+    'voice (selected), integrated reasoning, text chat with or without attachments',
+  );
+  expect(scope.querySelector('input')!.value).toBe('');
+});
+
+test('API keys explains shared changes before saving and isolates an unreadable source', async () => {
+  const app = fakes();
+  const load = app.ports.api.secrets.bind(app.ports.api);
+  app.ports.api.secrets = async () => {
+    const list = await load();
+    const [gemini, gpt] = list.providers!;
+    gemini!.shared = [gpt!.reference];
+    gemini!.separateKey = true;
+    gemini!.keyUrl = 'https://example.test/keys';
+    Object.assign(gpt!, {
+      shared: [gemini!.reference],
+      source: gemini!.source,
+      name: gemini!.name,
+      status: 'missing',
+      writable: true,
+    });
+    list.providers!.push({
+      ...gpt!,
+      reference: 'search',
+      provider: 'Test search service',
+      use: 'Web search',
+      source: 'op',
+      name: 'search-key',
+      shared: [],
+      status: 'unreadable',
+      writable: false,
+      catalogCheck: false,
+    });
+    return list;
+  };
+  await settings(app);
+  await click('API keys');
+  expect(page()).toContain('Source unreadable');
+  expect(page()).toContain('restore access to 1Password');
+  expect(named('Check model list access')).toBeUndefined();
+  const gemini = activePanel().querySelector('[aria-label="Google Gemini Live"]')!;
+  await push(() => gemini.querySelector('button')!.click());
+  expect(page()).toContain('Saving here also replaces the key for OpenAI GPT-Live (Voice).');
+  expect(get('Save shared key')).toBeDefined();
+  expect(get('Get an API key').getAttribute('href')).toBe('https://example.test/keys');
+  await click('Use a separate key');
+  expect(page()).toContain('OpenAI GPT-Live (Voice) will keep using the current source.');
+  expect(get('Save separate key')).toBeDefined();
+  await click('Use a separate key');
+  expect(activePanel().querySelector('form')).toBeNull();
+});
+
+test('API keys checks the model list only on request, with retry after a network failure', async () => {
+  const app = fakes();
+  const load = app.ports.api.secrets.bind(app.ports.api);
+  const check = Promise.withResolvers<import('@ovh/core/contracts').ProviderCredentialCheck>();
+  app.ports.api.secrets = async () => {
+    const list = await load();
+    const [gemini] = list.providers!;
+    gemini!.status = 'unverified';
+    gemini!.catalogCheck = false;
+    gemini!.writable = false;
+    list.providers!.push({
+      reference: 'text',
+      provider: 'Test text model',
+      use: 'Text chat',
+      slot: 'API key',
+      status: 'no_reference',
+      shared: [],
+      catalogCheck: false,
+      writable: false,
+      separateKey: false,
+      writeTarget: 'text-fixture',
+    });
+    return list;
+  };
+  const request = spyOn(app.ports.api, 'checkSecret').mockImplementation(() => check.promise);
+  await settings(app);
+  await click('API keys');
+  expect(request).toHaveBeenCalledTimes(0);
+  expect(page()).toContain('could incur usage charges');
+  expect(page()).toContain('No key reference');
+  expect(page()).toContain('Add a credential reference');
+  expect(page()).toContain('open Settings at the server’s local address');
+  await click('Check model list access');
+  expect(get('Check model list access').getAttribute('aria-disabled')).toBe('true');
+  await click('Check model list access');
+  expect(request.mock.calls).toEqual([['env', 'fixture-env']]);
+  await push(() => check.resolve({ status: 'inconclusive' }));
+  expect(page()).toContain('The model list check did not finish.');
+  expect(page()).toContain('Saved, unchecked');
+  request.mockResolvedValue({ status: 'verified' });
+  await click('Check model list access');
+  expect(page()).toContain('The provider returned its model list.');
+  expect(request).toHaveBeenCalledTimes(2);
+});
+
 test('the account page warns that signing out leaves a running call', async () => {
   const app = fakes();
   app.auth = 'signed-in';
@@ -3074,7 +3381,9 @@ test('a page that may not load says why', async () => {
   expect(activePanel().textContent).toContain('This browser may not view these settings.');
   app.ports.api.secrets = () => Promise.resolve({ keys: [] });
   await click('Try again');
-  expect(activePanel().textContent).toContain('Your profile refers to no keys.');
+  expect(activePanel().textContent).toContain(
+    'Open setup to choose your first voice provider and add its key.',
+  );
 });
 
 test('running voice tools show readable labels, raw names and elapsed time after reconnect', async () => {

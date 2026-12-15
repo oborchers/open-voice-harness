@@ -3,6 +3,7 @@ import type { InstructionSnapshot } from '@ovh/core/contracts';
 import type { Api } from '../../platform/api';
 import { Button } from '../button';
 import { LoadResult, useLoaded } from './loaded';
+import { SkillSources } from './skill-sources';
 
 type Level = InstructionSnapshot['levels'][number];
 
@@ -100,48 +101,39 @@ export function Personalization({
     }
   }
   return (
-    <LoadResult state={state} signIn={signIn}>
-      {({ active, next, projectTrusted, skills }) => (
-        <div className="space-y-5">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <Button
-              aria-disabled={feedback === 'busy'}
-              className="aria-disabled:cursor-default aria-disabled:opacity-50"
-              onClick={() => void reload()}
-            >
-              Reload rules
-            </Button>
-            <p role="status" className="text-sm text-muted">
-              {feedback === 'busy' && 'Reloading rules…'}
-              {feedback === 'success' && 'Rules reloaded'}
-            </p>
+    <div className="space-y-8">
+      <LoadResult state={state} signIn={signIn}>
+        {({ active, next, projectTrusted }) => (
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <Button
+                aria-disabled={feedback === 'busy'}
+                className="aria-disabled:cursor-default aria-disabled:opacity-50"
+                onClick={() => void reload()}
+              >
+                Reload rules
+              </Button>
+              <p role="status" className="text-sm text-muted">
+                {feedback === 'busy' && 'Reloading rules…'}
+                {feedback === 'success' && 'Rules reloaded'}
+              </p>
+            </div>
+            {feedback === 'failed' && (
+              <p role="alert" className="text-sm text-bad">
+                Rules could not be reloaded. Try again.
+              </p>
+            )}
+            <RuleSnapshot title="Next call" snapshot={next} />
+            {active && <RuleSnapshot title="Active call" snapshot={active} call />}
+            {!projectTrusted && (
+              <p className="text-sm text-muted">
+                This folder is untrusted. Its project rules are skipped.
+              </p>
+            )}
           </div>
-          {feedback === 'failed' && (
-            <p role="alert" className="text-sm text-bad">
-              Rules could not be reloaded. Try again.
-            </p>
-          )}
-          <RuleSnapshot title="Next call" snapshot={next} />
-          {active && <RuleSnapshot title="Active call" snapshot={active} call />}
-          {!projectTrusted && (
-            <p className="text-sm text-muted">
-              This folder is untrusted. Its project rules are skipped.
-            </p>
-          )}
-          {!!skills.length && (
-            <section className="space-y-2">
-              <h3 className="font-medium">Available skills</h3>
-              <ul className="divide-y divide-line rounded-xl border border-line">
-                {skills.map(({ path }) => (
-                  <li key={path} className="px-4 py-3">
-                    <code className="block text-xs break-all">{path}</code>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-        </div>
-      )}
-    </LoadResult>
+        )}
+      </LoadResult>
+      <SkillSources api={api} calling={calling} signIn={signIn} />
+    </div>
   );
 }

@@ -1,3 +1,4 @@
+import { workspaceSecrets } from './secrets';
 import { earconSettings, applyEarcons } from './earcon-settings';
 import { InputError } from '@ovh/core/contracts';
 import type {
@@ -44,8 +45,7 @@ export function configuredLiveSettings(
     earconPaths,
     registry,
     liveModels(loaded.config.values.profile, {
-      home: loaded.home,
-      ...ports.secrets,
+      ...workspaceSecrets(loaded, ports.secrets),
       ...(ports.liveModelGet ? { catalogGet: ports.liveModelGet } : {}),
     }),
   );
@@ -62,7 +62,7 @@ function browserSettingsStorage({ home, cwd, workspace }: SettingsLocation, prof
     save(this: void, live: LiveSettingsInput, earcons: EarconSettingsInput) {
       if (workspace)
         updateWorkspaceSettings(workspace.path, (settings) => {
-          settings.browser = { live, earcons };
+          settings.browser = { ...settings.browser, live, earcons };
         });
       else writeLayer(path, { live, earcons });
     },

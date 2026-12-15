@@ -1,9 +1,22 @@
 import { rememberDiagnosticSecret } from '../platform/diagnostic-secrets';
 import { searchNeedsKey, summaryKeySlot } from '@ovh/live';
 import type { LiveAdapterDescriptor, RuntimeConfig, SlotResolver } from '@ovh/core/contracts';
-import type { SecretSlot } from '../ingress/secret-settings';
+import type { SecretSlot } from '../ingress/provider-credentials';
 import { secretStore, validateSecretName } from '../platform/secrets';
 import type { SecretOptions } from '../platform/secrets';
+import { privateProviderKey } from '../platform/provider-credentials';
+import type { configuration } from './configuration';
+
+export function workspaceSecrets(
+  loaded: ReturnType<typeof configuration>,
+  options?: Omit<SecretOptions, 'home'>,
+): SecretOptions {
+  return {
+    ...options,
+    home: loaded.home,
+    providerScope: JSON.stringify([loaded.cwd, loaded.config.values.default_profile]),
+  };
+}
 
 type Profile = RuntimeConfig['profile'];
 type Declaration = Pick<LiveAdapterDescriptor['secrets'][number], 'slot' | 'defaultEnv'>;
@@ -11,6 +24,7 @@ type Declaration = Pick<LiveAdapterDescriptor['secrets'][number], 'slot' | 'defa
 interface BoundSlots {
   resolve: SlotResolver;
   entries: ReadonlyMap<string, SecretSlot>;
+  separate: ReadonlyMap<string, SecretSlot>;
 }
 
 function slotSecrets(
@@ -18,23 +32,33 @@ function slotSecrets(
   declarations: readonly Declaration[],
   references: Readonly<Record<string, string | undefined>>,
   options: SecretOptions,
-  defaultStore = 'bun',
+  sources: {
+    store: string | undefined;
+    local?: (slot: string, bound: SecretSlot | undefined) => ReturnType<typeof privateProviderKey>;
+  },
 ): BoundSlots {
-  const local = new Map<string, SecretSlot | undefined>();
+  const local = new Map<string, () => SecretSlot | undefined>();
   const entries = new Map<string, SecretSlot>();
+  const separate = new Map<string, SecretSlot>();
   for (const { slot, defaultEnv } of declarations) {
     const reference = Object.hasOwn(references, slot) ? references[slot] : undefined;
     const target = reference ?? (defaultEnv ? `env:${defaultEnv}` : undefined);
-    const bound = target ? binding(target, defaultStore, options) : undefined;
-    local.set(slot, bound);
-    if (bound) entries.set(`${owner}.${slot}`, bound);
+    const configured = target ? binding(target, sources.store ?? 'bun', options) : undefined;
+    const localKey = sources.local?.(slot, configured);
+    const current = () => (localKey?.exists() ? localKey.slot : configured);
+    local.set(slot, current);
+    const bound = current();
+    const use = `${owner}.${slot}`;
+    if (bound) entries.set(use, bound);
+    if (localKey && bound !== localKey.slot) separate.set(use, localKey.slot);
   }
   return {
     entries,
+    separate,
     resolve(slot) {
       if (!local.has(slot)) throw new Error(`Unknown secret slot for ${owner}`);
       return async () => {
-        const bound = local.get(slot);
+        const bound = local.get(slot)!();
         if (!bound) throw new Error(`Credential reference required for ${owner}.${slot}`);
         const value = await bound
           .open()
@@ -69,7 +93,18 @@ export function liveSecrets(
     descriptor.secrets,
     profile.live.adapters?.[descriptor.id]?.secrets ?? {},
     options,
-    profile.secret_store,
+    {
+      store: profile.secret_store,
+      local: (slot, bound) =>
+        slot === 'api_key' &&
+        descriptor.secrets.some((entry) => entry.slot === slot && entry.defaultEnv)
+          ? privateProviderKey(
+              options,
+              `live.${descriptor.id}.${slot}`,
+              JSON.stringify(bound ? [bound.store, bound.name] : []),
+            )
+          : undefined,
+    },
   );
 }
 
@@ -80,7 +115,7 @@ export function dispatcherSecrets(profile: Profile, options: SecretOptions): Bou
     config ? [{ slot: 'api_key' }] : [],
     { api_key: config?.api_key },
     options,
-    config?.secret_store ?? profile.secret_store,
+    { store: config?.secret_store ?? profile.secret_store },
   );
 }
 
@@ -91,7 +126,7 @@ export function summarySecrets(profile: Profile, options: SecretOptions): BoundS
     config?.adapter === 'responses' ? [summaryKeySlot] : [],
     { api_key: config?.api_key },
     options,
-    profile.secret_store,
+    { store: profile.secret_store },
   );
 }
 
@@ -103,7 +138,7 @@ export function searchSecrets(profile: Profile, options: SecretOptions): BoundSl
     needsKey ? [{ slot: 'api_key' }] : [],
     { api_key: config?.api_key },
     options,
-    config?.secret_store ?? profile.secret_store,
+    { store: config?.secret_store ?? profile.secret_store },
   );
 }
 

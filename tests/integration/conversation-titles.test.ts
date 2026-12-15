@@ -8,6 +8,7 @@ import type {
   ConversationUsage,
   ConversationView,
   ModelHttp,
+  SecretSlotList,
   TypedMessage,
 } from '@ovh/core/contracts';
 import { startTestRuntime } from '../fixtures/runtime';
@@ -144,6 +145,12 @@ function titledPeer(result: Promise<string> | string) {
   };
   return { http, requests };
 }
+async function credentialUses(app: App) {
+  const response = await fetch(new URL('/v1/settings/secrets', app.url));
+  expect(response.status).toBe(200);
+  return ((await response.json()) as SecretSlotList).providers!;
+}
+
 function titleUsage(options: ReturnType<typeof workspace>) {
   return readUsage(options, {
     from: new Date(Date.now() - 60_000).toISOString(),
@@ -278,6 +285,11 @@ ${textRoute}`);
       await Bun.sleep(25);
       expect(endpoint.requests).toHaveLength(1);
       expect(titleUsage(options)).toEqual(usage);
+      const credential = (await credentialUses(app)).find(
+        ({ reference }) => reference === 'dispatcher.api_key',
+      );
+      expect(credential?.use).toContain('conversation titles');
+      expect(endpoint.requests).toHaveLength(1);
       resumed.ws.close();
     } finally {
       title.resolve(proposed);
@@ -393,6 +405,11 @@ outputUsdPerMillion=0.5
       await eventually(() => app.store.conversations.get(options.cwd, id).titleSource === 'model');
       expect(calls).toBe(1);
       expect(titleUsage(options)[0]?.usd).toBeCloseTo(0.0000065, 12);
+      const credential = (await credentialUses(app)).find(
+        ({ reference }) => reference === 'summary.api_key',
+      );
+      expect(credential?.use).toContain('conversation titles');
+      expect(calls).toBe(1);
     } else {
       expect(calls).toBe(0);
       expect(titleUsage(options)).toEqual([]);
@@ -402,3 +419,35 @@ outputUsdPerMillion=0.5
     app.close();
   }
 });
+
+test.each(['off', 'text', 'summary', 'unpriced text'] as const)(
+  'key settings show only the explicitly selected title route (%s)',
+  async (mode) => {
+    const titleMode = mode === 'unpriced text' ? 'text' : mode;
+    const dispatch =
+      mode === 'unpriced text'
+        ? textRoute.replace('output_cost_per_token=0.000002', '')
+        : textRoute;
+    const options = workspace(`
+[profile]
+conversation_title_model="${titleMode}"
+[profile.summary]
+adapter="responses"
+api_key="env:OVH_FIXTURE_KEY"
+${dispatch}`);
+    const endpoint = titledPeer('Unused title');
+    const app = startTestRuntime(options, { textModelHttp: endpoint.http, secrets: secrets() });
+    try {
+      const uses = await credentialUses(app);
+      const text = uses.find(({ reference }) => reference === 'dispatcher.api_key');
+      const summary = uses.find(({ reference }) => reference === 'summary.api_key');
+      expect(text?.use.includes('conversation titles')).toBe(mode === 'text');
+      expect(summary?.use.includes('conversation titles')).toBe(mode === 'summary');
+      expect(text?.shared).toEqual(['summary.api_key']);
+      expect(summary?.shared).toEqual(['dispatcher.api_key']);
+      expect(endpoint.requests).toHaveLength(0);
+    } finally {
+      app.close();
+    }
+  },
+);

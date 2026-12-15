@@ -354,6 +354,10 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
     origins: { enabled: 'defaults' },
     applies: 'next-call',
   };
+  const skillSelection = {
+    skill_sources: { value: [], origin: 'defaults' },
+    skill_paths: { value: [], origin: 'defaults' },
+  };
   const api: Api = {
     callStatus: () => Promise.resolve({ call: null }),
     endDisplayedCall: () => Promise.resolve({ ended: false }),
@@ -369,6 +373,18 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
         skills: [],
       }),
     reloadInstructions: () => api.instructions(),
+    skillSettings: () =>
+      Promise.resolve({
+        active: null,
+        next: { loadedAt: at, entries: [], roots: [] },
+        projectTrusted: false,
+        selection: skillSelection,
+        global: skillSelection,
+        folder: null,
+        project: null,
+      }),
+    reloadSkills: () => api.skillSettings(),
+    saveSkillSettings: () => api.skillSettings(),
     mcpSettings: () =>
       Promise.resolve({
         servers: [],
@@ -386,7 +402,38 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
           { reference: 'key', name: 'saved-key', store: 'file', set: false, writable: true },
           { reference: 'env', name: 'OPENAI_API_KEY', store: 'env', set: true, writable: false },
         ],
+        providers: [
+          {
+            reference: 'key',
+            provider: 'Google Gemini Live',
+            use: 'Voice',
+            slot: 'API key',
+            source: 'file',
+            name: 'saved-key',
+            status: 'missing',
+            shared: [],
+            writable: true,
+            separateKey: false,
+            catalogCheck: true,
+            writeTarget: 'fixture-key',
+          },
+          {
+            reference: 'env',
+            provider: 'OpenAI GPT-Live',
+            use: 'Voice',
+            slot: 'API key',
+            source: 'env',
+            name: 'OPENAI_API_KEY',
+            status: 'unverified',
+            shared: [],
+            writable: false,
+            separateKey: false,
+            catalogCheck: true,
+            writeTarget: 'fixture-env',
+          },
+        ],
       })),
+    checkSecret: () => Promise.resolve({ status: 'verified' }),
     saveSecret: (reference, key) =>
       run('secret', () => void value.log.push(`secret ${reference} ${key.length}`)),
     effectiveConfig: () =>

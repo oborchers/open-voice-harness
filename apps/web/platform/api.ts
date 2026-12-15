@@ -15,6 +15,8 @@ import type {
   CallStatus,
   BrowserEffectiveConfig,
   InstructionSettings,
+  SkillSettings,
+  SkillSettingsInput,
   RuleFiles,
   Conversation,
   ConversationAttachment,
@@ -28,6 +30,7 @@ import type {
   SetupInput,
   SetupResult,
   SecretSlotList,
+  ProviderCredentialCheck,
   SetupStatus,
   TranscriptEntry,
 } from '@ovh/core/contracts';
@@ -41,13 +44,17 @@ export interface Api {
   applyCapabilities(): Promise<CapabilitySettings>;
   codingAgentToken(change: CodingAgentTokenChange): Promise<CodingAgentTokenResult>;
   setupStatus(): Promise<SetupStatus>;
-  /** The key references of the profile. Stored values are never returned. */
+  /** Provider uses and credential sources. Stored values are never returned. */
   secrets(): Promise<SecretSlotList>;
-  saveSecret(reference: string, value: string): Promise<void>;
+  saveSecret(reference: string, value: string, target: string, separate: boolean): Promise<void>;
+  checkSecret(reference: string, target: string): Promise<ProviderCredentialCheck>;
   effectiveConfig(): Promise<BrowserEffectiveConfig>;
   ruleFiles(): Promise<RuleFiles>;
   instructions(): Promise<InstructionSettings>;
   reloadInstructions(): Promise<InstructionSettings>;
+  skillSettings(): Promise<SkillSettings>;
+  reloadSkills(): Promise<SkillSettings>;
+  saveSkillSettings(input: SkillSettingsInput): Promise<SkillSettings>;
   mcpSettings(): Promise<McpSettings>;
   mcpSignIn(server: string): Promise<McpSignIn>;
   mcpSignOut(server: string): Promise<void>;
@@ -141,14 +148,12 @@ async function saveSetup(fetch: typeof globalThis.fetch, input: SetupInput): Pro
   return (await response.json()) as SetupResult;
 }
 
-async function saveSecret(fetch: typeof globalThis.fetch, reference: string, value: string) {
-  const response = await fetch('/settings/secrets', {
+function secretForm(fetch: typeof globalThis.fetch, path: string, fields: Record<string, string>) {
+  return fetch(path, {
     method: 'POST',
     credentials: 'same-origin',
-    body: new URLSearchParams({ reference, value }),
+    body: new URLSearchParams(fields),
   });
-  // The body is a page meant for a form post; the status says what happened.
-  if (!response.ok) throw new ApiError(response.status);
 }
 
 type Json = <T>(path: string, method?: string, body?: unknown) => Promise<T>;
@@ -167,10 +172,28 @@ function capabilityApi(
 function secretApi(
   fetch: typeof globalThis.fetch,
   json: Json,
-): Pick<Api, 'secrets' | 'saveSecret'> {
+): Pick<Api, 'secrets' | 'saveSecret' | 'checkSecret'> {
   return {
     secrets: () => json('/v1/settings/secrets'),
-    saveSecret: (reference, value) => saveSecret(fetch, reference, value),
+    async saveSecret(reference, value, target, separate) {
+      const response = await secretForm(fetch, '/settings/secrets', {
+        reference,
+        value,
+        target,
+        ...(separate ? { separate: 'true' } : {}),
+      });
+      if (!response.ok) throw new ApiError(response.status);
+    },
+    async checkSecret(reference, target) {
+      return jsonResponse<ProviderCredentialCheck>(
+        await fetch('/v1/settings/secrets/check', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ reference, target }),
+        }),
+      );
+    },
   };
 }
 
@@ -267,6 +290,9 @@ export function httpApi(
     ruleFiles: () => json('/v1/settings/rule-files'),
     instructions: () => json('/v1/settings/instructions'),
     reloadInstructions: () => json('/v1/settings/instructions', 'POST'),
+    skillSettings: () => json('/v1/settings/skills'),
+    reloadSkills: () => json('/v1/settings/skills', 'POST'),
+    saveSkillSettings: (input) => json('/v1/settings/skills', 'PUT', input),
     ...mcpSettingsApi(json),
     ...callControlApi(fetch, json),
     saveSetup: (input) => saveSetup(fetch, input),

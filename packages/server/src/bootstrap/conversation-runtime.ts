@@ -11,7 +11,7 @@ import { clientDispatcherPorts } from './client-dispatcher';
 import { clientToolAllowed } from './client-policy';
 import { liveAdapter, voiceRelay, voiceToolCatalog } from './voice';
 import { mcpVoiceTools } from './mcp-voice-tools';
-import { liveSecrets, summarySecrets } from './secrets';
+import { liveSecrets, summarySecrets, workspaceSecrets } from './secrets';
 import type { configuration } from './configuration';
 import { externalEnvelope } from '@ovh/core';
 import type { Store, EffectGate } from '@ovh/core';
@@ -38,6 +38,7 @@ import type { AttachmentFiles } from '../platform/attachments';
 import { TypedConversation } from '../ingress/typed-conversation';
 import { noTextModel, requireTextModel, typedModelRoute } from './typed-model';
 import { workspaceRules } from './sources';
+import { workspaceSkills } from './skill-settings';
 import { instructionReader } from './live-instructions';
 import { modelUsage } from './usage';
 import { delegatedUsage, voiceUsage } from './live-usage';
@@ -67,6 +68,7 @@ export interface RuntimePorts {
 export type VoiceRuntimePorts = RuntimePorts & {
   liveRegistry: LiveRegistry;
   rules: ReturnType<typeof workspaceRules>;
+  skills: ReturnType<typeof workspaceSkills>;
 };
 
 export function bindVoicePorts(
@@ -79,6 +81,7 @@ export function bindVoicePorts(
     ...ports,
     liveRegistry: registry,
     rules: workspaceRules(loaded),
+    skills: workspaceSkills(loaded),
     voiceActivity: admission.voice,
     agents: { ...ports.agents, ...admission },
   };
@@ -165,7 +168,7 @@ function assembleVoice(
   adapters.builtin ??= builtinPorts(
     { ...services, usageStore: store },
     gate,
-    { home: loaded.home, ...ports.secrets },
+    workspaceSecrets(loaded, ports.secrets),
     () => provider.resolved().readOnlyTools === true,
   );
   const agentControl = agentRuntime({
@@ -368,7 +371,7 @@ function callAudio(
           ? ports.liveRegistry.spend(resolved.billing.adapter)
           : undefined,
       hearingCapture: ports.hearingCapture,
-      summarySecrets: summarySecrets(profile, { home: loaded.home, ...ports.secrets }).resolve,
+      summarySecrets: summarySecrets(profile, workspaceSecrets(loaded, ports.secrets)).resolve,
       attention: agentControl.attention,
       backgroundWork: () => dispatcher.hasDeferred,
       endSession: () => {
@@ -404,7 +407,7 @@ function conversationTextRoute(
     return typedModelRoute(
       profile,
       ports.liveRegistry.resolveLive(profile),
-      { home: loaded.home, ...ports.secrets },
+      workspaceSecrets(loaded, ports.secrets),
       ports.textModelHttp,
       reference
         ? modelUsage(store, {
@@ -437,6 +440,7 @@ function attachTyped(owned: ReturnType<typeof ownedVoice>, options: TypedRuntime
         .filter(({ name }) => !['request_answer', 'ask_answer', instructionReader].includes(name)),
     runToolBatch,
     policy: callToolPolicy,
+    captureContext: services.ruleState.captureContext,
     instructions: () =>
       [
         backend_prompt ?? prompt ?? '',
@@ -496,6 +500,7 @@ function ownedVoice(
   return {
     ...resources,
     ruleFiles: resources.services.ruleState.files,
+    skillSettings: resources.services.ruleState.skillSettings,
     instructions: (reload: boolean) =>
       resources.services.ruleState.settings(audio.callActive, reload),
     get audio() {
@@ -550,7 +555,7 @@ function runtimeLive(
 ) {
   return replaceableLive(() => {
     const profile = structuredClone(loaded.config.values.profile);
-    const secrets = { home: loaded.home, ...ports.secrets };
+    const secrets = workspaceSecrets(loaded, ports.secrets);
     const selection = ports.liveRegistry.resolveLive(profile);
     const observeUsage = voiceUsage(store, sessionId, selection.resolved.billing);
     const adapter =

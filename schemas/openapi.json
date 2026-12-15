@@ -199,6 +199,113 @@
         }
       }
     },
+    "/v1/settings/secrets/check": {
+      "post": {
+        "operationId": "post__v1_settings_secrets_check",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProviderCredentialCheckInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderCredentialCheck"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/settings/effective": {
       "get": {
         "operationId": "get__v1_settings_effective",
@@ -498,6 +605,303 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/InstructionSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/settings/skills": {
+      "get": {
+        "operationId": "get__v1_settings_skills",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "post__v1_settings_skills",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "put__v1_settings_skills",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SkillSettingsInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillSettings"
                 }
               }
             }
@@ -11261,6 +11665,14 @@
           "workingFolder"
         ]
       },
+      "NativeSkillSource": {
+        "enum": [
+          "pi",
+          "codex",
+          "claude",
+          "opencode"
+        ]
+      },
       "SourceConfig": {
         "type": "object",
         "additionalProperties": false,
@@ -11270,12 +11682,7 @@
             "type": "array",
             "uniqueItems": true,
             "items": {
-              "enum": [
-                "pi",
-                "codex",
-                "claude",
-                "opencode"
-              ]
+              "$ref": "#/components/schemas/NativeSkillSource"
             }
           },
           "skill_paths": {
@@ -13585,6 +13992,115 @@
           "writable"
         ]
       },
+      "ProviderCredentialStatus": {
+        "enum": [
+          "no_reference",
+          "missing",
+          "unreadable",
+          "unverified",
+          "verified",
+          "rejected"
+        ]
+      },
+      "ProviderCredential": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "reference": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "use": {
+            "type": "string"
+          },
+          "slot": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ProviderCredentialStatus"
+          },
+          "shared": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "writable": {
+            "type": "boolean"
+          },
+          "separateKey": {
+            "type": "boolean"
+          },
+          "writeTarget": {
+            "type": "string"
+          },
+          "catalogCheck": {
+            "type": "boolean"
+          },
+          "keyUrl": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reference",
+          "provider",
+          "use",
+          "slot",
+          "status",
+          "shared",
+          "writable",
+          "separateKey",
+          "catalogCheck",
+          "writeTarget"
+        ]
+      },
+      "ProviderCredentialCheckInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "reference": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "target": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8000
+          }
+        },
+        "required": [
+          "reference",
+          "target"
+        ]
+      },
+      "ProviderCredentialCheck": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "enum": [
+              "verified",
+              "rejected",
+              "inconclusive",
+              "missing",
+              "unreadable",
+              "forbidden"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
       "SecretSlotList": {
         "type": "object",
         "additionalProperties": false,
@@ -13593,6 +14109,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/SecretSlotStatus"
+            }
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProviderCredential"
             }
           }
         },
@@ -13608,6 +14130,13 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 256
+          },
+          "target": {
+            "type": "string",
+            "maxLength": 8000
+          },
+          "separate": {
+            "const": "true"
           },
           "value": {
             "type": "string",
@@ -17433,6 +17962,259 @@
           "next",
           "projectTrusted",
           "skills"
+        ]
+      },
+      "SkillSettingsInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "minProperties": 2,
+        "properties": {
+          "scope": {
+            "enum": [
+              "global",
+              "project",
+              "folder"
+            ]
+          },
+          "skill_sources": {
+            "description": "Replace the native source selection, or use null to inherit it.",
+            "type": [
+              "array",
+              "null"
+            ],
+            "uniqueItems": true,
+            "items": {
+              "$ref": "#/components/schemas/NativeSkillSource"
+            }
+          },
+          "skill_paths": {
+            "description": "Replace the explicit directories with absolute or home-relative paths, or use null to inherit them.",
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "required": [
+          "scope"
+        ]
+      },
+      "SkillSourceSelection": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "skill_sources": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "value": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/NativeSkillSource"
+                }
+              },
+              "origin": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "value",
+              "origin"
+            ]
+          },
+          "skill_paths": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "value": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "origin": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "value",
+              "origin"
+            ]
+          }
+        },
+        "required": [
+          "skill_sources",
+          "skill_paths"
+        ]
+      },
+      "SkillSnapshot": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "loadedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "roots": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "kind": {
+                  "enum": [
+                    "standard",
+                    "native",
+                    "explicit"
+                  ]
+                },
+                "scope": {
+                  "enum": [
+                    "global",
+                    "project",
+                    "profile"
+                  ]
+                },
+                "native": {
+                  "$ref": "#/components/schemas/NativeSkillSource"
+                },
+                "status": {
+                  "enum": [
+                    "disabled",
+                    "missing",
+                    "ready",
+                    "error"
+                  ]
+                },
+                "diagnostics": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "path",
+                "kind",
+                "scope",
+                "status",
+                "diagnostics"
+              ]
+            }
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "installedPath": {
+                  "type": "string"
+                },
+                "resolvedPath": {
+                  "type": "string"
+                },
+                "linked": {
+                  "type": "boolean"
+                },
+                "root": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "status": {
+                  "enum": [
+                    "selected",
+                    "shadowed",
+                    "filtered"
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "description",
+                "installedPath",
+                "resolvedPath",
+                "linked",
+                "root",
+                "status"
+              ]
+            }
+          }
+        },
+        "required": [
+          "loadedAt",
+          "roots",
+          "entries"
+        ]
+      },
+      "SkillSettings": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SkillSnapshot"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "next": {
+            "$ref": "#/components/schemas/SkillSnapshot"
+          },
+          "projectTrusted": {
+            "type": "boolean"
+          },
+          "selection": {
+            "$ref": "#/components/schemas/SkillSourceSelection"
+          },
+          "global": {
+            "$ref": "#/components/schemas/SkillSourceSelection"
+          },
+          "folder": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SkillSourceSelection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "project": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SkillSourceSelection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "active",
+          "next",
+          "projectTrusted",
+          "selection",
+          "global",
+          "folder",
+          "project"
         ]
       },
       "BrowserEffectiveConfig": {

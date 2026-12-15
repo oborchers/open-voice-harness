@@ -80,6 +80,7 @@ export function GlobInput(data: unknown): data is import('../contracts/generated
 export function GrepInput(data: unknown): data is import('../contracts/generated').GrepInput;
 export function WebFetchInput(data: unknown): data is import('../contracts/generated').WebFetchInput;
 export function PreToolInput(data: unknown): data is import('../contracts/generated').PreToolInput;
+export function NativeSkillSource(data: unknown): data is import('../contracts/generated').NativeSkillSource;
 export function SourceConfig(data: unknown): data is import('../contracts/generated').SourceConfig;
 export function IdleConfig(data: unknown): data is import('../contracts/generated').IdleConfig;
 export function AgentOption(data: unknown): data is import('../contracts/generated').AgentOption;
@@ -145,6 +146,10 @@ export function ModelExchange(data: unknown): data is import('../contracts/gener
 export function ModelTurn(data: unknown): data is import('../contracts/generated').ModelTurn;
 export function ModelConfig(data: unknown): data is import('../contracts/generated').ModelConfig;
 export function SecretSlotStatus(data: unknown): data is import('../contracts/generated').SecretSlotStatus;
+export function ProviderCredentialStatus(data: unknown): data is import('../contracts/generated').ProviderCredentialStatus;
+export function ProviderCredential(data: unknown): data is import('../contracts/generated').ProviderCredential;
+export function ProviderCredentialCheckInput(data: unknown): data is import('../contracts/generated').ProviderCredentialCheckInput;
+export function ProviderCredentialCheck(data: unknown): data is import('../contracts/generated').ProviderCredentialCheck;
 export function SecretSlotList(data: unknown): data is import('../contracts/generated').SecretSlotList;
 export function SecretWrite(data: unknown): data is import('../contracts/generated').SecretWrite;
 export function SecretAudit(data: unknown): data is import('../contracts/generated').SecretAudit;
@@ -254,6 +259,10 @@ export function McpSignOut(data: unknown): data is import('../contracts/generate
 export function RuleFiles(data: unknown): data is import('../contracts/generated').RuleFiles;
 export function InstructionSnapshot(data: unknown): data is import('../contracts/generated').InstructionSnapshot;
 export function InstructionSettings(data: unknown): data is import('../contracts/generated').InstructionSettings;
+export function SkillSettingsInput(data: unknown): data is import('../contracts/generated').SkillSettingsInput;
+export function SkillSourceSelection(data: unknown): data is import('../contracts/generated').SkillSourceSelection;
+export function SkillSnapshot(data: unknown): data is import('../contracts/generated').SkillSnapshot;
+export function SkillSettings(data: unknown): data is import('../contracts/generated').SkillSettings;
 export function BrowserEffectiveConfig(data: unknown): data is import('../contracts/generated').BrowserEffectiveConfig;
 export function PublicConfig(data: unknown): data is import('../contracts/generated').PublicConfig;
 export function AdapterSettingsValues(data: unknown): data is import('../contracts/generated').AdapterSettingsValues;

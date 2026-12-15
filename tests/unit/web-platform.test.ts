@@ -319,6 +319,9 @@ test('settings API uses server routes and same-origin mutations', async () => {
   await api.ruleFiles();
   await api.instructions();
   await api.reloadInstructions();
+  await api.skillSettings();
+  await api.reloadSkills();
+  await api.saveSkillSettings({ scope: 'project', skill_sources: ['pi'] });
   expect(sent.map((item) => [item.path, item.method])).toEqual([
     ['/v1/settings/live', 'GET'],
     ['/v1/settings/effective', 'GET'],
@@ -327,6 +330,9 @@ test('settings API uses server routes and same-origin mutations', async () => {
     ['/v1/settings/rule-files', 'GET'],
     ['/v1/settings/instructions', 'GET'],
     ['/v1/settings/instructions', 'POST'],
+    ['/v1/settings/skills', 'GET'],
+    ['/v1/settings/skills', 'POST'],
+    ['/v1/settings/skills', 'PUT'],
   ]);
   expect(sent[2]?.body).toBe(
     JSON.stringify({ adapters: { 'gpt-live': { configVersion: 1, values: { voice: 'juni' } } } }),
@@ -408,13 +414,15 @@ test('keys are listed as JSON and saved through the existing form route', async 
     path === '/settings/secrets' ? new Response('Set.') : Response.json({ keys: [] }),
   );
   expect(await api.secrets()).toEqual({ keys: [] });
-  await api.saveSecret('live.key', 'a value');
+  await api.saveSecret('live.key', 'a value', 'snapshot-target', false);
   expect(sent.map((item) => [item.path, item.method])).toEqual([
     ['/v1/settings/secrets', 'GET'],
     ['/settings/secrets', 'POST'],
   ]);
   const refused = server(() => new Response('Local operator required', { status: 403 }));
-  const failure = await refused.api.saveSecret('live.key', 'x').catch((error: unknown) => error);
+  const failure = await refused.api
+    .saveSecret('live.key', 'x', 'snapshot-target', false)
+    .catch((error: unknown) => error);
   expect(failure).toMatchObject({ status: 403 });
 });
 

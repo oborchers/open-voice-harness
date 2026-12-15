@@ -175,7 +175,9 @@ test('a configured search keeps its URL and key reference when saved again', asy
     await Promise.resolve();
   });
   await settle();
-  expect(page()).toContain('Needs an API key from First Search');
+  expect(page()).toContain('First Search needs an API key.');
+  expect(page()).toContain('After applying, see the active source or enter a key');
+  expect(document.querySelector('a[href="/settings/api-keys"]')).not.toBeNull();
   await click('Save search');
   expect(changes(app).at(-1)).toEqual({ search: { mode: 'builtin', provider: 'first' } });
   await click('Hosted by your voice provider');
@@ -183,10 +185,10 @@ test('a configured search keeps its URL and key reference when saved again', asy
   expect(changes(app).at(-1)).toEqual({ search: { mode: 'hosted' } });
 });
 
-test('hosted and custom search name what the profile file configures', async () => {
+test('hosted and custom search describe the effective integrations', async () => {
   for (const [mode, text] of [
     ['hosted', 'stays available next to hosted'],
-    ['custom', 'configures its own search'],
+    ['custom', 'Search is supplied by another integration.'],
   ] as const) {
     const app = fakes();
     app.capabilities = {
@@ -195,6 +197,7 @@ test('hosted and custom search name what the profile file configures', async () 
     };
     await render(app);
     expect(page()).toContain(text);
+    expect(page()).not.toContain('Your profile file');
     await act(async () => {
       unmount();
       await Promise.resolve();

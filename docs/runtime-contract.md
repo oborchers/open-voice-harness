@@ -838,7 +838,7 @@ these generated types. `GET /v1/openapi.json` serves the generated document.
 | `GET /v1/events?after=<seq>`   | Server-sent events after an exclusive cursor                                             |
 | `GET /v1/config/effective`     | Effective configuration and provenance                                                   |
 | `GET /v1/settings/effective`   | Read-only browser configuration with value sources                                       |
-| `GET /v1/settings/secrets`     | Key references with store, set state and whether this request may replace them           |
+| `GET /v1/settings/secrets`     | Provider uses, credential sources, shared references and check status                    |
 | `GET /v1/openapi.json`         | Generated API specification                                                              |
 
 All `/v1` rejections use JSON with an `error` string, including browser
@@ -1925,14 +1925,32 @@ skill_sources = ["pi"] # omission or [] includes only shared and OVH roots plus 
 skill_paths = ["skills"] # optional additional skill roots
 ```
 
-When upgrading, keep existing `skill_paths` and `profile.skills` entries.
-To keep previously implicit native skills, add the source names you used,
-for example `skill_sources = ["codex", "claude", "opencode"]` to keep all three.
-Apply the change by restarting OVH.
+In Settings → Personalization, **Skill sources** shows the standard directories,
+optional native directories and explicit paths. Shared choices apply across
+folders. A trusted working folder can save its own choices. An imported folder
+can also save choices alongside its other browser settings. Trusted folder
+choices take priority, followed by imported folder choices, the folder's
+configuration and shared choices. The selection in use and its origin appear
+separately from the scope being edited. **Use inherited sources** clears the
+skill preferences at the selected scope. Existing TOML choices and name filters still apply.
+Relative `skill_paths` resolve from their owning TOML file, including profiles.
+New directories entered in the browser use an absolute path or `~/`. Selecting
+a directory does not grant project trust. To keep previously implicit native
+skills, select each native source you used.
 
-Relative `skill_paths` resolve from their owning TOML file, including profile
-folders. Absolute paths and `~/` work. Trusted rule files enter the prompt in full.
-
+`GET /v1/settings/skills` returns the last scan and the active call's catalog
+when present. `POST /v1/settings/skills` scans the configured directories again.
+`PUT /v1/settings/skills` saves either or both source fields in the requested
+scope and scans again. An empty array disables the sources in that field.
+A null field returns it to inheritance. The catalog reports inaccessible
+directories, same-name alternatives, the selected installed path and a symlink's
+resolved target. These operations are independent of rule reload. They run
+locally and start no model round. Source changes apply to the next call, even
+in a conversation you already used. A running call keeps its descriptions and
+resolved paths across reconnects. New typed requests with a separate model
+and new built-in tasks capture the current selection on acceptance, including
+when queued. The skill tool reads the contents of the selected path when
+invoked. Edits to that file's body can be read by existing work.
 Skills follow the Agent Skills standard: a lowercase hyphenated name up to 64
 characters matching the installed directory entry, and a nonempty description up to 1024
 characters. YAML quoted, folded and literal descriptions work. Aliases are
@@ -2869,14 +2887,43 @@ service is rejected when `NODE_ENV=test`.
 ### Browser key settings
 
 Open **Settings > API keys**, or visit `/settings/api-keys`.
-`GET /v1/settings/secrets` lists declared service slots with configured
-references, their store, set/not-set status and whether this request may replace
-them. It never returns saved values. Each password field replaces one reference
-through its selected store with `POST /settings/secrets`. `GET
-/settings/secrets` redirects to the page. The app's HTML is served with
-`X-Frame-Options: DENY` and `frame-ancestors 'none'`.
-Environment references are read-only. Changes apply when the provider next reads
-its credential, not to an already connected provider session.
+`GET /v1/settings/secrets` returns the provider uses and their credential
+sources. Each use distinguishes no reference, missing value, unreadable source,
+stored and unchecked, provider rejection, and a verified model list. A failing
+source leaves the other uses visible. The legacy `keys` array contains bound
+slots whose sources could be read. Neither list carries the stored value.
+
+The instance and credential name together identify a shared storage target.
+The page names every affected use in this working folder before a save.
+The selected voice key includes the adapter’s own reasoning and any text chat
+that uses the same adapter for inference. If explicitly enabled, conversation
+titles are shown on the text or summary credential selected for title generation. `POST /settings/secrets` requires the current `target` from the
+listing for a shared replacement. If either the source or its uses changed,
+reload the page before retrying. Any other workspace that refers to the same
+name in that store also reads the replacement.
+
+An eligible voice adapter can use a separate key in a private file on the server
+from a direct local browser. The key applies to this working folder, profile,
+adapter and configured source. It takes effect the next time the adapter reads
+its credential and leaves the original source available to other uses.
+Environment values are managed on the server and take effect on restart.
+An existing provider connection keeps its current authentication.
+
+`POST /v1/settings/secrets/check` explicitly requests access to the selected
+Live adapter's model catalog. It takes the use's `reference` and `target`. This is
+the catalog request used in initial setup. It makes no inference or voice
+connection. Success confirms that the credential could list models. A separate
+call would be needed to confirm call access. Network failure and catalog
+permission errors leave credential validity unresolved. OVH keeps confirmed
+catalog results on the server for the same credential, using a local signed
+record that contains no credential value. No catalog request runs when the
+key settings open or when a value is saved. Some integrations have no
+metadata-only test. A request to those services can incur usage charges.
+
+`GET /settings/secrets` redirects to the settings page. The app serves HTML
+with `X-Frame-Options: DENY` and `frame-ancestors 'none'`.
+Client access to OVH and sign-in for external MCP servers are managed in their
+own settings.
 
 Access requires either `auth.mode = "none"` on a loopback bind with no
 `public_url`, or an authenticated OIDC browser session. Token mode is forbidden,
@@ -2899,7 +2946,8 @@ while suppressing referrers sent to other origins.
 
 After Host/Origin and media-type checks, each write attempt counts toward five
 per TCP peer and twenty overall per fixed minute. A missing peer address is
-rejected. The listener obtains the address from `server.requestIP`, never from
+rejected. Explicit catalog checks use a separate limit with the same counts.
+The listener obtains the address from `server.requestIP`, never from
 forwarding headers. Behind a proxy, all users share the proxy's bucket. The global
 limit is the effective aggregate brake. Rejected body and store attempts also
 count. Restart resets these in-memory counters.

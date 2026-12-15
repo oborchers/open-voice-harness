@@ -1,5 +1,5 @@
 #!/bin/sh
-# Model the two release downloads without permitting a real network request.
+# Model release downloads without permitting a real network request.
 set -eu
 [ "$#" -eq 16 ]
 [ "$1 $2 $3 $4 $5 $6 $7" = '--disable --fail --silent --show-error --globoff --proto =https' ]
@@ -15,6 +15,15 @@ case "$url" in
     printf '%s/%s' "${OVH_TEST_ASSET_ROOT:-https://release-assets.githubusercontent.com}" "$basename"
     ;;
   "https://release-assets.githubusercontent.com/$basename")
+    case "${OVH_TEST_DOWNLOAD_ERROR:-}" in
+      offline)
+        printf 'fixture: network unavailable\n' >&2
+        exit 6 ;;
+      partial)
+        printf 'partial archive' > "$output"
+        printf 'fixture: transfer interrupted\n' >&2
+        exit 18 ;;
+    esac
     cp "$OVH_TEST_ARCHIVE" "$output"
     ;;
   "https://github.com/oborchers/open-voice-harness/releases/$OVH_TEST_DOWNLOAD/$basename.sha256")
