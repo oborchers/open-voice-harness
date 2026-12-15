@@ -199,6 +199,8 @@ function serverApi(
     { registry, origins, browserAuth, setup },
     ports.secrets,
   );
+  initialApi.searchYield = () =>
+    new Promise<void>((resume) => (ports.liveScheduler ?? scheduler).after(0, resume));
   initialApi.capabilities = capabilities;
   initialApi.mcpSettings = mcp.route;
   return {

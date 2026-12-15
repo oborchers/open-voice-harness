@@ -15,6 +15,7 @@ Conversations from another project folder are not accessible through these route
 | Method and route                     | Result                                                                                     |
 | ------------------------------------ | ------------------------------------------------------------------------------------------ |
 | `GET /v1/conversations`              | `ConversationPage`, newest created first, plus `selectedId`                                |
+| `GET /v1/conversations/search`       | `ConversationSearchPage`, paged title and transcript matches                               |
 | `POST /v1/conversations`             | Create and select an empty conversation, return `ConversationSelection`                    |
 | `GET /v1/conversations/{id}`         | `ConversationView`, metadata and transcript oldest first                                   |
 | `PATCH /v1/conversations/{id}`       | Change the title and return the updated `Conversation`                                     |
@@ -45,6 +46,27 @@ under the same scope/key returns 409. As with other idempotent routes, an old
 successful response describes that operation, not a fresh snapshot of later
 selection. Deletion invalidates older cached responses containing the deleted
 conversation. A retry of the delete itself still succeeds.
+
+## Search saved conversations
+
+Use `GET /v1/conversations/search?q=Kornblumenblau` to search titles and
+visible spoken and typed contributions in the current working folder. The
+server compares literal text without case differences, normalizes Unicode
+to NFC and treats runs of whitespace as one space. Punctuation is literal.
+The query accepts up to 200 characters. A blank query returns no hits.
+
+A match contains its conversation, timestamp, kind and a short excerpt with
+the matched text. A contribution match also carries the sequence of its first
+saved entry, even when its text spans several entries or transcript pages.
+Read the conversation by ID and use that sequence to locate the contribution.
+A title match opens the conversation without targeting an entry. Reading or
+searching does not select a conversation or change an active call.
+
+Use `limit` (1 to 100, default 20) and the opaque `nextCursor` for the
+same query. Results group by conversation in newest creation order, with
+a title match first and contribution matches in transcript order. Conversations
+can change between pages. If someone deletes a matched conversation before it
+is opened, reading its ID returns 404.
 
 ## Optional topic titles
 

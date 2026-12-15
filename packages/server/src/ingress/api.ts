@@ -69,6 +69,7 @@ export interface ApiOptions {
   setupOnly?: boolean;
   store: Store;
   conversations?: ConversationControl;
+  searchYield?: () => Promise<void>;
   conversationInputs?: ConversationInputControl;
   endCall?: (owner?: string) => boolean;
   displayedCall?: DisplayedCallControl;
@@ -290,6 +291,7 @@ function apiState(options: ApiOptions) {
         return options.resolveLive().transport;
       },
       attachments: options.conversationInputs?.attachments,
+      searchYield: options.searchYield,
     }),
   };
 }

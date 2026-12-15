@@ -21,6 +21,7 @@ import type {
   TypedMessage,
   TypedMessageInput,
   ConversationPage,
+  ConversationSearchPage,
   ConversationSelection,
   ConversationView,
   ConversationUsage,
@@ -65,6 +66,11 @@ export interface Api {
   callStatus(signal?: AbortSignal): Promise<CallStatus>;
   endDisplayedCall(id: string): Promise<CallEnd>;
   conversations(cursor?: number): Promise<ConversationPage>;
+  searchConversations(
+    query: string,
+    cursor?: string,
+    signal?: AbortSignal,
+  ): Promise<ConversationSearchPage>;
   /** All transcript pages of one conversation, oldest first. Reading selects nothing. */
   view(
     id: string,
@@ -220,6 +226,20 @@ async function readConversation(json: Json, id: string, includeAttachmentStatus 
   }
 }
 
+function searchConversations(
+  fetch: typeof globalThis.fetch,
+  query: string,
+  cursor: string | undefined,
+  signal: AbortSignal | undefined,
+) {
+  const params = new URLSearchParams({ q: query });
+  if (cursor) params.set('cursor', cursor);
+  return fetch(`${base}/search?${params}`, {
+    credentials: 'same-origin',
+    ...(signal ? { signal } : {}),
+  }).then(jsonResponse<ConversationSearchPage>);
+}
+
 export function httpApi(
   fetch: typeof globalThis.fetch = globalThis.fetch.bind(globalThis),
   key: () => string = () => crypto.randomUUID(),
@@ -255,6 +275,8 @@ export function httpApi(
       await json('/v1/settings/approvals', 'PUT', { mode });
     },
     conversations: (cursor) => json(cursor === undefined ? base : `${base}?cursor=${cursor}`),
+    searchConversations: (query, cursor, signal) =>
+      searchConversations(fetch, query, cursor, signal),
     view: (id, options) => readConversation(json, id, options?.includeAttachmentStatus),
     conversationUsage: (id, signal) =>
       fetch(`${base}/${encodeURIComponent(id)}/usage`, {

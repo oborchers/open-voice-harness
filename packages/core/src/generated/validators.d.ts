@@ -189,6 +189,8 @@ export function TranscriptCallProof(data: unknown): data is import('../contracts
 export function TranscriptCallVerification(data: unknown): data is import('../contracts/generated').TranscriptCallVerification;
 export function TranscriptVerificationResponse(data: unknown): data is import('../contracts/generated').TranscriptVerificationResponse;
 export function ConversationPage(data: unknown): data is import('../contracts/generated').ConversationPage;
+export function ConversationSearchHit(data: unknown): data is import('../contracts/generated').ConversationSearchHit;
+export function ConversationSearchPage(data: unknown): data is import('../contracts/generated').ConversationSearchPage;
 export function ConversationView(data: unknown): data is import('../contracts/generated').ConversationView;
 export function ConversationUsageGroup(data: unknown): data is import('../contracts/generated').ConversationUsageGroup;
 export function ConversationUsage(data: unknown): data is import('../contracts/generated').ConversationUsage;

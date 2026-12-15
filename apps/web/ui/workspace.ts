@@ -5,8 +5,13 @@ import type { Phase } from '../state/call';
 import { recordedActivity } from '../state/recorded-activity';
 import { taskBoard, type Board } from '../state/tasks';
 import { threadItems, type ThreadItem } from '../state/thread';
-import type { Conversation, TypedMessage, TypedMessageInput } from '@ovh/core/contracts';
-import { transcriptTitle } from '@ovh/core/contracts';
+import type {
+  Conversation,
+  ConversationSearchHit,
+  TypedMessage,
+  TypedMessageInput,
+} from '@ovh/core/contracts';
+import { transcriptItemId, transcriptTitle } from '@ovh/core/contracts';
 import type { Deletion } from './delete-dialog';
 import { displayTitle, emptyTitle } from './title';
 import { useCall, useConversations, useHistory, useSession } from './hooks';
@@ -28,12 +33,15 @@ export function useWorkspace(ports: Ports) {
     refresh,
     titled,
   );
-  const [viewed, setViewed] = useState<string>();
   const spoken = Object.values(session.entries).some((entry) => entry.role === 'user');
   const calling = inCall(state.phase);
   const revision = `${session.sessionId} ${calling} ${spoken} ${generation} ${sentCount}`;
   const conversations = useConversations(ports, revision);
-  const history = useHistory(ports, viewed, `${session.sessionId} ${session.snapshots}`);
+  const { history, setViewed, ...location } = useViewedHistory(
+    ports,
+    `${session.sessionId} ${session.snapshots}`,
+  );
+  const { viewed } = location;
   useEffect(() => {
     if (state.status === 'conversation_changed') refresh();
   }, [state.status, refresh]);
@@ -54,7 +62,6 @@ export function useWorkspace(ports: Ports) {
     refresh,
     onSent: () => setSentCount((count) => count + 1),
   });
-  const muted = state.muted === true;
   const typed = useTypedStatus(ports, history, session.typed);
   const items = useMemo(
     () => (viewed ? threadItems(history?.entries ?? [], session.entries, viewed, typed) : []),
@@ -65,15 +72,14 @@ export function useWorkspace(ports: Ports) {
     [session.tasks, session.requests, session.activeVoiceTools],
   );
   const { title, page } = visibleConversation(viewed, conversations.page, history, items, titles);
-  const selected = session.conversationId;
   return {
     state,
     call,
     calling,
     signInRequired,
     callStatusRevision: `${callRevision}:${session.snapshots}:${spoken}`,
-    viewed,
-    live: selected,
+    ...location,
+    live: session.conversationId,
     folder: session.folder,
     autoApprove: session.approvalMode === 'auto',
     notice: notice ?? endNotice(state),
@@ -83,19 +89,53 @@ export function useWorkspace(ports: Ports) {
     loading: !!viewed && !history,
     historyFailed: history?.failed ?? false,
     items,
-    ...activityView(board, viewed, selected, page),
+    ...activityView(board, viewed, session.conversationId, page),
     recorded: useMemo(() => recordedActivity(items), [items]),
     conversations: { ...conversations, page },
     deliver,
     sentCount,
     ...typedActivity(typed, viewed),
-    muted,
-    toggleMute: () => call.mute(!muted),
+    muted: state.muted === true,
+    toggleMute: () => call.mute(!state.muted),
     download: (id: string) => downloadConversation(ports, id),
     ...actions,
   };
 }
 export type Workspace = ReturnType<typeof useWorkspace>;
+
+function useViewedHistory(ports: Ports, revision: string) {
+  const [viewed, setViewedId] = useState<string>();
+  const [searchTarget, setSearchTarget] = useState<ConversationSearchHit>();
+  const setViewed = useCallback((id: string | undefined) => {
+    setViewedId(id);
+    setSearchTarget(undefined);
+  }, []);
+  const openResult = (hit: ConversationSearchHit) => {
+    setViewedId(hit.conversation.id);
+    // Re-read even if this conversation is open or the same result was clicked before.
+    setSearchTarget({ ...hit });
+  };
+  const history = useHistory(ports, viewed, revision, searchTarget);
+  return {
+    viewed,
+    setViewed,
+    history,
+    searchTarget,
+    searchDestination: searchDestination(searchTarget, history),
+    openResult,
+  };
+}
+
+function searchDestination(hit: ConversationSearchHit | undefined, history: History | undefined) {
+  if (!hit || !history) return;
+  const entry = history.entries.find(({ sequence }) => sequence === hit.sequence);
+  const missing = history.missing || (!history.failed && hit.sequence !== undefined && !entry);
+  return {
+    hit,
+    itemId: entry ? transcriptItemId(entry) : undefined,
+    unavailable: missing,
+  };
+}
 
 async function downloadConversation({ api, env }: Ports, id: string): Promise<void> {
   const { conversation, entries } = await api.view(id, { includeAttachmentStatus: true });

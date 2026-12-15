@@ -3114,3 +3114,78 @@ test('running voice tools show readable labels, raw names and elapsed time after
     document.querySelector('[aria-label="Running voice tools"] [title="read"]')?.textContent,
   ).toBe('Read file');
 });
+
+test('search retries, pages with keyboard focus and opens a saved contribution without selecting it', async () => {
+  const app = fakes();
+  const id = conversationId(2);
+  const items = app.histories[id]!;
+  const conversation = {
+    id,
+    sessionId: parseId('ses', session(2)),
+    title: 'Release notes',
+    createdAt: items[0]!.time,
+    lastActivityAt: items[1]!.time,
+  };
+  const first = {
+    conversation,
+    kind: 'title' as const,
+    time: items[0]!.time,
+    preview: 'Write the notes · Done',
+    snippet: { before: '', match: 'Release', after: ' notes' },
+  };
+  const second = {
+    conversation,
+    kind: 'voice' as const,
+    sequence: 2,
+    time: items[1]!.time,
+    snippet: { before: '', match: 'Done', after: '' },
+  };
+  let fail = true;
+  app.ports.api.searchConversations = (query, cursor) => {
+    if (fail) return Promise.reject(new Error('Offline'));
+    if (query === 'unmatched') return Promise.resolve({ hits: [] });
+    return Promise.resolve(cursor ? { hits: [second] } : { hits: [first], nextCursor: '1:0' });
+  };
+  await render(app);
+  const input = document.querySelector<HTMLInputElement>('[aria-label="Search conversations"]')!;
+  const enter = (value: string) =>
+    push(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  await enter('unmatched');
+  expect(page()).toContain('Search could not be completed.');
+  fail = false;
+  await click('Try again');
+  expect(page()).toContain('No matching titles or messages.');
+  await enter('notes');
+  expect(page()).toContain(first.preview);
+  expect(page()).toContain('In inventory');
+
+  fail = true;
+  get('Show more results').focus();
+  await click('Show more results');
+  expect(page()).toContain('Search could not be completed.');
+  expect(document.activeElement).toBe(get('Try again'));
+  fail = false;
+  await click('Try again');
+  const result = () =>
+    [...document.querySelectorAll('section[aria-label="Search results"] li button')].at(-1)!;
+  expect(document.activeElement).toBe(result());
+  expect(result().textContent).toContain('Done');
+  await push(() => (result() as HTMLButtonElement).click());
+  const anchor = document.querySelector('#transcript-2')!;
+  expect(document.activeElement).toBe(anchor);
+  expect(anchor.textContent).toContain('Done');
+  expect(app.log).not.toContain('resume');
+  expect(app.log).not.toContain('start');
+
+  app.ports.api.view = () => Promise.reject(new ApiError(404));
+  await push(() => (result() as HTMLButtonElement).click());
+  expect(page()).toContain('This search result is no longer available.');
+  expect(document.activeElement?.getAttribute('role')).toBe('log');
+  await click('Clear search');
+  expect(document.activeElement).toBe(input);
+  expect(input.value).toBe('');
+  expect(page()).toContain('Recent');
+});

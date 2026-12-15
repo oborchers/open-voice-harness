@@ -4113,6 +4113,39 @@ export interface ConversationPage {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ConversationSearchHit".
+ */
+export interface ConversationSearchHit {
+  conversation: Conversation;
+  kind: "title" | "voice" | "typed";
+  time: string;
+  /**
+   * First saved entry of the visible contribution. Omitted for title matches.
+   */
+  sequence?: number;
+  /**
+   * Opening contribution context for a title match.
+   */
+  preview?: string;
+  snippet: {
+    before: string;
+    match: string;
+    after: string;
+  };
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ConversationSearchPage".
+ */
+export interface ConversationSearchPage {
+  /**
+   * @maxItems 100
+   */
+  hits: ConversationSearchHit[];
+  nextCursor?: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "ConversationView".
  */
 export interface ConversationView {
