@@ -255,14 +255,16 @@ test('selected Pi skills resolve aliases once and load the winning project skill
     { path: './.agents/skills/linked/SKILL.md', kind: 'skill', loaded: true },
   ]);
   const loaded = await runtime.tools.invoke('skill_load', { name: 'example', resource: null });
-  expect(outcome(loaded).result).toMatchObject({
+  expect(outcome(loaded).result).toEqual({
     path: project,
-    text: expect.stringContaining('PROJECT_BODY'),
+    text: readFileSync(project, 'utf8'),
+    trusted: true,
   });
   const linked = await runtime.tools.invoke('skill_load', { name: 'linked', resource: null });
-  expect(outcome(linked).result).toMatchObject({
+  expect(outcome(linked).result).toEqual({
     path: original,
-    text: expect.stringContaining('LINKED_BODY'),
+    text: readFileSync(original, 'utf8'),
+    trusted: true,
   });
   expect(readFileSync(global, 'utf8')).toContain('GLOBAL_BODY');
   expect(readFileSync(original, 'utf8')).toContain('LINKED_BODY');
