@@ -1,8 +1,10 @@
 import { ArrowUp, Mic, MicOff, Phone, PhoneOff, Square, X } from 'lucide-react';
+import { Popover } from 'radix-ui';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { callLabel } from '../state/call';
 import type { CallState } from '../state/call';
 import { AttachMenu } from './attach-menu';
+import { AgentExecution } from './agent-execution';
 import { Button, IconButton } from './button';
 import { cn } from './cn';
 import { DraftFiles } from './draft-files';
@@ -198,24 +200,26 @@ export function Composer(props: ComposerProps) {
   const direct = props.inCall && typed?.direct === true && !props.draft.files.length;
   const problem = props.asked || direct ? undefined : typed?.problem;
   return (
-    <div
-      className={cn(
-        'space-y-2 text-left',
-        props.bare ? 'w-full' : 'shrink-0 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]',
-      )}
-    >
-      <Status {...props} />
-      {problem && (
-        <p role="status" className="mx-auto max-w-3xl px-2 text-sm text-muted">
-          {problem}
-        </p>
-      )}
-      <ConversationControls {...props} />
-      <div className="mx-auto w-full max-w-3xl rounded-[1.75rem] border border-line bg-raise p-1.5 shadow-sm focus-within:border-muted">
-        <MessageEntry composer={props} blocked={!!problem} noAttachments={!!typed?.problem} />
-        <TextModelChoice composer={props} direct={direct} />
-      </div>
-    </div>
+    <Popover.Root>
+      <Popover.Anchor
+        className={cn(
+          'space-y-2 text-left',
+          props.bare ? 'w-full' : 'shrink-0 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]',
+        )}
+      >
+        <Status {...props} />
+        {problem && (
+          <p role="status" className="mx-auto max-w-3xl px-2 text-sm text-muted">
+            {problem}
+          </p>
+        )}
+        <ConversationControls {...props} />
+        <div className="mx-auto w-full max-w-3xl rounded-[1.75rem] border border-line bg-raise p-1.5 shadow-sm focus-within:border-muted">
+          <MessageEntry composer={props} blocked={!!problem} noAttachments={!!typed?.problem} />
+          <TextModelChoice composer={props} direct={direct} />
+        </div>
+      </Popover.Anchor>
+    </Popover.Root>
   );
 }
 
@@ -258,19 +262,55 @@ function MessageEntry({
 }
 
 function TextModelChoice({ composer, direct }: { composer: ComposerProps; direct: boolean }) {
-  const { livePreferences, asked, inCall, busy = false } = composer;
+  const { livePreferences, asked, inCall } = composer;
   if (!livePreferences || asked) return null;
-  const typed = livePreferences.settings?.typedInput;
-  if (!typed || typed.selectable)
-    return (
-      <ReasoningPicker
+  const { typedInput: typed, agents } = livePreferences.settings ?? {};
+  return (
+    <div className="flex flex-wrap items-start gap-x-1 px-2 empty:hidden">
+      <ModelChoice
         preferences={livePreferences}
         inCall={inCall}
-        disabled={busy}
-        textOnly={!!typed && !direct}
+        disabled={composer.busy ?? false}
+        direct={direct}
       />
+      {!!agents?.length && <AgentExecution agents={agents} />}
+      {typed?.model && !typed.selectable && !direct && (
+        <p className="flex min-h-9 min-w-0 items-center px-2 text-sm text-muted">
+          <span className="truncate">{inCall ? `Text · ${typed.model}` : typed.model}</span>
+        </p>
+      )}
+    </div>
+  );
+}
+
+function ModelChoice({
+  preferences,
+  inCall,
+  disabled,
+  direct,
+}: {
+  preferences: LivePreferences;
+  inCall: boolean;
+  disabled: boolean;
+  direct: boolean;
+}) {
+  const { typedInput, callReasoning } = preferences.settings ?? {};
+  const call = inCall ? callReasoning : undefined;
+  if (call && !call.selectable)
+    return (
+      <p className="flex min-h-9 min-w-0 items-center px-2 text-sm text-muted">
+        <span className="truncate">
+          {call.usesVoiceModel ? 'Call model' : 'Call reasoning'} · {call.model}
+        </span>
+      </p>
     );
-  return typed.model && !direct ? (
-    <p className="truncate px-4 pb-2 text-sm text-muted">{typed.model}</p>
-  ) : null;
+  if (!call && typedInput && !typedInput.selectable) return null;
+  return (
+    <ReasoningPicker
+      preferences={preferences}
+      inCall={inCall}
+      disabled={disabled}
+      textOnly={!call && !!typedInput && !direct}
+    />
+  );
 }

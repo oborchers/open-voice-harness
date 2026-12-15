@@ -1,3 +1,4 @@
+import type { AgentExecutionRoute } from '@ovh/core/contracts';
 import type { ThreadItem } from './thread';
 import { toolDescription, toolStates } from './tool-groups';
 
@@ -5,6 +6,7 @@ export interface RecordedActivity {
   id: string;
   title: string;
   source: string | undefined;
+  executionRoute?: AgentExecutionRoute;
   status: string;
   target: string;
   result: boolean;
@@ -36,6 +38,7 @@ export function recordedActivity(items: ThreadItem[]): RecordedActivity[] {
     rows.set(id, {
       id,
       source: event.source,
+      ...(event.executionRoute ? { executionRoute: event.executionRoute } : {}),
       title: event.title ?? rows.get(id)?.title ?? toolDescription(event, ''),
       status: event.state === 'running' ? 'Last recorded as running' : status,
       target: `${event.kind === 'task_reply' || item.replyTo ? 'result' : 'tool'}-${item.id}`,

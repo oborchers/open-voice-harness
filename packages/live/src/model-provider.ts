@@ -50,6 +50,7 @@ export function sdkModelProvider(options: {
   config: ModelConfig;
   http: ModelHttp;
   key: () => Promise<string | undefined>;
+  maxRetries?: number;
 }): ModelProvider {
   const { config } = options;
   if (!['anthropic', 'openai', externalAdapter].includes(config.adapter))
@@ -84,6 +85,7 @@ export function sdkModelProvider(options: {
       ...generationSettings(config),
       ...(maxOutputTokens === undefined ? {} : { maxOutputTokens }),
       providerOptions: providerOptions(config),
+      ...(options.maxRetries === undefined ? {} : { maxRetries: options.maxRetries }),
       stopWhen: isStepCount(1),
       abortSignal: signal,
     };

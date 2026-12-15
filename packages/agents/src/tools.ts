@@ -186,6 +186,7 @@ function resultData(result: AgentResult, maxOutput = 2000) {
   return {
     taskId: result.taskId,
     ...(result.agent !== undefined ? { agent: result.agent } : {}),
+    executionRoute: result.executionRoute ?? 'unknown',
     ...(result.title !== undefined ? { title: result.title } : {}),
     ...(result.statusError ? { statusError: result.statusError } : {}),
     state: result.state,

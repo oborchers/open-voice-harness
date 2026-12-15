@@ -5,12 +5,13 @@
 ### Added
 
 - See the current call across signed-in browsers and end the displayed call from another device. The workspace shows the call's conversation, duration and connection state, and independent work continues after hangup.
+- See how agents run delegated work alongside the call's reasoning model. Tasks keep their original execution route in conversation history.
 
 ### Fixed
 
 - Tasks and reply controls follow the conversation being read. Activity in the selected conversation is labeled separately, and background work links to its transcript or result.
 - Adjacent tool calls share an expandable transcript group even when they run in separate rounds. Speech and late replies keep their place between groups.
-
+- Built-in agents send each model request once, including when a provider loses the response.
 - Voice follow-ups use the capabilities of the specific agent task. Unsupported follow-ups leave the existing work alone, and a requested follow-up does not confirm delivery or execution.
 
 ## v0.8.1

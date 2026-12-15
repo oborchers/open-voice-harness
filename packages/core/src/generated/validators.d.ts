@@ -39,6 +39,8 @@ export function LiveCapabilities(data: unknown): data is import('../contracts/ge
 export function LiveConnect(data: unknown): data is import('../contracts/generated').LiveConnect;
 export function AgentCapabilities(data: unknown): data is import('../contracts/generated').AgentCapabilities;
 export function AgentSubmission(data: unknown): data is import('../contracts/generated').AgentSubmission;
+export function AgentExecutionRoute(data: unknown): data is import('../contracts/generated').AgentExecutionRoute;
+export function AgentExecutionChoice(data: unknown): data is import('../contracts/generated').AgentExecutionChoice;
 export function AgentAcceptance(data: unknown): data is import('../contracts/generated').AgentAcceptance;
 export function AgentStatus(data: unknown): data is import('../contracts/generated').AgentStatus;
 export function IdleCapabilities(data: unknown): data is import('../contracts/generated').IdleCapabilities;

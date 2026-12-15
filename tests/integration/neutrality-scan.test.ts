@@ -136,3 +136,15 @@ test('license attribution exempts only the copyright line from private identity 
     'LICENSE: personal home path',
   );
 });
+
+test('the runtime contract only exempts the inline example reference', () => {
+  const path = 'docs/runtime-contract.md';
+  const contract = readFileSync(resolve(path), 'utf8');
+  const fixture = readFileSync(resolve('tests/fixtures/neutrality.txt'), 'utf8');
+  const config = { patterns: [] };
+  expect(contract).toMatch(/`examples\/[^/]+\/profile\.toml`/);
+  expect(trackedNeutrality(path, contract, config)).toEqual([]);
+  expect(trackedNeutrality(path, contract + '\n' + fixture, config)).toContain(
+    `${path}: personal orchestration`,
+  );
+});

@@ -2183,6 +2183,20 @@
       },
       "required": ["agentId", "taskId", "sessionId", "prompt", "idempotencyKey", "conversationId"]
     },
+    "AgentExecutionRoute": {
+      "type": "string",
+      "enum": ["direct_model_api", "agent_managed", "unknown"],
+      "description": "Where delegated work runs. A direct model API is called by OVH. An agent-managed integration controls its own access and may incur costs. The route makes no claims about accounts, plans or prices."
+    },
+    "AgentExecutionChoice": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "executionRoute": { "$ref": "#/$defs/AgentExecutionRoute" }
+      },
+      "required": ["name", "executionRoute"]
+    },
     "AgentAcceptance": {
       "type": "object",
       "additionalProperties": false,
@@ -2192,6 +2206,9 @@
         },
         "taskId": {
           "$ref": "#/$defs/TaskId"
+        },
+        "executionRoute": {
+          "$ref": "#/$defs/AgentExecutionRoute"
         },
         "startState": {
           "enum": ["starting", "confirmed", "unconfirmed", "queued"]
@@ -4864,6 +4881,9 @@
         "agent": {
           "type": "string"
         },
+        "executionRoute": {
+          "$ref": "#/$defs/AgentExecutionRoute"
+        },
         "title": {
           "type": "string"
         },
@@ -7244,6 +7264,7 @@
         "source": { "type": "string" },
         "tool": { "type": "string" },
         "title": { "type": "string" },
+        "executionRoute": { "$ref": "#/$defs/AgentExecutionRoute" },
         "displayName": { "type": "string" },
         "toolRoundId": { "type": "string" },
         "callId": { "$ref": "#/$defs/CallId" },
@@ -8196,6 +8217,9 @@
         "agent": {
           "type": "string"
         },
+        "executionRoute": {
+          "$ref": "#/$defs/AgentExecutionRoute"
+        },
         "title": {
           "type": "string"
         },
@@ -8667,6 +8691,22 @@
         "call": {
           "$ref": "#/$defs/LiveSelectionStatus"
         },
+        "callReasoning": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "model": { "type": "string" },
+            "selectable": { "const": true },
+            "usesVoiceModel": { "const": true }
+          },
+          "required": ["model"],
+          "description": "Reasoning model for the active call, independent of typed input and agent execution."
+        },
+        "agents": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/AgentExecutionChoice" },
+          "description": "Configured agent execution routes, separate from the call model."
+        },
         "typedInput": {
           "type": "object",
           "additionalProperties": false,
@@ -8782,6 +8822,9 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 120
+        },
+        "executionRoute": {
+          "$ref": "#/$defs/AgentExecutionRoute"
         },
         "finishedAt": {
           "type": "string",
@@ -9919,7 +9962,7 @@
     "agent_list": {
       "effect": "read",
       "input": "AgentListInput",
-      "description": "List configured agents and their actual capabilities."
+      "description": "List configured agents with actual capabilities and executionRoute. direct_model_api means OVH calls the model API. agent_managed means access is managed outside OVH and may still incur costs. unknown means the route is unverified. Keep these separate from the call reasoning model. Never infer an account, subscription or price."
     },
     "agent_start": {
       "input": "AgentStartInput",
@@ -9927,11 +9970,11 @@
     },
     "agent_submit": {
       "input": "AgentSubmitInput",
-      "description": "Assign work. The initial startState is starting. A queued task waits for a free slot and starts automatically. Read statusNotice aloud when queued, and do not claim a confirmed start. Say the agent is starting, never running until status confirms it. Acceptance alone is not a confirmed start or completion. First check agent_list for the explicitly requested agent. If absent, name it as unavailable and ask before choosing another. Do not duplicate delegated research with your own web search; identify separate sources if both occurred."
+      "description": "Assign work. The initial startState is starting. A queued task waits for a free slot and starts automatically. Read statusNotice aloud when queued, and do not claim a confirmed start. Say the agent is starting, never running until status confirms it. Acceptance alone is not a confirmed start or completion. First check agent_list for the explicitly requested agent. If absent, name it as unavailable and ask before choosing another. Tell the user the selected agent and its execution route when delegating. If the route is part of the choice, explain the options before submitting. Use the same idempotency key on replay. If an accepted task fails or its outcome is unknown, report its status. Never automatically resubmit it or substitute another agent or your own model. Do not duplicate delegated research with your own web search; identify separate sources if both occurred."
     },
     "agent_status": {
       "input": "AgentTaskInput",
-      "description": "Read observed task status before answering whether work has started, is running or has finished. Starting or accepted alone never proves running. In a voice session, open requests for this task appear in requests. Use agent_result to read the complete report in pages."
+      "description": "Read observed task status and the executionRoute recorded for the task before describing its progress or execution route. Use unknown if the recorded route is absent. Starting or accepted alone never proves running. In a voice session, open requests for this task appear in requests. Use agent_result to read the complete report in pages."
     },
     "agent_result": {
       "input": "AgentResultInput",
@@ -9963,7 +10006,7 @@
     },
     "agent_tasks": {
       "input": "AgentTasksInput",
-      "description": "Read up to 10 session tasks with observed status, agent and title. Active tasks come first, then recent finished tasks. Use offset (null or 0 for the first page) and nextOffset to retrieve further pages; total counts all tasks. Read this for what is running or when no task ID is known. Summarize returned states aloud, never guess or imply the first page is the whole list. canSteer applies only to the task where it appears."
+      "description": "Read up to 10 session tasks with observed status, agent, title and recorded execution route. Active tasks come first, then recent finished tasks. Use offset (null or 0 for the first page) and nextOffset to retrieve further pages; total counts all tasks. Read this for what is running or when no task ID is known. Summarize returned states aloud, never guess or imply the first page is the whole list. canSteer applies only to the task where it appears."
     },
     "approval_mode": {
       "input": "ApprovalModeToolInput",

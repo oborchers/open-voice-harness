@@ -3,7 +3,8 @@ import type { LiveTool } from '@ovh/core/contracts';
 export const agentDefinitions: LiveTool[] = [
   {
     name: 'agent_list',
-    description: 'List configured agents and their actual capabilities.',
+    description:
+      'List configured agents with actual capabilities and executionRoute. direct_model_api means OVH calls the model API. agent_managed means access is managed outside OVH and may still incur costs. unknown means the route is unverified. Keep these separate from the call reasoning model. Never infer an account, subscription or price.',
     effect: 'read',
     parameters: { type: 'object', additionalProperties: false, properties: {}, required: [] },
   },
@@ -20,7 +21,7 @@ export const agentDefinitions: LiveTool[] = [
   {
     name: 'agent_submit',
     description:
-      'Assign work. The initial startState is starting. A queued task waits for a free slot and starts automatically. Read statusNotice aloud when queued, and do not claim a confirmed start. Say the agent is starting, never running until status confirms it. Acceptance alone is not a confirmed start or completion. First check agent_list for the explicitly requested agent. If absent, name it as unavailable and ask before choosing another. Do not duplicate delegated research with your own web search; identify separate sources if both occurred.',
+      'Assign work. The initial startState is starting. A queued task waits for a free slot and starts automatically. Read statusNotice aloud when queued, and do not claim a confirmed start. Say the agent is starting, never running until status confirms it. Acceptance alone is not a confirmed start or completion. First check agent_list for the explicitly requested agent. If absent, name it as unavailable and ask before choosing another. Tell the user the selected agent and its execution route when delegating. If the route is part of the choice, explain the options before submitting. Use the same idempotency key on replay. If an accepted task fails or its outcome is unknown, report its status. Never automatically resubmit it or substitute another agent or your own model. Do not duplicate delegated research with your own web search; identify separate sources if both occurred.',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -46,7 +47,7 @@ export const agentDefinitions: LiveTool[] = [
   {
     name: 'agent_status',
     description:
-      'Read observed task status before answering whether work has started, is running or has finished. Starting or accepted alone never proves running. In a voice session, open requests for this task appear in requests. Use agent_result to read the complete report in pages.',
+      'Read observed task status and the executionRoute recorded for the task before describing its progress or execution route. Use unknown if the recorded route is absent. Starting or accepted alone never proves running. In a voice session, open requests for this task appear in requests. Use agent_result to read the complete report in pages.',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -171,7 +172,7 @@ export const agentDefinitions: LiveTool[] = [
   {
     name: 'agent_tasks',
     description:
-      'Read up to 10 session tasks with observed status, agent and title. Active tasks come first, then recent finished tasks. Use offset (null or 0 for the first page) and nextOffset to retrieve further pages; total counts all tasks. Read this for what is running or when no task ID is known. Summarize returned states aloud, never guess or imply the first page is the whole list. canSteer applies only to the task where it appears.',
+      'Read up to 10 session tasks with observed status, agent, title and recorded execution route. Active tasks come first, then recent finished tasks. Use offset (null or 0 for the first page) and nextOffset to retrieve further pages; total counts all tasks. Read this for what is running or when no task ID is known. Summarize returned states aloud, never guess or imply the first page is the whole list. canSteer applies only to the task where it appears.',
     parameters: {
       type: 'object',
       additionalProperties: false,

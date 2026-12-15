@@ -473,6 +473,8 @@ function runtimeApi(
     ...auditedSettings(access.settings, loaded.config, store, runtimes.id, {
       selection: liveSelectionChanges(ports.liveRegistry, runtimes.peek, identity),
       typedInput: (id) => runtimes.peek(id)?.typedInput(),
+      agents: (id) => runtimes.peek(id)?.agentControl.agents.executionChoices(),
+      callReasoning: (id) => runtimes.peek(id)?.callReasoning(),
     }),
     approvals: approvalSettings(store, loaded, runtimes.id),
     ...browserPages(loaded, ports.secrets, {

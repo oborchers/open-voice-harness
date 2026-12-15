@@ -61,6 +61,13 @@ export type JsonValue =
  */
 export type ConversationId = string & {readonly __brand: "ConversationId"};
 /**
+ * Where delegated work runs. A direct model API is called by OVH. An agent-managed integration controls its own access and may incur costs. The route makes no claims about accounts, plans or prices.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentExecutionRoute".
+ */
+export type AgentExecutionRoute = "direct_model_api" | "agent_managed" | "unknown";
+/**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "AgentRejectionCode".
  */
@@ -809,9 +816,10 @@ export interface Task {
 export interface TaskData {
   agent: string;
   title: string;
+  executionRoute?: AgentExecutionRoute;
   finishedAt?: string;
   rejectionCode?: AgentRejectionCode;
-  [k: string]: JsonValue | string | AgentRejectionCode | undefined;
+  [k: string]: JsonValue | string | AgentExecutionRoute | AgentRejectionCode | undefined;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -2536,11 +2544,20 @@ export interface ConversationAttachment {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentExecutionChoice".
+ */
+export interface AgentExecutionChoice {
+  name: string;
+  executionRoute: AgentExecutionRoute;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "AgentAcceptance".
  */
 export interface AgentAcceptance {
   state: "accepted";
   taskId: TaskId;
+  executionRoute?: AgentExecutionRoute;
   startState?: "starting" | "confirmed" | "unconfirmed" | "queued";
   backendSessionId?: string;
   taskGeneration?: number;
@@ -2885,6 +2902,7 @@ export interface AgentResult {
   activity?: AgentActivity;
   outputTruncated?: boolean;
   agent?: string;
+  executionRoute?: AgentExecutionRoute;
   title?: string;
   statusError?: string;
   /**
@@ -3830,6 +3848,7 @@ export interface TranscriptToolEvent {
   source?: string;
   tool: string;
   title?: string;
+  executionRoute?: AgentExecutionRoute;
   displayName?: string;
   toolRoundId?: string;
   callId?: CallId;
@@ -4453,6 +4472,7 @@ export interface ExternalAgentResult {
   taskId: TaskId;
   state: AgentStatus;
   agent: string;
+  executionRoute?: AgentExecutionRoute;
   title: string;
   output: string;
   total: number;
@@ -4609,6 +4629,18 @@ export interface LiveSettings {
   };
   adapters: LiveAdapterSettings[];
   call?: LiveSelectionStatus;
+  /**
+   * Reasoning model for the active call, independent of typed input and agent execution.
+   */
+  callReasoning?: {
+    model: string;
+    selectable?: true;
+    usesVoiceModel?: true;
+  };
+  /**
+   * Configured agent execution routes, separate from the call model.
+   */
+  agents?: AgentExecutionChoice[];
   typedInput?: {
     direct: boolean;
     model?: string;

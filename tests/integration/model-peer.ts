@@ -19,6 +19,11 @@ export function modelPeer(
       requests.push({ body, headers: request.headers, path: new URL(request.url).pathname });
       received();
       const replyMode = mode === 'sequence' ? (requests.length === 1 ? 'tools' : 'stop') : mode;
+      if (replyMode === 'unavailable')
+        return Response.json(
+          { error: { message: 'Fixture received the request, then lost the result' } },
+          { status: 503, headers: { 'retry-after-ms': '1' } },
+        );
       if (replyMode === 'error')
         return Response.json({ error: { message: 'fixture error' } }, { status: 401 });
       if (replyMode === 'slow')
