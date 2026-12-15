@@ -1,11 +1,11 @@
 import { expect, test } from 'bun:test';
 import { microphoneMeter } from '../../apps/web/platform/microphone-meter';
 
-function fixture() {
+function fixture(settings: MediaTrackSettings = { deviceId: 'actual-input' }) {
   let stopped = 0;
   let closed = 0;
   const capture = Promise.withResolvers<MediaStream>();
-  const track = { stop: () => stopped++, getSettings: () => ({ deviceId: 'actual-input' }) };
+  const track = { stop: () => stopped++, getSettings: () => settings };
   const stream = {
     getTracks: () => [track],
     getAudioTracks: () => [track],
@@ -56,4 +56,15 @@ test('the setup microphone releases streams arriving after cancellation', async 
   expect(failure).toMatchObject({ name: 'AbortError' });
   expect(f.stopped()).toBe(1);
   expect(f.closed()).toBe(1);
+});
+
+test('the meter remains usable if the browser withholds the capture device ID', async () => {
+  const f = fixture({});
+  const controller = new AbortController();
+  const pending = f.meter(controller.signal);
+  f.capture.resolve(f.stream);
+  const meter = await pending;
+  expect(meter.level()).toBe(0.5);
+  expect(meter.deviceId).toBeUndefined();
+  controller.abort();
 });

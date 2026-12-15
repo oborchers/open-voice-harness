@@ -9,10 +9,13 @@ import type {
 const keys = ['safetyCloseAfterSeconds', 'maxCallSeconds'] as const;
 
 export function callLimits(base: EffectiveConfig, config: EffectiveConfig): CallLimits {
+  const current = { ...idleDefaults, ...config.values.profile.idle };
+  const inherited = { ...idleDefaults, ...base.values.profile.idle };
   const limit = (key: (typeof keys)[number]) => ({
-    seconds: config.values.profile.idle?.[key] ?? idleDefaults[key],
-    inheritedSeconds: base.values.profile.idle?.[key] ?? idleDefaults[key],
-    origin: config.origins[`profile.idle.${key}`] ?? 'defaults',
+    seconds: current[key],
+    inheritedSeconds: inherited[key],
+    // Effective config records an origin for every built-in value before applying overrides.
+    origin: config.origins[`profile.idle.${key}`]!,
   });
   return {
     safetyCloseAfterSeconds: limit('safetyCloseAfterSeconds'),
