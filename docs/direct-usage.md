@@ -3,10 +3,12 @@
 ## Calendar warnings
 
 Open **Settings → Cost warnings** to see today's and this month's direct API
-costs across the server. Choose a named time zone and enter a positive USD
+costs. Like `ovh usage`, the report reads one runtime database. When profiles
+use different databases, the report uses the active database. Choose a named
+time zone and enter a positive USD
 threshold for either period. Leave an amount blank to turn that warning off.
-Both warnings start off, and the time zone starts at UTC. Changes apply across
-conversations, profiles and devices using this installation.
+Both warnings start off, and the time zone starts at UTC. The preferences are
+shared across this installation, including profiles that use different databases.
 
 The browser shows a warning when reported amounts plus estimates reach the
 selected threshold. The comparison uses the journal amounts before rounding for

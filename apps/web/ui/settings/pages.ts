@@ -45,7 +45,7 @@ export const groups = [
         id: 'cost-warnings',
         label: 'Cost warnings',
         icon: CircleDollarSign,
-        description: 'Track direct API costs across this server and choose when to see a warning.',
+        description: 'See direct API costs and choose when to show a warning.',
         chips: [],
       },
     ],

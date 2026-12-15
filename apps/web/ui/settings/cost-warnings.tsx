@@ -14,7 +14,7 @@ const fields = [
 ] as const;
 
 const inputStyle =
-  'min-h-11 w-full rounded-lg border border-line bg-raise px-3 text-base tabular-nums text-ink focus-visible:outline-2 focus-visible:outline-accent';
+  'min-h-11 w-full rounded-lg border border-muted/70 bg-raise px-3 text-base tabular-nums text-ink placeholder:text-muted focus-visible:outline-2 focus-visible:outline-accent';
 
 type Draft = Partial<Record<keyof CostWarningPreferences, string>>;
 
@@ -205,6 +205,9 @@ function CostReport({ report }: { report: CostWarnings }) {
   return (
     <section className="space-y-3">
       <h3 className="font-medium">Recorded usage</h3>
+      <p className="text-sm text-muted">
+        Warning settings apply to this installation. Amounts come from the active runtime database.
+      </p>
       <p className="text-sm text-muted">
         Recording started {date.format(new Date(report.coverageSince))}. Provider invoices may
         differ from these amounts.
