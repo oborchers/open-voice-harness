@@ -355,7 +355,7 @@ function ToolReply() {
 function AnswerHeader({ meta }: { meta: MessageMeta }) {
   const env = useContext(MessageEnv)!;
   const { answerText } = meta;
-  const [copy, setCopy] = useState<{ text: string; ok: boolean }>();
+  const [copy, setCopy] = useState<{ status: 'copied'; text: string } | { status: 'blocked' }>();
   return (
     <>
       <div className="flex min-h-6 flex-wrap items-center gap-x-1 text-xs text-muted">
@@ -377,8 +377,8 @@ function AnswerHeader({ meta }: { meta: MessageMeta }) {
             aria-label="Copy answer"
             onClick={() =>
               void env.copy(answerText).then(
-                () => setCopy({ text: answerText, ok: true }),
-                () => setCopy({ text: answerText, ok: false }),
+                () => setCopy({ status: 'copied', text: answerText }),
+                () => setCopy({ status: 'blocked' }),
               )
             }
           >
@@ -386,10 +386,13 @@ function AnswerHeader({ meta }: { meta: MessageMeta }) {
           </Button>
         )}
         {answerText && (
-          <span role="status">{copy?.ok && copy.text === answerText ? 'Copied' : ''}</span>
+          <span role="status">
+            {copy?.status === 'copied' &&
+              (copy.text === answerText ? 'Copied' : 'Copied earlier text')}
+          </span>
         )}
       </div>
-      {copy && !copy.ok && (
+      {answerText && copy?.status === 'blocked' && (
         <div className="mb-2 w-full min-w-0 space-y-1">
           <p role="alert" className="text-sm text-bad">
             Copying was blocked. Select the answer below to copy it manually.
@@ -397,7 +400,7 @@ function AnswerHeader({ meta }: { meta: MessageMeta }) {
           <textarea
             aria-label="Answer text for manual copy"
             readOnly
-            value={copy.text}
+            value={answerText}
             rows={4}
             onFocus={(event) => event.currentTarget.select()}
             className="w-full rounded-lg border border-line bg-raise p-2 text-base"

@@ -348,7 +348,7 @@ test('copy uses the original text of just the selected answer as it grows', asyn
   expect(page()).toContain('Copied');
 
   await push(() => app.events().event(spoken({ ...first, sequence: 8, text: continuation })));
-  expect(page()).not.toContain('Copied');
+  expect(page()).toContain('Copied earlier text');
   await push(() => buttons[0]!.click());
   expect(app.env.values.get('clipboard')).toBe(first.text + continuation);
   await push(() => buttons[1]!.click());
@@ -356,16 +356,25 @@ test('copy uses the original text of just the selected answer as it grows', asyn
   expect(get('End conversation')).toBeDefined();
 });
 
-test('clipboard denial exposes the raw answer for manual selection and allows retry', async () => {
+test('clipboard denial keeps the growing raw answer available for manual selection and retry', async () => {
   const app = fakes();
   const copy = app.env.copy;
-  app.env.copy = () => Promise.reject(new Error('Clipboard permission denied'));
-  app.histories[conversationId(1)] = [entry(1, 3, 'assistant', '  **Grüß dich.**\n')];
+  const attempts: string[] = [];
+  app.env.copy = (text) => {
+    attempts.push(text);
+    return Promise.reject(new Error('Clipboard permission denied'));
+  };
+  const first = { ...entry(1, 3, 'assistant', '  **Grüß dich.**\n'), responseId: 'reply' };
+  const continuation = '\n  Grüße aus Köln.';
   await render(app);
-  await click('Import test');
+  await click('Start conversation');
+  await push(() => app.events().event(spoken(first)));
   await click('Copy answer');
   const fallback = document.querySelector<HTMLTextAreaElement>('textarea[readonly]')!;
-  expect(fallback.value).toBe('  **Grüß dich.**\n');
+  expect(fallback.value).toBe(first.text);
+  await push(() => app.events().event(spoken({ ...first, sequence: 4, text: continuation })));
+  expect(fallback.value).toBe(first.text + continuation);
+  expect(attempts).toEqual([first.text]);
   await push(() => fallback.focus());
   expect(fallback.selectionStart).toBe(0);
   expect(fallback.selectionEnd).toBe(fallback.value.length);
@@ -373,7 +382,7 @@ test('clipboard denial exposes the raw answer for manual selection and allows re
   app.env.copy = copy;
   await click('Copy answer');
   expect(document.querySelector('textarea[readonly]')).toBeNull();
-  expect(app.env.values.get('clipboard')).toBe(fallback.value);
+  expect(app.env.values.get('clipboard')).toBe(first.text + continuation);
 });
 
 test('a playback update removes the hint for the rendered answer only', async () => {
