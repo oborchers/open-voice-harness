@@ -6,11 +6,13 @@ import { GeminiInput } from '../../packages/live/src/gemini-media';
 import { geminiUsage } from '../../packages/live/src/gemini-usage';
 import { configuredLive, resolvedLive } from '../live/configured-adapter';
 import { VoiceRelay } from '../../packages/server/src/ingress/audio';
+import { AttentionPlayback } from '../../packages/server/src/ingress/attention-playback';
 import { LastClient } from '../../packages/server/src/ingress/lease';
 import { rememberTranscript } from '../../packages/server/src/ingress/relay-output';
 import { threadItems } from '../../apps/web/state/thread';
 import { virtualTime } from './time';
 import { harness } from './helpers';
+import { messagesFixture } from './messages-fixture';
 
 const input: LiveConnect = {
   instructions: profileText('Sprich Deutsch.'),
@@ -868,6 +870,38 @@ test('a pending or active turn blocks corrections and append until a confirmed i
     store.close();
   }
 });
+
+for (const change of ['expiry', 'correction'] as const) {
+  test(`Gemini drops a queued notice after ${change} before sending any spoken content`, () => {
+    const s = fixture();
+    const f = messagesFixture();
+    try {
+      s.start();
+      s.receive({ serverContent: { outputTranscription: { text: 'Still speaking.' } } });
+      const delivery = new AttentionPlayback({ attention: f.attention, live: s.live });
+      const input = {
+        sender: 'External program',
+        priority: 'now',
+        key: 'location',
+        text: 'Earlier office',
+        ...(change === 'expiry' && { expires_in: 1 }),
+      };
+      const old = f.messages.notify(input);
+      const offset = s.connections[0]!.sent.length;
+      expect(delivery.inject('now')).toBe(true);
+      expect(f.messages.get(old.message.id).attempts[0]?.state).toBe('pending');
+      if (change === 'expiry') f.time.advance(1000);
+      else f.messages.notify({ ...input, text: 'Current office' });
+      s.receive({ serverContent: { turnComplete: true, interactionStatus: 'IDLE' } });
+      s.time.advance(0);
+      expect(s.connections[0]!.sent).toHaveLength(offset);
+      expect(f.messages.get(old.message.id).attempts[0]?.state).toBe('interrupted');
+    } finally {
+      s.live.close();
+      f.close();
+    }
+  });
+}
 
 test('barge-in, speech end and the interrupted turn do not release an append into the next user turn', () => {
   const s = fixture();

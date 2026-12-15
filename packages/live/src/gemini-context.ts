@@ -4,6 +4,7 @@ import { quoted } from './protocol';
 interface Entry {
   input: ExternalEnvelope | ProfileText;
   mode: InjectionMode;
+  admit: (() => boolean) | undefined;
 }
 
 export function geminiContent(parts: { text: string }[], turnComplete: boolean) {
@@ -59,8 +60,8 @@ export class GeminiContext {
     this.schedule();
   }
 
-  inject(input: Entry['input'], mode: InjectionMode): void {
-    this.queue.push({ input, mode });
+  inject(input: Entry['input'], mode: InjectionMode, admit?: () => boolean): void {
+    this.queue.push({ input, mode, admit });
     if (typeof input !== 'string' && input.kind === 'state' && input.source === 'runtime')
       this.queue = this.queue.filter(
         (entry) =>
@@ -90,8 +91,10 @@ export class GeminiContext {
 
   private flush(): void {
     if (!this.available || !this.queue.length) return;
-    const entries = this.queue;
+    const queued = this.queue;
     this.queue = [];
+    const entries = queued.filter(({ admit }) => admit?.() !== false);
+    if (!entries.length) return;
     const spoken = entries.some(({ mode }) => mode === 'spoken');
     const parts = entries.map(({ input }) => ({
       text: typeof input === 'string' ? input : quoted(input),

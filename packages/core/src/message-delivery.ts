@@ -67,6 +67,9 @@ export class MessageDelivery implements AttentionDelivery {
       additionalAttemptIds: attempts.slice(1),
       envelope,
       mode: view.details.priority === 'silent' ? 'silent' : 'spoken',
+      ...(view.validity && {
+        isCurrent: () => this.messages.get(view.message.id).validity === 'current',
+      }),
     };
   }
   private claim(priority: 'now' | 'pause' | 'silent') {
