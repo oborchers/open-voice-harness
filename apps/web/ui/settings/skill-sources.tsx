@@ -198,9 +198,11 @@ function SelectionEditor({
   const hidden =
     choices.skill_sources.origin !== effective.skill_sources.origin ||
     choices.skill_paths.origin !== effective.skill_paths.origin;
-  const changed =
-    JSON.stringify(native) !== JSON.stringify(choices.skill_sources.value) ||
-    JSON.stringify(paths) !== JSON.stringify(choices.skill_paths.value);
+  const nativeChanged =
+    native.length !== choices.skill_sources.value.length ||
+    native.some((source) => !choices.skill_sources.value.includes(source));
+  const pathsChanged = JSON.stringify(paths) !== JSON.stringify(choices.skill_paths.value);
+  const changed = nativeChanged || pathsChanged;
   const submit = async (input: Draft) => {
     if (busy) return;
     if (await save({ scope, ...input })) setDraft({});
@@ -227,7 +229,13 @@ function SelectionEditor({
           variant="primary"
           aria-disabled={!changed || busy}
           className={busyStyle}
-          onClick={() => changed && void submit(draft)}
+          onClick={() =>
+            changed &&
+            void submit({
+              ...(nativeChanged && { skill_sources: native }),
+              ...(pathsChanged && { skill_paths: paths }),
+            })
+          }
         >
           Save skill sources
         </Button>

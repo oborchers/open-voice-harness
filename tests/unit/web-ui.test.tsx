@@ -2771,7 +2771,7 @@ test('Personalization edits a trusted scope, retries an invalid directory and re
   const save = spyOn(app.ports.api, 'saveSkillSettings')
     .mockRejectedValueOnce(new ApiError(400, 'Enter an absolute directory path'))
     .mockImplementationOnce(() => pending.promise)
-    .mockResolvedValueOnce(configured);
+    .mockResolvedValue(configured);
   await settings(app);
   await click('Personalization');
   const scope = activePanel().querySelector('select')!;
@@ -2827,6 +2827,11 @@ test('Personalization edits a trusted scope, retries an invalid directory and re
     skill_sources: null,
     skill_paths: null,
   });
+  await push(() => native('Codex').click());
+  await push(() => native('Codex').click());
+  await click('Remove /configured');
+  await click('Save skill sources');
+  expect(save).toHaveBeenLastCalledWith({ scope: 'project', skill_paths: [] });
 });
 
 test('MCP settings show profile membership, authorize and remove a shared grant', async () => {
