@@ -1,6 +1,5 @@
-import { joinsVoiceContribution, voiceContributionId } from './contracts';
+import { joinsVoiceContribution, voiceBlocks } from './contracts';
 import type { DatabasePort, SessionId, TranscriptEntry } from './contracts';
-import { transcriptProviderGen } from './sqlite-schema';
 
 type Row = { sequence: number; value: string };
 
@@ -32,30 +31,36 @@ export class ConversationTitles {
         .get(id, answer.typedMessageId) as { text: string } | null;
       return row?.text ?? '';
     }
-    const fragments: string[] = [];
-    let latest: TranscriptEntry | undefined;
-    for (const entry of this.voiceBefore(id, answer)) {
-      if (entry.role === 'assistant') {
-        // An identified input may overlap model output. Unidentified input stops at the last answer.
-        if (latest && voiceContributionId(latest) === undefined) break;
-        continue;
-      }
-      if (latest && !joinsVoiceContribution(entry, latest, latest.sequence - entry.sequence === 1))
-        break;
-      fragments.push(entry.text);
-      latest = entry;
-    }
-    return fragments.reverse().join('');
+    return this.voiceQuestion(id, answer);
   }
 
-  private *voiceBefore(id: SessionId, answer: TranscriptEntry): Iterable<TranscriptEntry> {
+  private voiceQuestion(id: SessionId, answer: TranscriptEntry): string {
+    const entries: TranscriptEntry[] = [];
+    let newest: TranscriptEntry | undefined;
+    let latest: TranscriptEntry | undefined;
+    let adjacent = true;
+    for (const entry of this.before(id, answer.sequence)) {
+      if (entry.role === 'agent' || entry.toolEvent) continue;
+      if (entry.origin !== 'voice' || entry.providerGen !== answer.providerGen) break;
+      if (entry.role === 'user') {
+        if (latest && !joinsVoiceContribution(entry, latest, adjacent)) break;
+        newest ??= entry;
+        latest = entry;
+      }
+      adjacent = entry.role === 'user';
+      entries.push(entry);
+    }
+    if (!newest) return '';
+    // Match the history's ordering when the provider supplies timing or contribution IDs.
+    const fragments = voiceBlocks(entries.reverse()).get(newest.sequence);
+    return fragments?.map(({ text }) => text).join('') ?? '';
+  }
+
+  private *before(id: SessionId, cursor: number): Iterable<TranscriptEntry> {
     const page = this.db.query(`SELECT sequence,value FROM transcript WHERE session_id=?
-      AND sequence<? AND json_extract(value,'$.origin')='voice'
-      AND json_extract(value,'$.role') IN ('user','assistant') AND ${transcriptProviderGen} IS ?
-      ORDER BY sequence DESC LIMIT 32`);
-    let cursor = answer.sequence;
+      AND sequence<? ORDER BY sequence DESC LIMIT 32`);
     for (;;) {
-      const rows = page.all(id, cursor, answer.providerGen ?? null) as Row[];
+      const rows = page.all(id, cursor) as Row[];
       if (!rows.length) return;
       for (const { sequence, value } of rows)
         yield { ...(JSON.parse(value) as TranscriptEntry), sequence };

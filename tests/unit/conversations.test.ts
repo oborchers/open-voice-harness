@@ -5,7 +5,7 @@ const fakeConfig = () =>
     [{ name: 'test', value: { config_version: 1, profile: { live: { adapter: 'fake' } } } }],
     false,
   );
-import { parseId } from '@ovh/core/contracts';
+import { parseId, voiceBlocks } from '@ovh/core/contracts';
 import type {
   ConversationPage,
   ConversationSelection,
@@ -430,5 +430,44 @@ test('a legacy automatically cached title does not become a manual name on upgra
     expect(store.conversations.titles.claim(id)).toBe(false);
   } finally {
     db.close();
+  }
+});
+
+test('title input uses transcript neighbors within the conversation despite global gaps', () => {
+  let time = Date.parse(clock.now());
+  const { store } = harness(undefined, { now: () => new Date(time).toISOString() });
+  try {
+    const a = store.create('/project').id;
+    const b = store.create('/project').id;
+    const user = { role: 'user', origin: 'voice', providerGen: 1, hearing: 'received' } as const;
+    const assistant = {
+      role: 'assistant',
+      origin: 'voice',
+      providerGen: 1,
+      hearing: 'uncertain',
+    } as const;
+    const first = store.transcript(a, { ...user, text: 'Die Druckerei sucht neues Papier. ' })!;
+    time += 1000;
+    store.transcript(b, {
+      role: 'user',
+      origin: 'typed',
+      text: 'Anderes Gespräch.',
+      hearing: 'received',
+    });
+    time += 1000;
+    const second = store.transcript(a, { ...user, text: 'Was empfiehlst du?' })!;
+    const answer = store.transcript(a, { ...assistant, text: 'Ich empfehle Recyclingpapier.' })!;
+    expect(second.sequence - first.sequence).toBe(2);
+
+    const view = voiceBlocks(store.conversations.history(a)).get(first.sequence)!;
+    const visible = view.map(({ text }) => text).join('');
+    expect(visible).toBe('Die Druckerei sucht neues Papier. Was empfiehlst du?');
+    expect(store.conversations.titles.question(a, answer)).toBe(visible);
+
+    const next = store.transcript(a, { ...user, text: 'Wie lange ist das Museum geöffnet?' })!;
+    const secondAnswer = store.transcript(a, { ...assistant, text: 'Bis achtzehn Uhr.' })!;
+    expect(store.conversations.titles.question(a, secondAnswer)).toBe(next.text);
+  } finally {
+    store.close();
   }
 });
