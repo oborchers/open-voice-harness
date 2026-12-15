@@ -9,19 +9,9 @@ const pageSize = 5;
 
 export function conversationUpdates(messages: Messages, inputs: PendingInputs) {
   const { sessionId, store, clock } = messages.ports;
-  return ({ view, offset = 0, id }: ConversationUpdatesInput) => {
+  return ({ view, offset, id }: ConversationUpdatesInput) => {
     const start = offset ?? 0;
-    if (view === 'results' || view === 'history') {
-      if (id) throw new InputError('Read a result with its linked result tool');
-      const end = store.voice.lastCallEnd(sessionId);
-      const outcomes = store.outcomes.page(sessionId, {
-        boundary: end?.sequence ?? null,
-        history: view === 'history',
-        limit: pageSize + 1,
-        offset: start,
-      });
-      return { since: end?.time ?? null, ...page(outcomes, start) };
-    }
+    if (view === 'results' || view === 'history') return outcomes(messages, view, start, id);
     if (view === 'notices') return notices(messages, start, id);
     const now = Date.parse(clock.now());
     const pending = inputs
@@ -33,27 +23,47 @@ export function conversationUpdates(messages: Messages, inputs: PendingInputs) {
       const results = store.outcomes.counts(sessionId, end?.sequence ?? null);
       return { since: end?.time ?? null, results, openQuestions: pending.length };
     }
-    if (!id) {
-      return page(
-        pending.slice(start, start + pageSize + 1).map((input) => ({
-          ...questionTarget(messages, input),
-          preview: textPage(input.question, 0, 160).text,
-        })),
-        start,
-      );
-    }
-    const found = pending
-      .map((input) => ({ target: questionTarget(messages, input), input }))
-      .find((item) => item.target.id === id);
-    if (!found) throw new InputError('Question is not open in this conversation');
-    const { target, input } = found;
-    return {
-      ...target,
-      ...readText(input.question, start),
-      options: input.options.map((option) => ({ ...option })),
-      ...(input.approval ? { approval: { ...input.approval } } : {}),
-      ...(input.workingFolder ? { workingFolder: input.workingFolder } : {}),
-    };
+    if (id) return questionDetail(messages, pending, id, start);
+    return page(
+      pending.slice(start, start + pageSize + 1).map((input) => ({
+        ...questionTarget(messages, input),
+        preview: textPage(input.question, 0, 160).text,
+      })),
+      start,
+    );
+  };
+}
+
+function outcomes(
+  messages: Messages,
+  view: 'history' | 'results',
+  offset: number,
+  id: string | null,
+) {
+  if (id) throw new InputError('Read a result with its linked result tool');
+  const { sessionId, store } = messages.ports;
+  const end = store.voice.lastCallEnd(sessionId);
+  const items = store.outcomes.page(sessionId, {
+    boundary: end?.sequence ?? null,
+    history: view === 'history',
+    limit: pageSize + 1,
+    offset,
+  });
+  return { since: end?.time ?? null, ...page(items, offset) };
+}
+
+function questionDetail(messages: Messages, pending: PendingInput[], id: string, offset: number) {
+  const found = pending
+    .map((input) => ({ target: questionTarget(messages, input), input }))
+    .find((item) => item.target.id === id);
+  if (!found) throw new InputError('Question is not open in this conversation');
+  const { target, input } = found;
+  return {
+    ...target,
+    ...readText(input.question, offset),
+    options: input.options.map((option) => ({ ...option })),
+    ...(input.approval ? { approval: { ...input.approval } } : {}),
+    ...(input.workingFolder ? { workingFolder: input.workingFolder } : {}),
   };
 }
 

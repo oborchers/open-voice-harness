@@ -550,17 +550,15 @@ export class VoiceRelay implements AudioRelay {
     this.channel.packet(packet, this.session);
   }
   private finish(reason: ProviderCloseReason, path: string, error: string = reason): void {
-    if (this.guard.id && (reason !== 'shutdown' || path === 'conversation.switch'))
-      this.options.store.voice.endCall(this.session.id);
     if (this.claimed || this.active)
       this.channel.diagnose('voice.finished', path, error, this.options.lease.current);
+    this.guard.close(reason !== 'shutdown' || path === 'conversation.switch');
     this.options.store.voice.detached(this.session.id);
     this.options.expireVoiceMessages?.();
     this.options.endSession?.();
     this.options.callState?.(false);
     this.options.summary?.close();
     this.stopped = true;
-    this.guard.close();
     this.idle.close();
     this.started = false;
     this.closeProvider(reason);

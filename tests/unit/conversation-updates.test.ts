@@ -58,9 +58,10 @@ test('open questions use their stored ID, source and answer route across pages',
     expect(read(questions)).toMatchObject({
       items: [
         { id: first.message.id, preview: question, sourceRef: null, answerTool: 'ask_answer' },
-        { id: second.message.id, preview: question, sourceRef: expect.stringMatching(/^source_/) },
+        { id: second.message.id, preview: question, sourceRef: second.details.sourceRef },
       ],
     });
+    expect(second.details.sourceRef).toMatch(/^source_/);
     const backend = parseId('req', f.ids.next('req'));
     const permission = {
       action: 'read',
