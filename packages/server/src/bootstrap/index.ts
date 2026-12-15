@@ -413,10 +413,9 @@ function runtimeApi(
   loaded: ReturnType<typeof configuration>,
   ports: VoiceRuntimePorts,
   runtimes: ReturnType<typeof conversationRuntimes<ReturnType<typeof createOwnedRuntime>>>,
-  state: { base: ApiOptions; jobs: AgentJobs },
+  { base, jobs }: { base: ApiOptions; jobs: AgentJobs },
   access: BrowserResources,
 ) {
-  const { base } = state;
   const { store, origins } = base;
   const { browserAuth, attachments } = access;
   const recordSession = (id: string) => owningSession(store, loaded.cwd, id) ?? runtimes.id();
@@ -459,7 +458,7 @@ function runtimeApi(
         key: string,
       ) => runtimes.load(id).typed.submit(input, principal, key),
     },
-    jobs: state.jobs,
+    jobs,
     config: loaded.config,
     publicConfig: () => publicConfig(loaded.config, ports.liveRegistry),
     browserEffectiveConfig: () =>
