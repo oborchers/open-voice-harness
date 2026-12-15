@@ -33,6 +33,7 @@ import {
   actionableCalls,
   failedForwards,
   initializeSchema,
+  noticeReplacementCandidates,
   openMessages,
   openRequests,
   openTasks,
@@ -398,16 +399,7 @@ export class Store {
     return this.matchRecords(id, "kind='msg'");
   }
   keyedNotices(id: SessionId, key: string, principal: string, taskId?: TaskId): Message[] {
-    return this.matchRecords(
-      id,
-      `kind='msg' AND json_extract(value,'$.data.key')=?
-        AND json_extract(value,'$.data.principal')=?
-        AND json_extract(value,'$.data.taskId') IS ?
-        AND json_extract(value,'$.data.type')='notify'
-        AND state NOT IN ('expired','withdrawn','superseded')
-        AND json_type(value,'$.data.noticeInvalidation') IS NULL`,
-      [key, principal, taskId ?? null],
-    );
+    return this.matchRecords(id, noticeReplacementCandidates, [key, principal, taskId ?? null]);
   }
   hasAnnouncement(id: SessionId, origin: string, text: string): boolean {
     return !!this.db
