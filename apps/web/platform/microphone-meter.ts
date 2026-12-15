@@ -1,12 +1,14 @@
 import { deviceEnvironment, type DeviceEnvironment } from './device';
 
 export interface MicrophoneMeter {
+  deviceId?: string;
   level(): number;
 }
 
 export async function microphoneMeter(
   signal: AbortSignal,
   device: Pick<DeviceEnvironment, 'context' | 'microphone'> = deviceEnvironment,
+  deviceId?: string,
 ): Promise<MicrophoneMeter> {
   signal.throwIfAborted();
   const context = device.context();
@@ -22,7 +24,7 @@ export async function microphoneMeter(
   signal.addEventListener('abort', close, { once: true });
   try {
     // Start both in the same tap for browsers that restrict audio outside a gesture.
-    const capture = device.microphone().then((incoming) => {
+    const capture = device.microphone(deviceId).then((incoming) => {
       stream = incoming;
       if (closed) stop(incoming);
       return incoming;
@@ -33,7 +35,9 @@ export async function microphoneMeter(
     const analyser = context.createAnalyser();
     source.connect(analyser);
     const samples = new Float32Array(analyser.fftSize);
+    const actualDevice = input.getAudioTracks()[0]?.getSettings().deviceId;
     return {
+      ...(actualDevice ? { deviceId: actualDevice } : {}),
       level() {
         analyser.getFloatTimeDomainData(samples);
         let peak = 0;
@@ -42,6 +46,7 @@ export async function microphoneMeter(
       },
     };
   } catch (error) {
+    signal.removeEventListener('abort', close);
     close();
     throw error;
   }

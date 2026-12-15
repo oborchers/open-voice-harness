@@ -73,7 +73,7 @@ export { parseLiveSettingsInput, parseSetupInput, parseSkillSettingsInput } from
 export { parseCapabilityChange, parseCodingAgentTokenChange } from './validation';
 export { parseAgentCheck, parseAgentSelection } from './validation';
 
-export { parseEarconSettingsInput } from './validation';
+export { parseCallLimitsInput, parseEarconSettingsInput } from './validation';
 
 export { parseLiveAdapterDescriptor, readLiveUsage } from './validation';
 

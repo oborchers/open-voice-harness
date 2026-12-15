@@ -5051,6 +5051,41 @@ export interface LiveSelectionStatus1 {
   previousModel?: string;
 }
 /**
+ * Working-folder and profile overrides. Omit a limit to inherit it. Zero disables it.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CallLimitsInput".
+ */
+export interface CallLimitsInput {
+  /**
+   * End a call after this many seconds without speech, typed input or model output. Defaults to 600. Zero disables it.
+   */
+  safetyCloseAfterSeconds?: number;
+  /**
+   * Maximum wall-clock duration of a call, including reconnections. Defaults to 7200. Zero disables it.
+   */
+  maxCallSeconds?: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CallLimitValue".
+ */
+export interface CallLimitValue {
+  seconds: number;
+  origin: string;
+  inheritedSeconds: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CallLimits".
+ */
+export interface CallLimits {
+  safetyCloseAfterSeconds: CallLimitValue;
+  maxCallSeconds: CallLimitValue;
+  scope: "folder-profile";
+  applies: "next-call";
+}
+/**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "EarconSettingsInput".
  */

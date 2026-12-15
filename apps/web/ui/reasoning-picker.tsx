@@ -9,6 +9,7 @@ import {
   reasoningSettings,
   ReasoningStatus,
   ReasoningTiming,
+  reasoningTiming,
 } from './reasoning-controls';
 import type { ReasoningSettings } from './reasoning-controls';
 
@@ -43,7 +44,7 @@ export function ReasoningPicker({
   if (!reasoning) return null;
   const live = inCall && !textOnly;
   const result = live ? settings?.call : undefined;
-  const nextAnswer = textOnly || (live && settings?.callReasoningApplies === 'next-response');
+  const timing = reasoningTiming(settings);
   const switching = status.busy || result?.status === 'pending';
   const label = switching ? 'Switching…' : pickerLabel(reasoning, settings, live);
   return (
@@ -71,7 +72,10 @@ export function ReasoningPicker({
             className="z-[60] w-[min(21rem,calc(100vw-2rem))] space-y-3 rounded-2xl border border-line bg-raise p-4 text-ink shadow-lg"
           >
             <ReasoningControls settings={reasoning} save={save} disabled={status.busy} />
-            <ReasoningTiming nextAnswer={nextAnswer} deferred={result?.status === 'next-call'} />
+            <ReasoningTiming
+              nextAnswer={textOnly || (live && timing.nextAnswer)}
+              deferred={live && timing.deferred}
+            />
           </Popover.Content>
         </Popover.Portal>
       </Popover.Root>

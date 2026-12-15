@@ -87,7 +87,7 @@ export const groups = [
         id: 'device',
         label: 'Device',
         icon: Monitor,
-        description: 'Settings for the screen and microphone in front of you.',
+        description: 'Choose and test this browser’s microphone and audio output.',
         chips: ['This browser'],
       },
       {

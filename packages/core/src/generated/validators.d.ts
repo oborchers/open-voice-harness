@@ -245,6 +245,9 @@ export function SetupStatus(data: unknown): data is import('../contracts/generat
 export function SetupResult(data: unknown): data is import('../contracts/generated').SetupResult;
 export function LiveSelectionStatus(data: unknown): data is import('../contracts/generated').LiveSelectionStatus;
 export function LiveSettings(data: unknown): data is import('../contracts/generated').LiveSettings;
+export function CallLimitsInput(data: unknown): data is import('../contracts/generated').CallLimitsInput;
+export function CallLimitValue(data: unknown): data is import('../contracts/generated').CallLimitValue;
+export function CallLimits(data: unknown): data is import('../contracts/generated').CallLimits;
 export function EarconSettingsInput(data: unknown): data is import('../contracts/generated').EarconSettingsInput;
 export function EarconSettings(data: unknown): data is import('../contracts/generated').EarconSettings;
 export function BrowserSettingsInput(data: unknown): data is import('../contracts/generated').BrowserSettingsInput;

@@ -570,7 +570,14 @@ settings under `[profile.idle]` control the call:
 | `maxCallSeconds`           |    7200 | End the call after this much wall-clock time, including disconnects, standby and computer sleep.                |
 | `reconnectActivitySeconds` |     300 | Allow a planned handover while work is running or after activity within this many seconds.                      |
 
-Set any of these to zero to disable it. The browser speaks the profile's
+Set any of these to zero to disable it. Settings > Models edits the inactivity
+and total duration limits for the current working folder and profile. The
+server exposes the effective values, their sources and the inherited values
+through `GET /v1/settings/call-limits`. A browser operator can replace the two
+overrides with `PUT /v1/settings/call-limits`; omit a limit to inherit the
+configured value. Changes apply when the next call starts.
+
+The browser speaks the profile's
 `call_idle_warning` before an idle hangup when it can play speech. Select
 **Continue** or resume the conversation to reset the idle deadline.
 Transcript and turn events and typed input count as conversation activity.
@@ -2526,16 +2533,18 @@ context returning to running trigger capture recovery. The device serializes
 requests and discards unused captures from superseded requests or a closed session.
 Once a sender swap succeeds, that capture stays live until its successor succeeds,
 even if a newer acquisition fails.
-It reacquires the processed default microphone and uses the existing RTC audio
-sender's `replaceTrack`, then reconnects the same worklet input used by Silero.
+It requests the microphone selected for the call, or the system default when no
+specific device is selected or that device has disappeared. It uses the existing
+RTC sender's `replaceTrack` and reconnects the same worklet input used by Silero.
 It stops the old capture only after replacement. No new offer, provider session,
 conversation, or generation is created. The remote meter, mute state and playback
 epoch stay intact. Offers requested during recovery wait for the capture swap.
 
-Both the device context and RTC audio element reset `setSinkId('')` when that
-API exists. Sink reset failure is best effort and does not hide a successful
-capture replacement. Other browsers follow the operating system's default output.
-There is no device picker or custom output selection. Successful recovery emits
+The device context and RTC audio element use the selected output when the browser
+supports routing both playback paths. If the chosen output cannot be opened, the
+browser tries the system default. Failed output routing leaves successful capture
+replacement intact. Ducking compares the active input with the actual playback
+route. Successful recovery emits
 a `diagnostic` with `deviceChangeReason` (`devicechange`, `track_ended`, or
 `context_resumed`) and `previousDevice`/`nextDevice` device types (`audioinput`,
 or `none` for a missing previous input). These fields appear in the report

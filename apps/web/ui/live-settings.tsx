@@ -7,6 +7,7 @@ import {
   reasoningSettings,
   ReasoningStatus,
   ReasoningTiming,
+  reasoningTiming,
 } from './reasoning-controls';
 import { AdapterSetting } from './adapter-setting';
 import { SettingsFooter } from './settings-status';
@@ -119,16 +120,13 @@ function VoiceSaveError({ notice }: { notice: string }) {
 function renderReasoning(settings: LiveSettings, save: LivePreferences['save'], disabled: boolean) {
   const selection = reasoningSettings(settings);
   if (!selection) return null;
-  const deferred = settings.call?.status === 'next-call';
+  const timing = reasoningTiming(settings);
   return (
     <section className="space-y-3">
       <h4 className="text-xs font-medium text-muted">Reasoning model</h4>
-      <ReasoningTiming
-        nextAnswer={settings.callReasoningApplies === 'next-response'}
-        deferred={deferred}
-      />
+      <ReasoningTiming {...timing} />
       <ReasoningControls settings={selection} save={save} disabled={disabled} />
-      {!deferred && <ReasoningStatus result={settings.call} settings={selection} />}
+      {!timing.deferred && <ReasoningStatus result={settings.call} settings={selection} />}
     </section>
   );
 }

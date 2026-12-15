@@ -1014,9 +1014,10 @@ test('devicechange replaces RTC capture and Silero input, retaining peer, mute, 
   const rtc = rtcFixture(f.stream);
   f.environment.rtc = rtc.environment;
   let contextSink = '';
+  f.environment.audioOutput = 'headset';
   Object.assign(f.context, {
     setSinkId: (sink: string) => {
-      contextSink = 'default:' + sink;
+      contextSink = sink;
       return Promise.resolve();
     },
   });
@@ -1043,7 +1044,7 @@ test('devicechange replaces RTC capture and Silero input, retaining peer, mute, 
   expect(peer.closes).toBe(0);
   expect(rtc.audios).toHaveLength(1);
   expect(rtc.audios[0]!.muted).toBe(true);
-  expect(contextSink).toBe('default:');
+  expect(contextSink).toBe('headset');
   expect(await device.position()).toEqual(cursor);
   expect(f.states.at(-1)).toMatchObject({
     deviceChangeReason: 'devicechange',

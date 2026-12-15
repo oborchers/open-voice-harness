@@ -189,6 +189,12 @@ export function ReasoningControls({
   );
 }
 
+export function reasoningTiming(settings: LiveSettings | undefined) {
+  const nextAnswer = settings?.callReasoningApplies === 'next-response';
+  const deferred = settings?.call?.status === 'next-call';
+  return { nextAnswer, deferred, applies: nextAnswer && !deferred ? 'next-response' : 'next-call' };
+}
+
 const deferredNotice = 'The saved setting applies from the next call.';
 
 export function ReasoningTiming({
