@@ -20,17 +20,20 @@ import type {
   Digest,
   SecretAudit,
   Task,
+  TaskId,
   ToolCallData,
 } from './contracts';
 import { ApprovalModes } from './approval-mode';
 import { TypedInputs } from './typed-inputs';
 import { Conversations } from './conversations';
 import { ConversationMemory } from './conversation-memory';
+import { noticeIsCurrent } from './notice-validity';
 import { VoiceState } from './voice-state';
 import {
   actionableCalls,
   failedForwards,
   initializeSchema,
+  noticeReplacementCandidates,
   openMessages,
   openRequests,
   openTasks,
@@ -47,6 +50,7 @@ import { AcpOutput } from './acp-output';
 import { RuntimeFailures } from './runtime-failures';
 import { RemoteMcpJournal } from './remote-mcp';
 import { agentTranscript, callTranscript } from './tool-transcript';
+import { ConversationOutcomes } from './conversation-outcomes';
 import { MessageAccess } from './message-access';
 
 export class Conflict extends Error {}
@@ -76,6 +80,7 @@ export class Store {
   readonly messageAccess: MessageAccess;
   readonly acpOutput: AcpOutput;
   readonly remoteMcp: RemoteMcpJournal;
+  readonly outcomes: ConversationOutcomes;
   private readonly failures: RuntimeFailures;
   private depth = 0;
   private publishing = false;
@@ -96,6 +101,7 @@ export class Store {
     this.voice = new VoiceState(db, clock);
     this.acpOutput = new AcpOutput(db);
     this.remoteMcp = new RemoteMcpJournal(this, db);
+    this.outcomes = new ConversationOutcomes(db);
     this.failures = new RuntimeFailures(db, clock, options.logFailure);
   }
 
@@ -315,7 +321,10 @@ export class Store {
         ORDER BY rowid`,
       )
       .all(id, id, id, id) as Row[];
-    return rows.map(({ value }) => parseRecord(JSON.parse(value)));
+    const now = this.voice.now();
+    return rows
+      .map(({ value }) => parseRecord(JSON.parse(value)))
+      .filter((record) => !record.id.startsWith('msg_') || noticeIsCurrent(record as Message, now));
   }
   taskPage(id: SessionId, limit: number, offset: number): { tasks: Task[]; total: number } {
     return this.db.transaction(() => {
@@ -391,6 +400,9 @@ export class Store {
     if (selection === 'queued')
       return this.matchRecords(id, deliverableMessages, [], 'records_queued_messages');
     return this.matchRecords(id, "kind='msg'");
+  }
+  keyedNotices(id: SessionId, key: string, principal: string, taskId?: TaskId): Message[] {
+    return this.matchRecords(id, noticeReplacementCandidates, [key, principal, taskId ?? null]);
   }
   hasAnnouncement(id: SessionId, origin: string, text: string): boolean {
     return !!this.db
@@ -511,11 +523,12 @@ export class Store {
     ).map((row) => parseRecord(JSON.parse(row.value)) as T);
   }
   snapshot(id: SessionId, includeTyped = false): Snapshot {
+    const now = this.voice.now();
     return this.db.transaction(() => ({
       session: this.session(id),
       tasks: this.matchRecords(id, openTasks, [], 'records_open_tasks'),
       requests: this.openRequests(id),
-      messages: this.messages(id, 'queued'),
+      messages: this.messages(id, 'queued').filter((message) => noticeIsCurrent(message, now)),
       ...(includeTyped
         ? { typed: this.typed.active(id), activeVoiceTools: this.voice.activeTools(id) }
         : {}),

@@ -1,6 +1,7 @@
 import { profileText } from '@ovh/core';
 import type {
   AttentionSignal,
+  AttentionItem,
   LiveAdapter,
   LiveEvent,
   PlaybackProgress,
@@ -30,7 +31,7 @@ export class AttentionPlayback {
     try {
       if (item.envelope.kind === 'task_notice' && o.noticeInstructions)
         o.live.inject(profileText(o.noticeInstructions), 'silent');
-      queued = o.live.inject(item.envelope, item.mode) !== false;
+      queued = o.live.inject(item.envelope, item.mode, this.admission(item)) !== false;
     } catch {
       // Disconnection and transport rejection both leave delivery uncertain.
     }
@@ -40,6 +41,16 @@ export class AttentionPlayback {
         o.attention.settle?.(id, { outcome: 'uncertain' });
     }
     return true;
+  }
+  private admission({ envelope, isCurrent }: AttentionItem): (() => boolean) | undefined {
+    if (!isCurrent) return;
+    return () => {
+      if (isCurrent()) return true;
+      const attempts = this.scheduled.get(envelope.id) ?? [];
+      this.scheduled.delete(envelope.id);
+      for (const id of attempts) this.options.attention.settle?.(id, { outcome: 'interrupted' });
+      return false;
+    };
   }
   event(event: LiveEvent): void {
     if (event.type === 'injectSent') this.transportSent(event);

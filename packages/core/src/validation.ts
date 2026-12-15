@@ -96,6 +96,8 @@ export const parseVoiceStatusInput = (value: unknown) =>
   assertValid(validators.VoiceStatusInput, value, 'voice status input');
 export const parseMessageData = (value: unknown) =>
   assertValid(validators.MessageData, value, 'message data');
+export const readMessageData = (value: unknown) =>
+  validators.MessageData(value) ? value : undefined;
 export const parseMessageLookup = (value: unknown) =>
   assertValid(validators.MessageLookup, value, 'message lookup');
 

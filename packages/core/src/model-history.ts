@@ -1,12 +1,32 @@
-import type { DatabasePort, Digest, MessageData, MessageId, SessionId } from './contracts';
+import type {
+  Clock,
+  DatabasePort,
+  Digest,
+  Message,
+  MessageData,
+  MessageId,
+  NoticeValidity,
+  SessionId,
+} from './contracts';
+import { noticeValidity } from './notice-validity';
 
 type Prepared = { sequence: number; model_value: string; message_id?: MessageId | null };
-type MessageSource = Partial<
-  Pick<MessageData, 'principal' | 'sender' | 'sourceRef' | 'taskId' | 'type'>
->;
 
 const modelVisible = `AND coalesce(json_extract(value,'$.toolEvent.kind'), '')
-  NOT IN ('tool_call','tool_result','agent_call')`;
+  NOT IN ('tool_call','tool_result','agent_call','agent_result','task_reply')
+  AND NOT EXISTS (
+    SELECT 1 FROM records AS message
+    WHERE message.id=json_extract(transcript.value,'$.messageId')
+    AND (
+      message.state IN ('expired','withdrawn','superseded')
+      OR (json_extract(message.value,'$.data.type')='notify' AND EXISTS (
+        SELECT 1 FROM records AS task
+        WHERE task.id=json_extract(message.value,'$.data.taskId')
+          AND task.session_id=message.session_id AND task.kind='task'
+          AND task.state IN ('completed','failed','cancelled')
+      ))
+    )
+  )`;
 
 export const voiceModelVisible = `${modelVisible} AND NOT EXISTS (
   SELECT 1 FROM records AS message
@@ -17,14 +37,17 @@ export const voiceModelVisible = `${modelVisible} AND NOT EXISTS (
 
 const restoredQuote = `AND (
   message.state IN ('heard','context_accepted','answered')
-  OR (message.state='uncertain'
-    AND json_extract(message.value,'$.data.priority')='silent'
+  OR (message.state IN ('queued','uncertain')
+    AND json_extract(message.value,'$.data.type')='notify'
     AND json_extract(message.value,'$.data.only_if_active') IS NOT 1
     AND EXISTS (
       SELECT 1 FROM records AS attempt
       WHERE attempt.session_id=message.session_id AND attempt.kind='att'
         AND json_extract(attempt.value,'$.data.messageId')=message.id
-        AND json_extract(attempt.value,'$.data.transportAccepted')=1
+        AND (json_extract(attempt.value,'$.data.accepted')=1 OR (
+          json_extract(message.value,'$.data.priority')='silent'
+          AND json_extract(attempt.value,'$.data.transportAccepted')=1
+        ))
     ))
 )`;
 
@@ -32,27 +55,75 @@ export class ModelHistory {
   constructor(
     private readonly db: DatabasePort,
     private readonly digest: Digest,
+    private readonly clock: Clock,
   ) {}
   sourceReference(id: SessionId, principal: string): string | undefined {
     if (/^(token:tok_|oauth:|operator:)/.test(principal))
       return `source_${this.digest.hash(JSON.stringify([id, principal])).slice(0, 32)}`;
   }
-  quoteMessage(messageId: MessageId, quote: string, source?: MessageSource) {
+  quoteMessage(
+    messageId: MessageId,
+    quote: string,
+    source?: MessageData,
+    validity?: NoticeValidity,
+  ) {
     // Older message owners could be user-supplied names, even in today's identity namespaces.
-    const { sender, sourceRef, taskId, type: kind } = source ?? {};
-    return { messageId, kind, sender, sourceRef, taskId, quote };
+    const {
+      sender,
+      sourceRef,
+      taskId,
+      type: kind,
+      createdAt,
+      expiresAt,
+      noticeInvalidation,
+    } = source ?? {};
+    return {
+      messageId,
+      kind,
+      sender,
+      sourceRef,
+      taskId,
+      createdAt,
+      expiresAt,
+      noticeInvalidation,
+      validity,
+      quote,
+    };
   }
   historyMessage(id: SessionId, messageId: MessageId, quote: string, selection?: 'restored') {
+    const external = this.messageQuote(id, messageId, quote, selection);
+    if ((external?.validity ?? 'current') === 'current') return external;
+  }
+  private messageQuote(
+    id: SessionId,
+    messageId: MessageId,
+    quote: string,
+    selection?: 'restored',
+    asOf = Date.parse(this.clock.now()),
+  ) {
     const visible = selection === 'restored' ? restoredQuote : '';
     const row = this.db
       .query(
-        `SELECT json_extract(value,'$.data') AS value FROM records AS message
+        `SELECT state,json_extract(value,'$.data') AS value FROM records AS message
         WHERE id=? AND session_id=? AND kind='msg' ${visible}`,
       )
-      .get(messageId, id) as { value: string } | null;
+      .get(messageId, id) as { state: Message['state']; value: string } | null;
     if (!row && selection === 'restored') return;
-    const source = row ? (JSON.parse(row.value) as MessageSource) : undefined;
-    if (source?.principal !== 'runtime') return this.quoteMessage(messageId, quote, source);
+    const source = row ? (JSON.parse(row.value) as MessageData) : undefined;
+    if (source?.principal === 'runtime') return;
+    const validity = row && source ? noticeValidity(row, source, asOf) : undefined;
+    return this.quoteMessage(messageId, quote, source, validity);
+  }
+  nextNoticeExpiry(id: SessionId, asOf: number): number {
+    const { expiry } = this.db
+      .query(
+        `SELECT min(json_extract(value,'$.data.expiresAt')) AS expiry
+      FROM records WHERE session_id=? AND kind='msg'
+      AND json_extract(value,'$.data.type')='notify'
+      AND json_extract(value,'$.data.expiresAt')>?`,
+      )
+      .get(id, new Date(asOf).toISOString()) as { expiry: string | null };
+    return expiry ? Date.parse(expiry) : Infinity;
   }
   hasUnconfirmedCallQuote(id: SessionId, providerGen: number): boolean {
     return Boolean(
@@ -68,7 +139,7 @@ export class ModelHistory {
         .get(id, providerGen),
     );
   }
-  *before(id: SessionId, after: number, before: number): Iterable<string> {
+  *before(id: SessionId, after: number, before: number, asOf: number): Iterable<string> {
     const history = this.db.query(`SELECT sequence,model_value,
       CASE WHEN json_extract(value,'$.role')='agent' THEN json_extract(value,'$.messageId') END AS message_id
       FROM transcript WHERE session_id=? AND sequence>? AND sequence<? ${modelVisible}
@@ -79,7 +150,8 @@ export class ModelHistory {
       (row) => {
         if (!row.message_id) return row.model_value;
         const { text } = JSON.parse(row.model_value) as { text: string };
-        const external = this.historyMessage(id, row.message_id, text);
+        const external = this.messageQuote(id, row.message_id, text, undefined, asOf);
+        if ((external?.validity ?? 'current') !== 'current') return '';
         return external ? JSON.stringify({ role: 'agent', external }) : row.model_value;
       },
     );
@@ -104,7 +176,7 @@ export class ModelHistory {
     for (;;) {
       const rows = read(cursor);
       if (!rows.length) return;
-      yield rows.map(render).join(',');
+      yield rows.map(render).filter(Boolean).join(',');
       cursor = rows.at(-1)!.sequence;
     }
   }

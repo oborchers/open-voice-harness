@@ -148,7 +148,7 @@ test('new long task results yield a bounded status with details retained for ret
   }
 });
 
-test('interrupted deliveries remain available on a resumed or an explicit new call', () => {
+test('a resumed connection may retry delivery, while a new call keeps the result for lookup', () => {
   const f = messagesFixture();
   const digest = { hash: (text: string) => text };
   try {
@@ -173,8 +173,17 @@ test('interrupted deliveries remain available on a resumed or an explicit new ca
     f.delivery.settle(retry.attemptId, { outcome: 'interrupted' });
     f.store.claimVoice(f.sessionId, 2, { token: 'third', newStart: true }, digest);
     expect(f.store.voice.callGeneration(f.sessionId)).toBe(2);
-    expect(f.delivery.take('pause')).toBeDefined();
-    expect(voiceSnapshot(f.store, f.sessionId).messages).toHaveLength(1);
+    expect(f.delivery.take('pause')).toBeUndefined();
+    expect(voiceSnapshot(f.store, f.sessionId).messages).toHaveLength(0);
+    expect(f.messages.list()[0]!.attempts).toHaveLength(2);
+    expect(
+      f.store.outcomes.page(f.sessionId, {
+        boundary: null,
+        history: true,
+        limit: 5,
+        offset: 0,
+      }),
+    ).toMatchObject([{ state: 'completed', period: 'unclassified' }]);
   } finally {
     f.close();
   }

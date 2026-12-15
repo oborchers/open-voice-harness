@@ -4,6 +4,7 @@
 
 ### Added
 
+- Give a back-channel notice an optional validity period. Corrections and expiry update the current model context while the original notice remains in the conversation.
 - Try a first voice question during browser setup. See who handles the call and may charge for it, then check the reply. Retry an unanswered call or explicitly skip the voice test.
 
 - Configure API keys by provider and use. See which uses share a key before changing it, save an independent voice key locally, and explicitly check Live model list access without starting a call.
@@ -40,6 +41,8 @@
 - Open **Files** in a conversation to find uploads and files embedded in Agent Client Protocol results across the saved transcript. Repeated references share one row, with links back to their messages.
 
 ### Fixed
+
+- Ask what happened while you were away in a returning call. The assistant can find saved agent and MCP outcomes and answerable questions in that conversation. Queued spoken updates wait for your request.
 
 - Ask who sent a back-channel notice after switching from a call to text or reopening the conversation. Model context keeps each quote and distinguishes authenticated sources that use the same display name.
 

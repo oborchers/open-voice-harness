@@ -321,7 +321,7 @@ export class VoiceRelay implements AudioRelay {
     claim: ReturnType<Store['claimVoice']>,
     token: string,
   ): void {
-    this.options.summary?.start();
+    if (!this.claimed) this.options.summary?.start(true);
     this.guard.claim(link, claim.resumed);
     this.claimed = true;
     this.gap = claim.gap;
@@ -490,7 +490,7 @@ export class VoiceRelay implements AudioRelay {
     this.rtc.event(event);
     if (event.type === 'transcript') {
       rememberTranscript(this.options.store, this.session.id, event);
-      this.options.summary?.refresh();
+      this.options.summary?.refresh(event.role === 'user' && Boolean(event.text.trim()));
       this.idle.activity();
     }
     this.guard.observe(event);
@@ -552,13 +552,13 @@ export class VoiceRelay implements AudioRelay {
   private finish(reason: ProviderCloseReason, path: string, error: string = reason): void {
     if (this.claimed || this.active)
       this.channel.diagnose('voice.finished', path, error, this.options.lease.current);
+    this.guard.close(reason !== 'shutdown' || path === 'conversation.switch');
     this.options.store.voice.detached(this.session.id);
     this.options.expireVoiceMessages?.();
     this.options.endSession?.();
     this.options.callState?.(false);
     this.options.summary?.close();
     this.stopped = true;
-    this.guard.close();
     this.idle.close();
     this.started = false;
     this.closeProvider(reason);

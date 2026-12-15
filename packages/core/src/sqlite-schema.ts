@@ -10,6 +10,12 @@ export const taskOrder = `${terminalTask}, CASE WHEN ${terminalTask} THEN json_e
 export const openRequests = "kind='req' AND state='open'";
 export const failedForwards = "kind='req' AND json_extract(value,'$.data.forward_failed')=1";
 export const queuedMessages = "kind='msg' AND state IN ('queued','uncertain')";
+export const noticeReplacementCandidates = `kind='msg' AND json_extract(value,'$.data.key')=?
+  AND json_extract(value,'$.data.principal')=?
+  AND json_extract(value,'$.data.taskId') IS ?
+  AND json_extract(value,'$.data.type')='notify'
+  AND state NOT IN ('expired','withdrawn','superseded')
+  AND json_type(value,'$.data.noticeInvalidation') IS NULL`;
 export const openMessages =
   "kind='msg' AND state NOT IN ('answered','expired','withdrawn','superseded') AND (json_extract(value,'$.data.type')='ask' OR state NOT IN ('heard','context_accepted'))";
 export const liveCalls = "kind='call' AND state IN ('requested','running')";

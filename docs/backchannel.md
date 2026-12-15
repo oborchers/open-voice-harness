@@ -108,7 +108,7 @@ Send JSON to these routes on the running harness:
 
 | Route                      | Request                                                                                   | Result                                                   |
 | -------------------------- | ----------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| `POST /v1/messages/notify` | `text`, `priority`, `sender`, optional `key`, `idempotency_key`            | `MessageView`                                            |
+| `POST /v1/messages/notify` | `text`, `priority`, `sender`, optional `key`, `idempotency_key`, `expires_in` | `MessageView`                                            |
 | `POST /v1/messages/ask`    | `question`, `sender`, `idempotency_key`, optional `options`, `wait_seconds`, `expires_in` | `MessageView`                                            |
 | `POST /v1/messages/get`    | `message_id`                                                                              | The current `MessageView`, including attempts and answer |
 | `POST /v1/messages/cancel` | `message_id`                                                                              | The current `MessageView` after withdrawal               |
@@ -119,6 +119,22 @@ disconnection and runtime restart. Polling is available without MCP Tasks.
 An optional `Idempotency-Key` header supplies the same key as the body. If both
 are present, they must agree. Changing the content under an existing key
 returns HTTP 409. Changing only `wait_seconds` does not create another question.
+
+For `notify` over REST or MCP, `expires_in` is a positive duration of up to
+2592000 seconds. The server records `createdAt` and calculates `expiresAt` once
+at acceptance. A retry or restart keeps that deadline. The notice expires
+exactly at `expiresAt`, including offline. Without a deadline, the server
+does not infer one from words such as “today”.
+
+Replacement keys are scoped to the conversation, authenticated sender and
+task association. A correction or withdrawal stops the old notice being
+current even after delivery. `MessageView.validity` reports `current`,
+`superseded`, `withdrawn` or `expired`. Delivery attempts and the original
+transcript remain accessible. Time expiry alone does not write a delivery
+event, make a summary, start a model request or reconnect voice. Polling an
+expired notice with `tasks/get` reports failure if delivery is still waiting
+to start. An attempt already in progress can still settle. A confirmed
+delivery keeps its completion status and reports the separate notice validity.
 
 To receive the answer, set `wait_seconds` on `ask` or pass the returned ID
 to `POST /v1/messages/get`. On the shared loopback listener, a local agent
@@ -203,8 +219,8 @@ JSON-RPC error). Deleting the conversation removes its grant. The permission
 does not grant transcript access, job submission or control of a call.
 
 Receiving a granted message stores it for the user. It does not start a call
-or request model output. When the caller asks what is still open, voice can
-offer the standalone items already queued for that conversation. Opening a
+or request model output. On request, voice can look up open questions and relevant notices. It can
+offer queued standalone items when the caller asks to hear them. Opening a
 call or delivering an unrelated update does not offer these items. A notice
 has no answer. A question can be answered through its exact open request, and
 the authenticated originating client can obtain that answer by the existing
@@ -322,18 +338,18 @@ attention path.
 | Accepted injection, observed complete content attribution, confirmed end, exact sample position and uninterrupted current-client rendering of every sample | `heard`                                                             |
 | Manual clear or speech clear confirmed by a subsequent user transcript                                                                                     | Attempt `interrupted`, message `uncertain`. A question or notice interrupted by speech gets one retry at the next pause. |
 | Unconfirmed device interruption                                                                                                                            | Attempt `interrupted`, message available for a later eligible pause |
-| Playback ends or the connection is lost before hearing is proven                                                                                           | Attempt and message `uncertain`, eligible in a later call           |
+| Playback ends or the connection is lost before hearing is proven                                                                                           | Attempt and message `uncertain`, available on request in a later call |
 
 GPT-Live does not supply reliable content-to-audio attribution or a content-end
 signal. Its production delivery therefore remains `uncertain`. Transcript text,
 an empty buffer and append acknowledgement alone cannot establish `heard`.
 The fake tests exercise complete evidence independently of that provider limit.
 
-A pending delivery can collect evidence for as long as it remains active. An
-uncertain attempt is eligible again when the next call begins. A confirmed
-manual stop suppresses automatic delivery. The transcript
-and message lookup retain the full message and its delivery history. Task
-results remain available through `agent_result`.
+A pending delivery can collect evidence for as long as it remains active.
+A confirmed manual stop suppresses automatic delivery. The transcript and
+message lookup retain the full message and its delivery history. Silent
+notices can supply context without starting a response. Acceptance by the
+provider is independent of playback evidence.
 See [the interruption replay](interruption-replay.md) for the recorded regression.
 
 Questions use `PendingInputs`, just like backend questions. They carry source,
@@ -356,12 +372,58 @@ Expiry records `timeout`; cancellation records `withdrawn`. Answering a question
 grants no permission and executes no requested action. The existing tool
 dispatcher handles only actual model tool calls, never incoming message text.
 
+### Ask what happened while you were away
+
+`conversation_updates` reads the current conversation. `overview` counts
+outcomes since the last confirmed call end and separates earlier results.
+`results` lists the outcomes recorded after that boundary. `history` lists
+saved outcomes of any age. When the call end is unavailable, the overview
+reports saved outcomes without classifying them by time. Reconnecting to the
+same call keeps its previous boundary.
+
+Use `questions` for answer targets that remain open, or `notices` for relevant
+back-channel notices that are current at the read time. Use `notice_history`
+when the caller asks about earlier notices. Its pages and exact-ID reads
+report the source, acceptance time, deadline, validity and delivery state.
+The `asOf` timestamp shows when validity was evaluated. A history read
+leaves the notice, any related work and all delivery evidence intact.
+
+The result list includes agent work and confirmed external MCP tasks. It
+reports unknown outcomes separately.
+Use the exact task ID with `agent_result` or the call ID
+with `mcp_tasks` for full results. A question or notice ID opens the full text
+for that item. Continue with `nextOffset` where present.
+
+On a return call, queued spoken progress, results and questions wait for a
+request. Linked progress for a finished task gives way to its outcome. Older
+notices without a verified task link keep their original attribution. An open
+question keeps its own deadline and answer target after the task finishes.
+Reopening or interrupting a recap leaves the underlying entries available.
+
 Messages, requests, attempts and events remain in the existing SQLite store.
 Message and attempt changes commit together. On restart, interrupted attempts
 remain honest, open questions regain their timeout and callback, and a committed
 request answer is reconciled into its message if the previous process stopped
 between those writes. Existing state-change events intentionally contain the
 record content. Tokens are never recorded there.
+
+## Notice validity in model context
+
+Fresh text requests and voice restoration omit inactive notice quotes. The
+automatic summary journal receives caller and assistant turns. A paraphrase
+can still occur in historical turns or a summary. A new text request gets
+up-to-date validity in its context. The voice model uses a fresh
+`conversation_updates` notice read when a request depends on a notice.
+Previously delivered text in a running GPT-Live or Gemini Live session can
+stay in the provider's context. Gemini can also carry it across transport
+renewal. The tool result provides the current state at the time of the read.
+Gemini checks a queued notice again before sending it at the next idle boundary.
+The runtime does not retract provider context or guarantee that a model
+follows the tool instructions.
+
+On a later GPT-Live connection, a newly invalid notice causes local
+reconstruction in place of forking a recording that can contain that notice.
+This runs only when a connection would open anyway.
 
 ## Sprachrezept für den Eigentümertest
 

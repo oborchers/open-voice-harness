@@ -65,7 +65,12 @@ export interface LiveAdapter {
   readonly capabilities: LiveCapabilities;
   readonly immediateWork?: boolean;
   connect(input: LiveConnect, recording?: LiveRecording): void;
-  inject(envelope: ExternalEnvelope | ProfileText, mode: InjectionMode): boolean | void;
+  /** Deferred sends check admit immediately before sending. */
+  inject(
+    envelope: ExternalEnvelope | ProfileText,
+    mode: InjectionMode,
+    admit?: () => boolean,
+  ): boolean | void;
   /** Best-effort spoken status while an existing tool is still pending. */
   toolProgress?(text: ProfileText): void;
   sendAudio(frame: AudioPacket): boolean;
@@ -235,6 +240,7 @@ export interface AttentionItem {
   additionalAttemptIds?: string[];
   envelope: ExternalEnvelope;
   mode: InjectionMode;
+  isCurrent?: () => boolean;
 }
 export interface AttentionDelivery {
   take(priority: 'now' | 'pause' | 'silent'): AttentionItem | undefined;

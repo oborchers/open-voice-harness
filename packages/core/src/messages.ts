@@ -25,8 +25,15 @@ import type {
 } from './contracts';
 import type { Store } from './store';
 import type { PendingInputs } from './pending-input';
-import { parseAsk, parseMessageData, parseNotify, parsePendingInput } from './validation';
+import {
+  parseAsk,
+  parseMessageData,
+  parseNotify,
+  parsePendingInput,
+  readMessageData,
+} from './validation';
 import { jsonObject } from './json';
+import { noticeValidity } from './notice-validity';
 
 const jsonValue = (value: unknown): JsonValue => JSON.parse(JSON.stringify(value)) as JsonValue;
 export interface MessagePorts {
@@ -103,10 +110,13 @@ export class Messages {
       throw new VoiceInactive();
   }
   private view(message: Message): MessageView {
+    const details = parseMessageData(message.data);
+    const validity = noticeValidity(message, details, Date.parse(this.ports.clock.now()));
     return {
       message,
-      details: parseMessageData(message.data),
+      details,
       attempts: this.ports.store.deliveryAttempts(this.ports.sessionId, message.id),
+      ...(validity && { validity }),
     };
   }
   notify(value: unknown, principal = 'local', backend?: string): MessageView {
@@ -138,18 +148,8 @@ export class Messages {
       JSON.stringify(input),
       () => {
         this.requireActive(input);
-        if (input.key) {
-          for (const prior of this.list('queued')) {
-            if (
-              prior.details.principal === principal &&
-              prior.details.taskId === taskId &&
-              prior.details.key === input.key &&
-              ['queued', 'uncertain'].includes(prior.message.state) &&
-              !prior.attempts.some((attempt) => attempt.state === 'pending')
-            )
-              this.save(prior, 'superseded');
-          }
-        }
+        const createdAt = this.ports.clock.now();
+        if (input.key) this.replaceNotice(input.key, principal, taskId, createdAt);
         return this.create({
           type: 'notify',
           sender: input.sender,
@@ -158,7 +158,12 @@ export class Messages {
           priority: input.priority,
           requestedPriority: input.priority,
           text: input.text,
-          createdAt: this.ports.clock.now(),
+          createdAt,
+          ...(input.expires_in === undefined
+            ? {}
+            : {
+                expiresAt: new Date(Date.parse(createdAt) + input.expires_in * 1000).toISOString(),
+              }),
           ...(standalone ? { standalone } : {}),
           ...(input.only_if_active ? { only_if_active: true } : {}),
           ...(input.key ? { key: input.key } : {}),
@@ -166,8 +171,23 @@ export class Messages {
       },
     );
     const result = this.get(id);
-    if (!result.details.standalone) this.ports.attention.ready(result.details.priority);
+    if (!result.details.standalone && (result.validity ?? 'current') === 'current')
+      this.ports.attention.ready(result.details.priority);
     return result;
+  }
+  private replaceNotice(key: string, principal: string, taskId: TaskId | undefined, at: string) {
+    const { store, sessionId } = this.ports;
+    const asOf = Date.parse(at);
+    for (const message of store.keyedNotices(sessionId, key, principal, taskId)) {
+      const data = readMessageData(message.data);
+      if (data && noticeValidity(message, data, asOf) === 'current')
+        this.invalidateNotice(this.view(message), 'superseded', at);
+    }
+  }
+  private invalidateNotice(view: MessageView, reason: 'superseded' | 'withdrawn', at: string) {
+    view.details.noticeInvalidation = { reason, at };
+    const undelivered = !this.terminal(view.message) && !view.attempts.length;
+    this.save(view, undelivered ? reason : view.message.state);
   }
   ask(value: unknown, principal = 'local', backend?: string): MessageView {
     const input = parseAsk(value);
@@ -230,6 +250,7 @@ export class Messages {
       TranscriptInput,
       'kind' | 'text' | 'requestId' | 'taskId' | 'toolEvent' | 'toolDelivery'
     >,
+    deliveryCallGen = this.ports.store.voice.deliveryGeneration(this.ports.sessionId),
   ): void {
     if (this.ports.store.hasAnnouncement(this.ports.sessionId, originId, text)) return;
     this.create(
@@ -240,6 +261,7 @@ export class Messages {
         priority: 'pause',
         text,
         originId,
+        deliveryCallGen,
         createdAt: this.ports.clock.now(),
       },
       undefined,
@@ -282,13 +304,18 @@ export class Messages {
       id,
       sessionId,
       state: 'queued',
-      data: jsonValue({ ...details, ...(sourceRef && { sourceRef }) }),
+      data: jsonValue({
+        deliveryCallGen: store.voice.deliveryGeneration(sessionId),
+        ...details,
+        ...(sourceRef && { sourceRef }),
+      }),
     });
     store.transcript(sessionId, {
       role: 'agent',
       origin: 'agent',
       text: details.text,
       hearing: 'uncertain',
+      ...(details.requestId ? { requestId: details.requestId } : {}),
       ...(details.taskId ? { taskId: details.taskId } : {}),
       ...transcript,
       messageId: id,
@@ -352,10 +379,20 @@ export class Messages {
       text,
     });
   }
+  answerHere(id: string, text: string): Promise<RequestAnswer> {
+    if (this.ports.store.record(parseId('msg', id))?.sessionId !== this.ports.sessionId)
+      throw new InputError('Message not found in this conversation');
+    return this.answer(id, text);
+  }
   cancel(id: string, principal: string): MessageView {
     const view = this.get(id, principal);
     if (view.message.sessionId !== this.ports.sessionId)
       return this.owner(view.message.sessionId).cancel(id, principal);
+    if (view.validity) {
+      if (view.validity === 'current')
+        this.invalidateNotice(view, 'withdrawn', this.ports.clock.now());
+      return this.get(id, principal);
+    }
     if (this.terminal(view.message)) return view;
     this.save(view, 'withdrawn');
     this.ports.inputs.expireRequest(view.details.requestId);

@@ -14587,6 +14587,12 @@
             "minLength": 1,
             "maxLength": 200
           },
+          "expires_in": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 2592000,
+            "description": "Notice validity in seconds from first acceptance. If omitted, the notice has no time limit."
+          },
           "only_if_active": {
             "type": "boolean",
             "description": "Require an attached voice client in the destination conversation when accepting this message."
@@ -14656,6 +14662,15 @@
           "idempotency_key"
         ]
       },
+      "NoticeValidity": {
+        "enum": [
+          "current",
+          "superseded",
+          "withdrawn",
+          "expired"
+        ],
+        "description": "Whether an external notice is current at the time of this read, independent of delivery evidence."
+      },
       "MessageData": {
         "type": "object",
         "additionalProperties": false,
@@ -14677,6 +14692,11 @@
           "callEnded": {
             "const": true,
             "description": "The call ended with delivery uncertain. This message will not be delivered again."
+          },
+          "deliveryCallGen": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Call generation in which a spoken message was created or explicitly resumed."
           },
           "sender": {
             "type": "string",
@@ -14709,6 +14729,26 @@
           "expiresAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "noticeInvalidation": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "reason": {
+                "enum": [
+                  "superseded",
+                  "withdrawn"
+                ]
+              },
+              "at": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "reason",
+              "at"
+            ]
           },
           "requestId": {
             "$ref": "#/components/schemas/RequestId"
@@ -14763,6 +14803,9 @@
           },
           "details": {
             "$ref": "#/components/schemas/MessageData"
+          },
+          "validity": {
+            "$ref": "#/components/schemas/NoticeValidity"
           },
           "attempts": {
             "type": "array",
@@ -16548,6 +16591,42 @@
           "trusted"
         ]
       },
+      "ConversationUpdatesInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "view": {
+            "enum": [
+              "overview",
+              "results",
+              "history",
+              "questions",
+              "notices",
+              "notice_history"
+            ]
+          },
+          "offset": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A question or notice ID for its full text. Use null to list."
+          }
+        },
+        "required": [
+          "view",
+          "offset",
+          "id"
+        ]
+      },
       "AgentTasksInput": {
         "type": "object",
         "additionalProperties": false,
@@ -18121,6 +18200,12 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 200
+          },
+          "expires_in": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 2592000,
+            "description": "Notice validity in seconds from first acceptance. If omitted, the notice has no time limit."
           },
           "only_if_active": {
             "type": "boolean",

@@ -1,16 +1,18 @@
 # Brief task notices and traceable interruption requests
 
-Completed tasks can receive a short announcement at call start. Several pending
-task notices share one status announcement. Detailed results remain in the
-transcript and available through `agent_result`.
+Completed tasks can receive a short status announcement during a call. Several
+pending task notices can share one announcement. On a return call, existing
+outcomes wait for [a request for updates](backchannel.md#ask-what-happened-while-you-were-away).
+Detailed results remain in the transcript and available through `agent_result`.
 
 ## Delivery behavior
 
 The durable call counter advances for `newStart` without a `resumeToken`.
 Browser reconnects and provider restarts preserve the call counter. Every
-attempt records its call generation. A notice with uncertain hearing waits for
-a later call before it can be announced again. Confirmed speech and manual
-stops retain their durable suppression.
+attempt records its call generation. An interruption leaves delivery evidence
+separate from the outcome. A genuine return call keeps prior spoken notices
+available for lookup. Confirmed speech and manual stops retain their durable
+suppression.
 
 Only task ID, agent name, bounded title, status and a short start-failure
 explanation enter a single-task spoken notice. A batch supplies total count and counts by status. Result objects,
@@ -72,9 +74,8 @@ IDs, paths, output and audio are absent.
 
 The task content and its pre-start presence are reconstructed. The original
 notice was created at sequence 3875 and had never been attempted before the
-first recorded start. The replay now verifies one announcement per call until
-the delivery is resolved. A second variant seeds a prior interrupted attempt.
-That notice is still eligible. A fresh task during the running call also
+first recorded start. The replay verifies one initial announcement and a quiet
+return. A second variant seeds a prior interrupted attempt. A fresh task during the running call also
 receives an announcement. A separate unit test verifies that several completed
 tasks share one announcement.
 

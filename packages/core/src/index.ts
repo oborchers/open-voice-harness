@@ -46,7 +46,16 @@ export { Messages, VoiceInactive, askMessageForRequest } from './messages';
 export { MessageAccessDenied, messageAccessPreview } from './message-access';
 export { terminal as isTerminalTask } from './agent-task-metadata';
 export { MessageDelivery, deliverySuppressed } from './message-delivery';
-export { parseNotify, parseAsk, parseMessageLookup, parseVoiceStatusInput } from './validation';
+export { noticeIsCurrent, noticeValidity } from './notice-validity';
+export { currentCallMessage, obsoleteProgress } from './message-relevance';
+export { conversationUpdates } from './conversation-updates';
+export {
+  parseNotify,
+  parseAsk,
+  parseMessageData,
+  parseMessageLookup,
+  parseVoiceStatusInput,
+} from './validation';
 
 export { parseCompactionSummary, parseSummaryResult } from './validation';
 export { BrowserSessions } from './browser-sessions';

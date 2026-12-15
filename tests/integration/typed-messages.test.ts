@@ -1,5 +1,5 @@
 import { grantFixtureMessages, previousMessageRouting } from '../fixtures/message-access';
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
 import {
   chmodSync,
   mkdtempSync,
@@ -19,6 +19,7 @@ import { conversationId } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
 import { sdkModelProvider } from '@ovh/live';
 import { responsesPeer } from './responses-peer';
+import { clock } from '../../packages/server/src/platform/runtime';
 import type {
   ConversationAttachment,
   ConversationSelection,
@@ -183,6 +184,33 @@ async function submit(
   expect(response.status).toBe(200);
   return (await response.json()) as TypedMessage;
 }
+
+test('typed context drops a notice replaced after the previous turn', async () => {
+  const f = fixture();
+  try {
+    grantFixtureMessages({ cwd: f.cwd, home: f.home }, f.token, f.initial);
+    const notify = async (text: string) => {
+      const response = await fetch(new URL('/v1/messages/notify', f.runtime.url), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${f.token}` },
+        body: JSON.stringify({ sender: 'Worker', priority: 'silent', key: 'build', text }),
+      });
+      expect(response.status).toBe(200);
+    };
+    await notify('Previous estimate.');
+    const first = await submit(f, 'What is the estimate?');
+    await f.complete(first.id);
+    expect(f.turns[0]!.summary?.text).toContain('Previous estimate.');
+    await notify('Updated estimate.');
+    const second = await submit(f, 'What is the estimate now?');
+    await f.complete(second.id);
+    expect(f.turns[1]!.summary?.text).toContain('Updated estimate.');
+    expect(f.turns[1]!.summary?.text).not.toContain('Previous estimate.');
+  } finally {
+    f.close();
+  }
+});
+
 async function voice(f: ReturnType<typeof fixture>) {
   const socket = new WebSocket(
     new URL('/v1/audio', f.runtime.url.replace(/^http/, 'ws')),
@@ -1097,6 +1125,83 @@ model = "gpt-5.1"
 api_key = "env:DISPATCHER_KEY"`;
 
 for (const dispatcher of [false, true]) {
+  test(`typed ${dispatcher ? 'dispatcher' : 'Live reasoning'} Responses refreshes notices across correction and expiry`, async () => {
+    const peer = responsesPeer();
+    peer.release();
+    let now = Date.now();
+    const controlled = spyOn(clock, 'now').mockImplementation(() => new Date(now).toISOString());
+    const f = fixture({
+      modelSource: 'profile',
+      limits: [gptTextProfile, dispatcher ? dispatcherTextProfile : ''].join('\n'),
+      textModelHttp: (_url, init) => fetch(`${peer.url}/responses`, init),
+    });
+    const send = async (token: string, text: string, expires_in?: number) => {
+      const response = await fetch(new URL('/v1/messages/notify', f.runtime.url), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          sender: 'Shared name',
+          priority: 'silent',
+          key: 'location',
+          idempotency_key: text,
+          text,
+          expires_in,
+        }),
+      });
+      expect(response.status).toBe(200);
+      return (await response.json()) as MessageView;
+    };
+    const wire = async (question: string) => {
+      const before = peer.requests.length;
+      expect((await f.complete((await submit(f, question)).id)).state).toBe('completed');
+      expect(peer.requests).toHaveLength(before + 1);
+      return JSON.stringify(peer.requests[before]!.body);
+    };
+    try {
+      const otherSender = createToken(f, 'other');
+      for (const token of [f.token, otherSender]) grantFixtureMessages(f, token, f.initial);
+      const old = await send(f.token, 'Earlier office');
+      const independent = await send(otherSender, 'Independent office');
+      expect(peer.requests).toHaveLength(0);
+      expect(await wire('Where are we before the correction?')).toContain(old.details.text);
+      const current = await send(f.token, 'Office until the deadline', 1);
+      expect(peer.requests).toHaveLength(1);
+      const corrected = await wire('Where are we after the correction?');
+      expect(corrected).not.toContain(old.details.text);
+      expect(corrected).toContain(current.details.text);
+      expect(corrected).toContain(independent.details.text);
+      expect(corrected).toContain(current.details.createdAt);
+
+      f.restart();
+      now += 999;
+      const beforeExpiry = await wire('Where are we just before the deadline?');
+      expect(beforeExpiry).not.toContain(old.details.text);
+      expect(beforeExpiry).toContain(current.details.text);
+      now++;
+      expect(peer.requests).toHaveLength(3);
+      const expired = await wire('Where are we at the deadline?');
+      expect(expired).not.toContain(current.details.text);
+      expect(expired).toContain(independent.details.text);
+      expect(await send(f.token, current.details.text, 1)).toMatchObject({
+        message: { id: current.message.id },
+        validity: 'expired',
+        details: { createdAt: current.details.createdAt, expiresAt: current.details.expiresAt },
+      });
+      expect(peer.requests).toHaveLength(4);
+      const saved = f.runtime.store.conversations.history(f.initial);
+      for (const notice of [old, independent, current])
+        expect(saved.filter(({ messageId }) => messageId === notice.message.id)).toMatchObject([
+          { text: notice.details.text },
+        ]);
+    } finally {
+      f.close();
+      peer.close();
+      controlled.mockRestore();
+    }
+  });
+}
+
+for (const dispatcher of [false, true]) {
   test(`typed ${dispatcher ? 'dispatcher' : 'Live reasoning'} Responses retains external sources after restart`, async () => {
     const peer = responsesPeer();
     peer.release();
@@ -1242,6 +1347,8 @@ for (const dispatcher of [false, true]) {
             sourceRef?: string;
             kind?: string;
             sender?: string;
+            createdAt?: string;
+            validity?: string;
             quote: string;
           };
         }[];
@@ -1269,6 +1376,8 @@ for (const dispatcher of [false, true]) {
           messageId: legacy.message.id,
           kind: 'notify',
           sender: 'Stored legacy label',
+          createdAt: legacy.details.createdAt,
+          validity: 'current',
           quote,
         },
       });
@@ -1652,9 +1761,9 @@ test('paged model context still includes every prior entry and a late reply to a
     const historyReads: number[] = [];
     const history = f.runtime.store.conversations.modelHistory;
     const readHistory = history.before.bind(history);
-    history.before = (session, after, before) => {
+    history.before = (session, after, before, asOf) => {
       historyReads.push(after);
-      return readHistory(session, after, before);
+      return readHistory(session, after, before, asOf);
     };
     for (let index = 0; index < 390; index++)
       f.runtime.store.transcript(f.initial, {

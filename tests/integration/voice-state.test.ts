@@ -90,3 +90,24 @@ test('SQLite reopen retains hashed ownership, transcript roles, budget and stale
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('a saved call from an older client counts as a call even without a new-start flag', () => {
+  const { db, store } = harness();
+  try {
+    const id = store.resume('/test').id;
+    store.claimVoice(id, 0, { token: 'legacy' }, digest);
+    db.query(
+      "UPDATE voice_state SET value=json_remove(value,'$.deliveryGen') WHERE session_id=?",
+    ).run(id);
+    expect(store.voice.callGeneration(id)).toBe(0);
+    expect(store.voice.deliveryGeneration(id)).toBe(1);
+    expect(store.voice.lastCallEnd(id)).toBeUndefined();
+    store.claimVoice(id, 1, { token: 'resume', resumeToken: 'legacy' }, digest);
+    expect(store.voice.deliveryGeneration(id)).toBe(1);
+    store.claimVoice(id, 2, { token: 'next' }, digest);
+    expect(store.voice.deliveryGeneration(id)).toBe(2);
+    expect(store.voice.callGeneration(id)).toBe(0);
+  } finally {
+    store.close();
+  }
+});
