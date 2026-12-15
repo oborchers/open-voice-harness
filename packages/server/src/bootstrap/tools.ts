@@ -166,13 +166,11 @@ export function toolServices(
   const { config, cwd } = loaded;
   const profile = config.values.profile;
   const rules = ports.rules ?? workspaceRules(loaded);
-  const { sources, catalog, skillFiles, prompt } = loadSources(
-    loaded,
-    hookLayers(loaded),
-    rules.current(),
-  );
-  for (const message of sources.diagnostics ?? [])
+  const local = loadSources(loaded, hookLayers(loaded), rules.current());
+  const { sources, prompt } = local;
+  const diagnostic = (message: string) =>
     store.recordEvent(sessionId, 'sources.diagnostic', { message });
+  sources.diagnostics?.forEach(diagnostic);
   const runtime = new ToolRuntime(cwd, profile);
   const boundary = toolBoundary(store, sessionId, runtime, sources, cwd);
   const approval = builtinApproval({ store, sessionId, loaded });
@@ -188,16 +186,7 @@ export function toolServices(
   );
   const http = installHttp(tools, loaded, ports.secrets, { store, sessionId });
   installSourceTools(tools, store, sessionId, sources);
-  const ruleState = ruleTools(
-    tools,
-    rules,
-    { catalog, skillFiles },
-    {
-      profile,
-      projectTrusted: config.projectTrusted,
-      diagnostic: (message) => store.recordEvent(sessionId, 'sources.diagnostic', { message }),
-    },
-  );
+  const ruleState = ruleTools(tools, rules, local, config, diagnostic);
   const hostedTools = searchCatalog(profile, tools, backends);
   return {
     reloadMcpTools: mcpReload(mcp, boundary, approval, profile.tools?.enabled),
@@ -262,15 +251,11 @@ function ruleTools(
   tools: Tools,
   rules: ReturnType<typeof workspaceRules>,
   { catalog, skillFiles }: Pick<ReturnType<typeof loadSources>, 'catalog' | 'skillFiles'>,
-  options: {
-    profile: EffectiveConfig['values']['profile'];
-    projectTrusted: boolean;
-    diagnostic: (message: string) => void;
-  },
+  { projectTrusted, values: { profile } }: EffectiveConfig,
+  diagnostic: (message: string) => void,
 ) {
   let pinned = rules.current();
   let parts = instructionSources(withRules(catalog, pinned));
-  const { profile, projectTrusted, diagnostic } = options;
   const sources = () => withRules(catalog, rules.current());
   registerInstructionReader(tools, parts, profile);
   return {

@@ -108,26 +108,18 @@ ${gpt ? 'responsesModel="fixture"' : ''}`,
     put(newRule, 'PROJECT_AFTER_RELOAD');
     skill(join(opts.cwd, '.agents/skills'), 'new', 'NEW_SKILL');
     const before = await read();
-    expect(before).toMatchObject({
-      next: {
-        levels: expect.arrayContaining([
-          expect.objectContaining({ file: { path: './CLAUDE.md', loaded: true } }),
-        ]),
-      },
+    expect(before.next.levels.find(({ kind }) => kind === 'project-rule')?.file).toEqual({
+      path: './CLAUDE.md',
+      loaded: true,
     });
     const after = await read('POST');
-    expect(after).toMatchObject({
-      active: before['next'],
-      next: {
-        loadedAt: expect.any(String),
-        levels: expect.arrayContaining([
-          expect.objectContaining({
-            kind: 'project-rule',
-            file: { path: './AGENTS.md', loaded: true },
-            shadowed: ['./CLAUDE.md'],
-          }),
-        ]),
-      },
+    expect(after.active).toEqual(before.next);
+    expect(Date.parse(after.next.loadedAt)).toBeGreaterThanOrEqual(
+      Date.parse(before.next.loadedAt),
+    );
+    expect(after.next.levels.find(({ kind }) => kind === 'project-rule')).toMatchObject({
+      file: { path: './AGENTS.md', loaded: true },
+      shadowed: ['./CLAUDE.md'],
     });
     expect(JSON.stringify(after)).not.toMatch(/PROJECT_(?:BEFORE|AFTER)_RELOAD|NEW_SKILL/);
     expect(first.ws.readyState).toBe(WebSocket.OPEN);
@@ -135,7 +127,7 @@ ${gpt ? 'responsesModel="fixture"' : ''}`,
     expect(turns).toHaveLength(0);
     first.ws.send(JSON.stringify({ type: 'finish' }));
     await first.closed;
-    expect(await read()).toMatchObject({ active: null, next: after['next'] });
+    expect(await read()).toMatchObject({ active: null, next: after.next });
     const second = await client(runtime.url, cleanup);
     const last = JSON.stringify(setups().at(-1));
     expect(setups()).toHaveLength(2);
