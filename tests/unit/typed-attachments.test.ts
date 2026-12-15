@@ -78,6 +78,33 @@ test('a configured dispatcher does not resolve its key eagerly', () => {
     ).toBe('function');
 });
 
+test('the inherited text route reports a missing Live credential before inference', async () => {
+  const profile = effectiveConfig([], false).values.profile;
+  profile.live = {
+    adapter: 'gpt-live',
+    adapters: {
+      'gpt-live': {
+        responsesModel: 'gpt-6-luna',
+        secrets: { api_key: 'env:FIXTURE' },
+      },
+    },
+  };
+  const live = liveRegistry().resolveLive(profile);
+  const missing = {
+    get: () => Promise.reject(new Error('Fixture key missing')),
+    set: () => Promise.resolve(),
+  };
+  const route = typedModelRoute(profile, live, {
+    home: '/test',
+    registry: new Map([['env', missing]]),
+  });
+  expect(route?.source).toBe('live-adapter');
+  await rejects(
+    requireTextModel(route).turn(modelTurn(), new AbortController().signal),
+    'The voice adapter credential is unavailable',
+  );
+});
+
 test('a text-only model rejects current images and keeps references to earlier images', () => {
   const image = attachments()[0]!;
   expect(() =>

@@ -12,10 +12,11 @@ type Options = SecretOptions & { catalogGet?: LiveModelCatalogPorts['get'] };
 export function liveModels(profile: RuntimeConfig['profile'], options: Options) {
   const cache = new Map<string, { expires: number; pending: Promise<string[]> }>();
   const lastGood = new Map<string, string[]>();
-  return function models(definition: RegisteredLiveAdapter): Promise<string[]> {
+  return function models(definition: RegisteredLiveAdapter, fetch = true): Promise<string[]> {
     const list = definition.listModels?.bind(definition);
     if (!list) return Promise.resolve([]);
     const { descriptor } = definition;
+    if (!fetch) return Promise.resolve(lastGood.get(descriptor.id) ?? []);
     const existing = cache.get(descriptor.id);
     if (existing && existing.expires > Date.now()) return existing.pending;
     const signal = AbortSignal.timeout(2500);

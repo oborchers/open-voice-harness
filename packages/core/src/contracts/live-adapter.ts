@@ -74,7 +74,7 @@ export interface ResolvedLive {
   delegationUpdate?: true;
   /** Credential used by the adapter’s own reasoning requests during a call. */
   delegationCredentialSlot?: string;
-  textModel?: { config: ModelConfig; credentialSlot: string };
+  textModel?: { config: ModelConfig; credentialSlot: string; sharesDelegation?: true };
   capabilities: LiveCapabilities;
   offerTools: boolean;
   hostedTools: readonly string[];

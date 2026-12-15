@@ -12,7 +12,7 @@ import type { AgentPorts, MessageRouting } from './agents';
 import { builtinPorts } from './builtin';
 import { clientDispatcherPorts } from './client-dispatcher';
 import { clientToolAllowed } from './client-policy';
-import { activeCallReasoning, liveAdapter, voiceRelay, voiceToolCatalog } from './voice';
+import { activeCallModels, liveAdapter, voiceRelay, voiceToolCatalog } from './voice';
 import { mcpVoiceSettings } from './mcp-voice-tools';
 import type { McpConnections } from './mcp-connections';
 import { liveSecrets, summarySecrets, workspaceSecrets } from './secrets';
@@ -33,6 +33,7 @@ import type {
   RuntimeConfig,
   ResolvedLive,
   Scheduler,
+  SummaryTransport,
 } from '@ovh/core/contracts';
 import type { SecretOptions } from '../platform/secrets';
 import { clock } from '../platform/runtime';
@@ -61,6 +62,7 @@ export interface RuntimePorts {
   voiceActivity?: (id: SessionId, active: boolean) => void;
   textModel?: import('@ovh/core/contracts').ModelProvider;
   textModelHttp?: import('@ovh/core/contracts').ModelHttp;
+  summaryTransport?: SummaryTransport;
   /** Test seam for the live connection. Adapter extensions use liveDefinitions. */
   live?: (id: SessionId) => LiveAdapter;
   dispatcherModel?: import('@ovh/core/contracts').ModelProvider;
@@ -225,7 +227,7 @@ function assembleVoice(
     liveVoice: () => liveVoice(provider.adapterId(), provider.resolved()),
     liveResolved: provider.resolved,
     ...voiceMcpReload(provider, services, () => owned.audio.callState.ready),
-    callReasoning: activeCallReasoning(
+    callModels: activeCallModels(
       () => owned.audio.callState.ready,
       provider,
       () => configuredVoice(ports.liveRegistry, loaded.config.values.profile),
@@ -379,6 +381,7 @@ function callAudio(
           : undefined,
       hearingCapture: ports.hearingCapture,
       summarySecrets: summarySecrets(profile, workspaceSecrets(loaded, ports.secrets)).resolve,
+      summaryTransport: ports.summaryTransport,
       attention: agentControl.attention,
       backgroundWork: () => dispatcher.hasDeferred,
       endSession: () => {
@@ -410,7 +413,11 @@ function conversationTextRoute(
     const configured = loaded.config.values.profile;
     const call = owned.callProfile();
     const profile =
-      owned.audio.callActive && call.live.adapter !== configured.live.adapter ? call : configured;
+      !configured.dispatcher &&
+      owned.audio.callActive &&
+      call.live.adapter !== configured.live.adapter
+        ? call
+        : configured;
     return typedModelRoute(
       profile,
       ports.liveRegistry.resolveLive(profile),

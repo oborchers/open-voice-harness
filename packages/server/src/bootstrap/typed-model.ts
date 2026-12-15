@@ -17,6 +17,16 @@ type Profile = RuntimeConfig['profile'];
 export const noTextModel =
   'No text model is available. Configure a text model for the selected voice adapter or set a dispatcher (profile.dispatcher).';
 
+export function textModelConnection(profile: Profile, live?: SelectedLive) {
+  if (profile.dispatcher) return { config: profile.dispatcher, source: 'dispatcher' as const };
+  if (!live?.resolved.textModel) return;
+  return {
+    ...live.resolved.textModel,
+    descriptor: live.descriptor,
+    source: 'live-adapter' as const,
+  };
+}
+
 export function typedModelRoute(
   profile: Profile,
   live: SelectedLive | undefined,
@@ -24,11 +34,13 @@ export function typedModelRoute(
   http?: ModelHttp,
   track?: (config: ModelConfig) => ModelUsageObserver,
 ) {
-  const config = profile.dispatcher;
-  if (config)
+  const connection = textModelConnection(profile, live);
+  if (!connection) return;
+  const { config, source } = connection;
+  if (connection.source === 'dispatcher')
     return {
       model: config.model,
-      source: 'dispatcher' as const,
+      source,
       create: () =>
         sdkModelProvider({
           config,
@@ -37,29 +49,27 @@ export function typedModelRoute(
           ...(http ? { http } : {}),
         }),
     };
-  const fallback = live?.resolved.textModel;
-  if (live && fallback)
-    return {
-      model: fallback.config.model,
-      source: 'live-adapter' as const,
-      create: () =>
-        sdkModelProvider({
-          config: fallback.config,
-          ...(track ? { usage: track(fallback.config) } : {}),
-          http: http ?? modelHttp,
-          key: async () => {
-            try {
-              return await liveSecrets(profile, live.descriptor, secrets).resolve(
-                fallback.credentialSlot,
-              )();
-            } catch {
-              throw new InputError(
-                'The voice adapter credential is unavailable. Check its credential settings.',
-              );
-            }
-          },
-        }),
-    };
+  return {
+    model: config.model,
+    source,
+    create: () =>
+      sdkModelProvider({
+        config,
+        ...(track ? { usage: track(config) } : {}),
+        http: http ?? modelHttp,
+        key: async () => {
+          try {
+            return await liveSecrets(profile, connection.descriptor, secrets).resolve(
+              connection.credentialSlot,
+            )();
+          } catch {
+            throw new InputError(
+              'The voice adapter credential is unavailable. Check its credential settings.',
+            );
+          }
+        },
+      }),
+  };
 }
 
 export function requireTextModel(route: ReturnType<typeof typedModelRoute>): ModelProvider {
