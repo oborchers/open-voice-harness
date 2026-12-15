@@ -209,6 +209,7 @@ function serverApi(
     browserAuth,
     () => holder.active()?.runtimes,
     ports.mcpConnections,
+    capabilities.mcpPermissions,
   );
   const updates = releaseSettings(loaded.home, version, ports.releaseFetch);
   const initialApi = setupApi(loaded, state, { registry, origins, browserAuth, setup }, ports);

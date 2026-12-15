@@ -35,6 +35,27 @@ function targets(running: McpSource | undefined, saved: McpSource | undefined, c
   };
 }
 
+function selectionState(
+  running: McpSource | undefined,
+  next: McpSource | undefined,
+  isSelected: (source: McpSource) => boolean,
+  canSelect: boolean,
+) {
+  const selected = running !== undefined && isSelected(running);
+  const selectedAfterRestart = next !== undefined && isSelected(next);
+  const restartRequired = !sameMcpSource(running, next);
+  return {
+    selected,
+    restartRequired,
+    ...(running &&
+      canSelect &&
+      (selected || !restartRequired) && {
+        selectionRevision: mcpConnectionRevision(running),
+      }),
+    ...(selectedAfterRestart !== selected && { selectedAfterRestart }),
+  };
+}
+
 export async function listMcpSettings(
   loaded: Loaded,
   connections: McpConnections,
@@ -42,7 +63,6 @@ export async function listMcpSettings(
 ): Promise<McpSettings> {
   const saved = connections.saved(loaded);
   const active = connections.sources(loaded);
-  const selected = new Set(active.servers.map(({ name }) => name));
   const runtime = mcpRuntime(loaded.cwd, `${loaded.home}/state`, undefined, mcpGrantProbeWaitMs);
   const paths = { ...active.paths, ...saved.paths, settings: connections.path };
   const display = (path: string, source: string) =>
@@ -57,12 +77,19 @@ export async function listMcpSettings(
     const next = saved.entries.get(name);
     const source = entry.source as Source;
     const enabled = connections.enabled(name);
-    const view = browser.view(name, enabled);
+    const selection = selectionState(
+      running,
+      next,
+      (source) => connections.selected(loaded, source),
+      browser.canManage && !connections.error,
+    );
+    const { selected } = selection;
+    const view = browser.view(name, enabled && selected);
     const status = await accountStatus(
       running ?? entry,
       runtime,
-      { sourcePath: display(paths[source]!, source), selected: selected.has(name) },
-      running && enabled && running.source !== 'settings'
+      { sourcePath: display(paths[source]!, source), selected },
+      selected && enabled && running?.source !== 'settings'
         ? undefined
         : { status: enabled && running ? view?.status : undefined },
     );
@@ -72,7 +99,7 @@ export async function listMcpSettings(
       ...status,
       source,
       enabled,
-      restartRequired: !sameMcpSource(running, next),
+      ...selection,
       ...(editable && { editable }),
       ...targets(running, next, browser.canManage),
       ...(view?.tools && { tools: view.tools }),

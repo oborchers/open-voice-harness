@@ -7,6 +7,7 @@ import type {
   CodingAgentKind,
   CodingAgentTokenChange,
   EffectiveConfig,
+  McpToolPermissions,
   RuntimeConfig,
 } from '@ovh/core/contracts';
 import { hostedSearch, searchChoices } from '@ovh/live';
@@ -20,6 +21,7 @@ import { updateWorkspaceSettings } from './workspace-settings';
 import type { LiveRegistry } from './live-registry';
 import {
   answerTools,
+  mcpToolGrants,
   readingTool,
   skillToggleTools,
   toggleTools,
@@ -28,6 +30,7 @@ import {
   type OfferedTool,
 } from './unlock-layer';
 import { agentSettingsTargets, checkAgent, type AgentSettingsRuntime } from './agent-settings';
+import { mcpToolPermissions, toolSettingsLocked } from './mcp-permissions';
 
 type Profile = RuntimeConfig['profile'];
 
@@ -61,14 +64,14 @@ function higher(config: EffectiveConfig, prefix: string): boolean {
 
 function locked(config: EffectiveConfig): CapabilitySettings['locked'] {
   const prefixes = {
-    tools: 'profile.tools.enabled',
     agents: 'profile.agents.',
     search: 'profile.tools.search',
     handWork: 'profile.agent_jobs.agents',
   } as const;
-  return (Object.keys(prefixes) as (keyof typeof prefixes)[]).filter((key) =>
-    higher(config, prefixes[key]),
-  );
+  const sections: CapabilitySettings['locked'] = (
+    Object.keys(prefixes) as (keyof typeof prefixes)[]
+  ).filter((key) => higher(config, prefixes[key]));
+  return toolSettingsLocked(config) ? ['tools', ...sections] : sections;
 }
 
 function clientDelegation(profile: Profile, registry: LiveRegistry): boolean {
@@ -205,6 +208,7 @@ function tookEffect(profile: Profile, change: CapabilityChange): boolean {
     Object.entries(entries ?? {}).every(([name, on]) => actual(name) === on);
   return (
     same(change.tools, (name) => enabled?.includes(name) ?? true) &&
+    mcpToolGrants(change.tools ?? {}).every((name) => enabled?.includes(name) ?? true) &&
     same(change.agents, (name) => Boolean(profile.agents?.[name])) &&
     same(change.handWork, (name) => profile.agent_jobs?.agents?.includes(name) ?? false) &&
     same(change.voiceWork, (name) => profile.voice_agent_targets?.[name] === true) &&
@@ -362,9 +366,10 @@ export function runtimeCapabilities(
   > & {
     audit?: (before: EffectiveConfig['values'], after: EffectiveConfig['values']) => void;
   },
-): CapabilityControl {
+): CapabilityControl & { mcpPermissions: (canManage: boolean) => McpToolPermissions } {
   const agentRuntime = () => holder.active()?.runtimes.current().agentSettings();
-  return capabilityControl({
+  const busy = () => holder.active()?.runtimes.busy();
+  const control = capabilityControl({
     ...options,
     agentRuntime,
     agentTargets: () => {
@@ -373,7 +378,7 @@ export function runtimeCapabilities(
     },
     active: () => holder.current().config,
     offered: () => holder.active()?.runtimes.current().services.tools.modelDefinitions() ?? [],
-    busy: () => holder.active()?.runtimes.busy(),
+    busy,
     reload: () => {
       try {
         const before = holder.current().config.values;
@@ -389,4 +394,14 @@ export function runtimeCapabilities(
       }
     },
   });
+  return {
+    ...control,
+    mcpPermissions: (canManage) =>
+      mcpToolPermissions(
+        holder.current(),
+        () => (canManage ? configuration(options.launch) : holder.current()),
+        options.registry,
+        busy(),
+      ),
+  };
 }

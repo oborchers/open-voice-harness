@@ -1407,6 +1407,113 @@
         }
       }
     },
+    "/v1/settings/mcp/selection": {
+      "put": {
+        "operationId": "put__v1_settings_mcp_selection",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpSelectionInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpConnectionChange"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/settings/mcp/check-saved": {
       "post": {
         "operationId": "post__v1_settings_mcp_check-saved",
@@ -17442,6 +17549,18 @@
               "skill_load": {
                 "type": "boolean"
               },
+              "mcp_discover": {
+                "const": true
+              },
+              "mcp_call": {
+                "const": true
+              },
+              "mcp_result": {
+                "const": true
+              },
+              "mcp_tasks": {
+                "const": true
+              },
               "web_fetch": {
                 "type": "boolean"
               },
@@ -19392,6 +19511,20 @@
             "items": {
               "type": "string"
             }
+          },
+          "selection": {
+            "type": "object",
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "const": false
+                },
+                {
+                  "$ref": "#/components/schemas/McpConnectionRevision"
+                }
+              ]
+            },
+            "description": "Explicit server selection in this working folder. A revision selects only the reviewed connection."
           }
         },
         "required": [
@@ -19446,13 +19579,37 @@
             "type": "string"
           },
           "revision": {
-            "type": "string",
-            "pattern": "^[a-f0-9]{64}$"
+            "$ref": "#/components/schemas/McpConnectionRevision"
           }
         },
         "required": [
           "server",
           "revision"
+        ]
+      },
+      "McpConnectionRevision": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{64}$"
+      },
+      "McpSelectionInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "server": {
+            "type": "string",
+            "minLength": 1
+          },
+          "revision": {
+            "$ref": "#/components/schemas/McpConnectionRevision"
+          },
+          "selected": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "server",
+          "revision",
+          "selected"
         ]
       },
       "McpServerStatus": {
@@ -19502,6 +19659,13 @@
             "description": "Identifies the saved connection displayed for an explicit check."
           },
           "restartRequired": {
+            "type": "boolean"
+          },
+          "selectionRevision": {
+            "$ref": "#/components/schemas/McpConnectionRevision",
+            "description": "Revision of the loaded connection available for explicit selection."
+          },
+          "selectedAfterRestart": {
             "type": "boolean"
           },
           "enabled": {
@@ -19564,6 +19728,9 @@
           "canManage": {
             "type": "boolean"
           },
+          "permissions": {
+            "$ref": "#/components/schemas/McpToolPermissions"
+          },
           "profileFile": {
             "type": "string"
           }
@@ -19573,6 +19740,63 @@
           "configFiles",
           "configError",
           "profileFile"
+        ]
+      },
+      "McpToolPermissions": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "discover": {
+            "enum": [
+              "allowed",
+              "missing",
+              "pending"
+            ]
+          },
+          "call": {
+            "enum": [
+              "allowed",
+              "missing",
+              "pending",
+              "unavailable"
+            ]
+          },
+          "result": {
+            "enum": [
+              "allowed",
+              "missing",
+              "pending",
+              "unavailable"
+            ]
+          },
+          "tasks": {
+            "enum": [
+              "allowed",
+              "missing",
+              "pending",
+              "unavailable"
+            ]
+          },
+          "scope": {
+            "enum": [
+              "working-folder",
+              "profile"
+            ]
+          },
+          "locked": {
+            "type": "boolean"
+          },
+          "busy": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "discover",
+          "call",
+          "result",
+          "tasks",
+          "scope",
+          "locked"
         ]
       },
       "McpSignIn": {

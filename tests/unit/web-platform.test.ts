@@ -380,9 +380,11 @@ test('MCP settings send a saved revision for probes and a server name for existi
   const connection = { server: 'fixture', url: 'https://example.test/mcp', oauth: true };
   const enable = { server: 'fixture', enabled: false };
   const check = { server: 'fixture', revision: 'a'.repeat(64) };
+  const selection = { ...check, selected: true };
   await api.mcpSettings();
   await api.mcpSaveConnection(connection);
   await api.mcpSetEnabled(enable);
+  await api.mcpSetSelected(selection);
   await api.mcpCheckSaved(check);
   await api.mcpSignIn('linear');
   await api.mcpSignOut('linear');
@@ -391,6 +393,7 @@ test('MCP settings send a saved revision for probes and a server name for existi
     ['/v1/settings/mcp', 'GET', undefined],
     ['/v1/settings/mcp/connection', 'PUT', JSON.stringify(connection)],
     ['/v1/settings/mcp/enabled', 'PUT', JSON.stringify(enable)],
+    ['/v1/settings/mcp/selection', 'PUT', JSON.stringify(selection)],
     ['/v1/settings/mcp/check-saved', 'POST', JSON.stringify(check)],
     ['/v1/settings/mcp/sign-in', 'POST', JSON.stringify({ server: 'linear' })],
     ['/v1/settings/mcp/sign-out', 'POST', JSON.stringify({ server: 'linear' })],

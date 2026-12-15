@@ -58,6 +58,8 @@ export const parseMcpConnectionCheckInput = (value: unknown) =>
   assertValid(validators.McpConnectionCheckInput, value, 'saved MCP connection check');
 export const parseMcpEnabledInput = (value: unknown) =>
   assertValid(validators.McpEnabledInput, value, 'MCP connection availability');
+export const parseMcpSelectionInput = (value: unknown) =>
+  assertValid(validators.McpSelectionInput, value, 'working folder MCP selection');
 export const parseMcpConnectionPreferences = (value: unknown) =>
   assertValid(validators.McpConnectionPreferences, value, 'saved MCP connections');
 export const parseEvent = (value: unknown): Event => assertValid(validators.Event, value, 'event');

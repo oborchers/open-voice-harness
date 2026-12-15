@@ -13,6 +13,7 @@ import type {
   McpConnectionCheck,
   McpConnectionCheckInput,
   McpEnabledInput,
+  McpSelectionInput,
   McpSignIn,
   McpToolReload,
 } from '@ovh/core/contracts';
@@ -72,6 +73,7 @@ export interface Api {
   mcpSettings(): Promise<McpSettings>;
   mcpSaveConnection(input: McpConnectionInput): Promise<McpConnectionChange>;
   mcpSetEnabled(input: McpEnabledInput): Promise<McpConnectionChange>;
+  mcpSetSelected(input: McpSelectionInput): Promise<McpConnectionChange>;
   mcpCheckSaved(input: McpConnectionCheckInput): Promise<McpConnectionCheck>;
   mcpSignIn(server: string): Promise<McpSignIn>;
   mcpSignOut(server: string): Promise<void>;
@@ -264,6 +266,7 @@ function mcpSettingsApi(
   | 'mcpSettings'
   | 'mcpSaveConnection'
   | 'mcpSetEnabled'
+  | 'mcpSetSelected'
   | 'mcpCheckSaved'
   | 'mcpSignIn'
   | 'mcpSignOut'
@@ -273,6 +276,7 @@ function mcpSettingsApi(
     mcpSettings: () => json(mcpSettings),
     mcpSaveConnection: (input) => json(`${mcpSettings}/connection`, 'PUT', input),
     mcpSetEnabled: (input) => json(`${mcpSettings}/enabled`, 'PUT', input),
+    mcpSetSelected: (input) => json(`${mcpSettings}/selection`, 'PUT', input),
     mcpCheckSaved: (input) => json(`${mcpSettings}/check-saved`, 'POST', input),
     mcpSignIn: (server) => json(`${mcpSettings}/sign-in`, 'POST', { server }),
     mcpReloadTools: (server) => json(`${mcpSettings}/reload-tools`, 'POST', { server }),

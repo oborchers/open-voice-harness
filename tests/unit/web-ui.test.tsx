@@ -3774,7 +3774,7 @@ test('MCP settings show profile membership, authorize and remove a shared grant'
   app.ports.env.route.navigate = (url) => void app.log.push(url);
   app.ports.env.route.go('/settings/mcp?signin=failed');
   await render(app);
-  expect(page()).toContain('Excluded by the active server selection');
+  expect(page()).toContain('Excluded from calls');
   expect(page()).toContain('Some server settings could not be loaded');
   expect(page()).toContain('Sign-in did not complete');
   expect(page()).not.toContain('Access token expires');
@@ -3799,6 +3799,65 @@ test('MCP settings show profile membership, authorize and remove a shared grant'
   await click('Sign out of linear');
   expect(page()).toContain('Signed out.');
   expect(named('Sign in to linear')).toBeDefined();
+});
+
+test('MCP settings preview a specific selection and offer only the missing legacy permissions', async () => {
+  const app = fakes([narrowQuery]);
+  const api = app.ports.api;
+  const server: McpServerStatus = {
+    name: 'notes',
+    sourcePath: 'settings.toml',
+    activeTarget: 'https://example.test/mcp',
+    transport: 'http',
+    status: 'ok',
+    enabled: true,
+    selected: false,
+    oauth: false,
+    signedIn: false,
+    selectionRevision: 'b'.repeat(64),
+  };
+  const select = spyOn(api, 'mcpSetSelected').mockImplementation((input) => {
+    server.selected = input.selected;
+    return Promise.resolve({ saved: true, restartRequired: false });
+  });
+  const grant = spyOn(api, 'changeCapabilities');
+  api.mcpSettings = () =>
+    Promise.resolve({
+      configFiles: [],
+      profileFile: 'profile.toml',
+      configError: false,
+      canManage: true,
+      servers: [server],
+      permissions: {
+        discover: 'allowed',
+        call: 'allowed',
+        result: 'missing',
+        tasks: 'missing',
+        scope: 'profile',
+        locked: false,
+      },
+    });
+  app.ports.env.route.go('/settings/mcp');
+  await render(app);
+  expect(named('Reload Tools for notes')).toBeUndefined();
+  await click('Select notes for calls');
+  expect(document.activeElement?.textContent).toContain('https://example.test/mcp');
+  expect(select).not.toHaveBeenCalled();
+  await click('Select server');
+  expect(select).toHaveBeenCalledWith({
+    server: 'notes',
+    revision: 'b'.repeat(64),
+    selected: true,
+  });
+  expect(named('Reload Tools for notes')).toBeDefined();
+  await click('Review tool permissions');
+  expect(page()).toContain('other working folders using this profile');
+  expect(page()).toContain('Allow reading further pages of long catalogs and tool results.');
+  expect(page()).toContain('Allow reading tool task status and outcomes.');
+  expect(grant).not.toHaveBeenCalled();
+  await click('Save permissions');
+  expect(grant).toHaveBeenCalledWith({ tools: { mcp_result: true, mcp_tasks: true } });
+  expect(document.activeElement?.textContent).toBe('Tool permissions');
 });
 
 test('MCP reload shows a server’s complete catalog, retries and keeps the previous result on failure', async () => {

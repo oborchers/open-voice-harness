@@ -2376,21 +2376,36 @@ Use the configuration files for endpoints that require query parameters or
 local commands. The page shows each source, including entries excluded by
 the active server selection. Opening it never starts a local command.
 
-Connection settings and enablement are saved under the OVH home for the
-working folder. The source files stay intact. A new connection can be checked
-with **Reload Tools** as soon as it is saved. The active server selection
-still applies. Editing an existing connection saves the new target for the
-next server restart. **Check saved address** contacts the displayed saved
-target without switching the running connection or publishing tools. You can
-reload the current connection's tools until the restart. Disabling a server
+Connection settings, enablement and explicit server selection are saved under
+the OVH home for the working folder. New connections saved in the browser
+start excluded. Existing servers follow the profile's selection until the
+local operator makes an explicit choice for that connection. Select a server
+for calls from its row. The settings show the connection and the scope before
+confirming. Selection, reachability and OAuth sign-in are separate.
+
+Review **Tool permissions** to allow catalog discovery, including the list of
+selected servers and continuation pages. You can also allow calling discovered
+tools, including reading further result pages and task outcomes. These
+permissions apply to every selected server in the profile's working folders.
+An imported workspace profile shares them only within that working folder.
+Existing permissions stay in place. Tool authorization, hooks and the
+selected and enabled server checks still apply. If work is running, the
+permissions are saved and can be applied when that work finishes.
+
+Editing a connection saves its new target for the next server restart.
+**Check saved address** contacts that target without switching the running
+connection or publishing tools. A browser selection binds to the displayed
+connection. After changing its target, select the new connection after
+restart. You can reload the current connection's tools until the restart.
+Removing a server from the selection or disabling it
 immediately blocks new calls through OVH's existing routes for that server.
 Already dispatched calls retain their original connection and outcome.
 If the voice provider cannot withdraw declarations mid-call, the old tool
 names can remain visible until the next call.
 
-If the saved configuration changes after the browser displays it, the check
-returns a conflict without contacting either endpoint. Refresh the settings
-and check the newly displayed address.
+If the connection changes after the browser displays it, a stale address
+check or selection returns a conflict. Refresh the settings to review the
+latest connection.
 
 Authenticated browser operators can still check loaded servers, reload tools
 and manage OAuth sign-in. The page shows access token expiry when the provider

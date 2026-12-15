@@ -27,7 +27,7 @@ import { plainMcpServer } from '@ovh/core/contracts';
 import { mcpDefinitions } from './generated/mcp';
 import type { Tools } from './registry';
 import { mcpProjection } from './mcp-projection';
-import { McpResults } from './mcp-limits';
+import { McpResults, mcpValue } from './mcp-limits';
 import { McpClient } from './mcp-client';
 import { mcpTaskReceipt } from './mcp-july';
 
@@ -74,6 +74,7 @@ export class McpTools implements McpCall {
   private registry: Tools | undefined;
   private gate: ToolInvocation | undefined;
   private attachmentGate: ToolInvocation | undefined;
+  private selected = new Set<string>();
   private readonly draft07 = addFormats(
     new Ajv({ strict: false, strictSchema: true, addUsedSchema: false }),
   );
@@ -89,15 +90,10 @@ export class McpTools implements McpCall {
     this.syncSources(sources.mcpServers, () => true);
   }
   syncSources(sources: ResolvedSources['mcpServers'], enabled: (name: string) => boolean): void {
-    for (const source of sources) {
-      const { name } = source;
-      let client = this.servers.get(name);
-      if (!client) {
-        const added = new McpClient({ ...source }, this.runtime, () => this.forget(added));
-        this.servers.set(name, added);
-        client = added;
-      }
-      if (enabled(name)) {
+    this.selected = new Set(sources.map(({ name }) => name));
+    for (const source of sources) this.client(source);
+    for (const [name, client] of this.servers) {
+      if (this.selected.has(name) && enabled(name)) {
         this.disabled.delete(name);
         this.disabledCatalogs.delete(client);
       } else if (!this.disabled.has(name)) {
@@ -110,6 +106,13 @@ export class McpTools implements McpCall {
       }
     }
   }
+  private client(source: ResolvedSources['mcpServers'][number]): McpClient {
+    const current = this.servers.get(source.name);
+    if (current) return current;
+    const added = new McpClient({ ...source }, this.runtime, () => this.forget(added));
+    this.servers.set(source.name, added);
+    return added;
+  }
   private available(name: string): McpClient | undefined {
     return this.disabled.has(name) ? undefined : this.servers.get(name);
   }
@@ -121,8 +124,13 @@ export class McpTools implements McpCall {
     if (!routes.size && !this.completeCatalogs.has(server)) return;
     return [...routes].map(([qualifiedName, route]) => ({ name: route.tool, qualifiedName }));
   }
-  taskClient(server: string): McpClient | undefined {
-    return this.servers.get(server);
+  taskClient(server: string, saved?: ResolvedSources['mcpServers'][number]): McpClient | undefined {
+    const current = this.servers.get(server);
+    if (current || !saved) return current;
+    // A task journal may recover its original connection after deselection.
+    // The recovered client is never an available route for new tools.
+    this.disabled.add(server);
+    return this.client(saved);
   }
   warmCatalog(): void {
     for (const server of this.servers.values()) {
@@ -137,13 +145,15 @@ export class McpTools implements McpCall {
     }
   }
   list(): JsonValue {
-    return [...this.servers.values()].map((server) => ({
-      name: server.source.name,
-      status: this.disabled.has(server.source.name) ? 'disabled' : server.status,
-      changes: { ...server.changes },
-      importedExecutable:
-        server.source.source === 'codex' && server.source.config.transport === 'stdio',
-    }));
+    return [...this.servers.values()]
+      .filter((server) => this.selected.has(server.source.name))
+      .map((server) => ({
+        name: server.source.name,
+        status: this.disabled.has(server.source.name) ? 'disabled' : server.status,
+        changes: { ...server.changes },
+        importedExecutable:
+          server.source.source === 'codex' && server.source.config.transport === 'stdio',
+      }));
   }
   private forget(server: McpClient): void {
     this.completeCatalogs.delete(server);
@@ -584,28 +594,4 @@ function retryableArguments(route: Route, input: JsonValue, callId: string): Jso
 
 function contextSource(input: McpContextInput): string {
   return `mcp:${input.server}/${input.action}`;
-}
-
-/** The execution port returns protocol-independent JSON to external agent adapters. */
-export function mcpValue(result: JsonValue): JsonValue {
-  if (!result || typeof result !== 'object' || Array.isArray(result)) return result;
-  if (result['isError'] === true) return { ...result, status: 'failed' };
-  if (result['structuredContent'] !== undefined) return result['structuredContent'];
-  const content = result['content'];
-  if (Array.isArray(content) && content.length === 1) {
-    const item = content[0];
-    if (
-      item &&
-      typeof item === 'object' &&
-      !Array.isArray(item) &&
-      typeof item['text'] === 'string'
-    ) {
-      try {
-        return JSON.parse(item['text']) as JsonValue;
-      } catch {
-        return item['text'];
-      }
-    }
-  }
-  return result;
 }

@@ -208,7 +208,7 @@ export function toolServices(
   const boundary = toolBoundary(store, sessionId, runtime, sources, cwd);
   const approval = builtinApproval({ store, sessionId, loaded });
   const tools = new Tools(boundary, withFolderPreview(profile.tools?.enabled));
-  const mcpServices = diagnosedMcp(loaded, sources, store, sessionId, ports.remoteTaskTiming);
+  const mcpServices = diagnosedMcp(loaded, sources, store, sessionId, ports);
   const { mcp, closeMcp, remoteTasks } = mcpServices;
   let gate: EffectGate;
   const stopWatching = installMcpTools(mcp, tools, () => gate, { sources, loaded, connections });
@@ -286,12 +286,14 @@ function installMcpTools(
   const sync = () => {
     const { servers } = connections.sources(loaded);
     mcp.syncSources(servers, connections.enabled);
+    for (const { name } of sources.mcpServers) delete sources.origins[`mcpServers.${name}`];
     sources.mcpServers.splice(
       0,
       sources.mcpServers.length,
       ...servers.filter(({ name }) => connections.enabled(name)),
     );
-    for (const { name, source } of servers) sources.origins[`mcpServers.${name}`] = source;
+    for (const { name, source } of sources.mcpServers)
+      sources.origins[`mcpServers.${name}`] = source;
     install();
   };
   sync();
@@ -381,14 +383,20 @@ function diagnosedMcp(
   sources: ResolvedSources,
   store: Store,
   sessionId: SessionId,
-  timing: RemoteTaskTiming = { clock, scheduler },
+  {
+    remoteTaskTiming = { clock, scheduler },
+    mcpConnections,
+  }: {
+    remoteTaskTiming?: RemoteTaskTiming;
+    mcpConnections?: McpConnections;
+  },
 ) {
   let closed = false;
   const remoteTasks = new RemoteMcpTasks({
     store,
     sessionId,
-    ...timing,
-    client: (name) => mcp.taskClient(name),
+    ...remoteTaskTiming,
+    client: (name) => mcp.taskClient(name, mcpConnections?.loaded(name)),
   });
   const mcp: McpTools = new McpTools(
     sources,
