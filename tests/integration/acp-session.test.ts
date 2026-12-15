@@ -168,7 +168,9 @@ test('embedded results remain distinct by task, survive the journal index upgrad
     previous.query('ATTACH DATABASE ? AS recorded').run(path);
     previous.exec(`
       INSERT INTO sessions SELECT * FROM recorded.sessions;
-      INSERT INTO conversations SELECT * FROM recorded.conversations;
+      INSERT INTO conversations(ordinal,session_id,title,title_open,created_at,activity_at,title_state)
+        SELECT ordinal,session_id,title,title_open,created_at,activity_at,title_state
+        FROM recorded.conversations;
       INSERT INTO selected_conversations SELECT * FROM recorded.selected_conversations;
       INSERT INTO records(id,session_id,value) SELECT id,session_id,value FROM recorded.records;
       INSERT INTO transcript SELECT * FROM recorded.transcript;
