@@ -19,31 +19,10 @@ export function taskState(view: MessageView): Record<string, unknown> {
     ttlMs: null,
     pollIntervalMs: 1000,
   };
-  const expiredBeforeDelivery =
-    view.validity === 'expired' && !delivered && !view.details.callEnded;
-  if (state === 'expired' || expiredBeforeDelivery)
-    return {
-      ...base,
-      ...(state !== 'expired' && view.details.expiresAt
-        ? { lastUpdatedAt: view.details.expiresAt }
-        : {}),
-      status: 'failed',
-      error: {
-        code: -32000,
-        message: view.details.type === 'ask' ? 'Question expired' : 'Message expired',
-      },
-    };
-  if (state === 'uncertain' && view.details.callEnded)
-    return {
-      ...base,
-      status: 'failed',
-      error: { code: -32000, message: 'Voice delivery uncertain' },
-    };
-  if (['withdrawn', 'superseded'].includes(state)) return { ...base, status: 'cancelled' };
   if (state === 'answered' || delivered)
     return { ...base, status: 'completed', result: toolResult(view) };
-  if (view.validity === 'withdrawn' || view.validity === 'superseded')
-    return { ...base, status: 'cancelled' };
+  const stopped = stoppedDelivery(view);
+  if (stopped) return { ...base, ...stopped };
   const last = view.attempts.at(-1);
   const interrupted = last?.state === 'interrupted' && !last.data.beforeResume;
   return {
@@ -55,6 +34,17 @@ export function taskState(view: MessageView): Record<string, unknown> {
         ? { statusMessage: 'Voice delivery interrupted' }
         : {}),
   };
+}
+function stoppedDelivery({ details, message: { state }, validity }: MessageView) {
+  if (state === 'expired')
+    return failure(details.type === 'ask' ? 'Question expired' : 'Message expired');
+  if (state === 'uncertain' && details.callEnded) return failure('Voice delivery uncertain');
+  if (validity === 'expired')
+    return { ...failure('Message expired'), lastUpdatedAt: details.expiresAt ?? details.createdAt };
+  if (['withdrawn', 'superseded'].includes(validity ?? state)) return { status: 'cancelled' };
+}
+function failure(message: string) {
+  return { status: 'failed', error: { code: -32000, message } };
 }
 export function object(value: unknown): Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
