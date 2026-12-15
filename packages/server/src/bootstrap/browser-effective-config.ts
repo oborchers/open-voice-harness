@@ -126,7 +126,7 @@ function soundSection(sounds: EarconSettings): Section {
       },
       ...Object.entries(sounds.values.assets ?? {}).map(([name, choice]) => ({
         label: labels[name] ?? name,
-        value: { stock: 'Built-in sound', profile: 'Profile sound', off: 'Off' }[choice],
+        value: { stock: 'Built-in sound', profile: 'Configured audio file', off: 'Off' }[choice],
         source: source(sounds.origins[name]),
       })),
     ],

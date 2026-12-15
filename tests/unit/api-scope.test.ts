@@ -82,6 +82,8 @@ test('only explicit browser methods and paths escape API isolation', () => {
     ['GET', '/v1/audio'],
     ['GET', '/v1/session'],
     ['GET', '/v1/events'],
+    ['GET', '/v1/settings/call-limits'],
+    ['PUT', '/v1/settings/call-limits'],
     ['GET', '/v1/settings/earcons'],
     ['PUT', '/v1/settings/earcons'],
     ['GET', '/v1/settings/live'],

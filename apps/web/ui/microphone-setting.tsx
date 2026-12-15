@@ -1,92 +1,85 @@
 import { useEffect, useState } from 'react';
 import type { BrowserEnv } from '../platform/browser';
 import { microphoneKey } from '../platform/microphones';
+import { AudioDeviceSetting, useDeviceList } from './audio-device-setting';
 import { Button } from './button';
-import { SettingSelect } from './setting-select';
+import { InputLevel, useMicrophoneTest } from './microphone-test';
 
-function useMicrophones(microphones: BrowserEnv['microphones']) {
-  const [devices, setDevices] = useState<MediaDeviceInfo[]>();
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
+export function MicrophoneSetting({
+  env,
+  calling,
+  accessChanged,
+}: {
+  env: BrowserEnv;
+  calling: boolean;
+  accessChanged: () => void;
+}) {
+  const [selected, setSelected] = useState(() => env.stored(microphoneKey) ?? '');
+  const { devices, refresh } = useDeviceList(env.microphones.list, env.microphones.watch);
+  const [allowing, setAllowing] = useState(false);
+  const [accessError, setAccessError] = useState('');
+  const { status, error, level, usingDefault, test, stop } = useMicrophoneTest(env);
   useEffect(() => {
-    let active = true;
-    const refresh = () =>
-      void microphones.list().then(
-        (next) => {
-          if (active) setDevices(next);
-        },
-        () => {
-          if (active) setError('Microphones could not be listed.');
-        },
-      );
-    refresh();
-    const unwatch = microphones.watch(refresh);
-    return () => {
-      active = false;
-      unwatch();
-    };
-  }, [microphones]);
+    if (calling) stop();
+    else if (status === 'testing') {
+      refresh();
+      accessChanged();
+    }
+  }, [calling, status, stop, refresh, accessChanged]);
   const allow = async () => {
-    setBusy(true);
-    setError('');
+    setAllowing(true);
+    setAccessError('');
     try {
-      setDevices(await microphones.allow());
+      await env.microphones.allow();
+      refresh();
+      accessChanged();
     } catch {
-      setError('Microphone access is unavailable. Check your browser permissions and try again.');
+      setAccessError(
+        'Microphone access is unavailable. Check your browser permissions and try again.',
+      );
     } finally {
-      setBusy(false);
+      setAllowing(false);
     }
   };
-  return { devices, error, busy, allow };
-}
-
-export function MicrophoneSetting({ env }: { env: BrowserEnv }) {
-  const [selected, setSelected] = useState(() => env.stored(microphoneKey) ?? '');
-  const { devices, error, busy, allow } = useMicrophones(env.microphones);
-  const { value, options, unavailable } = microphoneOptions(selected, devices);
   return (
-    <div className="space-y-2">
-      <SettingSelect
+    <section className="space-y-3">
+      <AudioDeviceSetting
         label="Microphone"
-        value={value}
-        options={options}
-        change={(next) => {
-          const id = next === 'default' ? '' : next.slice('device:'.length);
+        deviceName="Microphone"
+        devices={devices}
+        selected={selected}
+        choose={(id) => {
+          stop();
           env.store(microphoneKey, id);
           setSelected(id);
         }}
       />
-      <p className="text-sm text-muted" role="status">
-        {unavailable
-          ? 'The next call uses the system default if the saved microphone cannot be found.'
-          : selected
-            ? 'The next call uses the microphone saved in this browser.'
-            : 'The next call uses the system default for this browser.'}
-      </p>
-      {(!devices?.some(({ label }) => label) || error) && (
-        <Button onClick={() => void allow()} disabled={busy}>
-          {busy ? 'Waiting for access…' : 'Allow microphone access'}
-        </Button>
-      )}
-      {error && (
-        <p role="alert" className="text-sm text-bad">
-          {error}
+      <InputLevel level={level} status={status} />
+      {usingDefault && (
+        <p role="status" className="text-sm text-muted">
+          The saved microphone could not be opened. Testing the system default.
         </p>
       )}
-    </div>
+      {calling && <p className="text-sm text-muted">End the call before testing the microphone.</p>}
+      <div className="flex flex-wrap gap-2">
+        {status === 'idle' ? (
+          <Button onClick={() => void test()} disabled={calling || allowing}>
+            {error ? 'Try microphone again' : 'Test microphone'}
+          </Button>
+        ) : (
+          <Button onClick={stop}>Stop microphone test</Button>
+        )}
+        {(!devices?.some(({ label }) => label) || accessError) && (
+          <Button onClick={() => void allow()} disabled={calling || allowing || status !== 'idle'}>
+            {allowing ? 'Waiting for access…' : 'Allow microphone access'}
+          </Button>
+        )}
+      </div>
+      {(error || accessError) && (
+        <p role="alert" className="text-sm text-bad">
+          {error || accessError}
+        </p>
+      )}
+    </section>
   );
-}
-
-function microphoneOptions(selected: string, devices: MediaDeviceInfo[] | undefined) {
-  const listed = (devices ?? []).map(({ deviceId, label }, index) => ({
-    value: `device:${deviceId}`,
-    label: label || `Microphone ${index + 1}`,
-  }));
-  const value = selected ? `device:${selected}` : 'default';
-  const options = [{ value: 'default', label: 'System default' }, ...listed];
-  if (!selected || listed.some((option) => option.value === value))
-    return { value, options, unavailable: false };
-  const unavailable = devices !== undefined;
-  options.push({ value, label: unavailable ? 'Saved microphone unavailable' : 'Saved microphone' });
-  return { value, options, unavailable };
 }

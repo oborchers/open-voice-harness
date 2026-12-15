@@ -33,6 +33,7 @@ interface CallEffects {
   mobile?: MobileCall;
   record?: RecordEvent;
   microphone?: () => string | undefined;
+  audioOutput?: () => string | undefined;
   health: () => void;
   output: (playing: boolean) => void;
   context: (snapshot: AudioContext | undefined) => void;
@@ -68,7 +69,7 @@ const diagnosticEvents: NonNullable<ClientPorts['diagnosticEvents']> = (record) 
 const voiceClient: ClientFactory = (
   status,
   claim,
-  { mobile, record, microphone, health, output, context },
+  { mobile, record, microphone, audioOutput, health, output, context },
 ) =>
   new VoiceClient({
     status,
@@ -83,9 +84,14 @@ const voiceClient: ClientFactory = (
     ...(record ? { record } : {}),
     device: (events) => {
       const deviceId = microphone?.();
+      const sink = audioOutput?.() ?? '';
       const device = new BrowserDevice(
         events,
-        { ...deviceEnvironment, microphone: () => deviceEnvironment.microphone(deviceId) },
+        {
+          ...deviceEnvironment,
+          microphone: () => deviceEnvironment.microphone(deviceId),
+          audioOutput: sink,
+        },
         mobile?.tapForCapture,
       );
       const prepare = device.prepare.bind(device);

@@ -93,7 +93,7 @@ api_key="env:${keyName}"
     });
     expect(rows).toContainEqual({
       label: 'Ready to speak',
-      value: 'Profile sound',
+      value: 'Configured audio file',
       source: 'profile',
     });
     expect(rows).toContainEqual({ label: 'Explicit tool allowlist', value: 1, source: 'unlock' });

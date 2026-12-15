@@ -1,3 +1,4 @@
+import { routeAudio } from './audio-output';
 import { requestJitterTarget } from './rtc-target';
 import { preferRed } from './rtc-codecs';
 import { RtcRecovery } from './rtc-recovery';
@@ -50,6 +51,7 @@ export class RtcMedia {
   private volume: RtcVolume | undefined;
   private peer: RTCPeerConnection | undefined;
   private audio: HTMLAudioElement | undefined;
+  private routedSink = '';
   private cancel: (() => void) | undefined;
   private cancelIce: (() => void) | undefined;
   private cancelPeerConnect: (() => void) | undefined;
@@ -71,6 +73,7 @@ export class RtcMedia {
     private readonly events: DeviceEvents,
     private readonly environment: RtcEnvironment,
     private readonly resumeOnTap = false,
+    private readonly requestedSink = '',
   ) {
     this.recovery = new RtcRecovery(
       () => this.welcome.player,
@@ -113,6 +116,7 @@ export class RtcMedia {
     );
     const audio = this.environment.audio();
     this.audio = audio;
+    this.routedSink = '';
     this.volume = new RtcVolume(audio, this.environment, this.welcome.player.ducking);
     if (!this.duckingAllowed) this.volume.allowDucking(false);
     audio.autoplay = true;
@@ -165,8 +169,17 @@ export class RtcMedia {
         this.events.mediaReady?.();
       } else if (peer.connectionState === 'failed') this.failPeer();
     };
-    const offer = await peer.createOffer();
-    if (this.peer !== peer) return;
+    const offer = await this.localOffer(peer);
+    if (!offer || this.peer !== peer) return;
+    return this.gatherOffer(peer, offer);
+  }
+  private async localOffer(
+    peer: RTCPeerConnection,
+  ): Promise<RTCSessionDescriptionInit | undefined> {
+    if (this.requestedSink) await this.routeOutput();
+    if (this.peer === peer) return peer.createOffer();
+  }
+  private async gatherOffer(peer: RTCPeerConnection, offer: RTCSessionDescriptionInit) {
     await peer.setLocalDescription(offer);
     if (this.peer !== peer) return;
     this.events.startup?.('sdp_local');
@@ -194,10 +207,14 @@ export class RtcMedia {
   resumePlayback(): Promise<void> | undefined {
     if (this.playbackPaused()) return this.audio!.play();
   }
-  async defaultOutput(): Promise<void> {
-    const audio = this.audio as
-      (HTMLAudioElement & { setSinkId?(id: string): Promise<void> }) | undefined;
-    await audio?.setSinkId?.('');
+  get outputSink(): string | undefined {
+    return this.audio ? this.routedSink : undefined;
+  }
+  async routeOutput(): Promise<void> {
+    const audio = this.audio;
+    if (!audio) return;
+    const sink = await routeAudio(audio, this.requestedSink);
+    if (this.audio === audio) this.routedSink = sink;
   }
   private ice(peer: RTCPeerConnection): Promise<boolean> {
     if (peer.iceGatheringState === 'complete') return Promise.resolve(true);

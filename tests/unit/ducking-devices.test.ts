@@ -36,3 +36,14 @@ test('unknown groups preserve ducking, explicit policies and enabled override th
     duckingDecision({}, { groupId: 'a' }, [info('audiooutput', 'default', '')]).duckingDeviceReason,
   ).toBe('unknown');
 });
+
+test('ducking uses the routed speaker or headset instead of the default', () => {
+  const devices = [
+    info('audiooutput', 'default', 'speakers'),
+    info('audiooutput', 'headset', 'headset'),
+  ];
+  const input = { groupId: 'headset' };
+  expect(duckingDecision({}, input, devices, 'headset').duckingAllowed).toBe(true);
+  expect(duckingDecision({}, input, devices, '').duckingAllowed).toBe(false);
+  expect(duckingDecision({}, input, devices, 'absent').duckingDeviceReason).toBe('unknown');
+});

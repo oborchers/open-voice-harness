@@ -410,12 +410,12 @@ test('RTC still interrupts playback during the silence hold after the last sound
   f.rtc.closePeer();
 });
 
-test('RTC swaps only the audio sender and resets a supported sink without resetting the meter or stopped state', async () => {
+test('RTC swaps only the audio sender and keeps its output routing, meter and stopped state', async () => {
   const f = rtcFixture();
   const next = { kind: 'audio' } as MediaStreamTrack;
   const stream = { getAudioTracks: () => [next] } as unknown as MediaStream;
   await f.rtc.replaceMicrophone(stream);
-  await f.rtc.defaultOutput();
+  await f.rtc.routeOutput();
   await f.open();
   let sink = 'unset';
   Object.assign(f.audios[0]!, {
@@ -428,7 +428,7 @@ test('RTC swaps only the audio sender and resets a supported sink without resett
   f.time.advance(15);
   const epoch = f.rtc.position().playbackEpoch;
   await f.rtc.replaceMicrophone(stream);
-  await f.rtc.defaultOutput();
+  await f.rtc.routeOutput();
   expect(sink).toBe('');
   expect(f.peers[0]!.sender.track).toBe(next);
   expect(f.rtc.position().playbackEpoch).toBe(epoch);

@@ -570,7 +570,14 @@ settings under `[profile.idle]` control the call:
 | `maxCallSeconds`           |    7200 | End the call after this much wall-clock time, including disconnects, standby and computer sleep.                |
 | `reconnectActivitySeconds` |     300 | Allow a planned handover while work is running or after activity within this many seconds.                      |
 
-Set any of these to zero to disable it. The browser speaks the profile's
+Set any of these to zero to disable it. Settings > Models edits the inactivity
+and total duration limits for the current working folder and profile. The
+server exposes the effective values, their sources and the inherited values
+through `GET /v1/settings/call-limits`. A browser operator can replace the two
+overrides with `PUT /v1/settings/call-limits`; omit a limit to inherit the
+configured value. Changes apply when the next call starts.
+
+The browser speaks the profile's
 `call_idle_warning` before an idle hangup when it can play speech. Select
 **Continue** or resume the conversation to reset the idle deadline.
 Transcript and turn events and typed input count as conversation activity.

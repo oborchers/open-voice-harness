@@ -5,7 +5,11 @@ function fixture() {
   let stopped = 0;
   let closed = 0;
   const capture = Promise.withResolvers<MediaStream>();
-  const stream = { getTracks: () => [{ stop: () => stopped++ }] } as unknown as MediaStream;
+  const track = { stop: () => stopped++, getSettings: () => ({ deviceId: 'actual-input' }) };
+  const stream = {
+    getTracks: () => [track],
+    getAudioTracks: () => [track],
+  } as unknown as MediaStream;
   const node = { connect: () => {} };
   const context = {
     createMediaStreamSource: () => node,
@@ -34,7 +38,9 @@ test('the setup microphone meter reads the audio peak and releases hardware on s
   const controller = new AbortController();
   const pending = f.meter(controller.signal);
   f.capture.resolve(f.stream);
-  expect((await pending).level()).toBe(0.5);
+  const meter = await pending;
+  expect(meter.level()).toBe(0.5);
+  expect(meter.deviceId).toBe('actual-input');
   controller.abort();
   expect(f.stopped()).toBe(1);
   expect(f.closed()).toBe(1);
