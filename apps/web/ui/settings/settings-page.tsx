@@ -1,6 +1,7 @@
 import { ArrowLeft, ChevronLeft, ChevronRight, Folder } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
+import { useEffect, useRef, type ReactNode, type Ref } from 'react';
 import { narrowQuery, type BrowserEnv } from '../../platform/browser';
+import { signInPath } from '../../platform/network';
 import { Button } from '../button';
 import { cn } from '../cn';
 import { useMedia } from '../hooks';
@@ -8,6 +9,7 @@ import type { LivePreferences } from '../live-preferences';
 import { reasoningTiming } from '../reasoning-controls';
 import { LiveContent, PageContent, type ContentProps } from './content';
 import { groups, pageOf, pathOf, root, type PageId } from './pages';
+import { CostWarningSettings } from './cost-warnings';
 
 function Workspace({ folder }: { folder: string | undefined }) {
   const name = folder?.split('/').filter(Boolean).at(-1);
@@ -101,22 +103,7 @@ function PageHead({
   );
 }
 
-function useConfiguration(ports: ContentProps['ports']) {
-  const [configuration, setConfiguration] = useState<ContentProps['configuration']>();
-  useEffect(() => {
-    let current = true;
-    void ports.api.effectiveConfig().then(
-      (config) => current && setConfiguration(config),
-      () => {},
-    );
-    return () => {
-      current = false;
-    };
-  }, [ports]);
-  return configuration;
-}
-
-type Props = Omit<ContentProps, 'configuration'> & {
+type Props = ContentProps & {
   page: PageId | '';
   folder: string | undefined;
   livePreferences: LivePreferences;
@@ -196,7 +183,6 @@ function useSettingsFocus({ later }: BrowserEnv, page: PageId | '', phone: boole
 export function SettingsPage({ page, folder, status, livePreferences, ...content }: Props) {
   const { env } = content.ports;
   const phone = useMedia(content.ports, narrowQuery);
-  const configuration = useConfiguration(content.ports);
   const shown = page || 'models';
   const list = phone && !page;
   const { container, heading, main } = useSettingsFocus(env, list ? '' : shown, phone);
@@ -217,7 +203,7 @@ export function SettingsPage({ page, folder, status, livePreferences, ...content
           <div
             className={phone ? cn('py-4', list ? 'px-3' : 'px-4') : 'mx-auto max-w-3xl px-8 py-8'}
           >
-            {!phone && <div className="mb-7">{workspace}</div>}
+            {!phone && shown !== 'cost-warnings' && <div className="mb-7">{workspace}</div>}
             {list && (
               <div className="space-y-3">
                 {workspace}
@@ -235,13 +221,18 @@ export function SettingsPage({ page, folder, status, livePreferences, ...content
                 }
               />
               <LiveContent preferences={livePreferences} env={env} page={shown} folder={folder} />
-              {!list && (
-                <PageContent key={shown} {...content} page={shown} configuration={configuration} />
-              )}
+              {!list && <SettingsContent {...content} page={shown} />}
             </div>
           </div>
         </main>
       </div>
     </div>
   );
+}
+
+function SettingsContent(props: ContentProps & { page: PageId }) {
+  const { page, ports } = props;
+  if (page === 'cost-warnings')
+    return <CostWarningSettings ports={ports} signIn={signInPath(ports.env.route.path())} />;
+  return <PageContent key={page} {...props} page={page} />;
 }

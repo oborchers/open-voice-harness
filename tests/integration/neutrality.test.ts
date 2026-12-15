@@ -22,6 +22,8 @@ import { encodeAudio, decodeAudio } from '@ovh/core/contracts';
 import { recoveryProcess, recoveryBrowser, invoke } from './recovery-helper';
 import type { RecoveryProcess } from './recovery-helper';
 import { rpc } from './mcp-helper';
+import { createToken } from '@ovh/server';
+import { grantFixtureMessages } from '../fixtures/message-access';
 
 type State = {
   startup: LiveConnect;
@@ -92,11 +94,17 @@ function activity(
     }),
   );
 }
-async function backchannel(child: RecoveryProcess, browser: ReturnType<typeof recoveryBrowser>) {
+async function backchannel(
+  child: RecoveryProcess,
+  browser: ReturnType<typeof recoveryBrowser>,
+  bearer: string,
+) {
+  const request = (method: string, params: Record<string, unknown>) =>
+    rpc(child.url, method, params, true, { Authorization: 'Bearer ' + bearer });
   const session = (await state(child)).snapshot.session;
   activity(browser, session, true);
   await child.command('flush');
-  const notice = await rpc(child.url, 'tools/call', {
+  const notice = await request('tools/call', {
     name: 'notify',
     arguments: {
       sender: 'plain-client',
@@ -113,6 +121,7 @@ async function backchannel(child: RecoveryProcess, browser: ReturnType<typeof re
       (value) => typeof value !== 'string' && value.kind === 'notify',
     ),
   ).toHaveLength(0);
+  await call(child, 'message_resume', {});
   activity(browser, session, false);
   await child.command('flush');
   // Before the 500 ms pause no report may be injected.
@@ -160,7 +169,7 @@ async function backchannel(child: RecoveryProcess, browser: ReturnType<typeof re
   expect(parts.map((part) => part.text).join('')).toContain('Portable notification');
   for (const part of parts)
     await child.command('event', { type: 'injectAck', id: part.id, mode: 'spoken' });
-  const notification = await rpc(child.url, 'tasks/get', { taskId: noticeId });
+  const notification = await request('tasks/get', { taskId: noticeId });
   // Acceptance does not claim that anyone heard the fake audio.
   expect(notification.result['status']).toBe('working');
   // Synthetic attribution plus a socket receipt test the completion contract, not acoustics.
@@ -204,10 +213,8 @@ async function backchannel(child: RecoveryProcess, browser: ReturnType<typeof re
     }),
   );
   await child.command('flush');
-  expect((await rpc(child.url, 'tasks/get', { taskId: noticeId })).result['status']).toBe(
-    'completed',
-  );
-  const ask = await rpc(child.url, 'tools/call', {
+  expect((await request('tasks/get', { taskId: noticeId })).result['status']).toBe('completed');
+  const ask = await request('tools/call', {
     name: 'ask',
     arguments: {
       sender: 'plain-client',
@@ -216,7 +223,8 @@ async function backchannel(child: RecoveryProcess, browser: ReturnType<typeof re
     },
   });
   const askId = String(ask.result['taskId']);
-  expect((await rpc(child.url, 'tasks/get', { taskId: askId })).result['status']).toBe('working');
+  expect((await request('tasks/get', { taskId: askId })).result['status']).toBe('working');
+  await call(child, 'message_resume', {});
   await Bun.sleep(850);
   expect(
     (await state(child)).injected
@@ -225,11 +233,11 @@ async function backchannel(child: RecoveryProcess, browser: ReturnType<typeof re
       .join(''),
   ).toContain('Choose a branch');
   await call(child, 'ask_answer', { msg_id: askId, answer: 'Use main' });
-  expect((await rpc(child.url, 'tasks/get', { taskId: askId })).result['status']).toBe('completed');
+  expect((await request('tasks/get', { taskId: askId })).result['status']).toBe('completed');
   expect(
     JSON.stringify(
       (
-        await rpc(child.url, 'tools/call', {
+        await request('tools/call', {
           name: 'messages/get',
           arguments: { message_id: askId },
         })
@@ -338,7 +346,9 @@ test('example profile proves every core seam in a real process with empty HOME a
       ),
     ).toContain('portable MCP');
   }
-  await backchannel(child, browser);
+  const bearer = createToken(options, 'plain-client');
+  grantFixtureMessages(options, bearer, initial.snapshot.session.id);
+  await backchannel(child, browser, bearer);
   await call(child, 'agent_start', { agent: 'assistant' });
   const task = await call(child, 'agent_submit', {
     agent: 'assistant',

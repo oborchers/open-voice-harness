@@ -1115,6 +1115,8 @@ For Claude Code and Codex, configure the HTTP MCP server URL as
 Local hooks and REST clients use the same base address, for example
 `http://127.0.0.1:7879/v1/messages/notify`. Create each sender token with
 `bun run ovh token create <sender>` and keep it in the client's credential store.
+To send notices or questions without an owned open task ID, use a
+[standalone message grant](backchannel.md#standalone-access).
 Only the browser listener goes through the HTTPS proxy or tunnel. Keep the
 agent listener on the local machine.
 
@@ -1257,6 +1259,10 @@ Set `agent_submit_clients` to explicitly grant both transports the right to subm
 jobs for that client. The profile's agent and approval rules still apply. The
 public API has no access to effective configuration, incoming agent events,
 configured HTTP tools, browser settings or secrets.
+For inbound notices and questions outside an open task, manage a separate
+[standalone message grant](backchannel.md#standalone-access). The local
+`ovh message-access preview` command shows the affected identities and targets
+before switching a previous installation to restricted mode.
 
 The service limits requests per endpoint across all clients. By default,
 `/register` accepts 12 requests per minute. This leaves room for connector
@@ -2712,8 +2718,8 @@ when the caller asks to ignore it, leave it for later, or skip it for now.
 A waiting ask returns `details.deferred: true`, and its original handle and deadline
 still apply. A later wait on that handle continues until answer, expiry, or
 the end of the requested wait window. The Live brief shows the deferred item's
-ID and state across calls. `message_resume({})` schedules deferred items at a pause when the
-caller explicitly asks to hear them. The voice lets the
+ID and state across calls. `message_resume({})` schedules deferred items and
+queued standalone messages at a pause when the caller explicitly asks to hear them. The voice lets the
 delivery attempt read them. Previously deferred questions can still be
 answered through their original handles.
 

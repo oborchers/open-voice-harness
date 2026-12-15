@@ -28,7 +28,6 @@ export interface ContentProps {
   ports: Ports;
   auth: Awaited<ReturnType<Api['auth']>> | undefined;
   calling: boolean;
-  configuration: Awaited<ReturnType<Api['effectiveConfig']>> | undefined;
 }
 
 export function LiveContent({
@@ -61,7 +60,26 @@ export function LiveContent({
   );
 }
 
-export function PageContent({ page, ...props }: ContentProps & { page: PageId }) {
+function AdvancedContent({
+  api,
+  navigate,
+  signIn,
+}: {
+  api: Api;
+  navigate: BrowserEnv['route']['replace'];
+  signIn: string;
+}) {
+  return (
+    <Loaded load={() => api.effectiveConfig()} signIn={signIn}>
+      {(configuration) => <Advanced configuration={configuration} navigate={navigate} />}
+    </Loaded>
+  );
+}
+
+export function PageContent({
+  page,
+  ...props
+}: ContentProps & { page: Exclude<PageId, 'cost-warnings'> }) {
   const { ports } = props;
   const { api, env } = ports;
   const signIn = signInPath(env.route.path());
@@ -130,7 +148,7 @@ export function PageContent({ page, ...props }: ContentProps & { page: PageId })
     case 'account':
       return <Account auth={props.auth} calling={props.calling} signIn={signIn} />;
     case 'advanced':
-      return <Advanced configuration={props.configuration} />;
+      return <AdvancedContent api={api} navigate={env.route.replace} signIn={signIn} />;
     case 'updates':
       return <Updates api={api} env={env} signIn={signIn} />;
   }

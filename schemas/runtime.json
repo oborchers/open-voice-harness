@@ -5662,6 +5662,10 @@
         "type": {
           "enum": ["notify", "ask"]
         },
+        "standalone": {
+          "const": true,
+          "description": "Accepted under an explicit grant for this sender and conversation. Receipt only queues it."
+        },
         "only_if_active": {
           "const": true,
           "description": "This message expires if its voice call ends before delivery."
@@ -9391,6 +9395,64 @@
       },
       "required": ["selected", "selectedOrigin", "adapters", "applies"]
     },
+    "CostWarningPreferences": {
+      "description": "Installation-wide warning thresholds in USD. Omit a threshold to turn it off. Calendar periods use the named time zone.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "timeZone": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_+/.-]*$" },
+        "dailyUsd": { "type": "number", "exclusiveMinimum": 0 },
+        "monthlyUsd": { "type": "number", "exclusiveMinimum": 0 }
+      },
+      "required": ["timeZone"]
+    },
+    "CostWarningPeriod": {
+      "description": "Current local calendar period. A null amount means there are no recorded amounts of that kind. Estimates and missing evidence can change.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "period": { "enum": ["day", "month"] },
+        "from": { "type": "string", "format": "date-time" },
+        "until": { "type": "string", "format": "date-time" },
+        "thresholdUsd": { "type": ["number", "null"], "exclusiveMinimum": 0 },
+        "reached": { "type": "boolean" },
+        "reportedUsd": { "type": ["number", "null"], "minimum": 0 },
+        "estimatedUsd": { "type": ["number", "null"], "minimum": 0 },
+        "missing": {
+          "type": "object",
+          "additionalProperties": { "type": "integer", "minimum": 1 }
+        },
+        "externalSamples": { "type": "integer", "minimum": 0 }
+      },
+      "required": [
+        "period",
+        "from",
+        "until",
+        "thresholdUsd",
+        "reached",
+        "reportedUsd",
+        "estimatedUsd",
+        "missing",
+        "externalSamples"
+      ]
+    },
+    "CostWarnings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "preferences": { "$ref": "#/$defs/CostWarningPreferences" },
+        "preferencesAvailable": {
+          "type": "boolean",
+          "description": "False if the saved preferences could not be read. The response uses the defaults in that case."
+        },
+        "coverageSince": { "type": "string", "format": "date-time" },
+        "periods": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/CostWarningPeriod" }
+        }
+      },
+      "required": ["preferences", "preferencesAvailable", "coverageSince", "periods"]
+    },
     "UpdateCheckPreference": {
       "description": "Whether this server checks for a newer release when the Updates page is open.",
       "type": "object",
@@ -10507,6 +10569,9 @@
     "/v1/voice/status": {
       "get": {
         "response": "VoiceStatus",
+        "errors": {
+          "403": "Error"
+        },
         "parameters": [
           {
             "in": "query",
@@ -10575,6 +10640,7 @@
         "request": "NotifyInput",
         "response": "MessageView",
         "errors": {
+          "403": "Error",
           "409": "MessageConflict"
         }
       }
@@ -10584,6 +10650,7 @@
         "request": "AskInput",
         "response": "MessageView",
         "errors": {
+          "403": "Error",
           "409": "MessageConflict"
         }
       }
@@ -11013,6 +11080,23 @@
         ]
       }
     },
+    "/v1/settings/cost-warnings": {
+      "get": {
+        "response": "CostWarnings",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "includeDisabled",
+            "description": "Include the current reports for disabled periods.",
+            "schema": { "type": "boolean", "default": false }
+          }
+        ]
+      },
+      "put": {
+        "request": "CostWarningPreferences",
+        "response": "CostWarnings"
+      }
+    },
     "/v1/settings/updates": {
       "get": {
         "response": "UpdateSettings"
@@ -11160,7 +11244,7 @@
     },
     "message_resume": {
       "input": "AgentListInput",
-      "description": "Schedule deferred messages and questions for spoken delivery at a pause when the caller explicitly asks to hear deferred items. Use conversation_updates to check what happened or what still needs an answer."
+      "description": "Offer deferred and queued standalone messages and questions at a pause when the caller explicitly asks to hear them. Use conversation_updates to check what happened or what still needs an answer."
     },
     "agent_tasks": {
       "input": "AgentTasksInput",
@@ -11214,11 +11298,11 @@
     },
     "notify": {
       "input": "McpNotifyInput",
-      "description": "Queue an external message for voice delivery."
+      "description": "Queue an external notice. Supply the ID of your open task, or use a sender with a standalone grant."
     },
     "ask": {
       "input": "McpAskInput",
-      "description": "Ask through voice. Returns a durable handle; answers grant no permission."
+      "description": "Ask through voice. Supply the ID of your open task, or use a sender with a standalone grant. Returns a durable handle; answers grant no permission."
     },
     "messages/get": {
       "input": "MessageLookup",

@@ -1,9 +1,12 @@
+import {
+  previousMessageRouting,
+  previousMessageToken as createToken,
+} from '../fixtures/message-access';
 import { afterEach, expect, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseId } from '@ovh/core/contracts';
-import { createToken } from '@ovh/server';
 import { FakeLive, liveAdapterDefinitions } from '@ovh/live';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { rpc } from './mcp-helper';
@@ -30,6 +33,7 @@ function setup(token = false) {
   return { cwd, home, port: 0 };
 }
 function launch(options: ReturnType<typeof setup>, ports?: Parameters<typeof start>[1]) {
+  previousMessageRouting(options);
   const runtime = start(options, ports);
   cleanup.push(() => runtime.close());
   return runtime;
@@ -485,7 +489,7 @@ test('one Live dispatcher exposes ask_answer, returns the spoken answer and does
   const result = new Promise<ExternalInput>((done) => {
     answered = done;
   });
-  const runtime = start(options, {
+  const runtime = launch(options, {
     liveSockets: {
       open(events) {
         provider = events;
@@ -519,7 +523,6 @@ test('one Live dispatcher exposes ask_answer, returns the spoken answer and does
       },
     },
   });
-  cleanup.push(() => runtime.close());
   runtime.live.subscribe((event) => {
     if (event.type === 'ready') ready();
   });

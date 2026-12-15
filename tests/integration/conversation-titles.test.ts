@@ -1,5 +1,6 @@
-import { afterEach, expect, test } from 'bun:test';
+import { afterEach, expect, spyOn, test } from 'bun:test';
 import { conversationId } from '@ovh/core';
+import { encodeAudio } from '@ovh/core/contracts';
 import { readUsage } from '@ovh/server';
 import type {
   Conversation,
@@ -7,10 +8,14 @@ import type {
   ConversationSelection,
   ConversationUsage,
   ConversationView,
+  AudioWelcome,
+  CostWarnings,
+  LiveSocketEvents,
   ModelHttp,
   SecretSlotList,
   TypedMessage,
 } from '@ovh/core/contracts';
+import { clock } from '../../packages/server/src/platform/runtime';
 import { startTestRuntime } from '../fixtures/runtime';
 import { client, geminiPeer, provider } from './live-tool-helper';
 import { cleanup, workspace } from './mcp-helpers';
@@ -451,3 +456,157 @@ ${dispatch}`);
     }
   },
 );
+
+test('calendar warnings include parallel voice and late title work while direct audio continues', async () => {
+  const options = workspace(`
+[profile]
+conversation_title_model="text"
+[profile.live]
+adapter="gpt-live"
+[profile.live.adapters.gpt-live]
+model="gpt-live-1.1"
+voice="nuri"
+responsesModel="gpt-6-luna"
+transport="websocket"
+${textRoute.replace('0.000001', '0.001').replace('0.000002', '0.002')}`);
+  let now = '2026-04-30T21:59:50.000Z';
+  const end = '2026-04-30T22:00:00.000Z';
+  const wall = spyOn(clock, 'now').mockImplementation(() => now);
+  const generations: LiveSocketEvents[] = [];
+  const peer = provider((frame, connection) => {
+    if (frame['type'] === 'session.start') generations.push(connection);
+  });
+  const title = Promise.withResolvers<string>();
+  const endpoint = titledPeer(title.promise);
+  const ports = { liveSockets: peer.factory, textModelHttp: endpoint.http, secrets: secrets() };
+  let app = startTestRuntime(options, ports);
+  const costUrl = () => new URL('/v1/settings/cost-warnings', app.url);
+  const snapshot = async () => {
+    const response = await fetch(costUrl());
+    expect(response.status).toBe(200);
+    return (await response.json()) as CostWarnings;
+  };
+  const frameCount = (type: string) =>
+    peer.requests.filter((frame) => frame['type'] === type).length;
+  const audio = (device: Awaited<ReturnType<typeof client>>, position: number) => {
+    const { clientGen, providerGen, playbackEpoch } = device.welcome as AudioWelcome;
+    device.ws.send(
+      encodeAudio({
+        header: {
+          version: 1,
+          clientGen,
+          providerGen,
+          playbackEpoch,
+          segment: 0,
+          position,
+          samples: 2,
+          sampleRate: 24000,
+        },
+        samples: new Int16Array([200, -200]),
+      }),
+    );
+  };
+  const usage = (seconds: number, event_id: string, type = 'session.usage.updated') => ({
+    type,
+    event_id,
+    usage: { seconds },
+  });
+  const april = {
+    from: '2026-03-31T22:00:00.000Z',
+    until: end,
+    offset: 0,
+  };
+  try {
+    const saved = await fetch(costUrl(), {
+      method: 'PUT',
+      headers: { Origin: costUrl().origin },
+      body: JSON.stringify({ timeZone: 'Europe/Berlin', dailyUsd: 0.1, monthlyUsd: 0.15 }),
+    });
+    expect(saved.status).toBe(200);
+    const a = app.store.conversations.selected(options.cwd)!;
+    const first = await client(app.url, cleanup);
+    audio(first, 0);
+    await eventually(() => frameCount('session.input_audio.append') === 1);
+    peer.receive({
+      type: 'session.input_transcript.delta',
+      delta: 'Welche Papiersorte eignet sich für den Umschlag unserer Vereinsbroschüre?',
+    });
+    peer.receive({
+      type: 'session.output_transcript.delta',
+      delta: 'Ich würde ungestrichenen Karton wählen.',
+    });
+    await eventually(() => endpoint.requests.length === 1);
+    peer.receive(usage(120, 'april-observed'));
+    const outbound = peer.requests.length;
+    expect((await snapshot()).periods).toMatchObject([
+      { period: 'day', estimatedUsd: 0.1, reached: true, missing: { model_usage_unconfirmed: 1 } },
+      { period: 'month', estimatedUsd: 0.1, reached: false },
+    ]);
+    expect((await snapshot()).periods[0]?.reached).toBe(true);
+    expect(peer.requests).toHaveLength(outbound);
+    expect(endpoint.requests).toHaveLength(1);
+    expect(first.ws.readyState).toBe(WebSocket.OPEN);
+
+    first.ws.close();
+    await first.closed;
+    const resumed = await client(app.url, cleanup, {
+      type: 'hello',
+      version: 1,
+      resumeToken: first.welcome!.resumeToken!,
+    });
+    expect((resumed.welcome as AudioWelcome).resumed).toBe(true);
+    audio(resumed, 2);
+    await eventually(() => frameCount('session.input_audio.append') === 2);
+    expect(frameCount('session.start')).toBe(1);
+    now = '2026-04-30T21:59:59.999Z';
+    resumed.ws.send(JSON.stringify({ type: 'finish' }));
+    await resumed.closed;
+
+    now = end;
+    const next = await create(app);
+    expect((await request(app, '/' + conversationId(a), 'DELETE')).status).toBe(200);
+    const second = await client(app.url, cleanup);
+    audio(second, 0);
+    await eventually(() => frameCount('session.input_audio.append') === 3);
+    expect(frameCount('session.start')).toBe(2);
+    now = '2026-04-30T22:00:01.000Z';
+    const final = JSON.stringify(usage(180, 'april-final', 'session.closed'));
+    generations[0]!.message(final);
+    generations[0]!.message(final);
+    title.resolve('Karton für den Umschlag');
+    await eventually(() =>
+      readUsage(options, april).evidence.some(
+        ({ source, usd }) => source === 'title' && usd !== undefined,
+      ),
+    );
+    peer.receive(usage(60, 'may-observed'));
+    expect((await snapshot()).periods).toMatchObject([
+      { period: 'day', from: end, estimatedUsd: 0.05, reached: false },
+      { period: 'month', from: end, estimatedUsd: 0.05, reached: false },
+    ]);
+    expect(readUsage(options, april).knownUsd).toBeCloseTo(0.2);
+    expect(readUsage(options, april).evidence.filter(({ usd }) => usd !== undefined)).toHaveLength(
+      3,
+    );
+    expect(endpoint.requests).toHaveLength(1);
+    expect((await view(app, next.id)).conversation.title).toBe('New conversation');
+    second.ws.send(JSON.stringify({ type: 'finish' }));
+    await second.closed;
+    peer.receive(usage(60, 'may-final', 'session.closed'));
+    app.close();
+    app = startTestRuntime(options, ports);
+    expect((await snapshot()).periods).toMatchObject([
+      { period: 'day', from: end, estimatedUsd: 0.05, reached: false, missing: {} },
+      { period: 'month', from: end, estimatedUsd: 0.05, reached: false, missing: {} },
+    ]);
+    expect(readUsage(options, april).evidence.filter(({ usd }) => usd !== undefined)).toHaveLength(
+      3,
+    );
+    expect(endpoint.requests).toHaveLength(1);
+    expect((await request(app, '/' + conversationId(a))).status).toBe(404);
+  } finally {
+    title.resolve('Karton für den Umschlag');
+    app.close();
+    wall.mockRestore();
+  }
+});

@@ -51,6 +51,7 @@ export { createToken, listTokens, revokeToken, rotateToken } from './tokens';
 import { setupApi } from './setup-api';
 import { mcpSettings } from './mcp-settings';
 import { releaseSettings } from '../platform/release-settings';
+import { costWarningSettings } from './cost-warnings';
 import { workspaceMcpConnections, type McpConnections } from './mcp-connections';
 
 interface BrowserResources {
@@ -217,6 +218,7 @@ function serverApi(
   initialApi.capabilities = capabilities;
   initialApi.mcpSettings = mcp.route;
   initialApi.updateSettings = updates;
+  initialApi.costWarnings = costWarningSettings(loaded, store.usage);
   return {
     apiOptions,
     initialApi,

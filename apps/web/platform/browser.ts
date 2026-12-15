@@ -173,14 +173,16 @@ export function browserEnv(view: Window = window): BrowserEnv {
       ),
     microphones: microphoneDevices(view.navigator),
     readSetupProgress() {
+      let step = storage.stored(setupProgressKey);
       try {
-        const step = view.sessionStorage.getItem(setupProgressKey);
-        if (step === 'microphone' || step === 'call') return step;
+        step ??= view.sessionStorage.getItem(setupProgressKey) ?? undefined;
       } catch {
-        // Setup still works for the current page when browser storage is unavailable.
+        // Earlier versions stored progress in the tab.
       }
+      if (step === 'microphone' || step === 'call') return step;
     },
     writeSetupProgress(step) {
+      storage.store(setupProgressKey, step ?? 'done');
       try {
         if (step) view.sessionStorage.setItem(setupProgressKey, step);
         else view.sessionStorage.removeItem(setupProgressKey);

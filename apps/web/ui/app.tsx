@@ -25,11 +25,10 @@ import { focusTranscriptItem } from './message';
 import { SetupGate, type Theme } from './setup';
 import { sectionOf } from './settings/pages';
 import { SettingsPage } from './settings/settings-page';
-import { SetupCall } from './setup-call';
+import { WorkspaceSetup } from './setup-call';
 import { TasksPanel } from './tasks-panel';
 import { Thread } from './thread';
 import { useInput } from './use-input';
-import { useWorkspace } from './workspace';
 import type { Workspace } from './workspace';
 
 /** Side bars stay as the user left them; on narrow screens they are drawers. */
@@ -103,7 +102,7 @@ function HomeContent({
         connecting={connecting}
         busy={ws.calling || reported}
         callReported={reported}
-        start={ws.start}
+        start={() => ws.start()}
         cancel={ws.call.finish}
       />
       {!connecting && elsewhere}
@@ -492,6 +491,8 @@ function useWorkspaceView(ports: Ports, ws: Workspace, panels: Panels) {
     inSettings,
     answer,
     answerNotice: answerFeedback.notice && <AnswerNotice {...answerFeedback} />,
+    costSettingsOpen: settings.section === 'cost-warnings',
+    openCostSettings: inSettings ? ports.env.route.replace : ports.env.route.go,
   });
   const livePreferences = useLivePreferences(ports.api, ports.env, {
     workspace: ws,
@@ -501,7 +502,14 @@ function useWorkspaceView(ports: Ports, ws: Workspace, panels: Panels) {
   return { auth, settings, inSettings, livePreferences, answerFeedback, answer, callView };
 }
 
-function WorkspaceView({ ports, theme, ws }: { ports: Ports; theme: Theme; ws: Workspace }) {
+interface WorkspaceViewProps {
+  ports: Ports;
+  theme: Theme;
+  ws: Workspace;
+  setupHint: ReactNode;
+}
+
+function WorkspaceView({ ports, theme, ws, setupHint }: WorkspaceViewProps) {
   const panels = usePanels(ports);
   const tasksButton = useRef<HTMLButtonElement>(null);
   const { auth, settings, inSettings, livePreferences, answerFeedback, answer, callView } =
@@ -526,6 +534,7 @@ function WorkspaceView({ ports, theme, ws }: { ports: Ports; theme: Theme; ws: W
         <main className="flex min-w-0 flex-1 flex-col">
           <WorkspaceHeader {...{ ws, panels, settings, tasksButton, theme }} />
           {!inSettings && callStatus}
+          {setupHint}
           <AnswerNotice {...answerFeedback} />
           <AudioRecovery state={ws.state} resume={ws.call.resumeAudio} />
           {ws.viewed && auth && auth !== 'signed-out' && (
@@ -581,35 +590,18 @@ function WorkspaceView({ ports, theme, ws }: { ports: Ports; theme: Theme; ws: W
   );
 }
 
-function WorkspaceApp({
-  ports,
-  firstCall,
-  theme,
-  finishSetup,
-}: {
-  ports: Ports;
-  firstCall: boolean;
-  theme: Theme;
-  finishSetup: () => void;
-}) {
-  const ws = useWorkspace(ports);
-  const active = ws.state.phase === 'active';
-  useEffect(() => {
-    if (firstCall && active) finishSetup();
-  }, [firstCall, active, finishSetup]);
-  return firstCall && !active ? (
-    <SetupCall ports={ports} theme={theme} ws={ws} skip={finishSetup} />
-  ) : (
-    <WorkspaceView ports={ports} theme={theme} ws={ws} />
-  );
-}
-
 export function App({ ports }: { ports: Ports }) {
   return (
     <SetupGate
       ports={ports}
       workspace={(firstCall, theme, finishSetup) => (
-        <WorkspaceApp ports={ports} firstCall={firstCall} theme={theme} finishSetup={finishSetup} />
+        <WorkspaceSetup
+          ports={ports}
+          firstCall={firstCall}
+          theme={theme}
+          finishSetup={finishSetup}
+          workspace={(ws, setupHint) => <WorkspaceView {...{ ports, theme, ws, setupHint }} />}
+        />
       )}
     />
   );

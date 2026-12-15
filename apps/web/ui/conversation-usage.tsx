@@ -4,6 +4,7 @@ import type { ConversationUsage, ConversationUsageGroup } from '@ovh/core/contra
 import { ApiError } from '../platform/api';
 import { clockDuration, useElapsedSeconds } from './active-call';
 import type { Ports } from './hooks';
+import { money, usageGaps } from './usage-display';
 
 interface Reading {
   usage?: ConversationUsage | undefined;
@@ -46,17 +47,7 @@ function useConversationUsage({ api, env }: Ports, id: string, calling: boolean,
   return reading;
 }
 
-const usd = new Intl.NumberFormat(undefined, {
-  style: 'currency',
-  currency: 'USD',
-  currencyDisplay: 'code',
-  maximumFractionDigits: 6,
-});
 const units = new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 });
-
-function money(value: number): string {
-  return value > 0 && value < 0.000001 ? `< ${usd.format(0.000001)}` : usd.format(value);
-}
 
 function duration({ complete, durationMs }: ConversationUsage['time'], elapsed: number): string {
   if (!complete && durationMs === 0) return 'Unavailable';
@@ -80,19 +71,6 @@ const measures: Record<ConversationUsageGroup['measured'][number], string> = {
   inputTokens: 'input tokens',
   outputTokens: 'output tokens',
   totalTokens: 'total tokens',
-};
-const gaps: Record<string, string> = {
-  final_connection_usage_unconfirmed: 'Final connection usage missing',
-  amount_unavailable: 'Price unavailable',
-  payer_unknown: 'Payer unknown',
-  model_usage_unconfirmed: 'Model usage missing',
-  hosted_tool_amount_unavailable: 'Hosted tool price unavailable',
-  summary_usage_unconfirmed: 'Summary usage missing',
-  summary_model_rate_unavailable: 'Summary model price unavailable',
-  tool_usage_unconfirmed: 'Tool usage missing',
-  tool_amount_unavailable: 'Tool price unavailable',
-  token_pricing_incomplete: 'Some tokens have no confirmed price',
-  standby_usage_unavailable: 'Standby usage unavailable',
 };
 const routes: Record<ConversationUsageGroup['executionRoute'], string> = {
   direct_model_api: 'Direct API billing',
@@ -132,7 +110,7 @@ function UsageGroup({ group }: { group: ConversationUsageGroup }) {
       {payer !== 'external' &&
         Object.entries(missing).map(([gap, count]) => (
           <p key={gap}>
-            {gaps[gap] ?? 'Cost evidence missing'}
+            {usageGaps[gap] ?? 'Cost evidence missing'}
             {count > 1 ? ` (${count})` : ''}
           </p>
         ))}

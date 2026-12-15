@@ -1,3 +1,4 @@
+import { grantFixtureMessages } from '../fixtures/message-access';
 import { afterEach, expect, test } from 'bun:test';
 import {
   mkdtempSync,
@@ -241,6 +242,7 @@ test('idempotency and profile capacity survive conversation switches and changed
 test('a job submitted to an inactive conversation survives asynchronous authorization', async () => {
   const f = fixture(false, 20, 'await Bun.stdin.text();', undefined, undefined, 'none');
   const background = f.app.store.resume(f.options.cwd);
+  grantFixtureMessages(f.options, f.a.Authorization.slice(7), background.id);
   const notice = await f.call('notify', {
     text: 'Bind the earlier conversation to this client',
     priority: 'silent',
@@ -716,6 +718,7 @@ test('two tokens with one sender see their own message, task result and replay o
     [f.a, 'First private message'],
     [f.same, 'Second private message'],
   ] as const) {
+    grantFixtureMessages(f.options, headers.Authorization.slice(7), f.app.messages.ports.sessionId);
     const message = await f.call(
       'notify',
       {
@@ -811,6 +814,8 @@ test('local rotation and CLI revocation stop both open stream types and leave an
   const headers = { Authorization: `Bearer ${original}` };
   const entry = listTokens(f.options).find((token) => token.sender === 'rotating')!;
   expect(entry.id).not.toBe(original);
+  grantFixtureMessages(f.options, original, sessionId);
+  grantFixtureMessages(f.options, f.a.Authorization.slice(7), sessionId);
   const ask = await f.call(
     'ask',
     {
@@ -935,6 +940,7 @@ test('changing transcript verification keeps a local token, its question and its
   const owner = { Authorization: `Bearer ${token}` };
   const same = { Authorization: `Bearer ${createToken(f.options, 'laptop')}` };
   const session = f.app.messages.ports.sessionId;
+  grantFixtureMessages(f.options, token!, session);
   const entry = f.app.store.transcript(session, {
     role: 'user',
     text: 'Proof fixture',
@@ -1020,3 +1026,54 @@ test('changing transcript verification keeps a local token, its question and its
   expect((await submit()).status).toBe(401);
   expect(f.processes()).toBe(1);
 }, 10000);
+
+test('a fresh client can update its confirmed open task at the origin after selection changes', async () => {
+  const f = fixture(false, 20, '', 'acp-pool-peer.mjs', 'ask', 'none');
+  const origin = f.app.messages.ports.sessionId;
+  const accepted = await f.call('agent_submit', {
+    agent: 'worker',
+    prompt: 'Stay in the origin',
+    idempotency_key: 'submit-for-origin',
+  });
+  const { taskId } = accepted.result['structuredContent'] as { taskId: TaskId };
+  await waitAgentTask(f.app.store, taskId, 'waiting_input');
+  const selection = await fetch(f.app.url + 'v1/conversations', {
+    method: 'POST',
+    headers: { 'Idempotency-Key': 'select' },
+  });
+  expect(selection.status).toBe(200);
+  expect(f.app.messages.ports.sessionId).not.toBe(origin);
+  const update = {
+    sender: 'codex',
+    text: 'Task update',
+    priority: 'silent',
+    idempotency_key: 'task-update',
+  };
+  const send = (payload: object, headers = f.a) =>
+    fetch(f.app.url + 'v1/messages/notify', {
+      method: 'POST',
+      headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+  expect((await send(update)).status).toBe(403);
+  expect((await send({ ...update, task_id: taskId }, f.same)).status).toBe(400);
+  const owned = { ...update, task_id: taskId };
+  const response = await send(owned);
+  expect(response.status).toBe(200);
+  const view = (await response.json()) as import('@ovh/core/contracts').MessageView;
+  const { message } = view;
+  expect(message.sessionId).toBe(origin);
+  expect(view.details.taskId).toBe(taskId);
+  expect(f.app.messages.list()).toHaveLength(0);
+
+  const mcpRetry = await f.call('notify', owned, false);
+  expect(mcpRetry.result['structuredContent']).toMatchObject({ message: { id: message.id } });
+  await f.call('agent_cancel', { task_id: taskId });
+  await waitAgentTask(f.app.store, taskId, 'cancelled');
+  expect((await send({ ...owned, idempotency_key: 'closed-task' })).status).toBe(409);
+  expect((await send({ ...update, idempotency_key: 'completed-is-not-a-grant' })).status).toBe(403);
+  expect(await (await send(owned)).json()).toMatchObject({ message: { id: message.id } });
+  expect(
+    f.app.store.messages(origin).filter(({ data }) => JSON.stringify(data).includes(update.text)),
+  ).toHaveLength(1);
+});

@@ -344,12 +344,12 @@ function conversationActions({
     awaitingCall: pendingStart !== undefined,
     open: (id: string) => setViewed(id),
     home: () => setViewed(undefined),
-    start: () =>
+    start: (exchanged?: () => void) =>
       call.start(async (current) => {
         const id = (await api.create(true)).conversation.id;
         if (current()) setPendingStart(id);
         refresh();
-      }),
+      }, exchanged),
     resume: (id: string) =>
       call.start(async () => {
         await api.resume(id);

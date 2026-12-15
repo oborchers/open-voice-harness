@@ -48,10 +48,18 @@ import { RuntimeFailures } from './runtime-failures';
 import { RemoteMcpJournal } from './remote-mcp';
 import { agentTranscript, callTranscript } from './tool-transcript';
 import { ConversationOutcomes } from './conversation-outcomes';
+import { MessageAccess } from './message-access';
 
 export class Conflict extends Error {}
 export class CursorExpired extends Error {}
 const deliverableMessages = `${queuedMessages} AND json_extract(value,'$.data.callEnded') IS NULL AND json_extract(value,'$.data.deferred') IS NULL`;
+const automaticMessages = `${deliverableMessages} AND json_extract(value,'$.data.standalone') IS NULL`;
+const automaticRequests = `${openRequests} AND NOT EXISTS (
+  SELECT 1 FROM records m WHERE m.id=json_extract(records.value,'$.data.input.details.messageId')
+    AND m.session_id=records.session_id AND m.kind='msg'
+    AND json_extract(m.value,'$.data.requestId')=records.id
+    AND json_extract(m.value,'$.data.standalone')=1
+)`;
 type Row = { value: string };
 interface StoreOptions {
   digest: Digest;
@@ -66,6 +74,7 @@ export class Store {
   readonly voice: VoiceState;
   readonly conversation: ConversationMemory;
   readonly conversations: Conversations;
+  readonly messageAccess: MessageAccess;
   readonly acpOutput: AcpOutput;
   readonly remoteMcp: RemoteMcpJournal;
   readonly outcomes: ConversationOutcomes;
@@ -84,6 +93,7 @@ export class Store {
     this.typed = new TypedInputs(db);
     this.approvals = new ApprovalModes(db);
     this.conversations = new Conversations(db, clock, options.digest);
+    this.messageAccess = new MessageAccess(db);
     this.conversation = new ConversationMemory(db, clock);
     this.voice = new VoiceState(db, clock);
     this.acpOutput = new AcpOutput(db);
@@ -301,8 +311,8 @@ export class Store {
   attentionRecords(id: SessionId): StateRecord[] {
     const rows = this.db
       .query(
-        `SELECT rowid,value FROM records INDEXED BY records_queued_messages WHERE session_id=? AND ${deliverableMessages}
-        UNION SELECT rowid,value FROM records INDEXED BY records_open_requests WHERE session_id=? AND ${openRequests}
+        `SELECT rowid,value FROM records INDEXED BY records_queued_messages WHERE session_id=? AND ${automaticMessages}
+        UNION SELECT rowid,value FROM records INDEXED BY records_open_requests WHERE session_id=? AND ${automaticRequests}
         UNION SELECT rowid,value FROM records INDEXED BY records_failed_forwards WHERE session_id=? AND ${failedForwards}
         UNION SELECT rowid,value FROM records INDEXED BY records_task_notices WHERE session_id=? AND ${taskNotices}
         ORDER BY rowid`,

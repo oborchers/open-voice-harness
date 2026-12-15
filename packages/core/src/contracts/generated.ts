@@ -3621,6 +3621,10 @@ export interface AskInput {
 export interface MessageData {
   type: "notify" | "ask";
   /**
+   * Accepted under an explicit grant for this sender and conversation. Receipt only queues it.
+   */
+  standalone?: true;
+  /**
    * This message expires if its voice call ends before delivery.
    */
   only_if_active?: true;
@@ -5190,6 +5194,49 @@ export interface LiveSelectionStatus1 {
   reasoningEffort?: "none" | "low" | "medium" | "high" | "xhigh" | "max";
   message?: string;
   previousModel?: string;
+}
+/**
+ * Installation-wide warning thresholds in USD. Omit a threshold to turn it off. Calendar periods use the named time zone.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CostWarningPreferences".
+ */
+export interface CostWarningPreferences {
+  timeZone: string;
+  dailyUsd?: number;
+  monthlyUsd?: number;
+}
+/**
+ * Current local calendar period. A null amount means there are no recorded amounts of that kind. Estimates and missing evidence can change.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CostWarningPeriod".
+ */
+export interface CostWarningPeriod {
+  period: "day" | "month";
+  from: string;
+  until: string;
+  thresholdUsd: number | null;
+  reached: boolean;
+  reportedUsd: number | null;
+  estimatedUsd: number | null;
+  missing: {
+    [k: string]: number;
+  };
+  externalSamples: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CostWarnings".
+ */
+export interface CostWarnings {
+  preferences: CostWarningPreferences;
+  /**
+   * False if the saved preferences could not be read. The response uses the defaults in that case.
+   */
+  preferencesAvailable: boolean;
+  coverageSince: string;
+  periods: CostWarningPeriod[];
 }
 /**
  * Whether this server checks for a newer release when the Updates page is open.

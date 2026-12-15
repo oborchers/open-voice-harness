@@ -2,6 +2,7 @@ import {
   Activity,
   Bot,
   Cable,
+  CircleDollarSign,
   Download,
   Gauge,
   KeyRound,
@@ -39,6 +40,13 @@ export const groups = [
         icon: SlidersHorizontal,
         description: 'Rule and skill files for this workspace.',
         chips: ['This folder'],
+      },
+      {
+        id: 'cost-warnings',
+        label: 'Cost warnings',
+        icon: CircleDollarSign,
+        description: 'See direct API costs and choose when to show a warning.',
+        chips: [],
       },
     ],
   },
@@ -137,6 +145,11 @@ export type PageId = Page['id'];
 
 export const root = '/settings';
 export const pathOf = (id: PageId) => `${root}/${id}`;
+
+const callLimitsSection = 'call-time-limits';
+export const callLimitsPath = `${pathOf('models')}?section=${callLimitsSection}`;
+export const targetsCallLimits = (search: string) =>
+  new URLSearchParams(search).get('section') === callLimitsSection;
 
 /** undefined outside settings; '' for the list of pages. */
 export function sectionOf(path: string): PageId | '' | undefined {

@@ -150,41 +150,35 @@ ovh
 ```
 
 Add `$HOME/.local/bin` to your shell's `PATH` if the installer prompts you.
-For a build from source, follow the quickstart below.
+Open the printed local address and follow [your first voice test](#your-first-voice-test).
 
 ## Quickstart from source
 
-Start with the voice-only example in its own configuration directory. The server
-listens on loopback and saves conversation state locally. When you allow the
-microphone, OpenAI receives your audio and conversation context. The example
-uses a paid provider with no time or cost cap by default. It offers the model
-no local tools, agents or web search. The separate directory keeps your usual
-OVH configuration and trusted projects out of this first run.
-
-Install Bun 1.4.5, then clone and build the project:
+Install Bun 1.4.5, then clone, build and start with an empty configuration directory.
+The separate directory keeps this test apart from your existing settings and conversations.
 
 ```sh
 git clone https://github.com/oborchers/open-voice-harness.git
 cd open-voice-harness
 bun install --frozen-lockfile
 bun run build
-mkdir -p "$HOME/.ovh/voice-only"
-cp -n examples/voice-only/profile.toml "$HOME/.ovh/voice-only/config.toml"
+bun run ovh --home "$(mktemp -d)"
 ```
 
-Set `OPENAI_API_KEY` in the server's environment using your normal credential
-manager. In Bash or Zsh, you can enter it without putting it in shell history:
+### Your first voice test
 
-```sh
-printf 'OpenAI API key: '
-read -r -s OPENAI_API_KEY
-export OPENAI_API_KEY
-printf '\n'
-bun run ovh --home "$HOME/.ovh/voice-only"
-```
+1. Open the printed local address. Choose **OpenAI GPT-Live** or **Google Gemini Live**, then select **Continue**.
+2. Provide an API key on **Connect to your voice provider**. Set a spending limit if you want one, then select **Check and save**.
+3. Select **Test microphone** and allow access. Speak and check that the input level moves, then select **Continue**. This check stays on your device.
+4. Review the provider and billing information, then select **Start conversation**. After the tone, ask “Can you hear me?” Listen for a reply or read it in the conversation.
 
-Open the printed loopback address in a browser. Click Start, allow microphone
-access and speak. GPT-Live uses WebRTC by default. The default idle policy,
+The call sends microphone audio and conversation context to your chosen provider.
+Your provider may charge your account. A voice reply to your question completes setup
+while the call stays open. You can end a silent call and try again, or select
+**Skip voice test** to finish setup. After a reload, setup returns to the last
+unfinished step in the same browser.
+
+GPT-Live uses WebRTC by default. The default idle policy,
 `active`, keeps the provider connected through short pauses. Calls end after
 10 quiet minutes or two hours by default. Set the limits under `[profile.idle]`
 and use `ovh call end` to hang up from the machine running the server.
@@ -385,6 +379,11 @@ name have separate messages. Use `ovh token list` to find the ID of an issued
 token. `ovh token revoke <id>` disables it. `ovh token rotate <id>` replaces it
 and prints the new token once. Rotate credentials in the client before sending
 new work. Keep the token ID and the message or job IDs separately.
+
+For `notify` or `ask`, send the ID of an open task owned by this token. To send
+standalone notices and questions, use the local
+[message-access command](docs/backchannel.md#standalone-access) to grant the
+token access to one conversation.
 
 The loopback MCP examples below use the shared listener without
 `server.public_url`. For a public browser, use the separate Local API address

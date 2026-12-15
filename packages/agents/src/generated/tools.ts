@@ -223,7 +223,7 @@ export const agentDefinitions: LiveTool[] = [
   {
     name: 'message_resume',
     description:
-      'Schedule deferred messages and questions for spoken delivery at a pause when the caller explicitly asks to hear deferred items. Use conversation_updates to check what happened or what still needs an answer.',
+      'Offer deferred and queued standalone messages and questions at a pause when the caller explicitly asks to hear them. Use conversation_updates to check what happened or what still needs an answer.',
     parameters: { type: 'object', additionalProperties: false, properties: {}, required: [] },
   },
   {

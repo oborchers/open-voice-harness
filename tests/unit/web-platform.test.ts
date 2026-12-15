@@ -14,11 +14,11 @@ function server(answer: (path: string, method: string) => Response) {
   const fetch = ((path: string, init: RequestInit) => {
     sent.push({
       path,
-      method: init.method!,
+      method: init.method ?? 'GET',
       key: (init.headers as Record<string, string> | undefined)?.['Idempotency-Key'],
       body: init.body,
     });
-    return Promise.resolve(answer(path, init.method!));
+    return Promise.resolve(answer(path, init.method ?? 'GET'));
   }) as unknown as typeof globalThis.fetch;
   return { sent, api: httpApi(fetch, () => 'key-1') };
 }
@@ -280,23 +280,30 @@ test('browser facts survive refused storage and report media and page changes', 
   env.theme(false);
   expect(root.dataset['theme']).toBe('light');
 });
-test('setup progress persists per tab and ignores unavailable or unrelated session data', () => {
-  const values = new Map<string, string>();
-  const sessionStorage = {
-    getItem: (key: string) => values.get(key) ?? null,
-    setItem: (key: string, value: string) => values.set(key, value),
-    removeItem: (key: string) => values.delete(key),
-  } as unknown as Storage;
-  const env = browserEnv({ sessionStorage } as Window);
+test('setup progress survives a new tab and can resume progress from an older client', () => {
+  const makeStorage = () => {
+    const values = new Map<string, string>();
+    return {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => values.set(key, value),
+      removeItem: (key: string) => values.delete(key),
+    } as unknown as Storage;
+  };
+  const sessionStorage = makeStorage();
+  const localStorage = makeStorage();
+  const env = browserEnv({ sessionStorage, localStorage } as Window);
+  const reopened = browserEnv({ localStorage, sessionStorage: makeStorage() } as Window);
   expect(env.readSetupProgress()).toBeUndefined();
-  env.writeSetupProgress('microphone');
-  expect(browserEnv({ sessionStorage } as Window).readSetupProgress()).toBe('microphone');
-  env.writeSetupProgress('call');
+  sessionStorage.setItem('ovh.setup-progress', 'call');
   expect(env.readSetupProgress()).toBe('call');
-  sessionStorage.setItem('ovh.setup-progress', 'provider');
-  expect(env.readSetupProgress()).toBeUndefined();
+  env.writeSetupProgress('microphone');
+  expect(reopened.readSetupProgress()).toBe('microphone');
+  env.writeSetupProgress('call');
+  expect(reopened.readSetupProgress()).toBe('call');
   env.writeSetupProgress();
-  expect([...values]).toEqual([]);
+  expect(reopened.readSetupProgress()).toBeUndefined();
+  sessionStorage.setItem('ovh.setup-progress', 'call');
+  expect(env.readSetupProgress()).toBeUndefined();
   const unavailable = browserEnv({} as Window);
   expect(unavailable.readSetupProgress()).toBeUndefined();
   unavailable.writeSetupProgress('call');
@@ -522,4 +529,26 @@ test('the route changes the address without a reload and goes back only within t
   expect(route.path()).toBe('https://example.test/authorize');
   unwatch();
   expect(popped.size).toBe(0);
+});
+
+test('cost-warning settings use the local read path and replace thresholds with a keyed write', async () => {
+  const { api, sent } = server(() =>
+    Response.json({
+      preferences: { timeZone: 'UTC' },
+      preferencesAvailable: true,
+      coverageSince: '2026-12-15T00:00:00.000Z',
+      periods: [],
+    }),
+  );
+  expect((await api.costWarnings(false)).periods).toEqual([]);
+  expect((await api.costWarnings(true, new AbortController().signal)).preferences).toEqual({
+    timeZone: 'UTC',
+  });
+  await api.saveCostWarnings({ timeZone: 'Europe/Berlin', dailyUsd: 1 });
+  expect(sent.map(({ path, method, key }) => [method, path, key])).toEqual([
+    ['GET', '/v1/settings/cost-warnings', undefined],
+    ['GET', '/v1/settings/cost-warnings?includeDisabled=true', undefined],
+    ['PUT', '/v1/settings/cost-warnings', 'key-1'],
+  ]);
+  expect(sent[2]?.body).toBe('{"timeZone":"Europe/Berlin","dailyUsd":1}');
 });

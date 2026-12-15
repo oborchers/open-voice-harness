@@ -3,6 +3,7 @@ import { conversationId, conversationUpdates } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
 import type { JsonValue, MessageView, TaskId } from '@ovh/core/contracts';
 import { messagesFixture } from './messages-fixture';
+import { digest } from './helpers';
 
 const overview = { view: 'overview', offset: null, id: null } as const;
 
@@ -164,6 +165,69 @@ test('notice pages keep current context and prefer the latest progress on a know
       'Notice is unavailable',
     );
     expect(() => read({ ...notices, id: expired.message.id })).toThrow('Notice is unavailable');
+  } finally {
+    f.close();
+  }
+});
+
+test('finished work displaces queued and deferred progress when voice checks for delivery', () => {
+  const f = messagesFixture();
+  try {
+    const taskId = parseId('task', f.ids.next('task'));
+    const task = {
+      id: taskId,
+      sessionId: f.sessionId,
+      conversationId: conversationId(f.sessionId),
+      data: { agent: 'worker', title: 'Review the report' },
+    };
+    f.store.putRecord({ ...task, state: 'running' });
+    const deferral = f.messages.notify({ sender: 'Worker', priority: 'pause', text: 'Half done' });
+    link(f, deferral, taskId);
+    expect(f.delivery.defer(deferral.message.id)).toEqual({ deferred: 1 });
+    link(
+      f,
+      f.messages.notify({ sender: 'Worker', priority: 'pause', text: 'Still running' }),
+      taskId,
+    );
+    f.store.putRecord({
+      ...task,
+      state: 'completed',
+      data: { ...task.data, finishedAt: f.clock.now() },
+    });
+    expect(f.delivery.resume()).toEqual({ scheduled: 0 });
+    expect(f.delivery.take('pause')).toBeUndefined();
+    expect(f.messages.list()).toHaveLength(2);
+  } finally {
+    f.close();
+  }
+});
+
+test('a backend question held over from a previous call stays available on request', () => {
+  const f = messagesFixture();
+  try {
+    f.store.claimVoice(f.sessionId, 0, { token: 'first', newStart: true }, digest);
+    const requestId = parseId('req', f.ids.next('req'));
+    const question = 'Which report should I check?';
+    f.inputs.add(
+      {
+        requestId,
+        question,
+        kind: 'input',
+        source: 'backend',
+        correlationId: 'report',
+        details: {},
+        options: [],
+      },
+      () => Promise.resolve(),
+    );
+    f.store.voice.endCall(f.sessionId);
+    f.store.claimVoice(f.sessionId, 1, { token: 'second', newStart: true }, digest);
+    expect(f.delivery.take('pause')).toBeUndefined();
+    expect(
+      conversationUpdates(f.messages, f.inputs)({ ...overview, view: 'questions' }),
+    ).toMatchObject({
+      items: [{ id: requestId, answerTool: 'request_answer', preview: question }],
+    });
   } finally {
     f.close();
   }
