@@ -2456,12 +2456,29 @@ test('API keys replaces a stored key and explains the ones it cannot change', as
 
 test('a phone shows the list first, then one page with Back', async () => {
   const app = fakes([narrowQuery]);
-  app.ports.api.ruleFiles = () =>
-    Promise.resolve([
-      { path: '~/.ovh/AGENTS.md', kind: 'global-rule', loaded: true },
-      { path: './CLAUDE.md', kind: 'project-rule', loaded: false },
-      { path: './.ovh/skills/example/SKILL.md', kind: 'skill', loaded: true },
-    ]);
+  app.ports.api.instructions = () =>
+    Promise.resolve({
+      active: null,
+      next: {
+        loadedAt: '2026-12-12T13:00:00.000Z',
+        levels: [
+          {
+            kind: 'global-rule',
+            folder: '~/.ovh',
+            file: { path: '~/.ovh/AGENTS.md', loaded: true },
+            shadowed: [],
+          },
+          {
+            kind: 'project-rule',
+            folder: './',
+            file: { path: './CLAUDE.md', loaded: false },
+            shadowed: [],
+          },
+        ],
+      },
+      projectTrusted: true,
+      skills: [{ path: './.ovh/skills/example/SKILL.md', kind: 'skill', loaded: true }],
+    });
   await render(app);
   await click('Show conversations');
   await openMenu(get('Settings'));
@@ -2489,7 +2506,8 @@ test('a phone shows the list first, then one page with Back', async () => {
 test('Personalization explains when there are no rule files', async () => {
   await settings(fakes());
   await click('Personalization');
-  expect(activePanel().textContent).toContain('No rule files found.');
+  expect(activePanel().textContent).toContain('No rule file found');
+  expect(activePanel().textContent).toContain('Checked at');
 });
 
 test('MCP settings show profile membership, authorize and remove a shared grant', async () => {

@@ -360,7 +360,10 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
     instructions: () =>
       Promise.resolve({
         active: null,
-        next: { loadedAt: at, levels: [] },
+        next: {
+          loadedAt: at,
+          levels: [{ kind: 'global-rule', folder: '~/.ovh', file: null, shadowed: [] }],
+        },
         projectTrusted: false,
         skills: [],
       }),
