@@ -113,7 +113,7 @@ for (const name of ['claude', 'pi'] as const) {
     expect(f.runtime.config.values.profile.agents?.[name]?.backend).toBe('acp');
     await f.change({ agents: { [name]: false } });
     expect((await entry())?.configured).toBeUndefined();
-    expect(f.toolNames()).toEqual(['conversation_updates']);
+    expect(f.toolNames().sort()).toEqual(['conversation_updates', 'inbox_answer', 'inbox_read']);
     expect(f.runtime.config.values.profile.agent_jobs?.agents).toEqual([]);
   });
 }
@@ -163,6 +163,8 @@ test('connecting an agent shows the token once and keeps its questions answerabl
   expect(f.toolNames().sort()).toEqual([
     'ask_answer',
     'conversation_updates',
+    'inbox_answer',
+    'inbox_read',
     'message_defer',
     'message_resume',
     'request_answer',

@@ -32,7 +32,10 @@ import type {
 import { parseTranscriptInput } from './validation';
 import { transcriptInputId, transcriptProviderGen, transcriptUserVoice } from './sqlite-schema';
 
+import { InboxRows } from './inbox-rows';
+
 export class ConversationMissing extends Error {}
+
 interface Metadata {
   session_id: SessionId;
   created_at: string;
@@ -82,6 +85,7 @@ export class Conversations {
   readonly folders: ConversationFolders;
   readonly titles: ConversationTitles;
   readonly modelHistory: ModelHistory;
+  readonly inbox: InboxRows;
   private readonly recordings = new Map<SessionId, PendingRecording>();
   constructor(
     private readonly db: DatabasePort,
@@ -91,6 +95,7 @@ export class Conversations {
     this.folders = new ConversationFolders(db);
     this.titles = new ConversationTitles(db);
     this.modelHistory = new ModelHistory(db, digest, clock);
+    this.inbox = new InboxRows(db);
   }
   create(id: SessionId): void {
     const time = this.clock.now();
