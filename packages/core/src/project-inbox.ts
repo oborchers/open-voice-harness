@@ -15,11 +15,26 @@ type Outcome = ReturnType<InboxRows['outcomes']>[number];
 type Notice = ReturnType<InboxRows['notices']>[number];
 type Item = Question | Outcome | Notice;
 
-function describe({ sessionId, title, originCreatedAt, text: _text, ...fields }: Item) {
-  return {
-    ...fields,
+function describe(item: Item) {
+  const { id, sessionId, title, originCreatedAt, time, source } = item;
+  const fields = {
+    id,
+    time,
+    source,
     origin: { conversationId: conversationId(sessionId), title, createdAt: originCreatedAt },
   };
+  if ('period' in item)
+    return { ...fields, state: item.state, subject: item.subject, period: item.period };
+  const message = { ...fields, sourceRef: item.sourceRef, expiresAt: item.expiresAt };
+  return 'kind' in item
+    ? { ...message, kind: item.kind, taskId: item.taskId }
+    : { ...message, topic: item.topic, validity: item.validity };
+}
+
+export function inboxDetailText(store: Messages['ports']['store'], item: Item) {
+  const remote = item.id.startsWith('call_') && store.remoteMcp.read(item.sessionId, item.id);
+  const result = remote ? remote.data.remoteTask?.result : undefined;
+  return result === undefined ? item.text : JSON.stringify(result);
 }
 
 function page(items: Item[], offset: number) {
@@ -86,9 +101,7 @@ export class ProjectInbox {
   private detail(item: Item | undefined, offset: number) {
     if (!item) return { available: false, error: 'Inbox source is unavailable for this view' };
     const { store } = this.messages.ports;
-    const remote = item.id.startsWith('call_') && store.remoteMcp.read(item.sessionId, item.id);
-    const result = remote ? remote.data.remoteTask?.result : undefined;
-    const value = result === undefined ? item.text : JSON.stringify(result);
+    const value = inboxDetailText(store, item);
     const { text, end } = textPage(value, offset, 4000);
     return {
       available: true,

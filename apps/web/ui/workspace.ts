@@ -9,6 +9,7 @@ import { threadItems, type ThreadItem } from '../state/thread';
 import type {
   Conversation,
   ConversationSearchHit,
+  InboxItem,
   TypedMessage,
   TypedMessageInput,
 } from '@ovh/core/contracts';
@@ -16,7 +17,7 @@ import { transcriptItemId, transcriptTitle } from '@ovh/core/contracts';
 import type { Deletion } from './delete-dialog';
 import { displayTitle, emptyTitle } from './title';
 import { useCall, useConversations, useHistory, useSession } from './hooks';
-import type { History, Ports } from './hooks';
+import type { History, HistoryTarget, Ports } from './hooks';
 import { ApiError } from '../platform/api';
 import { useTypedStatus } from './use-typed-status';
 import type { Deliver } from './use-draft';
@@ -103,17 +104,17 @@ export type Workspace = ReturnType<typeof useWorkspace>;
 
 function useViewedHistory(ports: Ports, { sessionId, snapshots, entries }: SessionState) {
   const [viewed, setViewedId] = useState<string>();
-  const [searchTarget, setSearchTarget] = useState<ConversationSearchHit>();
+  const [target, setTarget] = useState<HistoryTarget>();
   const [fileCheck, setFileCheck] = useState(0);
   const refreshHistory = useCallback(() => setFileCheck((value) => value + 1), []);
   const setViewed = useCallback((id: string | undefined) => {
     setViewedId(id);
-    setSearchTarget(undefined);
+    setTarget(undefined);
   }, []);
-  const openResult = (hit: ConversationSearchHit) => {
-    setViewedId(hit.conversation.id);
-    // Re-read even if this conversation is open or the same result was clicked before.
-    setSearchTarget({ ...hit });
+  const openTarget = (id: string, from: HistoryTarget['from'], sequence?: number) => {
+    setViewedId(id);
+    // Re-read even if this conversation or entry is already open.
+    setTarget({ from, ...(sequence === undefined ? {} : { sequence }) });
   };
   const savedFile = useMemo(
     () =>
@@ -130,15 +131,18 @@ function useViewedHistory(ports: Ports, { sessionId, snapshots, entries }: Sessi
     ports,
     viewed,
     `${sessionId} ${snapshots} ${fileCheck} ${savedFile?.sequence}`,
-    searchTarget,
+    target,
   );
   return {
     viewed,
     setViewed,
     history,
-    searchTarget,
-    searchDestination: searchDestination(searchTarget, history),
-    openResult,
+    target,
+    destination: historyDestination(target, history),
+    openResult: (hit: ConversationSearchHit) =>
+      openTarget(hit.conversation.id, 'search', hit.sequence),
+    openInboxOrigin: ({ origin }: InboxItem) =>
+      openTarget(origin.conversationId, 'inbox', origin.sequence),
     files: {
       conversation: viewed,
       checked: history?.entries,
@@ -148,12 +152,12 @@ function useViewedHistory(ports: Ports, { sessionId, snapshots, entries }: Sessi
   };
 }
 
-function searchDestination(hit: ConversationSearchHit | undefined, history: History | undefined) {
-  if (!hit || !history) return;
-  const entry = history.entries.find(({ sequence }) => sequence === hit.sequence);
-  const missing = history.missing || (!history.failed && hit.sequence !== undefined && !entry);
+function historyDestination(target: HistoryTarget | undefined, history: History | undefined) {
+  if (!target || !history) return;
+  const entry = history.entries.find(({ sequence }) => sequence === target.sequence);
+  const missing = history.missing || (!history.failed && target.sequence !== undefined && !entry);
   return {
-    hit,
+    target,
     itemId: entry ? transcriptItemId(entry) : undefined,
     unavailable: missing,
   };

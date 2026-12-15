@@ -1,0 +1,370 @@
+import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
+import { parseId } from '@ovh/core/contracts';
+import type {
+  Conversation,
+  InboxNotice,
+  InboxQuestion,
+  InboxResult,
+  TranscriptEntry,
+} from '@ovh/core/contracts';
+import { registerDom, unregisterDom } from './web-dom';
+import { conversationId, entry, fakes, session } from './web-fakes';
+import type { Fakes } from './web-fakes';
+
+const { act } = await import('react');
+const { mountApp } = await import('../../apps/web/ui/mount');
+beforeAll(registerDom);
+afterAll(unregisterDom);
+let unmount = () => {};
+afterEach(async () => {
+  await act(() => {
+    unmount();
+    return Promise.resolve();
+  });
+  document.body.innerHTML = '';
+});
+
+const time = '2026-12-15T12:00:00.000Z';
+const old: InboxNotice = {
+  id: parseId('msg', 'msg_00000000000000000000000001'),
+  kind: 'notice',
+  preview: 'Berlin',
+  source: 'Desk',
+  sourceRef: 'source_a87ef9adbca8fb097c59da014b8906e7',
+  origin: { conversationId: conversationId(1), title: 'Planning', createdAt: time },
+  validity: 'superseded',
+  delivery: 'uncertain',
+  time,
+};
+const current: InboxNotice = {
+  ...old,
+  id: parseId('msg', 'msg_00000000000000000000000002'),
+  preview: 'Borken',
+  validity: 'current',
+  delivery: 'context_accepted',
+};
+const deleted: InboxNotice = {
+  ...old,
+  id: parseId('msg', 'msg_00000000000000000000000003'),
+  preview: 'Bremen',
+  sourceRef: 'source_b39cf065ac824f46ad7a12267aa0709e',
+  origin: { ...old.origin, conversationId: conversationId(2) },
+};
+
+async function settle() {
+  for (let n = 0; n < 3; n++) await act(() => Bun.sleep(1));
+}
+
+async function render(f: Fakes) {
+  document.body.innerHTML = '<div id="root"></div>';
+  await act(() => {
+    const root = mountApp(document, f.ports);
+    unmount = () => root.unmount();
+    return Promise.resolve();
+  });
+  await settle();
+}
+function button(text: string) {
+  const node = [...document.querySelectorAll('button')].find((item) =>
+    (item.getAttribute('aria-label') ?? item.textContent).includes(text),
+  );
+  if (!node) throw new Error(`Missing button: ${text}`);
+  return node;
+}
+async function press(text: string) {
+  const target = button(text);
+  await act(() => {
+    target.focus();
+    if (target.getAttribute('role') === 'tab')
+      target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    else target.click();
+    return Promise.resolve();
+  });
+  await settle();
+}
+
+test('loads inbox details on demand and returns keyboard focus when tidying one notice', async () => {
+  const app = fakes();
+  const actions: string[] = [];
+  app.ports.api.inbox = {
+    list(kind, cursor) {
+      actions.push(`list:${kind}:${cursor ?? 'first'}`);
+      return Promise.resolve(
+        cursor ? { items: [deleted] } : { items: [current, old], nextCursor: 'next' },
+      );
+    },
+    detail(id, offset) {
+      const match = [current, old, deleted].find((item) => item.id === id)!;
+      actions.push(`detail:${match.preview}:${offset}`);
+      return Promise.resolve(
+        id === deleted.id ? null : { item: match, text: `${match.preview}, full text` },
+      );
+    },
+    hide(id) {
+      expect(id).toBe(old.id);
+      actions.push('hide:Berlin');
+      return Promise.resolve();
+    },
+  };
+  await render(app);
+  expect(actions).toEqual([]);
+  await press('Inbox');
+  expect(actions).toEqual(['list:notice:first']);
+  expect(button('Borken').textContent).toContain('Model accepted it');
+  expect(button('Berlin').textContent).toContain('Delivery uncertain');
+  await press('Borken');
+  expect(document.body.textContent).not.toContain('Remove from inbox');
+  await press('Borken');
+  await press('Berlin');
+  expect(document.body.textContent).toContain(old.sourceRef!);
+  await press('Remove from inbox');
+  expect(document.body.textContent).not.toContain('Berlin');
+  expect(document.activeElement).toBe(button('Borken'));
+  await press('Load more');
+  expect(document.activeElement).toBe(button('Bremen'));
+  await press('Bremen');
+  expect(document.body.textContent).toContain('The original item is no longer available.');
+  expect(document.body.textContent).not.toContain('View conversation');
+  await press('Close inbox');
+  expect(document.activeElement).toBe(button('Inbox'));
+  expect(actions).toEqual([
+    'list:notice:first',
+    'detail:Borken:0',
+    'detail:Berlin:0',
+    'hide:Berlin',
+    'list:notice:next',
+    'detail:Bremen:0',
+  ]);
+});
+
+test('each of two identical inbox outcomes focuses its own transcript entry', async () => {
+  const app = fakes();
+  const conversation: Conversation = {
+    id: conversationId(1),
+    sessionId: parseId('ses', session(1)),
+    title: 'Planning',
+    createdAt: time,
+    lastActivityAt: time,
+  };
+  const makeResult = (sequence: number): InboxResult => ({
+    kind: 'result',
+    id: parseId('task', `task_${String(sequence).padStart(26, '0')}`),
+    origin: { ...old.origin, sequence },
+    source: 'Worker',
+    time,
+    preview: 'The report was saved.',
+    subject: 'Save the report',
+    state: 'completed',
+  });
+  const results = [makeResult(13), makeResult(14)];
+  const entries = results.map((item): TranscriptEntry => ({
+    ...entry(1, item.origin.sequence!, 'agent', item.preview),
+    taskId: parseId('task', item.id),
+    toolEvent: {
+      kind: 'agent_result',
+      tool: 'agent_submit',
+      source: item.source,
+      state: 'completed',
+    },
+  }));
+  app.ports.api.view = () => Promise.resolve({ conversation, entries });
+  app.ports.api.inbox.list = (kind) => Promise.resolve({ items: kind === 'result' ? results : [] });
+  app.ports.api.inbox.detail = (id) => {
+    const item = results.find((result) => result.id === id)!;
+    return Promise.resolve({ item, text: item.preview });
+  };
+
+  await render(app);
+  for (const sequence of [13, 14]) {
+    await press('Inbox');
+    await press('Results');
+    await press(String(sequence).padStart(8, '0'));
+    await press('View result in conversation');
+    expect(document.activeElement).toBe(document.querySelector(`#tool-${sequence} summary`));
+  }
+});
+
+test('inbox retries offline lists, long details and cleanup without discarding the notice', async () => {
+  const app = fakes();
+  const notice: InboxNotice = {
+    ...old,
+    topic: 'location',
+    expiresAt: time,
+    taskId: parseId('task', 'task_00000000000000000000000001'),
+    taskTitle: 'Plan the route',
+    modelHandoff: 'sent',
+  };
+  let fetched = 0;
+  let read = 0;
+  let writes = 0;
+  app.ports.api.inbox = {
+    list() {
+      if (++fetched === 1) return Promise.reject(Error('Offline'));
+      return Promise.resolve({ items: [notice] });
+    },
+    detail(_id, offset) {
+      if (++read === 1) return Promise.reject(Error('Offline'));
+      return Promise.resolve(
+        offset
+          ? { item: notice, text: ' the full notice.' }
+          : { item: notice, text: 'Start of', nextOffset: 8 },
+      );
+    },
+    hide() {
+      return ++writes === 1 ? Promise.reject(Error('Offline')) : Promise.resolve();
+    },
+  };
+  await render(app);
+  await press('Inbox');
+  expect(document.body.textContent).toContain('Could not load inbox items.');
+  await press('Try again');
+  await press('Berlin');
+  expect(document.body.textContent).toContain('Could not load details.');
+  await press('Try again');
+  await press('Read more');
+  expect(document.body.textContent).toContain('Start of the full notice.');
+  expect(document.body.textContent).toContain('Plan the route');
+  expect(document.body.textContent).toContain('Delivery uncertain · Sent to the model');
+  await press('Remove from inbox');
+  expect(document.body.textContent).toContain('Could not remove the notice.');
+  expect(document.body.textContent).toContain('Berlin');
+  await press('Remove from inbox');
+  expect(document.body.textContent).toContain('No notices in the inbox.');
+  expect(document.activeElement?.getAttribute('aria-label')).toBe('Inbox items');
+  await act(() => {
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
+    return Promise.resolve();
+  });
+  expect(document.activeElement).toBe(button('Inbox'));
+});
+
+test('open questions show their options and model handoff without offering cleanup', async () => {
+  const app = fakes();
+  const question: InboxQuestion = {
+    kind: 'question',
+    id: current.id,
+    source: 'Desk',
+    taskId: parseId('task', 'task_00000000000000000000000003'),
+    delivery: 'handed_off',
+    modelHandoff: 'accepted',
+    origin: current.origin,
+    preview: 'Which branch?',
+    time,
+  };
+  app.ports.api.inbox.list = (kind) =>
+    Promise.resolve({ items: kind === 'question' ? [question] : [] });
+  app.ports.api.inbox.detail = () =>
+    Promise.resolve({
+      item: question,
+      text: 'Which branch?',
+      optionLabels: ['Release branch'],
+    });
+  await render(app);
+  await press('Inbox');
+  await press('Questions');
+  expect(button('Which branch?').textContent).toContain('Open question');
+  await press('Which branch?');
+  expect(document.body.textContent).toContain('Release branch');
+  expect(document.body.textContent).toContain('Accepted by the model');
+  expect(document.body.textContent).not.toContain('Remove from inbox');
+});
+
+test('closing the narrow inbox aborts its pending read and restores the opener', async () => {
+  const app = fakes();
+  const { narrowQuery } = await import('../../apps/web/platform/browser');
+  app.env.queries.add(narrowQuery);
+  const pending = Promise.withResolvers<{ items: InboxNotice[] }>();
+  let request: AbortSignal | undefined;
+  app.ports.api.inbox.list = (_kind, _cursor, signal) => {
+    request = signal;
+    return pending.promise;
+  };
+
+  await render(app);
+  await press('Inbox');
+  expect(document.querySelector('[role=dialog]')).not.toBeNull();
+  expect(request?.aborted).toBe(false);
+  await press('Close inbox');
+  expect(request?.aborted).toBe(true);
+  await act(async () => {
+    pending.resolve({ items: [old] });
+    await pending.promise;
+  });
+  await settle();
+  expect(document.querySelector('[role=dialog]')).toBeNull();
+  expect(document.activeElement).toBe(button('Inbox'));
+  expect(document.body.textContent).not.toContain('Berlin');
+});
+
+test('after removing a whole page of notices the next page remains reachable', async () => {
+  const app = fakes();
+  const items = Array.from({ length: 5 }, (_, i): InboxNotice => ({
+    ...old,
+    id: parseId('msg', `msg_${String(i + 10).padStart(26, '0')}`),
+    preview: `Old location ${i + 1}`,
+  }));
+  app.ports.api.inbox.list = (_kind, cursor) =>
+    Promise.resolve(cursor ? { items: [current] } : { items, nextCursor: 'another-page' });
+  app.ports.api.inbox.detail = (id) => {
+    const item = items.find((notice) => notice.id === id)!;
+    return Promise.resolve({ item, text: item.preview });
+  };
+  app.ports.api.inbox.hide = () => Promise.resolve();
+  await render(app);
+  await press('Inbox');
+  for (const item of items) {
+    await press(item.preview);
+    await press('Remove from inbox');
+  }
+  expect(document.body.textContent).not.toContain('No notices in the inbox.');
+  expect(document.activeElement).toBe(button('Load more'));
+  await press('Load more');
+  expect(document.activeElement).toBe(button('Borken'));
+});
+
+test.each([
+  ['expired', 'Expired notice'],
+  ['superseded', 'Replaced notice'],
+] as const)(
+  'an already listed notice shows the %s status from its loaded detail',
+  async (validity, label) => {
+    const app = fakes();
+    let requests = 0;
+    app.ports.api.inbox.list = () => Promise.resolve({ items: [current] });
+    app.ports.api.inbox.detail = () => {
+      requests++;
+      return Promise.resolve({ item: { ...current, validity }, text: current.preview });
+    };
+    await render(app);
+    await press('Inbox');
+    expect(button('Borken').textContent).toContain('Current notice');
+    await press('Borken');
+    expect(button('Borken').textContent).toContain(label);
+    expect(button('Borken').textContent).not.toContain('Current notice');
+    expect(button('Remove from inbox')).toBeDefined();
+    await press('Borken');
+    expect(button('Borken').textContent).toContain(label);
+    expect(requests).toBe(1);
+  },
+);
+
+test('inbox labels the owner of the current call among equally named conversations', async () => {
+  const app = fakes();
+  app.ports.api.callStatus = () =>
+    Promise.resolve({
+      call: {
+        id: 'existing-fixture-call',
+        conversationId: conversationId(2),
+        title: 'Planning',
+        state: 'ready',
+        durationSeconds: 30,
+      },
+    });
+  app.ports.api.inbox.list = () => Promise.resolve({ items: [current, deleted] });
+  await render(app);
+  await press('Inbox');
+  expect(button('Borken').textContent).not.toContain('Current call');
+  expect(button('Bremen').textContent).toContain('Current call');
+});

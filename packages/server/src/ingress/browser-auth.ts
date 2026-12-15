@@ -2,6 +2,7 @@ import { isSettingsPath } from './access';
 import { pages, signInLabel } from './auth-pages';
 import { htmlPage } from './html-page';
 import { isConversationPath } from './conversation-api';
+import { isInboxPath } from './inbox-api';
 import type { OidcConfig } from '@ovh/core/contracts';
 import type { BrowserSessions, BrowserSession } from '@ovh/core';
 
@@ -128,7 +129,9 @@ export class BrowserAuth {
 
     const reader =
       request.method === 'GET' &&
-      (['/v1/session', '/v1/events'].includes(path) || isConversationPath(path));
+      (['/v1/session', '/v1/events'].includes(path) ||
+        isConversationPath(path) ||
+        isInboxPath(path));
     if (reader) return sameOrigin || (origin === null && site === 'same-origin');
     return sameOrigin || (path !== '/v1/audio' && ['GET', 'HEAD'].includes(request.method));
   }

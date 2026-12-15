@@ -1,3 +1,4 @@
+import { readInbox, type InboxAccess } from './inbox-api';
 import type {
   AgentCheck,
   CapabilityChange,
@@ -102,6 +103,7 @@ export interface Api {
   setApprovalMode(mode: 'ask' | 'auto'): Promise<void>;
   callStatus(signal?: AbortSignal): Promise<CallStatus>;
   endDisplayedCall(id: string): Promise<CallEnd>;
+  inbox: InboxAccess;
   conversations(cursor?: number, folderId?: number, archived?: boolean): Promise<ConversationPage>;
   conversationFolders(cursor?: number): Promise<ConversationFolderPage>;
   createConversationFolder(name: string): Promise<ConversationFolder>;
@@ -333,6 +335,7 @@ function conversationReads(
 ): Pick<
   Api,
   | 'conversations'
+  | 'inbox'
   | 'organizeConversation'
   | 'searchConversations'
   | 'view'
@@ -342,6 +345,7 @@ function conversationReads(
   ReturnType<typeof conversationFolderApi> {
   return {
     ...conversationFolderApi(json),
+    inbox: readInbox(fetch, jsonResponse),
     organizeConversation: (id, change) => json(`${base}/${id}/organization`, 'PATCH', change),
     conversations: (cursor, folderId, archived) => {
       const params = new URLSearchParams();

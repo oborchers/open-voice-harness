@@ -1410,3 +1410,34 @@ test('independent sign-ins can end only the displayed call after a reconnect, ta
   expect(await (await end(beforeSwitch.id)).json()).toEqual({ ended: false });
   expect(await read()).toMatchObject({ conversationId: switched.conversation.id });
 }, 10_000);
+
+test('the inbox shares the operator browser boundary for reads and cleanup', async () => {
+  const s = setup('', subject, 'api_scope="local"');
+  const token = createToken(s.options, 'local-agent');
+  const app = launch(s);
+  const { cookie } = await login(app);
+  const list = '/v1/inbox?kind=notice';
+  const id = parseId('msg', 'msg_00000000000000000000000001');
+  const hide = `/v1/inbox/${id}/hide`;
+  const sameOrigin = { Cookie: cookie, 'Sec-Fetch-Site': 'same-origin' };
+  const mutation = { method: 'PUT', headers: { ...sameOrigin, Origin: origin } };
+  expect((await app.request(list)).status).toBe(403);
+  expect((await app.request(list, { headers: { Origin: origin } })).status).toBe(401);
+  expect((await app.request(list, { headers: { Cookie: cookie } })).status).toBe(403);
+  expect(
+    (await app.request(list, { headers: { Authorization: `Bearer ${token}`, Origin: origin } }))
+      .status,
+  ).toBe(401);
+  const read = await app.request(list, { headers: sameOrigin });
+  expect(read.status).toBe(200);
+  expect(await read.json()).toEqual({ items: [] });
+  expect((await app.request(hide, { method: 'PUT', headers: sameOrigin })).status).toBe(403);
+  expect((await app.request(hide, mutation)).status).toBe(404);
+  expect(
+    (
+      await fetch(new URL(list, app.runtime.apiUrl), {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+    ).status,
+  ).toBe(404);
+});

@@ -12,7 +12,6 @@ import { emptySession, sessionReducer } from '../state/session';
 import type {
   Conversation,
   ConversationPage,
-  ConversationSearchHit,
   JsonValue,
   TranscriptEntry,
 } from '@ovh/core/contracts';
@@ -190,19 +189,21 @@ export function useConversations(
   };
 }
 
+export type HistoryTarget = { sequence?: number; from: 'search' | 'inbox' };
+
 export interface History {
   id: string;
   conversation?: Conversation;
   entries: TranscriptEntry[];
   failed: boolean;
   missing?: boolean;
-  target: ConversationSearchHit | undefined;
+  target: HistoryTarget | undefined;
 }
 export function useHistory(
   { api }: Ports,
   id: string | undefined,
   revision: string,
-  target: ConversationSearchHit | undefined,
+  target: HistoryTarget | undefined,
 ) {
   const [history, setHistory] = useState<History>();
   useEffect(() => {

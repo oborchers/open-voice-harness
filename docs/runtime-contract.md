@@ -181,6 +181,8 @@ Version 11 indexes inbox lookups of saved outcomes, open questions and shared no
 Version 12 stores conversation pins and archive flags separately. Existing
 conversations start unpinned and unarchived, with their folder and selection
 preserved.
+Version 13 adds an ordered index for external notices and stores the operator's
+inbox removals separately from the original message and its delivery evidence.
 
 OVH rejects newer versions and unversioned databases with existing schema objects.
 The error reports the database path and the found and expected versions. The

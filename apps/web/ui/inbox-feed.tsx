@@ -1,0 +1,138 @@
+import { useEffect, useRef, useState } from 'react';
+import { Button } from './button';
+import { InboxRow } from './inbox-row';
+import type { InboxAccess } from '../platform/inbox-api';
+import type { InboxItem, InboxKind, InboxPage } from '@ovh/core/contracts';
+
+function useFeed(access: InboxAccess, kind: InboxKind) {
+  const [page, setPage] = useState<InboxPage>();
+  const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const controller = useRef<AbortController>(undefined);
+  useEffect(() => {
+    const current = new AbortController();
+    controller.current = current;
+    void readPage(access, kind, current.signal);
+    return () => current.abort();
+  }, [access, kind]);
+
+  async function readPage(
+    source: InboxAccess,
+    category: InboxKind,
+    signal: AbortSignal,
+    cursor?: string,
+  ) {
+    setState('loading');
+    try {
+      const next = await source.list(category, cursor, signal);
+      if (signal.aborted) return;
+      setPage((prior) =>
+        cursor && prior ? { ...next, items: [...prior.items, ...next.items] } : next,
+      );
+      setState('ready');
+    } catch {
+      if (!signal.aborted) setState('failed');
+    }
+  }
+
+  return {
+    items: page?.items ?? [],
+    more: page?.nextCursor !== undefined,
+    state,
+    load: () => {
+      const signal = controller.current?.signal;
+      if (signal && state !== 'loading') void readPage(access, kind, signal, page?.nextCursor);
+    },
+    remove: (id: string) =>
+      setPage(
+        (prior) => prior && { ...prior, items: prior.items.filter((item) => item.id !== id) },
+      ),
+  };
+}
+
+function focusRow(list: HTMLUListElement | null, index: number, fallback: HTMLElement | null) {
+  const row = list?.children.item(index)?.querySelector('button');
+  (row ?? fallback)?.focus();
+}
+
+export function InboxFeed({
+  access,
+  section,
+  openOrigin,
+  callConversation,
+}: {
+  access: InboxAccess;
+  section: { kind: InboxKind; empty: string };
+  openOrigin: (item: InboxItem) => void;
+  callConversation: string | undefined;
+}) {
+  const feed = useFeed(access, section.kind);
+  const [expanded, setExpanded] = useState<string>();
+  const [notice, setNotice] = useState('');
+  const list = useRef<HTMLUListElement>(null);
+  const more = useRef<HTMLButtonElement>(null);
+  const nextFocus = useRef<{ index: number; from: HTMLElement }>(undefined);
+
+  useEffect(() => {
+    const next = nextFocus.current;
+    if (!next || feed.state !== 'ready') return;
+    nextFocus.current = undefined;
+    const { activeElement, body } = next.from.ownerDocument;
+    if (activeElement === next.from || (!next.from.isConnected && activeElement === body))
+      focusRow(list.current, next.index, more.current ?? list.current);
+  }, [feed.items, feed.state]);
+
+  const hide = (id: string, from: HTMLElement) => {
+    const index = feed.items.findIndex((item) => item.id === id);
+    nextFocus.current = { index: Math.min(index, feed.items.length - 2), from };
+    feed.remove(id);
+    setNotice('Notice removed from the inbox.');
+  };
+  return (
+    <>
+      <p role="status" className="py-2 text-sm text-muted empty:hidden">
+        {feedStatus(feed, section.empty, notice)}
+      </p>
+      <ul ref={list} tabIndex={-1} aria-label="Inbox items">
+        {feed.items.map((item) => (
+          <InboxRow
+            key={item.id}
+            item={item}
+            inCall={item.origin.conversationId === callConversation}
+            access={access}
+            expanded={expanded === item.id}
+            toggle={() => setExpanded(expanded === item.id ? undefined : item.id)}
+            hidden={(from) => hide(item.id, from)}
+            openOrigin={openOrigin}
+          />
+        ))}
+      </ul>
+      {feed.state === 'failed' && (
+        <p role="alert" className="mt-3 text-sm text-bad">
+          Could not load inbox items.
+        </p>
+      )}
+      {(feed.more || feed.state === 'failed') && (
+        <Button
+          ref={more}
+          className="mt-3"
+          aria-disabled={feed.state === 'loading'}
+          onClick={(event) => {
+            if (feed.state === 'loading') return;
+            nextFocus.current = { index: feed.items.length, from: event.currentTarget };
+            setNotice('');
+            feed.load();
+          }}
+        >
+          {feed.state === 'failed' ? 'Try again' : 'Load more'}
+        </Button>
+      )}
+    </>
+  );
+}
+
+function feedStatus(feed: ReturnType<typeof useFeed>, empty: string, notice: string) {
+  if (feed.state === 'loading') return 'Loading inbox…';
+  if (feed.state === 'ready' && !feed.items.length && !feed.more)
+    return notice ? `${notice} ${empty}` : empty;
+  return notice;
+}

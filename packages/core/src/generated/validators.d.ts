@@ -207,6 +207,15 @@ export function TranscriptCallProof(data: unknown): data is import('../contracts
 export function TranscriptCallVerification(data: unknown): data is import('../contracts/generated').TranscriptCallVerification;
 export function TranscriptVerificationResponse(data: unknown): data is import('../contracts/generated').TranscriptVerificationResponse;
 export function ConversationPage(data: unknown): data is import('../contracts/generated').ConversationPage;
+export function InboxKind(data: unknown): data is import('../contracts/generated').InboxKind;
+export function InboxOrigin(data: unknown): data is import('../contracts/generated').InboxOrigin;
+export function InboxNotice(data: unknown): data is import('../contracts/generated').InboxNotice;
+export function InboxQuestion(data: unknown): data is import('../contracts/generated').InboxQuestion;
+export function InboxResult(data: unknown): data is import('../contracts/generated').InboxResult;
+export function InboxItem(data: unknown): data is import('../contracts/generated').InboxItem;
+export function InboxPage(data: unknown): data is import('../contracts/generated').InboxPage;
+export function InboxDetail(data: unknown): data is import('../contracts/generated').InboxDetail;
+export function InboxHidden(data: unknown): data is import('../contracts/generated').InboxHidden;
 export function ConversationSearchHit(data: unknown): data is import('../contracts/generated').ConversationSearchHit;
 export function ConversationSearchPage(data: unknown): data is import('../contracts/generated').ConversationSearchPage;
 export function ConversationView(data: unknown): data is import('../contracts/generated').ConversationView;

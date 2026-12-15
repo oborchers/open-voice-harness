@@ -745,6 +745,16 @@ export type ProviderCredentialStatus =
 export type TranscriptVerificationResponse = TranscriptVerification | TranscriptCallVerification;
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "InboxKind".
+ */
+export type InboxKind = "notice" | "question" | "result";
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "InboxItem".
+ */
+export type InboxItem = InboxNotice | InboxQuestion | InboxResult;
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "CapabilityTool".
  */
 export type CapabilityTool = "read" | "glob" | "grep" | "web_fetch" | "write" | "edit" | "bash";
@@ -4380,6 +4390,94 @@ export interface ConversationPage {
   conversations: Conversation[];
   selectedId: ConversationId;
   nextCursor?: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "InboxOrigin".
+ */
+export interface InboxOrigin {
+  conversationId: ConversationId;
+  title: string;
+  createdAt: string;
+  sequence?: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "InboxNotice".
+ */
+export interface InboxNotice {
+  kind: "notice";
+  id: MessageId;
+  origin: InboxOrigin;
+  source: string;
+  time: string;
+  preview: string;
+  sourceRef?: string;
+  expiresAt?: string;
+  taskId?: TaskId;
+  taskTitle?: string;
+  delivery: "queued" | "handed_off" | "context_accepted" | "heard" | "uncertain";
+  modelHandoff?: "sent" | "accepted";
+  validity: NoticeValidity;
+  topic?: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "InboxQuestion".
+ */
+export interface InboxQuestion {
+  kind: "question";
+  id: MessageId;
+  origin: InboxOrigin;
+  source: string;
+  time: string;
+  preview: string;
+  sourceRef?: string;
+  expiresAt?: string;
+  taskId?: TaskId;
+  taskTitle?: string;
+  delivery: "queued" | "handed_off" | "context_accepted" | "heard" | "uncertain";
+  modelHandoff?: "sent" | "accepted";
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "InboxResult".
+ */
+export interface InboxResult {
+  kind: "result";
+  id: TaskId | CallId;
+  origin: InboxOrigin;
+  source: string;
+  time: string;
+  preview: string;
+  state: "completed" | "cancelled" | "failed" | "unknown";
+  subject: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "InboxPage".
+ */
+export interface InboxPage {
+  items: InboxItem[];
+  nextCursor?: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "InboxDetail".
+ */
+export interface InboxDetail {
+  item: InboxItem;
+  text: string;
+  optionLabels?: string[];
+  nextOffset?: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "InboxHidden".
+ */
+export interface InboxHidden {
+  id: MessageId;
+  hidden: true;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
