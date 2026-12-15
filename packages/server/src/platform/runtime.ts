@@ -41,6 +41,11 @@ export function globalFolder(): string {
   return resolve(homedir(), '.ovh');
 }
 export function readLayer(path: string): unknown {
+  return existsSync(path) ? parse(readFileSync(path, 'utf8')) : undefined;
+}
+
+/** Some preferences need to distinguish a missing file from an unreadable one. */
+export function readLayerStrict(path: string): unknown {
   try {
     return parse(readFileSync(path, 'utf8'));
   } catch (error) {

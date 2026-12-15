@@ -1,13 +1,13 @@
 import { costPeriods, costWarningReport, parseCostWarningPreferences, type Store } from '@ovh/core';
 import type { CostWarningPeriod, CostWarningPreferences, CostWarnings } from '@ovh/core/contracts';
 import { readDatabaseSnapshot } from '../platform/database';
-import { clock, readLayer, writeLayer, yieldToRuntime } from '../platform/runtime';
+import { clock, readLayerStrict, writeLayer, yieldToRuntime } from '../platform/runtime';
 
 const defaults: CostWarningPreferences = { timeZone: 'UTC' };
 
 function savedPreferences(path: string): CostWarningPreferences | undefined {
   try {
-    const saved = readLayer(path);
+    const saved = readLayerStrict(path);
     return saved === undefined ? defaults : parseCostWarningPreferences(saved);
   } catch {
     return undefined;

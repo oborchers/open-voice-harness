@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import type { CostWarnings } from '@ovh/core/contracts';
 import { join } from 'node:path';
+import { mkdirSync } from 'node:fs';
 import { costPeriods, costWarningReport, type UsageOwner } from '@ovh/core';
 import { configuration } from '@ovh/server';
 import { costWarningSettings } from '../../packages/server/src/bootstrap/cost-warnings';
@@ -148,6 +149,23 @@ test('a malformed saved preference is visible and saving new preferences restore
       preferencesAvailable: true,
       preferences: { timeZone: 'UTC', dailyUsd: 1 },
     });
+  } finally {
+    cleanup
+      .splice(0)
+      .reverse()
+      .forEach((close) => close());
+  }
+});
+
+test('a filesystem error reading preferences does not look like the default off state', async () => {
+  const options = workspace();
+  mkdirSync(join(options.home, 'state/cost-warnings.toml'), { recursive: true });
+  try {
+    const runtime = launch(options);
+    const endpoint = new URL('/v1/settings/cost-warnings', runtime.url);
+    const response = await fetch(endpoint);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ preferencesAvailable: false, periods: [] });
   } finally {
     cleanup
       .splice(0)

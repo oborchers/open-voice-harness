@@ -261,3 +261,25 @@ test('the smallest separately recorded decimal remains an amount', async () => {
     store.close();
   }
 });
+
+test('a later voice amount leaves earlier unmetered standby visible once', async () => {
+  const { store, a, owner, warnings } = fixture('2026-04-15T12:05:00.000Z');
+  const ledger = store.usage;
+  const gap = 'standby_usage_unavailable';
+  try {
+    ledger.openVoice({ ...owner, source: 'voice', providerGen: 1 }, 0.05);
+    ledger.voiceGap(a, 99, gap);
+    ledger.voiceGap(a, 1, gap);
+    ledger.voiceGap(a, 1, gap);
+    ledger.voice(a, 1, { reporting: 'cumulative', seconds: 60, final: true });
+    const read = await warnings({ ...utc, dailyUsd: 0.05 }, false);
+    expect(read.periods[0]).toMatchObject({
+      reached: true,
+      estimatedUsd: 0.05,
+      missing: { standby_usage_unavailable: 1 },
+    });
+  } finally {
+    store.close();
+  }
+  expect(() => ledger.voiceGap(a, 1, gap)).not.toThrow();
+});
