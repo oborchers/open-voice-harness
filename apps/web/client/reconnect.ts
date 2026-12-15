@@ -1,5 +1,6 @@
 import { retryDelay } from '@ovh/core/contracts';
 import type {
+  AudioControl,
   AudioSignal,
   AudioWelcome,
   ClientLink,
@@ -15,11 +16,12 @@ export class Reconnect {
   private attempts = 0;
   private cancel: (() => void) | undefined;
   private stopped = false;
+  private helloSent = false;
   constructor(
     private readonly ports: {
       connect: ClientPorts['connect'];
       scheduler: Scheduler;
-      open: () => void;
+      open: (current: () => boolean) => void;
       data: (value: string | Uint8Array) => void;
       lost: () => void;
     },
@@ -27,16 +29,17 @@ export class Reconnect {
   start(): void {
     if (this.stopped) return;
     const generation = ++this.generation;
+    const current = () => generation === this.generation;
     try {
       this.link = this.ports.connect({
         open: () => {
-          if (generation === this.generation) this.ports.open();
+          if (current()) this.ports.open(current);
         },
         data: (data) => {
-          if (generation === this.generation) this.ports.data(data);
+          if (current()) this.ports.data(data);
         },
         closed: () => {
-          if (generation === this.generation) this.lost();
+          if (current()) this.lost();
         },
       });
     } catch {
@@ -49,11 +52,15 @@ export class Reconnect {
     this.lost();
     return false;
   }
+  hello(data: string): void {
+    this.helloSent = this.send(data);
+  }
   private lost(): void {
     if (this.stopped) return;
     ++this.generation;
     this.link?.close();
     this.link = undefined;
+    this.helloSent = false;
     this.ports.lost();
     const delay = retryDelay(this.attempts++, this.ports.scheduler);
     this.cancel = this.ports.scheduler.after(delay, () => this.start());
@@ -61,12 +68,16 @@ export class Reconnect {
   connected(): void {
     this.attempts = 0;
   }
-  async finish(finalPosition: Promise<PlaybackProgress> | undefined): Promise<void> {
-    if (finalPosition) {
+  async finish(
+    finalPosition: Promise<PlaybackProgress> | undefined,
+    sendFinish: boolean,
+  ): Promise<void> {
+    const link = sendFinish && this.helloSent ? this.link : undefined;
+    if (link && finalPosition) {
       const progress = await this.boundedPosition(finalPosition);
-      if (progress?.evidence?.rtcSamples) this.send(JSON.stringify({ type: 'receipt', progress }));
+      if (progress?.evidence?.rtcSamples) link.send(JSON.stringify({ type: 'receipt', progress }));
     }
-    this.send(JSON.stringify({ type: 'finish' }));
+    link?.send(JSON.stringify({ type: 'finish' }));
     this.close();
   }
   private boundedPosition(
@@ -91,6 +102,28 @@ export class Reconnect {
   }
 }
 
+export function callHello(
+  rtc: boolean,
+  reconnecting: boolean,
+  resumeToken: string | undefined,
+  played: PlaybackProgress | undefined,
+): string {
+  const control: AudioControl = {
+    type: 'hello',
+    version: 1,
+    capabilities: [
+      ...(rtc ? (['rtc'] as const) : ([] as const)),
+      ...(reconnecting ? (['resume-only'] as const) : ([] as const)),
+    ],
+    ...(resumeToken ? { resumeToken } : {}),
+    ...(!reconnecting ? { newStart: true } : {}),
+    ...(played?.samplePosition !== undefined
+      ? { lastPlayed: { segment: played.segment, samplePosition: played.samplePosition } }
+      : {}),
+  };
+  return JSON.stringify(control);
+}
+
 export function terminalBeforeWelcome(reason: string, welcome: AudioWelcome | undefined): boolean {
   return (
     [
@@ -102,6 +135,7 @@ export function terminalBeforeWelcome(reason: string, welcome: AudioWelcome | un
       'provider_ended',
       'provider_expired',
       'call_ended',
+      'resume_unavailable',
       'silence_timeout',
       'time_limit',
     ].includes(reason) ||

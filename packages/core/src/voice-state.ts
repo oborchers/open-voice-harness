@@ -16,6 +16,13 @@ interface VoiceData {
   transcriptStart?: { sequence: number; time: string };
   lastCallEnd?: { sequence: number; time: string };
 }
+export interface VoiceClaim {
+  token: string;
+  resumeToken?: string;
+  newStart?: boolean;
+  resumeOnly?: boolean;
+}
+
 /** Durable resume ownership and conservative conversation memory, never PCM. */
 export class VoiceState {
   readonly calls: ConversationCalls;
@@ -82,14 +89,11 @@ export class VoiceState {
       )
       .run(id, JSON.stringify(data));
   }
-  claim(
-    id: SessionId,
-    input: { token: string; resumeToken?: string; newStart?: boolean },
-    digest: Digest,
-  ) {
+  claim(id: SessionId, input: VoiceClaim, digest: Digest) {
     const data = this.read(id);
     const resumed =
       input.resumeToken !== undefined && digest.hash(input.resumeToken) === data.token;
+    if (input.resumeOnly && !resumed) return;
     const gap = data.awayAt === null ? 0 : this.now() - data.awayAt;
     data.token = digest.hash(input.token);
     data.awayAt = null;
@@ -122,6 +126,7 @@ export class VoiceState {
   }
   endCall(id: SessionId): void {
     const data = this.read(id);
+    data.token = '';
     data.lastCallEnd = this.transcriptBoundary(id);
     this.write(id, data);
   }

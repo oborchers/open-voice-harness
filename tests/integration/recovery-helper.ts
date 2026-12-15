@@ -148,10 +148,15 @@ export function recoveryBrowser(url: string) {
     ws,
     closed,
     until,
-    async hello(resumeToken?: string) {
+    async hello(resumeToken?: string, resumeOnly = false) {
       await opened;
       ws.send(
-        JSON.stringify({ type: 'hello', version: 1, ...(resumeToken ? { resumeToken } : {}) }),
+        JSON.stringify({
+          type: 'hello',
+          version: 1,
+          ...(resumeToken ? { resumeToken } : {}),
+          ...(resumeOnly ? { capabilities: ['resume-only'] } : {}),
+        }),
       );
       const welcome = await until('welcome');
       await until('ready');

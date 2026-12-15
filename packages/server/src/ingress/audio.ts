@@ -294,18 +294,13 @@ export class VoiceRelay implements AudioRelay {
     }
     const token = this.options.token();
     const newStart = explicitCallStart(control) && !this.claimed;
-    let claim;
-    try {
-      claim = this.options.store.claimVoice(
-        this.session.id,
-        expected,
-        { ...control, token, newStart },
-        this.options.digest,
-      );
-    } catch {
-      this.channel.reject(link, 'taken_over');
-      return;
-    }
+    const claim = this.channel.claimVoice(
+      link,
+      expected,
+      { ...control, token, newStart },
+      this.options.digest,
+    );
+    if (!claim) return;
     if (newStart) this.recovery.reset();
     if (!this.claimed) this.options.callLifecycle?.startCall();
     if (this.claimed && !claim.resumed) {

@@ -14,7 +14,10 @@ import { parseConfig } from '@ovh/core';
 import { readLayer, writeLayer } from '../../packages/server/src/platform/runtime';
 import { oidcProtocol } from '../../packages/server/src/platform/oidc';
 import { endRunningCall } from '../../packages/server/src/platform/call-control';
+import { VoiceClient } from '../../apps/web/client/controller';
+import { virtualTime } from '../unit/time';
 import type {
+  AudioControl,
   AudioWelcome,
   CallStatus,
   ConversationSelection,
@@ -1410,6 +1413,163 @@ test('independent sign-ins can end only the displayed call after a reconnect, ta
   expect(await (await end(beforeSwitch.id)).json()).toEqual({ ended: false });
   expect(await read()).toMatchObject({ conversationId: switched.conversation.id });
 }, 10_000);
+
+function browserController(connect: () => ReturnType<typeof socket>) {
+  const time = virtualTime();
+  const hellos: Extract<AudioControl, { type: 'hello' }>[] = [];
+  const sent: string[] = [];
+  let audio: ReturnType<typeof socket>;
+  let changed = Promise.withResolvers<void>();
+  let status = '';
+  let closed = 0;
+  let captureStopped = 0;
+  const client = new VoiceClient({
+    scheduler: time.scheduler,
+    status(reason) {
+      status = reason;
+      changed.resolve();
+      changed = Promise.withResolvers<void>();
+    },
+    device: () => ({
+      prepare: () => Promise.resolve(),
+      configure: () => Promise.resolve(),
+      receive() {},
+      stop() {},
+      stopCapture() {
+        captureStopped++;
+        return 0;
+      },
+      play: () => Promise.resolve(),
+      close() {
+        closed++;
+        return Promise.resolve();
+      },
+    }),
+    connect(events) {
+      const { ws, opened, closed } = (audio = connect());
+      ws.onmessage = ({ data }) => events.data(data as string);
+      void opened.then(() => events.open());
+      void closed.then(() => events.closed());
+      return {
+        send(data) {
+          if (ws.readyState !== WebSocket.OPEN) return false;
+          if (typeof data === 'string') {
+            const control = JSON.parse(data) as AudioControl;
+            sent.push(control.type);
+            if (control.type === 'hello') hellos.push(control);
+          }
+          ws.send(typeof data === 'string' ? data : new Uint8Array(data));
+          return true;
+        },
+        close: () => ws.close(),
+      };
+    },
+  });
+  async function waitFor(phase: VoiceClient['phase']) {
+    while (client.phase !== phase) await changed.promise;
+  }
+  return {
+    hellos,
+    sent,
+    get status() {
+      return status;
+    },
+    get device() {
+      return { closed, captureStopped };
+    },
+    get phase() {
+      return client.phase;
+    },
+    async start() {
+      await client.start();
+      await waitFor('active');
+    },
+    async lose() {
+      audio.ws.close();
+      await audio.closed;
+      await waitFor('reconnecting');
+    },
+    async retry(phase: 'idle' | 'active') {
+      time.advance(4000);
+      await waitFor(phase);
+    },
+    end: () => client.finish(),
+  };
+}
+
+for (const scenario of ['resume', 'ended', 'same conversation', 'other conversation', 'restart']) {
+  test(`the web controller reconnects safely after ${scenario}`, async () => {
+    const config = setup();
+    let app = launch(config);
+    const phoneLogin = await login(app);
+    const desktopLogin = await login(app);
+    const headers = { Cookie: desktopLogin.cookie, Origin: origin };
+    const phone = browserController(() =>
+      socket(app, phoneLogin.cookie, undefined, 'Mozilla/5.0 (iPhone)'),
+    );
+    const desktop = browserController(() => socket(app, desktopLogin.cookie));
+    const status = async () =>
+      ((await (await app.request('/v1/call', { headers })).json()) as CallStatus).call;
+    const end = async (id: string): Promise<unknown> =>
+      (await app.request(`/v1/call/${id}/end`, { method: 'POST', headers })).json();
+
+    await phone.start();
+    const original = (await status())!;
+    expect(original.device).toBe('iPhone');
+    await phone.lose();
+    expect(await status()).toMatchObject({ id: original.id, state: 'disconnected' });
+    if (scenario === 'resume') {
+      await phone.retry('active');
+      expect(await status()).toMatchObject({
+        id: original.id,
+        conversationId: original.conversationId,
+      });
+      expect(phone.hellos[1]?.capabilities).toEqual(['resume-only']);
+      expect(typeof phone.hellos[1]?.resumeToken).toBe('string');
+      expect(phone.hellos[1]).not.toHaveProperty('newStart');
+      expect(phone.device.captureStopped).toBe(0);
+      await phone.end();
+      return;
+    }
+
+    expect(await end(original.id)).toEqual({ ended: true });
+    expect(await status()).toBeNull();
+    if (scenario === 'restart') {
+      app.runtime.close();
+      app = launch(config);
+    }
+    if (scenario === 'other conversation') {
+      const selected = await app.request('/v1/conversations', {
+        method: 'POST',
+        headers: { ...headers, 'Idempotency-Key': 'switch-away' },
+      });
+      expect(selected.status).toBe(200);
+    }
+    if (scenario.endsWith('conversation')) await desktop.start();
+    const successor = await status();
+    if (successor) {
+      expect(successor.id).not.toBe(original.id);
+      expect(successor.conversationId === original.conversationId).toBe(
+        scenario === 'same conversation',
+      );
+    }
+
+    await phone.retry('idle');
+    expect(phone.status).toBe(scenario === 'ended' ? 'call_ended' : 'resume_unavailable');
+    expect(phone.device).toEqual({ closed: 1, captureStopped: 1 });
+    expect(phone.sent).not.toContain('finish');
+    expect(await end(original.id)).toEqual({ ended: false });
+    expect((await status())?.id).toBe(successor?.id);
+    if (successor) {
+      expect(desktop.phase).toBe('active');
+      expect(await status()).toMatchObject({
+        conversationId: successor.conversationId,
+        state: 'ready',
+      });
+      await desktop.end();
+    }
+  });
+}
 
 test('the inbox shares the operator browser boundary for reads and cleanup', async () => {
   const s = setup('', subject, 'api_scope="local"');

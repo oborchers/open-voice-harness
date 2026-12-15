@@ -28,7 +28,7 @@ import { TypedInputs } from './typed-inputs';
 import { Conversations } from './conversations';
 import { ConversationMemory } from './conversation-memory';
 import { noticeIsCurrent } from './notice-validity';
-import { VoiceState } from './voice-state';
+import { VoiceState, type VoiceClaim } from './voice-state';
 import {
   actionableCalls,
   failedForwards,
@@ -244,15 +244,11 @@ export class Store {
       return session;
     });
   }
-  claimVoice(
-    id: SessionId,
-    expected: number,
-    input: { token: string; resumeToken?: string; newStart?: boolean },
-    digest: Digest,
-  ) {
+  claimVoice(id: SessionId, expected: number, input: VoiceClaim, digest: Digest) {
     return this.transaction(() => {
       if (this.session(id).clientGen !== expected) throw new Conflict('taken_over');
       const recovery = this.voice.claim(id, input, digest);
+      if (!recovery) throw new Conflict('resume_unavailable');
       const session = this.connect(id, 'client');
       return { session, ...recovery };
     });

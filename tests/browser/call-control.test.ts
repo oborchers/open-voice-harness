@@ -34,6 +34,7 @@ function relay(origin: URL, request: Request): Promise<WebSocket> {
 
 interface AudioPeer {
   upstream: WebSocket;
+  phone: boolean;
 }
 
 function browserProxy(cwd: string, target: () => URL) {
@@ -46,11 +47,12 @@ function browserProxy(cwd: string, target: () => URL) {
     async fetch(request, server) {
       const { pathname, search } = new URL(request.url);
       if (pathname === '/v1/audio') {
-        if (offline) return new Response('Test network loss', { status: 503 });
+        const phone = request.headers.get('User-Agent')?.includes('iPhone') ?? false;
+        if (offline && phone) return new Response('Test network loss', { status: 503 });
         const upstream = await relay(target(), request);
         if (
           server.upgrade(request, {
-            data: { upstream },
+            data: { upstream, phone },
             headers: { 'Sec-WebSocket-Protocol': 'ovh.audio.v1' },
           })
         )
@@ -89,7 +91,9 @@ function browserProxy(cwd: string, target: () => URL) {
     server,
     lose() {
       offline = true;
-      for (const client of clients) client.close(1012);
+      for (const client of clients) {
+        if (client.data.phone) client.close(1012);
+      }
     },
     restore() {
       offline = false;
@@ -194,8 +198,11 @@ async function phonePage(browser: Awaited<ReturnType<typeof chromium.launch>>, u
     userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15',
   });
   await phone.addInitScript(() => {
-    navigator.mediaDevices.getUserMedia = () =>
-      Promise.resolve(new AudioContext().createMediaStreamDestination().stream);
+    navigator.mediaDevices.getUserMedia = () => {
+      const { stream } = new AudioContext().createMediaStreamDestination();
+      Object.assign(window, { testMicrophone: stream });
+      return Promise.resolve(stream);
+    };
   });
   await signIn(phone, url);
   return phone;
@@ -348,6 +355,99 @@ test('phone call view keeps live work and routes each answer to its own request'
     expect(store.record(taskId)?.state).toBe('running');
     await view.getByRole('button', { name: 'History' }).tap();
     await phone.getByRole('button', { name: 'Resume conversation', exact: true }).waitFor();
+  } finally {
+    for (const close of fixture.cleanup) await close();
+  }
+}, 30_000);
+
+test('a returning phone leaves the newer desktop call and its running task intact', async () => {
+  const fixture = callFixture();
+  try {
+    const browser = await chromium.launch();
+    fixture.cleanup.unshift(() => browser.close());
+    const phone = await phonePage(browser, fixture.url);
+    const desktop = await browser.newPage({
+      baseURL: fixture.url.href,
+      ignoreHTTPSErrors: true,
+      viewport: { width: 1200, height: 900 },
+    });
+    await desktop.addInitScript(() => {
+      navigator.mediaDevices.getUserMedia = () =>
+        Promise.resolve(new AudioContext().createMediaStreamDestination().stream);
+    });
+    await signIn(desktop, fixture.url);
+
+    await phone.bringToFront();
+    await phone.getByRole('button', { name: 'Start conversation', exact: true }).tap();
+    await banner(phone).getByText('This browser').waitFor();
+    await openCallView(phone).tap();
+    const phoneCall = callView(phone);
+    await phoneCall.getByText('Listening', { exact: true }).waitFor();
+    const microphone = await phone.evaluateHandle(
+      () =>
+        (window as Window & { testMicrophone?: MediaStream }).testMicrophone!.getAudioTracks()[0]!,
+    );
+    expect(await microphone.evaluate((track) => track.readyState)).toBe('live');
+    const original = (await status(phone))!;
+    const taskId = runningTask(fixture, original);
+    const workBefore = fixture.runtime.store.record(taskId);
+    const endPath = `/v1/call/${original.id}/end`;
+
+    fixture.audio.lose();
+    await phoneCall.getByText('Restoring connection', { exact: true }).waitFor();
+    await desktop.bringToFront();
+    await banner(desktop).getByText('Call connection lost').waitFor();
+    await openCallView(desktop).click();
+    const desktopCall = callView(desktop);
+    const end = desktop.waitForResponse(
+      (response) => response.request().method() === 'POST' && response.url().endsWith(endPath),
+    );
+    await desktopCall.getByRole('button', { name: 'End call', exact: true }).click();
+    expect(await (await end).json()).toEqual({ ended: true });
+    await desktopCall.getByText('Call ended', { exact: true }).waitFor();
+    await desktopCall.getByRole('button', { name: 'History' }).click();
+    await desktop.getByRole('button', { name: 'Resume conversation', exact: true }).click();
+    await banner(desktop).getByText('This browser').waitFor();
+    await openCallView(desktop).click();
+    await desktopCall.getByText('Listening', { exact: true }).waitFor();
+    const successor = (await status(desktop))!;
+    expect(successor.conversationId).toBe(original.conversationId);
+    expect(successor.id).not.toBe(original.id);
+    const connections = fixture.live.connections;
+
+    fixture.audio.restore();
+    await phone.bringToFront();
+    await phoneCall.getByText('Call ended', { exact: true }).waitFor();
+    await phoneCall
+      .getByText('The previous connection could not be restored. Start a call to continue.', {
+        exact: true,
+      })
+      .waitFor();
+    expect(await microphone.evaluate((track) => track.readyState)).toBe('ended');
+    await phoneCall.getByRole('button', { name: 'History' }).tap();
+    expect((await status(desktop))?.id).toBe(successor.id);
+    expect(fixture.live.connections).toBe(connections);
+
+    expect(
+      await (
+        await desktop.request.post(endPath, { headers: { Origin: fixture.url.origin } })
+      ).json(),
+    ).toEqual({ ended: false });
+    expect((await status(desktop))?.id).toBe(successor.id);
+    expect(await desktopCall.getByText('Listening', { exact: true }).isVisible()).toBe(true);
+    expect(fixture.live.open).toBe(true);
+    expect(fixture.runtime.store.record(taskId)).toEqual(workBefore);
+
+    // The existing UI offers Resume conversation once there is no active call.
+    await desktop.bringToFront();
+    await desktopCall.getByRole('button', { name: 'End call', exact: true }).click();
+    await desktopCall.getByText('Call ended', { exact: true }).waitFor();
+    await phone.bringToFront();
+    await phone.getByRole('button', { name: 'Resume conversation', exact: true }).tap();
+    await banner(phone).getByText('This browser').waitFor();
+    const restarted = (await status(phone))!;
+    expect(restarted.conversationId).toBe(original.conversationId);
+    expect(restarted.id).not.toBe(successor.id);
   } finally {
     for (const close of fixture.cleanup) await close();
   }
