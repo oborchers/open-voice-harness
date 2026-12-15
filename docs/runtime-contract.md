@@ -465,6 +465,11 @@ with increasing delays capped at 30 seconds. Random variation spreads retries. A
 or audio device may require a gesture. A takeover ends the displaced client
 with `taken_over`.
 
+The browser requests resume-only recovery after a socket failure. When the
+previous connection cannot be restored, the browser stops capture and tells
+the user to start a call to continue. This also applies if the first
+`welcome` or the `welcome` carrying a rotated token was lost.
+
 The relay holds unplayed PCM during a disconnect and resumes at
 `hello.lastPlayed`. Playback receipts release acknowledged packets.
 The relay retains up to 32 MiB of unplayed PCM per call. Set
@@ -501,12 +506,19 @@ publish a fixed idle duration on its WebSocket settings page.
 [Cloudflare WebSocket idle timeout](https://developers.cloudflare.com/network/websockets/#idle-timeout)
 
 `hello` claims the lease atomically against the client generation observed when
-the socket attached. Concurrent claims admit one winner. A new successful claim
-rotates a resume token, stored only through its digest. An invalid or absent token
-is a takeover without replay. A takeover retains the open provider but advances
-the playback epoch. A valid resume with the same provider retains the epoch and provider, and
-stamps replay with the new client generation. These tokens do not replace the
-existing HTTP/socket authentication or Host/Origin checks.
+the socket attached. Concurrent claims admit one winner. A successful claim
+rotates a resume token, stored only through its digest. A confirmed call end
+invalidates the token, including across a server restart. A valid token can
+still recover an interrupted call after a server process crash.
+
+With `resume-only` in `hello.capabilities`, an invalid or absent token rejects
+the socket with `resume_unavailable` before changing the lease. A known ended
+call can return `call_ended`. Without the capability, an invalid or absent
+token is a takeover without replay. A takeover retains the open provider but
+advances the playback epoch. A valid resume with the same provider retains the
+epoch and provider, and stamps replay with the new client generation. These
+tokens do not replace the existing HTTP/socket authentication or Host/Origin
+checks.
 
 `maxSessionSeconds` optionally limits provider-open time in a call, including
 grace and renewals. SQLite retains that time through a restart. An explicit Start
@@ -639,7 +651,8 @@ A repeated action returns `{"ended": false}` once that call has ended or been
 replaced, even if a new call is active in the same conversation. A reconnect
 with a valid resume token retains the call ID and elapsed time. A replacement
 without a valid resume token gets a new ID and duration, even when the relay
-can reuse its provider connection. An audio client that has lost its
+can reuse its provider connection. Resume-only recovery cannot make such a
+replacement. An audio client that has lost its
 connection remains visible as `disconnected` while the call can be recovered
 or ended. Agent work and its results stay with the original conversation.
 Both routes accept a signed-in browser or a direct request to an

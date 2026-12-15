@@ -5,7 +5,7 @@ import { Database } from 'bun:sqlite';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
-import type { AttentionItem, MessageView, AgentAcceptance } from '@ovh/core/contracts';
+import type { AttentionItem, MessageView, AgentAcceptance, CallStatus } from '@ovh/core/contracts';
 import { rpc } from './mcp-helper';
 import { httpPeer, cleanup as mcpCleanup } from './mcp-helpers';
 import { recoveryProcess, recoveryBrowser, invoke } from './recovery-helper';
@@ -84,6 +84,28 @@ async function connect(child: RecoveryProcess) {
 const state = (child: RecoveryProcess) => child.command<RecoveryState>('state');
 const effects = (cwd: string, file = 'effects') =>
   readFileSync(join(cwd, file), 'utf8').trim().split('\n');
+
+test('resume-only keeps the call ID after the server process is killed', async () => {
+  const options = setup();
+  const first = await launch(options);
+  const browser = recoveryBrowser(first.url);
+  const welcome = await browser.hello();
+  const status = async (url: string) =>
+    ((await (await fetch(new URL('/v1/call', url))).json()) as CallStatus).call;
+  const prior = (await status(first.url))!;
+  expect(await first.kill()).toEqual({ code: null, signal: 'SIGKILL' });
+  await browser.closed;
+
+  const restarted = await launch(options);
+  const recovered = recoveryBrowser(restarted.url);
+  cleanup.push(() => recovered.ws.close());
+  expect(await recovered.hello(welcome.resumeToken, true)).toMatchObject({ resumed: true });
+  expect(await status(restarted.url)).toMatchObject({
+    id: prior.id,
+    conversationId: prior.conversationId,
+    state: 'ready',
+  });
+});
 
 for (const mode of ['pending', 'complete']) {
   test(`SIGKILL at ${mode} tool effect reopens the journal without repeating the effect`, async () => {

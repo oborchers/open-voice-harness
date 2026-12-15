@@ -10,7 +10,7 @@ import type {
 } from '@ovh/core/contracts';
 import type { SpeechEvent } from '../audio/detector';
 import type { WorkletEvent } from '../audio/bridge';
-import { callWarning, endTone, Reconnect, terminalBeforeWelcome } from './reconnect';
+import { callHello, callWarning, endTone, Reconnect, terminalBeforeWelcome } from './reconnect';
 import { CallStartup } from './call-startup';
 import { FirstExchange } from './first-exchange';
 import { limitLine } from '../state/call';
@@ -77,15 +77,18 @@ export class VoiceClient {
       this.link = new Reconnect({
         connect: (events) => this.ports.connect(events),
         scheduler: this.ports.scheduler,
-        open: () => {
+        open: (current) => {
           if (this.device?.position) {
             void this.device
               .position()
               .then((progress) => {
+                if (!current()) return;
                 if (progress) this.lastProgress = progress;
                 this.opened(token);
               })
-              .catch(() => this.finish('error'));
+              .catch(() => {
+                if (current()) return this.finish('error');
+              });
           } else this.opened(token);
         },
         data: (value) => {
@@ -197,20 +200,16 @@ export class VoiceClient {
   }
   private opened(token: number): void {
     if (token !== this.token) return;
-    this.socketReady = true;
     this.startup.socketOpened();
     this.diagnosticCount = 0;
-    const played = this.lastProgress;
-    this.send({
-      type: 'hello',
-      version: 1,
-      capabilities: this.device?.offer && this.device.answer ? ['rtc'] : [],
-      ...(this.resumeToken ? { resumeToken: this.resumeToken } : {}),
-      ...(!this.reconnecting ? { newStart: true } : {}),
-      ...(played?.samplePosition !== undefined
-        ? { lastPlayed: { segment: played.segment, samplePosition: played.samplePosition } }
-        : {}),
-    });
+    this.link?.hello(
+      callHello(
+        !!(this.device?.offer && this.device.answer),
+        this.reconnecting,
+        this.resumeToken,
+        this.lastProgress,
+      ),
+    );
   }
   private generations() {
     const w = this.welcome!;
@@ -253,6 +252,7 @@ export class VoiceClient {
     this.ready();
   }
   private acceptWelcome(event: AudioWelcome, token: number): Promise<void> {
+    this.socketReady = true;
     if (!event.resumed || event.providerGen !== this.welcome?.providerGen) {
       this.ports.context?.(undefined);
       this.exchange?.reset();
@@ -571,6 +571,7 @@ export class VoiceClient {
     this.stopDiagnostics = () => {};
     const device = this.device;
     const link = this.link;
+    const finishLink = this.socketReady || reason === 'ended';
     const finalPosition = this.socketReady ? device?.finalPosition?.() : undefined;
     const cancelReconnect = reason === 'ended' && this.reconnecting;
     this.stopCapture(device, reason);
@@ -586,7 +587,7 @@ export class VoiceClient {
     this.stopReason = undefined;
     this.ports.status(reason);
     device?.stop();
-    await link?.finish(finalPosition);
+    await link?.finish(finalPosition, finishLink);
     if (!cancelReconnect) await endTone(device, reason, this.everReady);
     try {
       await device?.close();

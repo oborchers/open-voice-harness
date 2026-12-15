@@ -194,6 +194,69 @@ function peer() {
 }
 const events: LiveSocketEvents = { open() {}, message() {}, error() {}, closed() {} };
 
+test('WebRTC resume-only keeps a valid call and rejects an obsolete or absent token', async () => {
+  const rtc = peer();
+  const app = start(options(), { webRtc: rtc.provider });
+  cleanup.push(() => app.close());
+  const base = new URL(app.url);
+  const status = async () =>
+    ((await (await fetch(new URL('/v1/call', base))).json()) as CallStatus).call;
+  const end = async (id: string): Promise<unknown> =>
+    (
+      await fetch(new URL(`/v1/call/${id}/end`, base), {
+        method: 'POST',
+        headers: { Origin: base.origin },
+      })
+    ).json();
+  async function connect(resumeToken?: unknown) {
+    const client = browser(app.url);
+    await client.opened;
+    client.send({
+      type: 'hello',
+      version: 1,
+      ...(resumeToken
+        ? { resumeToken, capabilities: ['rtc', 'resume-only'] }
+        : { newStart: true, capabilities: ['rtc'] }),
+    });
+    const welcome = await client.until('welcome');
+    const { clientGen, providerGen, playbackEpoch } = welcome;
+    await client.until('rtc.offer_requested');
+    client.send({ type: 'webrtc_offer', clientGen, providerGen, playbackEpoch, sdp: offer });
+    await client.until('ready');
+    return { client, welcome };
+  }
+
+  const first = await connect();
+  const original = (await status())!;
+  first.client.socket.close();
+  await first.client.closed;
+  expect(await status()).toMatchObject({ id: original.id, state: 'disconnected' });
+  const resumed = await connect(first.welcome['resumeToken']);
+  expect(resumed.welcome['resumed']).toBe(true);
+  expect(await status()).toMatchObject({ id: original.id, state: 'ready' });
+  resumed.client.socket.close();
+  await resumed.client.closed;
+  expect(await end(original.id)).toEqual({ ended: true });
+
+  await connect();
+  const successor = (await status())!;
+  expect(successor.id).not.toBe(original.id);
+  for (const resumeToken of [resumed.welcome['resumeToken'], undefined]) {
+    const late = browser(app.url);
+    await late.opened;
+    late.send({ type: 'hello', version: 1, capabilities: ['rtc', 'resume-only'], resumeToken });
+    expect(await late.until('connection')).toMatchObject({ reason: 'resume_unavailable' });
+    await late.closed;
+    expect(await status()).toMatchObject({
+      id: successor.id,
+      conversationId: original.conversationId,
+      state: 'ready',
+    });
+  }
+  expect(await end(original.id)).toEqual({ ended: false });
+  expect(rtc.requests).toHaveLength(3);
+});
+
 test('WebRTC reports its voice and waits for acknowledgment before reporting a reasoning change', async () => {
   const rtc = peer();
   const app = start(options(), { webRtc: rtc.provider });

@@ -1,4 +1,4 @@
-import { parseAudioControl } from '@ovh/core';
+import { Conflict, parseAudioControl } from '@ovh/core';
 import { decodeAudio, encodeAudio, InputError } from '@ovh/core/contracts';
 import type { Store } from '@ovh/core';
 import type {
@@ -7,6 +7,7 @@ import type {
   AudioPacket,
   ClientLease,
   ClientLink,
+  Digest,
   LiveAdapter,
   LiveEvent,
   ResolvedLive,
@@ -96,6 +97,23 @@ export class AudioChannel {
 
   expected(link: ClientLink): number | undefined {
     return this.pending.get(link);
+  }
+
+  claimVoice(
+    link: ClientLink,
+    expected: number,
+    control: Extract<AudioControl, { type: 'hello' }> & { token: string },
+    digest: Digest,
+  ) {
+    const { store, sessionId } = this.options;
+    const resumeOnly =
+      control.capabilities?.some((capability) => capability === 'resume-only') ?? false;
+    try {
+      return store.claimVoice(sessionId, expected, { ...control, resumeOnly }, digest);
+    } catch (error) {
+      const unavailable = error instanceof Conflict && error.message === 'resume_unavailable';
+      this.reject(link, unavailable ? 'resume_unavailable' : 'taken_over');
+    }
   }
 
   claim(link: ClientLink, session: Session, newCall: boolean): void {

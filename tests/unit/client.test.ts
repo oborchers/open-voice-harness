@@ -731,7 +731,7 @@ test('network reconnect keeps one device and sends rotated token with actual las
   expect(hello).toEqual({
     type: 'hello',
     version: 1,
-    capabilities: ['rtc'],
+    capabilities: ['rtc', 'resume-only'],
     resumeToken: 'resume-token',
     lastPlayed: { segment: 0, samplePosition: 4 },
   });
@@ -746,6 +746,56 @@ test('network reconnect keeps one device and sends rotated token with actual las
   await f.client.finish();
   expect(f.time.pending).toBe(0);
 });
+
+for (const loss of ['before open', 'before welcome', 'after token rotation']) {
+  test(`an automatic attempt after socket loss ${loss} needs valid resume proof`, async () => {
+    const f = fixture(false, true);
+    if (loss === 'after token rotation') {
+      await f.start();
+      f.network.closed();
+      f.time.advance(4000);
+      f.network.open();
+      // The server accepted this reconnect, but its rotated token never arrived.
+    } else {
+      await f.client.start();
+      if (loss === 'before welcome') f.network.open();
+    }
+    f.network.closed();
+    f.time.advance(4000);
+    f.network.open();
+    expect(JSON.parse(f.sent.at(-1) as string)).toEqual({
+      type: 'hello',
+      version: 1,
+      capabilities: ['rtc', 'resume-only'],
+      ...(loss === 'after token rotation' ? { resumeToken: 'resume-token' } : {}),
+    });
+    const sent = f.sent.length;
+    f.network.data(
+      JSON.stringify({ type: 'connection', reason: 'resume_unavailable', providerGen: 1 }),
+    );
+    await settle();
+    expect(f.client.phase).toBe('idle');
+    expect(f.states.at(-1)).toBe('resume_unavailable');
+    expect(f.captureStops).toBe(1);
+    expect(f.counts.closes).toBe(1);
+    expect(f.sent).toHaveLength(sent);
+    expect(f.time.pending).toBe(0);
+  });
+}
+
+test('explicit hangup after hello sends finish on its current link before welcome', async () => {
+  const f = fixture(false, true);
+  await f.client.start();
+  f.network.open();
+  await f.client.finish();
+  expect(f.sent.map((data) => JSON.parse(data as string) as unknown)).toEqual([
+    { type: 'hello', version: 1, capabilities: ['rtc'], newStart: true },
+    { type: 'finish' },
+  ]);
+  expect(f.captureStops).toBe(1);
+  expect(f.time.pending).toBe(0);
+});
+
 test('client retries past the old ceiling until canceled; takeover stays terminal', async () => {
   const f = fixture();
   await f.start();
