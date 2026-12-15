@@ -12,25 +12,29 @@ import {
   rmSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { initializeSchema, runtimeSchemaVersion } from '@ovh/core';
 import type { DatabasePort } from '@ovh/core/contracts';
+
+export interface RuntimeSchema {
+  version: number;
+  initialize(db: DatabasePort, beforeUpgrade?: (version: number) => void): void;
+}
 
 function schemaVersion(db: DatabasePort): number {
   return (db.query('PRAGMA user_version').get() as { user_version: number }).user_version;
 }
 
-export function prepareRuntimeSchema(path: string, db: DatabasePort): void {
+export function prepareRuntimeSchema(path: string, db: DatabasePort, schema: RuntimeSchema): void {
   let version = schemaVersion(db);
   if (version === 0) {
     // Keep an empty database at version 0 until it is fully initialized, so a
     // concurrent opener cannot mistake a fresh install for an existing one.
     version = db.transaction(() => {
       const current = schemaVersion(db);
-      if (current === 0) initializeSchema(db);
+      if (current === 0) schema.initialize(db);
       return current;
     });
   }
-  if (version <= 0 || version >= runtimeSchemaVersion) return;
+  if (version <= 0 || version >= schema.version) return;
 
   const source = realpathSync(path);
   const directory = `${source}.backups`;
@@ -48,7 +52,7 @@ export function prepareRuntimeSchema(path: string, db: DatabasePort): void {
     }
   });
   try {
-    initializeSchema(db, (current) =>
+    schema.initialize(db, (current) =>
       backupOperation(directory, () => save(source, directory, current)),
     );
   } finally {
