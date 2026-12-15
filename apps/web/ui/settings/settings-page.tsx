@@ -1,5 +1,5 @@
 import { ArrowLeft, ChevronLeft, ChevronRight, Folder } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
+import { useEffect, useRef, type ReactNode, type Ref } from 'react';
 import { narrowQuery, type BrowserEnv } from '../../platform/browser';
 import { Button } from '../button';
 import { cn } from '../cn';
@@ -101,22 +101,7 @@ function PageHead({
   );
 }
 
-function useConfiguration(ports: ContentProps['ports']) {
-  const [configuration, setConfiguration] = useState<ContentProps['configuration']>();
-  useEffect(() => {
-    let current = true;
-    void ports.api.effectiveConfig().then(
-      (config) => current && setConfiguration(config),
-      () => {},
-    );
-    return () => {
-      current = false;
-    };
-  }, [ports]);
-  return configuration;
-}
-
-type Props = Omit<ContentProps, 'configuration'> & {
+type Props = ContentProps & {
   page: PageId | '';
   folder: string | undefined;
   livePreferences: LivePreferences;
@@ -196,7 +181,6 @@ function useSettingsFocus({ later }: BrowserEnv, page: PageId | '', phone: boole
 export function SettingsPage({ page, folder, status, livePreferences, ...content }: Props) {
   const { env } = content.ports;
   const phone = useMedia(content.ports, narrowQuery);
-  const configuration = useConfiguration(content.ports);
   const shown = page || 'models';
   const list = phone && !page;
   const { container, heading, main } = useSettingsFocus(env, list ? '' : shown, phone);
@@ -235,9 +219,7 @@ export function SettingsPage({ page, folder, status, livePreferences, ...content
                 }
               />
               <LiveContent preferences={livePreferences} env={env} page={shown} folder={folder} />
-              {!list && (
-                <PageContent key={shown} {...content} page={shown} configuration={configuration} />
-              )}
+              {!list && <PageContent key={shown} {...content} page={shown} />}
             </div>
           </div>
         </main>

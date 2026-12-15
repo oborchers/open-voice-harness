@@ -28,7 +28,6 @@ export interface ContentProps {
   ports: Ports;
   auth: Awaited<ReturnType<Api['auth']>> | undefined;
   calling: boolean;
-  configuration: Awaited<ReturnType<Api['effectiveConfig']>> | undefined;
 }
 
 export function LiveContent({
@@ -130,7 +129,13 @@ export function PageContent({ page, ...props }: ContentProps & { page: PageId })
     case 'account':
       return <Account auth={props.auth} calling={props.calling} signIn={signIn} />;
     case 'advanced':
-      return <Advanced configuration={props.configuration} />;
+      return (
+        <Loaded load={() => api.effectiveConfig()} signIn={signIn}>
+          {(configuration) => (
+            <Advanced configuration={configuration} navigate={env.route.replace} />
+          )}
+        </Loaded>
+      );
     case 'updates':
       return <Updates api={api} env={env} signIn={signIn} />;
   }
