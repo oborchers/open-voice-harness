@@ -240,6 +240,12 @@ Upload a file with `POST /v1/conversations/{id}/attachments`, using
 attachment disposition and `nosniff`. It uses the same authentication and
 Origin rules. Another conversation cannot reference this upload.
 
+Add `includeAttachmentStatus=true` to `GET /v1/conversations/{id}` to annotate
+local attachment references in the returned transcript page. The optional
+`availability` field reports `available` or `missing` at read time. This
+check reads file metadata without opening the attachment. References the
+server cannot check have no availability field.
+
 `GET /v1/conversations` reports these limits as `attachments`, so that the
 browser can refuse a file before uploading it.
 `profile.attachments.maxBytes` defaults to 20 MiB per file.

@@ -14,6 +14,7 @@
 - See the current call across signed-in browsers and end the displayed call from another device. The workspace shows the call's conversation, duration and connection state, and independent work continues after hangup.
 - Copy the original text of a single spoken or typed answer from its transcript entry. If the clipboard is unavailable, the answer remains available for manual selection.
 - See how agents run delegated work alongside the call's reasoning model. Tasks keep their original execution route in conversation history.
+- Download a conversation's stored transcript as UTF-8 Markdown from its options menu. The file includes timestamps, speakers, tool activity and attachment references, with notes for interrupted playback and missing files.
 
 ### Fixed
 

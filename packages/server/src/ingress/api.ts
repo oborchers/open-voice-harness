@@ -285,7 +285,7 @@ function apiState(options: ApiOptions) {
         if (!options.resolveLive) throw new ServiceUnavailable('Live setup required');
         return options.resolveLive().transport;
       },
-      attachments: options.conversationInputs?.attachments.policy,
+      attachments: options.conversationInputs?.attachments,
     }),
   };
 }

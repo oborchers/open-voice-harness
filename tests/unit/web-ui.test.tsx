@@ -1066,6 +1066,50 @@ test('deleting asks first, explains unfinished work and leaves the deleted view'
   expect(named('Release notes')).toBeUndefined();
   expect(page()).toContain('What can I do for you?');
 });
+test('export retries the requested history and downloads once after a successful read', async () => {
+  const app = fakes([narrowQuery]);
+  const id = conversationId(2);
+  app.histories[id] = [entry(2, 1, 'user', 'Grüße aus dem gespeicherten Gespräch')];
+  const view = app.ports.api.view.bind(app.ports.api);
+  const downloads: { file: Blob; name: string }[] = [];
+  app.env.download = (file, name) => downloads.push({ file, name });
+  const waiting = Promise.withResolvers<never>();
+  const outcomes = [() => waiting.promise, () => view(conversationId(1)), () => view(id)];
+  app.ports.api.view = (requested, options) => {
+    if (!options) return view(requested);
+    expect(requested).toBe(id);
+    expect(options.includeAttachmentStatus).toBe(true);
+    return outcomes.shift()!();
+  };
+  await render(app);
+  await click('Show conversations');
+  await click('Import test');
+  await click('Show conversations');
+  const start = async () => {
+    await openOptions('Release notes');
+    await click('Download Markdown');
+  };
+  await start();
+  expect(page()).toContain('Preparing download…');
+  expect(downloads).toEqual([]);
+  await click('Close conversations');
+  await push(() => waiting.reject(new Error('Page two failed')));
+  await click('Show conversations');
+  expect(page()).toContain('Could not download. Try Download Markdown again.');
+  expect(downloads).toEqual([]);
+  await start();
+  expect(page()).toContain('Could not download. Try Download Markdown again.');
+  expect(downloads).toEqual([]);
+  await start();
+  expect(page()).toContain('Download started.');
+  expect(downloads).toHaveLength(1);
+  const { file, name } = downloads[0]!;
+  expect(file.type).toBe('text/markdown;charset=utf-8');
+  expect(await file.text()).toContain('Grüße aus dem gespeicherten Gespräch');
+  expect(name).toBe(`Release notes-${id}.md`);
+  expect(get('Import test').getAttribute('aria-current')).toBe('page');
+});
+
 test('loading failures are shown instead of an empty success', async () => {
   const app = fakes();
   await render(app);
@@ -1136,6 +1180,22 @@ test('the shipped entry mounts on real browser adapters', async () => {
   });
   await settle();
   expect(page()).toContain('Setup status is unavailable.');
+});
+test('the browser download uses a temporary local link', () => {
+  let link: HTMLAnchorElement | undefined;
+  const clicked = (event: Event) => {
+    event.preventDefault();
+    if (event.target instanceof HTMLAnchorElement) link = event.target;
+  };
+  document.body.addEventListener('click', clicked);
+  try {
+    browserPorts().env.download(new Blob(['export']), 'conversation.md');
+    expect(link?.download).toBe('conversation.md');
+    expect(link?.href).toStartWith('blob:');
+    expect(link?.isConnected).toBe(false);
+  } finally {
+    document.body.removeEventListener('click', clicked);
+  }
 });
 test('the bundle entry mounts the app and stops its stream when the page goes', async () => {
   document.body.innerHTML = '<div id="root"></div>';

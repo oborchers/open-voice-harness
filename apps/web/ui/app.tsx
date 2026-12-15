@@ -10,7 +10,7 @@ import { AudioRecovery } from './device-options';
 import { CallElsewhere } from './call-elsewhere';
 import { useCallView } from './call-view';
 import { Composer } from './composer';
-import { ConversationList } from './conversation-list';
+import { ConversationList, useConversationDownload } from './conversation-list';
 import { DeleteDialog } from './delete-dialog';
 import { Drawer } from './drawer';
 import { DropZone } from './drop-zone';
@@ -231,6 +231,7 @@ function emptyText(ws: Workspace, here: boolean): string {
 
 function Navigation({ ws, panels, signedIn, settings, settingsButton }: NavigationProps) {
   const page = ws.conversations.page;
+  const download = useConversationDownload(ws.download);
   const then = (action: () => void) => () => {
     action();
     panels.close();
@@ -247,6 +248,7 @@ function Navigation({ ws, panels, signedIn, settings, settingsButton }: Navigati
       open={(id) => then(() => ws.open(id))()}
       home={then(ws.home)}
       loadMore={ws.conversations.loadMore}
+      download={download}
       remove={(conversation) => then(() => ws.askDelete(conversation))()}
       {...(panels.narrow ? { close: panels.close } : { collapse: panels.hideNav })}
     />

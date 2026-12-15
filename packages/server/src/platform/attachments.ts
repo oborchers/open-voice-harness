@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync, existsSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { InputError, parseId } from '@ovh/core/contracts';
 import type {
@@ -74,6 +74,13 @@ export class AttachmentFiles implements ConversationAttachments {
   read(session: SessionId, id: AttachmentId): Uint8Array {
     this.metadata(session, id);
     return readFileSync(this.path(session, id));
+  }
+  exists(session: SessionId, id: AttachmentId): boolean {
+    const path = this.path(session, id);
+    return (
+      statSync(path, { throwIfNoEntry: false })?.isFile() === true &&
+      statSync(`${path}.json`, { throwIfNoEntry: false })?.isFile() === true
+    );
   }
   source(session: SessionId, id: AttachmentId) {
     const attachment = this.metadata(session, id);

@@ -271,6 +271,7 @@ export interface ConversationAttachments {
     id: import('./generated').AttachmentId,
   ): import('./generated').ConversationAttachment;
   read(session: SessionId, id: import('./generated').AttachmentId): Uint8Array;
+  exists(session: SessionId, id: import('./generated').AttachmentId): boolean;
   source(
     session: SessionId,
     id: import('./generated').AttachmentId,
