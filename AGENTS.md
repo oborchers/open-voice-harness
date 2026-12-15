@@ -151,6 +151,10 @@ has no branch counts. Every production module must appear in the report. Generat
 validators and type-only contracts are excluded. The process-entry error/signal
 glue is covered by the executable smoke test rather than instrumentation.
 
+With Bun 1.4.5, copy captured argument arrays and check their strings directly
+because `toMatchObject` with an asymmetric matcher can replace elements in
+nested arrays.
+
 ## Changes
 
 Keep TypeScript strict. Production files warn above 400 executable lines and fail

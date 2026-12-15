@@ -1,49 +1,120 @@
 # Test calls on an iPhone
 
-Use an authenticated Open Voice Harness instance over HTTPS. Record the iPhone
-model, iOS version and build, Chrome version, server commit, Live profile,
-network and audio route. Use test phrases and keep one call open at a time.
+The physical iPhone test is pending. Use an authenticated Open Voice Harness
+instance over HTTPS with the full-screen call view and Device controls. The
+released v0.8.1 build predates the new call view. Record the release tag or exact
+commit of the build you use. Get approval before starting a call that can incur
+provider charges. Use synthetic phrases and keep one call open at a time.
 
 In Chrome, test the site in a tab. Then use **Share → Add to Home Screen**,
 enable **Open as Web App** if offered, and launch the new OVH icon. In each
 launch mode test both WebRTC and WebSocket where the selected profile offers
 them. Record the browser identifier and observed features for each launch.
-Use Safari only as a comparison if a Chrome run fails. A browser identifier
-alone does not prove which engine operates a Home Screen app.
+Use Safari as a comparison if a Chrome run fails. Record the Home Screen launch
+mode and browser identifier separately.
 
-## Record each run
+## Check the device before calling
 
-1. Open **Settings → Device → Start recording** before starting the call.
-   This local test log records the launch mode, browser identifier, chosen
-   transport, call state, audio events and recognized test phrases. Use only
-   synthetic phrases. The page keeps the last 500 events and clears them on
-   reload. Outside iOS, add `?calltest` to the URL to show Device settings.
-2. Use **Mark before leaving** before locking the screen or switching apps.
-   Close Settings and perform the action. Record the actual lock or switch
-   time separately. A page may stop executing before it logs an event.
-3. After returning, note what you actually heard and compare it with the
-   received words in the log. Record any **Resume audio** prompt and whether
-   one tap restored both audio directions with the previous mute setting.
-4. Save the log for the run before closing or reloading. Use the existing
-   server event log and `ovh report` to correlate microphone telemetry,
-   WebRTC reception and energy, WebSocket capture and playback, connection
-   loss and provider standby. A running audio context or received media packets
-   alone do not prove that the iPhone played an answer.
+1. Open **Settings → Device**. Tap **Test microphone**, speak and check that
+   **Input level** responds. Stop the microphone test.
+2. Tap **Play test sound**. Record whether you hear it and on which output.
+   If the browser manages the output, use the system audio controls. Both tests
+   run locally without starting a call.
+3. Under **Call test log**, tap **Start recording** before calling. Outside iOS,
+   add `?calltest` to the URL to show the log. **Device** is available without
+   that flag. The log keeps the last 500 events until you clear it or reload.
+
+## Check the call on the phone
+
+Open an older test conversation from the list and check that its transcript is
+visible. If the test account is empty, choose **New conversation**, then
+**Start conversation**. Say “For our sample, we chose teal,” confirm that the
+decision appears in the transcript, then end the call. Reopen that conversation
+from the list. Tap **Resume conversation** and refer aloud to the early decision
+without repeating it. Record whether the answer uses that context.
+
+In **Current call**, tap **Open call view** to open the full-screen view.
+Verify that **Mute**, **Unmute**, **Interrupt**, **History** and **End call**
+are reachable. Check whether mute blocks speech and unmute restores it.
+Use **History** to return to the transcript during the call. Reopen
+**Settings → Device** with the microphone unmuted. Expect the local test to be
+disabled with **End the call before testing the microphone.** Record any
+misleading **Microphone off** label. Return to the call for the checks below.
+
+Use **Mark before leaving** in the log before locking the screen or switching
+apps. Return to the call before performing the action and record the actual time.
+After returning, note what you heard and compare it with the test words in the
+log. Record any **Resume audio** prompt and whether one tap restores both audio
+directions with the previous mute setting.
 
 | Check | Action and result to record |
 | --- | --- |
 | Foreground | Say “Name three colors.” Interrupt the reply. Verify the first word, audible response and interruption. |
 | Lock while speaking | Start a longer answer, lock with the side button and wait five seconds. Say “Stop. Name two cities.” Check for an audible interruption and new reply. Repeat three times. |
-| Lock while listening | Lock during silence. Use different phrases after 30 seconds and two minutes in separate runs. Check the first word after each pause and the audible response. Turn off **Keep screen awake during calls** for the separate auto-lock run. |
+| Lock while listening | Lock during silence. Use different phrases after 30 seconds and two minutes in separate runs. Check the first word after each pause and the audible response. Turn off **Keep screen awake during calls** for the separate auto-lock run if the setting appears. |
 | App switch | Go to the Home Screen, then to another app for 30 seconds. Speak another test phrase. In Chrome also try switching tabs. Test competing audio and microphone use separately. |
 | System controls | Check the lock screen and Control Center during speech, silence and standby. Record whether OVH, its artwork, mute and hang-up appear and work. Check the microphone indicator, then verify capture stops when the call ends. |
-| Phone call and route | Decline one incoming call, accept another and hang up. Repeat with Bluetooth, then disconnect it. Check the recovery prompt and prior mute state. |
-| Network and relaunch | Switch from Wi-Fi to cellular while locked. In a separate run, quit the Home Screen app and reopen it. Verify the saved conversation remains accessible and microphone capture waits for a new tap. |
+| Phone call and route | Decline one incoming call, accept another and hang up. Repeat with Bluetooth, then disconnect it. Record the input and output routes, what you hear, any recovery prompt and the previous mute state. |
+| Network and relaunch | Switch from Wi-Fi to cellular while locked. Record whether the call reconnects, how long audio drops out and whether the same call ID returns. In a separate run, quit the Home Screen app and reopen it. Verify the saved conversation remains accessible and microphone capture waits for a new tap. |
 
-The Home Screen WebRTC run needs three successful lock tests, a new reply
-after silence and usable audio after an ordinary app switch before it counts
-as suitable for everyday use. Wake Lock only delays automatic locking while
-the page is visible. The Media Session API supplies OVH metadata and call
-actions to browsers that support them. The operating system chooses when to
-show them. These checks require the physical iPhone and the reachable test
-instance.
+During an approved Gemini Live run on the loudspeaker, record whether speech
+interrupts the reply as intended. Note any clipped words or false interruption.
+If you hear an unintended interruption, finish the rest of the checks first.
+End the call, set Gemini Live **Start sensitivity** to **Low** under **Turn
+detection**, then start a new approved call with that setting in effect.
+Repeat the same sentence on the loudspeaker and record the difference.
+
+## End the iPhone call from a computer and call again
+
+1. On the iPhone, return to **Current call** and tap **Open call view**.
+   Leave the call view open. While the call is running, sign in as the same
+   operator on the computer. In **Current call**, match the conversation title, device and
+   duration to the phone call. In the browser’s developer tools, use the
+   Network panel to read the call ID and conversation ID in the signed-in
+   `GET /v1/call` response.
+2. On the computer, choose **End call** for that call. Confirm that
+   `POST /v1/call/{callId}/end` for the recorded call ID returns
+   `{"ended": true}`. Check for `{"call": null}` in a fresh status response. Check that the iPhone stops capture and shows **Call ended** in
+   the call view. Look for **The call was ended on the server.** Correlate
+   the end time with the server events for the
+   provider connection. Record a close observation such as `live.closed`, or
+   mark closure unconfirmed if you only have `provider.close_requested`.
+3. On the computer, open the same conversation from the list and verify the
+   earlier transcript. Choose **Resume conversation** to start a new call.
+   Confirm the same conversation ID and a new call ID. Refer to the early
+   decision again and check that the new exchange appears in that transcript.
+4. End that call. On the computer, choose **New conversation**, then **Start
+   conversation**. Speak a different test phrase. Check for a different
+   conversation ID and a separate transcript without the earlier decision or
+   exchanges. End the test call.
+
+See the [call-control contract](runtime-contract.md#browser-voice-client) for the call
+status and targeted end operations.
+
+## Save a short record for each run
+
+Copy the **Call test events** before reloading or closing the page. Use the
+server event log and `ovh report` to correlate microphone telemetry, received
+audio, connection loss and provider standby. Record actual playback separately
+from audio context or packet activity.
+
+- Date and run type (physical iPhone or simulation)
+- iPhone model, iOS version and build, browser version and identifier, tab or
+  Home Screen launch, computer browser if used
+- HTTPS access and sign-in method, tested release tag or commit, Live profile,
+  provider/model and transport
+- Network and audio routes, local input level and test sound result
+- Steps tried, test words heard, audible gaps or clipped words, mute and
+  full-screen controls, reconnect or return result and recovery time
+- Desktop title/device/duration, original and next call IDs, conversation IDs,
+  transcript and separate conversation result
+- End time, server end response and provider closure evidence, phone capture
+  and call state, log reference and unresolved failures
+
+For everyday use, the Home Screen WebRTC run needs three successful lock tests,
+a new reply after silence and usable audio after an ordinary app switch.
+Wake Lock delays automatic locking while the page is visible. Record which
+lock-screen controls the operating system actually shows.
+Simulated browsers can check the interface, routing and provider closure with
+test devices. Lock-screen behavior, Bluetooth and audible output need evidence
+from a physical iPhone.

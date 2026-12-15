@@ -1,0 +1,145 @@
+import { conversationId } from './backend-contracts';
+import { InputError, parseId, textPage } from './contracts';
+import type {
+  InboxAnswerInput,
+  InboxReadInput,
+  RequestId,
+  ToolExecutionContext,
+} from './contracts';
+import { inboxPageSize, type InboxRows } from './inbox-rows';
+import type { Messages } from './messages';
+import { readMessageData } from './validation';
+
+type Question = ReturnType<InboxRows['questions']>[number];
+type Outcome = ReturnType<InboxRows['outcomes']>[number];
+type Notice = ReturnType<InboxRows['notices']>[number];
+type Item = Question | Outcome | Notice;
+
+function describe({ sessionId, title, originCreatedAt, text: _text, ...fields }: Item) {
+  return {
+    ...fields,
+    origin: { conversationId: conversationId(sessionId), title, createdAt: originCreatedAt },
+  };
+}
+
+function page(items: Item[], offset: number) {
+  return {
+    items: items.slice(0, inboxPageSize).map((item) => ({
+      ...describe(item),
+      preview: item.text,
+    })),
+    nextOffset: items.length > inboxPageSize ? offset + inboxPageSize : null,
+  };
+}
+
+/** A read can select one reply target. It never writes to the source or copies its history. */
+export class ProjectInbox {
+  private selection?: { id: string; ref: RequestId; call: number; after: number };
+
+  constructor(private readonly messages: Messages) {}
+
+  read({ view, offset, id, topic }: InboxReadInput, context?: ToolExecutionContext) {
+    const { store, clock } = this.messages.ports;
+    const start = offset ?? 0;
+    const asOf = clock.now();
+    const lookup = this.lookup(
+      id,
+      asOf,
+      id ? 0 : start,
+      view === 'history' || view === 'notice_history',
+    );
+    if (view === 'shared_notices' || view === 'notice_history') {
+      if (!topic?.trim()) throw new InputError('Name a relevant notice topic');
+      const items = store.conversations.inbox.notices(lookup, topic.trim());
+      return id ? this.detail(items[0], start) : { asOf, ...page(items, start) };
+    }
+    return this.recap(lookup, start, context);
+  }
+
+  private recap(
+    lookup: ReturnType<ProjectInbox['lookup']>,
+    start: number,
+    context?: ToolExecutionContext,
+  ) {
+    const { store } = this.messages.ports;
+    const questions = store.conversations.inbox.questions(lookup);
+    const results = store.conversations.inbox.outcomes(lookup);
+    if (!lookup.id)
+      return { asOf: lookup.now, results: page(results, start), questions: page(questions, start) };
+    const item = questions[0] ?? results[0];
+    const detail = this.detail(item, start);
+    if (!item || !('kind' in item)) return detail;
+    const details = readMessageData(store.record(item.id)?.data);
+    const answerRef = context?.voiceCallId ? this.select(item.id) : null;
+    return {
+      ...detail,
+      options: details?.options?.map((option) => ({ ...option })) ?? [],
+      answerRef,
+    };
+  }
+
+  private lookup(id: string | null, now: string, offset = 0, history = false) {
+    const { sessionId: session, store } = this.messages.ports;
+    return { id, now, offset, history, session, folder: store.session(session).folder };
+  }
+
+  private detail(item: Item | undefined, offset: number) {
+    if (!item) return { available: false, error: 'Inbox source is unavailable for this view' };
+    const { store } = this.messages.ports;
+    const remote = item.id.startsWith('call_') && store.remoteMcp.read(item.sessionId, item.id);
+    const result = remote ? remote.data.remoteTask?.result : undefined;
+    const value = result === undefined ? item.text : JSON.stringify(result);
+    const { text, end } = textPage(value, offset, 4000);
+    return {
+      available: true,
+      ...describe(item),
+      text,
+      nextOffset: end < value.length ? end : null,
+    };
+  }
+
+  private select(id: string) {
+    const { store, sessionId, ids } = this.messages.ports;
+    if (
+      this.selection?.id === id &&
+      this.selection.call === store.voice.deliveryGeneration(sessionId)
+    )
+      return this.selection.ref;
+    const ref = parseId('req', ids.next('req'));
+    this.selection = {
+      id,
+      ref,
+      call: store.voice.deliveryGeneration(sessionId),
+      after: store.conversations.inbox.lastSequence(sessionId),
+    };
+    return ref;
+  }
+
+  answer({ answer_ref, answer }: InboxAnswerInput, context?: ToolExecutionContext) {
+    const selected = this.selection;
+    const { store, sessionId, clock } = this.messages.ports;
+    if (
+      !selected ||
+      selected.ref !== answer_ref ||
+      selected.call !== store.voice.deliveryGeneration(sessionId) ||
+      !context?.voiceCallId
+    )
+      throw new InputError(
+        'Read the exact inbox question detail before returning the caller’s answer',
+      );
+    const proof = context.userTranscript;
+    const spoken =
+      proof?.sessionId === sessionId &&
+      store.conversations.inbox.voiceReply(
+        sessionId,
+        (proof.references ?? proof.entries)
+          .filter(({ sequence }) => sequence > selected.after)
+          .map(({ sequence }) => sequence),
+      );
+    if (!spoken || !spoken.trim() || spoken.trim() !== answer.trim())
+      throw new InputError('Use the complete new caller response as transcribed for this question');
+    if (!store.conversations.inbox.questions(this.lookup(selected.id, clock.now()))[0])
+      throw new InputError('Inbox question is no longer available');
+    return this.messages.answer(selected.id, spoken);
+  }
+}

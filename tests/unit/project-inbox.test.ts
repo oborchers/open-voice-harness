@@ -1,0 +1,175 @@
+import { expect, test } from 'bun:test';
+import { conversationId, ProjectInbox } from '@ovh/core';
+import { parseId } from '@ovh/core/contracts';
+import { messagesFixture } from './messages-fixture';
+
+const recap = { view: 'recap', id: null, offset: null, topic: null } as const;
+
+test('inbox keeps result IDs across pages and reads the whole saved remote result', () => {
+  const f = messagesFixture();
+  try {
+    const source = f.store.create('/test').id;
+    const finishedAt = f.clock.now();
+    const earlier = parseId('task', f.ids.next('task'));
+    const addTask = (id: typeof earlier) =>
+      f.store.putRecord({
+        id,
+        sessionId: source,
+        conversationId: conversationId(source),
+        state: 'completed',
+        data: { agent: 'worker', title: 'Run checks', finishedAt, output: 'The checks passed.' },
+      });
+    addTask(earlier);
+    f.store.voice.endCall(source);
+    for (let n = 0; n < 6; n++) addTask(parseId('task', f.ids.next('task')));
+
+    const id = parseId('call', f.ids.next('call'));
+    const output = { text: 'Ergebnis 🎵'.repeat(500) };
+    f.store.putRecord({
+      id,
+      sessionId: source,
+      state: 'succeeded',
+      data: {
+        scope: 'live:1',
+        providerCallId: 'original',
+        providerGen: 1,
+        name: 'check',
+        input: {},
+        remoteTask: {
+          server: 'fixture',
+          endpoint: 'fixture',
+          account: 'fixture',
+          tool: 'check',
+          state: 'completed',
+          taskId: 'remote-task',
+          createdAt: finishedAt,
+          result: output,
+        },
+      },
+    });
+    f.store.transcript(source, {
+      role: 'agent',
+      origin: 'agent',
+      hearing: 'uncertain',
+      text: 'Saved remote result.',
+      toolEvent: {
+        kind: 'task_reply',
+        state: 'completed',
+        source: 'fixture',
+        tool: 'check',
+        callId: id,
+      },
+    });
+    const read = new ProjectInbox(f.messages);
+    const first = read.read(recap);
+    const next = read.read({ ...recap, offset: 5 });
+    if (!('results' in first) || !('results' in next))
+      throw new Error('Inbox outcome pages are missing');
+    expect(first).toMatchObject({ results: { nextOffset: 5 } });
+    expect(first.results.items).toHaveLength(5);
+    expect(next.results.items).toHaveLength(2);
+    expect(next).toMatchObject({ results: { nextOffset: null } });
+    const ids = [...first.results.items, ...next.results.items].map((item) => item.id);
+    expect(new Set(ids).size).toBe(7);
+    expect(ids[0]).toBe(id);
+    expect(ids).not.toContain(earlier);
+    expect(read.read({ ...recap, view: 'history', id: earlier })).toMatchObject({
+      available: true,
+      text: 'The checks passed.',
+      period: 'earlier',
+    });
+
+    const page = read.read({ ...recap, id });
+    if (!('text' in page)) throw new Error('Remote result is unavailable');
+    expect(page).toMatchObject({ available: true });
+    expect(typeof page.nextOffset).toBe('number');
+    const tail = read.read({ ...recap, id, offset: page.nextOffset });
+    if (!('text' in tail)) throw new Error('Remote result continuation is unavailable');
+    expect(tail).toMatchObject({ available: true, nextOffset: null });
+    expect(page.text + tail.text).toBe(JSON.stringify(output));
+    expect(() => read.read({ ...recap, view: 'shared_notices' })).toThrow('relevant notice topic');
+    expect(() => read.answer({ answer_ref: f.ids.next('req'), answer: 'yes' })).toThrow(
+      'Read the exact inbox question detail',
+    );
+  } finally {
+    f.close();
+  }
+});
+
+test('a voice reply requires all fragments to belong to one identified contribution', () => {
+  const f = messagesFixture();
+  try {
+    const add = (text: string, inputId?: string, providerGen = 1) =>
+      f.store.transcript(f.sessionId, {
+        role: 'user',
+        origin: 'voice',
+        hearing: 'received',
+        text,
+        providerGen,
+        ...(inputId ? { inputId } : {}),
+      })!.sequence;
+    const reply = (sequences: number[]) =>
+      f.store.conversations.inbox.voiceReply(f.sessionId, sequences);
+    const one = add('Keep the ', 'speech');
+    const two = add('sign -4.', 'speech');
+    expect(reply([one, two])).toBe('Keep the sign -4.');
+    expect(reply([two])).toBeUndefined();
+    const three = add('Separate contribution.', 'other');
+    expect(reply([one, two, three])).toBeUndefined();
+    expect(reply([one, add('Different connection.', 'speech', 2)])).toBeUndefined();
+    expect(reply([add('Missing '), add('identity.')])).toBeUndefined();
+    const typed = f.store.transcript(f.sessionId, {
+      role: 'user',
+      origin: 'typed',
+      hearing: 'received',
+      text: 'A typed aside.',
+    })!.sequence;
+    expect(reply([one, typed, two])).toBeUndefined();
+  } finally {
+    f.close();
+  }
+});
+
+test('shared notices use stable pages across origins with equal timestamps', () => {
+  const f = messagesFixture();
+  try {
+    const origins = [f.store.create('/test').id, f.store.create('/test').id];
+    for (const [index, origin] of origins.entries()) {
+      f.db
+        .query('INSERT INTO standalone_message_grants VALUES(?,?)')
+        .run(`token:fixture-${index}`, origin);
+    }
+    const newest = [];
+    for (let n = 0; n < 7; n++) {
+      const index = n % 2;
+      const id = parseId('msg', f.ids.next('msg'));
+      f.store.putRecord({
+        id,
+        sessionId: origins[index]!,
+        state: 'queued',
+        data: {
+          type: 'notify',
+          sender: 'Fixture',
+          principal: `token:fixture-${index}`,
+          standalone: true,
+          sharedTopic: 'location',
+          priority: 'silent',
+          createdAt: f.clock.now(),
+          text: `Shared location ${n}`,
+        },
+      });
+      newest.unshift(id);
+    }
+    const inbox = new ProjectInbox(f.messages);
+    const input = { ...recap, view: 'shared_notices', topic: 'Location' } as const;
+    const first = inbox.read(input);
+    const next = inbox.read({ ...input, offset: 5 });
+    if (!('items' in first) || !('items' in next))
+      throw new Error('Inbox notice pages are missing');
+    expect(first.nextOffset).toBe(5);
+    expect(next.nextOffset).toBeNull();
+    expect([...first.items, ...next.items].map(({ id }) => id)).toEqual(newest);
+  } finally {
+    f.close();
+  }
+});

@@ -16,6 +16,13 @@ submission is enabled for the requested agent. The selected path is carried
 as tool result data. Client delegation also sends its readback as speakable
 commentary before the next tool round.
 
+The project inbox uses function-tool results for GPT-Live and Gemini Live.
+Inbox reads return source quotes in small pages on request. GPT-Live Client
+delegation can read the inbox under its read-only policy. Returning an answer
+requires the existing write policy and a fresh user transcript after question
+selection. Offline WebSocket peers exercise the actual tool declarations and
+results for GPT-Live Responses and Gemini Live.
+
 ## fake
 
 | Capability | Provider can | OVH uses | Reason for any difference |

@@ -25,6 +25,7 @@ import type { Ports } from './hooks';
 import { useLivePreferences, type LivePreferences } from './live-preferences';
 import { focusTranscriptItem } from './message';
 import { SetupGate, type Theme } from './setup';
+import { SetupAgents } from './setup-agents';
 import { sectionOf } from './settings/pages';
 import { SettingsPage } from './settings/settings-page';
 import { WorkspaceSetup } from './setup-call';
@@ -134,6 +135,7 @@ function Content({
   auth,
   livePreferences,
   activeConversation,
+  setupPanel,
 }: ContentProps) {
   const { state, call, viewed, currentTyped } = ws;
   const { here, writable, elsewhere } = callInView(ws, activeConversation);
@@ -152,17 +154,14 @@ function Content({
     touch: useMedia(ports, touchQuery),
     livePreferences,
   };
+  if (setupPanel) return setupPanel;
   const warning = <CallWarning state={state} keepCall={call.keepCall} />;
   if (!viewed)
     return (
       <>
         {warning}
         <HomeContent
-          ws={ws}
-          auth={auth}
-          input={input}
-          attach={attach}
-          elsewhere={elsewhere}
+          {...{ ws, auth, input, attach, elsewhere }}
           reported={activeConversation !== undefined}
         />
       </>
@@ -230,6 +229,7 @@ interface ContentProps {
   answer: Answer | undefined;
   livePreferences: LivePreferences;
   activeConversation: string | undefined;
+  setupPanel: ReactNode;
 }
 function emptyText(ws: Workspace, here: boolean): string {
   if (ws.searchDestination?.unavailable) return 'This search result is no longer available.';
@@ -519,9 +519,10 @@ interface WorkspaceViewProps {
   theme: Theme;
   ws: Workspace;
   setupHint: ReactNode;
+  finishAgents: (() => void) | undefined;
 }
 
-function WorkspaceView({ ports, theme, ws, setupHint }: WorkspaceViewProps) {
+function WorkspaceView({ ports, theme, ws, setupHint, finishAgents }: WorkspaceViewProps) {
   const panels = usePanels(ports);
   const tasksButton = useRef<HTMLButtonElement>(null);
   const { auth, settings, inSettings, livePreferences, answerFeedback, answer, callView } =
@@ -559,13 +560,10 @@ function WorkspaceView({ ports, theme, ws, setupHint }: WorkspaceViewProps) {
             />
           )}
           <Content
-            ws={ws}
-            panels={panels}
-            ports={ports}
-            answer={answer}
-            auth={auth}
-            livePreferences={livePreferences}
-            activeConversation={activeConversation}
+            {...{ ws, panels, ports, answer, auth, livePreferences, activeConversation }}
+            setupPanel={
+              finishAgents && !fitted && <SetupAgents ports={ports} finish={finishAgents} />
+            }
           />
         </main>
         <Activity
@@ -606,13 +604,14 @@ export function App({ ports }: { ports: Ports }) {
   return (
     <SetupGate
       ports={ports}
-      workspace={(firstCall, theme, finishSetup) => (
+      workspace={(setup, theme) => (
         <WorkspaceSetup
           ports={ports}
-          firstCall={firstCall}
+          setup={setup}
           theme={theme}
-          finishSetup={finishSetup}
-          workspace={(ws, setupHint) => <WorkspaceView {...{ ports, theme, ws, setupHint }} />}
+          workspace={(ws, setupHint, finishAgents) => (
+            <WorkspaceView {...{ ports, theme, ws, setupHint, finishAgents }} />
+          )}
         />
       )}
     />

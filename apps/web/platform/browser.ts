@@ -7,7 +7,7 @@ export interface SoundPreview {
   play(): Promise<void>;
   stop(): void;
 }
-export type SetupProgress = 'microphone' | 'call';
+export type SetupProgress = 'microphone' | 'call' | 'agents';
 const setupProgressKey = 'ovh.setup-progress';
 
 /** The address of the current view. Changing it never reloads the page, so a call keeps running. */
@@ -179,7 +179,7 @@ export function browserEnv(view: Window = window): BrowserEnv {
       } catch {
         // Earlier versions stored progress in the tab.
       }
-      if (step === 'microphone' || step === 'call') return step;
+      if (step === 'microphone' || step === 'call' || step === 'agents') return step;
     },
     writeSetupProgress(step) {
       storage.store(setupProgressKey, step ?? 'done');

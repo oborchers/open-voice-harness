@@ -10,8 +10,6 @@ export interface Unlock {
   change(change: CapabilityChange): void;
   selectAgent(agent: string | null): void;
   checkAgent(agent: string): Promise<AgentCheck>;
-  /** Shows the API keys page. */
-  openKeys: () => void;
 }
 
 export const field =

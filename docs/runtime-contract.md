@@ -156,10 +156,9 @@ existing `[profile]` configuration keys still work in configuration files.
 
 ### SQLite schema version
 
-The current development build uses SQLite schema version 8. The last entry in the
-[migration register](../packages/core/src/migrations/index.ts) determines the
-version for a given build. Startup and token commands apply the same migrations
-to a fresh database or upgrade an older one in place.
+The last entry in the [migration register](../packages/core/src/migrations/index.ts)
+determines the SQLite schema version for a given build. Startup and token commands
+apply the same migrations to a fresh database or upgrade an older one in place.
 
 Upgrades preserve conversation history. Version 3 removes the obsolete session
 questions table and legacy reply references from messages. Version 4 adds the
@@ -175,6 +174,13 @@ Version 8 indexes embedded files in the stored answers from Agent Client Protoco
 tasks, including older results. Each index entry points to its original task
 and output record. Downloads read that record's bytes. Deleting the task
 removes its file references with its journal.
+Version 9 records standalone message grants by sender and conversation and
+preserves eligible older senders through a transition policy.
+Version 10 adds display folders for organizing conversations within a working folder.
+Version 11 indexes inbox lookups of saved outcomes, open questions and shared notices.
+Version 12 stores conversation pins and archive flags separately. Existing
+conversations start unpinned and unarchived, with their folder and selection
+preserved.
 
 OVH rejects newer versions and unversioned databases with existing schema objects.
 The error reports the database path and the found and expected versions. The
@@ -1203,6 +1209,66 @@ the entry's timestamp is at or before the UTC `requestedAt` of the associated
 [MCP clients](mcp-clients.md#verify-the-users-words-on-inbound-voice-tool-calls)
 for the opt-in setting, overflow behavior, and limits of transcript evidence.
 
+### Incoming webhook notices
+
+`POST /v1/webhooks/notify` accepts a JSON object with two fields:
+
+| Field      | Value                                                                                                                |
+| ---------- | -------------------------------------------------------------------------------------------------------------------- |
+| `event_id` | A string of up to 200 characters containing a non-whitespace character. Keep the same value when retrying one event. |
+| `text`     | The notice text, containing a non-whitespace character. The runtime keeps the text as an external quote.             |
+
+Use `Authorization: Bearer <token>` even on an unauthenticated loopback server.
+Use an issued local token on a shared or local API listener. On the public
+browser listener, use an access token from [remote OAuth](#remote-oauth-for-rest-and-mcp).
+
+- On a new local installation, open **Settings**, then **Access to this
+  server**. Create a token named `report-monitor` and leave job submission and
+  transcript verification unchecked. This setup path enables the profile's
+  message tools, including `conversation_updates` for spoken recall.
+- When using `ovh token create report-monitor` or remote OAuth, enable
+  `conversation_updates` in the active voice profile if it has an explicit
+  `[profile.tools].enabled` list. Keep the existing entries and add
+  `"conversation_updates"`, then restart after editing the profile. A new
+  profile set up in the browser starts with a restricted tool list.
+
+Grant the credential access to one conversation using
+[`ovh message-access grant`](backchannel.md#standalone-access). Find the local
+token ID with `ovh token list` and run
+`ovh message-access grant 'token:<token-id>' '<conversation-id>'`.
+Use an `oauth:<client-id>` principal for a registered remote client.
+The source comes from the authenticated credential. The grant supplies the
+destination. Additional JSON fields, including sender, target and priority,
+are rejected.
+
+```sh
+curl --fail-with-body http://127.0.0.1:7879/v1/webhooks/notify \
+  -H "Authorization: Bearer ${OVH_WEBHOOK_TOKEN}" \
+  -H 'Content-Type: application/json' \
+  --data '{"event_id":"report-8","text":"The analysis is ready."}'
+```
+
+Set `OVH_WEBHOOK_TOKEN` through the sender's credential store and use the
+address of its configured listener. The sender needs to support this format
+and bearer authentication. A sender with a fixed, different format needs a
+translation outside OVH.
+
+HTTP 200 returns `{"message_id":"msg_..."}` after the silent notice is stored.
+The receipt confirms storage only. The receiver starts no call or model
+request. In the granted conversation, a caller can ask what the source
+reported and the model can read the quote through `conversation_updates`.
+
+With the same grant, authenticated source, event ID and text, a retry returns
+the original receipt after a restart. Another source can use the same event
+ID. Direct REST and MCP notices have separate retry keys. Reusing the event ID
+with changed text or after granting a different destination returns HTTP 409
+while the credential has an active grant. Deleting the conversation removes
+the grant and retires its accepted event IDs, so a later grant cannot
+recreate those notices. Invalid payloads return HTTP 400. Missing or invalid
+bearer credentials return HTTP 401. A browser session alone and missing or
+revoked conversation grants return HTTP 403. Use
+`ovh message-access revoke <principal>` to remove access.
+
 ### Remote OAuth for REST and MCP
 
 Enable remote access with the single `auth.remote_oauth.enabled` switch. Its
@@ -1250,6 +1316,7 @@ opens the following operations on that service:
   grant is revoked. Reconnect with a current access token.
 - REST `POST /v1/messages/notify`, `/v1/messages/ask`, `/v1/messages/get`
   and `/v1/messages/cancel`.
+- REST `POST /v1/webhooks/notify` for silent notices with an explicit grant.
 - REST `POST /v1/agents/submit`, `/v1/agents/status`, `/v1/agents/result` and
   `/v1/agents/cancel`.
 

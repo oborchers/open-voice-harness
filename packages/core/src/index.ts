@@ -50,6 +50,7 @@ export { MessageDelivery, deliverySuppressed } from './message-delivery';
 export { noticeIsCurrent, noticeValidity } from './notice-validity';
 export { currentCallMessage, obsoleteProgress } from './message-relevance';
 export { conversationUpdates } from './conversation-updates';
+export { ProjectInbox } from './project-inbox';
 export {
   parseNotify,
   parseAsk,

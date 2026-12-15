@@ -111,7 +111,6 @@ export function PageContent({
           </Button>
           <UnlockPanel
             api={api}
-            openKeys={openKeys}
             readOnly={<ReadOnlyCapabilities api={api} page={page} signIn={signIn} />}
           >
             {(settings, unlock) => <UnlockAgents settings={settings} unlock={unlock} />}
@@ -124,13 +123,12 @@ export function PageContent({
       return (
         <UnlockPanel
           api={api}
-          openKeys={openKeys}
           readOnly={<ReadOnlyCapabilities api={api} page={page} signIn={signIn} />}
         >
           {(settings, unlock) => (
             <>
               <UnlockTools settings={settings} unlock={unlock} />
-              <UnlockSearch settings={settings} unlock={unlock} />
+              <UnlockSearch settings={settings} unlock={unlock} openKeys={openKeys} />
             </>
           )}
         </UnlockPanel>

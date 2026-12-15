@@ -106,9 +106,11 @@ function Provider({
 export function UnlockSearch({
   settings,
   unlock,
+  openKeys,
 }: {
   settings: CapabilitySettings;
   unlock: Unlock;
+  openKeys: () => void;
 }) {
   const { search } = settings;
   const [mode, setMode] = useState<string>(search.mode);
@@ -164,7 +166,7 @@ export function UnlockSearch({
             select={setMode}
           />
           {mode === 'builtin' && (
-            <Provider search={search} id={provider} pick={pick} openKeys={unlock.openKeys} />
+            <Provider search={search} id={provider} pick={pick} openKeys={openKeys} />
           )}
           <Button type="submit" size="sm" className="mt-3">
             Save search

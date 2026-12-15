@@ -9,7 +9,7 @@ import type { ConversationControl } from './conversation-api';
 import type { BrowserAuth } from './browser-auth';
 import { agentJobApi } from './agent-job-api';
 import type { AgentJobs } from './mcp-jobs';
-import { messageApi } from './message-api';
+import { messageApi, webhookNoticeApi } from './message-api';
 import {
   Conflict,
   MessageAccessDenied,
@@ -481,16 +481,24 @@ async function messagesRoute(
   options: ApiOptions,
   identity: RequestIdentity,
 ): Promise<Response | undefined> {
-  if (new URL(request.url).pathname === '/mcp' && options.mcp)
-    return options.mcp(request, identity);
+  const path = new URL(request.url).pathname;
+  if (path === '/mcp' && options.mcp) return options.mcp(request, identity);
   const paths = [
+    '/v1/webhooks/notify',
     '/v1/messages/notify',
     '/v1/messages/ask',
     '/v1/messages/get',
     '/v1/messages/cancel',
   ];
-  if (request.method !== 'POST' || !paths.includes(new URL(request.url).pathname)) return;
+  if (request.method !== 'POST' || !paths.includes(path)) return;
   if (!options.messages) throw new ServiceUnavailable('Back-channel unavailable');
+  if (path === '/v1/webhooks/notify')
+    return webhookNoticeApi(
+      request,
+      options.messages,
+      principal(identity),
+      jobCredential(identity),
+    );
   return messageApi(
     request,
     options.messages,

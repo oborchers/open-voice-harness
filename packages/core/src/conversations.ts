@@ -1,5 +1,6 @@
 import { searchEntryPages, searchHistories, type SearchQuery } from './conversation-search';
 import { ConversationFolders } from './conversation-folders';
+import { InboxRows } from './inbox-rows';
 import {
   conversationRows,
   listRows,
@@ -76,6 +77,7 @@ export class Conversations {
   readonly folders: ConversationFolders;
   readonly titles: ConversationTitles;
   readonly modelHistory: ModelHistory;
+  readonly inbox: InboxRows;
   private readonly recordings = new Map<SessionId, PendingRecording>();
   constructor(
     private readonly db: DatabasePort,
@@ -85,6 +87,7 @@ export class Conversations {
     this.folders = new ConversationFolders(db);
     this.titles = new ConversationTitles(db);
     this.modelHistory = new ModelHistory(db, digest, clock);
+    this.inbox = new InboxRows(db);
   }
   create(id: SessionId): void {
     const time = this.clock.now();

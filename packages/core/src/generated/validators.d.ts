@@ -108,6 +108,8 @@ export function VoiceStatus(data: unknown): data is import('../contracts/generat
 export function VoiceStatusInput(data: unknown): data is import('../contracts/generated').VoiceStatusInput;
 export function VoiceInactiveError(data: unknown): data is import('../contracts/generated').VoiceInactiveError;
 export function MessageConflict(data: unknown): data is import('../contracts/generated').MessageConflict;
+export function WebhookNoticeInput(data: unknown): data is import('../contracts/generated').WebhookNoticeInput;
+export function WebhookNoticeReceipt(data: unknown): data is import('../contracts/generated').WebhookNoticeReceipt;
 export function NotifyInput(data: unknown): data is import('../contracts/generated').NotifyInput;
 export function AskInput(data: unknown): data is import('../contracts/generated').AskInput;
 export function NoticeValidity(data: unknown): data is import('../contracts/generated').NoticeValidity;
@@ -173,6 +175,8 @@ export function AgentPlanEntry(data: unknown): data is import('../contracts/gene
 export function AgentActivity(data: unknown): data is import('../contracts/generated').AgentActivity;
 export function AgentSubagentActivity(data: unknown): data is import('../contracts/generated').AgentSubagentActivity;
 export function AgentDefinitionSource(data: unknown): data is import('../contracts/generated').AgentDefinitionSource;
+export function InboxReadInput(data: unknown): data is import('../contracts/generated').InboxReadInput;
+export function InboxAnswerInput(data: unknown): data is import('../contracts/generated').InboxAnswerInput;
 export function ConversationUpdatesInput(data: unknown): data is import('../contracts/generated').ConversationUpdatesInput;
 export function AgentTasksInput(data: unknown): data is import('../contracts/generated').AgentTasksInput;
 export function AgentTaskPage(data: unknown): data is import('../contracts/generated').AgentTaskPage;

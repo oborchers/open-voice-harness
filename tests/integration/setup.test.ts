@@ -16,6 +16,7 @@ import { createToken, report, start } from '@ovh/server';
 import { FakeLive } from '@ovh/live';
 import type {
   AudioWelcome,
+  CodingAgentTokenResult,
   JsonValue,
   LiveAuthorization,
   LiveSocketFactory,
@@ -23,6 +24,7 @@ import type {
   McpSettings,
   SetupInput,
   WebRtcProvider,
+  WebhookNoticeReceipt,
 } from '@ovh/core/contracts';
 import { LinuxKeychainUnavailable } from '../../packages/server/src/platform/secrets';
 import { LiveCatalogError } from '../../packages/server/src/platform/provider';
@@ -30,6 +32,7 @@ import { client, geminiPeer as toolGeminiPeer, provider as toolGptPeer } from '.
 import { cleanup as mcpCleanup, httpPeer, put } from './mcp-helpers';
 import { answer, taskServer, taskId } from './mcp-task-peer';
 import { settingsPath } from '../../packages/server/src/bootstrap/live-settings';
+import { grantFixtureMessages } from '../fixtures/message-access';
 
 const cleanup: Array<() => void> = [];
 const key = 'fixture-setup-key-sentinel';
@@ -539,6 +542,83 @@ for (const provider of ['gpt-live', 'gemini-live'] as const) {
     });
     expect(f.calls).toHaveLength(1);
   });
+}
+
+async function localWebhookToken(base: string): Promise<string> {
+  const url = new URL('/v1/settings/coding-agents', base);
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { Origin: url.origin, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'create', sender: 'report-monitor', submit: false }),
+  });
+  expect(response.status).toBe(200);
+  const { settings, token } = (await response.json()) as CodingAgentTokenResult;
+  expect(settings.tokens).toMatchObject([{ sender: 'report-monitor', submit: false }]);
+  expect(token).toBeTruthy();
+  return token!;
+}
+
+function initialToolNames(adapter: SetupInput['provider'], payload: unknown): string[] {
+  type Declaration = { name?: string };
+  const declared =
+    adapter === 'gpt-live'
+      ? (payload as { delegation: { responses: { tools: Declaration[] } } }).delegation.responses
+          .tools
+      : (payload as { tools: { functionDeclarations: Declaration[] }[] }).tools.flatMap(
+          ({ functionDeclarations }) => functionDeclarations,
+        );
+  return declared.flatMap(({ name }) => (name ? [name] : [])).sort();
+}
+
+for (const provider of ['gpt-live', 'gemini-live'] as const) {
+  for (const tokenSetup of ['local settings', 'command line'] as const) {
+    test(`fresh ${provider} advertises webhook recall according to the profile after ${tokenSetup} setup`, async () => {
+      const f = mcpVoiceFixture(provider);
+      expect((await f.post(provider, { Origin: f.route().origin })).status).toBe(200);
+      const session = f.runtime.messages.ports.sessionId;
+      const initial = await f.connect(f.runtime.url);
+      const restricted = ['skill_load', 'skills_list'];
+      expect(initialToolNames(provider, f.payloads()[0])).toEqual(restricted);
+      await finishCall(initial);
+
+      const settings = tokenSetup === 'local settings';
+      const token = settings
+        ? await localWebhookToken(f.runtime.url)
+        : createToken(f.options, 'report-monitor');
+      grantFixtureMessages(f.options, token, session);
+      const text = 'Report ready.';
+      const accepted = await fetch(new URL('/v1/webhooks/notify', f.runtime.url), {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ event_id: 'report-1', text }),
+      });
+      expect(accepted.status).toBe(200);
+      const receipt = (await accepted.json()) as WebhookNoticeReceipt;
+      const runtime = f.restart();
+      expect(runtime.store.record(receipt.message_id)?.sessionId).toBe(session);
+      const returned = await f.connect(runtime.url);
+      const startup = f.payloads().at(-1);
+      const allowed = initialToolNames(provider, startup);
+      expect(allowed).not.toContain('agent_submit');
+      expect(JSON.stringify(startup)).not.toContain(text);
+      expect(runtime.config.values.profile.agents ?? {}).toEqual({});
+
+      const args = { view: 'notices', offset: null, id: null };
+      if (settings) {
+        for (const tool of ['conversation_updates', 'inbox_read', 'inbox_answer'])
+          expect(allowed).toContain(tool);
+        expect(await f.invoke('retrieve-notices', 'conversation_updates', args)).toMatchObject({
+          status: 'succeeded',
+          result: { items: [{ id: receipt.message_id, source: 'report-monitor', preview: text }] },
+        });
+      } else {
+        expect(allowed).toEqual(restricted);
+        const result = await runtime.tools.invoke('conversation_updates', args);
+        expect(result.text).toContain('Tool is unavailable');
+      }
+      await finishCall(returned);
+    });
+  }
 }
 
 test('tools and hosted search switched on in the settings reach the GPT-Live session', async () => {

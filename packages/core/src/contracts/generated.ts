@@ -3388,6 +3388,30 @@ export interface VoiceInactiveError {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "WebhookNoticeInput".
+ */
+export interface WebhookNoticeInput {
+  /**
+   * Event identifier used for retries by this authenticated source.
+   */
+  event_id: string;
+  /**
+   * External text stored as a silent notice.
+   */
+  text: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "WebhookNoticeReceipt".
+ */
+export interface WebhookNoticeReceipt {
+  /**
+   * The stored notice. This receipt only confirms storage.
+   */
+  message_id: string & {readonly __brand: "MessageId"};
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "NotifyInput".
  */
 export interface NotifyInput {
@@ -3400,6 +3424,10 @@ export interface NotifyInput {
    * Notice validity in seconds from first acceptance. If omitted, the notice has no time limit.
    */
   expires_in?: number;
+  /**
+   * Explicitly share this standalone notice with the project inbox under this topic. Requires a current grant for the origin conversation.
+   */
+  shared_topic?: string;
   /**
    * Require an attached voice client in the destination conversation when accepting this message.
    */
@@ -3641,6 +3669,7 @@ export interface AskInput {
  */
 export interface MessageData {
   type: "notify" | "ask";
+  sharedTopic?: string;
   /**
    * Accepted under an explicit grant for this sender and conversation. Receipt only queues it.
    */
@@ -4049,6 +4078,30 @@ export interface TaskEffectCall {
   taskId: TaskId;
   step: number;
   index: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "InboxReadInput".
+ */
+export interface InboxReadInput {
+  view: "recap" | "history" | "shared_notices" | "notice_history";
+  offset: number | null;
+  /**
+   * Exact inbox item ID for its detail, or null to list.
+   */
+  id: string | null;
+  /**
+   * A relevant notice topic, such as location. Required for notice views. Use null for recap and history.
+   */
+  topic: string | null;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "InboxAnswerInput".
+ */
+export interface InboxAnswerInput {
+  answer_ref: string;
+  answer: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -4535,6 +4588,10 @@ export interface McpNotifyInput {
    * Notice validity in seconds from first acceptance. If omitted, the notice has no time limit.
    */
   expires_in?: number;
+  /**
+   * Explicitly share this standalone notice with the project inbox under this topic. Requires a current grant for the origin conversation.
+   */
+  shared_topic?: string;
   /**
    * Require an attached voice client in the destination conversation when accepting this message.
    */

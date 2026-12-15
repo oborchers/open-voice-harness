@@ -3,8 +3,10 @@ import type { DatabasePort, SessionId } from './contracts';
 import { InputError } from './contracts';
 
 export class MessageAccessDenied extends Error {
-  constructor() {
-    super('Standalone messages require a grant for this conversation or an open task ID');
+  constructor(
+    message = 'Standalone messages require a grant for this conversation or an open task ID',
+  ) {
+    super(message);
   }
 }
 
