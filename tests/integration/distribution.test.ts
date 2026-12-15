@@ -217,7 +217,10 @@ test('archive update verifies the release, preserves failures, and restarts with
         });
         expect(sent.status).toBe(200);
         const saved = (await (await request(path)).json()) as ConversationView;
-        expect(saved.entries).toContainEqual(expect.objectContaining({ text, role: 'user' }));
+        expect(saved.entries.map(({ text, role }) => ({ text, role }))).toContainEqual({
+          text,
+          role: 'user',
+        });
         const updated = runUpdate();
         expect(updated.stderr.toString()).toBe('');
         expect(updated.exitCode).toBe(0);
