@@ -175,6 +175,7 @@ const gptDefinition: LiveAdapterDefinition<GptConfig> = {
             delegationCredentialSlot: 'api_key',
             textModel: {
               credentialSlot: 'api_key',
+              sharesDelegation: true,
               config: {
                 adapter: 'openai',
                 api: 'responses',

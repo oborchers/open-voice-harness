@@ -6615,7 +6615,7 @@
           {
             "in": "query",
             "name": "catalog",
-            "description": "Set false to use the static model catalog without provider lookups.",
+            "description": "Set false to use local model choices and cached results without provider lookups.",
             "schema": {
               "type": "boolean",
               "default": true
@@ -6721,7 +6721,7 @@
           {
             "in": "query",
             "name": "catalog",
-            "description": "Set false to use the static model catalog without provider lookups.",
+            "description": "Set false to use local model choices and cached results without provider lookups.",
             "schema": {
               "type": "boolean",
               "default": true
@@ -18557,6 +18557,246 @@
           "state"
         ]
       },
+      "ModelRoleOverrides": {
+        "type": "object",
+        "description": "Browser overrides of configured connections. Supplied connection blocks replace their overrides. Null restores the profile.",
+        "additionalProperties": false,
+        "properties": {
+          "dispatcher": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ModelConnectionOverride"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "summary": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ModelConnectionOverride"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "titles": {
+            "enum": [
+              "off",
+              "text",
+              "summary",
+              null
+            ]
+          }
+        }
+      },
+      "ModelConnectionOverride": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "type": "string",
+            "minLength": 1
+          },
+          "reasoningEffort": {
+            "description": "Use provider-default to omit the effort from requests. Omit the override to inherit it for the configured model.",
+            "enum": [
+              "none",
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max",
+              "provider-default"
+            ]
+          }
+        }
+      },
+      "ModelConnectionSettings": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "modelOrigin": {
+            "type": "string"
+          },
+          "reasoningEffort": {
+            "type": "string"
+          },
+          "effortOrigin": {
+            "type": "string"
+          },
+          "inheritedModel": {
+            "type": "string"
+          },
+          "inheritedEffort": {
+            "type": "string"
+          },
+          "inheritedEffortOrigin": {
+            "type": "string"
+          },
+          "overrides": {
+            "$ref": "#/components/schemas/ModelConnectionOverride"
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "model": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "efforts": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "defaultEffort": {
+                  "type": "string"
+                },
+                "titleEligible": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "model",
+                "label",
+                "titleEligible"
+              ]
+            }
+          }
+        },
+        "required": [
+          "provider",
+          "model",
+          "modelOrigin",
+          "effortOrigin",
+          "inheritedModel",
+          "inheritedEffortOrigin",
+          "overrides",
+          "choices"
+        ]
+      },
+      "ModelRoleSettings": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "dispatcher": {
+            "$ref": "#/components/schemas/ModelConnectionSettings"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/ModelConnectionSettings"
+          },
+          "summaries": {
+            "enum": [
+              "model",
+              "local",
+              "off"
+            ]
+          },
+          "typed": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "source": {
+                "enum": [
+                  "dispatcher",
+                  "live-adapter",
+                  "none"
+                ]
+              },
+              "model": {
+                "type": "string"
+              },
+              "sharedReasoning": {
+                "const": true
+              }
+            },
+            "required": [
+              "source"
+            ]
+          },
+          "callControl": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "source": {
+                "enum": [
+                  "dispatcher",
+                  "live-reasoning",
+                  "voice"
+                ]
+              },
+              "model": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "source"
+            ]
+          },
+          "titles": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "selected": {
+                "enum": [
+                  "off",
+                  "text",
+                  "summary"
+                ]
+              },
+              "inherited": {
+                "enum": [
+                  "off",
+                  "text",
+                  "summary"
+                ]
+              },
+              "origin": {
+                "type": "string"
+              },
+              "overridden": {
+                "type": "boolean"
+              },
+              "available": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "text",
+                    "summary"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "selected",
+              "inherited",
+              "origin",
+              "overridden",
+              "available"
+            ]
+          }
+        },
+        "required": [
+          "typed",
+          "callControl",
+          "summaries",
+          "titles"
+        ]
+      },
       "LiveSettingsInput": {
         "type": "object",
         "additionalProperties": false,
@@ -18583,6 +18823,9 @@
           },
           "adapter": {
             "$ref": "#/components/schemas/AdapterName"
+          },
+          "modelRoles": {
+            "$ref": "#/components/schemas/ModelRoleOverrides"
           },
           "adapters": {
             "type": "object",
@@ -18911,6 +19154,12 @@
               "$ref": "#/components/schemas/AgentExecutionChoice"
             },
             "description": "Configured agent execution routes, separate from the call model."
+          },
+          "modelRoles": {
+            "$ref": "#/components/schemas/ModelRoleSettings"
+          },
+          "callSummaryModel": {
+            "type": "string"
           },
           "typedInput": {
             "type": "object",
@@ -20433,6 +20682,12 @@
           },
           "overrides": {
             "$ref": "#/components/schemas/AdapterSettingsValues"
+          },
+          "defaultOrigins": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
           },
           "origins": {
             "type": "object",

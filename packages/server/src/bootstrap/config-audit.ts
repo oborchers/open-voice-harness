@@ -64,20 +64,20 @@ export function auditedSettings(
     selection: LiveSelectionChanges;
     typedInput: (id: SessionId) => LiveSettings['typedInput'];
     agents: (id: SessionId) => LiveSettings['agents'];
-    callReasoning: (
+    callModels: (
       id: SessionId,
-    ) => Pick<LiveSettings, 'callReasoning' | 'callReasoningApplies'> | undefined;
+    ) =>
+      Pick<LiveSettings, 'callReasoning' | 'callReasoningApplies' | 'callSummaryModel'> | undefined;
   },
 ) {
   const { selection } = context;
   const runtimeSettings = (id: SessionId) => {
     const typedInput = context.typedInput(id);
     const agents = context.agents(id);
-    const callReasoning = context.callReasoning(id);
     return {
       ...(typedInput ? { typedInput } : {}),
       ...(agents ? { agents } : {}),
-      ...callReasoning,
+      ...context.callModels(id),
     };
   };
   return {
