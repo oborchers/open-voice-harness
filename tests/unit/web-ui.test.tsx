@@ -3114,7 +3114,7 @@ test('setup validates the chosen source and optional limit then starts the regul
   expect(named('Cancel')).toBeUndefined();
   expect(get('End call')).toBeDefined();
   await click('End call');
-  expect(page()).toContain('The call ended before a voice answer.');
+  expect(page()).toContain('No voice answer yet.');
   expect(app.env.readSetupProgress()).toBe('call');
   await click('Skip voice test');
   expect(app.env.readSetupProgress()).toBeUndefined();

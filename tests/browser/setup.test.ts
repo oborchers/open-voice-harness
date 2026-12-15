@@ -336,7 +336,7 @@ async function testFirstExchange(page: Page, name: string, app: ReturnType<typeo
   expect(await progress(page)).toBe('call');
   await page.getByRole('button', { name: 'End call', exact: true }).click();
   await firstCall.waitFor();
-  await page.getByText(/The call ended before a voice answer/).waitFor();
+  await page.getByText(/No voice answer yet/).waitFor();
   expect(await progress(page)).toBe('call');
   expect(app.connected()).toBe(1);
   await screenshot(page, name, '04b-silent');

@@ -38,7 +38,7 @@ export function SetupFrame({
   }, [title]);
   return (
     <Tooltip.Provider delayDuration={300}>
-      <div className="min-h-dvh bg-bg text-ink [&_button:focus-visible]:outline-accent">
+      <div className="min-h-dvh bg-bg text-ink [&_button]:outline-accent">
         <header className="mx-auto grid max-w-2xl grid-cols-[1fr_auto_1fr] items-center px-5 py-3 sm:px-8">
           <Brand className="col-start-2" />
           <IconButton

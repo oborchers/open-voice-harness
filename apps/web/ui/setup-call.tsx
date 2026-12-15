@@ -106,7 +106,7 @@ function SetupCallFeedback({ ws, problem }: { ws: Workspace; problem: string | u
   if (state.status === 'ended' && !problem)
     return (
       <p role="status" className="mt-4 text-sm text-muted">
-        The call ended before a voice answer. Try another call or skip the test.
+        No voice answer yet. Try another call or skip the test.
       </p>
     );
   const error = problem ?? endNotice(state);
