@@ -388,7 +388,7 @@ function callAudio(
         dispatcher.endCall();
         agentControl.inputs.endSession();
       },
-      expireVoiceMessages: () => agentControl.messages.expireVoiceMessages(),
+      expireVoiceMessages: agentControl.expireVoiceMessages,
       earconAssets:
         typeof ports.earconAssets === 'function' ? ports.earconAssets() : ports.earconAssets,
       ...(ports.voiceActivity

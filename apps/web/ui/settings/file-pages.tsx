@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { BrowserEffectiveConfig } from '@ovh/core/contracts';
 import { UserRound } from 'lucide-react';
+import { callLimitsPath } from './pages';
 
 interface Entry {
   title: string;
@@ -83,8 +84,14 @@ export function Account({
   );
 }
 
-export function Advanced({ configuration }: { configuration: BrowserEffectiveConfig | undefined }) {
-  const file = configuration?.capabilities?.profileFile;
+export function Advanced({
+  configuration,
+  navigate,
+}: {
+  configuration: BrowserEffectiveConfig;
+  navigate: (path: string) => void;
+}) {
+  const file = configuration.capabilities?.profileFile;
   const paths = file ? [file] : [];
   return (
     <Files
@@ -92,7 +99,7 @@ export function Advanced({ configuration }: { configuration: BrowserEffectiveCon
         {
           title: 'Audio and call behaviour',
           detail:
-            '[profile.detector], [profile.player], [profile.recovery] and [profile.idle]. Edit call time limits in Models. Imported files keep these sections under layers.',
+            '[profile.detector], [profile.player], [profile.recovery] and [profile.idle]. Imported files keep these sections under layers.',
           paths,
         },
         {
@@ -102,15 +109,34 @@ export function Advanced({ configuration }: { configuration: BrowserEffectiveCon
         },
         {
           title: 'Hooks',
-          detail: 'Commands that can block a tool call.',
+          detail:
+            'Edit hooks locally because they run commands on the server and can block tool calls.',
           paths: ['OVH home: hooks.toml', '.ovh/hooks.toml in your project'],
         },
         {
           title: 'Trusted folders and state',
-          detail: 'trusted_folders, state_path and the server listeners.',
+          detail:
+            'Set trusted_folders, state_path and listeners locally. The server reads them at startup to decide which folders to trust, where to store data and where to listen.',
           paths: ['OVH home: config.toml'],
         },
       ]}
-    />
+    >
+      <a
+        href={callLimitsPath}
+        className="inline-flex min-h-11 items-center text-sm text-accent underline"
+        onClick={(event) => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          navigate(callLimitsPath);
+        }}
+      >
+        Edit call time limits in Models
+      </a>
+      {!file && (
+        <p role="status" className="text-sm text-muted">
+          This server does not report the active profile file.
+        </p>
+      )}
+    </Files>
   );
 }

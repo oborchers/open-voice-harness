@@ -3621,6 +3621,10 @@ export interface AskInput {
 export interface MessageData {
   type: "notify" | "ask";
   /**
+   * Accepted under an explicit grant for this sender and conversation. Receipt only queues it.
+   */
+  standalone?: true;
+  /**
    * This message expires if its voice call ends before delivery.
    */
   only_if_active?: true;

@@ -14,7 +14,8 @@ export const messageTools = [
   },
   {
     name: 'notify',
-    description: 'Queue an external message for voice delivery.',
+    description:
+      'Queue an external notice. Supply the ID of your open task, or use a sender with a standalone grant.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -37,7 +38,8 @@ export const messageTools = [
   },
   {
     name: 'ask',
-    description: 'Ask through voice. Returns a durable handle; answers grant no permission.',
+    description:
+      'Ask through voice. Supply the ID of your open task, or use a sender with a standalone grant. Returns a durable handle; answers grant no permission.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,

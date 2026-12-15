@@ -1,10 +1,11 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { CallLimits, CallLimitsInput } from '@ovh/core/contracts';
 import type { Api } from '../../platform/api';
 import type { BrowserEnv } from '../../platform/browser';
 import { Button } from '../button';
 import { settingSource } from '../setting-source';
 import { useSaveStatus } from '../settings-status';
+import { targetsCallLimits } from './pages';
 
 const fields = [
   {
@@ -91,6 +92,11 @@ export function CallLimitOptions({
   const [settings, setSettings] = useState(initial);
   const saved = draftOf(settings);
   const [draft, setDraft] = useState(saved);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const focusLimits = targetsCallLimits(env.route.search());
+  useEffect(() => {
+    if (focusLimits) return env.later(() => heading.current?.focus());
+  }, [env, focusLimits]);
   const status = useSaveStatus(env, 'Call time limits could not be saved. Try again.');
   const dirty = fields.some(({ key }) => draft[key] !== saved[key]);
   const hasOverride = fields.some(({ key }) => saved[key] !== '');
@@ -113,7 +119,7 @@ export function CallLimitOptions({
       }}
     >
       <div className="space-y-2">
-        <h3 id="call-time-limits-heading" className="font-medium">
+        <h3 ref={heading} id="call-time-limits-heading" tabIndex={-1} className="font-medium">
           Call time limits
         </h3>
         <p className="text-sm text-muted">

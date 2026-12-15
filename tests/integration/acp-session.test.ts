@@ -157,12 +157,20 @@ test('embedded results remain distinct by task, survive the journal index upgrad
   await verify(f.app);
   f.app.close();
 
-  // The recorded frame format has not changed. Removing the new index leaves
-  // the exact state written by the previous runtime in this disposable database.
+  // The recorded frames are unchanged. Remove the tables and triggers added
+  // after schema 7 from this disposable database before testing the upgrade.
   const path = join(f.options.home, 'state', 'runtime.sqlite');
   const previous = new Database(path, { create: false });
   try {
-    previous.exec('DROP TABLE acp_result_files; PRAGMA user_version=7');
+    previous.exec(`
+      DROP TRIGGER standalone_messages_delete_token;
+      DROP TRIGGER standalone_messages_delete_oauth;
+      DROP TABLE standalone_message_grants;
+      DROP TABLE transition_message_senders;
+      DROP TABLE standalone_message_policy;
+      DROP TABLE acp_result_files;
+      PRAGMA user_version=7;
+    `);
   } finally {
     previous.close();
   }

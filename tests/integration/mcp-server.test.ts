@@ -1,9 +1,12 @@
+import {
+  previousMessageRouting,
+  previousMessageToken as createToken,
+} from '../fixtures/message-access';
 import { version } from '../../package.json';
 import { afterEach, expect, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createToken } from '@ovh/server';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import conformance from '../fixtures/mcp-tasks.json';
 import { post, rpc } from './mcp-helper';
@@ -25,6 +28,7 @@ function setup(auth = false) {
   return { cwd, home, port: 0 };
 }
 function launch(options: ReturnType<typeof setup>) {
+  previousMessageRouting(options);
   const runtime = start(options);
   cleanup.push(() => runtime.close());
   return runtime;

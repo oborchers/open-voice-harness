@@ -14078,6 +14078,10 @@
               "ask"
             ]
           },
+          "standalone": {
+            "const": true,
+            "description": "Accepted under an explicit grant for this sender and conversation. Receipt only queues it."
+          },
           "only_if_active": {
             "const": true,
             "description": "This message expires if its voice call ends before delivery."

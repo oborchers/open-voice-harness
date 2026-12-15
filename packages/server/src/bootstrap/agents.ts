@@ -91,6 +91,10 @@ export function agentRuntime(ports: {
     inputs,
     attention,
     messages,
+    expireVoiceMessages: () => {
+      delivery.endCall();
+      messages.expireVoiceMessages();
+    },
     event: (value: AgentEvent, sender: string) => {
       const config = ports.config.profile.agents ?? {};
       const entry = [...externals].find(
