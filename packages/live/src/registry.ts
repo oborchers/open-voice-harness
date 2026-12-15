@@ -1,4 +1,5 @@
 import { responsesSelection } from './responses-selection';
+import { InputError } from '@ovh/core/contracts';
 import { validateResponsesEffort } from './responses-models';
 import { geminiInstructionLimit } from './instruction-budget';
 import {
@@ -26,6 +27,7 @@ import { FakeLive, fakeLiveCapabilities } from './fake-live';
 import { geminiInvalidKey, listGeminiLiveModels, listGptLiveModels } from './model-catalogs';
 import { GeminiLive, geminiLiveCapabilities } from './gemini-live';
 import { GptLive, gptLiveCapabilities } from './gpt-live';
+import { gptDelegationUpdateSupported, gptLiveModels } from './gpt-capabilities';
 import { gptStartupSize } from './gpt-context';
 import { observeDelegation } from './gpt-accounting';
 import { gptAuthorization, gptSocketOptions, gptStoredCloseGraceMs } from './gpt-transport';
@@ -138,8 +140,13 @@ const gptDefinition: LiveAdapterDefinition<GptConfig> = {
     const optionsResolved = gptConnectionOptions(connection.options);
     const { delegation, backendModel } = optionsResolved;
     if (!model) throw new Error('GPT-Live requires a model');
+    const documented = gptLiveModels.find((row) => row.value === model);
+    if (documented && !documented.transports.includes(transport))
+      throw new InputError('This GPT-Live model does not support the selected transport');
     if (delegation !== 'client' && !backendModel)
-      throw new Error('Responses delegation requires responsesModel');
+      throw new InputError(
+        'Set responsesModel in [profile.live.adapters.gpt-live] to use Responses delegation.',
+      );
     const selection = responsesSelection(optionsResolved);
     if (selection) validateResponsesEffort(selection.model, selection.reasoningEffort);
     if (transport === 'webrtc') webRtcIdleTimeout(input.idle);
@@ -162,6 +169,9 @@ const gptDefinition: LiveAdapterDefinition<GptConfig> = {
       ...(delegationSelection
         ? {
             delegationSelection,
+            ...(gptDelegationUpdateSupported(input.connection.model, input.transport)
+              ? { delegationUpdate: true }
+              : {}),
             delegationCredentialSlot: 'api_key',
             textModel: {
               credentialSlot: 'api_key',
@@ -266,8 +276,9 @@ const geminiDefinition: LiveAdapterDefinition<LiveAdapterInput> = {
   validateOptions: noOptions,
   validate(input) {
     validateDetection(detectionSettings(input), geminiLiveCapabilities);
-    if (input.settings['transport'] !== 'websocket' || !input.hasPrompt)
-      throw new Error('Gemini requires websocket and a prompt');
+    if (input.settings['transport'] !== 'websocket')
+      throw new InputError('Gemini Live uses WebSocket.');
+    if (!input.hasPrompt) throw new InputError('Set prompt in [profile] to use Gemini Live.');
     return input;
   },
   resolve(input) {

@@ -1587,10 +1587,10 @@ test('Settings saves only changed values immediately, shows friendly labels and 
   );
   await click('Setting sources');
   expect(activePanel().textContent).toContain('Saved in Settings');
+  await click('Models');
   expect(combo('Transport').textContent).toContain('WebRTC');
   await choose('Transport', 'websocket');
   expect(saves.at(-1)).toEqual(changed({ voice: 'juni', transport: 'websocket' }));
-  await click('Models');
   await choose('Voice provider', 'fake');
   expect(saves.at(-1)).toEqual({ adapter: 'fake' });
   await choose('Voice provider', 'gpt-live');
@@ -1598,8 +1598,81 @@ test('Settings saves only changed values immediately, shows friendly labels and 
   await click('Voice & audio');
   expect(combo('Voice').dataset['value']).toBe('juni');
   await click('Reset voice');
-  expect(saves.at(-1)).toEqual(changed({}));
+  expect(saves.at(-1)).toEqual(changed({ transport: 'websocket' }));
   expect(combo('Voice').dataset['value']).toBe('nuri');
+});
+
+test('Models restores the active voice combination and explains how to set up an unavailable provider', async () => {
+  const app = fakes();
+  const { initial, saves } = voiceSettings(app);
+  initial.selected = 'fake';
+  initial.adapters[1]!.values.transport = 'websocket';
+  initial.callReasoning = { model: 'confirmed-reasoning' };
+  const call: NonNullable<CallStatus['call']> = {
+    id: 'existing-call',
+    conversationId: conversationId(1),
+    title: 'Release notes',
+    durationSeconds: 30,
+    state: 'connecting',
+    voice: { adapter: 'gpt-live', transport: 'webrtc', model: 'current-custom' },
+  };
+  app.ports.api.callStatus = () => Promise.resolve({ call });
+  await settings(app);
+  expect(activePanel().textContent).toContain(
+    'OpenAI GPT-Live · current-custom · WebRTC · Connecting',
+  );
+  expect(activePanel().textContent).not.toContain('confirmed-reasoning');
+  call.state = 'ready';
+  await push(() => app.env.tick());
+  expect(activePanel().textContent).toContain('Call reasoning · confirmed-reasoning');
+  await click('Cancel voice change');
+  expect(saves.at(-1)).toEqual({ adapter: 'gpt-live', ...changed({ model: 'current-custom' }) });
+  expect(activePanel().textContent).not.toContain('Cancel voice change');
+
+  const unavailable = initial.adapters[1]!;
+  unavailable.selectable = false;
+  unavailable.issues = ['Set the provider key in the profile.'];
+  await push(() => app.status('ready', 'active'));
+  expect(activePanel().textContent).toContain('Set the provider key in the profile.');
+  await click('Manage voice provider API keys');
+  expect(activePanel().textContent).toContain('API keys');
+});
+
+test('Models offers checked voice IDs and deliberately saves a custom ID', async () => {
+  const app = fakes();
+  const { initial, saves } = voiceSettings(app);
+  initial.adapters[0]!.descriptor.settings[0] = {
+    ...field('model', 'Live model', ['gpt-live-1.1', 'gpt-live-1']),
+    customChoice: true,
+    description: 'Provider model ID',
+  };
+  const save = app.ports.api.saveLiveSettings.bind(app.ports.api);
+  app.ports.api.saveLiveSettings = () =>
+    Promise.reject(new ApiError(400, 'Fixture refused the Live model.'));
+  await settings(app);
+  expect(activePanel().textContent).toContain('Provider model ID');
+  await choose('Live model', 'model:gpt-live-1');
+  expect(activePanel().querySelector('[role=alert]')?.textContent).toBe(
+    'Fixture refused the Live model.',
+  );
+  expect(combo('Live model').dataset['value']).toBe('model:gpt-live-1.1');
+  app.ports.api.saveLiveSettings = save;
+  await choose('Live model', 'model:gpt-live-1');
+  expect(saves.at(-1)).toEqual(changed({ model: 'gpt-live-1' }));
+  await choose('Live model', 'custom');
+  const input = activePanel().querySelector<HTMLInputElement>('form input')!;
+  expect(input.value).toBe('');
+  await push(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+      input,
+      'custom-live-id',
+    );
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await click('Use model');
+  expect(saves.at(-1)).toEqual(changed({ model: 'custom-live-id' }));
+  await choose('Live model', 'custom');
+  expect(activePanel().querySelector<HTMLInputElement>('form input')?.value).toBe('custom-live-id');
 });
 
 test('switching between Models and Voice & audio waits for the current save', async () => {
@@ -1831,14 +1904,25 @@ function reasoningFixture(app: Fakes, defaults: AdapterSettingsValues = {}) {
   let fail = false;
   const read = app.ports.api.liveSettings.bind(app.ports.api);
   const save = app.ports.api.saveLiveSettings.bind(app.ports.api);
+  const callStatus = () =>
+    result
+      ? {
+          call: result,
+          callReasoningApplies: 'next-response' as const,
+          ...(result.status === 'applied' ? { callReasoning: { model: result.model } } : {}),
+        }
+      : {};
   app.ports.api.liveSettings = async () => {
     reads++;
     if (fail) throw new Error('Temporary GET failure');
-    return { ...(await read()), ...(result && { call: result }) };
+    return {
+      ...(await read()),
+      ...callStatus(),
+    };
   };
   app.ports.api.saveLiveSettings = async (input) => ({
     ...(await save(input)),
-    ...(result && { call: result }),
+    ...callStatus(),
   });
   return {
     saves,
@@ -1944,7 +2028,9 @@ test('direct GPT-Live text keeps the reasoning picker available during a call', 
   await click('Start conversation');
   expect(page()).toContain('Switching…');
   await click('Choose reasoning model and effort');
-  expect(page()).toContain('Applies from the next answer');
+  expect(page()).toContain(
+    'Supported changes apply to the next answer after the provider confirms.',
+  );
 });
 
 test('Gemini text works at call startup while the settings refresh is pending', async () => {
@@ -1988,7 +2074,7 @@ test('the composer exposes reasoning only for Responses and saves compatible mod
   await render(app);
   expect(page()).toContain('GPT-6 Luna · None');
   await click('Choose reasoning model and effort');
-  expect(page()).toContain('Applies to the next call');
+  expect(page()).toContain('Changes apply when you start the next call.');
   await chooseFrom(reasonSelect('Model'), 'model:gpt-6.3-astra');
   expect(f.saves.at(-1)).toEqual(
     changed({
@@ -2029,6 +2115,67 @@ test('the composer exposes reasoning only for Responses and saves compatible mod
   expect(f.saves.at(-1)).toEqual(changed({ responsesModel: 'custom-responses' }));
 });
 
+test('reasoning settings describe the next answer after a late rejection and the next call for staged voice', async () => {
+  const app = fakes();
+  const f = reasoningFixture(app);
+  f.set({ changeId: 'reasoning-test', model: 'gpt-6.1-terra', status: 'rejected' });
+  let applies: LiveSettings['callReasoningApplies'] = 'next-response';
+  const load = app.ports.api.liveSettings.bind(app.ports.api);
+  app.ports.api.liveSettings = async (catalog) => ({
+    ...(await load(catalog)),
+    callReasoningApplies: applies!,
+  });
+  await settings(app);
+  expect(activePanel().textContent).toContain('The current reasoning model is unconfirmed.');
+  expect(activePanel().textContent).toContain(
+    'Supported changes apply to the next answer after the provider confirms.',
+  );
+  const timingChips = () => activePanel().querySelector('[aria-label="Applies to"]')!.textContent;
+  expect(timingChips()).toContain('Reasoning: next answer');
+  f.set({ changeId: 'staged-test', model: 'gpt-6.3-astra', status: 'next-call' });
+  await click('Voice & audio');
+  await click('Models');
+  expect(activePanel().textContent).toContain('The saved setting applies from the next call.');
+  expect(activePanel().textContent).toContain(
+    'Choose another model or effort to try during this call.',
+  );
+  expect(activePanel().textContent).not.toContain('Supported changes apply to the next answer');
+  expect(timingChips()).not.toContain('Reasoning: next answer');
+  f.set({ changeId: 'applied-test', model: 'gpt-6.1-terra', status: 'applied' });
+  applies = 'next-call';
+  await click('Voice & audio');
+  await click('Models');
+  expect(activePanel().textContent).toContain('Changes apply when you start the next call.');
+});
+
+test.each([false, true])(
+  'the call picker keeps a deferred choice separate from the current model (confirmed=%p)',
+  async (confirmed) => {
+    const app = fakes();
+    const model = 'gpt-6.3-astra';
+    const f = reasoningFixture(app, { responsesModel: model, responsesEffort: 'provider-default' });
+    f.set({ changeId: 'staged-test', model, status: 'next-call' });
+    const load = app.ports.api.liveSettings.bind(app.ports.api);
+    app.ports.api.liveSettings = async (catalog) => ({
+      ...(await load(catalog)),
+      ...(confirmed ? { callReasoning: { model, selectable: true } } : {}),
+    });
+    await render(app);
+    await click('Start conversation');
+    const trigger = get('Choose reasoning model and effort');
+    expect(trigger.textContent?.trim()).toBe(
+      confirmed ? 'Call reasoning · GPT-6.3 Astra' : 'Call reasoning · Unconfirmed',
+    );
+    await click('Choose reasoning model and effort');
+    const popup = reasonSelect('Reasoning effort').closest('[role=dialog]')!;
+    expect(popup.textContent).toContain('The saved setting applies from the next call.');
+    expect(popup.textContent).toContain('Choose another model or effort to try during this call.');
+    expect(popup.textContent).not.toContain('Supported changes apply to the next answer');
+    await chooseFrom(reasonSelect('Reasoning effort'), 'high');
+    expect(f.saves.at(-1)).toEqual(changed({ responsesEffort: 'high' }));
+  },
+);
+
 test('the call picker polls briefly, reads provider status again after reconnect and displays rejection details', async () => {
   const app = fakes();
   const f = reasoningFixture(app);
@@ -2043,7 +2190,9 @@ test('the call picker polls briefly, reads provider status again after reconnect
   await click('Start conversation');
   expect(page()).toContain('Switching…');
   await click('Choose reasoning model and effort');
-  expect(page()).toContain('Applies from the next answer');
+  expect(page()).toContain(
+    'Supported changes apply to the next answer after the provider confirms.',
+  );
   expect(page()).toContain('A running answer may finish with the previous model.');
   f.fail(true);
   await push(() => app.env.tick());
@@ -2051,6 +2200,9 @@ test('the call picker polls briefly, reads provider status again after reconnect
   f.set({ ...change, status: 'applied' });
   await push(() => app.env.tick());
   expect(page()).not.toContain('Switching…');
+  expect(get('Choose reasoning model and effort').textContent).toContain(
+    'Call reasoning · GPT-6.1 Terra · High',
+  );
   f.set({
     ...change,
     status: 'rejected',
@@ -2063,7 +2215,7 @@ test('the call picker polls briefly, reads provider status again after reconnect
   f.set({ ...change, status: 'rejected', message: 'Fixture validation failed.' });
   await push(() => app.status('reconnecting', 'reconnecting'));
   await push(() => app.status('ready', 'active'));
-  expect(page()).toContain('Delegated answers may fail for the rest of this call.');
+  expect(page()).toContain('The current reasoning model is unconfirmed.');
   f.set({ ...change, status: 'next-call' });
   await push(() => app.status('reconnecting', 'reconnecting'));
   await push(() => app.status('ready', 'active'));

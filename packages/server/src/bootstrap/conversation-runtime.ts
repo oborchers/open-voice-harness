@@ -2,6 +2,7 @@ import { runToolBatch } from '@ovh/agents';
 import type { agentAdmission } from './agent-admission';
 import type { LiveRegistry } from './live-registry';
 import { replaceableLive } from './replaceable-live';
+import { liveVoice } from './live-selection-changes';
 import { toolServices } from './tools';
 import { ToolDispatcher } from './tool-dispatcher';
 import { agentRuntime } from './agents';
@@ -217,12 +218,13 @@ function assembleVoice(
       return owned.audio;
     },
     liveProvider: provider.current,
-    liveAdapterId: provider.adapterId,
+    liveVoice: () => liveVoice(provider.adapterId(), provider.resolved()),
+    liveResolved: provider.resolved,
     reloadMcpTools: voiceMcpReload(provider, services, () => owned.audio.callState.ready),
     callReasoning: activeCallReasoning(
-      () => owned.audio.callActive,
+      () => owned.audio.callState.ready,
       provider,
-      () => loaded.config.values.profile.live.adapter,
+      () => configuredVoice(ports.liveRegistry, loaded.config.values.profile),
       Boolean(ports.dispatcherModel),
     ),
     agentSettings: agentSettings(provider, services, agentControl.agents),
@@ -264,6 +266,11 @@ function callCatalog(resolved: ResolvedLive, services: ReturnType<typeof toolSer
     resolved,
   };
 }
+function configuredVoice(registry: LiveRegistry, profile: RuntimeConfig['profile']) {
+  const { descriptor, resolved } = registry.resolveLive(profile);
+  return liveVoice(descriptor.id, resolved);
+}
+
 function voiceDispatcher(
   store: Store,
   sessionId: SessionId,

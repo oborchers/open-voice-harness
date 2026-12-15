@@ -12964,6 +12964,28 @@
           "silent"
         ]
       },
+      "LiveVoiceSelection": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "adapter": {
+            "$ref": "#/components/schemas/AdapterName"
+          },
+          "model": {
+            "type": "string"
+          },
+          "transport": {
+            "enum": [
+              "websocket",
+              "webrtc"
+            ]
+          }
+        },
+        "required": [
+          "adapter",
+          "transport"
+        ]
+      },
       "CallStatus": {
         "type": "object",
         "description": "The current operator's call, including an audio client that can still reconnect.",
@@ -12998,6 +13020,10 @@
                       "idle",
                       "disconnected"
                     ]
+                  },
+                  "voice": {
+                    "$ref": "#/components/schemas/LiveVoiceSelection",
+                    "description": "Connection selected for this call. The call state indicates whether it is ready."
                   },
                   "durationSeconds": {
                     "type": "integer",
@@ -17908,7 +17934,15 @@
             }
           },
           "call": {
-            "$ref": "#/components/schemas/LiveSelectionStatus"
+            "$ref": "#/components/schemas/LiveSelectionStatus",
+            "description": "Status of the reasoning model or effort change."
+          },
+          "callReasoningApplies": {
+            "enum": [
+              "next-response",
+              "next-call"
+            ],
+            "description": "Where a reasoning change can apply on the current voice connection. Independent of whether its reasoning model is known."
           },
           "callReasoning": {
             "type": "object",

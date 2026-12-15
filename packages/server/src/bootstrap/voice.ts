@@ -1,3 +1,4 @@
+import { liveVoice, matchesVoice } from './live-selection-changes';
 import { conversationSummary } from './summary';
 import type { Store } from '@ovh/core';
 import type {
@@ -165,33 +166,56 @@ interface ReasoningProvider {
   resolved(): ResolvedLive;
   profile(): RuntimeConfig['profile'];
   adapterId(): string;
+  current(): LiveAdapter;
 }
 
 export function activeCallReasoning(
-  active: () => boolean,
+  ready: () => boolean,
   provider: ReasoningProvider,
-  selected: () => string | undefined,
+  selected: () => import('@ovh/core/contracts').LiveVoiceSelection,
   dispatcherOverride: boolean,
 ) {
-  return () => (active() ? callReasoning(provider, selected(), dispatcherOverride) : undefined);
+  return () => {
+    if (!ready()) return {};
+    const selectable = supportsReasoningChange(provider, selected);
+    return {
+      callReasoningApplies: selectable ? ('next-response' as const) : ('next-call' as const),
+      ...callReasoning(provider, dispatcherOverride, selectable),
+    };
+  };
 }
 
 function callReasoning(
   provider: ReasoningProvider,
-  selected: string | undefined,
   dispatcherOverride: boolean,
-): import('@ovh/core/contracts').LiveSettings['callReasoning'] {
-  const { connection, delegationSelection, needsDispatcher } = provider.resolved();
-  if (needsDispatcher && dispatcherOverride) return undefined;
+  selectable: boolean,
+): Pick<import('@ovh/core/contracts').LiveSettings, 'callReasoning'> {
+  const active = provider.resolved();
+  const { connection, delegationSelection, needsDispatcher } = active;
+  if (needsDispatcher && dispatcherOverride) return {};
   const usesVoiceModel = !needsDispatcher && !delegationSelection;
+  const accepted = provider.current().delegationModel?.();
   const model = needsDispatcher
     ? provider.profile().dispatcher?.model
-    : (delegationSelection?.model ?? connection.model);
+    : accepted === null
+      ? undefined
+      : (accepted ?? delegationSelection?.model ?? connection.model);
   return model
     ? {
-        model,
-        ...(usesVoiceModel ? { usesVoiceModel: true } : {}),
-        ...(delegationSelection && provider.adapterId() === selected ? { selectable: true } : {}),
+        callReasoning: {
+          model,
+          ...(usesVoiceModel ? { usesVoiceModel: true } : {}),
+          ...(selectable ? { selectable: true } : {}),
+        },
       }
-    : undefined;
+    : {};
+}
+
+function supportsReasoningChange(
+  provider: ReasoningProvider,
+  selected: () => import('@ovh/core/contracts').LiveVoiceSelection,
+) {
+  const active = provider.resolved();
+  if (!active.delegationUpdate || !provider.current().updateDelegation) return false;
+  return matchesVoice(liveVoice(provider.adapterId(), active), selected());
 }
