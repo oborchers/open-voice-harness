@@ -27,7 +27,6 @@ export function LiveOptions({
   changes: LivePreferences;
   folder: string | undefined;
 }) {
-  const reasoning = part === 'models' ? reasoningSettings(settings) : undefined;
   const current = settings.adapters.find(({ descriptor }) => descriptor.id === settings.selected)!;
   const saveFields = (values: AdapterSettingsValues, resetLanguage = false) => {
     save({
@@ -78,15 +77,7 @@ export function LiveOptions({
             />
           )
         }
-        reasoning={
-          reasoning && (
-            <section className="space-y-3">
-              <h4 className="text-xs font-medium text-muted">Reasoning model</h4>
-              <ReasoningControls settings={reasoning} save={save} disabled={status.busy} />
-              <ReasoningStatus result={settings.call} settings={reasoning} />
-            </section>
-          )
-        }
+        reasoning={part === 'models' && renderReasoning(settings, save, status.busy)}
       />
       <SettingsFooter
         status={status}
@@ -100,6 +91,18 @@ export function LiveOptions({
         }
         disabled={!resetLanguage && !Object.keys(current.overrides).some((key) => here.has(key))}
       />
+    </section>
+  );
+}
+
+function renderReasoning(settings: LiveSettings, save: LivePreferences['save'], disabled: boolean) {
+  const selection = reasoningSettings(settings);
+  if (!selection) return null;
+  return (
+    <section className="space-y-3">
+      <h4 className="text-xs font-medium text-muted">Reasoning model</h4>
+      <ReasoningControls settings={selection} save={save} disabled={disabled} />
+      <ReasoningStatus result={settings.call} settings={selection} />
     </section>
   );
 }
