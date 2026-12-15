@@ -25,13 +25,15 @@ export function trackedNeutrality(
 ): string[] {
   const errors: string[] = [];
   for (const rule of policy.rules) {
-    const exception = policy.exceptions.some(
+    const exception = policy.exceptions.find(
       (entry) =>
         entry.rules.includes(rule.label) &&
         new RegExp(entry.path).test(path) &&
         entry.reason.length > 0,
     );
-    if (!exception && new RegExp(rule.pattern, 'i').test(`${path}\n${text}`))
+    if (exception && !exception.literal) continue;
+    const checked = exception?.literal ? text.replaceAll(exception.literal, ' ') : text;
+    if (new RegExp(rule.pattern, 'i').test(`${path}\n${checked}`))
       errors.push(`${path}: ${rule.label}`);
   }
   const privateText = policy.publicReferences.reduce(

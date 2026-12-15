@@ -250,6 +250,7 @@ function registerBackends({
     agents.register(name, id, instance.backend, instance.connect, {
       startTimeoutMs: instance.managesLifecycle ? 0 : (config.startTimeoutMs ?? 30_000),
       workingFolders: instance.workingFolders,
+      executionRoute: instance.executionRoute ?? 'unknown',
     });
   }
 }

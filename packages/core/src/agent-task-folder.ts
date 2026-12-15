@@ -1,6 +1,7 @@
 import { InputError } from './contracts';
 import type {
   AgentBackend,
+  AgentExecutionRoute,
   AgentWorkingFolder,
   JsonValue,
   Task,
@@ -10,6 +11,12 @@ import type {
 import { terminal } from './agent-task-metadata';
 
 type WorkingFolders = (selection?: string) => AgentWorkingFolder;
+
+export interface AgentTargetOptions {
+  startTimeoutMs?: number;
+  executionRoute?: AgentExecutionRoute;
+  workingFolders?: WorkingFolders | undefined;
+}
 
 export interface TaskSubmissionOptions {
   owner?: string;
@@ -69,11 +76,11 @@ export function resumeAgentTask(
   )
     throw new InputError('ACP session cannot be continued from this task');
   // Older ACP tasks could only use the configured folder.
+  if (task.data.workingFolder) return { reference, workingFolder: task.data.workingFolder };
   const defaultFolder = target.workingFolders?.();
   return {
     reference,
     workingFolder:
-      task.data.workingFolder ??
-      (defaultFolder?.selection === 'resolved' ? defaultFolder.workingFolder : undefined),
+      defaultFolder?.selection === 'resolved' ? defaultFolder.workingFolder : undefined,
   };
 }

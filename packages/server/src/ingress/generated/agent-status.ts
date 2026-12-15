@@ -2,7 +2,7 @@
 export const agentStatusTool = {
   name: 'agent_status',
   description:
-    'Read observed task status before answering whether work has started, is running or has finished. Starting or accepted alone never proves running. In a voice session, open requests for this task appear in requests. Use agent_result to read the complete report in pages.',
+    'Read observed task status and the executionRoute recorded for the task before describing its progress or execution route. Use unknown if the recorded route is absent. Starting or accepted alone never proves running. In a voice session, open requests for this task appear in requests. Use agent_result to read the complete report in pages.',
   inputSchema: {
     type: 'object',
     additionalProperties: false,

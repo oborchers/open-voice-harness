@@ -5,6 +5,7 @@ import type {
   AgentBackend,
   McpCall,
   AgentEvent,
+  AgentExecutionRoute,
   AgentId,
   AgentProcess,
   AgentProfile,
@@ -23,6 +24,7 @@ import type { BuiltinPorts } from './builtin';
 export interface AgentBackendInstance {
   backend: AgentBackend;
   connect: () => Promise<void>;
+  executionRoute?: AgentExecutionRoute;
   /** The backend enforces process capacity, queueing and startup deadlines itself. */
   managesLifecycle?: true;
   workingFolders?: (selection?: string) => AgentWorkingFolder;
@@ -38,7 +40,11 @@ interface AgentBackendContext {
 }
 export type AgentBackendFactory = (context: AgentBackendContext) => AgentBackendInstance;
 
-function builtinBackend(ports: BuiltinPorts | undefined, id: AgentId, config: AgentProfile) {
+function builtinBackend(
+  ports: BuiltinPorts | undefined,
+  id: AgentId,
+  config: AgentProfile,
+): AgentBackendInstance {
   if (!ports || !config.model) throw new Error('Builtin requires model and effect gate');
   const maxConcurrentTasks = config.limits?.maxConcurrentTasks ?? config.maxConcurrentTasks;
   const backend = new BuiltinAgent({
@@ -55,7 +61,7 @@ function builtinBackend(ports: BuiltinPorts | undefined, id: AgentId, config: Ag
       ...(maxConcurrentTasks === undefined ? {} : { maxConcurrentTasks }),
     },
   });
-  return { backend, connect: () => Promise.resolve() };
+  return { backend, connect: () => Promise.resolve(), executionRoute: 'direct_model_api' };
 }
 
 export function agentBackends(ports: {
@@ -87,6 +93,7 @@ export function agentBackends(ports: {
         });
         return {
           backend,
+          executionRoute: 'agent_managed',
           connect: () => backend.attach(id, config.sessionRef!),
           receive: (event) => backend.accept(event),
         };
@@ -166,6 +173,7 @@ function acpBackend(
   });
   return {
     backend,
+    executionRoute: 'agent_managed',
     managesLifecycle: true,
     workingFolders: agentWorkingFolders(configuredCwd, cwd, trustedAgentFolders),
     connect: () =>

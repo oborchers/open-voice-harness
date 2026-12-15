@@ -20,12 +20,14 @@ export function agentCallTranscript(
   detail: string,
   voiceCallId?: string,
 ): TranscriptInput {
-  const { agent, title } = task.data;
+  const { agent, title, executionRoute, workingFolder } = task.data;
   return {
     ...toolTranscript({
       kind: 'agent_call',
       source: agent,
       title,
+      ...(executionRoute ? { executionRoute } : {}),
+      ...(workingFolder ? { workingFolder } : {}),
       tool,
       ...(voiceCallId ? { callId: parseId('call', voiceCallId) } : {}),
       state: tool === 'agent_submit' ? 'running' : 'completed',
@@ -129,6 +131,8 @@ export function agentTranscript(task: Task, previousState?: string): TranscriptI
         source,
         tool: 'agent_submit',
         title: task.data.title,
+        ...(task.data.executionRoute ? { executionRoute: task.data.executionRoute } : {}),
+        ...(task.data.workingFolder ? { workingFolder: task.data.workingFolder } : {}),
         state,
         ...(errorText && errorText !== text ? { detail: errorText } : {}),
       },

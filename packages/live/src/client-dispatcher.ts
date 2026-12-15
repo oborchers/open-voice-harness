@@ -12,6 +12,7 @@ import type {
   Scheduler,
 } from '@ovh/core/contracts';
 import { ClientFormation } from './client-formation';
+import { folderChoiceMatches, folderLabels } from './client-folder-choice';
 import type { ClientFragment, ClientOrder } from './client-formation';
 import { number, object, text } from './protocol';
 
@@ -175,7 +176,7 @@ export class ClientDispatcher {
     const revision = this.formation.revision;
     const controller = new AbortController();
     this.controller = controller;
-    const folderChoice = pending.folderChoice ?? choiceFor(order, this.folderChoice);
+    const folderChoice = pending.folderChoice ?? this.matchFolderChoice(order.text);
     try {
       const step = await ports.model.turn(
         {
@@ -206,6 +207,10 @@ export class ClientDispatcher {
       this.controller = undefined;
       this.schedule();
     }
+  }
+  private matchFolderChoice(reply: string): FolderChoice | undefined {
+    if (this.folderChoice && folderChoiceMatches(reply, this.folderChoice.candidates))
+      return this.folderChoice;
   }
   private identity(pending: PendingClient): string {
     return `client:${this.session}:${pending.id}`;
@@ -327,7 +332,7 @@ export class ClientDispatcher {
     const candidates = [...new Set(choices)];
     this.folderChoice = { order: pending.folderChoice?.order ?? pending.order, candidates };
     const line = this.options.ports.strings.folderChoices?.replace('{candidates}', () =>
-      candidates.join(', '),
+      folderLabels(candidates).join(', '),
     );
     this.finish(
       pending.id,
@@ -388,17 +393,4 @@ function folderPreview(envelope: ExternalEnvelope | undefined) {
   if (!envelope || envelope.source !== 'tool:agent_working_folder') return {};
   const parsed = object(JSON.parse(envelope.text) as unknown);
   return parsed['status'] === 'succeeded' ? object(parsed['result']) : {};
-}
-
-function choiceFor(order: ClientOrder, choice: FolderChoice | undefined): FolderChoice | undefined {
-  if (!choice) return;
-  const reply = order.text.toLowerCase();
-  if (choice.candidates.some((path) => reply.includes(path.toLowerCase()))) return choice;
-  const normalize = (value: string) => ` ${value.replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
-  const words = normalize(reply);
-  const matching = choice.candidates.filter((path) => {
-    const segments = path.toLowerCase().split(/[\\/]/).filter(Boolean);
-    return segments.some((segment) => words.includes(normalize(segment)));
-  });
-  if (matching.length === 1) return choice;
 }

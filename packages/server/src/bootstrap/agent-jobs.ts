@@ -86,6 +86,7 @@ function project(task: Task, page?: AgentResultInput): ExternalAgentResult {
     taskId: task.id,
     state: task.state,
     agent: data.agent,
+    executionRoute: data.executionRoute ?? 'unknown',
     title: data.title,
     output: part.text,
     total: output.length,

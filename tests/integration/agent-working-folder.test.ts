@@ -163,20 +163,21 @@ test('one conversation queues independent directories and shows the live task di
   const afterwards = await submit(runtime, submission('default'));
   await waitAgentTask(runtime.store, b.taskId, 'queued');
   await waitAgentTask(runtime.store, afterwards.taskId, 'queued');
-  expect(a.workingFolder).toBe(f.first);
+  expect(a).toMatchObject({ workingFolder: f.first, executionRoute: 'agent_managed' });
   expect(f.processes()).toEqual([{ processFolder: f.first }]);
   const permission = runtime.inputs.list().find(({ taskId }) => taskId === a.taskId)!;
   expect(permission).toMatchObject({ workingFolder: f.first, approval: { context: f.first } });
   expect(await invoke(runtime, 'agent_status', { task_id: a.taskId })).toMatchObject({
     result: {
       workingFolder: f.first,
+      executionRoute: 'agent_managed',
       state: 'waiting_input',
       canSteer: false,
       requests: [{ workingFolder: f.first }],
     },
   });
   const list = await invoke(runtime, 'agent_tasks', { offset: null });
-  const queued = (list.result as { tasks: AgentAcceptance[] }).tasks.find(
+  const queued = (list.result as unknown as { tasks: AgentAcceptance[] }).tasks.find(
     ({ taskId }) => taskId === b.taskId,
   );
   expect(queued).toMatchObject({ workingFolder: f.second, state: 'queued' });
@@ -204,6 +205,12 @@ test('one conversation queues independent directories and shows the live task di
   );
   const sessionId = runtime.messages.ports.sessionId;
   expect(runtime.store.session(sessionId).folder).toBe(f.cwd);
+  const history = runtime.store.conversations.history(sessionId);
+  const trace = history.filter((entry) => entry.taskId === a.taskId && entry.toolEvent);
+  expect(trace.map((entry) => entry.toolEvent)).toMatchObject([
+    { kind: 'agent_call', workingFolder: f.first, executionRoute: 'agent_managed' },
+    { kind: 'agent_result', workingFolder: f.first, executionRoute: 'agent_managed' },
+  ]);
   expect(runtime.store.conversations.selected(f.first)).toBeUndefined();
   expect(runtime.store.conversations.selected(f.second)).toBeUndefined();
 });
@@ -548,6 +555,9 @@ base_url="http://127.0.0.1:1/v1"
   expect(names).toContain('agent_working_folder');
   expect(JSON.stringify(clarification)).toContain(f.first);
   expect(JSON.stringify(clarification)).toContain(f.second);
+  expect(clarification.text).toBe(
+    'Which working folder do you mean? first-project, second-project',
+  );
   expect(JSON.stringify(clarification)).toContain('tool:agent_list');
   expect(JSON.stringify(clarification)).toContain('Tool is unavailable');
   expect(f.processes()).toEqual([]);
@@ -556,7 +566,7 @@ base_url="http://127.0.0.1:1/v1"
   expect(f.processes()).toEqual([]);
   say('Run the tests in Website.', 'new-order', 4000);
   await commentary('new-order');
-  say('Use second-project.', 'selection', 6000);
+  say('Website in second-project', 'selection', 6000);
   const progress = await commentary('selection', 'working_folder_');
   expect(progress).toMatchObject({ workingFolder: f.second });
   await until(() => {

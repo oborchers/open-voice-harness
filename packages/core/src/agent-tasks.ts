@@ -6,6 +6,7 @@ import {
   protectedState,
   storedTaskResult,
   startLoss,
+  taskNotice,
   terminal,
   usageFields,
   usesStoredResult,
@@ -20,12 +21,14 @@ import {
   resumeAgentTask,
   selectFolder,
   type TaskSubmissionOptions,
+  type AgentTargetOptions,
 } from './agent-task-folder';
 import { InputError, parseId } from './contracts';
 import type {
   AgentAcceptance,
   AgentBackend,
   AgentEvent,
+  AgentExecutionRoute,
   AgentId,
   AgentResult,
   AgentTaskPage,
@@ -59,6 +62,7 @@ type Target = {
   principal: string;
   startTimeoutMs: number;
   workingFolders?: (selection?: string) => AgentWorkingFolder;
+  executionRoute: AgentExecutionRoute;
   unsubscribe: () => void;
 };
 export class AgentTasks {
@@ -106,7 +110,7 @@ export class AgentTasks {
     id: AgentId,
     backend: AgentBackend,
     connect: () => Promise<void>,
-    options: { startTimeoutMs?: number; workingFolders?: Target['workingFolders'] } = {},
+    options?: AgentTargetOptions,
   ): void {
     if (this.targets.has(name)) throw new Error('Duplicate agent name');
     const target: Target = {
@@ -115,8 +119,9 @@ export class AgentTasks {
       backend,
       connect,
       ready: false,
-      startTimeoutMs: options.startTimeoutMs ?? 30_000,
-      ...(options.workingFolders ? { workingFolders: options.workingFolders } : {}),
+      startTimeoutMs: options?.startTimeoutMs ?? 30_000,
+      executionRoute: options?.executionRoute ?? 'unknown',
+      ...(options?.workingFolders ? { workingFolders: options.workingFolders } : {}),
       unsubscribe: backend.subscribe((event) => this.event(target, event)),
     };
     this.targets.set(name, target);
@@ -125,12 +130,16 @@ export class AgentTasks {
     return [...this.targets].map(([name, target]) => ({
       name,
       agentId: target.id,
+      executionRoute: target.executionRoute,
       capabilities: { ...target.backend.capabilities },
       ...(target.workingFolders ? { supportsWorkingFolder: true } : {}),
     }));
   }
   hasWorkingFolders(): boolean {
     return [...this.targets.values()].some((target) => target.workingFolders !== undefined);
+  }
+  executionChoices() {
+    return [...this.targets].map(([name, { executionRoute }]) => ({ name, executionRoute }));
   }
   async start(name: string): Promise<JsonValue> {
     const target = this.target(name);
@@ -177,9 +186,11 @@ export class AgentTasks {
         };
         const taskId = parseId('task', this.ports.ids.next('task'));
         const title = taskTitle(prompt, name);
+        const { executionRoute } = target;
         this.write(taskId, 'starting', {
           agentId: target.id,
           agent: name,
+          executionRoute,
           principal: target.principal,
           ...(options?.owner ? { requester: options.owner } : {}),
           createdAt: this.ports.clock.now(),
@@ -192,17 +203,23 @@ export class AgentTasks {
         this.ports.store.transcript(
           this.ports.sessionId,
           agentCallTranscript(
-            { id: taskId, data: { agent: name, title } },
+            { id: taskId, data: { agent: name, title, executionRoute, ...location } },
             'agent_submit',
             prompt,
             options?.voiceCallId,
           ),
         );
-        return { state: 'accepted', taskId, startState: 'starting', ...location } as const;
+        return {
+          state: 'accepted',
+          taskId,
+          startState: 'starting',
+          executionRoute,
+          ...location,
+        } as const;
       },
     );
     if (launch) void this.run(target, name, accepted.taskId, prompt, launch);
-    return accepted;
+    return { ...accepted, executionRoute: accepted.executionRoute ?? 'unknown' };
   }
   previewWorkingFolder(
     name: string,
@@ -369,10 +386,9 @@ export class AgentTasks {
     });
   }
   async fetchResult(taskId: TaskId): Promise<StoredTaskResult> {
-    const task = this.task(taskId),
-      target = this.forTask(task);
-    if (usesStoredResult(task.state, target.backend.capabilities.recovery))
-      return this.result(taskId);
+    const task = this.task(taskId);
+    const target = this.observationTarget(task);
+    if (!target) return this.result(taskId);
     const result = await target.backend.result(taskId);
     return this.refresh(task, result);
   }
@@ -383,10 +399,9 @@ export class AgentTasks {
     return this.status(taskId);
   }
   async status(taskId: TaskId): Promise<StoredTaskResult> {
-    const task = this.task(taskId),
-      target = this.forTask(task);
-    if (usesStoredResult(task.state, target.backend.capabilities.recovery))
-      return this.result(taskId);
+    const task = this.task(taskId);
+    const target = this.observationTarget(task);
+    if (!target) return this.result(taskId);
     if (task.state === 'cancel_requested' && task.data['backendGen'] === undefined)
       return this.result(taskId);
     const state = await target.backend.status(taskId);
@@ -493,24 +508,8 @@ export class AgentTasks {
       ...usageFields(event),
       ...activityData(event),
       ...(startLoss(task, event) ? { startError: this.ports.startFailure } : {}),
-      ...this.notice(event, prior.agent),
+      ...taskNotice(event, prior.agent, this.ports),
     });
-  }
-  private notice(event: AgentEvent, source: string) {
-    return {
-      silenceMs: event.silenceMs ?? null,
-      silenceNotice:
-        event.silenceMs === undefined
-          ? ''
-          : (this.ports.silenceNotice ?? '')
-              .replaceAll('{agent}', source)
-              .replaceAll('{minutes}', String(event.silenceMs / 60_000)),
-      queuedNotice: event.type === 'queued' ? (this.ports.queuedNotice ?? '') : '',
-      noticePending:
-        event.type === 'queued' ||
-        event.silenceMs !== undefined ||
-        !['progress', 'request', 'starting', 'queued'].includes(event.type),
-    };
   }
   private currentGeneration(target: Target, event: AgentEvent): boolean {
     return (
@@ -571,6 +570,11 @@ export class AgentTasks {
     if (!task || !('conversationId' in task) || task.sessionId !== this.ports.sessionId)
       throw new Error('Unknown task');
     return task;
+  }
+  private observationTarget(task: Task): Target | undefined {
+    if (terminal(task.state)) return;
+    const target = this.forTask(task);
+    if (!usesStoredResult(task.state, target.backend.capabilities.recovery)) return target;
   }
   private forTask(task: Task): Target {
     return this.target(task.data.agent);

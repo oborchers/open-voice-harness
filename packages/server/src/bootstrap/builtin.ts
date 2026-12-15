@@ -58,6 +58,7 @@ export function builtinPorts(
     },
     tools: catalog,
     instructions: profileText(services.prompt),
-    model: (config) => sdkModelProvider({ config, ...modelAccess(config, secrets) }),
+    // A provider can receive and bill for an inference even when its response is lost.
+    model: (config) => sdkModelProvider({ config, ...modelAccess(config, secrets), maxRetries: 0 }),
   };
 }
