@@ -3821,6 +3821,7 @@ test('MCP settings preview a specific selection and offer only the missing legac
     return Promise.resolve({ saved: true, restartRequired: false });
   });
   const grant = spyOn(api, 'changeCapabilities');
+  let locked = false;
   api.mcpSettings = () =>
     Promise.resolve({
       configFiles: [],
@@ -3834,7 +3835,7 @@ test('MCP settings preview a specific selection and offer only the missing legac
         result: 'missing',
         tasks: 'missing',
         scope: 'profile',
-        locked: false,
+        locked,
       },
     });
   app.ports.env.route.go('/settings/mcp');
@@ -3858,6 +3859,12 @@ test('MCP settings preview a specific selection and offer only the missing legac
   await click('Save permissions');
   expect(grant).toHaveBeenCalledWith({ tools: { mcp_result: true, mcp_tasks: true } });
   expect(document.activeElement?.textContent).toBe('Tool permissions');
+  locked = true;
+  await click('Refresh status');
+  expect(named('Review tool permissions')).toBeUndefined();
+  expect(page()).toContain(
+    'Add mcp_result, mcp_tasks to the effective profile.tools.enabled list.',
+  );
 });
 
 test('MCP reload shows a server’s complete catalog, retries and keeps the previous result on failure', async () => {
