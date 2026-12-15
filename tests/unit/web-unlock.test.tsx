@@ -201,7 +201,10 @@ test('agent actions, checks and default choices reflect the active route', async
   expect(page()).toContain('Checking the adapter');
   await click('Check connection for codex');
   expect(checked).toEqual(['codex']);
-  await act(async () => check.resolve({ status: 'passed', detail: 'Fixture handshake' }));
+  await act(async () => {
+    check.resolve({ status: 'passed', detail: 'Fixture handshake' });
+    await check.promise;
+  });
   await settle();
   expect(page()).toContain('Fixture handshake');
   app.ports.api.checkAgent = () => Promise.reject(new Error('offline'));
