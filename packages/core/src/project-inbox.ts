@@ -110,7 +110,7 @@ export class ProjectInbox {
       id,
       ref,
       call: store.voice.deliveryGeneration(sessionId),
-      after: store.conversations.lastSequence(sessionId),
+      after: store.conversations.inbox.lastSequence(sessionId),
     };
     return ref;
   }
@@ -130,7 +130,7 @@ export class ProjectInbox {
     const proof = context.userTranscript;
     const spoken =
       proof?.sessionId === sessionId &&
-      store.conversations.voiceReply(
+      store.conversations.inbox.voiceReply(
         sessionId,
         (proof.references ?? proof.entries)
           .filter(({ sequence }) => sequence > selected.after)

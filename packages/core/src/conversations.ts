@@ -9,8 +9,6 @@ import {
   transcriptVerificationLimit,
   transcriptTitle,
   voiceContributionId,
-  voiceBlockText,
-  voiceBlocks,
   voiceOverlapOpen,
 } from './contracts';
 import type {
@@ -301,43 +299,6 @@ export class Conversations {
   }
   voiceHistory(id: SessionId): TranscriptEntry[] {
     return this.rows(id, 0, Number.MAX_SAFE_INTEGER, true);
-  }
-  lastSequence(id: SessionId): number {
-    return (
-      this.db
-        .query('SELECT coalesce(max(sequence),0) AS sequence FROM transcript WHERE session_id=?')
-        .get(id) as { sequence: number }
-    ).sequence;
-  }
-  voiceReply(id: SessionId, sequences: number[]): string | undefined {
-    if (!sequences.length) return;
-    const rows = this.db
-      .query(
-        `SELECT sequence,value FROM transcript WHERE session_id=? AND ${transcriptUserVoice}
-        AND sequence IN (SELECT value FROM json_each(?)) ORDER BY sequence`,
-      )
-      .all(id, JSON.stringify(sequences)) as Row[];
-    if (rows.length !== sequences.length) return;
-    const fragments = rows.map(({ sequence, value }) => ({
-      ...(JSON.parse(value) as TranscriptEntry),
-      sequence,
-    }));
-    const first = fragments[0]!;
-    const contribution = voiceContributionId(first);
-    if (contribution === undefined) return fragments.length === 1 ? first.text : undefined;
-    // The proof window can start at question selection or at an assistant turn.
-    // In either case it must not cut off the start of the caller's contribution.
-    if (
-      this.db
-        .query(
-          `SELECT 1 FROM transcript WHERE session_id=? AND ${transcriptUserVoice}
-        AND ${transcriptProviderGen} IS ? AND ${transcriptInputId}=? AND sequence<? LIMIT 1`,
-        )
-        .get(id, first.providerGen ?? null, contribution, first.sequence)
-    )
-      return;
-    const block = voiceBlocks(fragments).get(first.sequence);
-    if (block?.length === fragments.length) return voiceBlockText(block);
   }
   userTranscript(id: SessionId, options: TranscriptWindow): PendingTranscriptProof {
     const { start, through = Number.MAX_SAFE_INTEGER, typedOnly } = options;

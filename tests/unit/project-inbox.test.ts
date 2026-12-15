@@ -108,7 +108,8 @@ test('a voice reply requires all fragments to belong to one identified contribut
         providerGen,
         ...(inputId ? { inputId } : {}),
       })!.sequence;
-    const reply = (sequences: number[]) => f.store.conversations.voiceReply(f.sessionId, sequences);
+    const reply = (sequences: number[]) =>
+      f.store.conversations.inbox.voiceReply(f.sessionId, sequences);
     const one = add('Keep the ', 'speech');
     const two = add('sign -4.', 'speech');
     expect(reply([one, two])).toBe('Keep the sign -4.');
