@@ -3555,6 +3555,363 @@
         }
       }
     },
+    "/v1/inbox": {
+      "get": {
+        "operationId": "get__v1_inbox",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "$ref": "#/components/schemas/InboxKind"
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "type": "string",
+              "maxLength": 80
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/inbox/{id}": {
+      "get": {
+        "operationId": "get__v1_inbox_{id}",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/MessageId"
+                },
+                {
+                  "$ref": "#/components/schemas/TaskId"
+                },
+                {
+                  "$ref": "#/components/schemas/CallId"
+                }
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/inbox/{id}/hide": {
+      "put": {
+        "operationId": "put__v1_inbox_{id}_hide",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/MessageId"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxHidden"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/conversations": {
       "get": {
         "operationId": "get__v1_conversations",
@@ -18224,6 +18581,318 @@
         "required": [
           "conversations",
           "selectedId"
+        ]
+      },
+      "InboxKind": {
+        "enum": [
+          "notice",
+          "question",
+          "result"
+        ]
+      },
+      "InboxOrigin": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "conversationId": {
+            "$ref": "#/components/schemas/ConversationId"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "Z$"
+          },
+          "sequence": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "conversationId",
+          "title",
+          "createdAt"
+        ]
+      },
+      "InboxNotice": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "notice"
+          },
+          "id": {
+            "$ref": "#/components/schemas/MessageId"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/InboxOrigin"
+          },
+          "source": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "Z$"
+          },
+          "preview": {
+            "type": "string",
+            "maxLength": 161
+          },
+          "sourceRef": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "Z$"
+          },
+          "taskId": {
+            "$ref": "#/components/schemas/TaskId"
+          },
+          "taskTitle": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "delivery": {
+            "enum": [
+              "queued",
+              "handed_off",
+              "context_accepted",
+              "heard",
+              "uncertain"
+            ]
+          },
+          "modelHandoff": {
+            "enum": [
+              "sent",
+              "accepted"
+            ]
+          },
+          "validity": {
+            "$ref": "#/components/schemas/NoticeValidity"
+          },
+          "topic": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "origin",
+          "source",
+          "time",
+          "preview",
+          "delivery",
+          "validity"
+        ]
+      },
+      "InboxQuestion": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "question"
+          },
+          "id": {
+            "$ref": "#/components/schemas/MessageId"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/InboxOrigin"
+          },
+          "source": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "Z$"
+          },
+          "preview": {
+            "type": "string",
+            "maxLength": 161
+          },
+          "sourceRef": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "Z$"
+          },
+          "taskId": {
+            "$ref": "#/components/schemas/TaskId"
+          },
+          "taskTitle": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "delivery": {
+            "enum": [
+              "queued",
+              "handed_off",
+              "context_accepted",
+              "heard",
+              "uncertain"
+            ]
+          },
+          "modelHandoff": {
+            "enum": [
+              "sent",
+              "accepted"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "origin",
+          "source",
+          "time",
+          "preview",
+          "delivery"
+        ]
+      },
+      "InboxResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "result"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TaskId"
+              },
+              {
+                "$ref": "#/components/schemas/CallId"
+              }
+            ]
+          },
+          "origin": {
+            "$ref": "#/components/schemas/InboxOrigin"
+          },
+          "source": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "Z$"
+          },
+          "preview": {
+            "type": "string",
+            "maxLength": 161
+          },
+          "state": {
+            "enum": [
+              "completed",
+              "cancelled",
+              "failed",
+              "unknown"
+            ]
+          },
+          "subject": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "origin",
+          "source",
+          "time",
+          "preview",
+          "state",
+          "subject"
+        ]
+      },
+      "InboxItem": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/InboxNotice"
+          },
+          {
+            "$ref": "#/components/schemas/InboxQuestion"
+          },
+          {
+            "$ref": "#/components/schemas/InboxResult"
+          }
+        ]
+      },
+      "InboxPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InboxItem"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "InboxDetail": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/InboxItem"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 4000
+          },
+          "optionLabels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "nextOffset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "item",
+          "text"
+        ]
+      },
+      "InboxHidden": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/MessageId"
+          },
+          "hidden": {
+            "const": true
+          }
+        },
+        "required": [
+          "id",
+          "hidden"
         ]
       },
       "ConversationSearchHit": {

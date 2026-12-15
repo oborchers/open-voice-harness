@@ -1,6 +1,15 @@
 import type { Ref } from 'react';
 import type { AudioContext } from '@ovh/core/contracts';
-import { CircleAlert, ListTree, LoaderCircle, Moon, PanelLeft, Sun, Zap } from 'lucide-react';
+import {
+  CircleAlert,
+  Inbox,
+  ListTree,
+  LoaderCircle,
+  Moon,
+  PanelLeft,
+  Sun,
+  Zap,
+} from 'lucide-react';
 import type { Board } from '../state/tasks';
 import { Button, IconButton } from './button';
 import { cn } from './cn';
@@ -10,6 +19,12 @@ import { ContextRing } from './context-ring';
 export interface HeaderProps {
   conversationsButton?: Ref<HTMLButtonElement>;
   tasksButton: Ref<HTMLButtonElement>;
+  inbox?: {
+    button: Ref<HTMLButtonElement>;
+    open: boolean;
+    narrow: boolean;
+    toggle: () => void;
+  };
   title: string;
   board: Board;
   otherActivity: { label: string; waiting: boolean } | undefined;
@@ -23,6 +38,20 @@ export interface HeaderProps {
   showConversations: (() => void) | undefined;
   toggleTasks: () => void;
   toggleTheme: () => void;
+}
+
+function InboxButton({ inbox }: { inbox: NonNullable<HeaderProps['inbox']> }) {
+  const props = { ref: inbox.button, 'aria-expanded': inbox.open, onClick: inbox.toggle };
+  const icon = <Inbox className="size-4" aria-hidden="true" />;
+  return inbox.narrow ? (
+    <IconButton label="Inbox" {...props}>
+      {icon}
+    </IconButton>
+  ) : (
+    <Button size="md" className="px-3" {...props}>
+      {icon} Inbox
+    </Button>
+  );
 }
 
 function TasksButton({ board, tasksButton, tasksOpen, toggleTasks }: HeaderProps) {
@@ -92,24 +121,43 @@ function AutoApprove() {
   );
 }
 
+function HeaderControls(props: HeaderProps) {
+  return (
+    <div className="col-start-3 flex max-w-[48vw] flex-wrap items-center justify-end gap-x-2 md:max-w-none md:flex-nowrap">
+      {props.autoApprove && <AutoApprove />}
+      {props.context !== undefined && <ContextRing snapshot={props.context} />}
+      {props.inbox && !props.inbox.narrow && <InboxButton inbox={props.inbox} />}
+      <TasksButton {...props} />
+      <IconButton
+        label={props.dark ? 'Use light theme' : 'Use dark theme'}
+        onClick={props.toggleTheme}
+      >
+        {props.dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
+      </IconButton>
+    </div>
+  );
+}
+
 export function Header(props: HeaderProps) {
   const { board } = props;
   const summary = props.otherActivity?.label ?? board.summary;
   const waiting = props.otherActivity?.waiting ?? board.waiting > 0;
   return (
     <header className="shrink-0">
-      <div className="grid min-h-14 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center px-2 py-1.5 md:flex md:gap-x-2 md:px-4">
+      <div className="grid min-h-14 grid-cols-[auto_minmax(0,1fr)_auto] items-center px-2 py-1.5 md:flex md:gap-x-2 md:px-4">
         {props.showConversations && (
           <>
-            <IconButton
-              className="justify-self-start"
-              ref={props.conversationsButton}
-              label="Show conversations"
-              onClick={props.showConversations}
-            >
-              <PanelLeft className="size-4" />
-            </IconButton>
-            <Brand className="col-start-2" />
+            <div className="flex items-center justify-self-start">
+              <IconButton
+                ref={props.conversationsButton}
+                label="Show conversations"
+                onClick={props.showConversations}
+              >
+                <PanelLeft className="size-4" />
+              </IconButton>
+              {props.inbox?.narrow && <InboxButton inbox={props.inbox} />}
+            </div>
+            <Brand className="col-start-2 justify-self-center" />
           </>
         )}
         {props.title ? (
@@ -122,17 +170,7 @@ export function Header(props: HeaderProps) {
         {summary && !props.quiet && (
           <StatusLine label={summary} waiting={waiting} toggle={props.toggleTasks} />
         )}
-        <div className="col-start-3 flex flex-wrap items-center justify-end gap-x-2 md:flex-nowrap">
-          {props.autoApprove && <AutoApprove />}
-          {props.context !== undefined && <ContextRing snapshot={props.context} />}
-          <TasksButton {...props} />
-          <IconButton
-            label={props.dark ? 'Use light theme' : 'Use dark theme'}
-            onClick={props.toggleTheme}
-          >
-            {props.dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
-          </IconButton>
-        </div>
+        <HeaderControls {...props} />
       </div>
       {props.title && (
         <p className="truncate px-6 py-1 text-center text-sm font-semibold md:hidden">

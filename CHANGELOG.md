@@ -4,6 +4,7 @@
 
 ### Added
 
+- Open Inbox in the browser to inspect notices, open questions and recorded results. Remove outdated notices from the overview while retaining the original conversation and its delivery evidence.
 - Receive a silent notice from an authenticated webhook with a grant for one conversation. Retry the same event without creating another notice, then ask what the source reported in that conversation.
 - Ask about missed results and open questions from a new conversation in the same project. An explicit shared notice can inform a relevant request, such as a plan for today.
 - Give a back-channel notice an optional validity period. Corrections and expiry update the current model context while the original notice remains in the conversation.

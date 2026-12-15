@@ -1,0 +1,204 @@
+import { useEffect, useRef, useState } from 'react';
+import { Button } from './button';
+import { inboxTime } from './inbox-time';
+import type { InboxAccess } from '../platform/inbox-api';
+import type { InboxDetail, InboxItem } from '@ovh/core/contracts';
+
+function useDetail(access: InboxAccess, id: string, observed: (item: InboxItem) => void) {
+  const controller = useRef<AbortController>(undefined);
+  const [detail, setDetail] = useState<InboxDetail | null>();
+  const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
+  useEffect(() => {
+    const current = new AbortController();
+    controller.current = current;
+    void read(access, id, current.signal);
+    return () => current.abort();
+  }, [access, id, observed]);
+
+  async function read(source: InboxAccess, itemId: string, signal: AbortSignal, offset = 0) {
+    setState('loading');
+    try {
+      const next = await source.detail(itemId, offset, signal);
+      if (signal.aborted) return;
+      if (next) observed(next.item);
+      setDetail((prior) =>
+        next && offset && prior ? { ...next, text: prior.text + next.text } : next,
+      );
+      setState('ready');
+    } catch {
+      if (!signal.aborted) setState('failed');
+    }
+  }
+
+  return {
+    detail,
+    state,
+    load: () => {
+      const signal = controller.current?.signal;
+      if (signal && state !== 'loading') void read(access, id, signal, detail?.nextOffset);
+    },
+  };
+}
+
+const deliveryLabel = {
+  queued: 'No delivery recorded',
+  handed_off: 'Sent to the model',
+  context_accepted: 'Accepted by the model',
+  heard: 'Playback confirmed',
+  uncertain: 'Delivery uncertain',
+};
+
+function DetailMeta({ item }: Pick<InboxDetail, 'item'>) {
+  return (
+    <dl className="space-y-1 text-xs wrap-anywhere text-muted">
+      <div>
+        <dt className="inline font-medium">Origin </dt>
+        <dd className="inline">
+          {item.origin.title} · {inboxTime(item.origin.createdAt)}
+        </dd>
+      </div>
+      {item.kind !== 'result' && (
+        <div>
+          <dt className="inline font-medium">Delivery </dt>
+          <dd className="inline">
+            {item.delivery === 'handed_off' && item.modelHandoff === 'accepted'
+              ? 'Accepted by the model'
+              : deliveryLabel[item.delivery]}
+            {item.delivery === 'uncertain' &&
+              item.modelHandoff &&
+              (item.modelHandoff === 'accepted'
+                ? ' · Accepted by the model'
+                : ' · Sent to the model')}
+          </dd>
+        </div>
+      )}
+      {item.kind !== 'result' && item.sourceRef && (
+        <div>
+          <dt className="inline font-medium">Source reference </dt>
+          <dd className="inline">{item.sourceRef}</dd>
+        </div>
+      )}
+      {item.kind !== 'result' && item.expiresAt && (
+        <div>
+          <dt className="inline font-medium">Expires </dt>
+          <dd className="inline">
+            <time dateTime={item.expiresAt}>{inboxTime(item.expiresAt)}</time>
+          </dd>
+        </div>
+      )}
+      {item.kind !== 'result' && item.taskId && (
+        <div>
+          <dt className="inline font-medium">Related task </dt>
+          <dd className="inline">
+            {item.taskTitle && `${item.taskTitle} · `}
+            {item.taskId}
+          </dd>
+        </div>
+      )}
+    </dl>
+  );
+}
+
+interface DetailProps {
+  item: InboxItem;
+  observed: (item: InboxItem) => void;
+  access: InboxAccess;
+  hidden: (from: HTMLElement) => void;
+  openOrigin: (item: InboxItem) => void;
+}
+
+export function InboxItemDetail({ item, access, observed, hidden, openOrigin }: DetailProps) {
+  const itemId = item.id;
+  const { detail, state, load } = useDetail(access, itemId, observed);
+  return (
+    <div className="space-y-2 pb-3">
+      {state === 'loading' && (
+        <p role="status" className="text-sm text-muted">
+          Loading details…
+        </p>
+      )}
+      {state === 'failed' && (
+        <p role="alert" className="text-sm text-bad">
+          Could not load details.
+        </p>
+      )}
+      {detail === null && (
+        <p role="status" className="text-sm text-muted">
+          The original item is no longer available.
+        </p>
+      )}
+      {detail && <DetailBody detail={detail} preview={item.preview} />}
+      <div className="flex flex-wrap items-center gap-1">
+        {(detail?.nextOffset !== undefined || state === 'failed') && (
+          <Button aria-disabled={state === 'loading'} onClick={load}>
+            {state === 'failed' ? 'Try again' : 'Read more'}
+          </Button>
+        )}
+        {detail && (
+          <Button variant="ghost" onClick={() => openOrigin(detail.item)}>
+            {detail.item.kind === 'result' ? 'View result in conversation' : 'View conversation'}
+          </Button>
+        )}
+        {detail?.item.kind === 'notice' && detail.item.validity !== 'current' && (
+          <HideNotice itemId={itemId} access={access} hidden={hidden} />
+        )}
+      </div>
+    </div>
+  );
+}
+
+function DetailBody({ detail, preview }: { detail: InboxDetail; preview: string }) {
+  return (
+    <>
+      {detail.text !== preview && (
+        <p className="text-sm wrap-anywhere whitespace-pre-wrap">{detail.text}</p>
+      )}
+      {detail.optionLabels && (
+        <ul
+          aria-label="Answer options"
+          className="list-disc space-y-0.5 pl-5 text-sm wrap-anywhere"
+        >
+          {detail.optionLabels.map((label, index) => (
+            <li key={index}>{label}</li>
+          ))}
+        </ul>
+      )}
+      <DetailMeta item={detail.item} />
+    </>
+  );
+}
+
+function HideNotice({
+  itemId,
+  access,
+  hidden,
+}: Pick<DetailProps, 'access' | 'hidden'> & { itemId: string }) {
+  const [tidy, setTidy] = useState<'saving' | 'failed'>();
+  const remove = async (button: HTMLElement) => {
+    setTidy('saving');
+    try {
+      await access.hide(itemId);
+      hidden(button);
+    } catch {
+      setTidy('failed');
+    }
+  };
+  return (
+    <div className="space-y-1">
+      <Button
+        aria-disabled={tidy === 'saving'}
+        onClick={(event) => {
+          if (tidy !== 'saving') void remove(event.currentTarget);
+        }}
+      >
+        {tidy === 'saving' ? 'Removing…' : 'Remove from inbox'}
+      </Button>
+      <p className="text-xs text-muted">The original notice stays in its conversation.</p>
+      {tidy === 'failed' && (
+        <p role="alert" className="text-sm text-bad">
+          Could not remove the notice. Try again.
+        </p>
+      )}
+    </div>
+  );
+}

@@ -7,7 +7,7 @@ import {
 import type { ThreadMessageLike } from '@assistant-ui/react';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import type { ReactNode, RefObject } from 'react';
-import type { ThreadItem } from '../state/thread';
+import { threadItemTarget, type ThreadItem } from '../state/thread';
 import { groupToolCalls, type ThreadRow } from '../state/tool-groups';
 import type { BrowserEnv } from '../platform/browser';
 import { AssistantMessage, focusTranscriptItem, MessageEnv, UserMessage } from './message';
@@ -84,29 +84,31 @@ function FollowSentMessage({ sentCount }: { sentCount: number }) {
   return null;
 }
 
-function useSearchFocus(
+function useDestinationFocus(
   env: BrowserEnv,
   log: RefObject<HTMLDivElement | null>,
-  destination: Workspace['searchDestination'],
+  destination: Workspace['destination'],
+  items: ThreadItem[],
 ) {
-  const after = useRef<NonNullable<Workspace['searchDestination']>['hit']>(undefined);
-  const hit = destination?.hit;
-  const itemId = destination?.itemId;
+  const after = useRef<NonNullable<Workspace['destination']>['target']>(undefined);
+  const target = destination?.target;
+  const entry = destination?.itemId && items.find(({ id }) => id === destination.itemId);
+  const itemTarget = entry ? threadItemTarget(entry) : undefined;
   useEffect(() => {
-    if (!hit || after.current === hit) return;
+    if (!target || after.current === target) return;
     // The thread renders the newly loaded history before the target receives focus.
     return env.later(() => {
       const area = log.current;
       if (!area) return;
-      const item = itemId && area.ownerDocument.getElementById(`transcript-${itemId}`);
+      const item = itemTarget && area.ownerDocument.getElementById(itemTarget);
       if (item && area.contains(item)) focusTranscriptItem(item);
       else {
         area.focus({ preventScroll: true });
         area.scrollIntoView({ block: 'start' });
       }
-      after.current = hit;
+      after.current = target;
     });
-  }, [env, log, hit, itemId]);
+  }, [env, log, target, itemTarget]);
 }
 
 export function Thread({
@@ -124,7 +126,7 @@ export function Thread({
   ports: Ports;
   files: Workspace['files'];
   items: ThreadItem[];
-  destination: Workspace['searchDestination'];
+  destination: Workspace['destination'];
   openingResult: boolean;
   inCall: boolean;
   /** Provider audio is coming out of this device. */
@@ -136,7 +138,7 @@ export function Thread({
   const { env } = ports;
   const { conversation } = files;
   const log = useRef<HTMLDivElement>(null);
-  useSearchFocus(env, log, destination);
+  useDestinationFocus(env, log, destination, items);
   const last = items.at(-1);
   const liveId = inCall && last?.role === 'user' ? last.id : undefined;
   const playingId = inCall && playing ? playingAnswer(items) : undefined;

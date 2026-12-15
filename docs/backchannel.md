@@ -458,6 +458,32 @@ start a model request. The inbox tool reports its status in the transcript.
 The quotes it returns remain in the originating records, and the assistant's
 spoken or typed response is saved as part of the current conversation.
 
+### Optional browser inbox
+
+Open **Inbox** in the workspace to inspect notices, open questions and saved
+outcomes in the current working folder. Each category loads in pages. Expand
+a row for its details and the link to the original conversation. An outcome
+link opens its recorded transcript entry. The view separates notice validity
+from model handoff and playback evidence. References distinguish sources and
+conversations that have the same displayed name.
+
+**Remove from inbox** is available for replaced, expired and withdrawn notices.
+The server stores this choice across browsers and restarts. The source notice,
+delivery evidence and historical voice lookup remain available at the origin.
+Questions and outcomes have their existing answer and history paths. Opening,
+reading or tidying the inbox leaves the selected conversation and call as they
+were and starts no work or model request.
+
+The operator routes are `GET /v1/inbox?kind=notice|question|result`,
+`GET /v1/inbox/{id}` and `PUT /v1/inbox/{id}/hide`. The list returns five
+items at a time and an opaque `nextCursor` when more remain. Pass it as
+`cursor` for the same category. Details return text in bounded portions.
+Pass `nextOffset` as `offset` to read more. A missing source returns 404.
+Hiding an already hidden notice succeeds. A current notice returns 409.
+These routes require browser operator access or direct loopback operation
+with browser authentication disabled. The sender routes retain their own
+authorization and message state.
+
 ## Notice validity in model context
 
 Fresh text requests and voice restoration omit inactive notice quotes. The

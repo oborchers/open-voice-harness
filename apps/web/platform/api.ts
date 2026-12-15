@@ -1,3 +1,4 @@
+import { readInbox, type InboxAccess } from './inbox-api';
 import type {
   AgentCheck,
   CapabilityChange,
@@ -102,6 +103,7 @@ export interface Api {
   setApprovalMode(mode: 'ask' | 'auto'): Promise<void>;
   callStatus(signal?: AbortSignal): Promise<CallStatus>;
   endDisplayedCall(id: string): Promise<CallEnd>;
+  inbox: InboxAccess;
   conversations(cursor?: number, folderId?: number, archived?: boolean): Promise<ConversationPage>;
   conversationFolders(cursor?: number): Promise<ConversationFolderPage>;
   createConversationFolder(name: string): Promise<ConversationFolder>;
@@ -437,6 +439,7 @@ export function httpApi(
       await json('/v1/settings/approvals', 'PUT', { mode });
     },
     ...conversationReads(fetch, json),
+    inbox: readInbox(fetch, jsonResponse),
     create: (reuseEmpty) => json(reuseEmpty ? `${base}?reuseEmpty=true` : base, 'POST'),
     rename: (id, title) => json(`${base}/${id}`, 'PATCH', { title }),
     resume: (id) => json(`${base}/${id}/resume`, 'POST'),

@@ -1,0 +1,377 @@
+import { afterEach, expect, spyOn, test } from 'bun:test';
+import { conversationId } from '@ovh/core';
+import { parseId } from '@ovh/core/contracts';
+import type {
+  InboxDetail,
+  InboxItem,
+  InboxKind,
+  InboxPage,
+  InboxReadInput,
+  MessageView,
+  SessionId,
+} from '@ovh/core/contracts';
+import { createToken } from '@ovh/server';
+import { clock } from '../../packages/server/src/platform/runtime';
+import { grantFixtureMessages } from '../fixtures/message-access';
+import { startTestRuntime } from '../fixtures/runtime';
+import { cleanup, workspace } from './mcp-helpers';
+
+afterEach(() => {
+  for (const close of cleanup.splice(0).reverse()) close();
+});
+
+function fixture() {
+  const options = workspace('');
+  let modelCalls = 0;
+  const start = () =>
+    startTestRuntime(options, {
+      textModel: {
+        turn() {
+          modelCalls++;
+          return Promise.reject(new Error('Inbox activity must never call a model'));
+        },
+      },
+    });
+  let runtime = start();
+  cleanup.push(() => runtime.close());
+  function request(path: string, init?: RequestInit) {
+    return fetch(new URL(path, runtime.url), init);
+  }
+  async function send(token: string, action: string, input: object): Promise<MessageView> {
+    return body(
+      await request(`/v1/messages/${action}`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+      }),
+    );
+  }
+  return {
+    get runtime() {
+      return runtime;
+    },
+    get modelCalls() {
+      return modelCalls;
+    },
+    restart() {
+      runtime.close();
+      runtime = start();
+    },
+    request,
+    lookup: (id: string, offset = 0) => request(`/v1/inbox/${id}?offset=${offset}`),
+    hide: (id: string) => request(`/v1/inbox/${id}/hide`, { method: 'PUT' }),
+    async page(kind: InboxKind, cursor?: string, device = 'Desktop fixture'): Promise<InboxPage> {
+      const params = new URLSearchParams({ kind });
+      if (cursor) params.set('cursor', cursor);
+      const response = await request(`/v1/inbox?${params}`, { headers: { 'User-Agent': device } });
+      expect(response.headers.get('Cache-Control')).toBe('no-store');
+      return body(response);
+    },
+    sender(session: SessionId) {
+      const token = createToken(options, 'Desk');
+      grantFixtureMessages(options, token, session);
+      return {
+        token,
+        notice: (text: string, input: object = {}) =>
+          send(token, 'notify', {
+            sender: 'Desk',
+            text,
+            priority: 'silent',
+            shared_topic: 'location',
+            idempotency_key: text,
+            ...input,
+          }),
+        question: (key: string, input: object = {}) =>
+          send(token, 'ask', {
+            sender: 'Desk',
+            question: 'Which branch?',
+            wait_seconds: 0,
+            idempotency_key: key,
+            ...input,
+          }),
+        get: (id: string) => send(token, 'get', { message_id: id }),
+      };
+    },
+    async recall<T>(view: InboxReadInput['view'], offset = 0, id: string | null = null) {
+      const topic = view === 'recap' ? null : 'LOCATION';
+      const response = await runtime.tools.invoke('inbox_read', { view, topic, offset, id });
+      const { result, status } = JSON.parse(response.text) as { result: T; status: string };
+      expect(status).toBe('succeeded');
+      return result;
+    },
+  };
+}
+
+async function body<T>(response: Response): Promise<T> {
+  const json: unknown = await response.json();
+  if (!response.ok) throw new Error(`HTTP ${response.status}: ${JSON.stringify(json)}`);
+  return json as T;
+}
+
+async function allItems(f: ReturnType<typeof fixture>, kind: InboxKind, device?: string) {
+  const rows: InboxItem[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await f.page(kind, cursor, device);
+    expect(page.items.length).toBeLessThanOrEqual(5);
+    rows.push(...page.items);
+    cursor = page.nextCursor;
+  } while (cursor);
+  expect(new Set(rows.map(({ id }) => id)).size).toBe(rows.length);
+  return rows;
+}
+
+type RecallPage = { items: Pick<InboxItem, 'id' | 'preview'>[] };
+type Recap = { questions: RecallPage };
+
+function uncertainDelivery(f: ReturnType<typeof fixture>, { message }: MessageView) {
+  const { store, messages } = f.runtime;
+  store.putRecord({
+    id: parseId('att', messages.ports.ids.next('att')),
+    sessionId: message.sessionId,
+    state: 'uncertain',
+    data: {
+      messageId: message.id,
+      callGen: 1,
+      clientGen: 1,
+      providerGen: 1,
+      playbackEpoch: 0,
+      createdAt: clock.now(),
+      transportAccepted: true,
+    },
+  });
+}
+
+async function weekNotices(f: ReturnType<typeof fixture>, origin: SessionId, week: number) {
+  const left = f.sender(origin);
+  const right = f.sender(origin);
+  const old = await left.notice('Berlin', { key: 'city' });
+  uncertainDelivery(f, old);
+  const due = await left.notice('Borken', { key: 'city', expires_in: week });
+  const other = await right.notice('Bremen', { key: 'city' });
+  const ids = [old.message.id, due.message.id, other.message.id];
+  for (let n = 0; n < 48; n++) {
+    const peer = n % 2 ? left : right;
+    ids.push((await peer.notice(`Update ${n}`, { expires_in: 3600 })).message.id);
+  }
+  const questions = [];
+  for (let n = 0; n < 8; n++) {
+    const peer = n % 2 ? left : right;
+    const { message } = await peer.question(`branch-${n}`, {
+      ...(n === 0 && { expires_in: week }),
+      options: [{ id: 'release', label: 'Release branch' }],
+    });
+    if (n > 0) questions.push(message.id);
+  }
+  return { left, right, old, due, other, ids, questions };
+}
+
+async function verifyAfterCleanup(
+  f: ReturnType<typeof fixture>,
+  seeded: Awaited<ReturnType<typeof weekNotices>>,
+  sourceBefore: MessageView,
+  device: string,
+) {
+  const { old, due, other, ids, questions, left } = seeded;
+  const { id } = old.message;
+  expect((await allItems(f, 'notice', device)).map((item) => item.id).sort()).toEqual(
+    ids.filter((notice) => notice !== id).sort(),
+  );
+  expect((await allItems(f, 'question', device)).map((item) => item.id).sort()).toEqual(
+    [...questions].sort(),
+  );
+  expect(await left.get(id)).toEqual(sourceBefore);
+  expect((await f.lookup(id)).status).toBe(404);
+  const current = await f.recall<RecallPage>('shared_notices');
+  expect(current.items.map(({ id }) => id)).toEqual([other.message.id]);
+  expect(await f.recall('notice_history', 0, id)).toMatchObject({
+    text: 'Berlin',
+    validity: 'superseded',
+  });
+  expect(await f.recall('notice_history', 0, due.message.id)).toMatchObject({
+    text: 'Borken',
+    validity: 'expired',
+  });
+  expect(f.modelCalls).toBe(0);
+}
+
+test('operator cleanup persists across devices and restart while one week of source history remains intact', async () => {
+  const week = 7 * 86400;
+  let now = Date.now() - week * 1000;
+  const timer = spyOn(clock, 'now').mockImplementation(() => new Date(now).toISOString());
+  cleanup.push(() => timer.mockRestore());
+  const f = fixture();
+  const origin = f.runtime.messages.ports.sessionId;
+  const folder = f.runtime.store.session(origin).folder;
+  const selected = f.runtime.store.create(folder).id;
+  const seeded = await weekNotices(f, origin, week);
+  const { old, due, other, ids, questions, left } = seeded;
+  now += week * 1000 - 1;
+  f.restart();
+  expect(
+    (await f.recall<RecallPage>('shared_notices')).items.map(({ preview }) => preview).sort(),
+  ).toEqual(['Borken', 'Bremen']);
+  now++;
+  f.restart();
+
+  const notices = await allItems(f, 'notice');
+  expect(notices.map(({ id }) => id)).toEqual([...ids].sort().reverse());
+  for (const kind of ['notice', 'result']) {
+    expect((await f.request(`/v1/inbox?kind=${kind}&cursor=invalid`)).status).toBe(400);
+  }
+  expect((await f.request('/v1/inbox')).status).toBe(400);
+  expect((await f.request(`/v1/inbox/${old.message.id}?offset=-1`)).status).toBe(400);
+  const { id } = old.message;
+  const oldItem = notices.find((item) => item.id === id);
+  expect(oldItem).toMatchObject({
+    source: 'Desk',
+    sourceRef: old.details.sourceRef!,
+    origin: { conversationId: conversationId(origin) },
+    validity: 'superseded',
+    delivery: 'uncertain',
+    modelHandoff: 'sent',
+  });
+  const otherItem = notices.find((item) => item.id === other.message.id);
+  expect(otherItem).toMatchObject({
+    source: 'Desk',
+    sourceRef: other.details.sourceRef!,
+    validity: 'current',
+  });
+  expect(other.details.sourceRef).not.toBe(old.details.sourceRef);
+  expect(notices.find((item) => item.id === due.message.id)).toMatchObject({ validity: 'expired' });
+  const question = await body<InboxDetail>(await f.lookup(questions[0]!));
+  expect(question).toMatchObject({ optionLabels: ['Release branch'], text: 'Which branch?' });
+  expect((await f.hide(other.message.id)).status).toBe(409);
+  expect((await f.hide(questions[0]!)).status).toBe(404);
+  expect(
+    (
+      await f.request('/v1/inbox?kind=notice', {
+        headers: { Authorization: `Bearer ${left.token}` },
+      })
+    ).status,
+  ).toBe(403);
+
+  const sourceBefore = await left.get(id);
+  expect(await body(await f.hide(id))).toEqual({ id, hidden: true });
+  expect(await body(await f.hide(id))).toEqual({ id, hidden: true });
+  await verifyAfterCleanup(f, seeded, sourceBefore, 'Phone fixture');
+  f.restart();
+  await verifyAfterCleanup(f, seeded, sourceBefore, 'Desktop fixture');
+  expect(f.runtime.store.conversations.selected(folder)).toBe(selected);
+
+  const historical: string[] = [];
+  for (let offset = 0; offset < ids.length; offset += 5) {
+    const page = await f.recall<RecallPage>('notice_history', offset);
+    historical.push(...page.items.map(({ id }) => id));
+  }
+  expect(historical.sort()).toEqual([...ids].sort());
+  const first = await f.recall<Recap>('recap');
+  const second = await f.recall<Recap>('recap', 5);
+  expect([...first.questions.items, ...second.questions.items].map(({ id }) => id).sort()).toEqual(
+    [...questions].sort(),
+  );
+});
+
+test('operator details link identical outcomes to their exact entries and handle deleted origins', async () => {
+  const f = fixture();
+  const { store, messages } = f.runtime;
+  const source = messages.ports.sessionId;
+  const folder = store.session(source).folder;
+  const output = 'A recorded result. '.repeat(280);
+  const tasks = [];
+  for (let n = 0; n < 7; n++) {
+    const id = parseId('task', messages.ports.ids.next('task'));
+    store.putRecord({
+      id,
+      sessionId: source,
+      conversationId: conversationId(source),
+      state: 'completed',
+      data: { agent: 'Worker', title: 'Run checks', finishedAt: clock.now(), output },
+    });
+    tasks.unshift(id);
+  }
+  const origin = store.create(folder).id;
+  const notice = await f.sender(origin).notice('Temporary origin');
+  const selected = store.create(folder).id;
+  const results = await allItems(f, 'result');
+  expect(results.map(({ id }) => id)).toEqual(tasks);
+  expect(new Set(results.map(({ origin }) => origin.sequence)).size).toBe(tasks.length);
+  const result = await body<InboxDetail>(await f.lookup(tasks[0]!));
+  const tail = await body<InboxDetail>(await f.lookup(tasks[0]!, result.nextOffset));
+  expect(result.item.origin).toEqual(results[0]!.origin);
+  expect(result.text + tail.text).toBe(output);
+  expect(tail.nextOffset).toBeUndefined();
+  expect((await f.hide(tasks[0]!)).status).toBe(400);
+  const open = await body<InboxDetail>(await f.lookup(notice.message.id));
+  expect(open.item.origin.conversationId).toBe(conversationId(origin));
+  expect(
+    (
+      await f.request(`/v1/conversations/${conversationId(origin)}`, {
+        method: 'DELETE',
+        headers: { 'Idempotency-Key': 'delete-origin' },
+      })
+    ).status,
+  ).toBe(200);
+  expect((await f.lookup(notice.message.id)).status).toBe(404);
+  expect(await allItems(f, 'notice')).toEqual([]);
+  expect(f.runtime.store.conversations.selected(folder)).toBe(selected);
+  expect(f.modelCalls).toBe(0);
+});
+
+test('reading task notices distinguishes model acceptance from playback and retains the task link', async () => {
+  const f = fixture();
+  const { messages, store } = f.runtime;
+  const { sessionId, ids } = messages.ports;
+  const sender = f.sender(sessionId);
+  const independent = await sender.notice('Independent notice');
+  const id = parseId('task', ids.next('task'));
+  store.putRecord({
+    id,
+    sessionId,
+    conversationId: conversationId(sessionId),
+    state: 'running',
+    data: {
+      agent: 'Worker',
+      title: 'Plan the route',
+      requester: independent.details.principal.replace(/^token:/, ''),
+    },
+  });
+  const first = await sender.notice('Model received the itinerary', {
+    task_id: id,
+    shared_topic: undefined,
+  });
+  const second = await sender.notice('The route changed', { task_id: id, shared_topic: undefined });
+  for (const [view, state] of [
+    [first, 'context_accepted'],
+    [second, 'heard'],
+  ] as const) {
+    store.putRecord({
+      id: parseId('att', ids.next('att')),
+      sessionId,
+      state,
+      data: {
+        messageId: view.message.id,
+        callGen: 1,
+        clientGen: 1,
+        providerGen: 1,
+        playbackEpoch: 0,
+        createdAt: clock.now(),
+        accepted: true,
+      },
+    });
+  }
+  expect((await body<InboxDetail>(await f.lookup(first.message.id))).item).toMatchObject({
+    kind: 'notice',
+    taskId: id,
+    taskTitle: 'Plan the route',
+    delivery: 'context_accepted',
+  });
+  expect((await body<InboxDetail>(await f.lookup(second.message.id))).item).toMatchObject({
+    kind: 'notice',
+    taskId: id,
+    delivery: 'heard',
+  });
+  expect(await allItems(f, 'result')).toEqual([]);
+  expect(store.record(id)?.state).toBe('running');
+  expect(f.modelCalls).toBe(0);
+});

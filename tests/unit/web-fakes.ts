@@ -367,6 +367,11 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
     skill_paths: { value: [], origin: 'defaults' },
   };
   const api: Api = {
+    inbox: {
+      list: () => Promise.resolve({ items: [] }),
+      detail: () => Promise.resolve(null),
+      hide: () => Promise.reject(new Error('No inbox fixture configured')),
+    },
     conversationFolders: () => Promise.resolve({ folders: [] }),
     createConversationFolder: (name) => Promise.resolve({ id: 1, name }),
     renameConversationFolder: (id, name) => Promise.resolve({ id, name }),

@@ -10,8 +10,10 @@ import type { BrowserAuth } from './browser-auth';
 import { agentJobApi } from './agent-job-api';
 import type { AgentJobs } from './mcp-jobs';
 import { messageApi, webhookNoticeApi } from './message-api';
+import { inboxApi } from './inbox-api';
 import {
   Conflict,
+  OperatorInbox,
   MessageAccessDenied,
   VoiceInactive,
   RequestAnswerConflict,
@@ -205,6 +207,9 @@ export function api(options: ApiOptions): (request: Request, peer?: string) => P
       principal: identity.sender,
       valid: () => validIdentity(identity),
     });
+  const inbox = options.messages
+    ? inboxApi(new OperatorInbox(options.store, state.folder, options.messages.ports.clock))
+    : undefined;
   async function route(request: Request, identity: RequestIdentity): Promise<Response> {
     const conversation = await conversations(request, identity);
     if (conversation) return conversation;
@@ -245,7 +250,11 @@ export function api(options: ApiOptions): (request: Request, peer?: string) => P
         return (await options.assets?.(request)) ?? json({ error: 'Route not found' }, 404);
     }
   }
-  const handle = apiHandler(options, route);
+  const handle = apiHandler(
+    options,
+    async (request, identity) =>
+      inbox?.(request, () => validIdentity(identity)) ?? route(request, identity),
+  );
   return async (request, peer) => {
     const response = await handle(request, peer);
     try {

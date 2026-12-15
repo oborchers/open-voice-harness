@@ -1,0 +1,89 @@
+import { ChevronRight } from 'lucide-react';
+import { useId, useState } from 'react';
+import { InboxItemDetail } from './inbox-item-detail';
+import { inboxTime } from './inbox-time';
+import type { InboxAccess } from '../platform/inbox-api';
+import type { InboxItem } from '@ovh/core/contracts';
+
+const validityLabel = {
+  current: 'Current notice',
+  expired: 'Expired notice',
+  withdrawn: 'Withdrawn notice',
+  superseded: 'Replaced notice',
+};
+const resultLabel = {
+  completed: 'Completed result',
+  failed: 'Failed result',
+  cancelled: 'Cancelled result',
+  unknown: 'Outcome unconfirmed',
+};
+
+const reference = (id: string) => id.slice(-8);
+
+function itemState(item: InboxItem) {
+  if (item.kind === 'notice') return validityLabel[item.validity];
+  if (item.kind === 'question') return 'Open question';
+  return resultLabel[item.state];
+}
+
+function DeliverySummary({ item }: { item: InboxItem }) {
+  if (item.kind === 'result') return <span> · {reference(item.id)}</span>;
+  if (item.delivery === 'uncertain')
+    return <span className="text-warn"> · Delivery uncertain</span>;
+  if (item.delivery === 'context_accepted') return <span> · Model accepted it</span>;
+  return null;
+}
+
+interface RowProps {
+  item: InboxItem;
+  access: InboxAccess;
+  expanded: boolean;
+  inCall: boolean;
+  toggle: () => void;
+  hidden: (from: HTMLElement) => void;
+  openOrigin: (item: InboxItem) => void;
+}
+
+export function InboxRow({ item: summary, expanded, inCall, toggle, ...detail }: RowProps) {
+  const id = useId();
+  const [observed, setObserved] = useState<InboxItem>();
+  const item = observed ?? summary;
+  return (
+    <li className="border-b border-line">
+      <button
+        type="button"
+        aria-expanded={expanded}
+        aria-controls={id}
+        onClick={toggle}
+        className="group relative block w-full min-w-0 cursor-pointer rounded-lg py-3 pr-6 text-left hover:bg-soft focus-visible:bg-soft"
+      >
+        <span className="block text-sm font-medium wrap-anywhere">
+          {item.preview || (item.kind === 'result' ? item.subject : itemState(item))}
+        </span>
+        <span className="mt-1 block text-xs text-muted">
+          <span className="font-semibold text-ink">{itemState(item)}</span>
+          <DeliverySummary item={item} />
+          {item.kind === 'notice' && item.topic && ` · ${item.topic}`}
+        </span>
+        <span className="mt-1.5 block text-xs wrap-anywhere text-muted">
+          From {item.source}
+          {item.kind !== 'result' && item.sourceRef && ` · ${reference(item.sourceRef)}`}
+          {item.kind === 'result' && item.preview && ` · ${item.subject}`}
+        </span>
+        <span className="mt-0.5 block text-xs wrap-anywhere text-muted">
+          In {item.origin.title} · {reference(item.origin.conversationId)}
+          {inCall && <span className="font-medium"> · Current call</span>}
+          {' · '}
+          <time dateTime={item.time}>{inboxTime(item.time)}</time>
+        </span>
+        <ChevronRight
+          className="absolute top-3 right-0 size-4 text-muted group-aria-expanded:rotate-90"
+          aria-hidden="true"
+        />
+      </button>
+      <div id={id} hidden={!expanded}>
+        {expanded && <InboxItemDetail item={item} observed={setObserved} {...detail} />}
+      </div>
+    </li>
+  );
+}
