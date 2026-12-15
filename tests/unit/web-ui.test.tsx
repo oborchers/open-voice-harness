@@ -2019,7 +2019,7 @@ test('home keeps the central voice action and configuration is only in Settings'
   expect(panel.textContent).toContain('OpenAI GPT-Live');
   expect(panel.textContent).toContain('gpt-live-1.1');
   expect(panel.textContent).toContain('WebRTC');
-  expect(panel.textContent).toContain('Source: Browser settings');
+  expect(panel.textContent).toContain('Source: Folder and profile settings');
   expect(panel.textContent).toContain('Source: unlock.toml');
   await click('Back to app');
   expect(document.activeElement).toBe(get('Settings'));
@@ -2135,7 +2135,7 @@ test('a phone shows the list first, then one page with Back', async () => {
     ['Personalization', '~/.ovh/AGENTS.md'],
     ['Account & session', 'No sign-in'],
     ['Advanced', '~/.ovh/hooks.toml'],
-    ['Device', 'no device settings'],
+    ['Device', 'System default'],
   ] as const) {
     await click(name);
     expect(activePanel().textContent).toContain(text);

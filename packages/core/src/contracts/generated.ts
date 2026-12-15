@@ -4602,7 +4602,11 @@ export interface TypedMessageDelta {
  */
 export interface LiveSettingsInput {
   /**
-   * Set the profile language for the next call. Null clears the browser override.
+   * Set or clear only the language preference for this installation or its trusted working folder. Omit for the existing folder and profile settings.
+   */
+  scope?: "global" | "project";
+  /**
+   * Set the language for the next call. Null clears the override in the requested scope.
    */
   language?: string | null;
   adapter?: AdapterName;
@@ -4699,6 +4703,15 @@ export interface LiveSettings {
   language?: {
     value?: string;
     default?: string;
+    origin?: string;
+    /**
+     * Saved language by scope. Null means inherited. The project property is available only for a trusted working folder.
+     */
+    preferences?: {
+      global: string | null;
+      project?: string | null;
+      folderProfile?: string;
+    };
     overridden: boolean;
     options: string[];
   };

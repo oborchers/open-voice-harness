@@ -14,10 +14,11 @@ import { browserHearingPcm } from './hearing-capture';
 import type { HearingOutput } from '../audio/hearing-capture';
 import { rtcMeter } from './rtc-meter';
 import type { RtcEnvironment } from './rtc';
+import { captureMicrophone } from './microphones';
 
 export interface DeviceEnvironment {
   context(): AudioContext;
-  microphone(): Promise<MediaStream>;
+  microphone(deviceId?: string): Promise<MediaStream>;
   node(context: AudioContext): AudioWorkletNode;
   model(): Promise<ProbabilityModel>;
   asset: AudioAsset;
@@ -33,10 +34,7 @@ export const deviceEnvironment: DeviceEnvironment = {
       return new AudioContext();
     }
   },
-  microphone: () =>
-    navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-    }),
+  microphone: (deviceId) => captureMicrophone(navigator.mediaDevices, deviceId),
   devices: () => navigator.mediaDevices.enumerateDevices(),
   watchDevices(changed) {
     navigator.mediaDevices.addEventListener('devicechange', changed);

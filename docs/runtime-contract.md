@@ -3131,7 +3131,52 @@ references, endpoints and profile-only fields have no browser write path.
 
 Writes require a same-origin browser operator. A bearer token alone cannot
 change voice settings. Both methods stay on the browser listener when the API
-listener is separate. The server saves overrides per working folder and profile.
+listener is separate. Without a scope, the server saves overrides per working
+folder and profile as before.
+
+#### Settings scopes
+
+| Settings                                                                            | Where they apply                                                                                                                                                                                               |
+| ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Conversation language                                                               | Installation default or the exact trusted working folder.                                                                                                                                                      |
+| Provider, models, adapter options, voice, detection, call limits and sound cues     | Browser overrides belong to the working folder and selected profile. TOML configuration still follows the configuration layers.                                                                                |
+| Microphone and screen wake preference                                               | On this browser and origin. Each browser stores its own choice locally.                                                                                                                                        |
+| Per-task working folder and agent approvals                                         | The delegated task owns its folder. Browser approval mode is stored per working folder.                                                                                                                        |
+| Provider credentials, agent and tool permissions, server binding and authentication | Their existing configuration and authorization paths. The scoped language write has no access to these settings.                                                                                               |
+| Other file-based settings                                                           | Installation configuration, selected profile and trusted project configuration retain their existing precedence. Start options apply at launch and take precedence over file settings for the fields they set. |
+
+Send `{"scope":"global","language":"de-DE"}` to set the language for the
+installation. Send `{"scope":"project","language":"fr-FR"}` for the working
+folder the server started in. Project writes require that exact folder to be
+trusted with `ovh trust`. A scoped request accepts only the language. The
+server rejects other fields or scopes with HTTP 400. Selecting another working
+folder for a delegated task leaves the conversation's language and settings
+in its original folder.
+
+Language resolves from lower to higher priority: built-in default, global
+configuration and global selected profile (including unlock settings), global
+saved language, trusted project profile and configuration, existing browser
+override for the folder and profile, saved project language, and any command-line
+override for the same setting. Current start options such as `--profile`,
+`--host` and `--port` keep their existing precedence. The scope files are kept
+in the installation's runtime state across restarts. Named profiles and existing
+browser override files stay readable without migration.
+
+Send `"language": null` with the scope to clear that preference and inherit
+again. `GET` and `PUT` report the effective `language.value` and
+`language.origin`, plus `language.preferences` for editing the saved values
+independently. The effective value is omitted when the provider default applies.
+An unset language adds no language instruction or provider language field.
+Gemini sends `speechConfig.languageCode` for supported codes. GPT-Live carries
+the language instruction in its session instructions.
+
+The Device page lists available microphones and shows the saved choice. System
+default clears the choice for the next call. The browser requests the selected
+input for capture and falls back to the system default if that input is missing.
+Browser microphone permission still applies.
+
+#### Active call changes
+
 Adapter and tool choices apply to the next call. With GPT-Live Responses
 delegation, the `responsesModel` and `responsesEffort` fields declare
 `applies: "next-response"` and can update the backend of an active call.

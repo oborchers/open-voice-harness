@@ -29,7 +29,7 @@ export const groups = [
         label: 'Voice & audio',
         icon: Mic,
         description: 'How the assistant sounds and listens, and which tones it plays.',
-        chips: ['This folder and profile', 'Next call'],
+        chips: ['Next call'],
       },
       {
         id: 'personalization',
@@ -88,7 +88,7 @@ export const groups = [
         label: 'Device',
         icon: Monitor,
         description: 'Settings for the screen and microphone in front of you.',
-        chips: ['This device', 'Immediately'],
+        chips: ['This browser'],
       },
       {
         id: 'account',

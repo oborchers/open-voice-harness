@@ -5,6 +5,7 @@ import type { CallDiagnostics } from '../platform/call-diagnostics';
 import { keepAwakeKey } from '../platform/mobile-call';
 import type { MobileCall } from '../platform/mobile-call';
 import type { CallState } from '../state/call';
+import { MicrophoneSetting } from './microphone-setting';
 
 export function AudioRecovery({
   state,
@@ -69,13 +70,14 @@ export function DeviceOptions({
   diagnostics,
 }: {
   env: BrowserEnv;
-  mobile: MobileCall;
-  diagnostics: CallDiagnostics;
+  mobile?: MobileCall;
+  diagnostics?: CallDiagnostics;
 }) {
-  const [wake, setWake] = useState(() => mobile.keepAwake());
+  const [wake, setWake] = useState(() => mobile?.keepAwake() ?? false);
   return (
     <div className="space-y-6">
-      {mobile.canWake && (
+      <MicrophoneSetting env={env} />
+      {mobile?.canWake && (
         <label className="flex min-h-11 items-center gap-3 text-sm text-ink">
           <input
             type="checkbox"
@@ -89,7 +91,7 @@ export function DeviceOptions({
           Keep screen awake during calls
         </label>
       )}
-      <TestLog diagnostics={diagnostics} />
+      {diagnostics && <TestLog diagnostics={diagnostics} />}
     </div>
   );
 }

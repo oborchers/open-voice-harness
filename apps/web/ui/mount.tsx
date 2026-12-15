@@ -6,6 +6,7 @@ import { MobileCall } from '../platform/mobile-call';
 import { CallDiagnostics } from '../platform/call-diagnostics';
 import { keepAwakeKey } from '../platform/mobile-call';
 import { createCall } from '../platform/call';
+import { microphoneKey } from '../platform/microphones';
 import { connectEvents } from '../platform/events';
 import { warmSilero } from '../platform/model';
 import { App } from './app';
@@ -30,7 +31,12 @@ export function browserPorts(): Ports {
   return {
     api: httpApi(),
     env,
-    createCall: (changed) => createCall(changed, undefined, { mobile, record: diagnostics.record }),
+    createCall: (changed) =>
+      createCall(changed, undefined, {
+        mobile,
+        record: diagnostics.record,
+        microphone: () => env.stored(microphoneKey),
+      }),
     warmVoiceDetector: warmSilero,
     ...(showDevice ? { device: { mobile, diagnostics } } : {}),
     subscribe: connectEvents,

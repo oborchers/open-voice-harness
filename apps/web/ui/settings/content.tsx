@@ -28,28 +28,25 @@ export interface ContentProps {
   profile: string | undefined;
 }
 
-const noDevice = (
-  <p className="text-sm text-muted">
-    This browser has no device settings. Phones and tablets can keep the screen awake during a call
-    and record a call test log here.
-  </p>
-);
-
 export function LiveContent({
   preferences,
   env,
   page,
+  folder,
 }: {
   preferences: LivePreferences;
   env: BrowserEnv;
   page: PageId;
+  folder: string | undefined;
 }) {
   const part = page === 'models' || page === 'voice' ? page : undefined;
   if (!part) return null;
   return (
     <div className={part === 'voice' ? 'mb-8' : undefined}>
       <LoadResult state={preferences.loaded} signIn={signInPath(env.route.path())}>
-        {(settings) => <LiveOptions part={part} settings={settings} changes={preferences} />}
+        {(settings) => (
+          <LiveOptions part={part} settings={settings} changes={preferences} folder={folder} />
+        )}
       </LoadResult>
     </div>
   );
@@ -109,7 +106,7 @@ export function PageContent({ page, ...props }: ContentProps & { page: PageId })
     case 'api-keys':
       return <ApiKeys api={api} signIn={signIn} />;
     case 'device':
-      return ports.device ? <DeviceOptions {...ports.device} env={env} /> : noDevice;
+      return <DeviceOptions {...ports.device} env={env} />;
     case 'diagnostics':
       return <EffectiveConfiguration api={api} signIn={signIn} />;
     case 'personalization':

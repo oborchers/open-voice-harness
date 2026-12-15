@@ -3,7 +3,7 @@ import type { AudioContext } from '@ovh/core/contracts';
 import { diagnosticMessage } from '@ovh/core/contracts';
 import { VoiceClient } from '../client/controller';
 import type { CallState, Phase } from '../state/call';
-import { BrowserDevice } from './device';
+import { BrowserDevice, deviceEnvironment } from './device';
 import { ApiError } from './api';
 import { connectBrowser, browserScheduler } from './network';
 import type { MobileCall } from './mobile-call';
@@ -32,6 +32,7 @@ type RecordEvent = (event: string, detail: string) => void;
 interface CallEffects {
   mobile?: MobileCall;
   record?: RecordEvent;
+  microphone?: () => string | undefined;
   health: () => void;
   output: (playing: boolean) => void;
   context: (snapshot: AudioContext | undefined) => void;
@@ -64,7 +65,11 @@ const diagnosticEvents: NonNullable<ClientPorts['diagnosticEvents']> = (record) 
   };
 };
 
-const voiceClient: ClientFactory = (status, claim, { mobile, record, health, output, context }) =>
+const voiceClient: ClientFactory = (
+  status,
+  claim,
+  { mobile, record, microphone, health, output, context },
+) =>
   new VoiceClient({
     status,
     startFailure,
@@ -77,7 +82,12 @@ const voiceClient: ClientFactory = (status, claim, { mobile, record, health, out
     context,
     ...(record ? { record } : {}),
     device: (events) => {
-      const device = new BrowserDevice(events, undefined, mobile?.tapForCapture);
+      const deviceId = microphone?.();
+      const device = new BrowserDevice(
+        events,
+        { ...deviceEnvironment, microphone: () => deviceEnvironment.microphone(deviceId) },
+        mobile?.tapForCapture,
+      );
       const prepare = device.prepare.bind(device);
       const select = claim();
       device.prepare = async () => {
