@@ -8,6 +8,8 @@ import {
   transcriptVerificationLimit,
   transcriptTitle,
   voiceContributionId,
+  voiceBlockText,
+  voiceBlocks,
   voiceOverlapOpen,
 } from './contracts';
 import type {
@@ -31,7 +33,10 @@ import type {
 import { parseTranscriptInput } from './validation';
 import { transcriptInputId, transcriptProviderGen, transcriptUserVoice } from './sqlite-schema';
 
+import { InboxRows } from './inbox-rows';
+
 export class ConversationMissing extends Error {}
+
 interface Metadata {
   session_id: SessionId;
   created_at: string;
@@ -75,6 +80,7 @@ interface PendingRecording {
 export class Conversations {
   readonly titles: ConversationTitles;
   readonly modelHistory: ModelHistory;
+  readonly inbox: InboxRows;
   private readonly recordings = new Map<SessionId, PendingRecording>();
   constructor(
     private readonly db: DatabasePort,
@@ -83,6 +89,7 @@ export class Conversations {
   ) {
     this.titles = new ConversationTitles(db);
     this.modelHistory = new ModelHistory(db, digest, clock);
+    this.inbox = new InboxRows(db);
   }
   create(id: SessionId): void {
     const time = this.clock.now();
@@ -266,6 +273,32 @@ export class Conversations {
   }
   voiceHistory(id: SessionId): TranscriptEntry[] {
     return this.rows(id, 0, Number.MAX_SAFE_INTEGER, true);
+  }
+  lastSequence(id: SessionId): number {
+    return (
+      this.db
+        .query('SELECT coalesce(max(sequence),0) AS sequence FROM transcript WHERE session_id=?')
+        .get(id) as { sequence: number }
+    ).sequence;
+  }
+  voiceReply(id: SessionId, sequences: number[]): string | undefined {
+    if (!sequences.length) return;
+    const rows = this.db
+      .query(
+        `SELECT sequence,value FROM transcript WHERE session_id=? AND ${transcriptUserVoice}
+        AND sequence IN (SELECT value FROM json_each(?)) ORDER BY sequence`,
+      )
+      .all(id, JSON.stringify(sequences)) as Row[];
+    if (rows.length !== sequences.length) return;
+    const fragments = rows.map(({ sequence, value }) => ({
+      ...(JSON.parse(value) as TranscriptEntry),
+      sequence,
+    }));
+    if (fragments.length === 1) return fragments[0]!.text;
+    const first = fragments[0]!;
+    if (voiceContributionId(first) === undefined) return;
+    const block = voiceBlocks(fragments).get(first.sequence);
+    if (block?.length === fragments.length) return voiceBlockText(block);
   }
   userTranscript(id: SessionId, options: TranscriptWindow): PendingTranscriptProof {
     const { start, through = Number.MAX_SAFE_INTEGER, typedOnly } = options;

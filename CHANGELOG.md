@@ -4,6 +4,7 @@
 
 ### Added
 
+- Ask about missed results and open questions from a new conversation in the same project. An explicit shared notice can inform a relevant request, such as a plan for today.
 - Give a back-channel notice an optional validity period. Corrections and expiry update the current model context while the original notice remains in the conversation.
 - Try a first voice question during browser setup. See who handles the call and may charge for it, then check the reply. Retry an unanswered call or explicitly skip the voice test.
 

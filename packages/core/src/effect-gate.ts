@@ -92,7 +92,10 @@ export class EffectGate {
         return;
       }
       return this.options.store.transaction(() => {
-        if (!this.journal.finish(call, result.envelope, result.state)) return;
+        if (
+          !this.journal.finish(call, result.transient ? undefined : result.envelope, result.state)
+        )
+          return;
         options.onFinished?.(result.envelope);
         return result.envelope;
       });
@@ -162,6 +165,13 @@ export class EffectGate {
       return externalEnvelope(this.options.store, this.options.sessionId, data.result);
     if (call.state === 'unknown' || call.state === 'cancelled')
       return this.failure(call.id, input.name, call.state, 'Interrupted call will not be repeated');
+    if (data.name === 'inbox_read')
+      return this.failure(
+        call.id,
+        input.name,
+        'failed',
+        'Read the inbox again with a new tool call',
+      );
     if (data.result)
       return externalEnvelope(this.options.store, this.options.sessionId, data.result);
   }

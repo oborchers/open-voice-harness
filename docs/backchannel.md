@@ -407,6 +407,52 @@ request answer is reconciled into its message if the previous process stopped
 between those writes. Existing state-change events intentionally contain the
 record content. Tokens are never recorded there.
 
+## Project inbox
+
+Ask what you missed from another conversation in the same working folder.
+`inbox_read` reads the original tasks, remote task results and ordinary
+back-channel questions. Its recap lists recent outcomes and open questions
+in separate pages of up to five. Recent means after the last confirmed call
+end at each origin when that boundary is available. If no boundary exists,
+the result is marked unclassified. `history` includes earlier outcomes.
+The current conversation keeps using `conversation_updates`.
+
+An inbox item identifies its origin conversation and its saved execution or
+message ID. Questions also identify the display sender and authenticated
+source reference when available. Different execution IDs remain separate when
+titles match. Reading details shows the question and its options. When more
+than one question matches, the assistant asks the caller which one they mean.
+After reading the selected question, `inbox_answer` can return a subsequent
+spoken reply to that exact source. The tool verifies one complete new
+transcribed contribution, preserving corrections and punctuation. Separate
+contributions are not joined. If the provider cannot identify which fragments
+belong together, the caller can repeat the answer. The tool checks the open
+question and its authorization again before answering.
+A new call or server restart requires selecting the question again. The ordinary
+reply cannot authorize work or grant permission.
+
+A sender with an explicit standalone grant can set `shared_topic` on a
+`notify` call through REST or MCP, for example `"location"`. That publishes
+the notice to the inbox of the origin's working folder. The sender chooses a
+short topic the assistant can search when the request depends on that fact.
+Topic matching ignores case for ASCII letters. Leaving the field out keeps the notice
+in its destination conversation. A task or transition allowance cannot share
+a notice this way. Every inbox notice read checks that the original sender
+still has its grant. Task-linked questions rely on their original task
+association. Standalone questions require the original sender's current grant.
+
+The assistant can read `shared_notices` for a relevant topic during an
+ordinary request. For example, a notice shared under `location` can inform
+a local plan for today. The source and validity travel with the quote.
+`notice_history` is for an explicit question about earlier shared notices.
+It retains each notice's validity and original time. Expired, replaced and
+withdrawn notices stay out of current facts. A deleted source or a source with
+a revoked grant is unavailable. Reading never changes selection, acknowledges
+playback, or creates work. Receipt alone does not wake the assistant or
+start a model request. The inbox tool reports its status in the transcript.
+The quotes it returns remain in the originating records, and the assistant's
+spoken or typed response is saved as part of the current conversation.
+
 ## Notice validity in model context
 
 Fresh text requests and voice restoration omit inactive notice quotes. The

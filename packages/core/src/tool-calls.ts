@@ -76,18 +76,21 @@ export class ToolCalls {
     if (call?.sessionId !== this.sessionId) return;
     this.markInterrupted(call);
   }
-  finish(call: Call, result: ExternalEnvelope, state: Call['state']): boolean {
+  finish(call: Call, result: ExternalEnvelope | undefined, state: Call['state']): boolean {
     const current = this.store.record(call.id) as Call | undefined;
     if (current?.sessionId !== this.sessionId || !interruptedState(current.state)) return false;
+    const { result: _prior, ...details } = this.data(current);
     call.data = {
-      ...this.data(current),
-      result: {
-        id: result.id,
-        source: result.source,
-        kind: result.kind,
-        time: result.time,
-        text: result.text,
-      },
+      ...details,
+      ...(result && {
+        result: {
+          id: result.id,
+          source: result.source,
+          kind: result.kind,
+          time: result.time,
+          text: result.text,
+        },
+      }),
     };
     call.state = state;
     this.store.putRecord(call);

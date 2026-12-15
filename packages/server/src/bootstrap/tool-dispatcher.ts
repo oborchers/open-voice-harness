@@ -247,6 +247,7 @@ export class ToolDispatcher {
     );
   }
   private watch(entry: PendingCall): void {
+    if (entry.event.name === 'inbox_read') return;
     const { event } = entry;
     const background = this.options.background;
     if (!background) return;
@@ -291,6 +292,7 @@ export class ToolDispatcher {
     this.submit(event, result, false);
   }
   private deferRunning(entry: PendingCall): boolean {
+    if (entry.event.name === 'inbox_read') return false;
     try {
       if (!this.options.gate.defer(correlation(entry.event))) return false;
     } catch (error) {

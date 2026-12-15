@@ -6,6 +6,7 @@ import {
   readFileSync,
   readdirSync,
   realpathSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -16,6 +17,7 @@ import { parseId } from '@ovh/core/contracts';
 import type { ConversationView, ExternalAgentResult } from '@ovh/core/contracts';
 import { createToken } from '@ovh/server';
 import { startTestRuntime as start } from '../fixtures/runtime';
+import { createRuntimeDatabase } from '../fixtures/runtime-database';
 import { waitAgentTask } from './agent-wait';
 import { rpc } from './mcp-helper';
 
@@ -157,23 +159,24 @@ test('embedded results remain distinct by task, survive the journal index upgrad
   await verify(f.app);
   f.app.close();
 
-  // The recorded frames are unchanged. Remove the tables and triggers added
-  // after schema 7 from this disposable database before testing the upgrade.
+  // The recorded frames are unchanged. Copy the relevant rows into an actual
+  // version 7 schema so later migrations can rebuild their indexes.
   const path = join(f.options.home, 'state', 'runtime.sqlite');
-  const previous = new Database(path, { create: false });
-  try {
+  const previousPath = `${path}.v7`;
+  {
+    using previous = createRuntimeDatabase(previousPath, 7);
+    previous.query('ATTACH DATABASE ? AS recorded').run(path);
     previous.exec(`
-      DROP TRIGGER standalone_messages_delete_token;
-      DROP TRIGGER standalone_messages_delete_oauth;
-      DROP TABLE standalone_message_grants;
-      DROP TABLE transition_message_senders;
-      DROP TABLE standalone_message_policy;
-      DROP TABLE acp_result_files;
-      PRAGMA user_version=7;
+      INSERT INTO sessions SELECT * FROM recorded.sessions;
+      INSERT INTO conversations SELECT * FROM recorded.conversations;
+      INSERT INTO selected_conversations SELECT * FROM recorded.selected_conversations;
+      INSERT INTO records(id,session_id,value) SELECT id,session_id,value FROM recorded.records;
+      INSERT INTO transcript SELECT * FROM recorded.transcript;
+      INSERT INTO acp_output_text SELECT * FROM recorded.acp_output_text;
+      INSERT INTO acp_output SELECT * FROM recorded.acp_output;
     `);
-  } finally {
-    previous.close();
   }
+  renameSync(previousPath, path);
 
   const upgraded = start(f.options);
   cleanup.push(() => upgraded.close());

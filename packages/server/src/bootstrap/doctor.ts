@@ -115,6 +115,7 @@ function startupCatalog(
         askAnswer: true,
         backchannel: true,
         updates: true,
+        inbox: true,
         workingFolder: Object.values(loaded.config.values.profile.agents ?? {}).some(
           ({ backend }) => backend === 'acp',
         ),

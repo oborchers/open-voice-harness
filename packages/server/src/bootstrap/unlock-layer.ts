@@ -34,6 +34,8 @@ export const answerTools = [
   'message_defer',
   'message_resume',
   'conversation_updates',
+  'inbox_read',
+  'inbox_answer',
 ];
 
 /** `answers` follows from connecting an agent and is not part of the wire change. */
@@ -114,7 +116,10 @@ function removeAgent(draft: Draft, state: UnlockState, name: CodingAgentKind): v
   const others = Object.keys(draft.profile.agents ?? {}).filter((agent) => agent !== name);
   if (others.length || Object.keys(draft.agents).length) return;
   for (const tool of agentTools)
-    if (tool !== 'conversation_updates' && !(state.connected && answerTools.includes(tool)))
+    if (
+      !['conversation_updates', 'inbox_read', 'inbox_answer'].includes(tool) &&
+      !(state.connected && answerTools.includes(tool))
+    )
       toggle(draft, state, tool, false);
 }
 
