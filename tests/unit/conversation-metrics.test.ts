@@ -75,7 +75,7 @@ test('only the viewed conversation contributes costs even when all its receipts 
     store.usage.record('a-gap', { ...direct, sessionId: a }, { requests: 1 });
     const withGap = (await api(metricsPath(conversationId(a)), sender))!;
     expect(await withGap.json()).toMatchObject({ costs: { knownUsd: 0.5, complete: false } });
-    await expect(api(metricsPath(conversationId(foreign)), sender)).rejects.toThrow(
+    expect(api(metricsPath(conversationId(foreign)), sender)).rejects.toThrow(
       'Conversation not found',
     );
   } finally {
