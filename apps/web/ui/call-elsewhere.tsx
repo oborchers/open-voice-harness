@@ -11,7 +11,7 @@ export function CallElsewhere({ back, finish }: { back: () => void; finish: () =
         Back to call
       </Button>
       <Button size="sm" variant="danger" onClick={finish}>
-        End
+        End call
       </Button>
     </div>
   );

@@ -18,6 +18,7 @@ export interface ApprovalChoice {
 }
 export interface ApprovalView {
   id: string;
+  source?: string;
   taskId?: string;
   kind: 'permission' | 'input';
   question: string;
@@ -85,11 +86,13 @@ export function approvalView(request: Request): ApprovalView | undefined {
   if (request.state !== 'open') return undefined;
   const input = fields(fields(request.data)['input']);
   const taskId = text(input['taskId']);
+  const source = text(input['source']);
   const choices = request.kind === 'permission' ? permissionChoices(input) : inputChoices(input);
   const written = request.kind === 'input' && !choices.length ? reply(input) : undefined;
   return {
     ...(written ? { reply: written } : {}),
     id: request.id,
+    ...(source ? { source } : {}),
     ...(taskId ? { taskId } : {}),
     kind: request.kind,
     question: text(input['question']) || 'Input needed',

@@ -2,7 +2,8 @@ import { expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { CallStatus } from '@ovh/core/contracts';
+import { parseId } from '@ovh/core/contracts';
+import type { CallStatus, LiveEvent, RequestAnswer } from '@ovh/core/contracts';
 import { FakeLive } from '@ovh/live';
 import { chromium, type Page } from 'playwright';
 import { tlsFixture } from '../fixtures/browser-tls';
@@ -98,9 +99,35 @@ function browserProxy(cwd: string, target: () => URL) {
 
 class ObservedLive extends FakeLive {
   providerGen = 0;
+  connections = 0;
+  private observe?: (event: LiveEvent) => void;
   override connect(input: Parameters<FakeLive['connect']>[0]): void {
+    this.connections++;
     this.providerGen = input.providerGen;
     super.connect(input);
+  }
+  override subscribe(listener: (event: LiveEvent) => void) {
+    this.observe = listener;
+    return super.subscribe(listener);
+  }
+  say(text: string) {
+    this.observe?.({ type: 'transcript', providerGen: this.providerGen, role: 'user', text });
+  }
+  play() {
+    // Controlled audio gives the real browser player an output to interrupt.
+    for (let position = 0; position < 72_000; position += 2400) {
+      const samples = Int16Array.from({ length: 2400 }, (_, i) =>
+        Math.round(Math.sin((position + i) / 18) * 8000),
+      );
+      this.observe?.({
+        type: 'audio',
+        providerGen: this.providerGen,
+        attribution: 'unknown',
+        segment: 0,
+        position,
+        audio: Buffer.from(samples.buffer).toString('base64'),
+      });
+    }
   }
   get open(): boolean {
     return this.accepts(this.providerGen);
@@ -136,7 +163,7 @@ allowed_users=[{claim="sub",value="allowed"}]
     const live = new ObservedLive();
     const runtime = startTestRuntime({ cwd, home, port: 0 }, { live: () => live });
     cleanup.unshift(runtime.close);
-    return { url: proxy.url, live, cleanup, audio };
+    return { url: proxy.url, live, runtime, cleanup, audio };
   } catch (error) {
     for (const close of cleanup) void close();
     throw error;
@@ -157,26 +184,185 @@ async function status(page: Page) {
   return ((await result.json()) as CallStatus).call;
 }
 
+async function phonePage(browser: Awaited<ReturnType<typeof chromium.launch>>, url: URL) {
+  const phone = await browser.newPage({
+    baseURL: url.href,
+    ignoreHTTPSErrors: true,
+    viewport: { width: 320, height: 640 },
+    isMobile: true,
+    hasTouch: true,
+    userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15',
+  });
+  await phone.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = () =>
+      Promise.resolve(new AudioContext().createMediaStreamDestination().stream);
+  });
+  await signIn(phone, url);
+  return phone;
+}
+
+function openCallView(page: Page) {
+  return page.getByRole('button', { name: 'Open call view' });
+}
+
+function callView(page: Page) {
+  return page.getByRole('dialog', { name: 'Call view' });
+}
+
+function playbackInterrupted(fixture: ReturnType<typeof callFixture>) {
+  const event = Promise.withResolvers<void>();
+  const stop = fixture.runtime.store.subscribe(({ type }) => {
+    if (type === 'playback.interrupted') event.resolve();
+  });
+  const timer = setTimeout(() => event.reject(new Error('No playback interruption arrived')), 7500);
+  return event.promise.finally(() => {
+    stop();
+    clearTimeout(timer);
+  });
+}
+
+function runningTask(
+  fixture: ReturnType<typeof callFixture>,
+  call: NonNullable<CallStatus['call']>,
+) {
+  const sessionId = fixture.runtime.store.events(0).at(-1)!.sessionId;
+  const taskId = parseId('task', `task_${'1'.repeat(26)}`);
+  fixture.runtime.store.putRecord({
+    id: taskId,
+    sessionId,
+    conversationId: call.conversationId,
+    state: 'running',
+    data: { agent: 'Report worker', title: 'Summarize sample readings' },
+  });
+  return taskId;
+}
+
+function requests(fixture: ReturnType<typeof callFixture>, taskId: ReturnType<typeof runningTask>) {
+  const answers: RequestAnswer[] = [];
+  const replyId = parseId('req', `req_${'2'.repeat(26)}`);
+  const permissionId = parseId('req', `req_${'3'.repeat(26)}`);
+  fixture.runtime.inputs.add(
+    {
+      requestId: replyId,
+      source: 'Test sender',
+      question: 'Which sample should the report use?',
+      kind: 'input',
+      correlationId: 'sample',
+      options: [],
+      details: {},
+    },
+    (answer) => Promise.resolve(void answers.push(answer)),
+  );
+  fixture.runtime.inputs.add(
+    {
+      requestId: permissionId,
+      taskId,
+      source: 'worker',
+      question: 'Read the sample file?',
+      kind: 'permission',
+      correlationId: 'read',
+      options: [{ id: 'read-once', kind: 'allow_once', label: 'Read once' }],
+      details: { rawInput: { path: '/test/readings.txt' } },
+    },
+    (answer) => Promise.resolve(void answers.push(answer)),
+  );
+  return { replyId, permissionId, answers };
+}
+
+test('phone call view keeps live work and routes each answer to its own request', async () => {
+  const fixture = callFixture();
+  try {
+    const browser = await chromium.launch();
+    fixture.cleanup.unshift(() => browser.close());
+    const phone = await phonePage(browser, fixture.url);
+    await phone.getByRole('button', { name: 'Start conversation', exact: true }).tap();
+    await banner(phone).getByText('This browser').waitFor();
+    await openCallView(phone).tap();
+    const view = callView(phone);
+    await view.getByText('Listening', { exact: true }).waitFor();
+    const original = (await status(phone))!;
+    const title = 'The blue cup is on the table. '.repeat(5).trim();
+    fixture.live.say(title);
+    await view
+      .getByRole('heading', { level: 1 })
+      .filter({ hasText: /The blue cup/ })
+      .waitFor();
+    const taskId = runningTask(fixture, original);
+
+    fixture.live.play();
+    await view.getByText('Assistant speaking', { exact: true }).waitFor();
+    await view.getByRole('button', { name: 'Mute microphone' }).tap();
+    await view.getByText('Microphone muted').waitFor();
+    const store = fixture.runtime.store;
+    const interruptions = () =>
+      store.events(0).filter((event) => event.type === 'playback.interrupted').length;
+    const before = interruptions();
+    await Promise.all([
+      playbackInterrupted(fixture),
+      view.getByRole('button', { name: 'Interrupt' }).tap(),
+    ]);
+    expect(interruptions()).toBe(before + 1);
+    await view.getByText('Microphone muted').waitFor();
+
+    const workBefore = store.record(taskId);
+    const requestsBefore = fixture.live.received.length;
+    await view.getByRole('button', { name: 'History' }).tap();
+    await phone.getByRole('log').getByText(title, { exact: true }).waitFor();
+    await openCallView(phone).tap();
+    await view.getByText('Microphone muted').waitFor();
+    expect(await status(phone)).toMatchObject({
+      id: original.id,
+      conversationId: original.conversationId,
+    });
+    expect(store.record(taskId)).toEqual(workBefore);
+    expect(fixture.live.connections).toBe(1);
+    expect(fixture.live.received).toHaveLength(requestsBefore);
+
+    const { replyId, permissionId, answers } = requests(fixture, taskId);
+    await view.getByText(/From Test sender/).waitFor();
+    await view.getByText(/From Report worker.*For Summarize sample readings/).waitFor();
+    expect(await view.getByText('/test/readings.txt', { exact: false }).isVisible()).toBe(true);
+    await view.getByRole('button', { name: 'Unmute microphone' }).tap();
+    await view.getByText('Listening', { exact: true }).waitFor();
+    const reply = view.getByRole('textbox', { name: 'Your answer' });
+    await reply.fill('Use the blue sample.');
+    await view.getByRole('button', { name: 'History' }).tap();
+    await openCallView(phone).tap();
+    expect(await reply.inputValue()).toBe('Use the blue sample.');
+    expect(await reply.evaluate((element) => element === document.activeElement)).toBe(false);
+    await view.getByRole('button', { name: 'Send answer' }).tap();
+    await view.getByText('Which sample should the report use?').waitFor({ state: 'hidden' });
+    expect(answers).toEqual([
+      { requestId: replyId, outcome: 'answered', text: 'Use the blue sample.' },
+    ]);
+    await view.getByRole('button', { name: 'Allow once' }).tap();
+    await view.getByText('Read the sample file?').waitFor({ state: 'hidden' });
+    expect(answers[1]).toMatchObject({
+      requestId: permissionId,
+      optionId: 'read-once',
+      scope: 'once',
+    });
+    await view.getByRole('button', { name: 'End call' }).tap();
+    await view.getByText('Call ended', { exact: true }).waitFor();
+    expect(await status(phone)).toBeNull();
+    expect(store.record(taskId)?.state).toBe('running');
+    await view.getByRole('button', { name: 'History' }).tap();
+    await phone.getByRole('button', { name: 'Resume conversation', exact: true }).waitFor();
+  } finally {
+    for (const close of fixture.cleanup) await close();
+  }
+}, 30_000);
+
 test('another signed-in browser can see and end exactly the call on the phone', async () => {
   const fixture = callFixture();
   try {
     const browser = await chromium.launch();
     fixture.cleanup.unshift(() => browser.close());
-    const phone = await browser.newPage({
-      baseURL: fixture.url.href,
-      ignoreHTTPSErrors: true,
-      viewport: { width: 390, height: 844 },
-      hasTouch: true,
-      userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15',
-    });
+    const phone = await phonePage(browser, fixture.url);
     const desktop = await browser.newPage({
       baseURL: fixture.url.href,
       ignoreHTTPSErrors: true,
       viewport: { width: 1200, height: 900 },
-    });
-    await phone.addInitScript(() => {
-      navigator.mediaDevices.getUserMedia = () =>
-        Promise.resolve(new AudioContext().createMediaStreamDestination().stream);
     });
     await desktop.addInitScript(() => {
       navigator.mediaDevices.getUserMedia = () => {
@@ -185,7 +371,6 @@ test('another signed-in browser can see and end exactly the call on the phone', 
       };
     });
     const { audio } = fixture;
-    await signIn(phone, fixture.url);
     await signIn(desktop, fixture.url);
     const anonymous = await browser.newContext({
       baseURL: fixture.url.href,
@@ -196,6 +381,9 @@ test('another signed-in browser can see and end exactly the call on the phone', 
     await phone.bringToFront();
     await phone.getByRole('button', { name: 'Start conversation', exact: true }).tap();
     await banner(phone).getByText('This browser').waitFor();
+    await openCallView(phone).tap();
+    const phoneCall = callView(phone);
+    await phoneCall.getByRole('button', { name: 'End call' }).waitFor();
     await desktop.bringToFront();
     const onDesktop = banner(desktop);
     await onDesktop.getByText('Call in progress').waitFor();
@@ -213,19 +401,29 @@ test('another signed-in browser can see and end exactly the call on the phone', 
 
     audio.lose();
     await onDesktop.getByText('Call connection lost').waitFor();
+    await phoneCall.getByText('Restoring connection', { exact: true }).waitFor();
+    expect(await phoneCall.getByRole('button', { name: 'End call' }).isEnabled()).toBe(true);
     expect((await status(desktop))?.id).toBe(original.id);
     audio.restore();
     await onDesktop.getByText('Call in progress').waitFor();
     expect((await status(desktop))?.id).toBe(original.id);
+    expect(fixture.live.connections).toBe(1);
 
     await desktop.goto(new URL('/settings', fixture.url).href);
+    await openCallView(desktop).click();
+    const observed = callView(desktop);
+    await observed.getByText('iPhone', { exact: true }).waitFor();
+    expect(await observed.getByRole('button', { name: /microphone|Interrupt/ }).count()).toBe(0);
     const end = desktop.waitForResponse(
       (response) => response.request().method() === 'POST' && response.url().endsWith(endPath),
     );
-    await onDesktop.getByRole('button', { name: 'End call', exact: true }).click();
+    await observed.getByRole('button', { name: 'End call', exact: true }).click();
     expect(await (await end).json()).toEqual({ ended: true });
     await phone.bringToFront();
-    await phone.getByText('The call was ended on the server.', { exact: true }).waitFor();
+    await phoneCall.getByText('Call ended', { exact: true }).waitFor();
+    await phoneCall.getByText('The call was ended on the server.', { exact: true }).waitFor();
+    await phoneCall.getByRole('button', { name: 'History' }).tap();
+    await observed.getByRole('button', { name: 'History' }).click();
     await Promise.all([
       banner(phone).waitFor({ state: 'hidden' }),
       onDesktop.waitFor({ state: 'hidden' }),
