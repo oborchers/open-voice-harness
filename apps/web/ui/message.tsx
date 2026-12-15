@@ -3,12 +3,13 @@ import type { ToolCallMessagePartProps } from '@assistant-ui/react';
 import { MarkdownTextPrimitive } from '@assistant-ui/react-markdown';
 import { ChevronRight, FileText, Info, Scissors } from 'lucide-react';
 import { Popover } from 'radix-ui';
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useState } from 'react';
 import type { ComponentProps } from 'react';
 import type { BrowserEnv } from '../platform/browser';
 import { executionRouteLabel } from '../state/agent-execution';
 import type { Playback, ThreadItem } from '../state/thread';
 import { groupStatus, toolDescription, toolStates } from '../state/tool-groups';
+import { Button } from './button';
 import { cn } from './cn';
 import { fadeWords, useReveal, words } from './reveal';
 
@@ -24,6 +25,8 @@ export interface MessageMeta {
   /** Arrived during this call, so its words fade in. */
   fresh: boolean;
   text: string;
+  /** The original answer, including whitespace omitted by the display. */
+  answerText?: string;
   attachments?: Attachment[];
   error?: string;
   toolEvent?: ThreadItem['toolEvent'];
@@ -349,6 +352,62 @@ function ToolReply() {
   );
 }
 
+function AnswerHeader({ meta }: { meta: MessageMeta }) {
+  const env = useContext(MessageEnv)!;
+  const { answerText } = meta;
+  const [copy, setCopy] = useState<{ text: string; ok: boolean }>();
+  return (
+    <>
+      <div className="flex min-h-6 flex-wrap items-center gap-x-1 text-xs text-muted">
+        {meta.source ?? 'OVH'} {clock(meta.time)}
+        {meta.speaking && (
+          <span className="flex items-center gap-1 pl-1">
+            <span
+              aria-hidden="true"
+              className="size-2 rounded-full bg-accent motion-safe:animate-pulse"
+            />
+            Speaking
+          </span>
+        )}
+        {meta.playback === 'unconfirmed' && !meta.speaking && <Unconfirmed />}
+        {answerText && (
+          <Button
+            variant="ghost"
+            className="text-xs"
+            aria-label="Copy answer"
+            onClick={() =>
+              void env.copy(answerText).then(
+                () => setCopy({ text: answerText, ok: true }),
+                () => setCopy({ text: answerText, ok: false }),
+              )
+            }
+          >
+            Copy
+          </Button>
+        )}
+        {answerText && (
+          <span role="status">{copy?.ok && copy.text === answerText ? 'Copied' : ''}</span>
+        )}
+      </div>
+      {copy && !copy.ok && (
+        <div className="mb-2 w-full min-w-0 space-y-1">
+          <p role="alert" className="text-sm text-bad">
+            Copying was blocked. Select the answer below to copy it manually.
+          </p>
+          <textarea
+            aria-label="Answer text for manual copy"
+            readOnly
+            value={copy.text}
+            rows={4}
+            onFocus={(event) => event.currentTarget.select()}
+            className="w-full rounded-lg border border-line bg-raise p-2 text-base"
+          />
+        </div>
+      )}
+    </>
+  );
+}
+
 export function AssistantMessage() {
   const meta = useMeta();
   if (meta.toolEvent)
@@ -365,19 +424,7 @@ export function AssistantMessage() {
     );
   return (
     <MessagePrimitive.Root className="flex flex-col items-start">
-      <span className="flex min-h-6 items-center gap-1 text-xs text-muted">
-        {meta.source ?? 'OVH'} {clock(meta.time)}
-        {meta.speaking && (
-          <span className="flex items-center gap-1 pl-1">
-            <span
-              aria-hidden="true"
-              className="size-2 rounded-full bg-accent motion-safe:animate-pulse"
-            />
-            Speaking
-          </span>
-        )}
-        {meta.playback === 'unconfirmed' && !meta.speaking && <Unconfirmed />}
-      </span>
+      <AnswerHeader meta={meta} />
       <div className="w-full min-w-0 text-base break-words">
         <MessagePrimitive.Parts components={{ Text: Markdown }} />
       </div>
