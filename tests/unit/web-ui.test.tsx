@@ -3242,7 +3242,7 @@ test('Advanced loads its own configuration, retries in place and hides sources i
   expect(requests).toBe(1);
   expect(activePanel().textContent).toContain('Loading settings');
   expect(activePanel().textContent).not.toContain(profileFile);
-  await act(async () => first.reject(new ApiError(500)));
+  await push(() => first.reject(new ApiError(500)));
   expect(activePanel().querySelector('[role=alert]')?.textContent).toContain(
     'Settings could not be loaded.',
   );
