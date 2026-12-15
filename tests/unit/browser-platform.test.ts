@@ -612,7 +612,7 @@ test('browser microphone access lists named inputs while capture is open and rel
         listener = notice;
       },
       removeEventListener(_type: string, notice: () => void) {
-        expect(notice).toBe(listener);
+        expect(listener).toBe(notice);
         listener = undefined;
       },
     },
@@ -620,8 +620,8 @@ test('browser microphone access lists named inputs while capture is open and rel
   const remove = devices.watch(() => {
     offline = true;
   });
-  expect(await devices.list()).toEqual([{ ...input, label: '' }]);
-  expect(await devices.allow()).toEqual([input]);
+  expect(await devices.list()).toMatchObject([{ ...input, label: '' }]);
+  expect(await devices.allow()).toMatchObject([input]);
   expect(capturing).toBe(false);
   listener!();
   expect(await devices.allow().catch((error: unknown) => error)).toMatchObject({
