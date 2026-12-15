@@ -22,7 +22,7 @@ export const groups = [
         label: 'Models',
         icon: Sparkles,
         description: 'Choose the voice and reasoning models, and set call limits.',
-        chips: ['This folder and profile', 'Next call'],
+        chips: ['This working folder', 'Next call'],
       },
       {
         id: 'voice',

@@ -96,8 +96,8 @@ test('browser configuration keeps layer names private and hides paths within dis
   const loaded = {
     config,
     cwd: '/fixture/work',
-    home: '/fixture/home',
-    profileFile: '/fixture/home/profiles/default/profile.toml',
+    home: '/fixture/ovh',
+    profileFile: '/fixture/ovh/profiles/default/profile.toml',
   };
   try {
     const browser = browserEffectiveConfig(loaded, registry, sounds);

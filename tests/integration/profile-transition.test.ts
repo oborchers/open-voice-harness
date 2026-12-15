@@ -456,3 +456,22 @@ test('the command entry point previews, applies and restores only the requested 
     cwd.mockRestore();
   }
 });
+
+test('an unfinished default can still set up when a named configuration exists only in a trusted project', () => {
+  const options = workspace();
+  const project = profilePath(join(options.cwd, '.ovh'), 'project-only');
+  put(project, 'config_version=1\n[profile.live]\nadapter="fake"\n[profile.tools]\nenabled=[]\n');
+  expect(previewTransition(options)).toContain('No named settings');
+  expect(() => previewTransition({ ...options, profile: 'project-only' })).toThrow(
+    'Could not resolve',
+  );
+  trust(options);
+  expect(previewTransition(options)).toContain('still needs setup');
+  const named = { ...options, profile: 'project-only' };
+  const proposal = previewTransition(named);
+  expect(proposal).toContain('Suggested from the previous start: "default"');
+  expect(configuration(named).profileFile).toBe(project);
+  applyTransition(options, plan(proposal));
+  expect(configuration(options).config.values.profile.live.adapter).toBe('fake');
+  expect(configuration(options).config.values.profile.tools?.enabled).toEqual([]);
+});

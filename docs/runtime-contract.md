@@ -113,8 +113,8 @@ imports a choice for that folder. There is no prompt on startup.
    database path, differences and configuration sources. Credential references
    are described by type without opening the stores or printing names or values.
 2. With the server stopped, run `ovh migrate apply <plan>` with the plan
-   printed by the preview. Use the same folder and `--home`. A changed
-   selection or settings file requires a fresh preview. You can leave the
+   printed by the preview. Use the same folder and `--home`. If the selected
+   configuration changes, run a fresh preview. You can leave the
    preview without applying it. Applying the same plan again leaves the
    imported settings as they are.
 3. Start with `ovh` and the same folder and home. OVH uses that folder's

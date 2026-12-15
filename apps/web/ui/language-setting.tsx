@@ -96,7 +96,7 @@ export function ScopedLanguageSetting({
       : [{ value: 'project', label: 'This trusted folder' }]),
     ...(preferences.folderProfile === undefined
       ? []
-      : [{ value: 'folderProfile', label: 'Existing folder and profile override' }]),
+      : [{ value: 'folderProfile', label: 'Saved override for this folder' }]),
   ];
   const target = options.some(({ value }) => value === scope) ? scope : 'global';
   const saved = preferences[target];

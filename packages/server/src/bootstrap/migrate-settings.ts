@@ -125,6 +125,8 @@ export function previewTransition(options: LaunchOptions): string {
   const selected = safeCandidate(options, files, name);
   if (!hasImport(files, selected.settings, names))
     return 'No named settings to import for this working folder.';
+  if (selected.loaded.canCreateDefault && !selected.loaded.config.values.profile.live.adapter)
+    return 'This start still needs setup. Run ovh setup, or run ovh migrate preview --profile <name> to review an existing configuration.';
   return describeTransition({
     suggested,
     selected,
