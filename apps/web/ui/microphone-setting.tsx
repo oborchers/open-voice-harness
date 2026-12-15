@@ -5,6 +5,25 @@ import { AudioDeviceSetting, useDeviceList } from './audio-device-setting';
 import { Button } from './button';
 import { InputLevel, useMicrophoneTest } from './microphone-test';
 
+function useMicrophoneAccess(env: BrowserEnv, granted: (devices: MediaDeviceInfo[]) => void) {
+  const [allowing, setAllowing] = useState(false);
+  const [accessError, setAccessError] = useState('');
+  const allow = async () => {
+    setAllowing(true);
+    setAccessError('');
+    try {
+      granted(await env.microphones.allow());
+    } catch {
+      setAccessError(
+        'Microphone access is unavailable. Check your browser permissions and try again.',
+      );
+    } finally {
+      setAllowing(false);
+    }
+  };
+  return { allow, allowing, accessError };
+}
+
 export function MicrophoneSetting({
   env,
   calling,
@@ -19,8 +38,6 @@ export function MicrophoneSetting({
     env.microphones.list,
     env.microphones.watch,
   );
-  const [allowing, setAllowing] = useState(false);
-  const [accessError, setAccessError] = useState('');
   const { status, error, level, usingDefault, test, stop } = useMicrophoneTest(env);
   useEffect(() => {
     if (calling) stop();
@@ -29,20 +46,10 @@ export function MicrophoneSetting({
       accessChanged();
     }
   }, [calling, status, stop, refresh, accessChanged]);
-  const allow = async () => {
-    setAllowing(true);
-    setAccessError('');
-    try {
-      replace(await env.microphones.allow());
-      accessChanged();
-    } catch {
-      setAccessError(
-        'Microphone access is unavailable. Check your browser permissions and try again.',
-      );
-    } finally {
-      setAllowing(false);
-    }
-  };
+  const { allow, allowing, accessError } = useMicrophoneAccess(env, (devices) => {
+    replace(devices);
+    accessChanged();
+  });
   const failure = error || accessError || (failed ? 'Microphones could not be listed.' : '');
   return (
     <section className="space-y-3">

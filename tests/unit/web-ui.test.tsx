@@ -3596,10 +3596,10 @@ test('Call time limits save zero, explain their source, retry a failed write and
   expect(form.textContent).toContain('Global configuration');
   expect(form.textContent).toContain('Built-in default');
   await push(() => {
-    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
-    set.call(idle, '173');
+    const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!;
+    descriptor.set!.call(idle, '173');
     idle!.dispatchEvent(new Event('input', { bubbles: true }));
-    set.call(total, '0');
+    descriptor.set!.call(total, '0');
     total!.dispatchEvent(new Event('input', { bubbles: true }));
   });
   const submit = () => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));

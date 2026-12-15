@@ -137,8 +137,9 @@ test('an aborted or failed output startup leaves no test context', async () => {
   expect(first.counts()).toEqual({ closed: 1, started: 0 });
   const second = toneContext();
   second.context.resume = () => Promise.reject(new Error('Playback refused'));
-  await expect(
-    localOutputTest(second.context, '', new AbortController().signal, () => {}),
-  ).rejects.toThrow('Playback refused');
+  const rejected = localOutputTest(second.context, '', new AbortController().signal, () => {});
+  expect(await rejected.catch((error: unknown) => error)).toMatchObject({
+    message: 'Playback refused',
+  });
   expect(second.counts()).toEqual({ closed: 1, started: 0 });
 });
