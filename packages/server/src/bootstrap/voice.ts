@@ -94,7 +94,7 @@ export function voiceRelay(
     spend: tools.spend,
     hearingCapture: tools.hearingCapture,
     digest,
-    startCall: () => tools.startCall(),
+    callLifecycle: tools,
     recordingProfile: () =>
       recordingProfile(config.profile, [...core.core, ...tools.instructions()]),
     token: newToken,
@@ -145,11 +145,9 @@ function voiceHooks(
     | 'finishCall'
   >,
 ) {
-  const { attention, endSession, expireVoiceMessages, callState, backgroundWork, finishCall } =
-    tools;
+  const { attention, endSession, expireVoiceMessages, callState, backgroundWork } = tools;
   return {
     ...(attention ? { attention } : {}),
-    ...(finishCall ? { finishCall } : {}),
     ...(endSession ? { endSession } : {}),
     ...(expireVoiceMessages ? { expireVoiceMessages } : {}),
     ...(callState ? { callState } : {}),

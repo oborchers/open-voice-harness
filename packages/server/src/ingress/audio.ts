@@ -46,8 +46,7 @@ import { RecoveryBuffer } from './recovery-buffer';
 import type { ConversationSummaryWorker } from './conversation-summary';
 import { VoiceRefresh } from './voice-refresh';
 import { VoiceIdle } from './voice-idle';
-import { VoiceLimits } from './voice-limits';
-import type { LiveSpend } from './voice-limits';
+import { VoiceLimits, type LiveSpend } from './voice-limits';
 import { CallGuard, CallOwnerMismatch } from './call-guard';
 import { ProviderRecovery } from './provider-recovery';
 import { captureBrowserOutput } from './hearing-capture';
@@ -74,8 +73,7 @@ export interface RelayOptions {
   endSession?: () => void;
   expireVoiceMessages?: () => void;
   callState?: (active: boolean) => void;
-  startCall?: () => void;
-  finishCall?: () => void;
+  callLifecycle?: { startCall(): void; finishCall?(): void };
   backgroundWork?: () => boolean;
 }
 export class VoiceRelay implements AudioRelay {
@@ -309,7 +307,7 @@ export class VoiceRelay implements AudioRelay {
       return;
     }
     if (newStart) this.recovery.reset();
-    if (!this.claimed) this.options.startCall?.();
+    if (!this.claimed) this.options.callLifecycle?.startCall();
     if (this.claimed && !claim.resumed) {
       this.options.store.voice.detached(this.session.id);
       this.options.expireVoiceMessages?.();
@@ -571,7 +569,7 @@ export class VoiceRelay implements AudioRelay {
     this.channel.finish();
     if (this.claimed) this.options.store.voiceStatus(this.session.id, 'detached');
     this.claimed = false;
-    this.options.finishCall?.();
+    this.options.callLifecycle?.finishCall?.();
   }
   private endCall(
     signal: 'call_ended' | 'provider_ended' | 'provider_expired' | 'silence_timeout' | 'time_limit',
