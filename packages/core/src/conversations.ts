@@ -400,7 +400,7 @@ export class Conversations {
       .get(id) as Row | null;
     return row ? (JSON.parse(row.value) as LiveRecordingCheckpoint) : undefined;
   }
-  beginRecording(id: SessionId): (value?: () => LiveRecordingCheckpoint) => void {
+  beginRecording(id: SessionId): (value?: () => LiveRecordingCheckpoint | undefined) => void {
     this.discardRecording(id);
     let settle!: PendingRecording['settle'];
     const result = new Promise<LiveRecordingCheckpoint | undefined>((resolve) => {

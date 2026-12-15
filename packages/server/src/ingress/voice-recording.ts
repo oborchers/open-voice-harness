@@ -158,10 +158,16 @@ function recordingConnection(
       const previous = forked ? gaps : startupGaps(entries, admitted);
       complete = (result, contextTokens) =>
         finish(
-          // A fork can inherit an unacknowledged quote even if local replay omits it.
-          result &&
-            !store.conversations.modelHistory.hasUnconfirmedCallQuote(sessionId, input.providerGen)
+          result
             ? () => {
+                // A fork can inherit an unacknowledged quote even if local replay omits it.
+                if (
+                  store.conversations.modelHistory.hasUnconfirmedCallQuote(
+                    sessionId,
+                    input.providerGen,
+                  )
+                )
+                  return;
                 const history = store.conversations.voiceHistory(sessionId);
                 const appended = continuation !== undefined && confirmed.has(continuation.id);
                 return {
