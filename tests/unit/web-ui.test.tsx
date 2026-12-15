@@ -2805,7 +2805,7 @@ test('MCP reload shows a server’s complete catalog, retries and keeps the prev
 
 test('a separate voice key names its text and reasoning uses before entry', async () => {
   const app = fakes();
-  const load = app.ports.api.secrets;
+  const load = app.ports.api.secrets.bind(app.ports.api);
   app.ports.api.secrets = async () => {
     const list = await load();
     const voice = list.providers!.find(({ reference }) => reference === 'env')!;
