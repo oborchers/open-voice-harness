@@ -279,8 +279,11 @@ async function exerciseLocalTools(page: Page) {
 
   await testMicrophone(page).press('Enter');
   await page.getByRole('button', { name: 'Stop microphone test', exact: true }).waitFor();
+  await page.waitForFunction(
+    () => Number(document.querySelector('[role=meter]')?.getAttribute('aria-valuenow')) > 0,
+  );
   await page.getByRole('link', { name: 'Approvals', exact: true }).click();
-  await page.getByRole('heading', { name: 'Approvals', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Approvals', exact: true, level: 2 }).waitFor();
   expect(await observeAudio(page)).toMatchObject({ liveTracks: 0, liveContexts: 0 });
 }
 
