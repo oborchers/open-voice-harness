@@ -388,6 +388,16 @@ test('sound settings stay on the server settings route', async () => {
   expect(sent[1]?.body).toBe(JSON.stringify({ enabled: false }));
 });
 
+test('update settings send only the server preference', async () => {
+  const { sent, api } = server(() => Response.json({}));
+  await api.updateSettings();
+  await api.saveUpdateSettings({ enabled: false });
+  expect(sent.map((item) => [item.path, item.method, item.body])).toEqual([
+    ['/v1/settings/updates', 'GET', undefined],
+    ['/v1/settings/updates', 'PUT', JSON.stringify({ enabled: false })],
+  ]);
+});
+
 test('a hidden sound preview preserves volume and releases playback on stop', async () => {
   let played = 0,
     paused = 0,

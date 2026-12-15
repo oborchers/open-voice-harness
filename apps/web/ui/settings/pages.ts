@@ -2,6 +2,7 @@ import {
   Activity,
   Bot,
   Cable,
+  Download,
   Gauge,
   KeyRound,
   Mic,
@@ -110,6 +111,14 @@ export const groups = [
         icon: Activity,
         description: 'Read-only values in effect for the next conversation, with their sources.',
         chips: ['Read-only', 'Next call'],
+      },
+      {
+        id: 'updates',
+        label: 'Updates',
+        icon: Download,
+        description:
+          'See which version this server is running and whether a newer release is available.',
+        chips: [],
       },
     ],
   },

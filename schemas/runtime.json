@@ -9189,6 +9189,28 @@
       },
       "required": ["selected", "selectedOrigin", "adapters", "applies"]
     },
+    "UpdateCheckPreference": {
+      "description": "Whether this server checks for a newer release when the Updates page is open.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" }
+      },
+      "required": ["enabled"]
+    },
+    "UpdateSettings": {
+      "description": "The running build and the state of its background release check.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "runningVersion": { "type": "string" },
+        "status": { "enum": ["disabled", "checking", "unavailable", "current", "available"] },
+        "availableVersion": { "type": "string" },
+        "instructions": { "type": "string" }
+      },
+      "required": ["enabled", "runningVersion", "status"]
+    },
     "CallLimitsInput": {
       "type": "object",
       "description": "Working-folder and profile overrides. Omit a limit to inherit it. Zero disables it.",
@@ -10692,6 +10714,15 @@
             "schema": { "type": "boolean", "default": true }
           }
         ]
+      }
+    },
+    "/v1/settings/updates": {
+      "get": {
+        "response": "UpdateSettings"
+      },
+      "put": {
+        "request": "UpdateCheckPreference",
+        "response": "UpdateSettings"
       }
     },
     "/v1/settings/call-limits": {

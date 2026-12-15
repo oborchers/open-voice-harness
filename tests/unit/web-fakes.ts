@@ -460,6 +460,9 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
         applies: 'next-call',
       }),
     saveCallLimits: () => Promise.reject(new Error('Unexpected call limits save')),
+    updateSettings: () =>
+      Promise.resolve({ enabled: true, runningVersion: '0.9.0', status: 'current' }),
+    saveUpdateSettings: () => Promise.reject(new Error('Unexpected update settings save')),
     earconSettings: () => Promise.resolve(sounds),
     saveEarconSettings: (overrides) => {
       const values = {

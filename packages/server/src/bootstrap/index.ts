@@ -50,6 +50,7 @@ import { declaredHttpTools } from './http';
 export { createToken, listTokens, revokeToken, rotateToken } from './tokens';
 import { setupApi } from './setup-api';
 import { mcpSettings } from './mcp-settings';
+import { releaseSettings } from '../platform/release-settings';
 
 interface BrowserResources {
   browserAuth: BrowserAuth | undefined;
@@ -195,11 +196,13 @@ function serverApi(
   });
   const apiOptions = (): ApiOptions => holder.active()?.apiOptions ?? initialApi;
   const mcp = mcpSettings(holder.current, browserAuth, () => holder.active()?.runtimes);
+  const updates = releaseSettings(loaded.home, ports.releaseFetch);
   const initialApi = setupApi(loaded, state, { registry, origins, browserAuth, setup }, ports);
   initialApi.searchYield = () =>
     new Promise<void>((resume) => (ports.liveScheduler ?? scheduler).after(0, resume));
   initialApi.capabilities = capabilities;
   initialApi.mcpSettings = mcp.route;
+  initialApi.updateSettings = updates;
   return {
     apiOptions,
     initialApi,
@@ -209,6 +212,7 @@ function serverApi(
     close() {
       closed = true;
       mcp.close();
+      updates.close();
     },
   };
 }

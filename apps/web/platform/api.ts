@@ -15,6 +15,8 @@ import type {
   CallEnd,
   CallLimits,
   CallLimitsInput,
+  UpdateCheckPreference,
+  UpdateSettings,
   CallStatus,
   BrowserEffectiveConfig,
   InstructionSettings,
@@ -67,6 +69,8 @@ export interface Api {
   saveSetup(input: SetupInput): Promise<SetupResult>;
   callLimits(): Promise<CallLimits>;
   saveCallLimits(value: CallLimitsInput): Promise<CallLimits>;
+  updateSettings(): Promise<UpdateSettings>;
+  saveUpdateSettings(value: UpdateCheckPreference): Promise<UpdateSettings>;
   earconSettings(): Promise<import('@ovh/core/contracts').EarconSettings>;
   saveEarconSettings(
     value: import('@ovh/core/contracts').EarconSettingsInput,
@@ -224,10 +228,14 @@ function voiceSettingsApi(
   | 'saveLiveSettings'
   | 'callLimits'
   | 'saveCallLimits'
+  | 'updateSettings'
+  | 'saveUpdateSettings'
 > {
   return {
     callLimits: () => json('/v1/settings/call-limits'),
     saveCallLimits: (value) => json('/v1/settings/call-limits', 'PUT', value),
+    updateSettings: () => json('/v1/settings/updates'),
+    saveUpdateSettings: (value) => json('/v1/settings/updates', 'PUT', value),
     earconSettings: () => json('/v1/settings/earcons'),
     saveEarconSettings: (value) => json('/v1/settings/earcons', 'PUT', value),
     liveSettings: (includeCatalog) => json(liveSettingsPath(includeCatalog)),

@@ -62,6 +62,7 @@ import { capabilityRoute, type CapabilityControl } from './capabilities';
 import { callControl, callEnd, type DisplayedCallControl } from './call-api';
 import { transcriptApi } from './transcript-api';
 import { sourceSettingsRoute, type SourceSettingsControl } from './source-settings';
+import { updateSettingsRoute, type UpdateSettingsControl } from './update-settings';
 
 export interface ApiOptions {
   access?: ListenerAccess;
@@ -81,6 +82,7 @@ export interface ApiOptions {
   publicConfig?: () => PublicConfig;
   browserEffectiveConfig?: () => BrowserEffectiveConfig;
   sourceSettings?: () => SourceSettingsControl;
+  updateSettings?: UpdateSettingsControl;
   resolveLive?(): Pick<ResolvedLive, 'transport'>;
   sessionId: SessionId;
   origins: Set<string>;
@@ -375,7 +377,7 @@ async function protectedRoute(
       () => operatorRequest(request, options),
       () => validIdentity(identity),
     )) ??
-    (await audioPreferencesRoute(request, options, identity)) ??
+    (await serverPreferencesRoute(request, options, identity)) ??
     (await liveSettingsRoute(request, options, identity)) ??
     (await approvalSettingsRoute(request, options, identity)) ??
     (await unlockRoute(request, options, identity, handlers.peer)) ??
@@ -587,12 +589,19 @@ async function liveSettingsRoute(
   return json(await options.liveSettings.set(input, includeCatalog));
 }
 
-async function audioPreferencesRoute(
+async function serverPreferencesRoute(
   request: Request,
   options: ApiOptions,
   identity: RequestIdentity,
 ): Promise<Response | undefined> {
   const path = new URL(request.url).pathname;
+  if (path === '/v1/settings/updates') {
+    if (!options.updateSettings) throw new ServiceUnavailable('Update settings unavailable');
+    return updateSettingsRoute(request, options.updateSettings, {
+      confirm: () => operatorRequest(request, options),
+      revoked: () => (validIdentity(identity) ? undefined : revoked()),
+    });
+  }
   const limits = path === '/v1/settings/call-limits';
   if (!(limits || path === '/v1/settings/earcons') || !['GET', 'PUT'].includes(request.method))
     return;
