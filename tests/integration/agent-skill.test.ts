@@ -1,8 +1,9 @@
 import { afterEach, expect, test } from 'bun:test';
-import { mkdirSync, readFileSync, symlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, symlinkSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { conversationId } from '@ovh/core';
 import { createToken, listTokens } from '@ovh/server';
+import { main } from '../../apps/cli/index';
 import { cleanup, workspace, put, launch } from './mcp-helpers';
 import { rpc } from './mcp-helper';
 
@@ -90,6 +91,19 @@ test('every skill CLI command and option is supported by the executable', async 
     }
   }
 }, 20000);
+
+test('message access rejects an incomplete grant or unknown mode before opening state', () => {
+  const { home } = workspace();
+  for (const args of [
+    ['grant', 'token:fixture'],
+    ['mode', 'unknown'],
+  ]) {
+    expect(() => main(['message-access', ...args, '--home', home])).toThrow(
+      'Usage: ovh message-access',
+    );
+  }
+  expect(existsSync(join(home, 'state', 'runtime.sqlite'))).toBe(false);
+});
 
 test('checkout commands read a report without ovh on PATH', () => {
   const opts = workspace();
