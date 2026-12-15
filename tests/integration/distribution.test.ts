@@ -15,6 +15,7 @@ import { join, resolve } from 'node:path';
 import { nativeTarget } from '../../scripts/distribution';
 import { smokeArchive, smokeExecutable } from '../../scripts/distribution-smoke';
 import { migrations } from '../../packages/core/src/migrations';
+import { migrationBackups } from '../fixtures/runtime-database';
 
 const asset = `ovh-${nativeTarget()}.tar.gz`;
 const archive = resolve(`dist/distribution/${asset}`);
@@ -32,7 +33,8 @@ test('the compiled archive migrates a v0.4.0 runtime database', async () => {
     const state = join(home, 'state');
     mkdirSync(state, { recursive: true });
     expect(Bun.spawnSync(['tar', '-xzf', archive, '-C', root]).exitCode).toBe(0);
-    using db = new Database(join(state, 'runtime.sqlite'));
+    const path = join(state, 'runtime.sqlite');
+    using db = new Database(path);
     db.exec(
       await Bun.file(new URL('../fixtures/runtime-schema-v0.4.0.sql', import.meta.url)).text(),
     );
@@ -55,6 +57,11 @@ test('the compiled archive migrates a v0.4.0 runtime database', async () => {
     expect(
       db.query("SELECT name FROM sqlite_schema WHERE name='session_questions'").get(),
     ).toBeNull();
+    const backups = migrationBackups(path);
+    expect(backups).toHaveLength(1);
+    using backup = new Database(backups[0], { readonly: true });
+    expect(backup.query('PRAGMA user_version').get()).toEqual({ user_version: 1 });
+    expect(backup.query('SELECT id FROM issued_tokens').all()).toEqual([{ id: 'fixture-id' }]);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

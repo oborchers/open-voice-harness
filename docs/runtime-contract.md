@@ -115,6 +115,32 @@ OVH rejects newer versions and unversioned databases with existing schema object
 The error reports the database path and the found and expected versions. The
 schema includes the tables for remote OAuth even when the feature is off.
 
+#### Backups before upgrades
+
+Before upgrading an older database, the first server start or token command
+saves a standalone SQLite file in the `<database filename>.backups` directory
+next to the database selected by `state_path`. The backup filename begins with
+`schema-<old version>-` and includes the time of the upgrade attempt. It contains
+committed data, including writes still in SQLite's write-ahead log. A fresh or
+current database needs no copy. If saving fails, OVH stops before migrating.
+Check the path in the error, make sure it is writable and has enough free
+space for the copy, then retry. If another upgrade is running, let it finish
+before retrying. OVH keeps earlier backups locally.
+
+To recover the previous state, stop OVH and any commands that use its
+database. Choose the backup for the schema supported by the version you want
+to run. Copy the backup file by itself to an unused path and set `state_path`
+to that copy before starting that version. This keeps the current database
+and the original backup available. Ignore hidden `.partial-*` directories
+left by an interrupted attempt. They contain files that OVH never published as
+backups.
+
+The copy contains the runtime database at the start of the upgrade. Keep
+your configuration, profiles, credentials and any separate capture files
+with your own backups. Restoring a database cannot recover later writes or
+undo work performed outside OVH. Resume uncertain work by checking the
+agent's status in its own system.
+
 To start with empty state, keep your current database and set `state_path` in
 your OVH configuration to an unused path, for example
 `state_path = "state/runtime-new.sqlite"`. Conversation history, tokens and other
