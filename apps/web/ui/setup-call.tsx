@@ -2,34 +2,30 @@ import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { endNotice } from '../state/call';
 import type { Ports } from './hooks';
-import type { Theme } from './setup';
+import type { Theme, WorkspaceProgress } from './setup';
 import { useWorkspace, type Workspace } from './workspace';
 import { Button } from './button';
 import { SetupFrame, SetupSignIn } from './setup-frame';
 
 export function WorkspaceSetup({
   ports,
-  firstCall,
+  setup,
   theme,
-  finishSetup,
   workspace,
 }: {
   ports: Ports;
-  firstCall: boolean;
+  setup: WorkspaceProgress;
   theme: Theme;
-  finishSetup: () => void;
-  workspace: (ws: Workspace, hint: ReactNode) => ReactNode;
+  workspace: (ws: Workspace, hint: ReactNode, finishAgents?: () => void) => ReactNode;
 }) {
   const ws = useWorkspace(ports);
   const active = ws.state.phase === 'active';
   const [enteredCall, setEnteredCall] = useState(false);
-  const [answered, setAnswered] = useState(false);
+  const firstCall = setup.step === 'call';
+  const addingAgents = setup.step === 'agents';
   useEffect(() => {
     if (firstCall && active) setEnteredCall(true);
-    if (!ws.calling) {
-      setEnteredCall(false);
-      setAnswered(false);
-    }
+    if (!ws.calling) setEnteredCall(false);
   }, [active, firstCall, ws.calling]);
   if (firstCall && !active && !(ws.calling && enteredCall))
     return (
@@ -37,23 +33,21 @@ export function WorkspaceSetup({
         ports={ports}
         theme={theme}
         ws={ws}
-        skip={finishSetup}
-        exchanged={() => {
-          setAnswered(true);
-          finishSetup();
-        }}
+        skip={setup.finish}
+        exchanged={setup.voiceAnswered}
       />
     );
-  const hint = answered
-    ? 'Voice test complete. You can read the reply in this conversation.'
+  const hint = addingAgents
+    ? 'Voice test complete. You can add a coding agent after this call.'
     : 'Ask a short question after the tone. Try “Can you hear me?”';
   return workspace(
     ws,
-    ws.calling && (firstCall || answered) && (
+    ws.calling && (firstCall || addingAgents) && (
       <p role="status" className="shrink-0 px-4 py-2 text-sm text-muted">
         {hint}
       </p>
     ),
+    addingAgents ? setup.finish : undefined,
   );
 }
 

@@ -150,7 +150,7 @@ export function SetupGate({
   workspace,
 }: {
   ports: Ports;
-  workspace: (firstCall: boolean, theme: Theme, finish: () => void) => ReactNode;
+  workspace: (setup: WorkspaceProgress, theme: Theme) => ReactNode;
 }) {
   const theme = useTheme(ports);
   const { api, env } = ports;
@@ -168,7 +168,14 @@ export function SetupGate({
     [env],
   );
   const finish = useCallback(() => update(), [update]);
+  const voiceAnswered = useCallback(() => update('agents'), [update]);
   const path = useSyncExternalStore(env.route.watch, env.route.path);
+  const currentStep = path === '/' ? progress : undefined;
+  const workspaceSetup = {
+    step: currentStep === 'microphone' ? undefined : currentStep,
+    finish,
+    voiceAnswered,
+  } satisfies WorkspaceProgress;
 
   // A missing key must stay repairable while the profile is not ready to talk.
   if (status?.status === 'setup_required' && path === pathOf('api-keys'))
@@ -181,16 +188,15 @@ export function SetupGate({
       </SetupFrame>
     );
   // An older server may lack the setup route. An unfinished setup still needs a current status.
-  if (failure === 404 && !progress) return workspace(false, theme, finish);
+  if (failure === 404 && !progress) return workspace(workspaceSetup, theme);
   if (status?.status === 'ready') {
-    if (path !== '/') return workspace(false, theme, finish);
-    if (progress === 'microphone')
+    if (currentStep === 'microphone')
       return (
         <SetupFrame title="Test your microphone" step={2} theme={theme}>
           <SetupMicrophone env={env} result={result} next={() => update('call')} skip={finish} />
         </SetupFrame>
       );
-    return workspace(progress === 'call', theme, finish);
+    return workspace(workspaceSetup, theme);
   }
   if (status?.providers?.length)
     return (
@@ -216,4 +222,10 @@ export function SetupGate({
       ports={ports}
     />
   );
+}
+
+export interface WorkspaceProgress {
+  step: 'call' | 'agents' | undefined;
+  finish: () => void;
+  voiceAnswered: () => void;
 }

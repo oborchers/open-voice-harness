@@ -63,7 +63,15 @@ function CheckConnection({ target, unlock }: { target: AgentSettingsTarget; unlo
   );
 }
 
-function VoiceActions({ target, unlock }: { target: AgentSettingsTarget; unlock: Unlock }) {
+function VoiceActions({
+  target,
+  unlock,
+  compact,
+}: {
+  target: AgentSettingsTarget;
+  unlock: Unlock;
+  compact: boolean;
+}) {
   if (target.voice !== 'allowed')
     return (
       <p className="text-sm text-muted">
@@ -74,7 +82,13 @@ function VoiceActions({ target, unlock }: { target: AgentSettingsTarget; unlock:
     );
   return (
     <>
-      {target.actions.length > 0 && (
+      {compact && target.workingFolder && (
+        <p className="text-sm text-muted">
+          To try it in your next call, name this agent and ask it to read a file in the folder
+          above.
+        </p>
+      )}
+      {!compact && target.actions.length > 0 && (
         <div>
           <p className="text-sm font-medium">Available actions</p>
           <ul className="list-disc space-y-0.5 pl-5 text-sm text-muted">
@@ -84,11 +98,13 @@ function VoiceActions({ target, unlock }: { target: AgentSettingsTarget; unlock:
           </ul>
         </div>
       )}
-      <p className="text-sm text-muted">
-        {target.recovery === 'reattach'
-          ? 'Restart: the adapter can attempt to reconnect. Check the task’s reported state.'
-          : 'Restart: OVH cannot reconnect to running tasks on this adapter.'}
-      </p>
+      {!compact && (
+        <p className="text-sm text-muted">
+          {target.recovery === 'reattach'
+            ? 'Restart: the adapter can attempt to reconnect. Check the task’s reported state.'
+            : 'Restart: OVH cannot reconnect to running tasks on this adapter.'}
+        </p>
+      )}
       <CheckConnection target={target} unlock={unlock} />
     </>
   );
@@ -98,18 +114,22 @@ export function AgentDetails({
   target,
   unlock,
   label,
+  compact = false,
 }: {
   target: AgentSettingsTarget;
   unlock: Unlock;
   label: string;
+  compact?: boolean;
 }) {
   return (
     <div className="space-y-3 pb-2">
       <dl className="space-y-2 text-sm">
-        <div>
-          <dt className="font-medium">Configuration</dt>
-          <dd className="text-muted">{target.source}</dd>
-        </div>
+        {!compact && (
+          <div>
+            <dt className="font-medium">Configuration</dt>
+            <dd className="text-muted">{target.source}</dd>
+          </div>
+        )}
         <div>
           <dt className="font-medium">Billing</dt>
           <dd className="text-muted">{routes[target.executionRoute]}</dd>
@@ -140,7 +160,7 @@ export function AgentDetails({
           change={(on) => unlock.change({ voiceWork: { [target.name]: on } })}
         />
       )}
-      <VoiceActions target={target} unlock={unlock} />
+      <VoiceActions target={target} unlock={unlock} compact={compact} />
     </div>
   );
 }
