@@ -1,4 +1,4 @@
-import type { AgentCheck, CapabilityChange, CodingAgentTokenChange } from '@ovh/core/contracts';
+import type { AgentCheck, CapabilityChange } from '@ovh/core/contracts';
 import { AlertDialog, Switch } from 'radix-ui';
 import { TriangleAlert } from 'lucide-react';
 import { useId, useRef } from 'react';
@@ -7,14 +7,11 @@ import { Button } from './button';
 
 export interface Unlock {
   busy: boolean;
-  /** A new token, held only while this panel is open. */
-  secret: string | undefined;
   change(change: CapabilityChange): void;
   selectAgent(agent: string | null): void;
   checkAgent(agent: string): Promise<AgentCheck>;
   /** Shows the API keys page. */
   openKeys: () => void;
-  token(change: CodingAgentTokenChange): void;
 }
 
 export const field =

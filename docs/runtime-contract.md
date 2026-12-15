@@ -897,6 +897,8 @@ bun run ovh token create example-agent
 bun run ovh token list
 bun run ovh token revoke <id>
 bun run ovh token rotate <id>
+bun run ovh token transcript-verify <id> on
+bun run ovh token transcript-verify <id> off
 ```
 
 Create and rotate print the bearer once. SQLite stores a random token ID,
@@ -913,10 +915,15 @@ Change the environment value and restart to replace it. Revoking the
 `configured` token disables the current value across restarts. Effective
 configuration exposes the variable name. Database files use mode 600.
 
+Changing transcript verification updates the existing issued token by its ID.
+The bearer, message and job ownership, and submission permission stay the same.
+Configured environment tokens and OAuth clients cannot receive this grant.
+
 Revocation takes effect on the next authorization check. Active streams
-verify the credential before sending data. A single process-wide check runs
-every 100 milliseconds for idle local streams and closes revoked connections. Bytes already sent can still
-arrive. The same rules apply to losing an OAuth access token after refresh.
+verify the credential and its grants before sending data. A single process-wide
+check runs every 100 milliseconds for idle local streams and closes connections
+when their credential or grants change. Bytes already sent can still arrive.
+The same rules apply to losing an OAuth access token after refresh.
 
 A non-loopback listener requires authentication and a separate loopback API
 port. A public browser uses OpenID Connect (OIDC). Its advertised origin must use
@@ -1032,6 +1039,10 @@ Browser exceptions are explicit method/path pairs:
   tokens, command lines and credentials. If this server cannot offer local
   editing, the snapshot includes a relative display path to `profile.toml`.
 - `GET` and `PUT` for `/v1/settings/approvals`, `/v1/settings/earcons` and `/v1/settings/live`.
+- `GET /v1/settings/client-access` for the browser operator. This reports the
+  authentication mode, issued token IDs and permissions, the active configured
+  token ID if present, and OAuth clients with an active grant when remote OAuth
+  is enabled. It never returns stored bearer tokens or OAuth secrets.
 - `GET` and `PUT` for `/v1/settings/capabilities`, `POST /v1/settings/capabilities/apply`,
   `POST /v1/settings/coding-agents`, `POST /v1/settings/agent-check` and
   `PUT /v1/settings/agent-target`. These also require the local operator:
@@ -1050,6 +1061,16 @@ operations return 404. The public browser requires an OIDC session for operator
 actions. Local agent tokens and OAuth clients can use their own messages and
 jobs. Configured HTTP tools are available through voice and through MCP on a
 shared loopback server in the explicit unauthenticated mode.
+
+In Settings, open **Access to this server** to review client access. In the
+local operator view you can create, renew or revoke local tokens. To change
+only transcript verification, post
+`{"action":"set-transcript-verify","id":"<issued-token-id>","transcriptVerify":true}`
+to `/v1/settings/coding-agents`. Use `false` to remove the grant. Creation can also
+enable it by including `"transcriptVerify":true`. Only creation and renewal
+return a bearer. If browser editing is unavailable, use `ovh token` on the server
+for local bearer tokens. OAuth clients authorize through sign-in and consent
+and revoke grants through `POST /revoke` using their OAuth client credentials.
 
 Agent settings report the actions the active voice catalog and adapter support.
 Task status remains authoritative for a particular task. The connection check

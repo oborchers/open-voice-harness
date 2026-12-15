@@ -7,6 +7,7 @@ export {
   trust,
   configuration,
 } from './bootstrap';
+export { setTokenTranscriptVerify } from './bootstrap/tokens';
 export type { LaunchOptions } from './bootstrap';
 export { report, formatReport, exportReportAudio } from './bootstrap/report';
 export { endCall } from './bootstrap/call-control';

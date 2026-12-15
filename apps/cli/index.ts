@@ -6,6 +6,7 @@ import {
   listTokens,
   revokeToken,
   rotateToken,
+  setTokenTranscriptVerify,
   trust,
   setSecret,
   report,
@@ -41,6 +42,7 @@ Commands:
   token list                    List active token IDs and permissions
   token revoke <id>             Revoke a token by its listed ID
   token rotate <id>             Replace an issued token and print the new value
+  token transcript-verify <id> on|off  Change transcript verification for an issued token
   secrets set <name> [--stdin]  Store a secret from hidden terminal input or stdin
   mcp list [--json]             List configured MCP servers and their status
   mcp login <server> [--no-browser] Sign in to an HTTP MCP server on this computer
@@ -157,7 +159,9 @@ function tokenCommand(args: string[]): void {
     return;
   }
   if (!action || !target || target.startsWith('--'))
-    throw new Error('Usage: ovh token create <sender> | list | revoke <id> | rotate <id>');
+    throw new Error(
+      'Usage: ovh token create <sender> | list | revoke <id> | rotate <id> | transcript-verify <id> on|off',
+    );
   switch (action) {
     case 'create': {
       const config = options(
@@ -183,6 +187,13 @@ function tokenCommand(args: string[]): void {
     case 'rotate':
       console.log(rotateToken(options(rest), target));
       return;
+    case 'transcript-verify': {
+      const [enabled, ...flags] = rest;
+      if (enabled !== 'on' && enabled !== 'off')
+        throw new Error('Usage: ovh token transcript-verify <id> on|off');
+      setTokenTranscriptVerify(options(flags), target, enabled === 'on');
+      return;
+    }
     default:
       throw new Error('Unknown token command');
   }

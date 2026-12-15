@@ -216,6 +216,8 @@ export function CapabilityChange(data: unknown): data is import('../contracts/ge
 export function CapabilityAgent(data: unknown): data is import('../contracts/generated').CapabilityAgent;
 export function CapabilitySearch(data: unknown): data is import('../contracts/generated').CapabilitySearch;
 export function CodingAgentToken(data: unknown): data is import('../contracts/generated').CodingAgentToken;
+export function OAuthClientAccess(data: unknown): data is import('../contracts/generated').OAuthClientAccess;
+export function ClientAccessSettings(data: unknown): data is import('../contracts/generated').ClientAccessSettings;
 export function AgentCheckInput(data: unknown): data is import('../contracts/generated').AgentCheckInput;
 export function AgentSelection(data: unknown): data is import('../contracts/generated').AgentSelection;
 export function AgentCheck(data: unknown): data is import('../contracts/generated').AgentCheck;
