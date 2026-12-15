@@ -240,7 +240,7 @@ function installSourceTools(
   registerTaskResult(tools, (taskId) => taskToolResults(store, sessionId, taskId));
   skillTools(tools, sources, {
     load: (skill, resource) => {
-      const path = skillResource(skill.path, resource ?? 'SKILL.md');
+      const path = resource === null ? skill.path : skillResource(skill.path, resource);
       return Promise.resolve({
         path,
         ...sourceFile(path),

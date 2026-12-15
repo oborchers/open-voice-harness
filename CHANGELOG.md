@@ -4,6 +4,7 @@
 
 ### Added
 
+- Choose Pi, Codex, Claude Code and OpenCode skill roots in `profile.sources.skill_sources`. Shared and OVH skill folders are discovered by default. Existing explicit skill paths and name filters still apply.
 - See how agents run delegated work alongside the call's reasoning model. Tasks keep their original execution route in conversation history.
 
 ### Fixed

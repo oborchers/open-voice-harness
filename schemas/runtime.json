@@ -4662,6 +4662,14 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "skill_sources": {
+          "description": "Optional native skill roots to include alongside shared and OVH roots.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": ["pi", "codex", "claude", "opencode"]
+          }
+        },
         "skill_paths": {
           "type": "array",
           "items": {

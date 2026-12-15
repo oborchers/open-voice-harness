@@ -1685,6 +1685,10 @@ export interface WebFetchConfig {
  * via the `definition` "SourceConfig".
  */
 export interface SourceConfig {
+  /**
+   * Optional native skill roots to include alongside shared and OVH roots.
+   */
+  skill_sources?: ("pi" | "codex" | "claude" | "opencode")[];
   skill_paths?: string[];
 }
 /**

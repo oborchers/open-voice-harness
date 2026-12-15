@@ -147,9 +147,134 @@ test('untrusted project configuration, rules, hooks and skills are ignored; expl
   expect(outcome(output).result).toMatchObject({ text: 'UNTRUSTED_RULE' });
   expect(runtime.store.events(0).some((event) => event.type === 'external.input')).toBe(true);
 });
+
+const nativeSkillRoots = [
+  ['pi', '.pi/agent/skills', '.pi/skills'],
+  ['codex', '.codex/skills', '.codex/skills'],
+  ['claude', '.claude/skills', '.claude/skills'],
+  ['opencode', '.config/opencode/skills', '.opencode/skills'],
+] as const;
+
+function installNativeSkills(opts: ReturnType<typeof workspace>) {
+  for (const [source, global, project] of nativeSkillRoots) {
+    skill(join(opts.root, global), `${source}-global`);
+    skill(join(opts.cwd, project), `${source}-project`);
+  }
+}
+
+test('empty configuration discovers only shared and OVH skills', () => {
+  const opts = workspace();
+  installNativeSkills(opts);
+  skill(join(opts.root, '.agents/skills'), 'shared-global');
+  skill(join(opts.home, 'skills'), 'ovh-global');
+  skill(join(opts.cwd, '.agents/skills'), 'shared-project');
+  skill(join(opts.cwd, '.ovh/skills'), 'ovh-project');
+  trust(opts);
+  const { sources, prompt } = loadSources(configuration(opts), []);
+  expect(sources.skills.map(({ name }) => name)).toEqual([
+    'shared-global',
+    'ovh-global',
+    'shared-project',
+    'ovh-project',
+  ]);
+  expect(prompt).not.toContain('BODY_ONLY_ON_ACTIVATION');
+});
+
+test('native skill selection leaves rules, agent definitions and MCP servers independent', () => {
+  const opts = workspace();
+  put(join(opts.cwd, 'AGENTS.md'), 'SELECTED_RULE');
+  put(join(opts.cwd, '.claude/CLAUDE.md'), 'LOWER_PRIORITY_RULE');
+  put(
+    join(opts.cwd, '.claude/agents/reader.md'),
+    '---\nname: reader\ndescription: Read the source\n---\n',
+  );
+  put(
+    join(opts.home, 'mcp.toml'),
+    'config_version=1\n[servers.demo]\ntransport="stdio"\ncommand="fixture"',
+  );
+  skill(join(opts.cwd, '.pi/skills'), 'project-pi');
+  trust(opts);
+  const { sources: before } = loadSources(configuration(opts), []);
+  put(
+    join(opts.cwd, '.ovh/config.toml'),
+    'config_version=1\n[profile.sources]\nskill_sources=["pi"]',
+  );
+  const { sources: after } = loadSources(configuration(opts), []);
+  expect(before.skills).toEqual([]);
+  expect(after.skills.map(({ name }) => name)).toEqual(['project-pi']);
+  expect(after.instructions.map(({ text }) => text)).toEqual(['SELECTED_RULE']);
+  expect(after.instructions).toEqual(before.instructions);
+  expect(after.agentDefinitions?.map(({ name }) => name)).toEqual(['reader']);
+  expect(after.agentDefinitions).toEqual(before.agentDefinitions);
+  expect(after.mcpServers.map(({ name }) => name)).toEqual(['demo']);
+  expect(after.mcpServers).toEqual(before.mcpServers);
+});
+
+test.each(nativeSkillRoots.map(([source]) => source))(
+  '%s skills require opt-in and project trust',
+  (source) => {
+    const opts = workspace(`[profile.sources]\nskill_sources=["${source}"]`);
+    installNativeSkills(opts);
+    skill(join(opts.root, '.pi/skills'), 'outside-project');
+    let loaded = loadSources(configuration(opts), []);
+    expect(loaded.sources.skills.map(({ name }) => name)).toEqual([`${source}-global`]);
+    trust(opts);
+    loaded = loadSources(configuration(opts), []);
+    expect(loaded.sources.skills.map(({ name }) => name)).toEqual([
+      `${source}-global`,
+      `${source}-project`,
+    ]);
+  },
+);
+
+test('selected Pi skills resolve aliases once and load the winning project skill', async () => {
+  const opts = workspace('[profile.sources]\nskill_sources=["pi"]');
+  const global = skill(join(opts.root, '.pi/agent/skills'), 'example', 'Global Pi', 'GLOBAL_BODY');
+  const project = skill(join(opts.cwd, '.pi/skills'), 'example', 'Project Pi', 'PROJECT_BODY');
+  const original = join(opts.root, 'store/linked.md');
+  put(original, '---\nname: linked\ndescription: Linked skill\n---\nLINKED_BODY');
+  for (const root of [join(opts.root, '.pi/agent/skills'), join(opts.cwd, '.agents/skills')]) {
+    const link = join(root, 'linked/SKILL.md');
+    mkdirSync(dirname(link), { recursive: true });
+    symlinkSync(original, link);
+  }
+  trust(opts);
+  const { sources, prompt } = loadSources(configuration(opts), []);
+  expect(sources.skills.map(({ name, path }) => ({ name, path }))).toEqual([
+    { name: 'example', path: project },
+    { name: 'linked', path: original },
+  ]);
+  expect(sources.origins['skills.example']).toBe('project');
+  expect(prompt).toContain('Project Pi');
+  expect(prompt).not.toMatch(/Global Pi|GLOBAL_BODY|PROJECT_BODY|LINKED_BODY/);
+
+  const runtime = launch(opts);
+  const response = await fetch(new URL('/v1/settings/rule-files', runtime.url));
+  expect(await response.json()).toEqual([
+    { path: './.pi/skills/example/SKILL.md', kind: 'skill', loaded: true },
+    { path: './.agents/skills/linked/SKILL.md', kind: 'skill', loaded: true },
+  ]);
+  const loaded = await runtime.tools.invoke('skill_load', { name: 'example', resource: null });
+  expect(outcome(loaded).result).toMatchObject({
+    path: project,
+    text: expect.stringContaining('PROJECT_BODY'),
+  });
+  const linked = await runtime.tools.invoke('skill_load', { name: 'linked', resource: null });
+  expect(outcome(linked).result).toMatchObject({
+    path: original,
+    text: expect.stringContaining('LINKED_BODY'),
+  });
+  expect(readFileSync(global, 'utf8')).toContain('GLOBAL_BODY');
+  expect(readFileSync(original, 'utf8')).toContain('LINKED_BODY');
+});
+
 test('same skill name uses last trusted layer, allowlist selects, and only metadata reaches prompt or list', async () => {
-  const opts = workspace('[profile]\nskills=["example"]\n[profile.sources]\nskill_paths=["extra"]');
+  const opts = workspace(
+    '[profile]\nskills=["example"]\n[profile.sources]\nskill_sources=["pi"]\nskill_paths=["extra"]',
+  );
   skill(join(opts.home, 'skills'), 'example', 'Global description');
+  skill(join(opts.cwd, '.pi/skills'), 'example', 'Pi description');
+  skill(join(opts.cwd, '.pi/skills'), 'excluded-pi');
   skill(join(opts.cwd, '.ovh/skills'), 'example', 'Project description');
   skill(join(opts.home, 'extra'), 'example', 'Profile description');
   skill(join(opts.home, 'extra'), 'excluded');
