@@ -46,15 +46,20 @@ function RuleLevel({ level: { kind, folder, file, shadowed } }: { level: Level }
 function RuleSnapshot({
   title,
   snapshot: { loadedAt, levels },
+  call = false,
 }: {
   title: string;
   snapshot: InstructionSnapshot;
+  call?: boolean;
 }) {
   return (
     <section className="space-y-2">
       <h3 className="font-medium">{title}</h3>
+      {call && (
+        <p className="text-xs text-muted">Text sent directly to this call follows its rules.</p>
+      )}
       <p className="text-xs text-muted">
-        Loaded at{' '}
+        {levels.some(({ file }) => file?.loaded) ? 'Loaded at' : 'Checked at'}{' '}
         <time dateTime={loadedAt}>
           {new Date(loadedAt).toLocaleString(undefined, {
             dateStyle: 'medium',
@@ -114,13 +119,8 @@ export function Personalization({
               Rules could not be reloaded. Try again.
             </p>
           )}
-          {active && <RuleSnapshot title="Active call" snapshot={active} />}
           <RuleSnapshot title="Next call and new text requests" snapshot={next} />
-          {active && (
-            <p className="text-xs text-muted">
-              Text sent directly to the active call follows that call’s rules.
-            </p>
-          )}
+          {active && <RuleSnapshot title="Active call" snapshot={active} call />}
           {!projectTrusted && (
             <p className="text-sm text-muted">
               This folder is untrusted. Its project rules are skipped.

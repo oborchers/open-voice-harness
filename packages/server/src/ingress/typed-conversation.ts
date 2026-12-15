@@ -288,26 +288,18 @@ export class TypedConversation {
     const exchanges: ModelExchange[] = [];
     const allowed = this.options.policy?.();
     const tools = this.options.tools().filter((tool) => !allowed || allowed(tool.name));
+    const task = taskText(message.input.text || 'Respond to the attached external material.');
     let answer = '';
     for (let step = 0; ; step++) {
       const chunks: string[] = [];
       let position = answer.length;
-      const response = await turn(
-        {
-          instructions,
-          task: taskText(message.input.text || 'Respond to the attached external material.'),
-          exchanges,
-          tools,
-        },
-        signal,
-        (delta) => {
-          if (signal.aborted || !delta) return;
-          const text = !chunks.length && answer ? '\n\n' + delta : delta;
-          chunks.push(delta);
-          this.saveDelta({ id: message.id, position, text });
-          position += text.length;
-        },
-      );
+      const response = await turn({ instructions, task, exchanges, tools }, signal, (delta) => {
+        if (signal.aborted || !delta) return;
+        const text = !chunks.length && answer ? '\n\n' + delta : delta;
+        chunks.push(delta);
+        this.saveDelta({ id: message.id, position, text });
+        position += text.length;
+      });
       signal.throwIfAborted();
       if (chunks.join('') !== response.text)
         this.saveDelta(

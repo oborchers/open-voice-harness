@@ -1257,7 +1257,9 @@ test('hosted browser operators see rule file locations relative to home or proje
 
   const instructions = '/v1/settings/instructions';
   writeFileSync(join(s.options.cwd, 'AGENTS.md'), 'New private rule text');
-  expect((await app.request(instructions, { method: 'POST' })).status).toBe(401);
+  expect(
+    (await app.request(instructions, { method: 'POST', headers: { Origin: origin } })).status,
+  ).toBe(401);
   expect(
     (
       await app.request(instructions, {

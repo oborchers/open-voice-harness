@@ -357,6 +357,14 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
     callStatus: () => Promise.resolve({ call: null }),
     endDisplayedCall: () => Promise.resolve({ ended: false }),
     ruleFiles: () => Promise.resolve([]),
+    instructions: () =>
+      Promise.resolve({
+        active: null,
+        next: { loadedAt: at, levels: [] },
+        projectTrusted: false,
+        skills: [],
+      }),
+    reloadInstructions: () => api.instructions(),
     mcpSettings: () =>
       Promise.resolve({
         servers: [],

@@ -93,12 +93,9 @@ export function voiceRelay(
     spend: tools.spend,
     hearingCapture: tools.hearingCapture,
     digest,
-    startCall: tools.startCall,
+    startCall: () => tools.startCall(),
     recordingProfile: () =>
-      recordingProfile(
-        config.profile,
-        [...core.core, ...tools.instructions()].map(({ text }) => text).join('\n'),
-      ),
+      recordingProfile(config.profile, [...core.core, ...tools.instructions()]),
     token: newToken,
     summary: !resolved.summary
       ? undefined
@@ -152,10 +149,10 @@ function voiceHooks(
   };
 }
 
-function recordingProfile(profile: RuntimeConfig['profile'], prompt: string) {
+function recordingProfile(profile: RuntimeConfig['profile'], parts: { text: string }[]) {
   const adapter = profile.live.adapter;
   return JSON.stringify({
-    prompt,
+    prompt: parts.map(({ text }) => text).join('\n'),
     adapter,
     credentials: profile.live.adapters?.[adapter ?? '']?.secrets,
     secretStore: profile.secret_store,

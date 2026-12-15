@@ -9,12 +9,12 @@ import { discoverAgents, discoverSkills } from './source-discovery';
 
 const ruleNames = ['AGENTS.override.md', 'AGENTS.md', 'CLAUDE.md', '.claude/CLAUDE.md'];
 
-function ruleEntryExists(path: string): boolean {
+function ruleEntry(path: string) {
   try {
-    return lstatSync(path, { throwIfNoEntry: false }) !== undefined;
+    return lstatSync(path, { throwIfNoEntry: false }) ? 'present' : undefined;
   } catch (error) {
     // Let the reader diagnose inaccessible entries rather than fall through to a lower priority.
-    return (error as NodeJS.ErrnoException).code !== 'ENOTDIR';
+    return (error as NodeJS.ErrnoException).code === 'ENOTDIR' ? undefined : 'inaccessible';
   }
 }
 
@@ -24,9 +24,13 @@ export function loadRules(loaded: SourceWorkspace) {
   const levels: InstructionSnapshot['levels'] = [];
   for (const { name, ruleRoot } of sourceLocations(loaded)) {
     if (!ruleRoot) continue;
-    const [selected, ...alternatives] = ruleNames
-      .map((file) => join(ruleRoot, file))
-      .filter(ruleEntryExists);
+    const [winner, ...alternatives] = ruleNames
+      .map((file) => {
+        const path = join(ruleRoot, file);
+        return { path, entry: ruleEntry(path) };
+      })
+      .filter(({ entry }) => entry !== undefined);
+    const selected = winner?.path;
     const display = (path: string) => sourceDisplayPath(loaded, path, name);
     const file = selected ? { path: display(selected), loaded: false } : null;
     if (selected && file) {
@@ -43,7 +47,9 @@ export function loadRules(loaded: SourceWorkspace) {
       folder: display(ruleRoot),
       kind: name === 'global' ? 'global-rule' : 'project-rule',
       file,
-      shadowed: alternatives.map(display),
+      shadowed: alternatives
+        .filter(({ entry }) => entry === 'present')
+        .map(({ path }) => display(path)),
     });
   }
   return {
