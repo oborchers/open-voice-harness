@@ -14,9 +14,8 @@ function EditHint({ profileFile }: Pick<Capabilities, 'profileFile'>) {
       <strong>Read only.</strong>{' '}
       {profileFile ? (
         <>
-          To make changes, edit <code>{profileFile}</code> on the server and restart OVH. If a
-          setting comes from <code>unlock.toml</code> or a project profile, edit that file in the
-          corresponding profile folder.
+          Edit the configuration on the server and restart OVH. Settings can come from{' '}
+          <code>{profileFile}</code> and other configuration files.
         </>
       ) : (
         'To make changes, open OVH at its local address on the computer that runs it.'

@@ -7,6 +7,7 @@
 - Set a shared conversation language and override it for a trusted working folder. See the language in effect and where it came from. Choose a microphone separately in each browser.
 - Reload a configured MCP server’s tool catalog from Settings. The result shows added and removed tools and when the call can use them.
 - Choose Pi, Codex, Claude Code and OpenCode skill roots in `profile.sources.skill_sources`. Shared and OVH skill folders are discovered by default. Existing explicit skill paths and name filters still apply.
+- Review and import one existing configuration per working folder. The same conversations, credentials and tool access remain available, and the original start can be restored. Named starts and commands remain supported through at least 30 June 2027.
 - Choose a working folder for a local ACP task from a voice or typed conversation. Each task keeps its own folder, including when its ACP session is continued.
 - See the current call across signed-in browsers and end the displayed call from another device. The workspace shows the call's conversation, duration and connection state, and independent work continues after hangup.
 - Copy the original text of a single spoken or typed answer from its transcript entry. If the clipboard is unavailable, the answer remains available for manual selection.

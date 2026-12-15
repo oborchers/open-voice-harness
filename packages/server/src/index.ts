@@ -23,3 +23,8 @@ export {
 } from './platform/process-diagnostics';
 export { exportDiagnosticBundle } from './bootstrap/report-bundle';
 export { version } from './version';
+export {
+  previewTransition,
+  applyTransition,
+  restoreTransition,
+} from './bootstrap/migrate-settings';

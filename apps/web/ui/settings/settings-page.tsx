@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronLeft, ChevronRight, Folder, UserRound } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, Folder } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { narrowQuery, type BrowserEnv } from '../../platform/browser';
 import { Button } from '../button';
@@ -9,14 +9,7 @@ import { reasoningSettings } from '../reasoning-controls';
 import { LiveContent, PageContent, type ContentProps } from './content';
 import { groups, pageOf, pathOf, root, type PageId } from './pages';
 
-/** The folder comes with the conversation, the profile with the effective configuration. */
-function Workspace({
-  folder,
-  profile,
-}: {
-  folder: string | undefined;
-  profile?: string | undefined;
-}) {
+function Workspace({ folder }: { folder: string | undefined }) {
   const name = folder?.split('/').filter(Boolean).at(-1);
   return (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-1 rounded-xl border border-line bg-raise p-3 text-sm">
@@ -24,10 +17,6 @@ function Workspace({
         <Folder className="size-4 shrink-0 text-muted" aria-hidden="true" />
         <span className="sr-only">Folder:</span>
         <span className="truncate">{name ?? folder ?? 'Folder unknown'}</span>
-      </p>
-      <p className="flex items-center gap-2 text-muted">
-        <UserRound className="size-4 shrink-0" aria-hidden="true" />
-        Profile: {profile ?? '…'}
       </p>
     </div>
   );
@@ -112,23 +101,22 @@ function PageHead({
   );
 }
 
-/** Undefined until the server has said which profile runs; a guess could name the wrong file. */
-function useProfile(ports: ContentProps['ports']) {
-  const [profile, setProfile] = useState<string>();
+function useConfiguration(ports: ContentProps['ports']) {
+  const [configuration, setConfiguration] = useState<ContentProps['configuration']>();
   useEffect(() => {
     let current = true;
     void ports.api.effectiveConfig().then(
-      (config) => current && setProfile(config.profile),
+      (config) => current && setConfiguration(config),
       () => {},
     );
     return () => {
       current = false;
     };
   }, [ports]);
-  return profile;
+  return configuration;
 }
 
-type Props = Omit<ContentProps, 'profile'> & {
+type Props = Omit<ContentProps, 'configuration'> & {
   page: PageId | '';
   folder: string | undefined;
   livePreferences: LivePreferences;
@@ -208,11 +196,11 @@ function useSettingsFocus({ later }: BrowserEnv, page: PageId | '', phone: boole
 export function SettingsPage({ page, folder, status, livePreferences, ...content }: Props) {
   const { env } = content.ports;
   const phone = useMedia(content.ports, narrowQuery);
-  const profile = useProfile(content.ports);
+  const configuration = useConfiguration(content.ports);
   const shown = page || 'models';
   const list = phone && !page;
   const { container, heading, main } = useSettingsFocus(env, list ? '' : shown, phone);
-  const workspace = <Workspace folder={folder} profile={profile} />;
+  const workspace = <Workspace folder={folder} />;
   return (
     <div
       ref={container}
@@ -246,7 +234,9 @@ export function SettingsPage({ page, folder, status, livePreferences, ...content
                 }
               />
               <LiveContent preferences={livePreferences} env={env} page={shown} folder={folder} />
-              {!list && <PageContent key={shown} {...content} page={shown} profile={profile} />}
+              {!list && (
+                <PageContent key={shown} {...content} page={shown} configuration={configuration} />
+              )}
             </div>
           </div>
         </main>

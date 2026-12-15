@@ -5,8 +5,8 @@ import type { BrowserAuth } from '../ingress/browser-auth';
 import type { RequestIdentity } from '../ingress/credentials';
 import { removeMcpGrant, mcpRuntime } from '../platform/mcp-runtime';
 import { McpGrantLockTimeout, mcpGrantProbeWaitMs } from '../platform/mcp-grant-lock';
-import { sourceDisplayPath } from '../platform/source-locations';
-import { profilePath, type configuration } from './configuration';
+import { settingsDisplayPath, sourceDisplayPath } from '../platform/source-locations';
+import type { configuration } from './configuration';
 import { accountStatus } from './mcp-account';
 import { mcpSources } from './mcp-sources';
 
@@ -29,7 +29,7 @@ async function list(loaded: Loaded): Promise<McpSettings> {
     ),
     configFiles: Object.entries(paths).map(([source, path]) => display(path, source)),
     configError: diagnostics.length > 0,
-    profileFile: display(profilePath(loaded.home, loaded.config.values.default_profile), 'profile'),
+    profileFile: settingsDisplayPath(loaded, loaded.profileFile),
   };
 }
 

@@ -154,9 +154,9 @@ For a build from source, follow the quickstart below.
 
 ## Quickstart from source
 
-Start with the voice-only profile in its own configuration directory. The server
+Start with the voice-only example in its own configuration directory. The server
 listens on loopback and saves conversation state locally. When you allow the
-microphone, OpenAI receives your audio and conversation context. This profile
+microphone, OpenAI receives your audio and conversation context. The example
 uses a paid provider with no time or cost cap by default. It offers the model
 no local tools, agents or web search. The separate directory keeps your usual
 OVH configuration and trusted projects out of this first run.
@@ -168,8 +168,8 @@ git clone https://github.com/oborchers/open-voice-harness.git
 cd open-voice-harness
 bun install --frozen-lockfile
 bun run build
-mkdir -p "$HOME/.ovh/voice-only/profiles/voice-only"
-cp examples/voice-only/profile.toml "$HOME/.ovh/voice-only/profiles/voice-only/profile.toml"
+mkdir -p "$HOME/.ovh/voice-only"
+cp -n examples/voice-only/profile.toml "$HOME/.ovh/voice-only/config.toml"
 ```
 
 Set `OPENAI_API_KEY` in the server's environment using your normal credential
@@ -180,7 +180,7 @@ printf 'OpenAI API key: '
 read -r -s OPENAI_API_KEY
 export OPENAI_API_KEY
 printf '\n'
-bun run ovh --home "$HOME/.ovh/voice-only" --profile voice-only
+bun run ovh --home "$HOME/.ovh/voice-only"
 ```
 
 Open the printed loopback address in a browser. Click Start, allow microphone
@@ -204,6 +204,17 @@ permissions (agents, tools, MCP servers, approvals, API keys) and system pages
 (device, account, advanced, diagnostics). Pages for things that are only set in
 files name those files. A running call continues while you use the settings.
 
+### Keep settings from an existing installation
+
+Run `ovh migrate preview` from the directory where you normally start OVH.
+It shows the previous choice, its settings and sources, and the alternatives.
+Repeat with `--profile <name>` to review a different choice. When ready, stop
+the server and apply the plan shown in the preview. Then start OVH as usual
+with the same home and working folder. The selected conversation database stays
+where it is. See [settings migration](docs/runtime-contract.md#settings-migration)
+for compatibility, restoring the previous start, and installations that use
+more than one working folder.
+
 ### Add tools and agents
 
 First-run setup starts a voice profile without tools. Open **Settings**, then
@@ -223,11 +234,10 @@ First-run setup starts a voice profile without tools. Open **Settings**, then
 - **Connect your coding agent.** Create a token and copy the Claude Code or
   Codex commands. The token is shown once.
 
-Choices are written to `unlock.toml` next to your `profile.toml`, for example
-`~/.ovh/profiles/default/unlock.toml`. OVH never rewrites `profile.toml`. The
-new file is applied on top of it: its values win, lists replace and tables merge.
-Edit it, or delete it to undo every choice. A trusted project profile still
-overrides both. Changes apply at once while OVH is idle. During a call or a task
+The Tools page names the file that saves these choices. Before migration, they
+are written to `unlock.toml` next to the profile file. After migration, they stay
+with the imported settings for that working folder. A trusted project's settings
+can still override them. Changes apply at once while OVH is idle. During a call or a task
 they are saved and wait for **Apply**. These settings are available only in a
 browser on the computer that runs OVH, at its local address.
 

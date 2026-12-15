@@ -22,6 +22,9 @@ import {
   listMcp,
   loginMcp,
   logoutMcp,
+  previewTransition,
+  applyTransition,
+  restoreTransition,
 } from '@ovh/server';
 import type { LaunchOptions } from '@ovh/server';
 
@@ -40,6 +43,9 @@ Commands:
   mcp list [--json]             List configured MCP servers and their status
   mcp login <server> [--no-browser] Sign in to an HTTP MCP server on this computer
   mcp logout <server>            Remove saved OAuth credentials from this computer
+  migrate preview [--profile <name>] Review settings to keep for this working folder
+  migrate apply <plan>          Import the reviewed settings for this working folder
+  migrate restore               Restore the previous start for this working folder
   setup                         Choose a Live provider and enter its key without echo
   doctor                        Check configuration, credentials, connectivity, and ports
   report [session-id]           Report the active call or latest recorded session
@@ -47,7 +53,7 @@ Commands:
 
 Options:
   --home <path>       Configuration directory (default: ~/.ovh)
-  --profile <name>    Select a named profile
+  --profile <name>    Use an existing named profile
   --host <address>    Override the listener address (default: 127.0.0.1)
   --port <number>     Override the listener port (default: 7878)
   --new               Start a fresh session instead of resuming (server only)
@@ -65,7 +71,7 @@ Options:
   -h, --help          Show this help without starting the server
 
 Examples:
-  ovh --profile german --open
+  ovh --open
   ovh trust
   ovh report --json
 `;
@@ -219,10 +225,7 @@ export function main(args = process.argv.slice(2)): void | Promise<void> {
   } else if (command === 'report') {
     return printReport(args.slice(1), process.cwd());
   } else if (command === 'call') {
-    if (args[1] !== 'end') throw new Error('Usage: ovh call end [--home <path>]');
-    return endCall(argumentsFor(args.slice(2), process.cwd())).then(({ ended }) => {
-      console.log(ended ? 'Call ended.' : 'No call is running.');
-    });
+    return callCommand(args);
   } else if (command === 'trust') {
     trust(argumentsFor(args.slice(1), process.cwd()));
     console.log('Project configuration trusted.');
@@ -230,6 +233,8 @@ export function main(args = process.argv.slice(2)): void | Promise<void> {
     tokenCommand(args.slice(1));
   } else if (command === 'mcp') {
     return mcpCommand(args.slice(1));
+  } else if (command === 'migrate') {
+    migrateCommand(args.slice(1));
   } else if (command === 'setup') {
     return setupTerminal(argumentsFor(args.slice(1), process.cwd()));
   } else if (command === 'doctor') {
@@ -240,6 +245,13 @@ export function main(args = process.argv.slice(2)): void | Promise<void> {
   } else {
     return serve(args);
   }
+}
+
+function callCommand(args: string[]): Promise<void> {
+  if (args[1] !== 'end') throw new Error('Usage: ovh call end [--home <path>]');
+  return endCall(argumentsFor(args.slice(2), process.cwd())).then(({ ended }) => {
+    console.log(ended ? 'Call ended.' : 'No call is running.');
+  });
 }
 
 function serverOptions(args: string[], cwd: string): LaunchOptions {
@@ -336,4 +348,16 @@ function secretCommand(args: string[]): Promise<void> {
   ).then(() => {
     console.log('Secret stored.');
   });
+}
+
+function migrateCommand(args: string[]): void {
+  const [action, ...rest] = args;
+  const home = takeValue(rest, '--home');
+  const options = { cwd: process.cwd(), ...(home === undefined ? {} : { home }) };
+  const profile = action === 'preview' ? takeValue(rest, '--profile') : undefined;
+  if (action === 'preview' && !rest.length)
+    console.log(previewTransition({ ...options, ...(profile === undefined ? {} : { profile }) }));
+  else if (action === 'apply' && rest.length === 1) console.log(applyTransition(options, rest[0]!));
+  else if (action === 'restore' && !rest.length) console.log(restoreTransition(options));
+  else throw new Error('Usage: ovh migrate preview [--profile <name>] | apply <plan> | restore');
 }
