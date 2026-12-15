@@ -1,4 +1,58 @@
-import type { LiveAdapter, LiveEvent, ResolvedLive, RuntimeConfig } from '@ovh/core/contracts';
+import type {
+  LiveAdapter,
+  LiveEvent,
+  LiveTool,
+  ResolvedLive,
+  RuntimeConfig,
+} from '@ovh/core/contracts';
+
+interface Offer {
+  tools: LiveTool[];
+  unconfirmed: Map<string, 'sent' | 'next-call'>;
+}
+function replaceableToolOffer() {
+  let offer: Offer | undefined;
+  return {
+    get: () => offer,
+    set(tools?: LiveTool[]) {
+      offer = tools ? { tools, unconfirmed: new Map() } : undefined;
+    },
+    async update(adapter: LiveAdapter, tools: LiveTool[], changed: string[]) {
+      const previous = offer;
+      if (!previous) return 'next-call';
+      let applied: Offer | undefined;
+      const affected = new Set([...previous.unconfirmed.keys(), ...changed]);
+      const status =
+        (await adapter.updateTools?.(tools, () => {
+          if (applied && offer === applied) {
+            for (const name of affected) applied.unconfirmed.set(name, 'next-call');
+          }
+        })) ?? 'next-call';
+      if (offer !== previous) return 'next-call';
+      if (status !== 'next-call') {
+        const unconfirmed = new Map<string, 'sent'>();
+        if (status === 'sent') for (const name of affected) unconfirmed.set(name, 'sent');
+        offer = applied = { tools, unconfirmed };
+      }
+      return status;
+    },
+  };
+}
+
+function bindOptionalPorts(adapter: LiveAdapter, current: LiveAdapter) {
+  if (current.updateDelegation) adapter.updateDelegation = current.updateDelegation.bind(current);
+  else delete adapter.updateDelegation;
+  if (current.negotiate) adapter.negotiate = current.negotiate.bind(current);
+  else delete adapter.negotiate;
+  if (current.sendText) adapter.sendText = current.sendText.bind(current);
+  else delete adapter.sendText;
+  if (current.toolProgress) adapter.toolProgress = current.toolProgress.bind(current);
+  else delete adapter.toolProgress;
+  if (current.power) adapter.power = current.power.bind(current);
+  else delete adapter.power;
+  if (current.steer) adapter.steer = current.steer.bind(current);
+  else delete adapter.steer;
+}
 
 /** Keeps tool and transcript subscriptions while replacing the provider between calls. */
 export function replaceableLive(
@@ -10,6 +64,7 @@ export function replaceableLive(
   },
 ) {
   let current = create();
+  const offer = replaceableToolOffer();
   const listeners = new Set<(event: LiveEvent) => void>();
   const forward = (event: LiveEvent) => listeners.forEach((listener) => listener(event));
   const subscribe = (adapter: LiveAdapter) => {
@@ -29,7 +84,10 @@ export function replaceableLive(
       return current.adapter.immediateWork ?? false;
     },
 
-    connect: (input, recording) => current.adapter.connect(input, recording),
+    connect(input, recording) {
+      offer.set(input.tools ?? []);
+      current.adapter.connect(input, recording);
+    },
     inject: (input, mode) => current.adapter.inject(input, mode),
     sendAudio: (frame) => current.adapter.sendAudio(frame),
     reportPlayed: (progress) => current.adapter.reportPlayed(progress),
@@ -45,36 +103,23 @@ export function replaceableLive(
     },
     close: (reason) => current.adapter.close(reason),
   };
-  const bindOptionalPorts = () => {
-    if (current.adapter.updateDelegation)
-      adapter.updateDelegation = current.adapter.updateDelegation.bind(current.adapter);
-    else delete adapter.updateDelegation;
-    if (current.adapter.negotiate)
-      adapter.negotiate = current.adapter.negotiate.bind(current.adapter);
-    else delete adapter.negotiate;
-    if (current.adapter.sendText) adapter.sendText = current.adapter.sendText.bind(current.adapter);
-    else delete adapter.sendText;
-    if (current.adapter.toolProgress)
-      adapter.toolProgress = current.adapter.toolProgress.bind(current.adapter);
-    else delete adapter.toolProgress;
-    if (current.adapter.power) adapter.power = current.adapter.power.bind(current.adapter);
-    else delete adapter.power;
-    if (current.adapter.steer) adapter.steer = current.adapter.steer.bind(current.adapter);
-    else delete adapter.steer;
-  };
-  bindOptionalPorts();
+  bindOptionalPorts(adapter, current.adapter);
   return {
     adapter,
     current: () => current.adapter,
     adapterId: () => current.adapterId,
     resolved: () => current.resolved,
     profile: () => current.profile,
+    toolOffer: offer.get,
+    updateToolOffer: (tools: LiveTool[], changed: string[]) =>
+      offer.update(current.adapter, tools, changed),
     refresh() {
       const next = create();
       unsubscribe();
       current.adapter.close();
       current = next;
-      bindOptionalPorts();
+      offer.set();
+      bindOptionalPorts(adapter, current.adapter);
       unsubscribe = subscribe(next.adapter);
     },
   };

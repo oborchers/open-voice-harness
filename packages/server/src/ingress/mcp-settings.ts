@@ -1,6 +1,12 @@
 import { parseMcpServerInput } from '@ovh/core';
 import { mcpGrantLockTimeoutMessage } from '@ovh/core/contracts';
-import type { McpSettings, McpSignIn, McpSignOut, RuntimeConfig } from '@ovh/core/contracts';
+import type {
+  McpSettings,
+  McpSignIn,
+  McpSignOut,
+  McpToolReload,
+  RuntimeConfig,
+} from '@ovh/core/contracts';
 import { cookie, type BrowserAuth } from './browser-auth';
 import { readJson } from './request-json';
 import { directLoopbackOrigin } from './security';
@@ -24,6 +30,7 @@ export interface McpSettingsControl {
   ): Promise<McpSignIn | 'failed' | 'locked' | undefined>;
   finish(state: string, callback: string, owner: string): Promise<boolean>;
   signOut(server: string): Promise<boolean | 'locked'>;
+  reloadTools(server: string, signal: AbortSignal): Promise<McpToolReload | undefined>;
 }
 
 interface Context {
@@ -50,17 +57,33 @@ export async function mcpSettingsRoute(request: Request, context: Context): Prom
   const { server } = parseMcpServerInput(await readJson(request));
   if (!validIdentity(identity)) return json({ error: 'Browser session expired' }, 401);
   if (url.pathname === `${base}/sign-out`) return signOut(control, server);
+  if (url.pathname === `${base}/reload-tools`) return reloadTools(control, server, request.signal);
   const owner =
     session && identity.kind === 'operator'
       ? { id: session.id, watch: identity.watch }
       : { id: crypto.randomUUID() };
+  return signIn(control, server, origin, owner, session !== undefined);
+}
+
+async function reloadTools(control: McpSettingsControl, server: string, signal: AbortSignal) {
+  const result = await control.reloadTools(server, signal);
+  return result ? json(result) : json({ error: 'Active MCP server not found' }, 404);
+}
+
+async function signIn(
+  control: McpSettingsControl,
+  server: string,
+  origin: string,
+  owner: McpBrowserOwner,
+  hasSession: boolean,
+) {
   const result = await control.begin(server, origin + callbackPath, owner);
   if (result === undefined) return json({ error: 'Configured OAuth server not found' }, 404);
   if (result === 'locked') return grantLocked();
   if (result === 'failed')
     return json({ error: 'Could not start sign-in. Check the server’s OAuth settings.' }, 502);
   const response = json(result);
-  if (!session) {
+  if (!hasSession) {
     const state = new URL(result.authorizationUrl).searchParams.get('state')!;
     response.headers.set('Set-Cookie', flowCookie(state, owner.id, 300));
   }

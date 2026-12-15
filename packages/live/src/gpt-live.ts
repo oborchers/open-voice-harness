@@ -1,6 +1,6 @@
-import type { DelegatedUsage } from '@ovh/core/contracts';
-import { delegatedReceipt, lateAccounting } from './gpt-accounting';
+import { lateAccounting, type ObserveDelegation } from './gpt-accounting';
 import { GptDelegationUpdate } from './gpt-delegation-update';
+import { GptToolUpdate } from './gpt-tool-update';
 import { providerDiagnostic, type ProviderDiagnostic } from './provider-diagnostic';
 import { gptConnectionOptions } from './adapter-settings';
 import { audioSpec, LiveConnectionRejected } from '@ovh/core/contracts';
@@ -80,21 +80,11 @@ export class GptLive implements LiveAdapter {
   private omittedOnFallback = 0;
   protected startupInstructions: string[] = [];
   private readonly delegationUpdate: GptDelegationUpdate;
-  delegatedUsage: ((event: DelegatedUsage) => void) | undefined;
-  protected lateAccounting(): (data: string) => void {
-    return lateAccounting(
-      this.generation,
-      Boolean(this.responses),
-      (event) => this.emit(event),
-      this.delegatedUsage,
-    );
+  private readonly toolUpdate: GptToolUpdate;
+  delegatedUsage?: ObserveDelegation;
+  protected lateAccounting() {
+    return lateAccounting(this.generation, this.delegatedUsage, (event) => this.emit(event));
   }
-  private accountDelegation(packet: Record<string, unknown>, generation: number): void {
-    if (!this.responses || !this.delegatedUsage) return;
-    const receipt = delegatedReceipt(packet, generation);
-    if (receipt) this.delegatedUsage(receipt);
-  }
-
   constructor(
     private readonly factory: LiveSocketFactory,
     private readonly scheduler?: Scheduler,
@@ -115,6 +105,11 @@ export class GptLive implements LiveAdapter {
     this.delegationUpdate = new GptDelegationUpdate(
       (event) => this.ready && (this.socket?.send(JSON.stringify(event)) ?? false),
       scheduler,
+    );
+    this.toolUpdate = new GptToolUpdate(
+      (event) => this.socket?.send(JSON.stringify(event)) ?? false,
+      scheduler,
+      (error) => this.commandRejected(providerDiagnostic(error), ''),
     );
   }
   subscribe(listener: (event: LiveEvent) => void): () => void {
@@ -140,6 +135,13 @@ export class GptLive implements LiveAdapter {
   ): Promise<LiveSelectionStatus['status']> {
     return this.delegationUpdate.update(selection, changeId, report);
   }
+  updateTools: NonNullable<LiveAdapter['updateTools']> = (tools, rejected) =>
+    this.toolUpdate.update(
+      this.ready ? this.startupInput : undefined,
+      tools,
+      rejected,
+      this.client,
+    );
   connect(input: LiveConnect, recording?: LiveRecording): void {
     input = this.delegationUpdate.connect(input);
     const connection = gptConnectionOptions(input.options);
@@ -157,8 +159,7 @@ export class GptLive implements LiveAdapter {
     this.contextUsed = context.used;
     this.generation = input.providerGen;
     this.connectionId = 'connection-' + ++connectionSequence;
-    this.position = 0;
-    this.segment = 0;
+    this.position = this.segment = 0;
     this.codec = new GptAudio(audioFormat);
     this.expiresAt = undefined;
     this.active = true;
@@ -257,6 +258,7 @@ export class GptLive implements LiveAdapter {
     if (!this.active && !this.ready) return;
     this.active = false;
     this.ready = false;
+    this.toolUpdate.close();
     this.injections.clear();
     this.speechIdle?.();
     this.speechIdle = undefined;
@@ -277,7 +279,7 @@ export class GptLive implements LiveAdapter {
   }
   private event(event: { [key: string]: unknown }): void {
     const type = text(event['type']);
-    this.accountDelegation(event, this.generation);
+    this.delegatedUsage?.(event, this.generation);
     if (type === gptProviderEvents.sessionClosed) {
       this.recording?.event(event);
       if (this.active && this.forked) {
@@ -292,7 +294,7 @@ export class GptLive implements LiveAdapter {
       this.started(event);
       return;
     }
-    if (this.delegationUpdate.event(type, event)) return;
+    if (this.settingsEvent(type, event)) return;
     this.client?.event(event);
     if (type === gptProviderEvents.usageUpdated) this.usage(event);
     else if (this.powerEvent(type)) return;
@@ -301,6 +303,9 @@ export class GptLive implements LiveAdapter {
     else if (gptAppendAcknowledgments.includes(type))
       this.ack(text(event['client_event_id']), number(event['end_ms']));
     else this.delegationEvent(type, event);
+  }
+  private settingsEvent(type: string, event: Record<string, unknown>) {
+    return this.delegationUpdate.event(type, event) || this.toolUpdate.event(type, event);
   }
   private inactiveUsage(type: string, event: Record<string, unknown>) {
     if (type === gptProviderEvents.usageUpdated) this.emit(gptUsage(event, this.generation).usage);

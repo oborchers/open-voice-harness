@@ -67,6 +67,10 @@
                       "type": "string",
                       "minLength": 1
                     },
+                    "tools": {
+                      "type": "array",
+                      "items": { "$ref": "#/$defs/JsonValue" }
+                    },
                     "reasoning": {
                       "type": "object",
                       "additionalProperties": false,
@@ -80,7 +84,7 @@
                       }
                     }
                   },
-                  "required": ["model"]
+                  "anyOf": [{ "required": ["model"] }, { "required": ["tools"] }]
                 }
               },
               "required": ["type", "responses"]
@@ -90,6 +94,28 @@
         }
       },
       "required": ["type", "event_id", "session"]
+    },
+    "GeminiToolUpdate": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "contextUpdate": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "tools": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tools": { "type": "array", "items": { "$ref": "#/$defs/JsonValue" } }
+              },
+              "required": ["tools"]
+            }
+          },
+          "required": ["tools"]
+        }
+      },
+      "required": ["contextUpdate"]
     },
     "GptLiveOptions": {
       "type": "object",
@@ -4679,6 +4705,14 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "skill_sources": {
+          "description": "Optional native skill roots to include alongside shared and OVH roots.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": ["pi", "codex", "claude", "opencode"]
+          }
+        },
         "skill_paths": {
           "type": "array",
           "items": {
@@ -9057,6 +9091,54 @@
       },
       "required": ["authorizationUrl"]
     },
+    "McpReloadedTool": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "qualifiedName": { "type": "string" },
+        "direct": { "enum": ["current-call", "sent", "next-call", "unavailable"] },
+        "generic": {
+          "enum": ["current-call", "next-call", "unavailable"],
+          "description": "When the profile offers mcp_call for this route."
+        }
+      },
+      "required": ["name", "qualifiedName", "direct", "generic"]
+    },
+    "McpToolReload": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "status": { "const": "ready" },
+            "directUpdate": { "enum": ["unchanged", "current-call", "sent", "next-call"] },
+            "tools": { "type": "array", "items": { "$ref": "#/$defs/McpReloadedTool" } },
+            "added": { "type": "array", "items": { "type": "string" } },
+            "removed": { "type": "array", "items": { "type": "string" } },
+            "updated": { "type": "array", "items": { "type": "string" } }
+          },
+          "required": ["status", "directUpdate", "tools", "added", "removed", "updated"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "status": { "const": "announcement-required" },
+            "command": { "type": "string" }
+          },
+          "required": ["status", "command"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "status": { "enum": ["failed", "needs-auth", "denied"] }
+          },
+          "required": ["status"]
+        }
+      ]
+    },
     "McpSignOut": {
       "type": "object",
       "additionalProperties": false,
@@ -9539,6 +9621,12 @@
       "post": {
         "request": "McpServerInput",
         "response": "McpSignOut"
+      }
+    },
+    "/v1/settings/mcp/reload-tools": {
+      "post": {
+        "request": "McpServerInput",
+        "response": "McpToolReload"
       }
     },
     "/v1/settings/mcp/callback": {

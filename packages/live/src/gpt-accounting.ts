@@ -10,7 +10,7 @@ const terminal: readonly string[] = [
   events.responseIncomplete,
 ];
 
-export function delegatedReceipt(
+function delegatedReceipt(
   packet: Record<string, unknown>,
   providerGen: number,
 ): DelegatedUsage | undefined {
@@ -70,11 +70,19 @@ export function lateGptUsage(
   if (packet['type'] === events.usageUpdated) return gptUsage(packet, providerGen).usage;
 }
 
+export type ObserveDelegation = (packet: Record<string, unknown>, generation: number) => void;
+
+export function observeDelegation(observe: (event: DelegatedUsage) => void): ObserveDelegation {
+  return (packet, generation) => {
+    const receipt = delegatedReceipt(packet, generation);
+    if (receipt) observe(receipt);
+  };
+}
+
 export function lateAccounting(
   generation: number,
-  delegate: boolean,
+  observe: ObserveDelegation | undefined,
   emit: (usage: Extract<LiveEvent, { type: 'usage' }>) => void,
-  observe: ((event: DelegatedUsage) => void) | undefined,
 ) {
   return (data: string) => {
     let packet: Record<string, unknown>;
@@ -85,9 +93,6 @@ export function lateAccounting(
     }
     const usage = lateGptUsage(packet, generation);
     if (usage) emit(usage);
-    if (delegate && observe) {
-      const receipt = delegatedReceipt(packet, generation);
-      if (receipt) observe(receipt);
-    }
+    observe?.(packet, generation);
   };
 }

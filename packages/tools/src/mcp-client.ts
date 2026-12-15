@@ -15,6 +15,7 @@ import {
   ResourceListChangedNotificationSchema,
   ResourceUpdatedNotificationSchema,
   PromptListChangedNotificationSchema,
+  type Tool,
 } from '@modelcontextprotocol/sdk/types.js';
 import type {
   JsonValue,
@@ -272,6 +273,23 @@ export class McpClient {
       }
     }
     return this.fetchPage(cursor, signal);
+  }
+  async freshCatalog(signal: AbortSignal) {
+    this.warmed = undefined;
+    const tools: Tool[] = [];
+    const cursors = new Set<string>();
+    let cursor: string | undefined;
+    do {
+      const page = await this.fetchPage(cursor, signal);
+      if (!('tools' in page)) return page;
+      tools.push(...page.tools);
+      cursor = page.nextCursor;
+      if (cursor !== undefined) {
+        if (cursors.has(cursor)) return { status: 'failed', reason: 'MCP repeated cursor' };
+        cursors.add(cursor);
+      }
+    } while (cursor !== undefined);
+    return { tools };
   }
   private async fetchPage(cursor?: string, signal?: AbortSignal) {
     try {

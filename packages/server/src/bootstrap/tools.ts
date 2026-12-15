@@ -4,7 +4,6 @@ import { externalEnvelope, taskToolResults, parseHooks, EffectGate } from '@ovh/
 import type { Store } from '@ovh/core';
 import type {
   EffectiveConfig,
-  RuntimeConfig,
   SessionId,
   JsonValue,
   SearchBackend,
@@ -116,25 +115,32 @@ function createGate(options: ConstructorParameters<typeof EffectGate>[0], mcp: M
     toolDisplayName: (name) => mcp.displayName(name),
   });
 }
+function mcpReload(
+  mcp: McpTools,
+  boundary: ToolBoundary,
+  approval: ReturnType<typeof builtinApproval>,
+  enabled: string[] | undefined,
+) {
+  return async (name: string, signal: AbortSignal) => {
+    if (!mcp.taskClient(name)) return;
+    const tool = 'mcp_discover';
+    if (enabled && !enabled.includes(tool)) return { status: 'denied' as const };
+    if (approval.required(tool)) return { status: 'denied' as const };
+    const decision = await boundary.before(
+      boundary.next(),
+      tool,
+      { server: name, cursor: null },
+      { source: 'mcp:catalog' },
+      signal,
+    );
+    if (!decision.allowed) return { status: 'denied' as const };
+    signal.throwIfAborted();
+    return mcp.reload(name, signal);
+  };
+}
 function withFolderPreview(enabled: string[] | undefined): string[] | undefined {
   return enabled?.includes('agent_submit') ? [...enabled, 'agent_working_folder'] : enabled;
 }
-function installConversationSources(
-  tools: Tools,
-  context: {
-    store: Store;
-    sessionId: SessionId;
-    sources: ReturnType<typeof loadSources>['sources'];
-    profile: RuntimeConfig['profile'];
-  },
-) {
-  const { store, sessionId, sources, profile } = context;
-  installSourceTools(tools, store, sessionId, sources);
-  const instructions = instructionSources(sources);
-  registerInstructionReader(tools, instructions, profile);
-  return instructions;
-}
-
 export function toolServices(
   store: Store,
   sessionId: SessionId,
@@ -168,9 +174,10 @@ export function toolServices(
     builtinExecutor({ profile, store, sessionId, home: loaded.home, ports, mcp, runtime }),
   );
   const http = installHttp(tools, loaded, ports.secrets, { store, sessionId });
-  const instructions = installConversationSources(tools, { store, sessionId, sources, profile });
+  const instructions = installSourceTools(tools, store, sessionId, sources, profile);
   const hostedTools = searchCatalog(profile, tools, backends);
   return {
+    reloadMcpTools: mcpReload(mcp, boundary, approval, profile.tools?.enabled),
     envelope: (text: string) =>
       boundary.envelope({
         id: boundary.next(),
@@ -254,11 +261,12 @@ function installSourceTools(
   store: Store,
   sessionId: SessionId,
   sources: ResolvedSources,
-): void {
+  profile: EffectiveConfig['values']['profile'],
+) {
   registerTaskResult(tools, (taskId) => taskToolResults(store, sessionId, taskId));
   skillTools(tools, sources, {
     load: (skill, resource) => {
-      const path = skillResource(skill.path, resource ?? 'SKILL.md');
+      const path = resource === null ? skill.path : skillResource(skill.path, resource);
       return Promise.resolve({
         path,
         ...sourceFile(path),
@@ -266,6 +274,9 @@ function installSourceTools(
       });
     },
   });
+  const instructions = instructionSources(sources);
+  registerInstructionReader(tools, instructions, profile);
+  return instructions;
 }
 
 function searchCatalog(

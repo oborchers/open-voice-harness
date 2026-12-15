@@ -1,6 +1,8 @@
 import type { LiveSocketEvents, LiveSocketFactory, JsonValue } from '@ovh/core/contracts';
 export type Output = { item: { call_id: string; output: string } };
-export function provider() {
+export function provider(
+  observe?: (frame: Record<string, unknown>, events: LiveSocketEvents) => void,
+) {
   let connection!: LiveSocketEvents;
   const requests: { [key: string]: unknown }[] = [];
   const results = new Map<string, (value: Output) => void>();
@@ -12,6 +14,7 @@ export function provider() {
         send(raw) {
           const value = JSON.parse(raw) as { [key: string]: unknown };
           requests.push(value);
+          observe?.(value, events);
           if (value['type'] === 'session.start')
             events.message(
               JSON.stringify({ type: 'session.started', session: { id: 'fixture-session' } }),
@@ -80,6 +83,7 @@ type FunctionResponse = {
 };
 type Frame = {
   setup?: object;
+  contextUpdate?: { tools: { tools: { functionDeclarations: { name: string }[] }[] } };
   realtimeInput?: { text?: string };
   toolResponse?: { functionResponses: FunctionResponse[] };
   clientContent?: { turns: { parts: { text: string }[] }[]; turnComplete: boolean };

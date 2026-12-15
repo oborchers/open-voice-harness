@@ -1796,33 +1796,53 @@ to be trusted through `ovh trust`; trusting a parent alone does not grant that.
 Untrusted project configuration, rules, skills, definitions and hooks are ignored.
 Explicit file reads remain external content.
 
-Skill roots are loaded in this deterministic order within each scope:
+The default skill roots are `~/.agents/skills` and `~/.ovh/skills` globally,
+and `.agents/skills` and `.ovh/skills` at each trusted project level. Use
+`profile.sources.skill_sources` to include native roots for the tools you
+choose. Each selection adds the following global and trusted project roots.
 
-| Scope                                            | Roots, from lower to higher precedence                                                                                                                                                                                    |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Global                                           | `$CODEX_HOME/skills` (default `~/.codex/skills`), `$XDG_CONFIG_HOME/opencode/skills` (default `~/.config/opencode/skills`), `$CLAUDE_CONFIG_DIR/skills` (default `~/.claude/skills`), `~/.agents/skills`, `~/.ovh/skills` |
-| Trusted project, each ancestor to working folder | `.codex/skills`, `.opencode/skills`, `.claude/skills`, `.agents/skills`, `.ovh/skills`                                                                                                                                    |
-| Explicit profile                                 | Existing `skill_paths`, in listed order                                                                                                                                                                                   |
+| Selection  | Global root                                                        | Project root       |
+| ---------- | ------------------------------------------------------------------ | ------------------ |
+| `pi`       | `~/.pi/agent/skills`, or `$PI_CODING_AGENT_DIR/skills`             | `.pi/skills`       |
+| `codex`    | `~/.codex/skills`, or `$CODEX_HOME/skills`                         | `.codex/skills`    |
+| `opencode` | `~/.config/opencode/skills`, or `$XDG_CONFIG_HOME/opencode/skills` | `.opencode/skills` |
+| `claude`   | `~/.claude/skills`, or `$CLAUDE_CONFIG_DIR/skills`                 | `.claude/skills`   |
+
+OVH loads global roots first, then project roots from the trusted ancestor
+to the working folder, and finally explicit `skill_paths` in listed order.
+At each level, enabled native roots load in table order, followed by the
+shared root and the OVH root. The order of `skill_sources` has no effect.
+The selection applies to the OVH skill catalog. Agent definitions, rule files
+and MCP connections each use their own discovery.
 
 Discovery recursively finds exact `SKILL.md` files, follows installed directory
 symlinks and stops at a skill directory. Hidden descendant directories are
 ignored. Catalog paths use the real file location. Repeated physical aliases
 produce one entry. Duplicate skill names use the last trusted root, so a project
-skill overrides a global skill. `profile.skills` remains an optional name allowlist.
+skill overrides a global skill. The rule files view lists the winning skill's
+installed path. `skill_load` returns the canonical path and content of that
+file. `profile.skills` remains an optional name allowlist.
 
 `home` replaces `~/.ovh` for isolated installations and tests. When it differs
-from the default, native global roots resolve beside that directory and ignore
-host path environment overrides. For example, `home=/example/global` discovers
-`/example/.agents/skills`. The default installation respects `CODEX_HOME`,
-`CLAUDE_CONFIG_DIR` and `XDG_CONFIG_HOME` for native catalogs.
+from the default, automatic discovery uses the parent of that directory as
+the user folder and ignores the native environment overrides. For example,
+`home=/example/global` discovers `/example/.agents/skills` and
+`/example/global/skills`. With Pi enabled it also discovers
+`/example/.pi/agent/skills`.
 
 ```toml
 config_version = 1
 [profile]
 skills = ["example"] # omission selects all discovered skills
 [profile.sources]
+skill_sources = ["pi"] # omission or [] includes only shared and OVH roots plus explicit paths
 skill_paths = ["skills"] # optional additional skill roots
 ```
+
+When upgrading, keep existing `skill_paths` and `profile.skills` entries.
+To keep previously implicit native skills, add the source names you used,
+for example `skill_sources = ["codex", "claude", "opencode"]` to keep all three.
+Apply the change by restarting OVH.
 
 Relative `skill_paths` resolve from their owning TOML file, including profile
 folders. Absolute paths and `~/` work. Trusted rule files enter the prompt in full.
@@ -1863,7 +1883,8 @@ files produce diagnostics instead of partial metadata.
 
 Global and trusted project `.claude/agents/**/*.md`, `.codex/agents/**/*.toml`
 and OpenCode `agents/**/*.md` are discovered. Global roots use the same native
-configuration directories as skills. Claude Markdown requires YAML name and
+configuration directories as the corresponding skills in the table, independent
+of `skill_sources`. Claude Markdown requires YAML name and
 description. OpenCode and Codex allow a filename name fallback. Invalid metadata
 appears in the startup report and in `ovh doctor`. Parse errors include the file,
 line and column.
@@ -2167,6 +2188,21 @@ when the provider supplies it. Older grants show an expiry after their next
 token exchange if the provider supplies one. Sign-out removes the shared local
 grant. It affects all operators using this OVH home.
 
+**Reload Tools** reads every tool page for one enabled server in the selected
+conversation. It replaces that server’s catalog after all pages succeed. The
+row shows additions, removals and changed descriptors. If a page fails, retry
+from the same row. The operation uses the profile’s discovery permissions and
+`pre_tool` hook. For an imported executable, the first action discloses the
+executable and a second action can start it.
+
+The refreshed routes are available to `mcp_call` if that tool is offered in
+the current call. Integrations that use the conversation’s shared `McpCall`
+port use the same routes. Agents with their own connections retain their own
+discovery and authorization. A catalog change leaves calls already dispatched
+to the server running and starts no model turn. See the capability matrices
+for [GPT-Live](live-capabilities.md#gpt-live) and
+[Gemini Live](live-capabilities.md#gemini-live) for direct declarations during calls.
+
 The browser uses the same OAuth discovery, PKCE, refresh and grant store as the
 command line. Its callback is `<public_url>/v1/settings/mcp/callback` for an
 OpenID Connect deployment. On a direct loopback browser, it uses the current
@@ -2178,8 +2214,10 @@ and command-line sign-in registers a new client for the different callback URI.
 Providers that only accept a separate loopback callback can still use
 `ovh mcp login` on the host. A browser sign-in expires after five minutes.
 
-The browser listener admits the list, sign-in, callback and sign-out routes to
-signed-in browser operators or a direct unauthenticated loopback browser.
+The browser listener admits the list, sign-in, callback, sign-out and reload
+routes to signed-in browser operators or a direct unauthenticated loopback
+browser. Send `POST /v1/settings/mcp/reload-tools` from the same origin with the
+configured server name in the `server` field.
 Sign-in and sign-out are same-origin writes for already configured HTTP OAuth
 servers. The callback also requires the initiating browser session or, on
 loopback, its short-lived HttpOnly cookie. A callback can be used once.

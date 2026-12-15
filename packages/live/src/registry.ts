@@ -25,6 +25,7 @@ import { FakeLive, fakeLiveCapabilities } from './fake-live';
 import { geminiInvalidKey, listGeminiLiveModels, listGptLiveModels } from './model-catalogs';
 import { GeminiLive, geminiLiveCapabilities } from './gemini-live';
 import { GptLive, gptLiveCapabilities } from './gpt-live';
+import { observeDelegation } from './gpt-accounting';
 import { gptAuthorization, gptSocketOptions, gptStoredCloseGraceMs } from './gpt-transport';
 import { gptWebRtcProvider } from './gpt-webrtc-provider';
 import { forkUrl, recordingConfiguration } from './gpt-recording';
@@ -224,7 +225,8 @@ function createGpt(config: GptConfig, ports: LiveAdapterPorts) {
           ports.dispatcher,
           (id) => ports.socket({ ...socketOptions, url: forkUrl(socketOptions.url, id) }),
         );
-  adapter.delegatedUsage = ports.delegatedUsage;
+  if (ports.delegatedUsage && config.optionsResolved.delegation !== 'client')
+    adapter.delegatedUsage = observeDelegation(ports.delegatedUsage);
   return adapter;
 }
 
