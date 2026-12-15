@@ -100,7 +100,7 @@ Closed enums must not prevent adding another implementation later.
 
 ### SQLite schema version
 
-The current development build uses SQLite schema version 5. The last entry in the
+The current development build uses SQLite schema version 6. The last entry in the
 [migration register](../packages/core/src/migrations/index.ts) determines the
 version for a given build. Startup and token commands apply the same migrations
 to a fresh database or upgrade an older one in place.
@@ -109,7 +109,10 @@ Upgrades preserve conversation history. Version 3 removes the obsolete session
 questions table and legacy reply references from messages. Version 4 adds the
 transcript verification permission, disabled for all existing tokens. Version 5
 adds the [direct usage journal](direct-usage.md) and its collection start time.
-Earlier diagnostic events stay available in their conversation reports.
+Version 6 records call intervals independently of the diagnostic log, recovers
+intervals from retained call events, and indexes usage by conversation. An
+interval with no confirmed end remains incomplete. Earlier diagnostic events
+stay available in their conversation reports.
 
 OVH rejects newer versions and unversioned databases with existing schema objects.
 The error reports the database path and the found and expected versions. The

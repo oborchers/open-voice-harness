@@ -93,22 +93,27 @@ function openVoiceUsage(
       transport: resolved.transport,
       ...(input.model ? { model: input.model } : {}),
       ...(callId ? { reference: callId } : {}),
-      ...(billing.priceVersion && profileRate !== null
-        ? {
-            priceVersion: billing.priceVersion,
-            priceSource: priceSource(billing.adapter, profileRate),
-          }
-        : {}),
+      ...recordedPrice(billing, profileRate),
     },
     profileRate === null ? null : (profileRate ?? billing.usageUsdPerMinute ?? null),
   );
 }
 
-function priceSource(adapter: string, profileRate: number | null | undefined): string {
-  if (profileRate !== undefined && profileRate !== null) return 'Configured active-minute rate';
-  if (adapter === 'gemini-live') return 'Google Gemini 4 Live standard pricing';
-  if (adapter === 'gpt-live') return 'OpenAI GPT-Live active-minute rate';
-  return 'Adapter pricing';
+function recordedPrice(
+  billing: NonNullable<ResolvedLive['billing']>,
+  profileRate: number | null | undefined,
+) {
+  if (typeof profileRate === 'number')
+    return { priceSource: `Configured rate (${profileRate} USD per active minute)` };
+  if (!billing.priceVersion || profileRate === null) return {};
+  const sources: Record<string, string> = {
+    'gemini-live': 'Google Gemini 4 Live standard pricing',
+    'gpt-live': 'OpenAI GPT-Live active-minute rate',
+  };
+  return {
+    priceVersion: billing.priceVersion,
+    priceSource: sources[billing.adapter] ?? 'Adapter pricing',
+  };
 }
 
 function recordingConnection(

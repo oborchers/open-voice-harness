@@ -83,30 +83,38 @@ export class CallGuard {
   private claimDisplay(link: ClientLink, resumed: boolean, now: number): void {
     const { store, sessionId } = this.options;
     this.caller = link.caller;
-    const previous = this.displayed;
-    // A replacement without a valid resume token must not inherit the previous hangup action.
-    const current = resumed ? previous : undefined;
+    const identity = this.callIdentity(resumed, now);
     const call = (this.displayed = {
-      id: current?.id ?? this.options.token(),
-      startedAt: current?.startedAt ?? now,
+      id: identity.id,
+      startedAt: now - identity.durationMs,
       device: /\b(iPhone|iPad|Android)\b/.exec(
         link.userAgent ?? '',
       )?.[1] as DisplayedCall['device'],
     });
-    if (current) store.voice.calls.resume(sessionId, call.id, now);
-    else this.replaceCall(previous?.id, call.id, now);
-    store.recordEvent(sessionId, current ? 'call.client' : 'call.started', {
+    store.recordEvent(sessionId, identity.continuous ? 'call.client' : 'call.started', {
       callId: call.id,
       userAgent: link.userAgent ?? null,
+      ...(identity.recovered ? { priorDurationMs: identity.durationMs } : {}),
     });
     this.cancelCheckpoint?.();
     this.checkpoint();
   }
 
-  private replaceCall(previous: string | undefined, id: string, now: number): void {
+  private callIdentity(resumed: boolean, now: number) {
     const { store, sessionId } = this.options;
-    if (previous !== undefined) store.voice.calls.finish(sessionId, previous, now);
-    store.voice.calls.start(sessionId, id, now);
+    const calls = store.voice.calls;
+    const previous = this.displayed;
+    if (resumed && previous) {
+      calls.resume(sessionId, previous.id, now);
+      return { id: previous.id, durationMs: now - previous.startedAt, continuous: true };
+    }
+    const recovered = resumed ? calls.recover(sessionId, now) : undefined;
+    if (recovered) return { ...recovered, recovered: true };
+    // A replacement without a valid resume token must not inherit the previous hangup action.
+    if (previous) calls.finish(sessionId, previous.id, now);
+    const id = this.options.token();
+    calls.start(sessionId, id, now);
+    return { id, durationMs: 0 };
   }
 
   private checkpoint(): void {

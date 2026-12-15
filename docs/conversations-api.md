@@ -51,7 +51,9 @@ the same call and confirms the intervening elapsed time. A takeover without
 a valid resume starts a new call. When a call loses its client or the process
 exits without confirming the end, the report keeps the recorded time and
 sets `time.complete` to false. Old conversations can also have incomplete
-time when earlier boundaries were pruned. These measurements are independent
+time when earlier boundaries were pruned. A valid resume after process loss
+keeps the call identity and continues from its last known duration. The
+unobserved interval stays marked as incomplete. These measurements are independent
 of provider sessions, provider usage seconds and safety-limit timers.
 
 `costs.knownUsd` is the sum of available operator-paid amounts in US dollars.

@@ -4,10 +4,11 @@ export const migration6 = {
     CREATE TABLE conversation_calls (
       session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
       call_id TEXT NOT NULL,
+      part INTEGER NOT NULL,
       started_ms INTEGER NOT NULL,
       seen_ms INTEGER NOT NULL,
       ended INTEGER NOT NULL DEFAULT 0,
-      PRIMARY KEY (session_id, call_id)
+      PRIMARY KEY (session_id, call_id, part)
     );
     CREATE TABLE conversation_call_gaps (
       session_id TEXT PRIMARY KEY NOT NULL REFERENCES sessions(id) ON DELETE CASCADE
@@ -31,16 +32,16 @@ export const migration6 = {
       FROM boundaries start WHERE start.kind='call.started'
     )
     INSERT INTO conversation_calls
-      SELECT start.session_id, 'imported:' || start.seq, unixepoch(start.time,'subsec')*1000,
-        max(unixepoch(start.time,'subsec')*1000, unixepoch(
+      SELECT start.session_id, 'imported:' || start.seq, 0, round(unixepoch(start.time,'subsec')*1000),
+        max(round(unixepoch(start.time,'subsec')*1000), round(unixepoch(
           CASE WHEN finish.kind='voice.finished' THEN finish.time ELSE
             coalesce((SELECT max(b.time) FROM boundaries b
               WHERE b.kind='call.client' AND b.session_id=start.session_id
                 AND b.seq>start.seq AND (start.end_seq IS NULL OR b.seq<start.end_seq)), start.time)
-          END, 'subsec')*1000),
-        CASE WHEN finish.kind='voice.finished' THEN 1 ELSE 0 END
+          END, 'subsec')*1000)),
+        CASE WHEN finish.kind='voice.finished' THEN 1 ELSE 2 END
       FROM calls start LEFT JOIN boundaries finish ON finish.seq=start.end_seq
-      JOIN sessions s ON s.id=start.session_id;
+      JOIN sessions s ON s.id=start.session_id ORDER BY start.seq;
 
     -- Earlier call boundaries may have been pruned from the diagnostic log.
     INSERT INTO conversation_call_gaps

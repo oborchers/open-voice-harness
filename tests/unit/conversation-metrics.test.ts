@@ -1,10 +1,14 @@
 import { expect, test } from 'bun:test';
 import { conversationId, effectiveConfig, usageReport } from '@ovh/core';
+import type { Store } from '@ovh/core';
+import { FakeLive } from '@ovh/live';
 import { parseId } from '@ovh/core/contracts';
 import type { ConversationUsage } from '@ovh/core/contracts';
 import { conversationApi } from '../../packages/server/src/ingress/conversation-api';
 import { sessionReport } from '../../packages/server/src/ingress/report';
-import { fixture } from './relay-fixture';
+import { CallGuard } from '../../packages/server/src/ingress/call-guard';
+import { digest, fixture } from './relay-fixture';
+import { virtualTime } from './time';
 import { clock, database, harness } from './helpers';
 import { migrations } from '../../packages/core/src/migrations';
 import { initializeVersionedSchema } from '../../packages/core/src/sqlite-schema';
@@ -111,12 +115,14 @@ test('the most recent call duration resets at takeover but not at a valid resume
       providerGen: f.state().providerGen,
       phase: 'started',
       reason: 'go_away',
+      droppedInputMs: 0,
     });
     f.emit({
       type: 'transportRenewed',
       providerGen: f.state().providerGen,
       phase: 'completed',
       reason: 'go_away',
+      droppedInputMs: 0,
     });
     expect(f.relay.describeCall('fixture')).toMatchObject({ id: secondId, durationSeconds: 12 });
     f.time.advance(8000);
@@ -142,35 +148,89 @@ test('the most recent call duration resets at takeover but not at a valid resume
   }
 });
 
-test('an unfinished call keeps its recorded lower bound after a process restart', () => {
+test('a valid resume after process loss retains call identity and excludes the unobserved interval', () => {
   const db = database();
   try {
-    let now = Date.parse(clock.now());
-    const time = { now: () => new Date(now).toISOString() };
-    const { store } = harness(db, time);
+    const time = virtualTime();
+    const { store } = harness(db, time.clock);
     const { id } = store.create('/workspace');
-    store.voice.calls.start(id, 'live-call', now);
-    now += 30000;
-    store.voice.calls.observe(id, 'live-call', now);
-    now += 10000;
+    const profile = {
+      ...effectiveConfig([], false).values.profile,
+      idle: { maxCallSeconds: 0, safetyCloseAfterSeconds: 0 },
+    };
+    const link = { caller: 'fixture', send: () => true, close() {} };
+    const guard = (owner: Store, timeline: ReturnType<typeof virtualTime>, token: string) =>
+      new CallGuard(
+        {
+          store: owner,
+          profile,
+          sessionId: id,
+          scheduler: timeline.scheduler,
+          live: new FakeLive(),
+          token: () => token,
+        },
+        { signal() {}, end() {} },
+      );
+    const first = guard(store, time, 'first-call');
+    const initial = store.claimVoice(id, 0, { token: 'first-resume' }, digest);
+    first.claim(link, initial.resumed);
+    time.advance(40000);
     expect(store.voice.calls.total(id)).toMatchObject({ durationMs: 40000, complete: true });
-    now += 60000;
-    const restarted = harness(db, time).store;
+
+    // The old scheduler is lost. The last durable checkpoint predates the restart.
+    const later = virtualTime();
+    later.advance(100000);
+    const restarted = harness(db, later.clock).store;
     expect(restarted.voice.calls.total(id)).toMatchObject({ durationMs: 30000, complete: false });
-    restarted.voice.calls.start(id, 'next-call', now);
-    restarted.voice.calls.finish(id, 'next-call', now + 8000);
-    expect(restarted.voice.calls.total(id)).toMatchObject({ durationMs: 38000, complete: false });
+    restarted.recordEvent(id, 'server.started', {});
+    const next = guard(restarted, later, 'different-id');
+    const claim = restarted.claimVoice(
+      id,
+      initial.session.clientGen,
+      {
+        token: 'second-resume',
+        resumeToken: 'first-resume',
+      },
+      digest,
+    );
+    expect(claim.resumed).toBe(true);
+    next.claim(link, claim.resumed);
+    later.advance(8000);
+    expect(next.describe(link.caller, 'ready')).toMatchObject({
+      id: 'first-call',
+      durationSeconds: 38,
+    });
+    expect(restarted.voice.calls.total(id)).toMatchObject({
+      durationMs: 38000,
+      complete: false,
+      active: true,
+    });
+    const report = sessionReport(restarted.events(0, undefined, id), profile, {
+      asOf: later.clock.now(),
+    });
+    expect(report.call?.durationMs).toBe(38000);
+    next.close();
+    expect(restarted.voice.calls.total(id)).toMatchObject({
+      durationMs: 38000,
+      complete: false,
+      active: false,
+    });
+    expect(later.pending).toBe(0);
   } finally {
     db.close();
   }
 });
 
-test('migration recovers retained call intervals and marks an interrupted legacy call', () => {
+test('schema 5 upgrades retained call intervals and marks an interrupted call', () => {
   const db = database();
   try {
-    initializeVersionedSchema(db, migrations.slice(0, -1));
+    initializeVersionedSchema(
+      db,
+      migrations.filter(({ version }) => version <= 5),
+    );
     const id = parseId('ses', 'ses_00000000000000000000000001');
-    const at = (second: number) => new Date(Date.parse(clock.now()) + second * 1000).toISOString();
+    const at = (second: number) =>
+      new Date(Date.parse(clock.now()) + second * 1000 + 123).toISOString();
     db.query('INSERT INTO sessions VALUES (?,?,?)').run(id, '/workspace', '{}');
     db.query(
       'INSERT INTO conversations (session_id,title,created_at,activity_at) VALUES (?,?,?,?)',
