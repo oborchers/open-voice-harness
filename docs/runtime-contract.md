@@ -156,7 +156,7 @@ existing `[profile]` configuration keys still work in configuration files.
 
 ### SQLite schema version
 
-The current development build uses SQLite schema version 6. The last entry in the
+The current development build uses SQLite schema version 8. The last entry in the
 [migration register](../packages/core/src/migrations/index.ts) determines the
 version for a given build. Startup and token commands apply the same migrations
 to a fresh database or upgrade an older one in place.
@@ -169,6 +169,12 @@ Version 6 records call intervals independently of the diagnostic log, recovers
 intervals from retained call events, and indexes usage by conversation. An
 interval with no confirmed end remains incomplete. Earlier diagnostic events
 stay available in their conversation reports.
+Version 7 records whether title generation was attempted and whether the
+current title came from the user or a model.
+Version 8 indexes embedded files in the stored answers from Agent Client Protocol
+tasks, including older results. Each index entry points to its original task
+and output record. Downloads read that record's bytes. Deleting the task
+removes its file references with its journal.
 
 OVH rejects newer versions and unversioned databases with existing schema objects.
 The error reports the database path and the found and expected versions. The
@@ -1039,6 +1045,10 @@ Browser exceptions are explicit method/path pairs:
   tokens, command lines and credentials. If this server cannot offer local
   editing, the snapshot includes a relative display path to `profile.toml`.
 - `GET` and `PUT` for `/v1/settings/approvals`, `/v1/settings/earcons` and `/v1/settings/live`.
+- `GET` and `PUT` for `/v1/settings/updates`. Reads show the running build and the
+  state of the release check. An authenticated same-origin browser can save the
+  server-wide preference with `PUT`. The server starts a background check on
+  demand when enabled and shares the result across browsers for an hour.
 - `GET /v1/settings/client-access` for the browser operator. This reports the
   authentication mode, issued token IDs and permissions, the active configured
   token ID if present, and OAuth clients with an active grant when remote OAuth
@@ -2268,13 +2278,21 @@ model gets the receipt as its function result, including the acknowledgement
 from `_meta.ansage` when supplied.
 
 The tool journal records the task ID, server, account and original conversation.
-Background polling honors `pollIntervalMs` with a 250 ms minimum. It checks the server's task status and
-resumes pending work on startup, including in an unselected conversation.
-Hanging up leaves an acknowledged task open. An aborted call without a receipt
-is never replayed. Network loss and missing credentials pause polling. The
-retry starts at five seconds, doubles up to one minute, and ends 24 hours
-after task creation. A known handle can resume after sign-in when the original
-server confirms access. An expired or missing handle closes the task as expired.
+Hanging up leaves an acknowledged task open. On startup, a due poll checks
+`tasks/get` on the original endpoint, including for an unselected conversation.
+Background polling honors `pollIntervalMs` with a 250 ms minimum during the
+first 24 hours. Transport failures and missing credentials use a retry delay
+that starts at five seconds and doubles up to one minute. After 24 hours,
+successful polls and retries use a minimum delay of 15 minutes, for up to
+96 poll attempts per task in a day. Each confirmed task status check has
+a one-minute deadline. Missing credentials pause requests and appear as
+`waitingForAuth`. A known handle can resume after sign-in when the original
+server confirms access. A changed endpoint receives no request.
+
+An acknowledged task stays open through a network or authentication failure.
+The server controls retention. Its reported retention time can pass while the
+result is still available. A server response reporting a missing or expired
+handle closes the task as expired. Deleting its conversation ends local polling.
 A successful `tasks/cancel` closes it as cancelled. Ask first requires explicit
 approval for cancellation. The final state and back-channel message commit together.
 The message arrives once as external content from the server. Completed tasks
@@ -2290,8 +2308,11 @@ the task closes. Use `mcp_task_cancel` with that ID to request cancellation. Add
 explicit profile tool allowlist to make them available to voice. For
 `ask_session` and `ask_chief` tools that declare `request_id`, Open Voice Harness
 uses a stable key and saves the exact arguments before sending. If the receipt
-is lost, it recovers the handle by repeating those same arguments with the original account. Other tool
-calls keep the existing unknown-outcome behavior after an ambiguous dispatch.
+is lost, it can recover the handle during the first 24 hours by repeating those
+same arguments with the original account. When that window ends without a
+receipt, the outcome is unknown. An aborted call without a receipt is never
+replayed. Other tool calls keep the existing unknown-outcome behavior after
+an ambiguous dispatch.
 
 Voice provider calls enter the reusable core `EffectGate`, which owns the existing
 durable `ToolCalls` journal, validation, hooks and execution. The tool dispatch code
@@ -2339,12 +2360,36 @@ by the first exchange. The authorization-code exchange uses the sign-in flow's
 five-minute deadline.
 Logout removes local access. Provider-side revocation is separate.
 
-Open **Settings → MCP servers** to check configured servers and sign in or out
-from the browser. The page shows the same connection checks as the command line,
-including servers outside the current profile. It also shows access token expiry
-when the provider supplies it. Older grants show an expiry after their next
-token exchange if the provider supplies one. Sign-out removes the shared local
-grant. It affects all operators using this OVH home.
+Open **Settings → MCP servers** to manage outgoing connections from Open Voice
+Harness. A direct loopback browser operator can add a Streamable HTTP
+connection for the working folder. Enter an HTTPS address or an HTTP loopback
+address. Use OAuth or refer to a bearer token by the name of its server
+environment variable. The browser form excludes URL credentials, queries and
+fragments so it can store and display the address without embedding tokens.
+Use the configuration files for endpoints that require query parameters or
+local commands. The page shows each source, including entries excluded by
+the active server selection. Opening it never starts a local command.
+
+Connection settings and enablement are saved under the OVH home for the
+working folder. The source files stay intact. A new connection can be checked
+with **Reload Tools** as soon as it is saved. The active server selection
+still applies. Editing an existing connection saves the new target for the
+next server restart. **Check saved address** contacts the displayed saved
+target without switching the running connection or publishing tools. You can
+reload the current connection's tools until the restart. Disabling a server
+immediately blocks new calls through OVH's existing routes for that server.
+Already dispatched calls retain their original connection and outcome.
+If the voice provider cannot withdraw declarations mid-call, the old tool
+names can remain visible until the next call.
+
+If the saved configuration changes after the browser displays it, the check
+returns a conflict without contacting either endpoint. Refresh the settings
+and check the newly displayed address.
+
+Authenticated browser operators can still check loaded servers, reload tools
+and manage OAuth sign-in. The page shows access token expiry when the provider
+supplies it. Sign-out removes the shared local grant for this OVH home.
+Programs connecting to Open Voice Harness use their own client permissions.
 
 **Reload Tools** reads every tool page for one enabled server in the selected
 conversation. It replaces that server’s catalog after all pages succeed. The

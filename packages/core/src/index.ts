@@ -64,7 +64,13 @@ export { messageScope } from './messages';
 
 export { voiceApprovalMode } from './approval-mode';
 export { parseApprovalSettings } from './validation';
-export { parseMcpServerInput } from './validation';
+export {
+  parseMcpServerInput,
+  parseMcpConnectionInput,
+  parseMcpConnectionCheckInput,
+  parseMcpEnabledInput,
+  parseMcpConnectionPreferences,
+} from './validation';
 
 export { parseExternalAgentSubmit, parseAgentTaskInput, parseAgentResultInput } from './validation';
 export { parseTypedMessageInput, parseAttachmentUpload } from './validation';
@@ -74,6 +80,7 @@ export { parseCapabilityChange, parseCodingAgentTokenChange } from './validation
 export { parseAgentCheck, parseAgentSelection } from './validation';
 
 export { parseCallLimitsInput, parseEarconSettingsInput } from './validation';
+export { parseUpdateCheckPreference } from './validation';
 
 export { parseLiveAdapterDescriptor, readLiveUsage } from './validation';
 

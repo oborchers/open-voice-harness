@@ -3,10 +3,16 @@ import { Protocol, type RequestOptions } from '@modelcontextprotocol/sdk/shared/
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { ResultSchema } from '@modelcontextprotocol/sdk/types.js';
 import {
+  CreateTaskResultV2Schema,
   hasTaskServerCapabilityV2,
   withTaskCapabilityV2,
 } from '@modelcontextprotocol/ext-tasks/core/v2';
 import type { JsonValue, McpRuntime } from '@ovh/core/contracts';
+
+export function mcpTaskReceipt(result: JsonValue) {
+  const parsed = CreateTaskResultV2Schema.safeParse(result);
+  return parsed.success ? parsed.data : undefined;
+}
 
 const version = '2026-07-28';
 const clientInfo = { name: 'open-voice-harness', version: '0.1.0' };

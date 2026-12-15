@@ -1,8 +1,18 @@
-import { mkdirSync, readFileSync, writeFileSync, existsSync, rmSync, statSync } from 'node:fs';
+import {
+  accessSync,
+  constants,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+  existsSync,
+  rmSync,
+  statSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { InputError, parseId } from '@ovh/core/contracts';
 import type {
   AttachmentId,
+  AttachmentAvailability,
   AttachmentPolicy,
   AttachmentUpload,
   ConversationAttachment,
@@ -14,6 +24,22 @@ import { identity } from './runtime';
 const cacheBytes = 8 * 1024 * 1024;
 const cacheFiles = 128;
 type Cached = { attachment: ConversationAttachment; data?: string };
+
+function failure(error: unknown): 'missing' | 'forbidden' | undefined {
+  const code = (error as NodeJS.ErrnoException).code;
+  if (code === 'ENOENT' || code === 'ENOTDIR') return 'missing';
+  if (code === 'EACCES' || code === 'EPERM') return 'forbidden';
+}
+
+function readableFile(path: string): AttachmentAvailability {
+  try {
+    if (!statSync(path).isFile()) return 'unavailable';
+    accessSync(path, constants.R_OK);
+    return 'available';
+  } catch (error) {
+    return failure(error) ?? 'unavailable';
+  }
+}
 
 /** Only generated IDs enter paths. User filenames are display metadata. */
 export class AttachmentFiles implements ConversationAttachments {
@@ -71,22 +97,28 @@ export class AttachmentFiles implements ConversationAttachments {
     this.remember(key, { attachment });
     return attachment;
   }
-  read(session: SessionId, id: AttachmentId): Uint8Array {
-    this.metadata(session, id);
-    return readFileSync(this.path(session, id));
-  }
-  exists(session: SessionId, id: AttachmentId): boolean {
+  download(session: SessionId, id: AttachmentId): ReturnType<ConversationAttachments['download']> {
     const path = this.path(session, id);
-    return (
-      statSync(path, { throwIfNoEntry: false })?.isFile() === true &&
-      statSync(`${path}.json`, { throwIfNoEntry: false })?.isFile() === true
-    );
+    try {
+      // Read both files afresh, even when the model path has cached this upload.
+      const attachment = JSON.parse(readFileSync(`${path}.json`, 'utf8')) as ConversationAttachment;
+      return { attachment, bytes: readFileSync(path) };
+    } catch (error) {
+      const status = failure(error);
+      if (status) return { status };
+      throw error;
+    }
+  }
+  availability(session: SessionId, id: AttachmentId): AttachmentAvailability {
+    const path = this.path(session, id);
+    const metadata = readableFile(`${path}.json`);
+    return metadata === 'available' ? readableFile(path) : metadata;
   }
   source(session: SessionId, id: AttachmentId) {
     const attachment = this.metadata(session, id);
     const location = this.path(session, id);
     const prior = this.cache.get(location)?.data;
-    const data = prior ?? Buffer.from(this.read(session, id)).toString('base64');
+    const data = prior ?? readFileSync(location).toString('base64');
     if (prior === undefined && data.length <= cacheBytes)
       this.remember(location, { attachment, data });
     return { attachment, data, location };

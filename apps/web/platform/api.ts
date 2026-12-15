@@ -8,6 +8,11 @@ import type {
   Task,
   UserRequestAnswer,
   McpSettings,
+  McpConnectionInput,
+  McpConnectionChange,
+  McpConnectionCheck,
+  McpConnectionCheckInput,
+  McpEnabledInput,
   McpSignIn,
   McpToolReload,
 } from '@ovh/core/contracts';
@@ -16,6 +21,8 @@ import type {
   CallEnd,
   CallLimits,
   CallLimitsInput,
+  UpdateCheckPreference,
+  UpdateSettings,
   CallStatus,
   BrowserEffectiveConfig,
   InstructionSettings,
@@ -63,12 +70,17 @@ export interface Api {
   reloadSkills(): Promise<SkillSettings>;
   saveSkillSettings(input: SkillSettingsInput): Promise<SkillSettings>;
   mcpSettings(): Promise<McpSettings>;
+  mcpSaveConnection(input: McpConnectionInput): Promise<McpConnectionChange>;
+  mcpSetEnabled(input: McpEnabledInput): Promise<McpConnectionChange>;
+  mcpCheckSaved(input: McpConnectionCheckInput): Promise<McpConnectionCheck>;
   mcpSignIn(server: string): Promise<McpSignIn>;
   mcpSignOut(server: string): Promise<void>;
   mcpReloadTools(server: string): Promise<McpToolReload>;
   saveSetup(input: SetupInput): Promise<SetupResult>;
   callLimits(): Promise<CallLimits>;
   saveCallLimits(value: CallLimitsInput): Promise<CallLimits>;
+  updateSettings(): Promise<UpdateSettings>;
+  saveUpdateSettings(value: UpdateCheckPreference): Promise<UpdateSettings>;
   earconSettings(): Promise<import('@ovh/core/contracts').EarconSettings>;
   saveEarconSettings(
     value: import('@ovh/core/contracts').EarconSettingsInput,
@@ -105,6 +117,7 @@ export interface Api {
     key: string,
   ): Promise<AttachmentId>;
   message(conversation: string, id: string): Promise<TypedMessage>;
+  downloadAttachment(conversation: string, id: AttachmentId): Promise<Blob>;
   cancelMessage(conversation: string, id: string): Promise<TypedMessage>;
   /** Accepted at once; progress arrives on the event stream. */
   send(conversation: string, input: TypedMessageInput, key: string): Promise<void>;
@@ -228,10 +241,14 @@ function voiceSettingsApi(
   | 'saveLiveSettings'
   | 'callLimits'
   | 'saveCallLimits'
+  | 'updateSettings'
+  | 'saveUpdateSettings'
 > {
   return {
     callLimits: () => json('/v1/settings/call-limits'),
     saveCallLimits: (value) => json('/v1/settings/call-limits', 'PUT', value),
+    updateSettings: () => json('/v1/settings/updates'),
+    saveUpdateSettings: (value) => json('/v1/settings/updates', 'PUT', value),
     earconSettings: () => json('/v1/settings/earcons'),
     saveEarconSettings: (value) => json('/v1/settings/earcons', 'PUT', value),
     liveSettings: (includeCatalog) => json(liveSettingsPath(includeCatalog)),
@@ -242,9 +259,21 @@ function voiceSettingsApi(
 
 function mcpSettingsApi(
   json: Json,
-): Pick<Api, 'mcpSettings' | 'mcpSignIn' | 'mcpSignOut' | 'mcpReloadTools'> {
+): Pick<
+  Api,
+  | 'mcpSettings'
+  | 'mcpSaveConnection'
+  | 'mcpSetEnabled'
+  | 'mcpCheckSaved'
+  | 'mcpSignIn'
+  | 'mcpSignOut'
+  | 'mcpReloadTools'
+> {
   return {
     mcpSettings: () => json(mcpSettings),
+    mcpSaveConnection: (input) => json(`${mcpSettings}/connection`, 'PUT', input),
+    mcpSetEnabled: (input) => json(`${mcpSettings}/enabled`, 'PUT', input),
+    mcpCheckSaved: (input) => json(`${mcpSettings}/check-saved`, 'POST', input),
     mcpSignIn: (server) => json(`${mcpSettings}/sign-in`, 'POST', { server }),
     mcpReloadTools: (server) => json(`${mcpSettings}/reload-tools`, 'POST', { server }),
     async mcpSignOut(server) {
@@ -283,7 +312,10 @@ async function readConversation(json: Json, id: string, includeAttachmentStatus 
 function conversationReads(
   fetch: typeof globalThis.fetch,
   json: Json,
-): Pick<Api, 'conversations' | 'searchConversations' | 'view' | 'conversationUsage'> {
+): Pick<
+  Api,
+  'conversations' | 'searchConversations' | 'view' | 'conversationUsage' | 'downloadAttachment'
+> {
   return {
     conversations: (cursor) => json(cursor === undefined ? base : `${base}?cursor=${cursor}`),
     searchConversations: (query, cursor, signal) => {
@@ -295,6 +327,12 @@ function conversationReads(
       }).then(jsonResponse<ConversationSearchPage>);
     },
     view: (id, options) => readConversation(json, id, options?.includeAttachmentStatus),
+    async downloadAttachment(conversation, id) {
+      const path = `${base}/${encodeURIComponent(conversation)}/attachments/${encodeURIComponent(id)}`;
+      const response = await fetch(path, { method: 'GET', credentials: 'same-origin' });
+      if (!response.ok) throw await failure(response);
+      return response.blob();
+    },
     conversationUsage: (id, signal) =>
       fetch(`${base}/${encodeURIComponent(id)}/usage`, {
         credentials: 'same-origin',

@@ -331,13 +331,30 @@ Upload a file with `POST /v1/conversations/{id}/attachments`, using
 `reference`, `kind`, `name`, `mediaType` and decoded `size`.
 `GET /v1/conversations/{id}/attachments/{attachment}` returns the bytes with
 attachment disposition and `nosniff`. It uses the same authentication and
-Origin rules. Another conversation cannot reference this upload.
+Origin rules. Another conversation cannot reference this upload. A missing
+attachment, including one whose content was removed after a successful
+availability check, returns HTTP 404. Denied file access returns HTTP 403.
 
 Add `includeAttachmentStatus=true` to `GET /v1/conversations/{id}` to annotate
 local attachment references in the returned transcript page. The optional
-`availability` field reports `available` or `missing` at read time. This
-check reads file metadata without opening the attachment. References the
-server cannot check have no availability field.
+`availability` field reports `available` or `missing` at read time. If the
+check cannot confirm either state, `availabilityIssue` reports `forbidden`
+for denied access or `unavailable` for other storage failures. This check
+uses filesystem metadata and read permissions without opening the attachment.
+References outside the requested conversation have neither field.
+
+The browser's **Files** view uses these pages and groups exact references
+while retaining links to each contribution. Equal filenames do not group
+uploads. Only recorded attachment references appear in the view. Text paths
+and links in ordinary replies do not add files. The view fetches file content
+when the user requests a download. When a refresh fails, the view identifies
+the last known status and offers to check again.
+
+Files actually embedded in the current answer from an Agent Client Protocol
+(ACP) task appear on its result contribution. Each download reads the
+recorded content from that task, even when two tasks used the same resource
+URI. The server does not dereference resource links. Replayed history,
+internal thoughts and paths in text do not contribute result files.
 
 `GET /v1/conversations` reports these limits as `attachments`, so that the
 browser can refuse a file before uploading it.

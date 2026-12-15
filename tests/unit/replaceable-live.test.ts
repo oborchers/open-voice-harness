@@ -126,7 +126,7 @@ test.each([['new'], []])(
       instructions: profileText('fixture'),
       tools: [tool('a__old'), tool('b__other'), tool('mcp_call')],
     });
-    const reload = mcpVoiceTools(
+    const { update: reload, status } = mcpVoiceTools(
       owner,
       () => true,
       () => current,
@@ -149,6 +149,9 @@ test.each([['new'], []])(
       tools: names.map(() => ({ direct: 'current-call' })),
     });
     expect(await reload('a', same)).toMatchObject({ directUpdate: 'unchanged' });
+    expect(status(same.tools, false)).toEqual(
+      same.tools.map((tool) => ({ ...tool, direct: 'unavailable', generic: 'unavailable' })),
+    );
     expect(requests).toEqual([current.map(({ name }) => name), current.map(({ name }) => name)]);
     reject();
     expect(await reload('a', same)).toMatchObject({ directUpdate: 'current-call' });

@@ -12,6 +12,8 @@ const target = {
   tool: 'ask_session',
 };
 const remoteId = 'result-1';
+const day = 24 * 60 * 60 * 1000;
+const slowInterval = 15 * 60 * 1000;
 const reply = {
   content: [{ type: 'text', text: 'Use the debug build.' }],
   structuredContent: { answer: 'Use the debug build.' },
@@ -129,17 +131,62 @@ function setup(receive = true, pollIntervalMs = 1000) {
   };
 }
 
-test('unavailable MCP tasks back off up to a minute and expire after a day', async () => {
+test('unavailable MCP tasks back off to a minute, then poll only 96 times per day', async () => {
   const f = setup();
   try {
     for (const delay of [1000, 5000, 10000, 20000, 40000, 60000, 60000]) await f.advance(delay);
     expect(
       f.attempts.map(Date.parse).map((time, index, times) => time - (times[index - 1] ?? time)),
     ).toEqual([0, 5000, 10000, 20000, 40000, 60000, 60000]);
-    const created = Date.parse(f.state()!.createdAt);
-    await f.advance(24 * 60 * 60 * 1000 - (Date.parse(f.clock.now()) - created));
+    const elapsed = Date.parse(f.clock.now()) - Date.parse(f.state()!.createdAt);
+    await f.advance(day - elapsed);
+    const attempts = f.attempts.length;
+    for (let elapsed = 0; elapsed < day; elapsed += slowInterval) {
+      await f.advance(slowInterval - 1);
+      expect(Date.parse(f.state()!.nextPollAt!) - Date.parse(f.clock.now())).toBe(1);
+      await f.advance(1);
+    }
+    expect(f.attempts.length - attempts).toBe(96);
+    expect(f.state()?.state).toBe('working');
+    expect(f.store.messages(f.sessionId)).toHaveLength(0);
+  } finally {
+    f.close();
+  }
+});
+
+test('a missing acknowledgement stays unknown when the recovery window ends', async () => {
+  const f = setup(false);
+  try {
+    await f.advance(day);
+    expect(f.replays).toHaveLength(1);
+    f.recoverReceipt();
     await f.advance(0);
-    expect(f.state()?.state).toBe('expired');
+    expect(f.replays).toHaveLength(1);
+    expect(f.attempts).toHaveLength(0);
+    expect(f.state()).toMatchObject({ state: 'unknown' });
+    expect(f.store.messages(f.sessionId)).toHaveLength(1);
+  } finally {
+    f.close();
+  }
+});
+
+test('a confirmed task survives days without credentials', async () => {
+  const f = setup();
+  try {
+    f.account();
+    await f.advance(3 * day);
+    expect(f.state()).toMatchObject({ state: 'working', waitingForAuth: true });
+    expect(f.store.messages(f.sessionId)).toHaveLength(0);
+    expect(f.attempts).toHaveLength(0);
+    const remaining = Date.parse(f.state()!.nextPollAt!) - Date.parse(f.clock.now());
+    expect(remaining).toBeGreaterThan(0);
+    expect(remaining).toBeLessThanOrEqual(slowInterval);
+    await f.advance(remaining - 1);
+    f.account(target.account);
+    f.respond('completed');
+    await f.advance(1);
+    expect(f.attempts).toHaveLength(1);
+    expect(f.state()).toMatchObject({ state: 'completed', result: reply });
     expect(f.store.messages(f.sessionId)).toHaveLength(1);
   } finally {
     f.close();
@@ -250,6 +297,18 @@ test.each([0, 1])('a server poll interval of %i ms is raised to 250 ms', async (
   const f = setup(true, interval);
   try {
     await f.advance(249);
+    expect(f.attempts).toHaveLength(0);
+    await f.advance(1);
+    expect(f.attempts).toHaveLength(1);
+  } finally {
+    f.close();
+  }
+});
+
+test('a provider poll interval longer than one timer is still honored', async () => {
+  const f = setup(true, 30 * day);
+  try {
+    await f.advance(30 * day - 1);
     expect(f.attempts).toHaveLength(0);
     await f.advance(1);
     expect(f.attempts).toHaveLength(1);

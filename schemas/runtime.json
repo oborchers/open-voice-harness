@@ -7476,6 +7476,10 @@
         "availability": {
           "enum": ["available", "missing"],
           "description": "Reported for local attachments when the conversation view checks file availability."
+        },
+        "availabilityIssue": {
+          "enum": ["forbidden", "unavailable"],
+          "description": "Why this local attachment could not be checked. Forbidden means access was denied. Unavailable means the storage check failed for another reason."
         }
       },
       "required": ["kind", "reference"]
@@ -9355,6 +9359,28 @@
       },
       "required": ["selected", "selectedOrigin", "adapters", "applies"]
     },
+    "UpdateCheckPreference": {
+      "description": "Whether this server checks for a newer release when the Updates page is open.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" }
+      },
+      "required": ["enabled"]
+    },
+    "UpdateSettings": {
+      "description": "The running build and the state of its background release check.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "runningVersion": { "type": "string" },
+        "status": { "enum": ["disabled", "checking", "unavailable", "current", "available"] },
+        "availableVersion": { "type": "string" },
+        "instructions": { "type": "string" }
+      },
+      "required": ["enabled", "runningVersion", "status"]
+    },
     "CallLimitsInput": {
       "type": "object",
       "description": "Working-folder and profile overrides. Omit a limit to inherit it. Zero disables it.",
@@ -9592,6 +9618,66 @@
       },
       "required": ["label", "value", "source"]
     },
+    "McpConnectionInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "server": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,62}$" },
+        "url": { "type": "string", "format": "uri", "maxLength": 2048 },
+        "oauth": { "type": "boolean" },
+        "bearerEnvironment": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" }
+      },
+      "required": ["server", "url"]
+    },
+    "McpEnabledInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "server": { "type": "string", "minLength": 1 },
+        "enabled": { "type": "boolean" }
+      },
+      "required": ["server", "enabled"]
+    },
+    "McpConnectionPreferences": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "connections": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/McpConnectionInput" }
+        },
+        "disabled": { "type": "array", "items": { "type": "string" } }
+      },
+      "required": ["connections", "disabled"]
+    },
+    "McpConnectionChange": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "saved": { "const": true },
+        "restartRequired": { "type": "boolean" },
+        "tools": { "$ref": "#/$defs/McpToolReload" }
+      },
+      "required": ["saved", "restartRequired"]
+    },
+    "McpConnectionCheck": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "status": { "enum": ["ok", "needs auth", "error"] },
+        "target": { "type": "string" }
+      },
+      "required": ["status", "target"]
+    },
+    "McpConnectionCheckInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "server": { "type": "string" },
+        "revision": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+      },
+      "required": ["server", "revision"]
+    },
     "McpServerStatus": {
       "type": "object",
       "additionalProperties": false,
@@ -9600,6 +9686,22 @@
         "sourcePath": { "type": "string", "description": "Configuration path for display only." },
         "transport": { "enum": ["stdio", "http", "unsupported"] },
         "status": { "enum": ["ok", "needs auth", "error"] },
+        "checked": { "type": "boolean" },
+        "source": { "enum": ["settings", "global", "project", "codex"] },
+        "activeTarget": { "type": "string" },
+        "savedTarget": { "type": "string" },
+        "savedRevision": {
+          "type": "string",
+          "description": "Identifies the saved connection displayed for an explicit check."
+        },
+        "restartRequired": { "type": "boolean" },
+        "enabled": { "type": "boolean" },
+        "editable": { "$ref": "#/$defs/McpConnectionInput" },
+        "tools": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/McpReloadedTool" },
+          "description": "Tools discovered for this conversation and their present call availability."
+        },
         "selected": { "type": "boolean" },
         "oauth": { "type": "boolean" },
         "signedIn": {
@@ -9623,6 +9725,7 @@
         },
         "configFiles": { "type": "array", "items": { "type": "string" } },
         "configError": { "type": "boolean" },
+        "canManage": { "type": "boolean" },
         "profileFile": { "type": "string" }
       },
       "required": ["servers", "configFiles", "configError", "profileFile"]
@@ -10333,6 +10436,15 @@
         "response": "McpSignIn"
       }
     },
+    "/v1/settings/mcp/connection": {
+      "put": { "request": "McpConnectionInput", "response": "McpConnectionChange" }
+    },
+    "/v1/settings/mcp/enabled": {
+      "put": { "request": "McpEnabledInput", "response": "McpConnectionChange" }
+    },
+    "/v1/settings/mcp/check-saved": {
+      "post": { "request": "McpConnectionCheckInput", "response": "McpConnectionCheck" }
+    },
     "/v1/settings/mcp/sign-out": {
       "post": {
         "request": "McpServerInput",
@@ -10867,6 +10979,15 @@
             "schema": { "type": "boolean", "default": true }
           }
         ]
+      }
+    },
+    "/v1/settings/updates": {
+      "get": {
+        "response": "UpdateSettings"
+      },
+      "put": {
+        "request": "UpdateCheckPreference",
+        "response": "UpdateSettings"
       }
     },
     "/v1/settings/call-limits": {

@@ -1,7 +1,6 @@
 import Ajv from 'ajv';
 import addFormats from 'ajv-formats';
 import Ajv2020 from 'ajv/dist/2020.js';
-import { CreateTaskResultV2Schema } from '@modelcontextprotocol/ext-tasks/core/v2';
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { ValidateFunction, AnySchema } from 'ajv';
 import type {
@@ -18,6 +17,7 @@ import type {
   McpTaskTarget,
   McpTasksInput,
   McpTaskCancelInput,
+  McpReloadedTool,
   ResolvedSources,
   McpServerConfig,
   ToolExecutionContext,
@@ -29,6 +29,7 @@ import type { Tools } from './registry';
 import { mcpProjection } from './mcp-projection';
 import { McpResults } from './mcp-limits';
 import { McpClient } from './mcp-client';
+import { mcpTaskReceipt } from './mcp-july';
 
 function mcpNameHash(value: string, digest: Digest): string {
   return digest.hash(value).slice(0, 20);
@@ -55,6 +56,7 @@ interface Route {
   projectedBytes: number;
   validate?: ValidateFunction;
 }
+type CatalogTool = Pick<McpReloadedTool, 'name' | 'qualifiedName'>;
 
 function fields(value: JsonValue | undefined): Record<string, JsonValue> {
   return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
@@ -62,7 +64,9 @@ function fields(value: JsonValue | undefined): Record<string, JsonValue> {
 
 /** No connection on construction. Routing never parses or reverses a provider name. */
 export class McpTools implements McpCall {
-  private readonly servers: Map<string, McpClient>;
+  private readonly servers = new Map<string, McpClient>();
+  private readonly disabled = new Set<string>();
+  private readonly disabledCatalogs = new Map<McpClient, CatalogTool[]>();
   private readonly results: McpResults;
   private readonly routes = new Map<string, Route>();
   private readonly directBytes = new Map<McpClient, number>();
@@ -82,12 +86,40 @@ export class McpTools implements McpCall {
     private readonly tasks?: McpTaskPort,
   ) {
     this.results = new McpResults(() => runtime.nonce());
-    this.servers = new Map(
-      sources.mcpServers.map((source) => {
-        const client = new McpClient(source, runtime, () => this.forget(client));
-        return [source.name, client];
-      }),
-    );
+    this.syncSources(sources.mcpServers, () => true);
+  }
+  syncSources(sources: ResolvedSources['mcpServers'], enabled: (name: string) => boolean): void {
+    for (const source of sources) {
+      const { name } = source;
+      let client = this.servers.get(name);
+      if (!client) {
+        const added = new McpClient({ ...source }, this.runtime, () => this.forget(added));
+        this.servers.set(name, added);
+        client = added;
+      }
+      if (enabled(name)) {
+        this.disabled.delete(name);
+        this.disabledCatalogs.delete(client);
+      } else if (!this.disabled.has(name)) {
+        const catalog = this.catalog(name);
+        if (catalog) this.disabledCatalogs.set(client, catalog);
+        this.disabled.add(name);
+        client.changes.tools++;
+        this.forget(client);
+        // Keep the transport: calls and remote tasks accepted before disable still own it.
+      }
+    }
+  }
+  private available(name: string): McpClient | undefined {
+    return this.disabled.has(name) ? undefined : this.servers.get(name);
+  }
+  catalog(name: string): CatalogTool[] | undefined {
+    const server = this.servers.get(name);
+    if (!server) return;
+    if (this.disabled.has(name)) return this.disabledCatalogs.get(server);
+    const routes = this.serverRoutes(server);
+    if (!routes.size && !this.completeCatalogs.has(server)) return;
+    return [...routes].map(([qualifiedName, route]) => ({ name: route.tool, qualifiedName }));
   }
   taskClient(server: string): McpClient | undefined {
     return this.servers.get(server);
@@ -95,14 +127,19 @@ export class McpTools implements McpCall {
   warmCatalog(): void {
     for (const server of this.servers.values()) {
       // Executables start only through discovery, with its hooks and disclosure.
-      if (server.source.config.transport !== 'http' || this.directBytes.has(server)) continue;
+      if (
+        this.disabled.has(server.source.name) ||
+        server.source.config.transport !== 'http' ||
+        this.directBytes.has(server)
+      )
+        continue;
       server.warmCatalog();
     }
   }
   list(): JsonValue {
     return [...this.servers.values()].map((server) => ({
       name: server.source.name,
-      status: server.status,
+      status: this.disabled.has(server.source.name) ? 'disabled' : server.status,
       changes: { ...server.changes },
       importedExecutable:
         server.source.source === 'codex' && server.source.config.transport === 'stdio',
@@ -175,7 +212,7 @@ export class McpTools implements McpCall {
     return { tools, unavailable };
   }
   async discover(name: string, signal?: AbortSignal, cursor?: string): Promise<JsonValue> {
-    const server = this.servers.get(name);
+    const server = this.available(name);
     if (!server) return { status: 'unavailable' };
     const announcement = this.disclose(server);
     if (announcement) return announcement;
@@ -215,7 +252,7 @@ export class McpTools implements McpCall {
     }
   }
   async reload(name: string, signal: AbortSignal) {
-    const server = this.servers.get(name);
+    const server = this.available(name);
     if (!server) return;
     const announcement = this.disclose(server);
     if (announcement)
@@ -236,10 +273,7 @@ export class McpTools implements McpCall {
     const after = this.serverRoutes(server);
     return {
       status: 'ready' as const,
-      tools: [...after].map(([qualifiedName, route]) => ({
-        name: route.tool,
-        qualifiedName,
-      })),
+      tools: [...after].map(([qualifiedName, { tool: name }]) => ({ name, qualifiedName })),
       added: [...after].filter(([key]) => !before.has(key)).map(([, route]) => route.tool),
       removed: [...before].filter(([key]) => !after.has(key)).map(([, route]) => route.tool),
       updated: [...after]
@@ -286,7 +320,7 @@ export class McpTools implements McpCall {
     const existing = this.routes.get(name);
     if (existing) return existing;
     const nameOfServer = this.serverFor(name);
-    const server = nameOfServer ? this.servers.get(nameOfServer) : undefined;
+    const server = nameOfServer ? this.available(nameOfServer) : undefined;
     if (!server || server.status !== 'ready' || this.completeCatalogs.has(server)) return;
     const cursors = new Set<string>();
     let cursor: string | undefined;
@@ -345,7 +379,7 @@ export class McpTools implements McpCall {
     userTranscript?: UserTranscriptProof,
   ): Promise<JsonValue> {
     if (!this.gate) throw new Error('MCP search unavailable');
-    const client = this.servers.get(server);
+    const client = this.available(server);
     if (
       client?.source.source === 'codex' &&
       client.source.config.transport === 'stdio' &&
@@ -438,7 +472,7 @@ export class McpTools implements McpCall {
     }
   }
   private async context(input: McpContextInput, signal?: AbortSignal): Promise<JsonValue> {
-    const server = this.servers.get(input.server);
+    const server = this.available(input.server);
     if (!server) return { status: 'unavailable' };
     if (
       server.source.source === 'codex' &&
@@ -453,7 +487,7 @@ export class McpTools implements McpCall {
     return { ...(packed as Record<string, JsonValue>), nextCursor: result['nextCursor']! };
   }
   async login(server: string, signal?: AbortSignal): Promise<JsonValue> {
-    const login = await this.servers.get(server)?.login(signal);
+    const login = await this.available(server)?.login(signal);
     if (login?.status === 'needs auth')
       return { status: login.status, authorizationUrl: login.authorizationUrl };
     return { status: login?.status ?? 'unavailable' };
@@ -574,9 +608,4 @@ export function mcpValue(result: JsonValue): JsonValue {
     }
   }
   return result;
-}
-
-export function mcpTaskReceipt(result: JsonValue) {
-  const parsed = CreateTaskResultV2Schema.safeParse(result);
-  return parsed.success ? parsed.data : undefined;
 }

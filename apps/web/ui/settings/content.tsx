@@ -21,6 +21,7 @@ import { Personalization } from './personalization';
 import { Loaded, LoadResult } from './loaded';
 import { pathOf, type PageId } from './pages';
 import { ReadOnlyCapabilities } from './read-only-capabilities';
+import { Updates } from './updates';
 import { Button } from '../button';
 
 export interface ContentProps {
@@ -130,5 +131,7 @@ export function PageContent({ page, ...props }: ContentProps & { page: PageId })
       return <Account auth={props.auth} calling={props.calling} signIn={signIn} />;
     case 'advanced':
       return <Advanced configuration={props.configuration} />;
+    case 'updates':
+      return <Updates api={api} env={env} signIn={signIn} />;
   }
 }

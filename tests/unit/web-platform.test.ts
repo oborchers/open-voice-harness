@@ -80,6 +80,21 @@ test('an export asks for attachment status on every page and rejects a failed la
   expect(sent.every((call) => call.method === 'GET')).toBe(true);
 });
 
+test('the file download uses the exact address and retains a failed response status', async () => {
+  let status = 200;
+  const { sent, api } = server(
+    () => new Response(status === 200 ? 'second proposal' : null, { status }),
+  );
+  const download = () => api.downloadAttachment('conv_1', 'upl_2' as never);
+  expect(await (await download()).text()).toBe('second proposal');
+  status = 404;
+  expect(await download().catch((error: unknown) => error)).toMatchObject({ status: 404 });
+  expect(sent.map(({ path }) => path)).toEqual([
+    '/v1/conversations/conv_1/attachments/upl_2',
+    '/v1/conversations/conv_1/attachments/upl_2',
+  ]);
+});
+
 test('failures keep their status, busy deletion returns the tasks', async () => {
   let status = 409;
   let body: unknown = { tasks: ['t'] };
@@ -353,14 +368,23 @@ test('capability settings use their own server routes', async () => {
   ]);
 });
 
-test('MCP settings send only the configured server name with each write', async () => {
+test('MCP settings send a saved revision for probes and a server name for existing actions', async () => {
   const { sent, api } = server(() => Response.json({}));
+  const connection = { server: 'fixture', url: 'https://example.test/mcp', oauth: true };
+  const enable = { server: 'fixture', enabled: false };
+  const check = { server: 'fixture', revision: 'a'.repeat(64) };
   await api.mcpSettings();
+  await api.mcpSaveConnection(connection);
+  await api.mcpSetEnabled(enable);
+  await api.mcpCheckSaved(check);
   await api.mcpSignIn('linear');
   await api.mcpSignOut('linear');
   await api.mcpReloadTools('linear');
   expect(sent.map((item) => [item.path, item.method, item.body])).toEqual([
     ['/v1/settings/mcp', 'GET', undefined],
+    ['/v1/settings/mcp/connection', 'PUT', JSON.stringify(connection)],
+    ['/v1/settings/mcp/enabled', 'PUT', JSON.stringify(enable)],
+    ['/v1/settings/mcp/check-saved', 'POST', JSON.stringify(check)],
     ['/v1/settings/mcp/sign-in', 'POST', JSON.stringify({ server: 'linear' })],
     ['/v1/settings/mcp/sign-out', 'POST', JSON.stringify({ server: 'linear' })],
     ['/v1/settings/mcp/reload-tools', 'POST', JSON.stringify({ server: 'linear' })],
@@ -386,6 +410,16 @@ test('sound settings stay on the server settings route', async () => {
     ['/v1/settings/earcons', 'PUT'],
   ]);
   expect(sent[1]?.body).toBe(JSON.stringify({ enabled: false }));
+});
+
+test('update settings send only the server preference', async () => {
+  const { sent, api } = server(() => Response.json({}));
+  await api.updateSettings();
+  await api.saveUpdateSettings({ enabled: false });
+  expect(sent.map((item) => [item.path, item.method, item.body])).toEqual([
+    ['/v1/settings/updates', 'GET', undefined],
+    ['/v1/settings/updates', 'PUT', JSON.stringify({ enabled: false })],
+  ]);
 });
 
 test('a hidden sound preview preserves volume and releases playback on stop', async () => {

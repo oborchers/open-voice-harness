@@ -40,9 +40,9 @@ export function loadSources(
   hooks: SourceLayer[],
   rules = loadRules(loaded),
   skills = workspaceSkills(loaded).current(),
+  mcp = mcpSources(loaded),
 ) {
   const discovered = agentLayers(loaded);
-  const mcp = mcpSources(loaded);
   const sources = resolveSources(
     [
       ...discovered.layers,

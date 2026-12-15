@@ -395,6 +395,9 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
         profileFile: '~/.ovh/profiles/work/profile.toml',
       }),
     mcpSignIn: () => Promise.resolve({ authorizationUrl: 'https://example.test/authorize' }),
+    mcpSaveConnection: () => Promise.resolve({ saved: true, restartRequired: false }),
+    mcpSetEnabled: () => Promise.resolve({ saved: true, restartRequired: false }),
+    mcpCheckSaved: () => Promise.resolve({ status: 'ok', target: 'https://example.test/mcp' }),
     mcpSignOut: () => Promise.resolve(),
     mcpReloadTools: () => Promise.resolve({ status: 'failed' }),
     setupStatus: () => Promise.resolve({ status: 'ready' }),
@@ -460,6 +463,9 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
         applies: 'next-call',
       }),
     saveCallLimits: () => Promise.reject(new Error('Unexpected call limits save')),
+    updateSettings: () =>
+      Promise.resolve({ enabled: true, runningVersion: '0.9.0', status: 'current' }),
+    saveUpdateSettings: () => Promise.reject(new Error('Unexpected update settings save')),
     earconSettings: () => Promise.resolve(sounds),
     saveEarconSettings: (overrides) => {
       const values = {
@@ -561,6 +567,8 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
         return `upl_${value.keys.length}` as AttachmentId;
       }),
     message: (id, message) => run(`message ${id.at(-1)} ${message}`, () => value.states[message]!),
+    downloadAttachment: (id, uploadId) =>
+      run(`download ${id} ${uploadId}`, () => new Blob(['fixture'])),
     cancelMessage: (id, message) =>
       run(`cancel message ${id.at(-1)} ${message}`, () => value.states[message]!),
     send: (id, input, key) =>

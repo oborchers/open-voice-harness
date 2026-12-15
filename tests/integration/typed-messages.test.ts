@@ -1,5 +1,14 @@
 import { expect, test } from 'bun:test';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, readFileSync } from 'node:fs';
+import {
+  chmodSync,
+  mkdtempSync,
+  mkdirSync,
+  writeFileSync,
+  rmSync,
+  existsSync,
+  readFileSync,
+  symlinkSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createToken, readUsage } from '@ovh/server';
@@ -334,7 +343,7 @@ test('uploads are scoped, bounded, authenticated and passed as real image/file c
     expect(
       (await f.request(`/v1/conversations/${other.conversation.id}/attachments/${image.id}`))
         .status,
-    ).toBe(400);
+    ).toBe(404);
     expect(
       (
         await fetch(new URL(image.reference, f.runtime.url), {
@@ -422,6 +431,91 @@ test('a conversation view checks its own attachment files only when requested', 
       ...attachments.slice(1),
     ]);
     expect(await view()).toEqual(attachments);
+  } finally {
+    f.close();
+  }
+});
+
+test('attachment availability across saved pages is conversation-scoped and downloads recheck the requested file', async () => {
+  const f = fixture();
+  try {
+    const store = f.runtime.store;
+    const folder = store.snapshot(f.initial).session.folder;
+    const other = store.create(folder).id;
+    const upload = async (id: SessionId, data: string) => {
+      const response = await f.request(
+        `/v1/conversations/${conversationId(id)}/attachments`,
+        'POST',
+        { name: 'Proposal.txt', mediaType: 'text/plain', data: btoa(data) },
+        data,
+      );
+      expect(response.status).toBe(200);
+      return (await response.json()) as ConversationAttachment;
+    };
+    const one = await upload(f.initial, 'first');
+    const two = await upload(f.initial, 'second');
+    const foreign = await upload(other, 'third');
+    const record = (text: string, files: ConversationAttachment[] = []) =>
+      store.transcript(f.initial, {
+        role: files.length ? 'user' : 'assistant',
+        origin: 'typed',
+        hearing: 'received',
+        text,
+        attachments: files.map(({ reference, name, kind }) => ({ reference, name, kind })),
+      });
+    record('First proposal', [one]);
+    for (let index = 0; index < 99; index++) record(`Filler ${index}`);
+    record('Compare these two proposals', [one, two, foreign]);
+    record(`This text alone adds no file: ${foreign.reference}`);
+    store.conversations.select(folder, other);
+
+    const statuses = async () => {
+      const view = (cursor: number) =>
+        f
+          .request(`${f.base}?includeAttachmentStatus=true&limit=100&cursor=${cursor}`)
+          .then(async (r) => {
+            expect(r.status).toBe(200);
+            return (await r.json()) as ConversationView;
+          });
+      const first = await view(0);
+      expect(first.entries).toHaveLength(100);
+      expect(first.nextCursor).toBeDefined();
+      const last = await view(first.nextCursor!);
+      return [...first.entries, ...last.entries].flatMap((entry) => entry.attachments ?? []);
+    };
+    const files = await statuses();
+    expect(files.map(({ reference }) => reference)).toEqual([
+      one.reference,
+      one.reference,
+      two.reference,
+      foreign.reference,
+    ]);
+    expect(files.map(({ availability }) => availability)).toEqual([
+      'available',
+      'available',
+      'available',
+      undefined,
+    ]);
+    const path = join(f.home, 'state/attachments', f.initial, one.id);
+    rmSync(path);
+    expect((await f.request(one.reference)).status).toBe(404);
+    expect((await statuses()).map(({ availability }) => availability)).toEqual([
+      'missing',
+      'missing',
+      'available',
+      undefined,
+    ]);
+    symlinkSync(one.id, path); // A loop makes the exact path unreadable without removing it.
+    expect((await statuses())[0]).toMatchObject({ availabilityIssue: 'unavailable' });
+    expect((await f.request(one.reference)).status).toBe(500);
+    rmSync(path);
+    writeFileSync(path, 'first');
+    chmodSync(path, 0o000);
+    expect((await statuses())[0]).toMatchObject({ availabilityIssue: 'forbidden' });
+    expect((await f.request(one.reference)).status).toBe(403);
+    expect(await (await f.request(two.reference)).text()).toBe('second');
+    expect(await (await f.request(foreign.reference)).text()).toBe('third');
+    expect(store.conversations.selected(folder)).toBe(other);
   } finally {
     f.close();
   }

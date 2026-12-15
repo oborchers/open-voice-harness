@@ -4065,6 +4065,10 @@ export interface TranscriptAttachment {
    * Reported for local attachments when the conversation view checks file availability.
    */
   availability?: "available" | "missing";
+  /**
+   * Why this local attachment could not be checked. Forbidden means access was denied. Unavailable means the storage check failed for another reason.
+   */
+  availabilityIssue?: "forbidden" | "unavailable";
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -5157,6 +5161,28 @@ export interface LiveSelectionStatus1 {
   previousModel?: string;
 }
 /**
+ * Whether this server checks for a newer release when the Updates page is open.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "UpdateCheckPreference".
+ */
+export interface UpdateCheckPreference {
+  enabled: boolean;
+}
+/**
+ * The running build and the state of its background release check.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "UpdateSettings".
+ */
+export interface UpdateSettings {
+  enabled: boolean;
+  runningVersion: string;
+  status: "disabled" | "checking" | "unavailable" | "current" | "available";
+  availableVersion?: string;
+  instructions?: string;
+}
+/**
  * Working-folder and profile overrides. Omit a limit to inherit it. Zero disables it.
  *
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -5252,6 +5278,70 @@ export interface EffectiveSetting {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "McpConnectionInput".
+ */
+export interface McpConnectionInput {
+  server: string;
+  url: string;
+  oauth?: boolean;
+  bearerEnvironment?: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "McpEnabledInput".
+ */
+export interface McpEnabledInput {
+  server: string;
+  enabled: boolean;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "McpConnectionPreferences".
+ */
+export interface McpConnectionPreferences {
+  connections: McpConnectionInput[];
+  disabled: string[];
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "McpConnectionChange".
+ */
+export interface McpConnectionChange {
+  saved: true;
+  restartRequired: boolean;
+  tools?: McpToolReload;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "McpReloadedTool".
+ */
+export interface McpReloadedTool {
+  name: string;
+  qualifiedName: string;
+  direct: "current-call" | "sent" | "next-call" | "unavailable";
+  /**
+   * When the profile offers mcp_call for this route.
+   */
+  generic: "current-call" | "next-call" | "unavailable";
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "McpConnectionCheck".
+ */
+export interface McpConnectionCheck {
+  status: "ok" | "needs auth" | "error";
+  target: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "McpConnectionCheckInput".
+ */
+export interface McpConnectionCheckInput {
+  server: string;
+  revision: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "McpServerStatus".
  */
 export interface McpServerStatus {
@@ -5262,6 +5352,21 @@ export interface McpServerStatus {
   sourcePath: string;
   transport: "stdio" | "http" | "unsupported";
   status: "ok" | "needs auth" | "error";
+  checked?: boolean;
+  source?: "settings" | "global" | "project" | "codex";
+  activeTarget?: string;
+  savedTarget?: string;
+  /**
+   * Identifies the saved connection displayed for an explicit check.
+   */
+  savedRevision?: string;
+  restartRequired?: boolean;
+  enabled?: boolean;
+  editable?: McpConnectionInput;
+  /**
+   * Tools discovered for this conversation and their present call availability.
+   */
+  tools?: McpReloadedTool[];
   selected: boolean;
   oauth: boolean;
   /**
@@ -5281,6 +5386,7 @@ export interface McpSettings {
   servers: McpServerStatus[];
   configFiles: string[];
   configError: boolean;
+  canManage?: boolean;
   profileFile: string;
 }
 /**
@@ -5289,19 +5395,6 @@ export interface McpSettings {
  */
 export interface McpSignIn {
   authorizationUrl: string;
-}
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "McpReloadedTool".
- */
-export interface McpReloadedTool {
-  name: string;
-  qualifiedName: string;
-  direct: "current-call" | "sent" | "next-call" | "unavailable";
-  /**
-   * When the profile offers mcp_call for this route.
-   */
-  generic: "current-call" | "next-call" | "unavailable";
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

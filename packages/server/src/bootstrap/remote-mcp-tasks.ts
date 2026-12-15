@@ -16,7 +16,10 @@ const defaultPoll = 1000;
 const minPoll = 250;
 const retryPoll = 5000;
 const maxRetryPoll = 60000;
-const taskLifetime = 24 * 60 * 60 * 1000;
+const firstDay = 24 * 60 * 60 * 1000;
+const longPollInterval = 15 * 60 * 1000;
+const pollTimeout = 60000;
+const maxTimerDelay = 2 ** 31 - 1;
 const pageSize = 10;
 const resultPageSize = 16000;
 
@@ -83,7 +86,7 @@ export class RemoteMcpTasks implements McpTaskPort {
         state: 'working',
         taskId: receipt.taskId,
         createdAt: receipt.createdAt,
-        ...this.nextPoll(receipt),
+        ...this.nextPoll(receipt, receipt.createdAt),
       };
       const known = this.journal.known(call.sessionId, task);
       if (known && known !== callId) {
@@ -152,20 +155,23 @@ export class RemoteMcpTasks implements McpTaskPort {
     const task = call?.data.remoteTask;
     if (task && pending(task)) return { call, task };
   }
-  private nextPoll(receipt: McpTaskReceipt) {
+  private nextPoll(receipt: McpTaskReceipt, createdAt: string) {
+    // Keep the advertised retention time in the journal. Status comes from the server.
     const expiry = receipt.ttlMs === null ? null : Date.parse(receipt.createdAt) + receipt.ttlMs;
     return {
       nextPollAt: this.nextTime(
+        { createdAt, taskId: receipt.taskId },
         Math.max(minPoll, receipt.pollIntervalMs ?? defaultPoll),
-        receipt.createdAt,
       ),
       expiresAt: expiry === null ? null : new Date(expiry).toISOString(),
     };
   }
-  private nextTime(delay: number, createdAt: string): string {
-    return new Date(
-      Math.min(Date.parse(this.options.clock.now()) + delay, deadline(createdAt)),
-    ).toISOString();
+  private nextTime(task: Pick<RemoteMcpTask, 'createdAt' | 'taskId'>, delay: number): string {
+    const now = Date.parse(this.options.clock.now());
+    const firstDayEnd = deadline(task.createdAt);
+    if (!task.taskId) return new Date(Math.min(now + delay, firstDayEnd)).toISOString();
+    const interval = now >= firstDayEnd ? Math.max(delay, longPollInterval) : delay;
+    return new Date(now + interval).toISOString();
   }
   private retry(callId: string, waitingForAuth: boolean): void {
     const open = this.open(callId);
@@ -178,7 +184,7 @@ export class RemoteMcpTasks implements McpTaskPort {
     this.journal.save(call, {
       ...data,
       retries: count + 1,
-      nextPollAt: this.nextTime(delay, task.createdAt),
+      nextPollAt: this.nextTime(task, delay),
       ...(waitingForAuth ? { waitingForAuth: true } : {}),
     });
     this.schedule(callId);
@@ -190,29 +196,36 @@ export class RemoteMcpTasks implements McpTaskPort {
     const remaining = task.nextPollAt
       ? Date.parse(task.nextPollAt) - Date.parse(this.options.clock.now())
       : 0;
-    const cancel = this.options.scheduler.after(Math.max(0, remaining), () => {
+    const delay = Math.min(maxTimerDelay, Math.max(0, remaining));
+    const cancel = this.options.scheduler.after(delay, () => {
       this.timers.delete(callId);
-      void this.poll(callId).catch((error: unknown) => this.pollFailed(callId, error));
+      if (remaining > delay) this.schedule(callId);
+      else void this.poll(callId).catch((error: unknown) => this.pollFailed(callId, error));
     });
     this.timers.set(callId, cancel);
   }
   private async poll(callId: string): Promise<void> {
     const task = this.open(callId)?.task;
     if (!task) return;
-    const remaining = deadline(task.createdAt) - Date.parse(this.options.clock.now());
-    if (remaining <= 0) {
-      this.finish(callId, 'expired');
+    const timeout = task.taskId
+      ? pollTimeout
+      : deadline(task.createdAt) - Date.parse(this.options.clock.now());
+    if (timeout <= 0) {
+      this.finish(callId, 'unknown', { reason: 'MCP task acknowledgement could not be recovered' });
       return;
     }
     const client = this.options.client(task.server);
-    const account = client?.taskAccount();
-    if (!client || account === undefined) return this.retry(callId, true);
-    const changedAccount = account !== task.account;
-    if (client.taskEndpoint() !== task.endpoint || (changedAccount && !task.taskId)) {
+    if (client && client.taskEndpoint() !== task.endpoint) {
       this.finish(callId, 'unknown', { reason: 'MCP server or account changed' });
       return;
     }
-    const signal = AbortSignal.any([this.abort.signal, AbortSignal.timeout(remaining)]);
+    const account = client?.taskAccount();
+    if (!client || account === undefined) return this.retry(callId, true);
+    if (!task.taskId && account !== task.account) {
+      this.finish(callId, 'unknown', { reason: 'MCP server or account changed' });
+      return;
+    }
+    const signal = AbortSignal.any([this.abort.signal, AbortSignal.timeout(timeout)]);
     if (!task.taskId) return this.recover(callId, client, task, signal);
     const response = await client.getTask(task.taskId, signal);
     this.abort.signal.throwIfAborted();
@@ -232,22 +245,15 @@ export class RemoteMcpTasks implements McpTaskPort {
     }
     if (account !== task.account && response.status === 'rejected')
       this.finish(callId, 'unknown', { reason: 'MCP task is unavailable to the current account' });
-    else if ((response.status === 'rejected' && response.code === -32602) || this.expired(task))
+    else if (response.status === 'rejected' && response.code === -32602)
       this.finish(
         callId,
         'expired',
-        response.status === 'rejected'
-          ? client.redact({ code: response.code, message: response.message })
-          : undefined,
+        client.redact({ code: response.code, message: response.message }),
       );
     else if (response.status === 'invalid' || response.status === 'rejected')
       this.finish(callId, 'unknown', { reason: 'MCP task status could not be verified' });
     else this.retry(callId, response.status === 'needs auth');
-  }
-  private expired(task: RemoteMcpTask): boolean {
-    return (
-      task.expiresAt != null && Date.parse(task.expiresAt) <= Date.parse(this.options.clock.now())
-    );
   }
   private async recover(
     callId: string,
@@ -303,7 +309,11 @@ export class RemoteMcpTasks implements McpTaskPort {
       delete data.retries;
       delete data.waitingForAuth;
       this.options.store.transaction(() => {
-        this.journal.save(open.call, { ...data, ...this.nextPoll(reply), state: reply.status });
+        this.journal.save(open.call, {
+          ...data,
+          ...this.nextPoll(reply, task.createdAt),
+          state: reply.status,
+        });
         if (reply.status === 'input_required' && task.state !== reply.status)
           this.notice(callId, task, reply.status);
       });
@@ -419,7 +429,7 @@ function source(task: McpTaskTarget): string {
   return `mcp:${task.server}/${task.tool}`;
 }
 function deadline(createdAt: string): number {
-  return Date.parse(createdAt) + taskLifetime;
+  return Date.parse(createdAt) + firstDay;
 }
 function taskView(callId: string, task: RemoteMcpTask): JsonValue {
   return {
