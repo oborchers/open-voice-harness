@@ -100,6 +100,11 @@ async function pressButton(page: Page, name: string) {
   await page.keyboard.press('Enter');
 }
 
+const endCall = (page: Page) =>
+  page
+    .getByRole('region', { name: 'Current call' })
+    .getByRole('button', { name: 'End call', exact: true });
+
 async function openSidebar(page: Page, phone: boolean) {
   if (phone) await pressButton(page, 'Show conversations');
   return page.getByRole('navigation', { name: 'Conversations' });
@@ -121,7 +126,7 @@ async function seedCalls(page: Page, f: Fixture, phone: boolean) {
   for (const text of split) {
     store.transcript(f.a, { ...voice, providerGen: firstGen, text, hearing: 'played' });
   }
-  await pressButton(page, 'End conversation');
+  await endCall(page).press('Enter');
   await pressButton(page, 'Resume conversation');
   await page.getByText('Listening', { exact: true }).waitFor();
   const secondGen = f.lives.get(f.a)!.generations.at(-1)!;
@@ -159,7 +164,7 @@ async function seedCalls(page: Page, f: Fixture, phone: boolean) {
       reference,
     })),
   });
-  await pressButton(page, 'End conversation');
+  await endCall(page).press('Enter');
   await openSidebar(page, phone);
   await page
     .getByRole('navigation', { name: 'Conversations' })
@@ -333,8 +338,19 @@ for (const phone of [false, true]) {
       expect(live.active).toBe(true);
       expect(live.generations).toEqual(generations);
       if (phone) await pressButton(page, 'Close conversations');
-      expect(await button(page, 'End conversation').isVisible()).toBe(true);
+      expect(await endCall(page).isVisible()).toBe(true);
+
       await page.getByRole('log').getByText(onlyB, { exact: true }).waitFor();
+      if (phone) {
+        await pressButton(page, 'Open call view');
+        const view = page.getByRole('dialog', { name: 'Call view' });
+        await view.getByText('Listening', { exact: true }).waitFor();
+        await screenshot(page, device, 'active-call-view');
+        await view.getByRole('button', { name: 'History', exact: true }).click();
+        await page.getByRole('log').getByText(onlyB, { exact: true }).waitFor();
+        expect(live.active).toBe(true);
+        expect(live.generations).toEqual(generations);
+      }
     } finally {
       await browser.close();
       f.runtime.close();
