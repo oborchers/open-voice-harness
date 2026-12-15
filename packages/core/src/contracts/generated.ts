@@ -5090,6 +5090,28 @@ export interface LiveSelectionStatus1 {
   previousModel?: string;
 }
 /**
+ * Whether this server checks for a newer release when the Updates page is open.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "UpdateCheckPreference".
+ */
+export interface UpdateCheckPreference {
+  enabled: boolean;
+}
+/**
+ * The running build and the state of its background release check.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "UpdateSettings".
+ */
+export interface UpdateSettings {
+  enabled: boolean;
+  runningVersion: string;
+  status: "disabled" | "checking" | "unavailable" | "current" | "available";
+  availableVersion?: string;
+  instructions?: string;
+}
+/**
  * Working-folder and profile overrides. Omit a limit to inherit it. Zero disables it.
  *
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

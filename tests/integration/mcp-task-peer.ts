@@ -20,6 +20,7 @@ type State =
   | 'invalid'
   | 'needs auth';
 export interface ServerOptions {
+  now?: () => string;
   taskId?: string;
   answer?: string;
   content?: JsonValue[];
@@ -31,6 +32,7 @@ export interface ServerOptions {
 
 export function taskServer(options: ServerOptions = {}) {
   const taskId = options.taskId ?? base.taskId;
+  const createdAt = options.now?.() ?? base.createdAt;
   const answerText = options.answer ?? answer;
   let state: State = 'working';
   let loseReceipt = false;
@@ -110,6 +112,8 @@ export function taskServer(options: ServerOptions = {}) {
           ...base,
           ...fixture.create,
           taskId,
+          createdAt,
+          lastUpdatedAt: createdAt,
           ttlMs: options.ttlMs ?? null,
           pollIntervalMs: 120,
           _meta: { ansage: acknowledgement },
@@ -124,7 +128,14 @@ export function taskServer(options: ServerOptions = {}) {
       if (state === 'lost') return new Response(null, { status: 503 });
       if (state === 'needs auth') return new Response(null, { status: 401 });
       if (state === 'invalid') return success({ resultType: 'complete', taskId: 'wrong' });
-      const task = { ...base, ...fixture.poll, taskId, status: state };
+      const task = {
+        ...fixture.poll,
+        taskId,
+        createdAt,
+        lastUpdatedAt: options.now?.() ?? createdAt,
+        ttlMs: options.ttlMs ?? null,
+        status: state,
+      };
       if (state === 'failed')
         return success({
           ...task,

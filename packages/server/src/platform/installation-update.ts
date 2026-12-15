@@ -53,33 +53,38 @@ function detectInstallation(path: string | undefined): Installation {
 
 const restart = 'After updating, restart OVH using the same command or service.';
 
+const instructions = {
+  archive: 'Run ovh update.',
+  homebrew: 'Run brew upgrade --formula oborchers/tap/ovh.',
+  source: 'Update your checkout, then run bun install --frozen-lockfile and bun run build.',
+  unknown:
+    'Installation method could not be verified. Update it using its original installation method.',
+};
+
 function bundledUpdater() {
   if (typeof OVH_INSTALLER_SCRIPT !== 'undefined')
     return { executable: process.execPath, installer: OVH_INSTALLER_SCRIPT };
 }
 
+function updateAdvice(kind: Installation['kind']): string {
+  return `${instructions[kind]} ${restart}`;
+}
+
+export function installationUpdateAdvice(executable = bundledUpdater()?.executable): string {
+  return updateAdvice(detectInstallation(executable).kind);
+}
+
 export function updateInstallation(bundle = bundledUpdater()): string {
   const installation = detectInstallation(bundle?.executable);
-  switch (installation.kind) {
-    case 'homebrew':
-      return `Run brew upgrade --formula oborchers/tap/ovh. ${restart}`;
-    case 'source':
-      return `Update your checkout, then run bun install --frozen-lockfile and bun run build. ${restart}`;
-    case 'unknown':
-      return `Installation method could not be verified. Update it using its original installation method. ${restart}`;
-    case 'archive': {
-      const { status, error } = spawnSync(
-        '/bin/sh',
-        ['-s', '--', '--prefix', installation.prefix, '--update-from', installation.digest],
-        { input: bundle?.installer, stdio: ['pipe', 'inherit', 'inherit'] },
-      );
-      if (status !== 0) {
-        const detail = error ? ` (${error.message})` : '';
-        throw new Error(
-          `Archive update failed${detail}. Resolve the error and run ovh update again.`,
-        );
-      }
-      return restart;
-    }
+  if (installation.kind !== 'archive') return updateAdvice(installation.kind);
+  const { status, error } = spawnSync(
+    '/bin/sh',
+    ['-s', '--', '--prefix', installation.prefix, '--update-from', installation.digest],
+    { input: bundle?.installer, stdio: ['pipe', 'inherit', 'inherit'] },
+  );
+  if (status !== 0) {
+    const detail = error ? ` (${error.message})` : '';
+    throw new Error(`Archive update failed${detail}. Resolve the error and run ovh update again.`);
   }
+  return restart;
 }

@@ -80,6 +80,7 @@ export { parseCapabilityChange, parseCodingAgentTokenChange } from './validation
 export { parseAgentCheck, parseAgentSelection } from './validation';
 
 export { parseCallLimitsInput, parseEarconSettingsInput } from './validation';
+export { parseUpdateCheckPreference } from './validation';
 
 export { parseLiveAdapterDescriptor, readLiveUsage } from './validation';
 

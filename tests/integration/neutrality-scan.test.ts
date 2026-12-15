@@ -122,6 +122,17 @@ test('official model hosts are allowed only in their adapter and do not exempt o
   expect(neutrality(path, 'https://other.example.net/v1', { patterns: [] })).toHaveLength(1);
 });
 
+test('only the exact project release endpoint is allowed in the update check', () => {
+  const path = 'packages/server/src/platform/release-settings.ts';
+  const config = { patterns: [] };
+  const url = 'https://api.github.com/repos/oborchers/open-voice-harness/releases/latest';
+  expect(neutrality(path, `'${url}'`, config)).toEqual([]);
+  expect(neutrality('packages/core/src/config.ts', `'${url}'`, config)).toHaveLength(1);
+  expect(neutrality(path, `'${url}/assets'`, config)).toHaveLength(1);
+  expect(neutrality(path, `'${url.replace('oborchers', 'other')}'`, config)).toHaveLength(1);
+  expect(neutrality(path, `'${url}' 'https://private.example.org'`, config)).toHaveLength(1);
+});
+
 test('license attribution exempts only the copyright line from private identity checks', () => {
   const config = { patterns: [{ label: 'synthetic identity', pattern: references.identity }] };
   const attribution = `Copyright (c) 2026 ${references.identity}\n`;

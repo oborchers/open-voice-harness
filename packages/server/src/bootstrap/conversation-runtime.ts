@@ -3,7 +3,7 @@ import type { agentAdmission } from './agent-admission';
 import type { LiveRegistry } from './live-registry';
 import { replaceableLive } from './replaceable-live';
 import { liveVoice } from './live-selection-changes';
-import { toolServices } from './tools';
+import { toolServices, type RemoteTaskTiming } from './tools';
 import { ToolDispatcher } from './tool-dispatcher';
 import { agentRuntime } from './agents';
 import { agentToolInput } from './agent-tool-input';
@@ -51,7 +51,9 @@ export interface RuntimePorts {
   hearingCapture?: HearingCapture | undefined;
   liveDefinitions?: readonly RegisteredLiveAdapter[];
   liveScheduler?: Scheduler;
+  remoteTaskTiming?: RemoteTaskTiming;
   liveModelGet?: LiveModelCatalogPorts['get'];
+  releaseFetch?: import('../platform/release-settings').ReleaseFetch;
   /** Looks up coding agent programs on the server's PATH. */
   hasProgram?: (name: string) => boolean;
   preferredAgent?: { name: string | null };

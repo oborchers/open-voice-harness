@@ -150,6 +150,8 @@ export const parseSkillSettingsInput = (value: unknown) =>
 
 export const parseCallLimitsInput = (value: unknown): import('./contracts').CallLimitsInput =>
   assertValid(validators.CallLimitsInput, value, 'call limits');
+export const parseUpdateCheckPreference = (value: unknown) =>
+  assertValid(validators.UpdateCheckPreference, value, 'update check preference');
 export const parseEarconSettingsInput = (
   value: unknown,
 ): import('./contracts').EarconSettingsInput =>

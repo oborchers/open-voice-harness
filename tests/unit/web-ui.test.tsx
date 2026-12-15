@@ -4064,6 +4064,55 @@ test('Call time limits save zero, explain their source, retry a failed write and
   expect(form.textContent).toContain('7200 s · Built-in default');
 });
 
+test('Updates shows the running build during checks and saves the opt-out', async () => {
+  const app = fakes();
+  const later = app.env.later;
+  let poll = () => {};
+  app.env.later = (work, delay) => {
+    if (delay !== 500) return later(work, delay);
+    poll = work;
+    return () => {
+      poll = () => {};
+    };
+  };
+  const enabled = { enabled: true, runningVersion: '0.9.0' };
+  const available = {
+    ...enabled,
+    status: 'available',
+    availableVersion: '0.10.0',
+    instructions: 'Run ovh update, then restart.',
+  } as const;
+  let checks = 0;
+  app.ports.api.updateSettings = () =>
+    Promise.resolve(checks++ === 0 ? { ...enabled, status: 'checking' } : available);
+  let saves = 0;
+  app.ports.api.saveUpdateSettings = ({ enabled }) => {
+    expect(enabled).toBe(false);
+    return saves++ === 0
+      ? Promise.reject(new Error('Save unavailable'))
+      : Promise.resolve({ enabled, runningVersion: '0.9.0', status: 'disabled' });
+  };
+  await settings(app);
+  await click('Access to this server');
+  await click('MCP servers');
+  expect(checks).toBe(0);
+  await click('Updates');
+  expect(page()).toContain('Running version 0.9.0');
+  expect(page()).toContain('Checking for a newer release');
+  await push(poll);
+  expect(page()).toContain('Update available: 0.10.0');
+  expect(page()).toContain('Run ovh update, then restart.');
+  const checkbox = activePanel().querySelector<HTMLInputElement>('input[type=checkbox]')!;
+  await push(() => checkbox.click());
+  expect(page()).toContain('Update check setting could not be saved.');
+  expect(checkbox.checked).toBe(true);
+  await push(() => checkbox.click());
+  expect(checkbox.checked).toBe(false);
+  expect(page()).toContain('Update checks are off.');
+  expect(page()).toContain('Running version 0.9.0');
+  expect(checks).toBe(2);
+});
+
 test.each(['capture', 'denial'] as const)(
   'Device ignores a late microphone %s after the user stops the check',
   async (outcome) => {
