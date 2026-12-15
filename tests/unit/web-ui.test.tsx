@@ -2253,7 +2253,7 @@ test('descriptor renders conditional choices, integers, text and switches and pr
   );
   adapter.descriptor.settings.push({
     key: 'time',
-    label: 'Call time limit',
+    label: 'Voice time budget',
     kind: 'integer',
     writable: 'browser',
     group: 'limits',
@@ -2310,7 +2310,7 @@ test('descriptor renders conditional choices, integers, text and switches and pr
   const count = saves.length;
   await saveInput('Live cost limit', '-0.5');
   expect(saves).toHaveLength(count);
-  await saveInput('Call time limit', '2.5');
+  await saveInput('Voice time budget', '2.5');
   expect(saves.at(-1)?.adapters?.['gpt-live']?.values.time).toBe(150);
   const panel = activePanel().textContent;
   expect(panel.indexOf('Live model')).toBeLessThan(panel.indexOf('Limits'));
