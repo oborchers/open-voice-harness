@@ -200,9 +200,10 @@ ${settings}`);
               ({ content }) => content.map(({ text }) => text),
             ),
           );
-    expect(runtime.store.conversations.history(session)).toContainEqual(
-      expect.objectContaining({ messageId: guarded.messageId, text: guardedQuote }),
-    );
+    const stored = runtime.store.conversations
+      .history(session)
+      .find(({ messageId }) => messageId === guarded.messageId);
+    expect(stored?.text).toBe(guardedQuote);
     expect(runtime.messages.get(waiting.message.id).details.answer).toBeUndefined();
     const context = startup.find((value) => value.includes('externalMessages'))!;
     const restored = JSON.parse(envelope(context).external!.text) as { externalMessages: Quote[] };
