@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from 'bun:test';
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, symlinkSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { cleanup, httpPeer, launch, outcome, put, stdioFixture, workspace } from './mcp-helpers';
 import { client, geminiPeer, provider } from './live-tool-helper';
 import { startTestRuntime as start } from '../fixtures/runtime';
@@ -12,8 +12,13 @@ afterEach(() => {
     .forEach((close) => close());
 });
 
-function fixture(profile = '', ports?: Parameters<typeof start>[1]) {
+function fixture(
+  profile = '',
+  ports?: Parameters<typeof start>[1],
+  prepare?: (options: ReturnType<typeof workspace>) => void,
+) {
   const options = workspace(profile);
+  prepare?.(options);
   let names = ['old'];
   let broken = false;
   const completed = Promise.withResolvers<void>();
@@ -62,6 +67,7 @@ url="${b.url}"`,
   cleanup.push(() => app.close());
   return {
     app,
+    options,
     a,
     b,
     calls,
@@ -143,7 +149,27 @@ test('GPT-Live replaces the direct catalog on the open control channel', async (
         JSON.stringify({ type: 'session.updated', client_event_id: frame['event_id'] }),
       );
   });
-  const f = fixture(gpt, { liveSockets: peer.factory });
+  let skillPath = '';
+  const f = fixture(
+    gpt +
+      `[profile.tools]
+enabled=["mcp_discover", "mcp_call", "a__old", "a__new", "a__last", "b__echo", "agent_submit", "skills_list", "skill_load"]
+[profile.agent_jobs]
+agents=["worker"]
+[profile.agents.worker]
+backend="acp"
+harness="codex"
+command=${JSON.stringify(process.execPath)}
+`,
+    { liveSockets: peer.factory },
+    ({ home, root }) => {
+      skillPath = join(root, 'store', 'canonical.md');
+      put(skillPath, '---\nname: alias\ndescription: Fixture skill\n---\nCanonical skill body');
+      const link = join(home, 'skills', 'alias', 'SKILL.md');
+      mkdirSync(dirname(link), { recursive: true });
+      symlinkSync(skillPath, link);
+    },
+  );
   await f.reload('a');
   await f.reload('b');
   await client(f.app.url, cleanup);
@@ -166,6 +192,27 @@ test('GPT-Live replaces the direct catalog on the open control channel', async (
   expect(declarations).toContain('"name":"a__new"');
   expect(declarations).toContain('"name":"b__echo"');
   expect(declarations).not.toContain('"name":"a__old"');
+  for (const name of ['agent_submit', 'agent_working_folder', 'skills_list', 'skill_load']) {
+    expect(JSON.stringify(started?.['session'])).toContain(`"name":"${name}"`);
+    expect(declarations).toContain(`"name":"${name}"`);
+  }
+  expect(
+    outcome(
+      await f.app.tools.invoke('agent_working_folder', {
+        agent: 'worker',
+        working_folder: f.options.cwd,
+      }),
+    ),
+  ).toMatchObject({
+    status: 'succeeded',
+    result: { selection: 'resolved', workingFolder: f.options.cwd },
+  });
+  expect(
+    outcome(await f.app.tools.invoke('skill_load', { name: 'alias', resource: null })),
+  ).toMatchObject({
+    status: 'succeeded',
+    result: { path: skillPath, text: expect.stringContaining('Canonical skill body') },
+  });
   expect(peer.requests.filter((frame) => frame['type'] === 'session.start')).toHaveLength(1);
   expect(peer.requests.filter((frame) => frame['type'] === 'response.create')).toHaveLength(0);
   f.finish();

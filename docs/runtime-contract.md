@@ -516,6 +516,25 @@ direct local request. `POST /v1/call/end` returns `{"ended": true}` when it
 hangs up and `{"ended": false}` when there is no call. A signed-in browser
 can end its own call. Local tokens work only through a direct loopback
 connection. Remote OAuth clients cannot use this operation.
+
+The workspace shows the current call on each signed-in browser for the same
+operator. `GET /v1/call` returns `{"call": null}` when that operator has no call.
+Otherwise it returns the conversation ID and title, the call ID, elapsed
+seconds, and one of `connecting`, `ready`, `idle`, or `disconnected`. The
+optional device family comes from the audio client's user agent when it
+explicitly identifies an iPhone, iPad, or Android device.
+
+`POST /v1/call/{callId}/end` ends only that operator's call with the given ID.
+A repeated action returns `{"ended": false}` once that call has ended or been
+replaced, even if a new call is active in the same conversation. A reconnect
+with a valid resume token retains the call ID and elapsed time. A replacement
+without a valid resume token gets a new ID and duration, even when the relay
+can reuse its provider connection. An audio client that has lost its
+connection remains visible as `disconnected` while the call can be recovered
+or ended. Agent work and its results stay with the original conversation.
+Both routes accept a signed-in browser or a direct request to an
+unauthenticated loopback instance. Agent bearer tokens cannot use these routes.
+
 Choose `auto` explicitly to use the shorter cost-saving standby and close policy. `closeAfterSeconds` defaults to 15 and `awayAfterSeconds` to 5.
 `standbyAfterSeconds` defaults to 5 for adapters with an explicit supported
 operation and speech wake. Observed pause/resume events confirm that transition.
@@ -1275,6 +1294,36 @@ runtime installs `acp`, `builtin` and `external-mcp`. Unknown selectors fail bef
 starting a process. The bootstrap accepts additional backend factories through a
 runtime registry. Agents start lazily, independently of the voice connection.
 
+For a local ACP task, a voice or typed conversation can preview a directory with
+`agent_working_folder` before calling `agent_submit` with `working_folder`.
+A bare name matches the directory names of the configured agent folder, the
+service's working folder and existing trusted folders, ignoring case. With
+several matches, the preview returns the full candidate paths so the user can
+name the intended parent folder. A path can also name an existing directory
+outside that list. Use an absolute path, a path beginning with `~/`, or a
+relative path such as `./website` from the conversation folder. A missing path
+or a file fails without starting the task.
+
+The preview and submission take separate tool rounds so the destination can be
+announced first. The submission records `workingFolder` when accepted, and
+status and result reads continue to show it. The process and ACP session use
+that folder, including after a queue wait. The conversation keeps its original
+folder, sources and hooks. Local ACP permissions show the task folder and use
+the normal approval rules. Source translation still resolves configured rule
+and skill paths from the original launch folder. Selecting a working folder
+does not add it to `trusted_folders`.
+
+An omitted folder uses the configured default for a new task. Continuing a
+recorded ACP session inherits that task's folder and rejects a different one.
+When the configured default is a symlink, ACP keeps that alias in its session
+path while the runtime records the resolved directory. An explicitly selected
+path for a new task uses the resolved directory for both. Continuing a session through an
+alias requires that it still point to the recorded directory.
+Older records without a stored folder use the configured default. Replaying a
+submission with the same idempotency key and arguments returns the original
+acceptance. Reusing the key with a changed selector conflicts. External HTTP
+and MCP job submissions do not accept the folder selector.
+
 ```toml
 [profile.agents.codex]
 backend = "acp"
@@ -1745,33 +1794,53 @@ to be trusted through `ovh trust`; trusting a parent alone does not grant that.
 Untrusted project configuration, rules, skills, definitions and hooks are ignored.
 Explicit file reads remain external content.
 
-Skill roots are loaded in this deterministic order within each scope:
+The default skill roots are `~/.agents/skills` and `~/.ovh/skills` globally,
+and `.agents/skills` and `.ovh/skills` at each trusted project level. Use
+`profile.sources.skill_sources` to include native roots for the tools you
+choose. Each selection adds the following global and trusted project roots.
 
-| Scope                                            | Roots, from lower to higher precedence                                                                                                                                                                                    |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Global                                           | `$CODEX_HOME/skills` (default `~/.codex/skills`), `$XDG_CONFIG_HOME/opencode/skills` (default `~/.config/opencode/skills`), `$CLAUDE_CONFIG_DIR/skills` (default `~/.claude/skills`), `~/.agents/skills`, `~/.ovh/skills` |
-| Trusted project, each ancestor to working folder | `.codex/skills`, `.opencode/skills`, `.claude/skills`, `.agents/skills`, `.ovh/skills`                                                                                                                                    |
-| Explicit profile                                 | Existing `skill_paths`, in listed order                                                                                                                                                                                   |
+| Selection  | Global root                                                        | Project root       |
+| ---------- | ------------------------------------------------------------------ | ------------------ |
+| `pi`       | `~/.pi/agent/skills`, or `$PI_CODING_AGENT_DIR/skills`             | `.pi/skills`       |
+| `codex`    | `~/.codex/skills`, or `$CODEX_HOME/skills`                         | `.codex/skills`    |
+| `opencode` | `~/.config/opencode/skills`, or `$XDG_CONFIG_HOME/opencode/skills` | `.opencode/skills` |
+| `claude`   | `~/.claude/skills`, or `$CLAUDE_CONFIG_DIR/skills`                 | `.claude/skills`   |
+
+OVH loads global roots first, then project roots from the trusted ancestor
+to the working folder, and finally explicit `skill_paths` in listed order.
+At each level, enabled native roots load in table order, followed by the
+shared root and the OVH root. The order of `skill_sources` has no effect.
+The selection applies to the OVH skill catalog. Agent definitions, rule files
+and MCP connections each use their own discovery.
 
 Discovery recursively finds exact `SKILL.md` files, follows installed directory
 symlinks and stops at a skill directory. Hidden descendant directories are
 ignored. Catalog paths use the real file location. Repeated physical aliases
 produce one entry. Duplicate skill names use the last trusted root, so a project
-skill overrides a global skill. `profile.skills` remains an optional name allowlist.
+skill overrides a global skill. The rule files view lists the winning skill's
+installed path. `skill_load` returns the canonical path and content of that
+file. `profile.skills` remains an optional name allowlist.
 
 `home` replaces `~/.ovh` for isolated installations and tests. When it differs
-from the default, native global roots resolve beside that directory and ignore
-host path environment overrides. For example, `home=/example/global` discovers
-`/example/.agents/skills`. The default installation respects `CODEX_HOME`,
-`CLAUDE_CONFIG_DIR` and `XDG_CONFIG_HOME` for native catalogs.
+from the default, automatic discovery uses the parent of that directory as
+the user folder and ignores the native environment overrides. For example,
+`home=/example/global` discovers `/example/.agents/skills` and
+`/example/global/skills`. With Pi enabled it also discovers
+`/example/.pi/agent/skills`.
 
 ```toml
 config_version = 1
 [profile]
 skills = ["example"] # omission selects all discovered skills
 [profile.sources]
+skill_sources = ["pi"] # omission or [] includes only shared and OVH roots plus explicit paths
 skill_paths = ["skills"] # optional additional skill roots
 ```
+
+When upgrading, keep existing `skill_paths` and `profile.skills` entries.
+To keep previously implicit native skills, add the source names you used,
+for example `skill_sources = ["codex", "claude", "opencode"]` to keep all three.
+Apply the change by restarting OVH.
 
 Relative `skill_paths` resolve from their owning TOML file, including profile
 folders. Absolute paths and `~/` work. Trusted rule files enter the prompt in full.
@@ -1812,7 +1881,8 @@ files produce diagnostics instead of partial metadata.
 
 Global and trusted project `.claude/agents/**/*.md`, `.codex/agents/**/*.toml`
 and OpenCode `agents/**/*.md` are discovered. Global roots use the same native
-configuration directories as skills. Claude Markdown requires YAML name and
+configuration directories as the corresponding skills in the table, independent
+of `skill_sources`. Claude Markdown requires YAML name and
 description. OpenCode and Codex allow a filename name fallback. Invalid metadata
 appears in the startup report and in `ovh doctor`. Parse errors include the file,
 line and column.

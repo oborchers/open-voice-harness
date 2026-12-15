@@ -11,6 +11,8 @@ import type {
 } from '@ovh/core/contracts';
 import type {
   AttachmentId,
+  CallEnd,
+  CallStatus,
   BrowserEffectiveConfig,
   RuleFiles,
   Conversation,
@@ -56,6 +58,8 @@ export interface Api {
     includeCatalog?: boolean,
   ): Promise<import('@ovh/core/contracts').LiveSettings>;
   setApprovalMode(mode: 'ask' | 'auto'): Promise<void>;
+  callStatus(signal?: AbortSignal): Promise<CallStatus>;
+  endDisplayedCall(id: string): Promise<CallEnd>;
   conversations(cursor?: number): Promise<ConversationPage>;
   /** All transcript pages of one conversation, oldest first. Reading selects nothing. */
   view(id: string): Promise<{ conversation: Conversation; entries: TranscriptEntry[] }>;
@@ -98,6 +102,10 @@ async function failure(response: Response): Promise<ApiError> {
     typeof body.error === 'string' && response.status < 500 ? body.error : undefined,
     typeof body.code === 'string' ? body.code : undefined,
   );
+}
+async function jsonResponse<T>(response: Response): Promise<T> {
+  if (!response.ok) throw await failure(response);
+  return (await response.json()) as T;
 }
 async function base64(file: Blob): Promise<string> {
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -176,6 +184,19 @@ function mcpSettingsApi(
   };
 }
 
+function callControlApi(
+  fetch: typeof globalThis.fetch,
+  json: Json,
+): Pick<Api, 'callStatus' | 'endDisplayedCall'> {
+  return {
+    callStatus: (signal) =>
+      fetch('/v1/call', { credentials: 'same-origin', ...(signal ? { signal } : {}) }).then(
+        jsonResponse<CallStatus>,
+      ),
+    endDisplayedCall: (id) => json(`/v1/call/${encodeURIComponent(id)}/end`, 'POST'),
+  };
+}
+
 export function httpApi(
   fetch: typeof globalThis.fetch = globalThis.fetch.bind(globalThis),
   key: () => string = () => crypto.randomUUID(),
@@ -193,9 +214,7 @@ export function httpApi(
     body?: unknown,
     idempotency?: string,
   ): Promise<T> {
-    const response = await request(path, method, body, idempotency);
-    if (!response.ok) throw await failure(response);
-    return (await response.json()) as T;
+    return jsonResponse<T>(await request(path, method, body, idempotency));
   }
   return {
     ...capabilityApi(json),
@@ -204,6 +223,7 @@ export function httpApi(
     effectiveConfig: () => json('/v1/settings/effective'),
     ruleFiles: () => json('/v1/settings/rule-files'),
     ...mcpSettingsApi(json),
+    ...callControlApi(fetch, json),
     saveSetup: (input) => saveSetup(fetch, input),
     ...voiceSettingsApi(json),
     async setApprovalMode(mode) {

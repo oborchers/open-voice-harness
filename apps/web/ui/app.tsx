@@ -8,6 +8,7 @@ import type { Answer } from './approval-card';
 import { Button } from './button';
 import { AudioRecovery } from './device-options';
 import { CallElsewhere } from './call-elsewhere';
+import { ActiveCall, useActiveCall } from './active-call';
 import { Composer } from './composer';
 import { ConversationList } from './conversation-list';
 import { DeleteDialog } from './delete-dialog';
@@ -80,23 +81,26 @@ function HomeContent({
   input,
   attach,
   elsewhere,
+  reported,
 }: {
   ws: Workspace;
   auth: HomeAuth;
   input: ComponentProps<typeof Home>['input'];
   attach: ComponentProps<typeof DropZone>['add'];
   elsewhere: ReactNode;
+  reported: boolean;
 }) {
   const connecting =
     ws.state.phase === 'starting' || (ws.state.phase === 'reconnecting' && ws.awaitingCall);
   return (
-    <DropZone add={ws.calling ? undefined : attach}>
+    <DropZone add={ws.calling || reported ? undefined : attach}>
       <Home
         auth={auth}
         input={input}
         notice={ws.notice}
         connecting={connecting}
-        busy={ws.calling}
+        busy={ws.calling || reported}
+        callReported={reported}
         start={ws.start}
         cancel={ws.call.finish}
       />
@@ -105,11 +109,31 @@ function HomeContent({
   );
 }
 
-function Content({ ws, panels, ports, answer, auth, livePreferences }: ContentProps) {
-  const { state, call, viewed, live, calling } = ws;
+function callInView(ws: Workspace, activeConversation: string | undefined) {
+  const { calling, viewed, live, state, call } = ws;
+  const here = calling && (viewed === live || state.phase === 'starting');
+  return {
+    here,
+    writable: here || (!calling && (!activeConversation || viewed === activeConversation)),
+    elsewhere: calling && live && !activeConversation && (
+      <CallElsewhere back={() => ws.open(live)} finish={call.finish} />
+    ),
+  };
+}
+
+function Content({
+  ws,
+  panels,
+  ports,
+  answer,
+  auth,
+  livePreferences,
+  activeConversation,
+}: ContentProps) {
+  const { state, call, viewed, currentTyped } = ws;
+  const { here, writable, elsewhere } = callInView(ws, activeConversation);
   const { draft, attach, asked } = useInput(ports, ws, answer);
   const [stopError, setStopError] = useState<string>();
-  const currentTyped = ws.currentTyped;
   const stopMessage = () => {
     if (!viewed || !currentTyped) return;
     setStopError(undefined);
@@ -123,18 +147,21 @@ function Content({ ws, panels, ports, answer, auth, livePreferences }: ContentPr
     touch: useMedia(ports, touchQuery),
     livePreferences,
   };
-  const finish = () => call.finish();
-  const elsewhere = calling && live && <CallElsewhere back={() => ws.open(live)} finish={finish} />;
   const warning = <CallWarning state={state} keepCall={call.keepCall} />;
   if (!viewed)
     return (
       <>
         {warning}
-        <HomeContent ws={ws} auth={auth} input={input} attach={attach} elsewhere={elsewhere} />
+        <HomeContent
+          ws={ws}
+          auth={auth}
+          input={input}
+          attach={attach}
+          elsewhere={elsewhere}
+          reported={activeConversation !== undefined}
+        />
       </>
     );
-  const here = calling && (viewed === live || state.phase === 'starting');
-  const writable = here || !calling;
   return (
     <DropZone add={writable ? attach : undefined}>
       {warning}
@@ -162,8 +189,8 @@ function Content({ ws, panels, ports, answer, auth, livePreferences }: ContentPr
           muted={ws.muted}
           toggleMute={ws.toggleMute}
           {...(currentTyped ? { stopMessage } : {})}
-          start={() => ws.resume(viewed)}
-          finish={finish}
+          {...(!activeConversation ? { start: () => ws.resume(viewed) } : {})}
+          finish={call.finish}
         />
       ) : (
         elsewhere
@@ -194,6 +221,7 @@ interface ContentProps {
   ports: Ports;
   answer: Answer | undefined;
   livePreferences: LivePreferences;
+  activeConversation: string | undefined;
 }
 function emptyText(ws: Workspace, here: boolean): string {
   if (ws.historyFailed) return 'This conversation could not be loaded.';
@@ -333,7 +361,15 @@ function useSettingsEntry({ env }: Ports, closePanels: () => void) {
 }
 
 /** The conversation is out of view in settings; a running call and open requests stay visible. */
-function SettingsStatus({ ws, leave }: { ws: Workspace; leave: () => void }) {
+function SettingsStatus({
+  ws,
+  leave,
+  reported,
+}: {
+  ws: Workspace;
+  leave: () => void;
+  reported: boolean;
+}) {
   const back = () => {
     leave();
     if (ws.live) ws.open(ws.live);
@@ -349,7 +385,7 @@ function SettingsStatus({ ws, leave }: { ws: Workspace; leave: () => void }) {
           </button>
         </p>
       )}
-      {ws.calling && <CallElsewhere back={back} finish={() => ws.call.finish()} />}
+      {ws.calling && !reported && <CallElsewhere back={back} finish={() => ws.call.finish()} />}
     </>
   );
 }
@@ -394,6 +430,59 @@ function AnswerNotice({ notice, dismiss }: ReturnType<typeof useAnswerFeedback>)
   );
 }
 
+function useCallStatus(ports: Ports, ws: Workspace, auth: HomeAuth, inSettings: boolean) {
+  const activeCall = useActiveCall(
+    ports,
+    !ws.signInRequired && (auth === 'signed-in' || auth === 'none'),
+    ws.callStatusRevision,
+  );
+  const callStatus = (
+    <ActiveCall
+      env={ports.env}
+      status={activeCall}
+      local={ws.calling}
+      canEnd={!ws.calling || inSettings || ws.viewed !== ws.live}
+      open={(id) => {
+        if (inSettings) ports.env.route.home();
+        ws.open(id);
+      }}
+    />
+  );
+  return { callStatus, activeConversation: activeCall.call?.conversationId };
+}
+
+function WorkspaceHeader({
+  ws,
+  panels,
+  settings,
+  tasksButton,
+  theme,
+}: {
+  ws: Workspace;
+  panels: Panels;
+  settings: ReturnType<typeof useSettingsEntry>;
+  tasksButton: RefObject<HTMLButtonElement | null>;
+  theme: Theme;
+}) {
+  return (
+    <Header
+      conversationsButton={settings.conversationsButton}
+      tasksButton={tasksButton}
+      tasksOpen={panels.tasksOpen}
+      title={ws.title}
+      board={ws.board}
+      otherActivity={ws.activityElsewhere}
+      context={viewedCallContext(ws)}
+      dark={theme.dark}
+      autoApprove={ws.autoApprove}
+      quiet={panels.tasksOpen || ws.board.waiting > 0}
+      showConversations={panels.narrow || !panels.nav ? panels.showNav : undefined}
+      toggleTasks={panels.toggleTasks}
+      toggleTheme={theme.toggle}
+    />
+  );
+}
+
 function WorkspaceView({ ports, theme, ws }: { ports: Ports; theme: Theme; ws: Workspace }) {
   const panels = usePanels(ports);
   const tasksButton = useRef<HTMLButtonElement>(null);
@@ -410,6 +499,7 @@ function WorkspaceView({ ports, theme, ws }: { ports: Ports; theme: Theme; ws: W
   const answerFeedback = useAnswerFeedback(ports, panels.close, ws.viewed);
   const answer: Answer | undefined =
     ws.viewedSelected && auth && auth !== 'signed-out' ? answerFeedback.send : undefined;
+  const { callStatus, activeConversation } = useCallStatus(ports, ws, auth, inSettings);
   return (
     <Tooltip.Provider delayDuration={300}>
       {/* Stays mounted behind settings, so the call, the draft and the scroll position survive. */}
@@ -422,21 +512,8 @@ function WorkspaceView({ ports, theme, ws }: { ports: Ports; theme: Theme; ws: W
           settings={settings.show}
         />
         <main className="flex min-w-0 flex-1 flex-col">
-          <Header
-            conversationsButton={settings.conversationsButton}
-            tasksButton={tasksButton}
-            tasksOpen={panels.tasksOpen}
-            title={ws.title}
-            board={ws.board}
-            otherActivity={ws.activityElsewhere}
-            context={viewedCallContext(ws)}
-            dark={theme.dark}
-            autoApprove={ws.autoApprove}
-            quiet={panels.tasksOpen || ws.board.waiting > 0}
-            showConversations={panels.narrow || !panels.nav ? panels.showNav : undefined}
-            toggleTasks={panels.toggleTasks}
-            toggleTheme={theme.toggle}
-          />
+          <WorkspaceHeader {...{ ws, panels, settings, tasksButton, theme }} />
+          {!inSettings && callStatus}
           <AnswerNotice {...answerFeedback} />
           <AudioRecovery state={ws.state} resume={ws.call.resumeAudio} />
           <Content
@@ -446,6 +523,7 @@ function WorkspaceView({ ports, theme, ws }: { ports: Ports; theme: Theme; ws: W
             answer={answer}
             auth={auth}
             livePreferences={livePreferences}
+            activeConversation={activeConversation}
           />
         </main>
         <Activity
@@ -465,7 +543,16 @@ function WorkspaceView({ ports, theme, ws }: { ports: Ports; theme: Theme; ws: W
           calling={ws.calling}
           folder={ws.folder}
           livePreferences={livePreferences}
-          status={<SettingsStatus ws={ws} leave={ports.env.route.home} />}
+          status={
+            <>
+              {callStatus}
+              <SettingsStatus
+                ws={ws}
+                leave={ports.env.route.home}
+                reported={activeConversation !== undefined}
+              />
+            </>
+          }
         />
       )}
     </Tooltip.Provider>

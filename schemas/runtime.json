@@ -2202,6 +2202,14 @@
             "$ref": "#/$defs/AttachmentContent"
           }
         },
+        "workingFolder": {
+          "type": "string",
+          "description": "The absolute working directory pinned to this local ACP task."
+        },
+        "sessionCwd": {
+          "type": "string",
+          "description": "The original configured ACP session path when it aliases the recorded task working directory."
+        },
         "resumeSessionId": {
           "type": "string",
           "minLength": 1
@@ -2243,6 +2251,10 @@
           "type": "string",
           "minLength": 1,
           "pattern": "\\S"
+        },
+        "workingFolder": {
+          "type": "string",
+          "description": "The working directory recorded at local ACP task acceptance."
         },
         "taskGeneration": {
           "type": "integer",
@@ -4688,6 +4700,14 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "skill_sources": {
+          "description": "Optional native skill roots to include alongside shared and OVH roots.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": ["pi", "codex", "claude", "opencode"]
+          }
+        },
         "skill_paths": {
           "type": "array",
           "items": {
@@ -4793,6 +4813,14 @@
         },
         "cwd": {
           "type": "string"
+        },
+        "sessionCwd": {
+          "type": "string",
+          "description": "The path passed to ACP session setup when the configured default is a verified alias of cwd."
+        },
+        "configuredCwd": {
+          "type": "string",
+          "description": "The original launch directory for configured sources and relative executables when a task pins its own cwd."
         },
         "command": {
           "type": "string"
@@ -4913,6 +4941,10 @@
         "title": {
           "type": "string"
         },
+        "workingFolder": {
+          "type": "string",
+          "description": "The working directory recorded for this local ACP task."
+        },
         "statusError": {
           "type": "string"
         },
@@ -4975,6 +5007,10 @@
         "backendGen": {
           "type": "integer",
           "minimum": 0
+        },
+        "workingFolder": {
+          "type": "string",
+          "description": "The working directory of the ACP task requesting permission."
         },
         "approval": {
           "$ref": "#/$defs/ApprovalTarget"
@@ -5268,6 +5304,11 @@
             "minLength": 1
           }
         },
+        "working_folder": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "description": "A directory name from the known local folders or a specific path. Omit or set null to use the configured ACP folder, or inherit the folder of the task being continued."
+        },
         "resume_task_id": {
           "type": ["string", "null"],
           "minLength": 1,
@@ -5275,6 +5316,52 @@
         }
       },
       "required": ["agent", "prompt", "idempotency_key"]
+    },
+    "AgentWorkingFolderInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "agent": {
+          "type": "string"
+        },
+        "working_folder": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "description": "A directory name from the known local folders or a specific path. Omit or set null to use the configured ACP folder, or inherit the folder of the task being continued."
+        },
+        "resume_task_id": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "description": "Continue the ACP session of this settled task, owned by the same caller in the same conversation and agent."
+        }
+      },
+      "required": ["agent"]
+    },
+    "AgentWorkingFolder": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "selection": { "const": "resolved" },
+            "workingFolder": { "type": "string" }
+          },
+          "required": ["selection", "workingFolder"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "selection": { "const": "ambiguous" },
+            "candidates": {
+              "type": "array",
+              "items": { "type": "string" },
+              "minItems": 2
+            }
+          },
+          "required": ["selection", "candidates"]
+        }
+      ]
     },
     "AgentTaskInput": {
       "type": "object",
@@ -5330,6 +5417,42 @@
     },
     "MessagePriority": {
       "enum": ["now", "pause", "silent"]
+    },
+    "CallStatus": {
+      "type": "object",
+      "description": "The current operator's call, including an audio client that can still reconnect.",
+      "additionalProperties": false,
+      "properties": {
+        "call": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "Opaque identifier for this call. Stays the same across reconnects."
+                },
+                "conversationId": { "$ref": "#/$defs/ConversationId" },
+                "title": { "type": "string" },
+                "state": { "enum": ["connecting", "ready", "idle", "disconnected"] },
+                "durationSeconds": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Seconds since the first audio handshake, including time spent reconnecting."
+                },
+                "device": {
+                  "enum": ["iPhone", "iPad", "Android"],
+                  "description": "Device family when explicitly identified by the browser."
+                }
+              },
+              "required": ["id", "conversationId", "title", "state", "durationSeconds"]
+            },
+            { "type": "null" }
+          ]
+        }
+      },
+      "required": ["call"]
     },
     "CallEnd": {
       "type": "object",
@@ -7254,6 +7377,10 @@
         "source": { "type": "string" },
         "tool": { "type": "string" },
         "title": { "type": "string" },
+        "workingFolder": {
+          "type": "string",
+          "description": "The working directory recorded for this local ACP task."
+        },
         "executionRoute": { "$ref": "#/$defs/AgentExecutionRoute" },
         "displayName": { "type": "string" },
         "toolRoundId": { "type": "string" },
@@ -8813,8 +8940,16 @@
           "minLength": 1,
           "maxLength": 120
         },
+        "sessionCwd": {
+          "type": "string",
+          "description": "The configured ACP session path retained when the default is an alias of the task working directory."
+        },
         "executionRoute": {
           "$ref": "#/$defs/AgentExecutionRoute"
+        },
+        "workingFolder": {
+          "type": "string",
+          "description": "The working directory recorded for this local ACP task."
         },
         "finishedAt": {
           "type": "string",
@@ -9521,6 +9656,19 @@
         ]
       }
     },
+    "/v1/call": {
+      "get": {
+        "response": "CallStatus"
+      }
+    },
+    "/v1/call/{callId}/end": {
+      "post": {
+        "response": "CallEnd",
+        "parameters": [
+          { "in": "path", "name": "callId", "required": true, "schema": { "type": "string" } }
+        ]
+      }
+    },
     "/v1/call/end": {
       "post": {
         "response": "CallEnd"
@@ -9995,13 +10143,18 @@
       "input": "AgentListInput",
       "description": "List configured agents with actual capabilities and executionRoute. direct_model_api means OVH calls the model API. agent_managed means access is managed outside OVH and may still incur costs. unknown means the route is unverified. Keep these separate from the call reasoning model. Never infer an account, subscription or price."
     },
+    "agent_working_folder": {
+      "effect": "read",
+      "input": "AgentWorkingFolderInput",
+      "description": "Preview the directory for one local ACP task without starting anything. Use the user's exact directory name or path. If ambiguous, give the distinguishing parent folders and wait for the user to name one. Do not combine this lookup with agent_submit in the same round. If resolved, tell the user the folder before submitting with the exact returned workingFolder. If the folder is unavailable, ask for a different path."
+    },
     "agent_start": {
       "input": "AgentStartInput",
       "description": "Start or attach a configured agent."
     },
     "agent_submit": {
       "input": "AgentSubmitInput",
-      "description": "Assign work. The initial startState is starting. A queued task waits for a free slot and starts automatically. Read statusNotice aloud when queued, and do not claim a confirmed start. Say the agent is starting, never running until status confirms it. Acceptance alone is not a confirmed start or completion. First check agent_list for the explicitly requested agent. If absent, name it as unavailable and ask before choosing another. Tell the user the selected agent and its execution route when delegating. If the route is part of the choice, explain the options before submitting. Use the same idempotency key on replay. If an accepted task fails or its outcome is unknown, report its status. Never automatically resubmit it or substitute another agent or your own model. Do not duplicate delegated research with your own web search; identify separate sources if both occurred."
+      "description": "Assign work. The initial startState is starting. A queued task waits for a free slot and starts automatically. Read statusNotice aloud when queued, and do not claim a confirmed start. Say the agent is starting, never running until status confirms it. Acceptance alone is not a confirmed start or completion. First check agent_list for the explicitly requested agent. If absent, name it as unavailable and ask before choosing another. Tell the user the selected agent and its execution route when delegating. For a requested ACP folder, first use agent_working_folder and tell the user the resolved destination. Pass the exact returned workingFolder and never fall back to the default after a folder error. If the route is part of the choice, explain the options before submitting. Use the same idempotency key on replay. If an accepted task fails or its outcome is unknown, report its status. Never automatically resubmit it or substitute another agent or your own model. Do not duplicate delegated research with your own web search; identify separate sources if both occurred."
     },
     "agent_status": {
       "input": "AgentTaskInput",

@@ -9,6 +9,7 @@ import { conversationId } from '@ovh/core';
 import type {
   AgentEvent,
   AgentStatus,
+  CallStatus,
   ConversationSelection,
   ConversationView,
   ExternalEnvelope,
@@ -130,6 +131,78 @@ function call(url: string, selection?: ConversationSelection) {
   });
   return { socket, messages, closed, ready };
 }
+
+async function runningTask(store: ReturnType<typeof fixture>['runtime']['store'], id: TaskId) {
+  const started = Promise.withResolvers<NonNullable<ReturnType<typeof store.record>>>();
+  const check = () => {
+    const task = store.record(id);
+    if (task?.state === 'running') started.resolve(task);
+  };
+  const unsubscribe = store.subscribe(check);
+  const timeout = setTimeout(() => started.reject(new Error('Agent did not start')), 3000);
+  try {
+    check();
+    return await started.promise;
+  } finally {
+    clearTimeout(timeout);
+    unsubscribe();
+  }
+}
+
+test('ending a displayed call closes its provider and keeps accepted work in its conversation', async () => {
+  const f = fixture();
+  try {
+    const audio = call(f.runtime.url);
+    await audio.ready;
+    const { call: displayed } = (await (await f.request('/v1/call')).json()) as CallStatus;
+    const issued = await f.runtime.tools.invoke('agent_submit', {
+      agent: 'worker',
+      prompt: 'Check the delivery schedule',
+      idempotency_key: 'work-after-call',
+    });
+    const { result } = JSON.parse(issued.text) as { result: { taskId: TaskId } };
+    const accepted = await runningTask(f.runtime.store, result.taskId);
+    const backend = f.agents[0]!;
+    const provider = f.lives.get(accepted.sessionId)!;
+    const generation = provider.inputs.at(-1)!.providerGen;
+    expect(provider.accepts(generation)).toBe(true);
+    expect(backend.status(result.taskId)).toBe('accepted');
+
+    const response = await f.request(`/v1/call/${displayed!.id}/end`, 'POST');
+    expect(await response.json()).toEqual({ ended: true });
+    await audio.closed;
+    expect(provider.accepts(generation)).toBe(false);
+    expect(f.runtime.store.record(result.taskId)?.state).toBe(accepted.state);
+    await f.request('/v1/conversations', 'POST', 'open-another');
+    expect(backend.closed).toBe(false);
+    expect(backend.status(result.taskId)).toBe('accepted');
+
+    const { agentId, backendGen, taskGeneration } = accepted.data as {
+      agentId: AgentEvent['agentId'];
+      backendGen: number;
+      taskGeneration?: number;
+    };
+    backend.completed = true;
+    backend.observer!({
+      type: 'completed',
+      agentId,
+      backendGen,
+      taskId: result.taskId,
+      ...(taskGeneration ? { taskGeneration } : {}),
+      output: 'The delivery schedule is confirmed.',
+    });
+    const resultIn = async (id: string) =>
+      ((await (await f.request(`/v1/conversations/${id}`)).json()) as ConversationView).entries;
+    const transcript = await resultIn(displayed!.conversationId);
+    expect(transcript.filter((entry) => entry.toolEvent?.kind === 'agent_result')).toMatchObject([
+      { taskId: result.taskId, text: 'The delivery schedule is confirmed.' },
+    ]);
+    const selected = (await (await f.request('/v1/session')).json()) as Snapshot;
+    expect(await resultIn(conversationId(selected.session.id))).toEqual([]);
+  } finally {
+    f.close();
+  }
+});
 
 test('REST selection and audio restore early decisions and typed history after hangup and restart, fresh and deleted conversations have no old context', async () => {
   const f = fixture();

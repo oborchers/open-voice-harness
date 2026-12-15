@@ -214,6 +214,8 @@ function fakeEnv(queries: string[] = []): FakeEnv {
       intervals.add(work);
       return () => intervals.delete(work);
     },
+    pageVisible: () => true,
+    watchPage: () => () => {},
     tick: () => [...intervals].forEach((work) => work()),
     onPageHide(work) {
       hidden.add(work);
@@ -347,6 +349,8 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
     applies: 'next-call',
   };
   const api: Api = {
+    callStatus: () => Promise.resolve({ call: null }),
+    endDisplayedCall: () => Promise.resolve({ ended: false }),
     ruleFiles: () => Promise.resolve([]),
     mcpSettings: () =>
       Promise.resolve({

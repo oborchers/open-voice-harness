@@ -437,6 +437,7 @@ function runtimeApi(
     ...base,
     setupOnly: false,
     endCall: (owner?: string) => runtimes.current().audio.endByOperator(owner),
+    displayedCall: runtimes.displayedCall,
     mcp: (request: Request, identity: RequestIdentity) =>
       runtimes.use(runtimes.id(), (runtime) => handleMcp(runtime.mcp, request, identity)),
     conversations: {
