@@ -43,6 +43,7 @@
 - Starting OVH during an update now tolerates a brief database lock when another command opens the same history.
 - Open Voice Harness loads one rule file per directory in its home and trusted project tree. The rule files view shows the selected files and whether they loaded.
 - Tasks and reply controls follow the conversation being read. Activity in the selected conversation is labeled separately, and background work links to its transcript or result.
+- Progress updates with the same key stay separate for each task. Identical back-channel questions can be matched to their original tasks and answered independently after hangup or restart. New task-linked messages require an open task. Existing clients can use the conversation ID for conversation-scoped messages where they already have access.
 - Confirmed MCP tasks can deliver a result to their original conversation after days offline. Older tasks check the original server at a slower pace and stay open through network and sign-in interruptions.
 - Adjacent tool calls share an expandable transcript group even when they run in separate rounds. Speech and late replies keep their place between groups.
 - Retrying an accepted agent job, question, or notice after deleting its conversation no longer creates work or messages in the next conversation.

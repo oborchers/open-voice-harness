@@ -1,7 +1,9 @@
 import { afterEach, expect, test } from 'bun:test';
+import { FakeAgent } from '@ovh/agents';
+import { conversationId } from '@ovh/core';
 import { createToken } from '@ovh/server';
 import { startTestRuntime as start } from '../fixtures/runtime';
-import type { ExternalEnvelope, MessageView } from '@ovh/core/contracts';
+import type { ExternalEnvelope, MessageView, ModelTurn, TaskId } from '@ovh/core/contracts';
 import { client, geminiPeer, provider } from './live-tool-helper';
 import { cleanup, workspace } from './mcp-helpers';
 
@@ -16,6 +18,7 @@ type Quote = {
   messageId: string;
   sender: string;
   sourceRef: string;
+  taskId?: TaskId;
   kind: string;
   quote: string;
 };
@@ -58,13 +61,53 @@ prompt="Test voice prompt"
 adapter="${adapter}"
 [profile.live.adapters.${adapter}]
 transport="websocket"
-${settings}`);
+${settings}
+[profile.agents.worker]
+backend="attribution-test"
+sender="registered-bridge"`);
     const first = createToken(app, 'registered-bridge');
     const second = createToken(app, 'registered-program');
     const gpt = provider();
     const gemini = geminiPeer();
     const liveSockets = google ? gemini.factory : gpt.factory;
-    let runtime = start(app, { liveSockets });
+    const turns: ModelTurn[] = [];
+    const ports = {
+      textModel: {
+        turn(input: ModelTurn) {
+          turns.push(input);
+          return Promise.resolve({
+            text: 'Shipment noted.',
+            toolCalls: [],
+            finish: 'stop' as const,
+          });
+        },
+      },
+      liveSockets,
+      agents: {
+        backends: new Map<
+          string,
+          import('../../packages/server/src/bootstrap/agent-backends').AgentBackendFactory
+        >([
+          [
+            'attribution-test',
+            ({ id }) => ({
+              backend: new FakeAgent(id),
+              connect: () => Promise.resolve(),
+            }),
+          ],
+        ]),
+      },
+    };
+    let runtime = start(app, ports);
+    const submission = await runtime.tools.invoke('agent_submit', {
+      agent: 'worker',
+      prompt: 'Check the shipment',
+      idempotency_key: 'shipment-task',
+    });
+    const {
+      result: { taskId },
+    } = JSON.parse(submission.text) as { result: { taskId: TaskId } };
+    expect(taskId).toBeDefined();
     cleanup.push(() => runtime.close());
     const session = runtime.store.events(0)[0]!.sessionId;
     const call = await client(runtime.url, cleanup);
@@ -86,6 +129,7 @@ ${settings}`);
           text,
           idempotency_key: key,
           only_if_active: conditional,
+          ...(token === first ? { task_id: taskId } : {}),
         }),
       });
       expect(response.status).toBe(200);
@@ -108,6 +152,7 @@ ${settings}`);
         quote: text,
       });
       expect(body.sourceRef).toMatch(/^source_/);
+      expect(body.taskId).toBe(token === first ? taskId : undefined);
       for (const secret of [
         first,
         second,
@@ -184,7 +229,7 @@ ${settings}`);
     expect(runtime.messages.cancel(withdrawn.message.id, 'local').message.state).toBe('withdrawn');
     runtime.close();
     const offset = google ? gemini.frames.length : gpt.requests.length;
-    runtime = start(app, { liveSockets });
+    runtime = start(app, ports);
     const newCall = await client(runtime.url, cleanup);
     const startup = google
       ? gemini.frames
@@ -203,19 +248,20 @@ ${settings}`);
     const stored = runtime.store.conversations
       .history(session)
       .find(({ messageId }) => messageId === guarded.messageId);
-    expect(stored?.text).toBe(guardedQuote);
+    expect(stored).toMatchObject({ text: guardedQuote, taskId });
     expect(runtime.messages.get(waiting.message.id).details.answer).toBeUndefined();
     const context = startup.find((value) => value.includes('externalMessages'))!;
     const restored = JSON.parse(envelope(context).external!.text) as { externalMessages: Quote[] };
     expect(restored.externalMessages).toEqual(
       received
         .filter((item) => !google || item !== guarded)
-        .map(({ messageId, kind, sender, sourceRef, quote }) => ({
+        .map(({ messageId, kind, sender, sourceRef, quote, taskId }) => ({
           messageId,
           kind,
           sender,
           sourceRef,
           quote,
+          ...(taskId ? { taskId } : {}),
         })),
     );
     if (google) {
@@ -230,5 +276,26 @@ ${settings}`);
     );
     newCall.ws.send(JSON.stringify({ type: 'finish' }));
     await newCall.closed;
+    const typed = await fetch(
+      new URL(`/v1/conversations/${conversationId(session)}/messages`, runtime.url),
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'typed-shipment' },
+        body: JSON.stringify({ text: 'Which shipment update came from the task?' }),
+      },
+    );
+    expect(typed.status).toBe(200);
+    const turn = await until(() => turns[0], 'typed model turn');
+    const history = JSON.parse(turn.summary!.text) as { history: { external?: Quote }[] };
+    const [bound, unbound] = received;
+    expect(
+      history.history.find(({ external }) => external?.messageId === bound!.messageId)?.external,
+    ).toMatchObject({ taskId, sourceRef: bound!.sourceRef, sender: bound!.sender, quote });
+    expect(
+      history.history.find(({ external }) => external?.messageId === unbound!.messageId)?.external,
+    ).toMatchObject({ sourceRef: unbound!.sourceRef, sender: unbound!.sender, quote });
+    expect(
+      history.history.find(({ external }) => external?.messageId === unbound!.messageId)?.external,
+    ).not.toHaveProperty('taskId');
   });
 }

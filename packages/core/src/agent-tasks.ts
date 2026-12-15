@@ -516,28 +516,28 @@ export class AgentTasks {
   private request(target: Target, event: AgentEvent, input: PendingInput, source: string): void {
     const workingFolder =
       input.kind === 'permission' ? this.task(event.taskId).data.workingFolder : undefined;
-    this.ports.inputs.addAgent(
-      { ...input, source, ...(workingFolder ? { workingFolder } : {}) },
-      async (answer) => {
-        if (
-          event.backendGen !== target.backend.backendGen ||
-          (event.taskGeneration !== undefined &&
-            this.task(event.taskId).data['taskGeneration'] !== event.taskGeneration)
-        )
-          throw new Conflict('Stale backend generation');
-        await target.backend.answerRequest(answer);
-        const current = this.task(event.taskId);
-        if (
-          current.state === 'waiting_input' &&
-          !this.ports.inputs.list().some((pending) => pending.taskId === event.taskId)
-        )
-          this.write(
-            event.taskId,
-            current.data['backendSessionId'] ? 'running' : 'accepted',
-            current.data,
-          );
-      },
-    );
+    const request = { ...input, source, ...(workingFolder ? { workingFolder } : {}) };
+    // Only the authenticated back channel can set this independent reply reference.
+    delete request.relatedTaskId;
+    this.ports.inputs.addAgent(request, async (answer) => {
+      if (
+        event.backendGen !== target.backend.backendGen ||
+        (event.taskGeneration !== undefined &&
+          this.task(event.taskId).data['taskGeneration'] !== event.taskGeneration)
+      )
+        throw new Conflict('Stale backend generation');
+      await target.backend.answerRequest(answer);
+      const current = this.task(event.taskId);
+      if (
+        current.state === 'waiting_input' &&
+        !this.ports.inputs.list().some((pending) => pending.taskId === event.taskId)
+      )
+        this.write(
+          event.taskId,
+          current.data['backendSessionId'] ? 'running' : 'accepted',
+          current.data,
+        );
+    });
   }
   private cancelLateRequest(target: Target, event: AgentEvent): void {
     if (!event.request) return;
