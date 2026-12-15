@@ -5,6 +5,7 @@ import { ApiError, type Api } from '../../platform/api';
 import type { BrowserEnv } from '../../platform/browser';
 import { Button } from '../button';
 import { Loaded } from './loaded';
+import { ToolReloadFeedback, useToolReload } from './mcp-tool-reload';
 
 type Props = { api: Api; env: BrowserEnv; calling: boolean; signIn: string };
 type Action = 'sign-in' | 'sign-out';
@@ -34,14 +35,18 @@ function GrantStatus({ expiresAt }: { expiresAt: number | undefined }) {
 
 function ServerRow({
   server,
+  api,
   busy,
   act,
 }: {
   server: McpServerStatus;
+  api: Api;
   busy: boolean;
   act: (action: Action, name: string) => void;
 }) {
   const { name, status, selected, sourcePath, transport, oauth, signedIn, expiresAt } = server;
+  const reload = useToolReload(api, name);
+  const canReload = selected && transport !== 'unsupported';
   return (
     <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-4 py-3.5">
       <div className="min-w-0 flex-1 basis-48 space-y-1">
@@ -55,9 +60,21 @@ function ServerRow({
         <code className="block break-all text-xs text-muted">{sourcePath}</code>
         {signedIn && <GrantStatus expiresAt={expiresAt} />}
       </div>
-      {oauth && (
+      {(canReload || oauth) && (
         <div className="flex flex-wrap gap-2">
-          {status === 'needs auth' && (
+          {canReload && (
+            <Button
+              aria-label={`Reload Tools for ${name}`}
+              aria-disabled={busy || reload.busy}
+              className="aria-disabled:cursor-default aria-disabled:opacity-50"
+              onClick={() => {
+                if (!busy) void reload.reload();
+              }}
+            >
+              Reload Tools
+            </Button>
+          )}
+          {oauth && status === 'needs auth' && (
             <Button
               variant="primary"
               aria-label={`Sign in to ${name}`}
@@ -78,6 +95,7 @@ function ServerRow({
           )}
         </div>
       )}
+      {canReload && <ToolReloadFeedback {...reload} />}
     </li>
   );
 }
@@ -128,7 +146,10 @@ export function McpServers({ api, env, signIn, calling }: Props) {
           <McpFeedback
             result={result}
             busy={busy}
-            calling={calling}
+            calling={
+              calling &&
+              settings.servers.some((server) => server.oauth && server.status === 'needs auth')
+            }
             configError={settings.configError}
           />
           {settings.servers.length ? (
@@ -139,6 +160,7 @@ export function McpServers({ api, env, signIn, calling }: Props) {
               {settings.servers.map((server) => (
                 <ServerRow
                   key={server.name}
+                  api={api}
                   server={server}
                   busy={busy}
                   act={(action, name) => void act(action, name, reload)}

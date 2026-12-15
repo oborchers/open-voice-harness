@@ -257,7 +257,15 @@ function callInventory(
   ]);
   return {
     source: 'call tool inventory',
-    text: `Callable tools in this call, including through delegation: ${JSON.stringify([...names])}. Configured agents: ${JSON.stringify(input.agents)}. When asked which tools you have, list these tools and list configured agents separately.`,
+    text: [
+      `Callable tools at the start of this call, including through delegation: ${JSON.stringify([...names])}.`,
+      ...(names.has('mcp_discover')
+        ? [
+            'MCP tools can change during the call. Use the current declarations and MCP discovery to check availability.',
+          ]
+        : []),
+      `Configured agents: ${JSON.stringify(input.agents)}. When asked which tools you have, list configured agents separately.`,
+    ].join(' '),
   };
 }
 

@@ -60,16 +60,6 @@ interface ExecutionResult {
   state: FinishedState;
 }
 
-function entrySource(
-  entry: ToolEffect | undefined,
-  name: string,
-  input: JsonValue,
-  result: JsonValue,
-  context: ExecutionContext,
-): string {
-  if (!entry || (context.model && !context.retainResultSource)) return `tool:${name}`;
-  return typeof entry.source === 'string' ? entry.source : entry.source(input, result);
-}
 function resultState(result: JsonValue): ExecutionStatus {
   if (result && typeof result === 'object' && !Array.isArray(result)) {
     const status = result['status'];
@@ -79,6 +69,21 @@ function resultState(result: JsonValue): ExecutionStatus {
     if (status === 'failed' || status === 'unavailable' || status === 'needs auth') return status;
   }
   return 'succeeded';
+}
+function effectSource(entry: ToolEffect, input: JsonValue): string {
+  return typeof entry.source === 'string' ? entry.source : entry.source(input, null);
+}
+function resultSource(
+  entry: ToolEffect | undefined,
+  input: JsonValue,
+  result: JsonValue,
+  context: ExecutionContext,
+  effect: { name: string; source: string },
+): string {
+  if (!entry || (context.model && !context.retainResultSource)) return `tool:${effect.name}`;
+  return typeof entry.source === 'string'
+    ? entry.source
+    : entry.source(input, result, effect.source);
 }
 function toolError(result: JsonValue): string {
   if (typeof result === 'string') return result;
@@ -143,12 +148,13 @@ export class EffectExecution {
     let result: JsonValue;
     let handling = false;
     let internal = false;
+    let source = `tool:${name}`;
     const start = this.boundary.now();
     this.boundary.event('tool.requested', { id, name, input });
     try {
       if (!entry) throw new InputError('Tool is unavailable');
       if (!entry.validate(input)) throw new InputError('Invalid tool arguments');
-      const source = typeof entry.source === 'string' ? entry.source : entry.source(input, null);
+      source = effectSource(entry, input);
       const target = entry.target?.(input) ?? { name, input };
       const decision = context.approvalDenial
         ? { allowed: false, reason: context.approvalDenial }
@@ -186,7 +192,7 @@ export class EffectExecution {
     this.checkpoint(epoch, context);
     const envelope = this.boundary.envelope({
       id,
-      source: entrySource(entry, name, input, result, context),
+      source: resultSource(entry, input, result, context, { name, source }),
       kind: 'tool_result',
       time: this.boundary.now(),
       text: JSON.stringify({
