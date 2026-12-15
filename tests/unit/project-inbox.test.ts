@@ -66,10 +66,10 @@ test('inbox keeps result IDs across pages and reads the whole saved remote resul
     if (!('results' in first) || !('results' in next))
       throw new Error('Inbox outcome pages are missing');
     expect(first).toMatchObject({ results: { nextOffset: 5 } });
-    expect(first.results?.items).toHaveLength(5);
-    expect(next.results?.items).toHaveLength(2);
+    expect(first.results.items).toHaveLength(5);
+    expect(next.results.items).toHaveLength(2);
     expect(next).toMatchObject({ results: { nextOffset: null } });
-    const ids = [...first.results!.items, ...next.results!.items].map((item) => item.id);
+    const ids = [...first.results.items, ...next.results.items].map((item) => item.id);
     expect(new Set(ids).size).toBe(7);
     expect(ids[0]).toBe(id);
     expect(ids).not.toContain(earlier);
@@ -86,7 +86,7 @@ test('inbox keeps result IDs across pages and reads the whole saved remote resul
     const tail = read.read({ ...recap, id, offset: page.nextOffset });
     if (!('text' in tail)) throw new Error('Remote result continuation is unavailable');
     expect(tail).toMatchObject({ available: true, nextOffset: null });
-    expect(page.text! + tail.text!).toBe(JSON.stringify(output));
+    expect(page.text + tail.text).toBe(JSON.stringify(output));
     expect(() => read.read({ ...recap, view: 'shared_notices' })).toThrow('relevant notice topic');
     expect(() => read.answer({ answer_ref: f.ids.next('req'), answer: 'yes' })).toThrow(
       'Read the exact inbox question detail',
