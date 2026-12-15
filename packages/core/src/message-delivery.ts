@@ -69,7 +69,12 @@ export class MessageDelivery implements AttentionDelivery {
     const { store, sessionId } = this.messages.ports;
     if (store.pendingDelivery(sessionId).length) return;
     this.materialize();
-    const eligible = this.messages.list('queued').filter((view) => this.eligible(view, priority));
+    const eligible = this.messages
+      .list('queued')
+      .filter(
+        (view) =>
+          currentCallMessage(store, sessionId, view.details) && this.eligible(view, priority),
+      );
     const view = eligible[0];
     if (!view) return;
     const batch = view.details.originId?.startsWith('task_')
@@ -134,7 +139,7 @@ export class MessageDelivery implements AttentionDelivery {
     const { clientGen, providerGen, playbackEpoch } = store.session(sessionId);
     const details: AttemptData = {
       messageId: view.message.id,
-      callGen: store.voice.callGeneration(sessionId),
+      callGen: store.voice.deliveryGeneration(sessionId),
       clientGen,
       providerGen,
       playbackEpoch,
@@ -149,12 +154,8 @@ export class MessageDelivery implements AttentionDelivery {
       return false;
     }
     const { store, sessionId } = this.messages.ports;
-    if (
-      !currentCallMessage(store, sessionId, view.details) ||
-      obsoleteProgress(store, view.message, view.details)
-    )
-      return false;
-    const callGen = store.voice.callGeneration(sessionId);
+    if (obsoleteProgress(store, view.message, view.details)) return false;
+    const callGen = store.voice.deliveryGeneration(sessionId);
     const toolResult = view.details.originId?.startsWith('call_');
     const mayHaveAnnounced =
       toolResult &&

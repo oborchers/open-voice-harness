@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { conversationId, conversationUpdates } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
-import type { MessageView, TaskId } from '@ovh/core/contracts';
+import type { JsonValue, MessageView, TaskId } from '@ovh/core/contracts';
 import { messagesFixture } from './messages-fixture';
 
 const overview = { view: 'overview', offset: null, id: null } as const;
@@ -113,7 +113,8 @@ test('open questions use their stored ID, source and answer route across pages',
 });
 
 function link(f: ReturnType<typeof messagesFixture>, view: MessageView, taskId: TaskId) {
-  f.store.putRecord({ ...view.message, data: { ...view.details, taskId } });
+  const data = JSON.parse(JSON.stringify({ ...view.details, taskId })) as JsonValue;
+  f.store.putRecord({ ...view.message, data });
 }
 
 test('notice pages keep current context and prefer the latest progress on a known task', () => {
@@ -134,12 +135,20 @@ test('notice pages keep current context and prefer the latest progress on a know
     const latest = f.messages.notify({ ...input, text: 'Current update' });
     link(f, latest, taskId);
     for (let n = 0; n < 5; n++) f.messages.notify({ ...input, text: `Unlinked ${n}` });
-    expect(read(notices)).toMatchObject({ nextOffset: 5 });
+    expect(read(notices)).toMatchObject({
+      items: Array.from({ length: 5 }, () => ({ taskId: null, createdAt: f.clock.now() })),
+      nextOffset: 5,
+    });
     expect(read({ ...notices, offset: 5 })).toMatchObject({
       nextOffset: null,
-      items: [{ id: latest.message.id, preview: 'Current update' }],
+      items: [{ id: latest.message.id, taskId, preview: 'Current update' }],
     });
-    expect(read({ ...notices, id: latest.message.id })).toMatchObject({ text: 'Current update' });
+    expect(read({ ...notices, id: latest.message.id })).toMatchObject({
+      taskId,
+      createdAt: latest.details.createdAt,
+      text: 'Current update',
+    });
+    expect(() => read({ ...notices, id: taskId })).toThrow('Notice is unavailable');
     f.store.putRecord({
       ...task,
       state: 'completed',

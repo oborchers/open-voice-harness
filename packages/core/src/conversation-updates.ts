@@ -74,6 +74,16 @@ function questionTarget(messages: Messages, input: PendingInput) {
 
 function notices(messages: Messages, offset: number, id: string | null) {
   const { store, sessionId } = messages.ports;
+  if (id) {
+    const record = store.record(id);
+    if (!record?.id.startsWith('msg_') || record.sessionId !== sessionId)
+      throw new InputError('Notice is unavailable in this conversation');
+    const message = record as Message;
+    const details = parseMessageData(message.data);
+    if (!validNotice(messages, message, details))
+      throw new InputError('Notice is unavailable in this conversation');
+    return { ...noticeRef(message, details), ...readText(details.text, offset) };
+  }
   const visible = store
     .messages(sessionId)
     .reverse()
@@ -81,11 +91,6 @@ function notices(messages: Messages, offset: number, id: string | null) {
       const details = parseMessageData(message.data);
       return validNotice(messages, message, details) ? [{ message, details }] : [];
     });
-  if (id) {
-    const found = visible.find(({ message }) => message.id === id);
-    if (!found) throw new InputError('Notice is unavailable in this conversation');
-    return { ...noticeRef(found.message, found.details), ...readText(found.details.text, offset) };
-  }
   const tasks = new Set<string>();
   const current = visible.filter(({ details: { taskId } }) => {
     if (!taskId) return true;
@@ -117,6 +122,8 @@ function noticeRef(message: Message, data: MessageData) {
     id: message.id,
     source: data.sender,
     sourceRef: data.sourceRef ?? null,
+    taskId: data.taskId ?? null,
+    createdAt: data.createdAt,
     deliveryState: message.state,
   };
 }
