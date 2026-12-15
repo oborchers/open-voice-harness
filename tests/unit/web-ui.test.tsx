@@ -1864,7 +1864,7 @@ test('Settings explains load failures, retains the old choice on failed writes a
   value.ports.api.saveLiveSettings = () => Promise.reject(new Error('offline'));
   await choose('Voice', 'juni');
   expect(combo('Voice').dataset['value']).toBe('nuri');
-  expect(activePanel().textContent).toContain('Voice settings could not be saved');
+  expect(activePanel().textContent).toContain('Settings could not be saved');
   let resolve: (value: import('@ovh/core/contracts').LiveSettings) => void = () => {};
   value.ports.api.saveLiveSettings = () =>
     new Promise((done) => {

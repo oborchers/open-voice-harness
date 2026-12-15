@@ -4900,6 +4900,75 @@ export interface TypedMessageDelta {
   text: string;
 }
 /**
+ * Browser overrides of configured connections. Supplied connection blocks replace their overrides. Null restores the profile.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ModelRoleOverrides".
+ */
+export interface ModelRoleOverrides {
+  dispatcher?: ModelConnectionOverride | null;
+  summary?: ModelConnectionOverride | null;
+  titles?: "off" | "text" | "summary" | null;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ModelConnectionOverride".
+ */
+export interface ModelConnectionOverride {
+  model?: string;
+  /**
+   * Use provider-default to omit the effort from requests. Omit the override to inherit it for the configured model.
+   */
+  reasoningEffort?: "none" | "low" | "medium" | "high" | "xhigh" | "max" | "provider-default";
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ModelConnectionSettings".
+ */
+export interface ModelConnectionSettings {
+  provider: string;
+  model: string;
+  modelOrigin: string;
+  reasoningEffort?: string;
+  effortOrigin: string;
+  inheritedModel: string;
+  inheritedEffort?: string;
+  inheritedEffortOrigin: string;
+  overrides: ModelConnectionOverride;
+  choices: {
+    model: string;
+    label: string;
+    efforts?: string[];
+    defaultEffort?: string;
+    titleEligible: boolean;
+  }[];
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ModelRoleSettings".
+ */
+export interface ModelRoleSettings {
+  dispatcher?: ModelConnectionSettings;
+  summary?: ModelConnectionSettings;
+  summaries: "model" | "local" | "off";
+  typed: {
+    source: "dispatcher" | "live-adapter" | "none";
+    model?: string;
+    sharedReasoning?: true;
+  };
+  callControl: {
+    source: "dispatcher" | "live-reasoning" | "voice";
+    model?: string;
+  };
+  titles: {
+    selected: "off" | "text" | "summary";
+    inherited: "off" | "text" | "summary";
+    origin: string;
+    overridden: boolean;
+    available: ("text" | "summary")[];
+  };
+}
+/**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "LiveSettingsInput".
  */
@@ -4913,6 +4982,7 @@ export interface LiveSettingsInput {
    */
   language?: string | null;
   adapter?: AdapterName;
+  modelRoles?: ModelRoleOverrides;
   adapters?: {
     [k: string]: AdapterSettingsBlock;
   };
@@ -5036,6 +5106,8 @@ export interface LiveSettings {
    * Configured agent execution routes, separate from the call model.
    */
   agents?: AgentExecutionChoice[];
+  modelRoles?: ModelRoleSettings;
+  callSummaryModel?: string;
   typedInput?: {
     direct: boolean;
     model?: string;
@@ -5053,6 +5125,9 @@ export interface LiveAdapterSettings {
   values: AdapterSettingsValues;
   defaults: AdapterSettingsValues;
   overrides: AdapterSettingsValues;
+  defaultOrigins?: {
+    [k: string]: string;
+  };
   origins: {
     [k: string]: string;
   };

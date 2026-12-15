@@ -478,7 +478,7 @@ function runtimeApi(
       selection: liveSelectionChanges(ports.liveRegistry, runtimes.peek, identity),
       typedInput: (id) => runtimes.peek(id)?.typedInput(),
       agents: (id) => runtimes.peek(id)?.agentControl.agents.executionChoices(),
-      callReasoning: (id) => runtimes.peek(id)?.callReasoning(),
+      callModels: (id) => runtimes.peek(id)?.callModels(),
     }),
     approvals: approvalSettings(store, loaded, runtimes.id),
     ...browserPages(loaded, ports.secrets, {
