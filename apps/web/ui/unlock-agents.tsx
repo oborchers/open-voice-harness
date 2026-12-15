@@ -220,8 +220,8 @@ export function UnlockAgents({
       <>
         <p className="text-sm text-muted">
           {entries.length
-            ? 'Sign in to your agent in a terminal. Your Approvals setting and the agent’s own permissions apply.'
-            : 'No compatible agents with a launcher were found on this computer.'}
+            ? 'Sign in to your agent in a terminal on the computer running Open Voice Harness. Your Approvals setting and the agent’s own permissions apply.'
+            : 'No compatible coding agents with a launcher were found.'}
         </p>
         {settings.locked.includes('agents') && (
           <p className="mt-2 text-sm text-muted">

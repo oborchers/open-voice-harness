@@ -29,7 +29,7 @@ function useUnlock(api: Api, openKeys: () => void) {
       .then(
         (next) => {
           setSettings(next);
-          setNotice({ text: next.pending ? 'Saved, not applied yet' : 'Saved', failed: false });
+          setNotice(next.pending ? undefined : { text: 'Saved', failed: false });
         },
         (error: unknown) => setNotice({ text: reasonOf(error), failed: true }),
       )
@@ -146,7 +146,7 @@ function UnlockFooter({
         role={notice?.failed ? 'alert' : 'status'}
         className={`text-xs ${notice?.failed ? 'text-bad' : 'text-muted'}`}
       >
-        {pending && !unlock.busy && !notice?.failed ? undefined : notice?.text}
+        {notice?.text}
       </p>
       {children}
     </footer>

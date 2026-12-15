@@ -15,7 +15,8 @@ export function SetupAgents({ ports, finish }: { ports: Ports; finish: () => voi
           Add your coding agents
         </h1>
         <p className="mt-2 text-sm text-muted">
-          Optional. Use a coding agent installed on this computer in future calls.
+          Optional. Connect a coding agent from the computer running Open Voice Harness to use it in
+          future calls.
         </p>
         <div className="mt-5">
           <UnlockPanel

@@ -531,15 +531,9 @@ async function openAgentSettings(page: Page) {
 }
 
 async function skipAgents(page: Page, name: string, app: SetupRuntime) {
-  const skip = page.getByRole('button', { name: 'Skip', exact: true });
   await addAgent(page, 'Pi').focus();
   await page.keyboard.press('Tab');
-  expect(
-    await skip.evaluate(
-      (button) => document.activeElement === button && button.matches(':focus-visible'),
-    ),
-  ).toBe(true);
-  await page.keyboard.press('Enter');
+  await pressFocusedSkip(page);
   await page.reload();
   await page.getByRole('heading', { name: 'Add your coding agents' }).waitFor({ state: 'hidden' });
   expect(await progress(page)).toBe('done');
@@ -628,7 +622,18 @@ async function connectAgent(
     }),
   ).toBe(true);
   await screenshot(page, name, '10-finish');
-  await done.click();
+  if (fail) {
+    await remove.press('Enter');
+    const add = addAgent(page, 'Pi');
+    await add.waitFor();
+    expect(await add.evaluate((button) => document.activeElement === button)).toBe(true);
+    await page.keyboard.press('Tab');
+    await pressFocusedSkip(page);
+    expect((await agentSettings(page)).agentTargets).toEqual([]);
+    await expectNoAgentWork(app);
+  } else {
+    await done.click();
+  }
   await page.reload();
   expect(await progress(page)).toBe('done');
   if (!fail) await useSelectedAgent(page, app, conversation);
@@ -675,6 +680,29 @@ async function useSelectedAgent(page: Page, app: SetupRuntime, original: Convers
   expect((await agentSettings(page)).tokens).toEqual([]);
 }
 
+async function pressFocusedSkip(page: Page) {
+  const skip = page.getByRole('button', { name: 'Skip', exact: true });
+  expect(
+    await skip.evaluate(
+      (button) => document.activeElement === button && button.matches(':focus-visible'),
+    ),
+  ).toBe(true);
+  await page.keyboard.press('Enter');
+}
+
+async function skipRemoteAgentSetup(page: Page, name: string) {
+  await page.route('**/v1/settings/capabilities', async (route) => {
+    if (route.request().method() === 'GET') await route.fulfill({ status: 403 });
+    else await route.continue();
+  });
+  await page.reload();
+  await page.getByText('Open the server’s local address to add agents in Settings.').waitFor();
+  expect(await progress(page)).toBe('agents');
+  await screenshot(page, name, '09-settings-forbidden');
+  await page.keyboard.press('Tab');
+  await pressFocusedSkip(page);
+}
+
 async function testAgentStep(
   page: Page,
   name: string,
@@ -685,11 +713,15 @@ async function testAgentStep(
   const heading = page.getByRole('heading', { name: 'Add your coding agents' });
   await heading.waitFor();
   expect(await progress(page)).toBe('agents');
+  await page
+    .getByText(/Optional\. Connect a coding agent from the computer running Open Voice Harness/)
+    .waitFor();
   if (scenario === 'empty' || scenario === 'runnerless') {
-    await page.getByText(/No compatible agents/).waitFor();
+    await page.getByText('No compatible coding agents with a launcher were found.').waitFor();
     expect(await page.getByRole('button', { name: /Add agent/ }).count()).toBe(0);
     await screenshot(page, name, '08-no-agents');
-    await page.getByRole('button', { name: 'Skip', exact: true }).click();
+    if (scenario === 'empty') await skipRemoteAgentSetup(page, name);
+    else await page.getByRole('button', { name: 'Skip', exact: true }).click();
     await page.reload();
     expect(await progress(page)).toBe('done');
     await heading.waitFor({ state: 'hidden' });
