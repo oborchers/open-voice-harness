@@ -1,3 +1,4 @@
+import { previousMessageRouting } from '../fixtures/message-access';
 import { expect, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -45,6 +46,7 @@ store=${store}
     return registry.resolveLive(profile);
   };
   let selection = writeProfile(true);
+  previousMessageRouting({ cwd, home });
   const startRuntime = () =>
     start(
       { cwd, home, port: 0 },

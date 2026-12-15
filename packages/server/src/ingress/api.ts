@@ -12,6 +12,7 @@ import type { AgentJobs } from './mcp-jobs';
 import { messageApi } from './message-api';
 import {
   Conflict,
+  MessageAccessDenied,
   VoiceInactive,
   RequestAnswerConflict,
   CursorExpired,
@@ -433,6 +434,7 @@ async function acceptAgentEvent(
 
 function apiError(error: unknown, options: ApiOptions): Response {
   if (error instanceof VoiceInactive) return json(error.result(), 409);
+  if (error instanceof MessageAccessDenied) return json({ error: error.message }, 403);
   if (error instanceof ConversationBusy)
     return json({ error: error.message, tasks: error.tasks }, 409);
   if (error instanceof RequestAnswerConflict)

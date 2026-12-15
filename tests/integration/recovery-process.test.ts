@@ -1,3 +1,4 @@
+import { previousMessageRouting } from '../fixtures/message-access';
 import { fitsAppend, preloadTokenizer } from '../../packages/live/src/gpt-injection';
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
@@ -66,6 +67,7 @@ policy="active"
 renewalMinSeconds=1
 ${extra}`,
   );
+  previousMessageRouting({ cwd, home });
   return { cwd, home, port: 0 };
 }
 async function launch(options: ReturnType<typeof setup>) {

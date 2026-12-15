@@ -34,7 +34,6 @@ export { PendingInputs, RequestAnswerConflict, StateAttention } from './pending-
 export { parsePendingInput, parseRequestAnswer, parseAgentEvent } from './validation';
 
 export { AgentTasks } from './agent-tasks';
-export { terminal as isTerminalTask } from './agent-task-metadata';
 
 export { ToolCalls, taskToolResults } from './tool-calls';
 export { IdlePolicy } from './idle-policy';
@@ -42,6 +41,8 @@ export { IdlePolicy } from './idle-policy';
 export { parseUserRequestAnswer } from './validation';
 
 export { Messages, VoiceInactive, askMessageForRequest } from './messages';
+export { MessageAccessDenied, messageAccessPreview } from './message-access';
+export { terminal as isTerminalTask } from './agent-task-metadata';
 export { MessageDelivery, deliverySuppressed } from './message-delivery';
 export { parseNotify, parseAsk, parseMessageLookup, parseVoiceStatusInput } from './validation';
 

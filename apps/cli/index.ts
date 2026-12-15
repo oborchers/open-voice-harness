@@ -7,6 +7,9 @@ import {
   revokeToken,
   rotateToken,
   setTokenTranscriptVerify,
+  previewMessageAccess,
+  setMessageAccess,
+  setMessageAccessMode,
   trust,
   setSecret,
   report,
@@ -43,6 +46,10 @@ Commands:
   token revoke <id>             Revoke a token by its listed ID
   token rotate <id>             Replace an issued token and print the new value
   token transcript-verify <id> on|off  Change transcript verification for an issued token
+  message-access preview        Show how standalone message access differs between modes
+  message-access grant <principal> <conversation-id>  Allow standalone messages in one conversation
+  message-access revoke <principal>  End standalone access for this client
+  message-access mode transition|restricted  Set the standalone message policy
   secrets set <name> [--stdin]  Store a secret from hidden terminal input or stdin
   mcp list [--json]             List configured MCP servers and their status
   mcp login <server> [--no-browser] Sign in to an HTTP MCP server on this computer
@@ -199,6 +206,31 @@ function tokenCommand(args: string[]): void {
   }
 }
 
+function messageAccessCommand(args: string[]): void {
+  const [action, ...rest] = args;
+  const options = (flags: string[]) => argumentsFor(flags, process.cwd());
+  if (action === 'preview') {
+    console.log(JSON.stringify(previewMessageAccess(options(rest)), null, 2));
+    return;
+  }
+  const [target, ...flags] = rest;
+  if (action === 'mode' && (target === 'transition' || target === 'restricted')) {
+    setMessageAccessMode(options(flags), target);
+    return;
+  }
+  if (action === 'revoke' && target) {
+    setMessageAccess(options(flags), target, null);
+    return;
+  }
+  if (action === 'grant' && target && flags[0] && !flags[0].startsWith('-')) {
+    setMessageAccess(options(flags.slice(1)), target, flags[0]);
+    return;
+  }
+  throw new Error(
+    'Usage: ovh message-access preview | grant <principal> <conversation-id> | revoke <principal> | mode transition|restricted',
+  );
+}
+
 function mcpCommand(args: string[]): void | Promise<void> {
   const rest = [...args];
   const action = rest.shift();
@@ -240,6 +272,7 @@ export function main(args = process.argv.slice(2)): void | Promise<void> {
     console.log(help);
     return;
   }
+  if (args[0] === 'message-access') return messageAccessCommand(args.slice(1));
   return runCommand(args);
 }
 
