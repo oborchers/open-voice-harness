@@ -8,6 +8,7 @@ import type {
   AgentSubmission,
   LiveTool,
   ModelProvider,
+  ProfileText,
   RequestAnswer,
   TaskId,
   TaskText,
@@ -41,7 +42,8 @@ export class BuiltinAgent implements AgentBackend {
   private readonly listeners = new Set<(event: AgentEvent) => void>();
   private closed = false;
   constructor(
-    private readonly ports: LoopPorts & {
+    private readonly ports: Omit<LoopPorts, 'instructions'> & {
+      instructions: ProfileText | (() => ProfileText);
       agentId: AgentId;
       tools: () => LiveTool[];
       taskModel?(input: AgentSubmission): ModelProvider;
@@ -74,6 +76,14 @@ export class BuiltinAgent implements AgentBackend {
     return Promise.reject(new Error('Builtin requests unavailable'));
   }
   submit(input: AgentSubmission): AgentAcceptance {
+    return this.prepareSubmission()(input);
+  }
+  prepareSubmission(): (input: AgentSubmission) => AgentAcceptance {
+    const { instructions } = this.ports;
+    const pinned = typeof instructions === 'function' ? instructions() : instructions;
+    return (input) => this.accept(input, pinned);
+  }
+  private accept(input: AgentSubmission, instructions: ProfileText): AgentAcceptance {
     if (this.closed || input.agentId !== this.ports.agentId)
       throw new Error('Unknown builtin agent');
     const fingerprint = JSON.stringify(input);
@@ -108,7 +118,7 @@ export class BuiltinAgent implements AgentBackend {
       run.stop = this.ports.scheduler.after(this.ports.limits.taskTimeoutMs, () =>
         abortLoop(this.ports, run, 'task_timeout'),
       );
-    void this.work(run, tools);
+    void this.work(run, tools, instructions);
     return this.acceptance(input.taskId);
   }
   private acceptance(taskId: TaskId): AgentAcceptance {
@@ -128,7 +138,7 @@ export class BuiltinAgent implements AgentBackend {
     }
     return 'requested';
   }
-  private async work(run: Run, tools: LiveTool[]): Promise<void> {
+  private async work(run: Run, tools: LiveTool[], instructions: ProfileText): Promise<void> {
     await Promise.resolve();
     if (run.done) return;
     let outcome: LoopOutcome;
@@ -137,7 +147,7 @@ export class BuiltinAgent implements AgentBackend {
       run.result.state = 'running';
       this.emit(run, { type: 'progress' });
       const model = this.ports.taskModel?.(run.input) ?? this.ports.model;
-      outcome = await builtinLoop({ ...this.ports, model }, run, tools, {
+      outcome = await builtinLoop({ ...this.ports, model, instructions }, run, tools, {
         usage: (usage) => {
           run.result.usage = usage;
           this.emit(run, { type: 'progress' });

@@ -7,6 +7,7 @@
 - Read direct API usage across conversations and restarts with `ovh usage`. The report identifies the payer and shows which amounts are estimates or have missing evidence.
 - Set a shared conversation language and override it for a trusted working folder. See the language in effect and where it came from. Choose a microphone separately in each browser.
 - Reload a configured MCP server’s tool catalog from Settings. The result shows added and removed tools and when the call can use them.
+- See which local rule files are loaded, when they were read and which files have lower priority. Reload rules from Personalization for the next call, new text requests and new built-in agent tasks.
 - Choose Pi, Codex, Claude Code and OpenCode skill roots in `profile.sources.skill_sources`. Shared and OVH skill folders are discovered by default. Existing explicit skill paths and name filters still apply.
 - Choose a working folder for a local ACP task from a voice or typed conversation. Each task keeps its own folder, including when its ACP session is continued.
 - Open a full-screen call view with mute, interrupt, hangup and pending questions within reach. Switch back to the conversation history without leaving the call.
@@ -19,6 +20,7 @@
 
 ### Fixed
 
+- Process long, unbroken text in diagnostic messages without repeatedly scanning the same word for URL credentials.
 - Open Voice Harness loads one rule file per directory in its home and trusted project tree. The rule files view shows the selected files and whether they loaded.
 - Tasks and reply controls follow the conversation being read. Activity in the selected conversation is labeled separately, and background work links to its transcript or result.
 - Adjacent tool calls share an expandable transcript group even when they run in separate rounds. Speech and late replies keep their place between groups.

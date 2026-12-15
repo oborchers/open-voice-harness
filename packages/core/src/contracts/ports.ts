@@ -186,6 +186,8 @@ export interface AgentBackend {
   steer(taskId: TaskId, prompt: TaskText): Promise<void>;
   result(taskId: TaskId): AgentResult | Promise<AgentResult>;
   answerRequest(answer: RequestAnswer): Promise<void>;
+  /** Capture local context at acceptance, before connection or admission can defer submission. */
+  prepareSubmission?(): AgentBackend['submit'];
   submit(input: AgentSubmission): AgentAcceptance | Promise<AgentAcceptance>;
   status(taskId: TaskId): AgentStatus | Promise<AgentStatus>;
   cancel(taskId: TaskId): 'requested' | Promise<'requested'>;

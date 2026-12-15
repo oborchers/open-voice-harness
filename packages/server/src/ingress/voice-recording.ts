@@ -19,7 +19,7 @@ interface ConnectionContext {
   store: Store;
   sessionId: SessionId;
   digest: Digest;
-  recordingProfile?: string | undefined;
+  recordingProfile?: () => string;
   resolved: ResolvedLive;
   profile: RuntimeConfig['profile'];
   live: LiveAdapter;
@@ -55,7 +55,12 @@ export function connectVoiceProvider(
         ...restoration(store, sessionId, profile),
       };
       const fork = input.instructionOverflow ? undefined : source;
-      const recording = policy ? recordingConnection(context, input, policy, fork) : undefined;
+      const recording = policy
+        ? recordingConnection(context, input, policy, {
+            source: fork,
+            profile: context.recordingProfile?.() ?? input.instructions,
+          })
+        : undefined;
       if (live.negotiate)
         store.recordEvent(sessionId, 'call.startup', { phase: 'context_prepared' });
       openVoiceUsage(context, input, callbacks.callId);
@@ -116,13 +121,14 @@ function recordingConnection(
   context: ConnectionContext,
   input: VoiceInput,
   policy: NonNullable<ResolvedLive['recording']>,
-  source: LiveRecordingCheckpoint | undefined,
+  recording: { source: LiveRecordingCheckpoint | undefined; profile: string },
 ): LiveRecording {
   const { store, sessionId } = context;
+  let { source } = recording;
   const { inherited: settings, overrides } = policy.configuration(input);
   const signature = context.digest.hash(
     JSON.stringify({
-      profile: context.recordingProfile ?? input.instructions,
+      profile: recording.profile,
       settings,
     }),
   );

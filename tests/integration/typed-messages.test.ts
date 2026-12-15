@@ -459,6 +459,71 @@ test('ordered text jobs survive selection; retries never rerun effects and unfin
   }
 });
 
+test('rules stay pinned for running and queued text work when the folder reloads', async () => {
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const turns: ModelTurn[] = [];
+  const f = fixture({
+    model: {
+      async turn(input) {
+        turns.push(input);
+        if (input.task === 'Running' && !input.exchanges.length) {
+          entered.resolve();
+          await release.promise;
+          return {
+            text: '',
+            toolCalls: [{ name: 'skills_list', input: { offset: 0 } }],
+            finish: 'tools',
+          };
+        }
+        if (input.task === 'After reload' && !input.exchanges.length)
+          return {
+            text: '',
+            toolCalls: [{ name: 'read_live_instructions', input: { source: 1, offset: 0 } }],
+            finish: 'tools',
+          };
+        return { text: 'Done', toolCalls: [], finish: 'stop' };
+      },
+    },
+  });
+  try {
+    const rule = join(f.home, 'AGENTS.md');
+    const reload = () => f.request('/v1/settings/instructions', 'POST');
+    writeFileSync(rule, 'ORIGINAL_TEXT_RULE');
+    expect((await reload()).status).toBe(200);
+    const first = await submit(f, 'Running');
+    await entered.promise;
+    const queued = await submit(f, 'Queued');
+    writeFileSync(rule, 'RELOADED_TEXT_RULE');
+    expect((await reload()).status).toBe(200);
+    const next = await submit(f, 'After reload');
+    expect(turns).toHaveLength(1);
+    release.resolve();
+    expect((await f.complete(next.id)).state).toBe('completed');
+    expect(f.runtime.store.typed.get(first.id)?.state).toBe('completed');
+    expect(f.runtime.store.typed.get(queued.id)?.state).toBe('completed');
+    expect(turns.map(({ task }) => String(task))).toEqual([
+      'Running',
+      'Running',
+      'Queued',
+      'After reload',
+      'After reload',
+    ]);
+    for (const turn of turns.slice(0, 3)) {
+      expect(turn.instructions).toContain('ORIGINAL_TEXT_RULE');
+      expect(turn.instructions).not.toContain('RELOADED_TEXT_RULE');
+    }
+    expect(turns[3]?.instructions).toContain('RELOADED_TEXT_RULE');
+    expect(turns[3]?.tools.some(({ name }) => name === 'read_live_instructions')).toBe(false);
+    const toolResults = JSON.stringify(turns[4]?.exchanges[0]?.results);
+    expect(toolResults).toContain('unavailable');
+    expect(toolResults).not.toContain('ORIGINAL_TEXT_RULE');
+  } finally {
+    release.resolve();
+    f.close();
+  }
+});
+
 test('server restart interrupts uncertain text work without repeating it', async () => {
   const f = fixture({ model: { turn: () => new Promise(() => {}) } });
   try {

@@ -126,7 +126,7 @@ function startupCatalog(
           : {}),
         resolved,
       });
-      return { instructions: services.voiceTools.instructions, catalog };
+      return { instructions: services.voiceTools.instructions(), catalog };
     } finally {
       bound.close();
     }
