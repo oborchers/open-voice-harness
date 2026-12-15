@@ -196,7 +196,7 @@ function serverApi(
   });
   const apiOptions = (): ApiOptions => holder.active()?.apiOptions ?? initialApi;
   const mcp = mcpSettings(holder.current, browserAuth, () => holder.active()?.runtimes);
-  const updates = releaseSettings(loaded.home, ports.releaseFetch);
+  const updates = releaseSettings(loaded.home, version, ports.releaseFetch);
   const initialApi = setupApi(loaded, state, { registry, origins, browserAuth, setup }, ports);
   initialApi.searchYield = () =>
     new Promise<void>((resume) => (ports.liveScheduler ?? scheduler).after(0, resume));

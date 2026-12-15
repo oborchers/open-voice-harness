@@ -54,7 +54,7 @@ test.each([
 ] as const)('compares release %s against running 0.9.0', async (tag, status) => {
   const { home } = workspace();
   const peer = releasePeer(() => release(tag));
-  const settings = releaseSettings(home, peer.releaseFetch, '0.9.0');
+  const settings = releaseSettings(home, '0.9.0', peer.releaseFetch);
   expect(settings.get()).toEqual({ runningVersion: '0.9.0', enabled: true, status: 'checking' });
   const result = await settled(settings.get);
   expect(result).toMatchObject({ runningVersion: '0.9.0', status });
@@ -72,11 +72,11 @@ test('shares the pending lookup and caches failure until the next refresh window
   let now = 0;
   const settings = releaseSettings(
     home,
+    '0.9.0',
     async (url, init) => {
       await reply.promise;
       return peer.releaseFetch(url, init);
     },
-    '0.9.0',
     () => now,
   );
   for (let view = 0; view < 10; view++) expect(settings.get().status).toBe('checking');
@@ -97,10 +97,8 @@ test('shares the pending lookup and caches failure until the next refresh window
 
 test('a connection failure leaves the running version visible', async () => {
   const { home } = workspace();
-  const settings = releaseSettings(
-    home,
-    () => Promise.reject(new Error('Fixture network failure')),
-    '0.9.0',
+  const settings = releaseSettings(home, '0.9.0', () =>
+    Promise.reject(new Error('Fixture network failure')),
   );
   expect(settings.get().status).toBe('checking');
   expect(await settled(settings.get)).toEqual({
@@ -108,6 +106,21 @@ test('a connection failure leaves the running version visible', async () => {
     runningVersion: '0.9.0',
     status: 'unavailable',
   });
+});
+
+test('an unreadable preference stops checks until the operator explicitly enables them', () => {
+  const { home } = workspace();
+  put(join(home, 'state/update-check.toml'), 'enabled = ');
+  let requests = 0;
+  const settings = releaseSettings(home, '0.9.0', () => {
+    requests++;
+    return Promise.resolve(release('v0.10.0'));
+  });
+  expect(settings.get().status).toBe('disabled');
+  expect(requests).toBe(0);
+  expect(settings.set({ enabled: true }).status).toBe('checking');
+  expect(requests).toBe(1);
+  settings.close();
 });
 
 test('the browser endpoint aborts a pending check and saves opt-out across server restart', async () => {

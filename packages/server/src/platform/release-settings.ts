@@ -1,6 +1,4 @@
-import { parseUpdateCheckPreference } from '@ovh/core';
 import type { UpdateCheckPreference, UpdateSettings } from '@ovh/core/contracts';
-import { version } from '../version';
 import { installationUpdateAdvice } from './installation-update';
 import { readLayer, writeLayer } from './runtime';
 
@@ -43,7 +41,8 @@ async function checkRelease(
 function isEnabled(path: string): boolean {
   try {
     const saved = readLayer(path);
-    return saved === undefined || parseUpdateCheckPreference(saved).enabled;
+    if (saved === undefined) return true;
+    return !!saved && typeof saved === 'object' && 'enabled' in saved && saved.enabled === true;
   } catch {
     // An unreadable preference may contain an opt-out.
     return false;
@@ -53,8 +52,8 @@ function isEnabled(path: string): boolean {
 /** One cache and preference per server, independent of conversations and profile reloads. */
 export function releaseSettings(
   home: string,
+  runningVersion: string,
   request: ReleaseFetch = fetch,
-  runningVersion = version,
   now = () => performance.now(),
 ) {
   const path = `${home}/state/update-check.toml`;
