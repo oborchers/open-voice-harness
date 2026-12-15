@@ -1215,10 +1215,20 @@ for the opt-in setting, overflow behavior, and limits of transcript evidence.
 Use `Authorization: Bearer <token>` even on an unauthenticated loopback server.
 Use an issued local token on a shared or local API listener. On the public
 browser listener, use an access token from [remote OAuth](#remote-oauth-for-rest-and-mcp).
+
+- On a new local installation, open **Settings**, then **Access to this
+  server**. Create a token named `report-monitor` and leave job submission and
+  transcript verification unchecked. This setup path enables the profile's
+  message tools, including `conversation_updates` for spoken recall.
+- When using `ovh token create report-monitor` or remote OAuth, enable
+  `conversation_updates` in the active voice profile if it has an explicit
+  `[profile.tools].enabled` list. Keep the existing entries and add
+  `"conversation_updates"`, then restart after editing the profile. A new
+  profile set up in the browser starts with a restricted tool list.
+
 Grant the credential access to one conversation using
-[`ovh message-access grant`](backchannel.md#standalone-access). For example,
-create a local token with `ovh token create report-monitor`, find its ID with
-`ovh token list`, and run
+[`ovh message-access grant`](backchannel.md#standalone-access). Find the local
+token ID with `ovh token list` and run
 `ovh message-access grant 'token:<token-id>' '<conversation-id>'`.
 Use an `oauth:<client-id>` principal for a registered remote client.
 The source comes from the authenticated credential. The grant supplies the

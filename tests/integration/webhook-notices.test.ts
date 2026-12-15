@@ -218,6 +218,7 @@ test('the webhook requires an explicit grant and cannot resurrect a deleted noti
     { ...event, sender: 'Operations' },
     { ...event, conversation_id: conversationId(a) },
     { ...event, priority: 'now' },
+    { ...event, shared_topic: 'reports' },
   ]) {
     expect((await app.post(webhook, wrong, token)).status).toBe(400);
   }
