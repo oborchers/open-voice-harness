@@ -3,7 +3,13 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { conversationId, Tokens } from '@ovh/core';
 import type { ConversationSelection, MessageView } from '@ovh/core/contracts';
-import { createToken, listTokens, previewMessageAccess, setMessageAccess } from '@ovh/server';
+import {
+  createToken,
+  listTokens,
+  previewMessageAccess,
+  setMessageAccess,
+  setMessageAccessMode,
+} from '@ovh/server';
 import { FakeLive } from '@ovh/live';
 import { digest, identity } from '../../packages/server/src/platform/runtime';
 import { openDatabase } from '../../packages/server/src/platform/database';
@@ -66,6 +72,7 @@ test('standalone messages use a granted conversation, preserve exact answer and 
   expect((await rest(runtime.url, 'notify', owner, notify)).status).toBe(403);
   expect((await rest(runtime.url, 'ask', other, ask)).status).toBe(403);
   const before = preview(options);
+  expect(previewMessageAccess(options)).toEqual(before);
   expect(before.mode).toBe('restricted');
   expect(before.clients.find((entry) => entry.principal === principal)).toEqual({
     principal,
@@ -75,7 +82,9 @@ test('standalone messages use a granted conversation, preserve exact answer and 
     restricted: 'task-only',
   });
   command(options.cwd, options.home, ['grant', principal, id]);
-  expect(preview(options).clients.find((entry) => entry.principal === principal)).toMatchObject({
+  const granted = preview(options);
+  expect(previewMessageAccess(options)).toEqual(granted);
+  expect(granted.clients.find((entry) => entry.principal === principal)).toMatchObject({
     target: { conversationId: id, folder: options.cwd },
     restricted: 'conversation',
   });
@@ -225,10 +234,16 @@ test('schema eight retains only its previous callers and previews the cutover wi
     'state_path="legacy.sqlite"\n[auth]\nmode="token"\ntoken_env="OVH_TEST_STANDALONE_ENV"',
   );
   const path = join(options.home, 'legacy.sqlite');
-  expect(preview(options)).toMatchObject({ mode: 'restricted', migrationPending: false });
+  expect(previewMessageAccess(options)).toMatchObject({
+    mode: 'restricted',
+    migrationPending: false,
+  });
   expect(existsSync(path)).toBe(false);
   createRuntimeDatabase(path, 8).close();
-  expect(preview(options)).toMatchObject({ mode: 'restricted', migrationPending: true });
+  expect(previewMessageAccess(options)).toMatchObject({
+    mode: 'restricted',
+    migrationPending: true,
+  });
   const db = openDatabase(path);
   const tokens = new Tokens(db, digest, identity);
   const old = 'fixture-original-sender-000000000001';
@@ -238,6 +253,7 @@ test('schema eight retains only its previous callers and previews the cutover wi
   tokens.configure(undefined);
   db.close();
   const before = preview(options);
+  expect(previewMessageAccess(options)).toEqual(before);
   expect(before).toMatchObject({ mode: 'transition', migrationPending: true });
   expect(before.clients.find((entry) => entry.principal === 'token:' + oldId)).toMatchObject({
     transition: 'previous-routing',
@@ -259,7 +275,7 @@ test('schema eight retains only its previous callers and previews the cutover wi
 
   command(options.cwd, options.home, ['mode', 'restricted']);
   expect((await rest(runtime.url, 'notify', old, notice)).status).toBe(403);
-  command(options.cwd, options.home, ['mode', 'transition']);
+  setMessageAccessMode(options, 'transition');
   expect((await rest(runtime.url, 'notify', old, notice)).status).toBe(200);
   expect((await rest(runtime.url, 'notify', fresh, notice)).status).toBe(403);
   command(options.cwd, options.home, ['revoke', 'token:' + oldId]);
