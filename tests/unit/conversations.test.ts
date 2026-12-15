@@ -526,3 +526,48 @@ test('the selected event stream includes other titles from the same folder only'
     store.close();
   }
 });
+
+test('title input uses audio order when an earlier fragment arrives last', () => {
+  const { store } = harness();
+  try {
+    const a = store.create('/project').id;
+    const b = store.create('/project').id;
+    const user = { role: 'user', origin: 'voice', providerGen: 1, hearing: 'received' } as const;
+    const voice = (text: string, startMs: number, endMs: number) =>
+      store.transcript(a, { ...user, text, providerTiming: { startMs, endMs } })!;
+    voice('Wie lange ist das Museum geöffnet?', 0, 1000);
+    store.transcript(a, {
+      role: 'assistant',
+      origin: 'voice',
+      providerGen: 1,
+      text: 'Bis achtzehn Uhr.',
+      hearing: 'uncertain',
+    });
+    const first = voice('Die Druckerei sucht neues Papier. ', 8100, 9500);
+    store.transcript(b, {
+      role: 'user',
+      origin: 'typed',
+      text: 'Anderes Gespräch.',
+      hearing: 'received',
+    });
+    voice('Was empfiehlst du?', 11400, 12100);
+    voice('Es soll matt sein. ', 9650, 11300);
+    // A late caption from the earlier topic must not become the anchor of the current exchange.
+    voice('Hat es sonntags offen?', 1200, 2400);
+    const answer = store.transcript(a, {
+      role: 'assistant',
+      origin: 'voice',
+      providerGen: 1,
+      text: 'Ich empfehle Recyclingpapier.',
+      hearing: 'uncertain',
+    })!;
+    const visible = voiceBlocks(store.conversations.history(a))
+      .get(first.sequence)!
+      .map(({ text }) => text)
+      .join('');
+    expect(visible).toBe('Die Druckerei sucht neues Papier. Es soll matt sein. Was empfiehlst du?');
+    expect(store.conversations.titles.question(a, answer)).toBe(visible);
+  } finally {
+    store.close();
+  }
+});

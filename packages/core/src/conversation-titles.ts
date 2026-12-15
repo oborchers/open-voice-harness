@@ -1,4 +1,4 @@
-import { joinsVoiceContribution, voiceBlocks } from './contracts';
+import { joinsVoiceContribution, voiceBlocks, voiceContributionId } from './contracts';
 import type { DatabasePort, SessionId, TranscriptEntry } from './contracts';
 
 type Row = { sequence: number; value: string };
@@ -35,25 +35,22 @@ export class ConversationTitles {
   }
 
   private voiceQuestion(id: SessionId, answer: TranscriptEntry): string {
-    const entries: TranscriptEntry[] = [];
-    let newest: TranscriptEntry | undefined;
-    let latest: TranscriptEntry | undefined;
-    let adjacent = true;
+    const earlier = this.voiceBefore(id, answer);
+    for (const entry of earlier) {
+      if (entry.role !== 'user') continue;
+      return isUnidentifiedTimedInput(entry)
+        ? timedQuestion(entry, earlier)
+        : consecutiveQuestion(entry, earlier);
+    }
+    return '';
+  }
+
+  private *voiceBefore(id: SessionId, answer: TranscriptEntry): IterableIterator<TranscriptEntry> {
     for (const entry of this.before(id, answer.sequence)) {
       if (entry.role === 'agent' || entry.toolEvent) continue;
-      if (entry.origin !== 'voice' || entry.providerGen !== answer.providerGen) break;
-      if (entry.role === 'user') {
-        if (latest && !joinsVoiceContribution(entry, latest, adjacent)) break;
-        newest ??= entry;
-        latest = entry;
-      }
-      adjacent = entry.role === 'user';
-      entries.push(entry);
+      if (entry.origin !== 'voice' || entry.providerGen !== answer.providerGen) return;
+      yield entry;
     }
-    if (!newest) return '';
-    // Match the history's ordering when the provider supplies timing or contribution IDs.
-    const fragments = voiceBlocks(entries.reverse()).get(newest.sequence)!;
-    return fragments.map(({ text }) => text).join('');
   }
 
   private *before(id: SessionId, cursor: number): Iterable<TranscriptEntry> {
@@ -87,4 +84,46 @@ export class ConversationTitles {
       .get(title, id);
     return Boolean(row);
   }
+}
+
+type TimedInput = TranscriptEntry & {
+  providerTiming: NonNullable<TranscriptEntry['providerTiming']>;
+};
+
+function isUnidentifiedTimedInput(entry: TranscriptEntry): entry is TimedInput {
+  return (
+    entry.role === 'user' && !!entry.providerTiming && voiceContributionId(entry) === undefined
+  );
+}
+
+function timedQuestion(newest: TimedInput, earlier: Iterable<TranscriptEntry>): string {
+  const entries = [newest];
+  let last = newest;
+  for (const entry of earlier) {
+    if (!isUnidentifiedTimedInput(entry)) continue;
+    // The provider may transcribe audio out of order. Receipt order cannot mark this boundary.
+    entries.push(entry);
+    if (entry.providerTiming.startMs > last.providerTiming.startMs) last = entry;
+  }
+  return questionText(entries, last);
+}
+
+function consecutiveQuestion(newest: TranscriptEntry, earlier: Iterable<TranscriptEntry>): string {
+  const entries = [newest];
+  let latest = newest;
+  let adjacent = true;
+  for (const entry of earlier) {
+    if (entry.role === 'user') {
+      if (!joinsVoiceContribution(entry, latest, adjacent)) break;
+      latest = entry;
+    }
+    adjacent = entry.role === 'user';
+    entries.push(entry);
+  }
+  return questionText(entries, newest);
+}
+
+function questionText(entries: TranscriptEntry[], anchor: TranscriptEntry): string {
+  const fragments = voiceBlocks(entries.reverse()).get(anchor.sequence)!;
+  return fragments.map(({ text }) => text).join('');
 }
