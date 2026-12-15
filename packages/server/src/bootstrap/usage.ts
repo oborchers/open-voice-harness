@@ -40,13 +40,14 @@ export function toolUsage(
     sessionId,
     provider,
     reference,
-    ...(provider === 'exa' ? { priceSource: 'Exa search response estimate' } : {}),
   };
   store.usage.record(id, owner, { requests: 1, gap: 'tool_usage_unconfirmed' });
   return (usage) =>
     store.usage.resolve(id, {
       ...usage,
-      ...(usage?.usd === undefined ? { gap: 'tool_amount_unavailable' } : {}),
+      ...(usage?.usd === undefined
+        ? { gap: 'tool_amount_unavailable' }
+        : { priceSource: 'Provider response' }),
     });
 }
 

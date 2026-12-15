@@ -320,6 +320,7 @@ export const gptDescriptor: LiveAdapterDescriptor & { id: 'gpt-live' } = {
     reporting: 'cumulative',
     pricing: {
       version: gptPriceVersion,
+      source: 'OpenAI GPT-Live active-minute rate',
       rates: {
         activeUsdPerMinute: gptActiveUsdPerMinute,
         standbyUsdPerMinute: webRtcStandbyUsdPerMinute,

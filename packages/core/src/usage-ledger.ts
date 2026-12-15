@@ -117,7 +117,7 @@ export class UsageLedger {
   }
 
   /** Keep original ownership and time when delayed evidence resolves a dispatched request. */
-  resolve(id: string, measure: UsageMeasure): void {
+  resolve(id: string, measure: UsageMeasure & Pick<UsageOwner, 'priceSource'>): void {
     if (this.closed) return;
     const evidence = this.evidence(id);
     if (!evidence) return;

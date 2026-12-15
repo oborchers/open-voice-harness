@@ -106,13 +106,9 @@ function recordedPrice(
   if (typeof profileRate === 'number')
     return { priceSource: `Configured rate (${profileRate} USD per active minute)` };
   if (!billing.priceVersion || profileRate === null) return {};
-  const sources: Record<string, string> = {
-    'gemini-live': 'Google Gemini 4 Live standard pricing',
-    'gpt-live': 'OpenAI GPT-Live active-minute rate',
-  };
   return {
     priceVersion: billing.priceVersion,
-    priceSource: sources[billing.adapter] ?? 'Adapter pricing',
+    priceSource: billing.priceSource ?? 'Adapter pricing',
   };
 }
 

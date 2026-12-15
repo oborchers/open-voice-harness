@@ -55,7 +55,7 @@ export function conversationSummary(
   const priceSource =
     config.inputUsdPerMillion !== undefined || config.outputUsdPerMillion !== undefined
       ? 'Configured summary token rates'
-      : 'Built-in GPT-6 Luna summary rates';
+      : summaryDefaults.priceSource;
   const dispatched = (): ((response: unknown) => void) => {
     const receipt = identity.next('usage');
     store.usage.record(

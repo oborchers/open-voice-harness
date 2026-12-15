@@ -18,6 +18,7 @@ export const summaryEndpoint = 'https://api.openai.com/v1/responses';
 export const summaryProvider = 'openai';
 export const summaryDefaults = {
   model: 'gpt-6-luna',
+  priceSource: 'Built-in GPT-6 Luna summary rates',
   inputUsdPerMillion: 0.1,
   outputUsdPerMillion: 0.5,
 };

@@ -2356,6 +2356,7 @@ export interface LiveAdapterDescriptor {
     unit: "none" | "seconds" | "tokens";
     reporting?: "delta" | "cumulative";
     pricing?: {
+      source?: string;
       version: string;
       rates: {
         [k: string]: number;

@@ -1850,6 +1850,7 @@
               "type": "object",
               "additionalProperties": false,
               "properties": {
+                "source": { "type": "string", "minLength": 1 },
                 "version": {
                   "type": "string",
                   "minLength": 1

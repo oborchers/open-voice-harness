@@ -6,6 +6,7 @@ import { number, object } from './protocol';
 export const pricedGeminiModel = 'gemini-4-live';
 export const geminiPricing = {
   version: '2026-12-12',
+  source: 'Google Gemini 4 Live standard pricing',
   rates: {
     inputTextUsdPerMillion: 0.75,
     inputAudioUsdPerMillion: 3,
