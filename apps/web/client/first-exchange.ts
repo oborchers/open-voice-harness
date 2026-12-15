@@ -1,25 +1,37 @@
 import type { LiveEvent } from '@ovh/core/contracts';
 
+type Caption = Extract<LiveEvent, { type: 'transcript' }>;
+
 /** Watches captions delivered to this audio client, independently of saved history. */
 export class FirstExchange {
-  private question = false;
+  private question: Caption | undefined;
   private earlierResponse: string | undefined;
   private complete = false;
 
   constructor(private readonly exchanged: () => void) {}
 
   reset(): void {
-    this.question = false;
+    this.question = undefined;
     this.earlierResponse = undefined;
   }
 
-  observe({ role, text, responseId }: Extract<LiveEvent, { type: 'transcript' }>): void {
+  observe(caption: Caption): void {
+    const { role, text, responseId, providerTiming } = caption;
     if (this.complete || !text.trim()) return;
-    if (role === 'user') this.question = true;
-    else if (!this.question) this.earlierResponse = responseId;
-    else if (!responseId || responseId !== this.earlierResponse) {
-      this.complete = true;
-      this.exchanged();
+    if (role === 'user') {
+      this.question = caption;
+      return;
     }
+    if (!this.question) {
+      this.earlierResponse = responseId;
+      return;
+    }
+    if (responseId && responseId === this.earlierResponse) return;
+    // GPT-Live can deliver earlier fragments after the input caption, without a response ID.
+    const questionStart = this.question.providerTiming?.startMs;
+    if (providerTiming && questionStart !== undefined && providerTiming.endMs <= questionStart)
+      return;
+    this.complete = true;
+    this.exchanged();
   }
 }

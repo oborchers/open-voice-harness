@@ -303,6 +303,30 @@ test('a provider change or hangup cannot turn an unanswered question into an exc
   await f.client.finish();
 });
 
+test('a late voice caption timed before the question cannot complete the exchange', async () => {
+  const f = fixture();
+  let exchanges = 0;
+  await f.start(() => exchanges++);
+  const send = (role: 'user' | 'assistant', text: string, startMs: number, endMs: number) => {
+    f.network.data(
+      JSON.stringify({
+        type: 'transcript',
+        providerGen: 1,
+        role,
+        text,
+        providerTiming: { startMs, endMs },
+      }),
+    );
+  };
+  send('assistant', 'Good morning.', 0, 1000);
+  send('user', 'Can you hear me?', 2500, 3200);
+  send('assistant', 'Welcome.', 1200, 1800);
+  expect(exchanges).toBe(0);
+  send('assistant', 'Yes.', 3300, 3600);
+  expect(exchanges).toBe(1);
+  await f.client.finish();
+});
+
 test('context snapshots survive transport renewal and reset for a new provider generation', async () => {
   const f = fixture();
   await f.start();

@@ -99,14 +99,15 @@ function localPeer(page: Page) {
   return {
     provider,
     count: () => connected,
-    caption(role: 'user' | 'assistant', text: string, responseId?: string) {
+    caption(role: 'user' | 'assistant', text: string, [start, end]: readonly [number, number]) {
       if (!connection) throw new Error('GPT-Live sideband is not attached');
       const direction = role === 'user' ? 'input' : 'output';
       connection.message(
         JSON.stringify({
           type: `session.${direction}_transcript.delta`,
           delta: text,
-          response_id: responseId,
+          start_ms: start,
+          end_ms: end,
         }),
       );
     },
@@ -184,8 +185,8 @@ function setupRuntime(useEnvironment: boolean, page: Page) {
     modelChecks: () => modelChecks,
     connected: () =>
       useEnvironment ? gemini.frames.filter(({ setup }) => setup).length : rtc.count(),
-    caption(role: 'user' | 'assistant', text: string, responseId?: string) {
-      if (!useEnvironment) return rtc.caption(role, text, responseId);
+    caption(role: 'user' | 'assistant', text: string, timing: readonly [number, number]) {
+      if (!useEnvironment) return rtc.caption(role, text, timing);
       gemini.emit({
         serverContent:
           role === 'user'
@@ -355,13 +356,18 @@ async function testFirstExchange(page: Page, name: string, app: ReturnType<typeo
   ).json()) as CallStatus;
   expect(status.call?.voice?.adapter).toBe(name === 'mobile-dark' ? 'gemini-live' : 'gpt-live');
   const transcript = page.getByRole('log');
-  app.caption('assistant', 'Good morning.', 'greeting');
+  app.caption('assistant', 'Good morning.', [0, 1000]);
   await transcript.getByText('Good morning.', { exact: true }).waitFor();
   expect(await progress(page)).toBe('call');
-  app.caption('user', 'Can you hear me?');
+  app.caption('user', 'Can you hear me?', [2500, 3200]);
   await transcript.getByText('Can you hear me?', { exact: true }).waitFor();
   expect(await progress(page)).toBe('call');
-  app.caption('assistant', 'Yes, I can hear you.', 'answer');
+  if (name !== 'mobile-dark') {
+    app.caption('assistant', 'Welcome.', [1200, 1800]);
+    await transcript.getByText('Welcome.', { exact: false }).waitFor();
+    expect(await progress(page)).toBe('call');
+  }
+  app.caption('assistant', 'Yes, I can hear you.', [3300, 3600]);
   await transcript.getByText('Yes, I can hear you.', { exact: true }).waitFor();
   await page.getByText(/Voice test complete/).waitFor();
   expect(await progress(page)).toBe('done');
