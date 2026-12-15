@@ -67,6 +67,7 @@ export function remoteOAuth(
   return {
     challenge: (invalid: boolean) => http.challenge(invalid),
     credential: (token: string) => tokens.credential(token),
+    clients: () => tokens.clients(),
     async route(request: Request) {
       const path = new URL(request.url).pathname;
       return path === '/oauth/consent' || path === '/oauth/login'

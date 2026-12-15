@@ -5948,6 +5948,103 @@
         }
       }
     },
+    "/v1/settings/client-access": {
+      "get": {
+        "operationId": "get__v1_settings_client-access",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientAccessSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/setup": {
       "get": {
         "operationId": "get__v1_setup",
@@ -16713,6 +16810,61 @@
           "submit"
         ]
       },
+      "OAuthClientAccess": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "submit": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "submit"
+        ]
+      },
+      "ClientAccessSettings": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "authMode": {
+            "enum": [
+              "none",
+              "token",
+              "oidc"
+            ]
+          },
+          "editable": {
+            "type": "boolean"
+          },
+          "issued": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CodingAgentToken"
+            }
+          },
+          "configuredId": {
+            "type": "string"
+          },
+          "oauth": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OAuthClientAccess"
+            }
+          }
+        },
+        "required": [
+          "authMode",
+          "editable",
+          "issued"
+        ]
+      },
       "AgentCheckInput": {
         "type": "object",
         "additionalProperties": false,
@@ -16966,6 +17118,9 @@
               },
               "submit": {
                 "type": "boolean"
+              },
+              "transcriptVerify": {
+                "type": "boolean"
               }
             },
             "required": [
@@ -16991,6 +17146,27 @@
             "required": [
               "action",
               "id"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "action": {
+                "const": "set-transcript-verify"
+              },
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "transcriptVerify": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "action",
+              "id",
+              "transcriptVerify"
             ]
           }
         ]

@@ -2,6 +2,7 @@ import type {
   AgentCheck,
   CapabilityChange,
   CapabilitySettings,
+  ClientAccessSettings,
   CodingAgentTokenChange,
   CodingAgentTokenResult,
   Task,
@@ -41,6 +42,7 @@ const liveSettingsPath = (includeCatalog = true) =>
 
 export interface Api {
   capabilities(): Promise<CapabilitySettings>;
+  clientAccess(): Promise<ClientAccessSettings>;
   changeCapabilities(change: CapabilityChange): Promise<CapabilitySettings>;
   applyCapabilities(): Promise<CapabilitySettings>;
   selectAgent(agent: string | null): Promise<CapabilitySettings>;
@@ -166,6 +168,7 @@ function capabilityApi(
 ): Pick<
   Api,
   | 'capabilities'
+  | 'clientAccess'
   | 'changeCapabilities'
   | 'applyCapabilities'
   | 'codingAgentToken'
@@ -174,6 +177,7 @@ function capabilityApi(
 > {
   return {
     capabilities: () => json('/v1/settings/capabilities'),
+    clientAccess: () => json('/v1/settings/client-access'),
     changeCapabilities: (change) => json('/v1/settings/capabilities', 'PUT', change),
     applyCapabilities: () => json('/v1/settings/capabilities/apply', 'POST', {}),
     selectAgent: (agent) => json('/v1/settings/agent-target', 'PUT', { agent }),

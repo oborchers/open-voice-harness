@@ -769,10 +769,16 @@ export type CodingAgentTokenChange =
       action: "create";
       sender: string;
       submit?: boolean;
+      transcriptVerify?: boolean;
     }
   | {
       action: "rotate" | "revoke";
       id: string;
+    }
+  | {
+      action: "set-transcript-verify";
+      id: string;
+      transcriptVerify: boolean;
     };
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -4687,6 +4693,26 @@ export interface CodingAgentToken {
   sender: string;
   submit: boolean;
   transcriptVerify?: true;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "OAuthClientAccess".
+ */
+export interface OAuthClientAccess {
+  id: string;
+  name?: string;
+  submit: boolean;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ClientAccessSettings".
+ */
+export interface ClientAccessSettings {
+  authMode: "none" | "token" | "oidc";
+  editable: boolean;
+  issued: CodingAgentToken[];
+  configuredId?: string;
+  oauth?: OAuthClientAccess[];
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

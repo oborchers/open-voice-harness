@@ -22,6 +22,7 @@
 - Run `ovh update` to refresh a verified installer-managed archive or see how to update a Homebrew or source installation. Restart OVH separately to use the update.
 - See how agents run delegated work alongside the call's reasoning model. Tasks keep their original execution route in conversation history.
 - Check a coding agent’s connection in Settings without submitting work. See the supported actions and billing route, allow local voice handoffs separately and choose a default for new tasks.
+- Review who can use this server’s API and MCP under Access to this server. Create, renew and revoke local tokens, and change transcript verification while keeping the same token, messages and jobs.
 - Download a conversation's stored transcript as UTF-8 Markdown from its options menu. The file includes timestamps, speakers, tool activity and attachment references, with notes for interrupted playback and missing files.
 - Rename any conversation from its options menu. A profile can also opt into one short topic title through a configured text or summary model.
 - Search saved conversation titles and messages in the current working folder. Open a match directly in the transcript while a call continues elsewhere.

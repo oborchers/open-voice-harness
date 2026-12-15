@@ -1,4 +1,5 @@
 import { jobPrincipal, type Tokens } from '@ovh/core';
+import type { OAuthClientAccess } from '@ovh/core/contracts';
 import { remoteOperation, type ListenerAccess, type Operation } from './access';
 import type { JobAccess } from './mcp-jobs';
 
@@ -30,6 +31,7 @@ export interface RemoteOAuth {
   route(request: Request): Promise<Response>;
   credential(token: string): OAuthCredential | undefined;
   challenge(invalid: boolean): string;
+  clients(): OAuthClientAccess[];
 }
 
 export function credential(

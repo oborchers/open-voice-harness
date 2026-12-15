@@ -246,14 +246,19 @@ function save(options: CapabilityOptions, change: LayerChange): void {
 
 function changeToken(tokens: Tokens, change: CodingAgentTokenChange): string | undefined {
   try {
-    const token = newToken();
     if (change.action === 'create') {
-      tokens.register(token, change.sender, change.submit ?? false);
+      const token = newToken();
+      tokens.register(token, change.sender, change.submit, change.transcriptVerify);
       return token;
     }
     if (change.action === 'rotate') {
+      const token = newToken();
       tokens.rotate(change.id, token);
       return token;
+    }
+    if (change.action === 'set-transcript-verify') {
+      tokens.setTranscriptVerify(change.id, change.transcriptVerify);
+      return;
     }
     tokens.revoke(change.id);
   } catch (error) {
@@ -326,7 +331,10 @@ function capabilityControl(options: CapabilityOptions): CapabilityControl {
       // Fallible profile work comes first, so an issued token always reaches the operator.
       if (change.action === 'create') keepAnswerable();
       const token = changeToken(options.tokens, change);
-      return { settings: applied(), ...(token ? { token } : {}) };
+      return {
+        settings: change.action === 'set-transcript-verify' ? get() : applied(),
+        ...(token ? { token } : {}),
+      };
     },
   };
 }

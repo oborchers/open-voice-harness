@@ -560,6 +560,12 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
       }),
     approvalMode: () => run('mode', () => value.mode),
     capabilities: () => run('capabilities', () => value.capabilities),
+    clientAccess: () =>
+      run('client access', () => ({
+        authMode: 'none',
+        editable: true,
+        issued: value.capabilities.tokens,
+      })),
     changeCapabilities: (change) =>
       run(`change ${JSON.stringify(change)}`, () => value.capabilities),
     applyCapabilities: () =>
@@ -574,7 +580,9 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
     codingAgentToken: (change) =>
       run(`token ${JSON.stringify(change)}`, () => ({
         settings: value.capabilities,
-        ...(change.action === 'revoke' ? {} : { token: 'fixture-token' }),
+        ...(change.action === 'create' || change.action === 'rotate'
+          ? { token: 'fixture-token' }
+          : {}),
       })),
     auth: () => run('auth', () => value.auth),
   };

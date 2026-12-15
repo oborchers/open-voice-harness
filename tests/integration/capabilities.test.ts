@@ -8,6 +8,7 @@ import type {
   BrowserEffectiveConfig,
   CapabilityChange,
   CapabilitySettings,
+  ClientAccessSettings,
   CodingAgentTokenResult,
 } from '@ovh/core/contracts';
 
@@ -169,8 +170,60 @@ test('connecting an agent shows the token once and keeps its questions answerabl
   const bearer = { Authorization: `Bearer ${result.token}` };
   expect((await f.call('/v1/settings/capabilities', 'GET', undefined, bearer)).status).toBe(403);
   const id = result.settings.tokens[0]!.id;
+  const access = await f.call('/v1/settings/client-access');
+  expect(access.headers.get('cache-control')).toBe('no-store');
+  const summary = await access.text();
+  expect(summary).not.toContain(result.token);
+  expect(JSON.parse(summary) as ClientAccessSettings).toEqual({
+    authMode: 'none',
+    editable: true,
+    issued: [{ id, sender: 'claude-code', submit: false }],
+  });
+  expect((await f.call('/v1/settings/client-access', 'GET', undefined, bearer)).status).toBe(403);
   const revoked = await f.call('/v1/settings/coding-agents', 'POST', { action: 'revoke', id });
   expect(((await revoked.json()) as CodingAgentTokenResult).settings.tokens).toEqual([]);
+});
+
+test('a configured bearer appears by its owner ID and keeps its existing lifecycle', async () => {
+  const name = 'OVH_CLIENT_ACCESS_TEST_TOKEN';
+  const secret = 'fixture-configured-access-' + '0'.repeat(32);
+  process.env[name] = secret;
+  try {
+    const f = fixture(starter + `\n[auth]\ntoken_env="${name}"\n`);
+    const read = async () => {
+      const response = await f.call('/v1/settings/client-access');
+      const text = await response.text();
+      expect(text).not.toContain(secret);
+      return JSON.parse(text) as ClientAccessSettings;
+    };
+    const { configuredId } = await read();
+    expect(configuredId).toStartWith('tok_');
+    for (const id of [configuredId, 'configured', 'tok_missing']) {
+      const change = await f.call('/v1/settings/coding-agents', 'POST', {
+        action: 'set-transcript-verify',
+        id,
+        transcriptVerify: true,
+      });
+      expect(change.status).toBe(409);
+    }
+    const rotate = await f.call('/v1/settings/coding-agents', 'POST', {
+      action: 'rotate',
+      id: 'configured',
+    });
+    expect(rotate.status).toBe(409);
+    const revoke = await f.call('/v1/settings/coding-agents', 'POST', {
+      action: 'revoke',
+      id: 'configured',
+    });
+    expect(revoke.status).toBe(200);
+    expect((await read()).configuredId).toBeUndefined();
+    const denied = await f.call('/v1/voice/status', 'GET', undefined, {
+      Authorization: `Bearer ${secret}`,
+    });
+    expect(denied.status).toBe(401);
+  } finally {
+    delete process.env[name];
+  }
 });
 
 test('proxied and foreign requests may neither read nor change capabilities', async () => {

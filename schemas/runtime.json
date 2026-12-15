@@ -8382,6 +8382,34 @@
       },
       "required": ["id", "sender", "submit"]
     },
+    "OAuthClientAccess": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "submit": { "type": "boolean" }
+      },
+      "required": ["id", "submit"]
+    },
+    "ClientAccessSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "authMode": { "enum": ["none", "token", "oidc"] },
+        "editable": { "type": "boolean" },
+        "issued": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/CodingAgentToken" }
+        },
+        "configuredId": { "type": "string" },
+        "oauth": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/OAuthClientAccess" }
+        }
+      },
+      "required": ["authMode", "editable", "issued"]
+    },
     "AgentCheckInput": {
       "type": "object",
       "additionalProperties": false,
@@ -8545,7 +8573,8 @@
             },
             "submit": {
               "type": "boolean"
-            }
+            },
+            "transcriptVerify": { "type": "boolean" }
           },
           "required": ["action", "sender"]
         },
@@ -8562,6 +8591,16 @@
             }
           },
           "required": ["action", "id"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "action": { "const": "set-transcript-verify" },
+            "id": { "type": "string", "minLength": 1 },
+            "transcriptVerify": { "type": "boolean" }
+          },
+          "required": ["action", "id", "transcriptVerify"]
         }
       ]
     },
@@ -10595,6 +10634,11 @@
       "post": {
         "request": "CodingAgentTokenChange",
         "response": "CodingAgentTokenResult"
+      }
+    },
+    "/v1/settings/client-access": {
+      "get": {
+        "response": "ClientAccessSettings"
       }
     },
     "/v1/setup": {

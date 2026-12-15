@@ -303,7 +303,7 @@ test('hosted and custom search describe the effective integrations', async () =>
 
 test('a new token is shown once with commands that keep it out of the files', async () => {
   const app = fakes();
-  await render(app, 'Agents');
+  await render(app, 'Access to this server');
   await click('Create token');
   expect(app.log).toContain('token {"action":"create","sender":"coding-agent","submit":false}');
   expect(page()).toContain('fixture-token');
@@ -314,17 +314,61 @@ test('a new token is shown once with commands that keep it out of the files', as
   app.env.copy = () => Promise.reject(new Error('denied'));
   await click('Copy: 1. In your terminal, run this and paste the token');
   expect(page()).toContain('Copying was blocked');
-  app.capabilities = {
-    ...app.capabilities,
-    tokens: [{ id: 'tok_1', sender: 'laptop', submit: true }],
-  };
-  await click('Add agent Claude Code');
-  await click('Renew token for laptop');
-  await click('Revoke token for laptop');
-  expect(app.log).toContain('token {"action":"revoke","id":"tok_1"}');
+  await click('Agents');
   expect(page()).not.toContain('fixture-token');
 });
 
+test('permission and revoke actions identify the correct same-name token before changing access', async () => {
+  const app = fakes();
+  app.capabilities.tokens = [
+    { id: 'tok_1', sender: 'laptop', submit: true },
+    { id: 'tok_2', sender: 'laptop', submit: false },
+  ];
+  await render(app, 'Access to this server');
+  await click('Allow transcript verification for laptop (tok_2)');
+  expect(page()).toContain('read user speech and typed text by ID');
+  expect(app.log.some((line) => line.startsWith('token '))).toBe(false);
+  await click('Confirm allow transcript verification for laptop (tok_2)');
+  expect(app.log).toContain(
+    'token {"action":"set-transcript-verify","id":"tok_2","transcriptVerify":true}',
+  );
+  await click('Replace token for laptop (tok_1)');
+  expect(page()).toContain('The old token stops working');
+  await click('Confirm replace token for laptop (tok_1)');
+  expect(app.log).toContain('token {"action":"rotate","id":"tok_1"}');
+  await click('Revoke token for laptop (tok_1)');
+  expect(page()).toContain('its open question answers or job results');
+  await click('Cancel');
+  expect(document.activeElement).toBe(control('Revoke token for laptop (tok_1)'));
+  await click('Revoke token for laptop (tok_2)');
+  await click('Confirm revocation for laptop (tok_2)');
+  expect(app.log).toContain('token {"action":"revoke","id":"tok_2"}');
+  expect(page()).not.toContain('fixture-token');
+});
+
+test('the signed-in browser lists access without local write controls', async () => {
+  const app = fakes();
+  app.ports.api.clientAccess = () =>
+    Promise.resolve({
+      authMode: 'oidc',
+      editable: false,
+      issued: [{ id: 'tok_local', sender: 'laptop', submit: true, transcriptVerify: true }],
+      configuredId: 'tok_configured',
+      oauth: [{ id: 'remote', name: 'Connector', submit: false }],
+    });
+  await render(app, 'Access to this server');
+  for (const text of [
+    'OpenID Connect',
+    'tok_local',
+    'tok_configured',
+    'oauth:remote',
+    'Connector',
+    'ovh token',
+  ])
+    expect(page()).toContain(text);
+  expect(page()).not.toContain('Create token');
+  expect(page()).not.toContain('Remove transcript verification');
+});
 test('saved changes wait behind Apply, and refusals are explained', async () => {
   const app = fakes();
   app.capabilities = {
