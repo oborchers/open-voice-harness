@@ -27,19 +27,59 @@ transport="websocket"
     try {
       expect(readUsage(options, range).complete).toBe(true);
       await client(runtime.url, callbacks);
+      const conversation = runtime.store.session(
+        runtime.store.events(0)[0]!.sessionId,
+      ).conversationId;
+      const typed = await fetch(
+        new URL(`/v1/conversations/${conversation}/messages`, runtime.url),
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Idempotency-Key': 'native-usage-fixture',
+          },
+          body: JSON.stringify({ text: 'Count this text once' }),
+        },
+      );
+      const { id } = (await typed.json()) as { id: string };
+      expect(typed.status).toBe(200);
+      await new Promise<void>((resolve) => {
+        if (
+          peer.frames.some(({ realtimeInput }) =>
+            realtimeInput?.text?.includes('Count this text once'),
+          )
+        )
+          return resolve();
+        const stop = runtime.store.subscribe((event) => {
+          if (
+            peer.frames.some(({ realtimeInput }) =>
+              realtimeInput?.text?.includes('Count this text once'),
+            ) &&
+            event.type === 'conversation.message'
+          ) {
+            stop();
+            resolve();
+          }
+        });
+      });
+      const text = readUsage(options, range).evidence.find(({ source }) => source === 'text');
+      expect(text).toMatchObject({ reference: id, requests: 1, payer: 'operator' });
+      expect(text?.includedIn).toBeDefined();
+      expect(text?.usd).toBeUndefined();
       peer.emit({ usageMetadata: {} });
       const missing = readUsage(options, range);
       expect(missing.complete).toBe(false);
-      expect(missing.evidence).toHaveLength(1);
-      expect(missing.evidence[0]).toMatchObject({
+      const voice = missing.evidence.filter(({ source }) => source === 'voice');
+      expect(voice).toHaveLength(1);
+      expect(voice[0]).toMatchObject({
         gap: 'final_connection_usage_unconfirmed',
         model,
       });
-      expect(missing.evidence[0]).not.toHaveProperty('usd');
-      expect(missing.evidence[0]).not.toHaveProperty('inputTokens');
+      expect(voice[0]).not.toHaveProperty('usd');
+      expect(voice[0]).not.toHaveProperty('inputTokens');
       peer.emit({ usageMetadata: { promptTokenCount: 100, responseTokenCount: 20 } });
       const measured = readUsage(options, range);
-      expect(measured.evidence).toHaveLength(2);
+      expect(measured.evidence.filter(({ source }) => source === 'voice')).toHaveLength(2);
       const sample = measured.evidence.find(({ inputTokens }) => inputTokens === 100);
       expect(sample).toMatchObject({ outputTokens: 20 });
       if (model === 'gemini-4-live') {
@@ -48,7 +88,10 @@ transport="websocket"
       } else {
         expect(sample).not.toHaveProperty('usd');
         expect(sample).not.toHaveProperty('priceVersion');
-        expect(measured.totals[0]?.missing).toHaveProperty('amount_unavailable', 1);
+        expect(measured.totals.find(({ source }) => source === 'voice')?.missing).toHaveProperty(
+          'amount_unavailable',
+          1,
+        );
       }
     } finally {
       callbacks.forEach((close) => close());
@@ -111,19 +154,32 @@ transport="websocket"
       type: 'session.delegation.created',
       delegation: { id: 'fixture-delegation', target: 'responses' },
     });
-    reasoning('response.created', { id: 'fixture-response', model: 'gpt-6-luna' });
+    reasoning('response.created', {
+      id: 'fixture-response',
+      usage: { input_tokens: 7, output_tokens: 0 },
+    });
+    emit(0, {
+      type: 'response.event',
+      event: {
+        type: 'response.output_item.added',
+        item: { id: 'tool-1', type: 'web_search_call' },
+      },
+    });
     first.ws.send(JSON.stringify({ type: 'finish' }));
     await first.closed;
     const second = await client(runtime.url, callbacks);
     const final = { type: 'session.closed', event_id: 'closed-first', usage: { seconds: 120 } };
+    connections[0]!.message('malformed after close');
     emit(0, final);
     emit(0, final);
     reasoning('response.completed', {
       id: 'fixture-response',
+      model: 'gpt-6-luna',
       usage: { input_tokens: 7, output_tokens: 9, total_tokens: 16 },
     });
     reasoning('response.completed', {
       id: 'fixture-response',
+      model: 'gpt-6-luna',
       usage: { input_tokens: 7, output_tokens: 9, total_tokens: 16 },
     });
     emit(1, { type: 'session.usage.updated', event_id: 'sample-new', usage: { seconds: 360 } });
@@ -132,6 +188,10 @@ transport="websocket"
     emit(1, { type: 'session.closed', event_id: 'closed-new', usage: { seconds: 360 } });
     const usage = readUsage(options, window);
     expect(usage.knownUsd).toBeCloseTo(0.4);
+    expect(usage.totals.find(({ source }) => source === 'tool')).toMatchObject({
+      requests: 1,
+      missing: { hosted_tool_amount_unavailable: 1 },
+    });
     expect(
       usage.evidence.filter(({ usd }) => usd !== undefined).map(({ providerGen }) => providerGen),
     ).toEqual([1, 2]);

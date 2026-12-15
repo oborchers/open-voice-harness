@@ -216,8 +216,9 @@ export class TypedConversation {
       throw new InputError('The voice connection ended before this message could be delivered.');
     const input = this.envelope(message.id, message.input.text);
     const receipt = Promise.withResolvers<void>();
+    const { store, session } = this.options;
+    const generation = store.session(session).providerGen;
     if (acknowledged) {
-      const generation = this.options.store.session(this.options.session).providerGen;
       this.sent.set(input.id, { message, generation, release: receipt.resolve });
       this.save({ ...message, state: 'sent' });
     }
@@ -225,6 +226,7 @@ export class TypedConversation {
       this.sent.delete(input.id);
       throw new InputError('Live text delivery is unconfirmed');
     }
+    store.usage.includeLiveText(session, generation, message.id);
     if (acknowledged) await receipt.promise;
     else this.save({ ...message, state: 'delivered' });
     return true;

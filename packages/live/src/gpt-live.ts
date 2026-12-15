@@ -294,7 +294,8 @@ export class GptLive implements LiveAdapter {
       this.started(event);
       return;
     }
-    if (this.settingsEvent(type, event)) return;
+    if ([this.delegationUpdate, this.toolUpdate].some((update) => update.event(type, event)))
+      return;
     this.client?.event(event);
     if (type === gptProviderEvents.usageUpdated) this.usage(event);
     else if (this.powerEvent(type)) return;
@@ -303,9 +304,6 @@ export class GptLive implements LiveAdapter {
     else if (gptAppendAcknowledgments.includes(type))
       this.ack(text(event['client_event_id']), number(event['end_ms']));
     else this.delegationEvent(type, event);
-  }
-  private settingsEvent(type: string, event: Record<string, unknown>) {
-    return this.delegationUpdate.event(type, event) || this.toolUpdate.event(type, event);
   }
   private inactiveUsage(type: string, event: Record<string, unknown>) {
     if (type === gptProviderEvents.usageUpdated) this.emit(gptUsage(event, this.generation).usage);
@@ -428,8 +426,7 @@ export class GptLive implements LiveAdapter {
   private closedEvent(event: { [key: string]: unknown }): void {
     const usage = gptFinalUsage(event, this.generation);
     if (usage) this.emit(usage);
-    const reason = text(event['reason']);
-    this.ended(reason || 'provider_closed');
+    this.ended(text(event['reason']) || 'provider_closed');
     this.socket?.close();
   }
   private audio(audio: string): void {

@@ -207,3 +207,21 @@ test('restart bounds interrupted connections by observations from the previous p
     store.close();
   }
 });
+
+test('a provider amount upgrades an estimate and the same model receipt still counts once', () => {
+  const { store, voice, report } = fixture();
+  try {
+    const owner = { ...voice(), source: 'text' } as const;
+    store.usage.resolve('missing', { usd: 2 });
+    store.usage.record('turn', owner, { requests: 1, gap: 'model_usage_unconfirmed' });
+    store.usage.resolve('turn', { inputTokens: 2, usd: 0.15, estimated: true });
+    store.usage.resolve('turn', { usd: 0.03 });
+    store.usage.resolve('turn', { usd: 3 });
+    store.usage.resolve('turn', { usd: 0.15, estimated: true });
+    expect(report().totals).toMatchObject([
+      { requests: 1, inputTokens: 2, estimatedUsd: 0, reportedUsd: 0.03 },
+    ]);
+  } finally {
+    store.close();
+  }
+});

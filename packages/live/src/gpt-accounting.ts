@@ -23,7 +23,12 @@ function delegatedReceipt(
   const type = text(event['type']);
   const response = object(event['response']);
   if (type === events.responseCreated || terminal.includes(type))
-    return responseReceipt(response, providerGen, text(packet['delegation_id']));
+    return responseReceipt(
+      response,
+      providerGen,
+      text(packet['delegation_id']),
+      type !== events.responseCreated,
+    );
   const item = object(event['item']);
   const name = text(item['type']);
   const id = text(item['id']);
@@ -40,10 +45,11 @@ function responseReceipt(
   response: Record<string, unknown>,
   providerGen: number,
   delegationId: string,
+  final: boolean,
 ): DelegatedUsage | undefined {
   const id = text(response['id']);
   if (!id) return;
-  const usage = object(response['usage']);
+  const usage = final ? object(response['usage']) : {};
   const inputTokens = number(usage['input_tokens']);
   const outputTokens = number(usage['output_tokens']);
   const totalTokens = number(usage['total_tokens']);
@@ -51,6 +57,7 @@ function responseReceipt(
   const created = new Date((number(response['created_at']) ?? NaN) * 1000);
   return {
     source: 'reasoning',
+    ...(final ? { final: true } : {}),
     id,
     providerGen,
     ...(delegationId ? { delegationId: 'delegation:' + delegationId } : {}),

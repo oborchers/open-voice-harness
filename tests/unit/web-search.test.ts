@@ -28,6 +28,7 @@ const result = { title: 'Result', url: 'https://example.org/', snippet: 'Summary
 
 for (const provider of ['brave', 'tavily', 'exa', 'searxng'] as const) {
   test(`${provider} uses documented requests and returns only search metadata`, async () => {
+    const receipts: unknown[] = [];
     const http: SearchHttp = (url, init) => {
       expect(init.signal).toBeInstanceOf(AbortSignal);
       if (provider === 'brave') {
@@ -57,6 +58,7 @@ for (const provider of ['brave', 'tavily', 'exa', 'searxng'] as const) {
             include_raw_content: false,
             include_answer: false,
             search_depth: 'basic',
+            include_usage: true,
           });
         } else {
           expect(url.href).toBe('https://api.exa.ai/search');
@@ -69,6 +71,8 @@ for (const provider of ['brave', 'tavily', 'exa', 'searxng'] as const) {
       }
       return Promise.resolve(
         Response.json({
+          ...(provider === 'exa' ? { costDollars: { total: 0.007 } } : {}),
+          ...(provider === 'tavily' ? { usage: { credits: 1 } } : {}),
           results: [
             {
               ...result,
@@ -89,10 +93,23 @@ for (const provider of ['brave', 'tavily', 'exa', 'searxng'] as const) {
         base_url: 'http://localhost:8888/instance',
       },
       { query: 'search words', count: 1 },
-      { secret, http },
+      {
+        secret,
+        http,
+        dispatched: () => (usage) => {
+          receipts.push(usage);
+        },
+      },
       signal(),
     );
     expect(response).toEqual({ provider, results: [result] });
+    expect(receipts).toEqual([
+      provider === 'exa'
+        ? { usd: 0.007, estimated: true }
+        : provider === 'tavily'
+          ? { credits: 1 }
+          : undefined,
+    ]);
   });
 }
 

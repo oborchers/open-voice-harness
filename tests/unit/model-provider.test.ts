@@ -167,3 +167,67 @@ test('model inference retries a transient provider response before returning too
   expect(result.text).toBe('Ready');
   expect(requests).toBe(2);
 });
+
+test.each([false, true])(
+  'OpenRouter returns the reported charge on the existing chat response, stream %s',
+  async (stream) => {
+    const calls: unknown[] = [];
+    let dispatched = 0;
+    const usage = { prompt_tokens: 7, completion_tokens: 9, total_tokens: 16, cost: 0.006 };
+    const shared = { id: 'fixture-chat', created: 1800000000, model: 'fixture' };
+    const provider = sdkModelProvider({
+      config: {
+        adapter: 'openai-compatible',
+        model: 'fixture',
+        stream,
+        base_url: 'https://openrouter.ai/api/v1',
+        input_cost_per_token: 0.01,
+        output_cost_per_token: 0.02,
+      },
+      key: () => Promise.resolve('fixture'),
+      usage: (credentialed) => {
+        expect(credentialed).toBe(true);
+        dispatched++;
+        return (measure) => {
+          calls.push(measure);
+        };
+      },
+      http: (url, init) => {
+        expect(typeof url === 'string' ? url : url instanceof URL ? url.href : url.url).toBe(
+          'https://openrouter.ai/api/v1/chat/completions',
+        );
+        expect(init?.method).toBe('POST');
+        if (!stream)
+          return Promise.resolve(
+            Response.json({
+              ...shared,
+              choices: [
+                {
+                  index: 0,
+                  message: { role: 'assistant', content: 'Done' },
+                  finish_reason: 'stop',
+                },
+              ],
+              usage,
+            }),
+          );
+        const packets = [
+          { ...shared, choices: [{ index: 0, delta: { role: 'assistant', content: 'Done' } }] },
+          { ...shared, choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] },
+          { ...shared, choices: [{ index: 0, delta: {}, finish_reason: 'stop' }], usage },
+        ];
+        return Promise.resolve(
+          new Response(
+            packets.map((packet) => 'data: ' + JSON.stringify(packet) + '\n\n').join('') +
+              'data: [DONE]\n\n',
+            { headers: { 'Content-Type': 'text/event-stream' } },
+          ),
+        );
+      },
+    });
+    const result = await provider.turn(modelTurn(), new AbortController().signal);
+    expect(result).toMatchObject({ inputTokens: 7, outputTokens: 9, text: 'Done' });
+    expect(dispatched).toBe(1);
+    expect(calls).toContainEqual({ usd: 0.006, inputTokens: 7, outputTokens: 9, totalTokens: 16 });
+  },
+);

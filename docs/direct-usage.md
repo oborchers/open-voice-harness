@@ -21,7 +21,7 @@ zero with missing evidence is only the sum of the available receipts.
 | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Voice          | GPT-Live reports cumulative seconds by provider connection. An explicitly configured rate or the documented default model rate supplies an estimate. Gemini Live reports token usage and an estimate for the supported priced model. Other models can still report tokens.       |
 | Reasoning      | GPT-Live's hosted Responses supply input and output tokens separately from voice time. Client delegation records its model HTTP attempts and any returned usage.                                                                                                                 |
-| Text           | The separate text endpoint records each HTTP attempt. Text sent directly through Live shares the Live and hosted reasoning receipts because the provider supplies no independent amount for that input.                                                                          |
+| Text           | The separate text endpoint records each HTTP attempt. Text sent directly through Live references the owning connection in `includedIn`. Its pool of voice and hosted reasoning usage has no separately attributable amount for that input.                                       |
 | Summaries      | Responses supplies token counts. The configured summary tariff estimates the amount even if OVH cannot use the returned summary.                                                                                                                                                 |
 | Built-in agent | Each separate model request, including compaction, can record consumption. Existing configured token rates or already-fetched exact-model catalog rates supply estimates. A documented charge in an OpenRouter chat reply takes precedence.                                      |
 | Agent          | The acceptance records the execution route and any recorded working folder. The built-in task receipt carries its task ID. Its top-level acceptance carries no amount because the inference receipts account for those calls. An agent using its own login has a separate payer. |
@@ -34,7 +34,9 @@ observations. If the interval overlaps two queried periods, the report shows a
 gap for that increase because it cannot assign the usage precisely. A new
 identified reading with the same cumulative total can narrow the next interval.
 The final provider reading can arrive after the call or after a new connection
-has opened. The old connection keeps that receipt.
+has opened. The old connection keeps that receipt. Until a final statement arrives,
+an open connection leaves overlapping periods incomplete. After close or restart,
+its missing final statement applies only to the period it could affect.
 
 A network failure after dispatch can leave a gap even if the request produced
 no usable result. Gemini has no per-usage identifier or final cumulative
@@ -43,6 +45,12 @@ provider replays or unreported usage from those packets. The voice price
 estimates do not reconcile standby discounts or credits against the provider
 invoice. Unauthenticated compatible model endpoints have an unknown payer.
 Remote MCP execution supplies no general-purpose billing contract.
+
+The search tool reads documented evidence from [Exa Search](https://exa.ai/docs/reference/search)
+and [Tavily Search](https://docs.tavily.com/documentation/api-reference/endpoint/search).
+[OpenRouter chat usage](https://openrouter.ai/docs/cookbook/administration/usage-accounting)
+supplies USD-denominated credits in the existing model response. The journal
+does not call separate provider reconciliation endpoints.
 
 `coverageSince` marks when this installation first began collecting usage.
 Earlier periods are incomplete. Existing diagnostic events remain available in

@@ -1,4 +1,11 @@
-import type { AgentExecutionRoute, Clock, DatabasePort, SessionId, TaskId } from './contracts';
+import type {
+  AgentExecutionRoute,
+  Clock,
+  DatabasePort,
+  SessionId,
+  TaskId,
+  TypedMessageId,
+} from './contracts';
 
 export interface UsageOwner {
   source: 'voice' | 'reasoning' | 'text' | 'summary' | 'builtin' | 'tool' | 'agent';
@@ -24,6 +31,7 @@ export interface UsageMeasure {
   usd?: number;
   estimated?: true;
   gap?: string;
+  includedIn?: string;
 }
 export interface UsageEvidence extends UsageOwner, UsageMeasure {
   id: string;
@@ -123,6 +131,26 @@ export class UsageLedger {
       .run(JSON.stringify({ ...evidence, ...measure }), id);
   }
 
+  finishResponse(
+    id: string,
+    input: UsageMeasure & { model?: string | undefined; time?: string | undefined },
+  ): void {
+    if (this.closed) return;
+    const evidence = this.evidence(id);
+    if (!evidence) return;
+    const { model, time, ...measure } = input;
+    if (Object.keys(measure).length) delete evidence.gap;
+    const updated = {
+      ...evidence,
+      ...measure,
+      ...(model ? { model } : {}),
+      time: time ?? evidence.time,
+    };
+    this.db
+      .query('UPDATE usage_evidence SET value=?, time=? WHERE id=? AND value<>?')
+      .run(JSON.stringify(updated), updated.time, id, JSON.stringify(updated));
+  }
+
   private evidence(id: string): UsageEvidence | undefined {
     const row = this.db.query('SELECT value FROM usage_evidence WHERE id=?').get(id) as Row | null;
     return row ? (JSON.parse(row.value) as UsageEvidence) : undefined;
@@ -146,6 +174,27 @@ export class UsageLedger {
         .run(id, time, JSON.stringify(connection));
       this.record(id, owner, { gap: unconfirmed }, time);
     });
+  }
+
+  includeLiveText(sessionId: SessionId, generation: number, message: TypedMessageId): void {
+    if (this.closed) return;
+    const owner = this.evidence(connectionKey(sessionId, generation));
+    if (!owner) return;
+    const { payer, provider, model, executionRoute } = owner;
+    this.record(
+      message,
+      {
+        source: 'text',
+        payer,
+        sessionId,
+        executionRoute,
+        reference: message,
+        providerGen: generation,
+        ...(provider ? { provider } : {}),
+        ...(model ? { model } : {}),
+      },
+      { requests: 1, includedIn: owner.id },
+    );
   }
 
   closeVoice(session: SessionId, generation: number): void {
@@ -385,6 +434,7 @@ function missingAmount(entry: UsageEvidence): string | undefined {
       ? 'payer_unknown'
       : entry.payer === 'operator' &&
           entry.usd === undefined &&
+          !entry.includedIn &&
           (entry.requests || metrics.some((field) => entry[field] !== undefined))
         ? 'amount_unavailable'
         : undefined)

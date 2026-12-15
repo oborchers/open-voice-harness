@@ -118,6 +118,7 @@ export interface LiveHttpRequest {
 export interface DelegatedUsage {
   providerGen: number;
   id: string;
+  final?: true;
   source: 'reasoning' | 'tool';
   model?: string;
   time?: string;

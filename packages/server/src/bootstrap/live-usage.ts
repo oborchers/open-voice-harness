@@ -35,7 +35,7 @@ export function trackLiveUsage(
 
 export function delegatedUsage(store: Store, sessionId: SessionId, provider: string) {
   return (event: DelegatedUsage) => {
-    const { providerGen, id, source, model, time, delegationId, ...usage } = event;
+    const { providerGen, id, source, model, time, delegationId, final, ...usage } = event;
     const key = (scope: string, value: string) =>
       JSON.stringify([scope, sessionId, providerGen, value]);
     if (delegationId) store.usage.resolve(key('reasoning', delegationId), {});
@@ -59,6 +59,6 @@ export function delegatedUsage(store: Store, sessionId: SessionId, provider: str
       },
       time,
     );
-    if (Object.keys(usage).length) store.usage.resolve(receipt, usage);
+    if (final) store.usage.finishResponse(receipt, { ...usage, model, time });
   };
 }
