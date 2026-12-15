@@ -175,6 +175,18 @@ async function check(request: Request, agent: string): Promise<AgentCheck> {
   expect(response.status).toBe(200);
   return response.json() as Promise<AgentCheck>;
 }
+function incoming(request: Request, agent: string, token: string) {
+  return request(
+    '/v1/agents/submit',
+    'POST',
+    {
+      agent,
+      prompt: 'Outside job',
+      idempotency_key: `outside-${agent}`,
+    },
+    token,
+  );
+}
 
 test('agent checks use the active route and do not submit or grant access', async () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'ovh-agent-settings-')));
@@ -183,6 +195,7 @@ test('agent checks use the active route and do not submit or grant access', asyn
   const voice = voicePeer();
   const runtime = startTestRuntime(options, { ...voice, agents: local.agents });
   const request = requests(runtime.url);
+  const cleanup: (() => void)[] = [];
   try {
     expect((await settings(request)).agentTargets).toMatchObject([
       { name: 'worker', voice: 'ask-to-enable', handWork: false, actions: [] },
@@ -225,21 +238,25 @@ test('agent checks use the active route and do not submit or grant access', asyn
     expect(voice.modelCalls()).toBe(0);
     expect((await runtime.agents.tasks()).tasks).toEqual([]);
     expect(await settings(request)).toEqual(before);
-    expect(
-      (
-        await request(
-          '/v1/agents/submit',
-          'POST',
-          {
-            agent: 'worker',
-            prompt: 'Outside job',
-            idempotency_key: 'outside',
-          },
-          token,
-        )
-      ).status,
-    ).toBe(403);
+    expect((await incoming(request, 'worker', token)).status).toBe(403);
+
+    expect((await request(capabilities, 'PUT', { voiceWork: { relay: false } })).status).toBe(200);
+    const separate = await settings(request);
+    expect(separate.agentTargets).toMatchObject([
+      { name: 'worker', voice: 'allowed', handWork: false },
+      { name: 'relay', voice: 'ask-to-enable', handWork: true, inheritsHandWork: false },
+    ]);
+    expect(await check(request, 'relay')).toMatchObject({ status: 'blocked' });
+    await client(runtime.url, cleanup);
+    expect((await voice.submit(0, 'relay')).status).not.toBe('succeeded');
+    expect(local.external).toEqual([]);
+    expect((await runtime.agents.tasks()).tasks).toEqual([]);
+    const admitted = await incoming(request, 'relay', token);
+    expect(admitted.status).toBe(200);
+    expect(await admitted.json()).toMatchObject({ agent: 'relay' });
+    expect(local.external).toEqual(['fixture__submit']);
   } finally {
+    cleanup.forEach((close) => close());
     runtime.close();
     rmSync(root, { recursive: true, force: true });
   }
