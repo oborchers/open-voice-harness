@@ -485,11 +485,23 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
         conversation: list.find((c) => c.id === id) ?? conversation(3, 'Older'),
         entries: histories[id] ?? [],
       })),
+    conversationUsage: () =>
+      Promise.resolve({
+        time: { durationMs: 0, complete: true, active: false },
+        costs: { knownUsd: null, complete: true, coverageSince: null, totals: [], currency: 'USD' },
+      }),
     create: async () => {
       const created = await run('create', () => selection(1));
       await value.slow;
       return created;
     },
+    rename: (id, title) =>
+      run('rename', () => {
+        const item = list.find((entry) => entry.id === id)!;
+        item.title = title;
+        item.titleSource = 'manual';
+        return { ...item };
+      }),
     resume: (id) => run(`resume ${id.at(-1)}`, () => selection(Number(id.at(-1)))),
     remove: (id) =>
       run('remove', () => {

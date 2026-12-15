@@ -3,6 +3,8 @@ import { parseId } from '@ovh/core/contracts';
 import type {
   AdapterSettingsValues,
   CallStatus,
+  ConversationUsage,
+  ConversationUsageGroup,
   InstructionSettings,
   LiveAdapterDescriptor,
   LiveSettings,
@@ -135,6 +137,180 @@ test('the call layout fits the visual viewport with a keyboard and respects pinc
     if (descriptor) Object.defineProperty(window, 'visualViewport', descriptor);
     else Reflect.deleteProperty(window, 'visualViewport');
   }
+});
+
+test('conversation usage preserves the amount and billing route of a new source', async () => {
+  const app = fakes();
+  app.ports.api.conversationUsage = () =>
+    Promise.resolve({
+      time: { durationMs: 12000, complete: true, active: false },
+      costs: {
+        coverageSince: '2026-12-15T12:00:00.000Z',
+        currency: 'USD',
+        complete: true,
+        knownUsd: null,
+        totals: [
+          {
+            source: 'future_source',
+            payer: 'external',
+            executionRoute: 'agent_managed',
+            provider: 'Test provider',
+            requests: 1,
+            credits: 0,
+            seconds: 0,
+            inputTokens: 0,
+            outputTokens: 0,
+            totalTokens: 0,
+            measured: ['requests'],
+            reportedUsd: 1.25,
+            estimatedUsd: 0,
+            pricedSamples: 1,
+            missing: {},
+          },
+        ],
+      },
+    });
+  await render(app);
+  await click('Start conversation');
+  const summary = all().find(
+    (node) => node.tagName === 'SUMMARY' && node.textContent.includes('Conversation usage'),
+  );
+  expect(summary?.textContent).toContain('Direct cost unavailable');
+  await push(() => summary!.click());
+  const breakdown = document.querySelector('[aria-label="Usage breakdown"]');
+  expect(breakdown?.textContent).toContain('Other usage');
+  expect(breakdown?.textContent).toContain('Billed separately by agent');
+  const amount = new Intl.NumberFormat(undefined, {
+    style: 'currency',
+    currency: 'USD',
+    currencyDisplay: 'code',
+  }).format(1.25);
+  expect(breakdown?.textContent).toContain(amount);
+});
+
+const usageReading: ConversationUsage = {
+  time: { durationMs: 12000, complete: true, active: false },
+  costs: {
+    currency: 'USD',
+    coverageSince: '2026-12-15T12:00:00.000Z',
+    knownUsd: 0.25,
+    complete: true,
+    totals: [],
+  },
+};
+
+test('usage refresh waits for visibility, preserves the last reading on network failure, and clears it on denial', async () => {
+  const app = fakes();
+  let visible = false;
+  let requests = 0;
+  let resolve!: (value: ConversationUsage) => void;
+  let next = () =>
+    new Promise<ConversationUsage>((done) => {
+      resolve = done;
+    });
+  app.env.pageVisible = () => visible;
+  app.ports.api.conversationUsage = () => {
+    requests++;
+    return next();
+  };
+  await render(app);
+  await click('Start conversation');
+  expect(page()).toContain('Loading conversation usage');
+  expect(requests).toBe(0);
+  visible = true;
+  await push(app.env.tick);
+  await push(app.env.tick);
+  expect(requests).toBe(1);
+  await push(() => resolve(usageReading));
+  expect(page()).toContain('Total call time 0:12');
+  expect(page()).toContain('Estimated direct cost');
+
+  next = () => Promise.reject(new Error('Network failed'));
+  await push(app.env.tick);
+  expect(page()).toContain('Last available reading');
+  expect(page()).toContain('Estimated direct cost');
+
+  next = () => Promise.reject(new ApiError(403));
+  await push(app.env.tick);
+  expect(page()).toContain('Conversation usage is unavailable');
+  expect(page()).not.toContain('Estimated direct cost');
+
+  next = () => Promise.resolve(usageReading);
+  await push(app.env.tick);
+  expect(page()).toContain('Estimated direct cost');
+  expect(page()).not.toContain('Last available reading');
+});
+
+const knownUsageGroup: ConversationUsageGroup = {
+  source: 'voice',
+  payer: 'operator',
+  executionRoute: 'direct_model_api',
+  model: 'test-model',
+  transport: 'websocket',
+  measured: ['requests', 'inputTokens'],
+  requests: 2,
+  credits: 0,
+  seconds: 0,
+  inputTokens: 0,
+  outputTokens: 0,
+  totalTokens: 0,
+  reportedUsd: 0,
+  estimatedUsd: 0.0000001,
+  pricedSamples: 1,
+  missing: {},
+  priceVersion: '2026-12-15',
+};
+
+test('partial usage keeps recorded time, tiny amounts, measured zero and gaps distinguishable', async () => {
+  const app = fakes();
+  const external: ConversationUsageGroup = {
+    ...knownUsageGroup,
+    source: 'agent',
+    payer: 'external',
+    executionRoute: 'agent_managed',
+  };
+  const unpriced: ConversationUsageGroup = {
+    ...knownUsageGroup,
+    source: 'tool',
+    pricedSamples: 0,
+    missing: { amount_unavailable: 2, other_gap: 1 },
+  };
+  app.ports.api.conversationUsage = () =>
+    Promise.resolve({
+      time: { durationMs: 42000, complete: false, active: true },
+      costs: {
+        ...usageReading.costs,
+        knownUsd: knownUsageGroup.estimatedUsd,
+        complete: false,
+        totals: [external, unpriced, knownUsageGroup],
+      },
+    });
+  await render(app);
+  await click('Start conversation');
+  expect(page()).toContain('Total call time 0:42 recorded');
+  expect(page()).toContain('Estimated direct cost <');
+  expect(page()).toContain('(partial)');
+  expect(page()).toContain('Some call time could not be recovered');
+  expect(page()).toContain('Some direct costs are missing');
+  const rows = [...document.querySelectorAll('[aria-label="Usage breakdown"] li')].map(
+    (row) => row.textContent,
+  );
+  expect(rows[0]).toContain('Voice · Direct API billing');
+  expect(rows[0]).toContain('2 requests');
+  expect(rows[0]).toContain('0 input tokens');
+  expect(rows[0]).toContain('Adapter pricing');
+  expect(rows[1]).toContain('Price unavailable (2)');
+  expect(rows[1]).toContain('Cost evidence missing');
+  expect(rows[2]).toContain('Billed separately by agent');
+
+  app.ports.api.conversationUsage = () =>
+    Promise.resolve({
+      time: { durationMs: 0, complete: false, active: false },
+      costs: { ...usageReading.costs, knownUsd: null, complete: false },
+    });
+  await push(app.env.tick);
+  expect(page()).toContain('Total call time Unavailable');
+  expect(page()).toContain('Direct cost unavailable');
 });
 
 test('the local call view keeps microphone, output, warnings and input with their owner', async () => {
@@ -1069,6 +1245,70 @@ test('deleting asks first, explains unfinished work and leaves the deleted view'
   expect(named('Release notes')).toBeUndefined();
   expect(page()).toContain('What can I do for you?');
 });
+test('rename validates the title and keeps the editor open for a retry', async () => {
+  const app = fakes();
+  await render(app);
+  await openOptions('Release notes');
+  await click('Rename');
+  const input = document.querySelector<HTMLInputElement>('#conversation-title')!;
+  expect(input.value).toBe('Release notes');
+  const change = (title: string) =>
+    push(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, title);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  await change('  ');
+  expect(get('Save').hasAttribute('disabled')).toBe(true);
+  await push(() =>
+    input.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })),
+  );
+  expect(app.log).not.toContain('rename');
+  await change('x'.repeat(121));
+  expect(page()).toContain('Use up to 120 characters.');
+  expect(get('Save').hasAttribute('disabled')).toBe(true);
+  await change('  Print run  ');
+  app.fail.add('rename');
+  await click('Save');
+  expect(page()).toContain('Could not save the title. Try again.');
+  expect(input.value).toBe('  Print run  ');
+  app.fail.delete('rename');
+  await click('Save');
+  expect(named('Options for Print run')).toBeDefined();
+  await openOptions('Print run');
+  await click('Rename');
+  await click('Cancel');
+  expect(named('Save')).toBeUndefined();
+  expect(app.log.filter((line) => line === 'rename')).toHaveLength(2);
+});
+
+test('a saved title updates a viewed live conversation and takes precedence over fresh fragments', async () => {
+  const app = fakes();
+  await render(app);
+  await click('Start conversation');
+  const id = conversationId(1);
+  const original = (await app.ports.api.view(id)).conversation;
+  const conversation = { ...original, title: 'Paper order', titleSource: 'model' };
+  const publishTitle = (data: typeof conversation, seq: number) =>
+    app.events().event({
+      ...record(null),
+      type: 'conversation.title',
+      sessionId: original.sessionId,
+      data,
+      seq,
+    });
+  await push(() => publishTitle(conversation, 2));
+  expect(named('Options for Paper order')).toBeDefined();
+  await push(() =>
+    publishTitle({ ...conversation, title: 'New conversation', titleSource: 'manual' }, 3),
+  );
+  await push(() => app.events().event(spoken(entry(1, 4, 'user', 'Further voice transcript'))));
+  await push(() => publishTitle(conversation, 5));
+  expect(named('Options for New conversation')).toBeDefined();
+  expect(document.querySelector('header')?.textContent).toContain('New conversation');
+  expect(page()).toContain('Further voice transcript');
+  expect(app.log.filter((line) => line.startsWith('resume'))).toEqual([]);
+});
+
 test('export retries the requested history and downloads once after a successful read', async () => {
   const app = fakes([narrowQuery]);
   const id = conversationId(2);

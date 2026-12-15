@@ -15,7 +15,7 @@ export function voiceUsage(
   return (event) => {
     const usage = readLiveUsage(event);
     if (!usage) return;
-    const { tokens, seconds, final, reporting, evidenceId } = usage;
+    const { seconds, final, reporting, evidenceId, pricingGap } = usage;
     const usd =
       !usage.estimate || billing?.usageEstimateKnown !== false ? usage.estimatedUsd : undefined;
     store.usage.voice(session, event.providerGen, {
@@ -23,15 +23,28 @@ export function voiceUsage(
       ...(seconds === undefined ? {} : { seconds }),
       ...(usd === undefined ? {} : { usd }),
       ...(usage.estimate ? { estimated: true } : {}),
-      ...(tokens
-        ? {
-            inputTokens: tokens.input.text + tokens.input.audio,
-            outputTokens: tokens.output.text + tokens.output.audio + tokens.thoughts,
-          }
-        : {}),
+      ...tokenReading(usage),
+      ...(pricingGap ? { gap: pricingGap } : {}),
       ...(final ? { final } : {}),
       ...(evidenceId ? { evidenceId } : {}),
     });
+  };
+}
+
+function tokenReading({
+  tokens,
+  totalTokens,
+  ...usage
+}: NonNullable<ReturnType<typeof readLiveUsage>>) {
+  // Zero-filled modalities carry no observation on their own. An explicit total can report zero.
+  const input = tokens && tokens.input.text + tokens.input.audio;
+  const output = tokens && tokens.output.text + tokens.output.audio + tokens.thoughts;
+  const inputTokens = usage.inputTokens ?? (input || undefined);
+  const outputTokens = usage.outputTokens ?? (output || undefined);
+  return {
+    ...(inputTokens === undefined ? {} : { inputTokens }),
+    ...(outputTokens === undefined ? {} : { outputTokens }),
+    ...(totalTokens === undefined ? {} : { totalTokens }),
   };
 }
 

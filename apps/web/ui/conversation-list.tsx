@@ -1,9 +1,10 @@
-import { useState, type Ref } from 'react';
+import { useRef, useState, type Ref } from 'react';
 import { DropdownMenu } from 'radix-ui';
 import {
   Download,
   Ellipsis,
   PanelLeftClose,
+  Pencil,
   Plus,
   Settings,
   Trash2,
@@ -15,6 +16,7 @@ import { IconButton } from './button';
 import { cn } from './cn';
 import { Brand } from './logo';
 import { displayTitle } from './title';
+import { RenameDialog } from './rename-dialog';
 
 export interface ConversationListProps {
   items: Conversation[];
@@ -29,6 +31,7 @@ export interface ConversationListProps {
   loadMore: () => void;
   download: ReturnType<typeof useConversationDownload>;
   remove: (conversation: Conversation) => void;
+  rename: (id: string, title: string) => Promise<void>;
   collapse?: () => void;
   /** Set instead of `collapse` when the list is a drawer. */
   close?: () => void;
@@ -62,16 +65,85 @@ export function useConversationDownload(download: (id: string) => Promise<void>)
   return { statuses, start };
 }
 
+type RowAction = Pick<ConversationListProps, 'download' | 'remove' | 'rename'> & {
+  conversation: Conversation;
+};
+
+function ConversationMenu({ conversation, download, remove, rename }: RowAction) {
+  const status = download.statuses[conversation.id] ?? 'idle';
+  const trigger = useRef<HTMLButtonElement>(null);
+  const openingRename = useRef(false);
+  const [renaming, setRenaming] = useState(false);
+  return (
+    <>
+      <DropdownMenu.Root>
+        <DropdownMenu.Trigger
+          ref={trigger}
+          aria-label={`Options for ${displayTitle(conversation.title, conversation.titleSource)}`}
+          className="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted hover:text-ink pointer-coarse:size-11 md:pointer-fine:opacity-0 md:group-focus-within:opacity-100 md:group-hover:opacity-100 md:data-[state=open]:opacity-100"
+        >
+          <Ellipsis className="size-4" />
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content
+            align="end"
+            onCloseAutoFocus={(event) => {
+              if (openingRename.current) event.preventDefault();
+              openingRename.current = false;
+            }}
+            className="z-50 min-w-40 rounded-xl border border-line bg-raise p-1 shadow-lg"
+          >
+            <DropdownMenu.Item
+              className={cn(
+                entry,
+                'pointer-coarse:min-h-11 data-disabled:cursor-default data-disabled:text-muted',
+              )}
+              disabled={status === 'busy'}
+              onSelect={() => void download.start(conversation.id)}
+            >
+              <Download aria-hidden="true" className="size-4 shrink-0" /> Download Markdown
+            </DropdownMenu.Item>
+            <DropdownMenu.Item
+              className={cn(entry, 'pointer-coarse:min-h-11')}
+              onSelect={() => {
+                openingRename.current = true;
+                setRenaming(true);
+              }}
+            >
+              <Pencil aria-hidden="true" className="size-4 shrink-0" /> Rename
+            </DropdownMenu.Item>
+            <DropdownMenu.Item
+              className={cn(entry, 'text-bad pointer-coarse:min-h-11')}
+              onSelect={() => remove(conversation)}
+            >
+              <Trash2 className="size-4" /> Delete
+            </DropdownMenu.Item>
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>
+      {renaming && (
+        <RenameDialog
+          initial={displayTitle(conversation.title, conversation.titleSource)}
+          save={(title) => rename(conversation.id, title)}
+          close={() => setRenaming(false)}
+          trigger={trigger}
+        />
+      )}
+    </>
+  );
+}
+
 function Item({
   conversation,
   current,
   open,
   download,
   remove,
-}: Pick<ConversationListProps, 'open' | 'download' | 'remove'> & {
-  conversation: Conversation;
-  current: boolean;
-}) {
+  rename,
+}: Pick<ConversationListProps, 'open'> &
+  RowAction & {
+    current: boolean;
+  }) {
   const status = download.statuses[conversation.id] ?? 'idle';
   return (
     <li>
@@ -82,39 +154,9 @@ function Item({
           className="min-h-10 min-w-0 flex-1 cursor-pointer truncate px-3 text-left text-sm pointer-coarse:min-h-11"
           onClick={() => open(conversation.id)}
         >
-          {displayTitle(conversation.title)}
+          {displayTitle(conversation.title, conversation.titleSource)}
         </button>
-        <DropdownMenu.Root>
-          <DropdownMenu.Trigger
-            aria-label={`Options for ${displayTitle(conversation.title)}`}
-            className="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted hover:text-ink pointer-coarse:size-11 md:pointer-fine:opacity-0 md:group-focus-within:opacity-100 md:group-hover:opacity-100 md:data-[state=open]:opacity-100"
-          >
-            <Ellipsis className="size-4" />
-          </DropdownMenu.Trigger>
-          <DropdownMenu.Portal>
-            <DropdownMenu.Content
-              align="end"
-              className="z-50 min-w-40 rounded-xl border border-line bg-raise p-1 shadow-lg"
-            >
-              <DropdownMenu.Item
-                className={cn(
-                  entry,
-                  'pointer-coarse:min-h-11 data-disabled:cursor-default data-disabled:text-muted',
-                )}
-                disabled={status === 'busy'}
-                onSelect={() => void download.start(conversation.id)}
-              >
-                <Download aria-hidden="true" className="size-4 shrink-0" /> Download Markdown
-              </DropdownMenu.Item>
-              <DropdownMenu.Item
-                className={cn(entry, 'text-bad pointer-coarse:min-h-11')}
-                onSelect={() => remove(conversation)}
-              >
-                <Trash2 className="size-4" /> Delete
-              </DropdownMenu.Item>
-            </DropdownMenu.Content>
-          </DropdownMenu.Portal>
-        </DropdownMenu.Root>
+        <ConversationMenu {...{ conversation, download, remove, rename }} />
       </div>
       <p
         role="status"
@@ -211,6 +253,7 @@ export function ConversationList(props: ConversationListProps) {
               open={props.open}
               download={props.download}
               remove={props.remove}
+              rename={props.rename}
             />
           ))}
         </ul>

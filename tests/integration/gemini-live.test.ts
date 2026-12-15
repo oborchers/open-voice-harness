@@ -657,7 +657,12 @@ for (const limit of ['time_limit', 'cost_limit'] as const) {
       ).toBe(true);
       if (limit === 'cost_limit') {
         const events = runtime.store.events(0).filter((event) => event.type === 'live.usage');
-        expect((events.at(-1)!.data as { estimatedUsd: number }).estimatedUsd).toBeCloseTo(0.72);
+        expect(events.at(-1)!.data).toMatchObject({
+          outputTokens: 60000,
+          pricingGap: 'token_pricing_incomplete',
+        });
+        expect(events.at(-1)!.data).not.toHaveProperty('estimatedUsd');
+        expect(events.at(-1)!.data).not.toHaveProperty('limitEstimateUsd');
       }
     } finally {
       cleanup.forEach((close) => close());

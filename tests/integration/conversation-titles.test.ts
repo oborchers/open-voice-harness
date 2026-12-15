@@ -1,0 +1,404 @@
+import { afterEach, expect, test } from 'bun:test';
+import { conversationId } from '@ovh/core';
+import { readUsage } from '@ovh/server';
+import type {
+  Conversation,
+  ConversationPage,
+  ConversationSelection,
+  ConversationUsage,
+  ConversationView,
+  ModelHttp,
+  TypedMessage,
+} from '@ovh/core/contracts';
+import { startTestRuntime } from '../fixtures/runtime';
+import { client, geminiPeer, provider } from './live-tool-helper';
+import { cleanup, workspace } from './mcp-helpers';
+
+afterEach(() => {
+  for (const close of cleanup.splice(0).reverse()) close();
+});
+
+const conversations = '/v1/conversations';
+const greeting = 'Hallo, hörst du mich?';
+type App = ReturnType<typeof startTestRuntime>;
+
+function request(app: App, suffix = '', method = 'GET', body?: object) {
+  return fetch(new URL(conversations + suffix, app.url), {
+    method,
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+}
+
+async function view(app: App, id: string) {
+  return (await (await request(app, '/' + id)).json()) as ConversationView;
+}
+async function create(app: App, reuse = false) {
+  const response = await request(app, reuse ? '?reuseEmpty=true' : '', 'POST');
+  expect(response.status).toBe(200);
+  return ((await response.json()) as ConversationSelection).conversation;
+}
+async function rename(app: App, id: string, title: string) {
+  const response = await request(app, '/' + id, 'PATCH', { title });
+  expect(response.status).toBe(200);
+  return (await response.json()) as Conversation;
+}
+
+test('renaming another history preserves selection, rejects blank input and survives restart', async () => {
+  const options = workspace();
+  let app = startTestRuntime(options);
+  try {
+    const a = app.store.conversations.selected(options.cwd)!;
+    const b = await create(app);
+    for (const id of [a, b.sessionId])
+      app.store.transcript(id, {
+        role: 'user',
+        text: greeting,
+        origin: 'typed',
+        hearing: 'received',
+      });
+    expect((await request(app, '/' + conversationId(a) + '/resume', 'POST')).status).toBe(200);
+    const before = await view(app, b.id);
+    expect((await rename(app, b.id, '  Druckerei  ')).title).toBe('Druckerei');
+    expect((await request(app, '/' + b.id, 'PATCH', { title: '  ' })).status).toBe(400);
+    expect((await view(app, b.id)).entries).toEqual(before.entries);
+    app.close();
+    app = startTestRuntime(options);
+    const page = (await (await request(app)).json()) as ConversationPage;
+    expect(page.selectedId).toBe(conversationId(a));
+    expect(page.conversations.map(({ title }) => title)).toEqual(['Druckerei', greeting]);
+  } finally {
+    app.close();
+  }
+});
+
+test('server reuses a blank conversation and creates a fresh one for a populated New conversation', async () => {
+  const options = workspace();
+  const app = startTestRuntime(options);
+  try {
+    const a = await create(app, true);
+    expect((await create(app, true)).id).toBe(a.id);
+    app.store.transcript(a.sessionId, {
+      role: 'user',
+      text: 'Previous question',
+      origin: 'typed',
+      hearing: 'received',
+    });
+    await rename(app, a.id, 'New conversation');
+    const b = await create(app, true);
+    expect(b.id).not.toBe(a.id);
+    expect((await view(app, b.id)).entries).toEqual([]);
+    expect((await view(app, a.id)).conversation.title).toBe('New conversation');
+  } finally {
+    app.close();
+  }
+});
+
+const textRoute = `
+[profile.dispatcher]
+adapter="openai-compatible"
+api="chat-completions"
+base_url="http://127.0.0.1:1/v1"
+api_key="env:OVH_FIXTURE_KEY"
+model="fixture-title"
+context_window_tokens=4096
+max_output_tokens=64
+input_cost_per_token=0.000001
+output_cost_per_token=0.000002
+`;
+function secrets() {
+  return {
+    registry: new Map([
+      [
+        'env',
+        {
+          get: () => Promise.resolve('fixture-credential'),
+          set: () => Promise.resolve(),
+        },
+      ],
+    ]),
+  };
+}
+function modelUrl(url: Request | URL | string): URL {
+  return new URL(url instanceof Request ? url.url : url);
+}
+function modelBody(init: RequestInit | undefined): Record<string, unknown> {
+  if (typeof init?.body !== 'string') throw new Error('Expected a JSON model request');
+  return JSON.parse(init.body) as Record<string, unknown>;
+}
+function titledPeer(result: Promise<string> | string) {
+  const requests: { path: string; body: Record<string, unknown> }[] = [];
+  const http: ModelHttp = async (url, init) => {
+    requests.push({
+      path: modelUrl(url).pathname,
+      body: modelBody(init),
+    });
+    const text = await result;
+    return Response.json({
+      id: 'fixture-title',
+      model: 'fixture-title',
+      created: 1,
+      choices: [{ index: 0, message: { role: 'assistant', content: text }, finish_reason: 'stop' }],
+      usage: { prompt_tokens: 40, completion_tokens: 5, total_tokens: 45 },
+    });
+  };
+  return { http, requests };
+}
+function titleUsage(options: ReturnType<typeof workspace>) {
+  return readUsage(options, {
+    from: new Date(Date.now() - 60_000).toISOString(),
+    until: new Date(Date.now() + 60_000).toISOString(),
+    offset: 0,
+  }).evidence.filter(({ source }) => source === 'title');
+}
+async function eventually(predicate: () => boolean) {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    if (predicate()) return;
+    await Bun.sleep(5);
+  }
+  expect(predicate()).toBe(true);
+}
+
+function voicePeer(adapter: string) {
+  if (adapter === 'gemini-live') {
+    const peer = geminiPeer();
+    const input = (text: string) => peer.emit({ serverContent: { inputTranscription: { text } } });
+    const answer = (text: string) =>
+      peer.emit({ serverContent: { outputTranscription: { text }, turnComplete: true } });
+    return { factory: peer.factory, input, answer, disconnect: undefined };
+  }
+  const peer = provider();
+  const input = (delta: string) => peer.receive({ type: 'session.input_transcript.delta', delta });
+  const answer = (delta: string) =>
+    peer.receive({ type: 'session.output_transcript.delta', delta });
+  return { factory: peer.factory, input, answer, disconnect: peer.disconnect };
+}
+
+test.each([
+  { adapter: 'gpt-live', language: 'de', proposed: 'Umschlagfarbe der Druckerei', manual: true },
+  { adapter: 'gemini-live', language: 'fr', proposed: 'Couleur de la couverture', manual: false },
+])(
+  '$adapter quotes the first topic, tracks direct use and keeps the chosen title',
+  async ({ adapter, language, proposed, manual }) => {
+    const options = workspace(`
+[profile]
+prompt="Fixture voice profile"
+language="${language}"
+conversation_title_model="text"
+[profile.live]
+adapter="${adapter}"
+[profile.live.adapters.${adapter}]
+transport="websocket"
+${adapter === 'gpt-live' ? 'model="gpt-live-1.1"\nvoice="nuri"\nresponsesModel="gpt-6-luna"' : 'model="gemini-4-live"'}
+${textRoute}`);
+    const peer = voicePeer(adapter);
+    const title = Promise.withResolvers<string>();
+    const endpoint = titledPeer(title.promise);
+    const ports = { liveSockets: peer.factory, textModelHttp: endpoint.http, secrets: secrets() };
+    let app = startTestRuntime(options, ports);
+    try {
+      const a = app.store.conversations.selected(options.cwd)!;
+      const voice = await client(app.url, cleanup);
+      peer.answer('Bereit.');
+      peer.input(greeting);
+      peer.answer('Ja, ich höre dich.');
+      await Bun.sleep(20);
+      expect(endpoint.requests).toHaveLength(0);
+      const question =
+        'Die Druckerei sucht neues Papier. Kannst du mir dazu bitte ein paar Vorschläge machen und mir im Anschluss noch einmal sagen worauf ich dabei besonders achten sollte weil ich beim letzten Mal das Gefühl hatte dass es da Probleme gab und ich das vermeiden möchte?';
+      const fragments = question.match(/\S+\s*/gu)!;
+      expect(fragments.length).toBeGreaterThan(32);
+      for (const fragment of fragments) peer.input(fragment);
+      peer.answer('Kornblumenblau passt.');
+      await eventually(() => endpoint.requests.length === 1);
+      expect(endpoint.requests[0]).toMatchObject({
+        path: '/v1/chat/completions',
+        body: { model: 'fixture-title', max_tokens: 64 },
+      });
+      const messages = endpoint.requests[0]!.body['messages'] as { content: string }[];
+      const envelope = JSON.parse(messages.at(-1)!.content) as { external: { text: string } };
+      expect(JSON.parse(envelope.external.text)).toEqual({
+        language,
+        user: question,
+        assistant: 'Kornblumenblau passt.',
+      });
+      expect(endpoint.requests[0]!.body['tools']).toBeUndefined();
+      const id = conversationId(a);
+      if (manual) {
+        peer.disconnect?.();
+        await rename(app, id, 'Druckerei');
+      }
+      title.resolve(proposed);
+      await eventually(() => titleUsage(options).some(({ usd }) => usd !== undefined));
+      const expected = manual ? 'Druckerei' : proposed;
+      await eventually(() => app.store.conversations.get(options.cwd, id).title === expected);
+      const usage = titleUsage(options);
+      expect(usage).toHaveLength(1);
+      expect(usage[0]).toMatchObject({
+        sessionId: a,
+        payer: 'operator',
+        requests: 1,
+        inputTokens: 40,
+        outputTokens: 5,
+        estimated: true,
+      });
+      expect(usage[0]?.usd).toBeCloseTo(0.00005, 10);
+      const report = await request(app, '/' + id + '/usage');
+      expect(report.status).toBe(200);
+      const measured = (await report.json()) as ConversationUsage;
+      const titleCost = measured.costs.totals.find(({ source }) => source === 'title');
+      expect(titleCost).toMatchObject({
+        source: 'title',
+        executionRoute: 'direct_model_api',
+        payer: 'operator',
+        requests: 1,
+        inputTokens: 40,
+        outputTokens: 5,
+        reportedUsd: 0,
+      });
+      expect(titleCost?.estimatedUsd).toBeCloseTo(0.00005, 10);
+      if (!manual) {
+        voice.ws.send(JSON.stringify({ type: 'finish' }));
+        await voice.closed;
+      }
+      app.close();
+      app = startTestRuntime(options, ports);
+      const resumed = await client(app.url, cleanup);
+      peer.answer('I am ready again.');
+      peer.input('Die Druckerei braucht auch Papier.');
+      peer.answer('Wir nehmen Karton.');
+      const b = await create(app);
+      const untouched = await view(app, b.id);
+      const unrelatedUsage = (await (
+        await request(app, '/' + b.id + '/usage')
+      ).json()) as ConversationUsage;
+      expect(unrelatedUsage.costs.totals.some(({ source }) => source === 'title')).toBe(false);
+      expect(untouched.conversation.title).toBe('New conversation');
+      expect((await view(app, id)).conversation.title).toBe(expected);
+      await Bun.sleep(25);
+      expect(endpoint.requests).toHaveLength(1);
+      expect(titleUsage(options)).toEqual(usage);
+      resumed.ws.close();
+    } finally {
+      title.resolve(proposed);
+      app.close();
+    }
+  },
+);
+
+async function send(app: App, id: string, text: string) {
+  const response = await request(app, '/' + id + '/messages', 'POST', { text });
+  expect(response.status).toBe(200);
+  const message = (await response.json()) as TypedMessage;
+  await eventually(() => app.store.typed.get(message.id)?.state === 'completed');
+}
+const textModel = {
+  turn: () =>
+    Promise.resolve({ text: 'Das Papier ist bestellt.', finish: 'stop' as const, toolCalls: [] }),
+};
+
+test.each(['off', 'text', 'unpriced', 'uncertain'])(
+  'the typed exchange respects opt-in, pricing and durable one-shot dispatch (%s)',
+  async (mode) => {
+    const options = workspace(`
+[profile]
+language="de"
+${mode === 'off' ? '' : 'conversation_title_model="text"'}
+${mode === 'unpriced' ? textRoute.replace('output_cost_per_token=0.000002', '') : textRoute}
+`);
+    const endpoint = titledPeer('Papierbestellung');
+    const requests: string[] = [];
+    const http: ModelHttp = (url, init) => {
+      requests.push(modelUrl(url).href);
+      if (mode === 'uncertain') return Promise.reject(new Error('Model connection lost'));
+      return endpoint.http(url, init);
+    };
+    const ports = { textModel, textModelHttp: http, secrets: secrets() };
+    let app = startTestRuntime(options, ports);
+    try {
+      const session = app.store.conversations.selected(options.cwd)!;
+      const id = conversationId(session);
+      await send(app, id, greeting);
+      expect(requests).toEqual([]);
+      await send(app, id, 'Bestelle Papier für die Druckerei.');
+      if (mode === 'text' || mode === 'uncertain') await eventually(() => requests.length === 1);
+      const expected = mode === 'text' ? 'Papierbestellung' : greeting;
+      await eventually(() => app.store.conversations.get(options.cwd, id).title === expected);
+      app.close();
+      app = startTestRuntime(options, ports);
+      await send(app, id, 'Bestelle auch die Umschläge.');
+      expect(requests).toHaveLength(mode === 'text' || mode === 'uncertain' ? 1 : 0);
+      expect((await view(app, id)).conversation.title).toBe(expected);
+      if (mode === 'uncertain')
+        expect(titleUsage(options)).toMatchObject([
+          { requests: 1, gap: 'model_usage_unconfirmed' },
+        ]);
+    } finally {
+      app.close();
+    }
+  },
+);
+
+test.each([0, 0.01])('summary connection observes its hourly limit (%s USD)', async (limit) => {
+  const options = workspace(`
+[profile]
+language="de"
+conversation_title_model="summary"
+[profile.summary]
+adapter="responses"
+model="fixture-summary"
+api_key="env:OVH_FIXTURE_KEY"
+contextWindowTokens=4096
+maxOutputTokens=48
+networkIdleMs=3000
+maxUsdPerHour=${limit}
+inputUsdPerMillion=0.1
+outputUsdPerMillion=0.5
+`);
+  let calls = 0;
+  const http: ModelHttp = (url, init) => {
+    calls++;
+    expect(modelUrl(url).href).toBe('https://api.openai.com/v1/responses');
+    expect(modelBody(init)).toMatchObject({
+      model: 'fixture-summary',
+      max_output_tokens: 48,
+      store: false,
+    });
+    return Promise.resolve(
+      Response.json({
+        id: 'response_title',
+        status: 'completed',
+        model: 'fixture-summary',
+        created_at: 1,
+        output: [
+          {
+            type: 'message',
+            id: 'message_title',
+            role: 'assistant',
+            content: [
+              { type: 'output_text', text: 'Papierwahl für die Druckerei', annotations: [] },
+            ],
+          },
+        ],
+        usage: { input_tokens: 40, output_tokens: 5, total_tokens: 45 },
+      }),
+    );
+  };
+  const app = startTestRuntime(options, { textModel, textModelHttp: http, secrets: secrets() });
+  try {
+    const session = app.store.conversations.selected(options.cwd)!;
+    const id = conversationId(session);
+    await send(app, id, 'Welches Papier passt zur Druckerei?');
+    if (limit) {
+      await eventually(() => app.store.conversations.get(options.cwd, id).titleSource === 'model');
+      expect(calls).toBe(1);
+      expect(titleUsage(options)[0]?.usd).toBeCloseTo(0.0000065, 12);
+    } else {
+      expect(calls).toBe(0);
+      expect(titleUsage(options)).toEqual([]);
+      expect((await view(app, id)).conversation.title).toBe('Welches Papier passt zur Druckerei?');
+    }
+  } finally {
+    app.close();
+  }
+});

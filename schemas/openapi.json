@@ -3034,6 +3034,15 @@
         "operationId": "post__v1_conversations",
         "parameters": [
           {
+            "in": "query",
+            "name": "reuseEmpty",
+            "description": "Reuse the selected conversation if it is still unused.",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
             "in": "header",
             "name": "Idempotency-Key",
             "required": true,
@@ -3271,6 +3280,121 @@
           }
         }
       },
+      "patch": {
+        "operationId": "patch__v1_conversations_{id}",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ConversationId"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConversationRename"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Conversation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
       "delete": {
         "operationId": "delete__v1_conversations_{id}",
         "parameters": [
@@ -3349,6 +3473,113 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ConversationBusy"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/conversations/{id}/usage": {
+      "get": {
+        "operationId": "get__v1_conversations_{id}_usage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ConversationId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationUsage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -6804,6 +7035,14 @@
               "summary": {
                 "$ref": "#/components/schemas/SummaryConfig"
               },
+              "conversation_title_model": {
+                "enum": [
+                  "off",
+                  "text",
+                  "summary"
+                ],
+                "description": "Generate one topic title through the configured dispatcher or summarizer. Defaults to off."
+              },
               "report": {
                 "$ref": "#/components/schemas/ReportConfig"
               },
@@ -7248,6 +7487,14 @@
               "summary": {
                 "$ref": "#/components/schemas/SummaryConfig"
               },
+              "conversation_title_model": {
+                "enum": [
+                  "off",
+                  "text",
+                  "summary"
+                ],
+                "description": "Generate one topic title through the configured dispatcher or summarizer. Defaults to off."
+              },
               "report": {
                 "$ref": "#/components/schemas/ReportConfig"
               },
@@ -7630,6 +7877,10 @@
                 "type": "object",
                 "additionalProperties": false,
                 "properties": {
+                  "source": {
+                    "type": "string",
+                    "minLength": 1
+                  },
                   "version": {
                     "type": "string",
                     "minLength": 1
@@ -10029,6 +10280,26 @@
               "tokens": {
                 "$ref": "#/components/schemas/LiveUsageTokens"
               },
+              "inputTokens": {
+                "type": "number",
+                "minimum": 0
+              },
+              "outputTokens": {
+                "type": "number",
+                "minimum": 0
+              },
+              "totalTokens": {
+                "type": "number",
+                "minimum": 0
+              },
+              "pricingGap": {
+                "const": "token_pricing_incomplete"
+              },
+              "limitEstimateUsd": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Conservative input to the existing spending limit. This is not a cost receipt."
+              },
               "estimatedUsd": {
                 "type": "number",
                 "minimum": 0
@@ -12040,6 +12311,12 @@
                   "title": {
                     "type": "string"
                   },
+                  "titleSource": {
+                    "enum": [
+                      "manual",
+                      "model"
+                    ]
+                  },
                   "state": {
                     "enum": [
                       "connecting",
@@ -13149,6 +13426,13 @@
           "title": {
             "type": "string"
           },
+          "titleSource": {
+            "enum": [
+              "manual",
+              "model"
+            ],
+            "description": "Present for durable titles. Omitted for the local transcript title."
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -13164,6 +13448,21 @@
           "title",
           "createdAt",
           "lastActivityAt"
+        ]
+      },
+      "ConversationRename": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "pattern": "\\S"
+          }
+        },
+        "required": [
+          "title"
         ]
       },
       "SecretReference": {
@@ -15054,6 +15353,196 @@
         "required": [
           "conversation",
           "entries"
+        ]
+      },
+      "ConversationUsageGroup": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "type": "string",
+            "x-extensible-enum": [
+              "voice",
+              "reasoning",
+              "text",
+              "summary",
+              "title",
+              "builtin",
+              "tool",
+              "agent"
+            ]
+          },
+          "payer": {
+            "enum": [
+              "operator",
+              "external",
+              "unknown"
+            ]
+          },
+          "executionRoute": {
+            "$ref": "#/components/schemas/AgentExecutionRoute"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "transport": {
+            "enum": [
+              "websocket",
+              "webrtc"
+            ]
+          },
+          "priceVersion": {
+            "type": "string"
+          },
+          "priceSource": {
+            "type": "string"
+          },
+          "requests": {
+            "type": "number",
+            "minimum": 0
+          },
+          "credits": {
+            "type": "number",
+            "minimum": 0
+          },
+          "seconds": {
+            "type": "number",
+            "minimum": 0
+          },
+          "inputTokens": {
+            "type": "number",
+            "minimum": 0
+          },
+          "outputTokens": {
+            "type": "number",
+            "minimum": 0
+          },
+          "totalTokens": {
+            "type": "number",
+            "minimum": 0
+          },
+          "measured": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "requests",
+                "credits",
+                "seconds",
+                "inputTokens",
+                "outputTokens",
+                "totalTokens"
+              ]
+            }
+          },
+          "reportedUsd": {
+            "type": "number",
+            "minimum": 0
+          },
+          "estimatedUsd": {
+            "type": "number",
+            "minimum": 0
+          },
+          "pricedSamples": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "missing": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "required": [
+          "source",
+          "payer",
+          "executionRoute",
+          "requests",
+          "credits",
+          "seconds",
+          "inputTokens",
+          "outputTokens",
+          "totalTokens",
+          "measured",
+          "reportedUsd",
+          "estimatedUsd",
+          "pricedSamples",
+          "missing"
+        ]
+      },
+      "ConversationUsage": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "time": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "durationMs": {
+                "type": "number",
+                "minimum": 0
+              },
+              "complete": {
+                "type": "boolean"
+              },
+              "active": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "durationMs",
+              "complete",
+              "active"
+            ]
+          },
+          "costs": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "coverageSince": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "currency": {
+                "const": "USD"
+              },
+              "complete": {
+                "type": "boolean"
+              },
+              "knownUsd": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0,
+                "description": "Known direct costs, or null when no direct amount was measured or estimated."
+              },
+              "totals": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ConversationUsageGroup"
+                }
+              }
+            },
+            "required": [
+              "coverageSince",
+              "currency",
+              "complete",
+              "knownUsd",
+              "totals"
+            ]
+          }
+        },
+        "required": [
+          "time",
+          "costs"
         ]
       },
       "ConversationSelection": {

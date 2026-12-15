@@ -741,7 +741,7 @@ function selectedSkills(snapshot: SkillSettings['next']) {
 }
 
 test('skill reload follows a replaced alias and promotes the next source without reloading rules', async () => {
-  const opts = workspace('[profile.sources]\nskill_sources=["pi"]');
+  const opts = workspace();
   trust(opts);
   const shared = join(opts.cwd, '.agents/skills/report/SKILL.md');
   const pi = skill(join(opts.cwd, '.pi/skills'), 'report', 'Pi description', 'PI_BODY');
@@ -754,11 +754,16 @@ test('skill reload follows a replaced alias and promotes the next source without
     symlinkSync(old, link);
   }
   const app = launch(opts);
-  const load = async () =>
-    outcome(await app.tools.invoke('skill_load', { name: 'report', resource: null })).result;
+  const load = async (name = 'report') =>
+    outcome(await app.tools.invoke('skill_load', { name, resource: null }));
   const before = (await readSkills(app.url)).next;
-  expect(before.entries.map(({ resolvedPath }) => resolvedPath)).toEqual([old, pi]);
-  expect(selectedSkills(before)).toMatchObject([
+  expect(before.entries.map(({ resolvedPath }) => resolvedPath)).toEqual([old]);
+  const enabled = await readSkills(app.url, 'PUT', { scope: 'global', skill_sources: ['pi'] });
+  expect(enabled.next.entries.map(({ resolvedPath }) => resolvedPath)).toEqual([old, pi]);
+  expect(enabled.next.entries.find(({ resolvedPath }) => resolvedPath === pi)?.status).toBe(
+    'shadowed',
+  );
+  expect(selectedSkills(enabled.next)).toMatchObject([
     {
       description: 'Old description',
       resolvedPath: old,
@@ -769,8 +774,9 @@ test('skill reload follows a replaced alias and promotes the next source without
   rmSync(shared);
   symlinkSync(current, shared);
   put(join(opts.cwd, 'AGENTS.md'), 'UNRELOADED_RULE');
-  skill(join(opts.cwd, '.agents/skills'), 'new', 'New local skill');
-  expect(await load()).toMatchObject({ path: old, text: readFileSync(old, 'utf8') });
+  const added = skill(join(opts.cwd, '.agents/skills'), 'new', 'New local skill');
+  expect((await load('new')).status).toBe('failed');
+  expect((await load()).result).toMatchObject({ path: old, text: readFileSync(old, 'utf8') });
   const updated = await readSkills(app.url, 'POST');
   expect(selectedSkills(updated.next)).toMatchObject([
     { name: 'new', description: 'New local skill' },
@@ -780,11 +786,25 @@ test('skill reload follows a replaced alias and promotes the next source without
     'shadowed',
   );
   expect(JSON.stringify(updated)).not.toMatch(/_BODY|UNRELOADED_RULE/);
-  expect(await load()).toMatchObject({ path: current, text: readFileSync(current, 'utf8') });
+  expect((await load('new')).result).toMatchObject({
+    path: added,
+    text: readFileSync(added, 'utf8'),
+  });
+  expect((await load()).result).toMatchObject({
+    path: current,
+    text: readFileSync(current, 'utf8'),
+  });
   expect(app.sources.instructions.map(({ text }) => text)).toContain('ORIGINAL_RULE');
   rmSync(shared);
   await readSkills(app.url, 'POST');
-  expect(await load()).toMatchObject({ path: pi, text: readFileSync(pi, 'utf8') });
+  expect((await load()).result).toMatchObject({ path: pi, text: readFileSync(pi, 'utf8') });
+  await readSkills(app.url, 'PUT', { scope: 'global', skill_sources: [] });
+  expect((await load()).status).toBe('failed');
+  app.close();
+  const restarted = launch(opts);
+  expect(
+    (await readSkills(restarted.url)).next.entries.map(({ resolvedPath }) => resolvedPath),
+  ).toEqual([added]);
   for (const [file, body] of [
     [old, 'OLD_BODY'],
     [current, 'NEW_BODY'],

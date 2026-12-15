@@ -550,6 +550,14 @@ export type LiveEvent =
        */
       remainingSeconds?: number;
       tokens?: LiveUsageTokens;
+      inputTokens?: number;
+      outputTokens?: number;
+      totalTokens?: number;
+      pricingGap?: "token_pricing_incomplete";
+      /**
+       * Conservative input to the existing spending limit. This is not a cost receipt.
+       */
+      limitEstimateUsd?: number;
       estimatedUsd?: number;
       priceVersion?: string;
       estimate: boolean;
@@ -1403,6 +1411,10 @@ export interface ConfigLayer {
       [k: string]: AgentProfile;
     };
     summary?: SummaryConfig;
+    /**
+     * Generate one topic title through the configured dispatcher or summarizer. Defaults to off.
+     */
+    conversation_title_model?: "off" | "text" | "summary";
     report?: ReportConfig;
     minimum_effect_guarantee?: EffectGuarantee;
     credentials?: {
@@ -2137,6 +2149,10 @@ export interface RuntimeConfig {
       [k: string]: AgentProfile;
     };
     summary?: SummaryConfig;
+    /**
+     * Generate one topic title through the configured dispatcher or summarizer. Defaults to off.
+     */
+    conversation_title_model?: "off" | "text" | "summary";
     report?: ReportConfig;
     minimum_effect_guarantee?: EffectGuarantee;
     credentials?: {
@@ -2353,6 +2369,7 @@ export interface LiveAdapterDescriptor {
     unit: "none" | "seconds" | "tokens";
     reporting?: "delta" | "cumulative";
     pricing?: {
+      source?: string;
       version: string;
       rates: {
         [k: string]: number;
@@ -3240,6 +3257,7 @@ export interface CallStatus {
     id: string;
     conversationId: ConversationId;
     title: string;
+    titleSource?: "manual" | "model";
     state: "connecting" | "ready" | "idle" | "disconnected";
     /**
      * Seconds since the first audio handshake, including time spent reconnecting.
@@ -3729,8 +3747,19 @@ export interface Conversation {
   id: ConversationId;
   sessionId: SessionId;
   title: string;
+  /**
+   * Present for durable titles. Omitted for the local transcript title.
+   */
+  titleSource?: "manual" | "model";
   createdAt: string;
   lastActivityAt: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ConversationRename".
+ */
+export interface ConversationRename {
+  title: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -4095,6 +4124,54 @@ export interface ConversationView {
   conversation: Conversation;
   entries: TranscriptEntry[];
   nextCursor?: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ConversationUsageGroup".
+ */
+export interface ConversationUsageGroup {
+  source: string;
+  payer: "operator" | "external" | "unknown";
+  executionRoute: AgentExecutionRoute;
+  provider?: string;
+  model?: string;
+  transport?: "websocket" | "webrtc";
+  priceVersion?: string;
+  priceSource?: string;
+  requests: number;
+  credits: number;
+  seconds: number;
+  inputTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  measured: ("requests" | "credits" | "seconds" | "inputTokens" | "outputTokens" | "totalTokens")[];
+  reportedUsd: number;
+  estimatedUsd: number;
+  pricedSamples: number;
+  missing: {
+    [k: string]: number;
+  };
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ConversationUsage".
+ */
+export interface ConversationUsage {
+  time: {
+    durationMs: number;
+    complete: boolean;
+    active: boolean;
+  };
+  costs: {
+    coverageSince: string | null;
+    currency: "USD";
+    complete: boolean;
+    /**
+     * Known direct costs, or null when no direct amount was measured or estimated.
+     */
+    knownUsd: number | null;
+    totals: ConversationUsageGroup[];
+  };
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

@@ -183,7 +183,13 @@ export function readEvents(
       : undefined;
   return eventStream(store, cursor(request, url, store.watermark()), request.signal, {
     limit: options.config.values.profile.event_replay_limit ?? 10000,
-    scope: { folder, ...(own ? { own } : {}) },
+    scope: {
+      folder,
+      ...(options.conversations && identity.kind === 'operator'
+        ? { conversationTitles: true }
+        : {}),
+      ...(own ? { own } : {}),
+    },
     ...(identity.kind === 'operator'
       ? { currentSession: options.conversations ? current : () => options.sessionId }
       : {}),

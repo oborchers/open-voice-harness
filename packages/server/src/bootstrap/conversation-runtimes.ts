@@ -59,8 +59,11 @@ function displayedCallControl(
     status(owner: string) {
       const call = current().audio.describeCall(owner);
       if (!call) return null;
-      const { id, title } = store.conversations.get(folder, conversationId(selected()));
-      return { ...call, conversationId: id, title };
+      const { id, title, titleSource } = store.conversations.get(
+        folder,
+        conversationId(selected()),
+      );
+      return { ...call, conversationId: id, title, ...(titleSource ? { titleSource } : {}) };
     },
     end: (owner: string, id: string) => current().audio.endByOperator(owner, id),
   };

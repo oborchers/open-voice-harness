@@ -30,13 +30,16 @@ command argument, log or a second credential file.
 
 ## Usage and recovery
 
-- `ovh report` includes token counts and estimated USD per provider generation
-  and for the retained session. `live.usage` records raw usage, modality counts
-  and the per-report `details.estimatedTurnUsd`.
-- Text and audio rates per million tokens are 0.75 and 3 USD for input, and
-  4.5 and 12 USD for output. Missing modality details and thought tokens use the
-  higher audio rate. Usage reports can include billed history. Delayed or missing
-  reports can allow spending beyond the estimate.
+- The conversation's Usage panel and `ovh usage` report available token
+  counts, costs and gaps. `ovh report` also shows the recorded usage events
+  per provider generation.
+- The Gemini 4 Live standard rates per million tokens are 0.75 and 3 USD for
+  text and audio input and 4.5 and 12 USD for text and audio output. The
+  estimate uses classified tokens on that model. It can omit unclassified
+  tokens, cached input and thought tokens. Usage reports can include billed
+  history, and delayed or missing reports leave gaps.
+- The cost limit still uses its conservative allowance for unclassified
+  tokens. Delayed or missing reports can allow spending beyond the limit.
 - Browser input stays PCM16LE mono at 24 kHz. A streaming area resampler converts
   it to 16 kHz for Gemini. Gemini output stays at 24 kHz. Large output chunks are
   split to fit the relay's one-second packet limit.

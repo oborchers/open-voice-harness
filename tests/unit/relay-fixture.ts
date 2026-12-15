@@ -90,7 +90,7 @@ export function fixture(
     injected.push({ text, mode });
   };
   const state = () => store.snapshot(session.id).session;
-  function client() {
+  function client(caller?: string) {
     const sent: (string | Uint8Array)[] = [];
     const value = {
       link: undefined as unknown as ClientLink,
@@ -111,6 +111,7 @@ export function fixture(
           ),
     };
     value.link = {
+      ...(caller ? { caller } : {}),
       send(data) {
         if (value.blocked) return false;
         sent.push(data);

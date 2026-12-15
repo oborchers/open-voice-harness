@@ -1,6 +1,8 @@
 import type {
   AgentExecutionRoute,
   Clock,
+  ConversationUsageGroup,
+  LiveTransport,
   DatabasePort,
   SessionId,
   TaskId,
@@ -8,7 +10,7 @@ import type {
 } from './contracts';
 
 export interface UsageOwner {
-  source: 'voice' | 'reasoning' | 'text' | 'summary' | 'builtin' | 'tool' | 'agent';
+  source: 'voice' | 'reasoning' | 'text' | 'summary' | 'title' | 'builtin' | 'tool' | 'agent';
   payer: 'operator' | 'external' | 'unknown';
   executionRoute: AgentExecutionRoute;
   sessionId: SessionId;
@@ -19,6 +21,8 @@ export interface UsageOwner {
   workingFolder?: string;
   providerGen?: number;
   priceVersion?: string;
+  priceSource?: string;
+  transport?: LiveTransport;
 }
 
 export interface UsageMeasure {
@@ -113,7 +117,7 @@ export class UsageLedger {
   }
 
   /** Keep original ownership and time when delayed evidence resolves a dispatched request. */
-  resolve(id: string, measure: UsageMeasure): void {
+  resolve(id: string, measure: UsageMeasure & Pick<UsageOwner, 'priceSource'>): void {
     if (this.closed) return;
     const evidence = this.evidence(id);
     if (!evidence) return;
@@ -180,7 +184,7 @@ export class UsageLedger {
     if (this.closed) return;
     const owner = this.evidence(connectionKey(sessionId, generation));
     if (!owner) return;
-    const { payer, provider, model, executionRoute } = owner;
+    const { payer, provider, model, executionRoute, transport } = owner;
     this.record(
       message,
       {
@@ -192,9 +196,17 @@ export class UsageLedger {
         providerGen: generation,
         ...(provider ? { provider } : {}),
         ...(model ? { model } : {}),
+        ...(transport ? { transport } : {}),
       },
       { requests: 1, includedIn: owner.id },
     );
+  }
+
+  voiceGap(session: SessionId, generation: number, gap: string): void {
+    if (this.closed) return;
+    const connection = connectionKey(session, generation);
+    const tracked = this.voiceConnection(connection);
+    if (tracked) this.record(JSON.stringify([connection, gap]), tracked.owner, { gap });
   }
 
   closeVoice(session: SessionId, generation: number): void {
@@ -204,15 +216,19 @@ export class UsageLedger {
       .run(this.clock.now(), connectionKey(session, generation));
   }
 
+  private voiceConnection(key: string): Connection | undefined {
+    const row = this.db
+      .query('SELECT value FROM usage_connections WHERE id=?')
+      .get(key) as Row | null;
+    return row ? (JSON.parse(row.value) as Connection) : undefined;
+  }
+
   voice(session: SessionId, generation: number, reading: UsageReading): void {
     if (this.closed) return;
     this.db.transaction(() => {
       const key = connectionKey(session, generation);
-      const row = this.db
-        .query('SELECT value FROM usage_connections WHERE id=?')
-        .get(key) as Row | null;
-      if (!row) return;
-      const connection = JSON.parse(row.value) as Connection;
+      const connection = this.voiceConnection(key);
+      if (!connection) return;
       if (reading.evidenceId && this.evidence(JSON.stringify([key, reading.evidenceId]))) return;
       const time = this.clock.now();
       const measure = voiceMeasure(reading, connection);
@@ -236,6 +252,21 @@ export class UsageLedger {
         this.resolve(key, {});
       }
     });
+  }
+
+  conversation(session: SessionId, createdAt: string) {
+    const coverageSince = trackedSince(this.db);
+    const groups = new Map<string, ConversationUsageGroup>();
+    for (const entry of conversationEvidence(this.db, session)) tally(groups, entry);
+    const result = summarize(groups, coverageSince, createdAt);
+    return {
+      ...result,
+      knownUsd: result.totals.some(
+        ({ payer, pricedSamples }) => payer === 'operator' && pricedSamples,
+      )
+        ? result.knownUsd
+        : null,
+    };
   }
 
   close(): void {
@@ -264,6 +295,7 @@ function voiceMeasure(reading: UsageReading, connection: Connection): UsageMeasu
     values.estimated = true;
   }
   if (reading.estimated) values.estimated = true;
+  if (reading.gap) values.gap = reading.gap;
   return values;
 }
 
@@ -293,6 +325,7 @@ function cumulativeSample(
     return {
       ...difference,
       ...(since < time ? { since } : {}),
+      ...(current.gap ? { gap: current.gap } : {}),
       ...(current.estimated && difference.usd !== undefined ? { estimated: true } : {}),
     };
 }
@@ -301,28 +334,12 @@ function earliest(a: string, b: string): string {
   return a < b ? a : b;
 }
 
-interface UsageTotal {
-  source: UsageOwner['source'];
-  payer: UsageOwner['payer'];
-  provider?: string;
-  model?: string;
-  requests: number;
-  credits: number;
-  seconds: number;
-  inputTokens: number;
-  outputTokens: number;
-  totalTokens: number;
-  reportedUsd: number;
-  estimatedUsd: number;
-  missing: Record<string, number>;
-}
-
 export function usageReport(
   db: UsageReader | undefined,
   range: { from: string; until: string; offset: number },
 ) {
   const coverageSince = trackedSince(db);
-  const groups = new Map<string, UsageTotal>();
+  const groups = new Map<string, ConversationUsageGroup>();
   const evidence: UsageEvidence[] = [];
   let count = 0;
   if (db && coverageSince) {
@@ -332,21 +349,50 @@ export function usageReport(
       tally(groups, entry);
     }
   }
-  const totals = [...groups.values()];
-  const own = totals.filter(({ payer }) => payer === 'operator');
   return {
     ...range,
-    coverageSince,
-    currency: 'USD',
-    complete:
-      coverageSince !== null &&
-      range.from >= coverageSince &&
-      totals.every(({ payer, missing }) => payer === 'external' || !Object.keys(missing).length),
-    knownUsd: own.reduce((sum, group) => sum + group.reportedUsd + group.estimatedUsd, 0),
-    totals,
+    ...summarize(groups, coverageSince, range.from),
     evidence,
     nextOffset: range.offset + pageSize < count ? range.offset + pageSize : null,
   };
+}
+
+function summarize(
+  groups: Map<string, ConversationUsageGroup>,
+  coverageSince: string | null,
+  from: string,
+) {
+  const totals = [...groups.values()];
+  const own = totals.filter(({ payer }) => payer === 'operator');
+  return {
+    coverageSince,
+    currency: 'USD' as const,
+    complete:
+      coverageSince !== null &&
+      from >= coverageSince &&
+      totals.every(({ payer, missing }) => payer === 'external' || !Object.keys(missing).length),
+    knownUsd: own.reduce((sum, group) => sum + group.reportedUsd + group.estimatedUsd, 0),
+    totals,
+  };
+}
+
+function* conversationEvidence(db: UsageReader, session: SessionId) {
+  const query = db.query(
+    `SELECT value FROM usage_evidence
+       WHERE json_extract(value,'$.sessionId')=? AND (time,id)>(?,?)
+       ORDER BY time,id LIMIT 256`,
+  );
+  let time = '';
+  let id = '';
+  for (;;) {
+    const rows = query.all(session, time, id) as Row[];
+    if (!rows.length) return;
+    for (const row of rows) {
+      const entry = JSON.parse(row.value) as UsageEvidence;
+      ({ time, id } = entry);
+      yield entry;
+    }
+  }
 }
 
 function trackedSince(db: UsageReader | undefined): string | null {
@@ -394,37 +440,72 @@ function* evidenceIn(db: UsageReader, range: { from: string; until: string }) {
   }
 }
 
-function tally(groups: Map<string, UsageTotal>, entry: UsageEvidence): void {
-  const { source, payer, provider, model } = entry;
-  const key = JSON.stringify([source, payer, provider, model]);
-  const group = groups.get(key) ?? {
+const measured = [
+  'requests',
+  'credits',
+  'seconds',
+  'inputTokens',
+  'outputTokens',
+  'totalTokens',
+] as const;
+
+function tally(groups: Map<string, ConversationUsageGroup>, entry: UsageEvidence): void {
+  const group = groupFor(groups, entry);
+  for (const field of measured) {
+    const value = entry[field];
+    if (value === undefined) continue;
+    group[field] += value;
+    if (!group.measured.includes(field)) group.measured.push(field);
+  }
+  if (entry.usd !== undefined) {
+    group[entry.estimated ? 'estimatedUsd' : 'reportedUsd'] += entry.usd;
+    group.pricedSamples++;
+  }
+  const gap = missingAmount(entry);
+  if (gap) group.missing[gap] = (group.missing[gap] ?? 0) + 1;
+}
+
+function groupFor(
+  groups: Map<string, ConversationUsageGroup>,
+  entry: UsageEvidence,
+): ConversationUsageGroup {
+  const { source, payer, provider, model, executionRoute, transport, priceVersion, priceSource } =
+    entry;
+  const key = JSON.stringify([
     source,
     payer,
+    provider,
+    model,
+    executionRoute,
+    transport,
+    priceVersion,
+    priceSource,
+  ]);
+  const existing = groups.get(key);
+  if (existing) return existing;
+  const group: ConversationUsageGroup = {
+    source,
+    payer,
+    executionRoute,
     ...(provider ? { provider } : {}),
     ...(model ? { model } : {}),
+    ...(transport ? { transport } : {}),
+    ...(priceSource ? { priceSource } : {}),
+    ...(priceVersion ? { priceVersion } : {}),
     requests: 0,
     credits: 0,
     seconds: 0,
     inputTokens: 0,
     outputTokens: 0,
     totalTokens: 0,
+    measured: [],
     reportedUsd: 0,
     estimatedUsd: 0,
+    pricedSamples: 0,
     missing: {},
   };
   groups.set(key, group);
-  for (const field of [
-    'requests',
-    'credits',
-    'seconds',
-    'inputTokens',
-    'outputTokens',
-    'totalTokens',
-  ] as const)
-    group[field] += entry[field] ?? 0;
-  group[entry.estimated ? 'estimatedUsd' : 'reportedUsd'] += entry.usd ?? 0;
-  const gap = missingAmount(entry);
-  if (gap) group.missing[gap] = (group.missing[gap] ?? 0) + 1;
+  return group;
 }
 
 function missingAmount(entry: UsageEvidence): string | undefined {

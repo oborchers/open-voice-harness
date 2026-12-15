@@ -5,6 +5,7 @@ import type {
   ProfileText,
   SummaryResult,
   SummaryConfig,
+  ModelConfig,
   SummaryTransport,
   SummaryUsage,
 } from '@ovh/core/contracts';
@@ -18,6 +19,7 @@ export const summaryEndpoint = 'https://api.openai.com/v1/responses';
 export const summaryProvider = 'openai';
 export const summaryDefaults = {
   model: 'gpt-6-luna',
+  priceSource: 'Built-in GPT-6 Luna summary rates',
   inputUsdPerMillion: 0.1,
   outputUsdPerMillion: 0.5,
 };
@@ -58,6 +60,30 @@ function summaryBody(
 const lunaContextTokens = 1_050_000;
 const lunaOutputTokens = 128_000;
 const lunaLongContextTokens = 272_000;
+
+export function summaryTextConfig(summary: SummaryConfig): ModelConfig | undefined {
+  if (summary.adapter !== 'responses') return;
+  const model = summary.model ?? summaryDefaults.model;
+  const luna = model === summaryDefaults.model;
+  const window = summary.contextWindowTokens ?? (luna ? lunaContextTokens : undefined);
+  const input =
+    summary.inputUsdPerMillion ?? (luna ? summaryDefaults.inputUsdPerMillion : undefined);
+  const output =
+    summary.outputUsdPerMillion ?? (luna ? summaryDefaults.outputUsdPerMillion : undefined);
+  if (input === undefined || output === undefined || window === undefined) return;
+  return {
+    adapter: 'openai',
+    model,
+    context_window_tokens: window,
+    input_cost_per_token: input / 1_000_000,
+    output_cost_per_token: output / 1_000_000,
+    store: summary.store ?? false,
+    ...(summary.reasoningEffort === undefined ? {} : { reasoning_effort: summary.reasoningEffort }),
+    ...(summary.maxOutputTokens === undefined
+      ? {}
+      : { max_output_tokens: summary.maxOutputTokens }),
+  };
+}
 
 /** Separate Responses request with no tools or Live delegation state. */
 export class ResponsesSummarizer implements ConversationSummarizer {
