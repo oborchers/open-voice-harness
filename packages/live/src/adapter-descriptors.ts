@@ -128,11 +128,12 @@ function voiceChoice(voices: readonly [Choice, ...Choice[]], description: string
 
 const sessionTime: Field = {
   key: 'maxSessionSeconds',
-  label: 'Call time limit',
+  label: 'Voice time budget',
   group: 'limits',
   kind: 'integer',
   writable: 'browser',
-  description: 'Leave blank for unlimited call time.',
+  description:
+    'Time connected to the voice provider during this call, including renewed connections. Leave blank for no voice time budget.',
   unlimitedAtZero: true,
   minimum: 0,
   maximum: 2147483,

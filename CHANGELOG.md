@@ -8,6 +8,7 @@
 
 - Read direct API usage across conversations and restarts with `ovh usage`. The report identifies the payer and shows which amounts are estimates or have missing evidence.
 - Set a shared conversation language and override it for a trusted working folder. See the language in effect and where it came from. Choose a microphone separately in each browser.
+- Test the selected microphone and audio output locally before a call. Set call inactivity and duration limits for the working folder and profile and see the values in effect for the next call.
 - Reload a configured MCP server’s tool catalog from Settings. The result shows added and removed tools and when the call can use them.
 - See which local rule files are loaded, when they were read and which files have lower priority. Reload rules from Personalization for the next call, new text requests and new built-in agent tasks.
 - Choose Pi, Codex, Claude Code and OpenCode skill roots in `profile.sources.skill_sources`. Shared and OVH skill folders are discovered by default. Existing explicit skill paths and name filters still apply.

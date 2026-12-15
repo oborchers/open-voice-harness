@@ -95,6 +95,15 @@ export function auditedSettings(
         return { ...result, ...(call ? { call } : {}), ...runtimeSettings(id) };
       },
     },
+    callLimits: {
+      get: settings.callLimits.get,
+      set(value: Parameters<typeof settings.callLimits.set>[0]) {
+        const before = structuredClone(config.values);
+        const result = settings.callLimits.set(value);
+        auditConfig(store, current(), before, config.values);
+        return result;
+      },
+    },
     earconSettings: {
       get: settings.earcons.get,
       set(value: Parameters<typeof settings.earcons.set>[0]) {

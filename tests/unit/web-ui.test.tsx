@@ -2253,7 +2253,7 @@ test('descriptor renders conditional choices, integers, text and switches and pr
   );
   adapter.descriptor.settings.push({
     key: 'time',
-    label: 'Call time limit',
+    label: 'Voice time budget',
     kind: 'integer',
     writable: 'browser',
     group: 'limits',
@@ -2310,7 +2310,7 @@ test('descriptor renders conditional choices, integers, text and switches and pr
   const count = saves.length;
   await saveInput('Live cost limit', '-0.5');
   expect(saves).toHaveLength(count);
-  await saveInput('Call time limit', '2.5');
+  await saveInput('Voice time budget', '2.5');
   expect(saves.at(-1)?.adapters?.['gpt-live']?.values.time).toBe(150);
   const panel = activePanel().textContent;
   expect(panel.indexOf('Live model')).toBeLessThan(panel.indexOf('Limits'));
@@ -2345,7 +2345,7 @@ test('Device settings keep test recording local and let the user disable the scr
 test('Device settings recover microphone access and keep the selection in this browser', async () => {
   const app = fakes();
   let devices: MediaDeviceInfo[] | undefined;
-  let watch = () => {};
+  const watchers = new Set<() => void>();
   let completePermission: (devices: MediaDeviceInfo[]) => void = () => {};
   let denyPermission: (reason: Error) => void = () => {};
   app.env.store(microphoneKey, 'headset');
@@ -2357,8 +2357,8 @@ test('Device settings recover microphone access and keep the selection in this b
         denyPermission = reject;
       }),
     watch: (changed) => {
-      watch = changed;
-      return () => {};
+      watchers.add(changed);
+      return () => watchers.delete(changed);
     },
   };
   await settings(app);
@@ -2380,7 +2380,7 @@ test('Device settings recover microphone access and keep the selection in this b
   expect(combo('Microphone').textContent).toBe('Microphone 2');
   expect(app.env.stored(microphoneKey)).toBe('usb');
   devices = devices.slice(0, 1);
-  await push(watch);
+  await push(() => watchers.forEach((watch) => watch()));
   expect(combo('Microphone').textContent).toBe('Saved microphone unavailable');
   expect(activePanel().textContent).toContain('The next call uses the system default if');
   await choose('Microphone', 'default');
@@ -3499,3 +3499,147 @@ test('search retries, pages with keyboard focus and opens a saved contribution w
   expect(input.value).toBe('');
   expect(page()).toContain('Recent');
 });
+
+test('Device runs a local microphone check, reports the actual fallback and stops for a call', async () => {
+  const app = fakes();
+  app.env.store(microphoneKey, 'saved');
+  const signals: AbortSignal[] = [];
+  app.env.microphoneMeter = (signal) => {
+    signals.push(signal);
+    if (signals.length === 1) return Promise.reject(new DOMException('Refused', 'NotAllowedError'));
+    return Promise.resolve({ deviceId: 'default-input', level: () => 0.4 });
+  };
+  await settings(app);
+  await click('Device');
+  await click('Test microphone');
+  expect(page()).toContain('Microphone access was blocked');
+  await click('Try microphone again');
+  await push(app.env.tick);
+  expect(page()).toContain('Testing the system default.');
+  expect(document.querySelector('[role=meter]')?.getAttribute('aria-valuenow')).toBe('40');
+  await click('Stop microphone test');
+  expect(signals[1]?.aborted).toBe(true);
+  await click('Test microphone');
+  await push(() => app.status('ready', 'active'));
+  expect(signals[2]?.aborted).toBe(true);
+  expect((get('Test microphone') as HTMLButtonElement).disabled).toBe(true);
+  expect((get('Play test sound') as HTMLButtonElement).disabled).toBe(true);
+  expect(activePanel().querySelector('[role=meter]')).toBeNull();
+  expect(activePanel().textContent).not.toContain('Microphone off');
+  expect(activePanel().textContent).toContain('End the call before testing the microphone.');
+});
+
+test('Device tests or stops the saved output and reports fallback and playback failure', async () => {
+  const app = fakes();
+  const signals: AbortSignal[] = [];
+  const played = Promise.withResolvers<void>();
+  app.env.outputs = {
+    supported: () => true,
+    list: () => Promise.resolve([{ deviceId: 'headset', label: 'Headset' }] as MediaDeviceInfo[]),
+  };
+  app.env.testOutput = (signal, route) => {
+    signals.push(signal);
+    if (signals.length === 1) {
+      route('headset');
+      return played.promise;
+    }
+    if (signals.length === 2) {
+      route('');
+      return played.promise;
+    }
+    if (signals.length === 3) return Promise.reject(new Error('Audio unavailable'));
+    return Promise.resolve();
+  };
+  await settings(app);
+  await click('Device');
+  await choose('Audio output', 'device:headset');
+  await click('Play test sound');
+  expect(page()).not.toContain('could not be opened');
+  await click('Stop test sound');
+  expect(signals[0]?.aborted).toBe(true);
+  await click('Play test sound');
+  expect(page()).toContain('Playing on the system default.');
+  await choose('Audio output', 'default');
+  expect(signals[1]?.aborted).toBe(true);
+  await click('Play test sound');
+  expect(page()).toContain('The test sound could not play.');
+  await click('Play test sound');
+  expect(page()).not.toContain('The test sound could not play.');
+  await push(app.env.hide);
+  expect(get('Play test sound')).toBeDefined();
+});
+
+test('Call time limits save zero, explain their source, retry a failed write and restore inherited limits', async () => {
+  const app = fakes();
+  const initial = await app.ports.api.callLimits();
+  initial.safetyCloseAfterSeconds.origin = 'global';
+  app.ports.api.callLimits = () => Promise.resolve(initial);
+  let failed = false;
+  const saves: import('@ovh/core/contracts').CallLimitsInput[] = [];
+  app.ports.api.saveCallLimits = (value) => {
+    saves.push(value);
+    if (!failed) {
+      failed = true;
+      return Promise.reject(new Error('Offline'));
+    }
+    const result = structuredClone(initial);
+    for (const key of ['maxCallSeconds', 'safetyCloseAfterSeconds'] as const) {
+      if (value[key] !== undefined) {
+        result[key].seconds = value[key];
+        result[key].origin = 'browser-settings';
+      }
+    }
+    return Promise.resolve(result);
+  };
+  await settings(app);
+  const form = activePanel().querySelector<HTMLFormElement>(
+    'form[aria-labelledby=call-time-limits-heading]',
+  )!;
+  const [idle, total] = form.querySelectorAll('input');
+  expect(form.textContent).toContain('Global configuration');
+  expect(form.textContent).toContain('Built-in default');
+  await push(() => {
+    const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!;
+    descriptor.set!.call(idle, '173');
+    idle!.dispatchEvent(new Event('input', { bubbles: true }));
+    descriptor.set!.call(total, '0');
+    total!.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const submit = () => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await push(submit);
+  expect(form.textContent).toContain('Call time limits could not be saved.');
+  await push(submit);
+  expect(saves.at(-1)).toEqual({ safetyCloseAfterSeconds: 173, maxCallSeconds: 0 });
+  expect(form.textContent).toContain('Off · Working folder settings');
+  await click('Use inherited limits');
+  expect(saves.at(-1)).toEqual({});
+  expect(form.textContent).toContain('7200 s · Built-in default');
+});
+
+test.each(['capture', 'denial'] as const)(
+  'Device ignores a late microphone %s after the user stops the check',
+  async (outcome) => {
+    const app = fakes();
+    const pending = Promise.withResolvers<{ level(): number }>();
+    let signal: AbortSignal | undefined;
+    app.env.microphoneMeter = (control) => {
+      signal = control;
+      return pending.promise;
+    };
+    await settings(app);
+    await click('Device');
+    await click('Test microphone');
+    expect(activePanel().textContent).toContain('Allow microphone access in your browser.');
+    await click('Stop microphone test');
+    expect(signal?.aborted).toBe(true);
+    await push(() => {
+      if (outcome === 'capture') pending.resolve({ level: () => 0.9 });
+      else pending.reject(new DOMException('Refused', 'NotAllowedError'));
+    });
+    await push(app.env.tick);
+    expect(document.querySelector('[role=meter]')?.getAttribute('aria-valuenow')).toBe('0');
+    expect(activePanel().textContent).toContain('Microphone off');
+    expect(activePanel().textContent).not.toContain('Microphone access was blocked');
+    expect(get('Test microphone')).toBeDefined();
+  },
+);

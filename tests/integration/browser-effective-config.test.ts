@@ -93,11 +93,11 @@ api_key="env:${keyName}"
     });
     expect(rows).toContainEqual({
       label: 'Ready to speak',
-      value: 'Profile sound',
+      value: 'Configured audio file',
       source: 'profile',
     });
     expect(rows).toContainEqual({ label: 'Explicit tool allowlist', value: 1, source: 'unlock' });
-    expect(rows).toContainEqual({ label: 'Call time limit', value: '2 min', source: 'profile' });
+    expect(rows).toContainEqual({ label: 'Voice time budget', value: '2 min', source: 'profile' });
     expect(rows).toContainEqual({
       label: 'Live cost limit',
       value: 'Unlimited',

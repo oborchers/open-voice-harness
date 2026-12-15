@@ -13,6 +13,8 @@ import type {
 import type {
   AttachmentId,
   CallEnd,
+  CallLimits,
+  CallLimitsInput,
   CallStatus,
   BrowserEffectiveConfig,
   InstructionSettings,
@@ -63,6 +65,8 @@ export interface Api {
   mcpSignOut(server: string): Promise<void>;
   mcpReloadTools(server: string): Promise<McpToolReload>;
   saveSetup(input: SetupInput): Promise<SetupResult>;
+  callLimits(): Promise<CallLimits>;
+  saveCallLimits(value: CallLimitsInput): Promise<CallLimits>;
   earconSettings(): Promise<import('@ovh/core/contracts').EarconSettings>;
   saveEarconSettings(
     value: import('@ovh/core/contracts').EarconSettingsInput,
@@ -212,8 +216,18 @@ function secretApi(
 
 function voiceSettingsApi(
   json: Json,
-): Pick<Api, 'earconSettings' | 'saveEarconSettings' | 'liveSettings' | 'saveLiveSettings'> {
+): Pick<
+  Api,
+  | 'earconSettings'
+  | 'saveEarconSettings'
+  | 'liveSettings'
+  | 'saveLiveSettings'
+  | 'callLimits'
+  | 'saveCallLimits'
+> {
   return {
+    callLimits: () => json('/v1/settings/call-limits'),
+    saveCallLimits: (value) => json('/v1/settings/call-limits', 'PUT', value),
     earconSettings: () => json('/v1/settings/earcons'),
     saveEarconSettings: (value) => json('/v1/settings/earcons', 'PUT', value),
     liveSettings: (includeCatalog) => json(liveSettingsPath(includeCatalog)),

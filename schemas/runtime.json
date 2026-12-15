@@ -9170,6 +9170,41 @@
       },
       "required": ["selected", "selectedOrigin", "adapters", "applies"]
     },
+    "CallLimitsInput": {
+      "type": "object",
+      "description": "Working-folder and profile overrides. Omit a limit to inherit it. Zero disables it.",
+      "additionalProperties": false,
+      "properties": {
+        "safetyCloseAfterSeconds": {
+          "$ref": "#/$defs/IdleConfig/properties/safetyCloseAfterSeconds"
+        },
+        "maxCallSeconds": {
+          "$ref": "#/$defs/IdleConfig/properties/maxCallSeconds"
+        }
+      },
+      "required": []
+    },
+    "CallLimitValue": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "seconds": { "type": "number", "minimum": 0, "maximum": 86400 },
+        "origin": { "type": "string" },
+        "inheritedSeconds": { "type": "number", "minimum": 0, "maximum": 86400 }
+      },
+      "required": ["seconds", "origin", "inheritedSeconds"]
+    },
+    "CallLimits": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "safetyCloseAfterSeconds": { "$ref": "#/$defs/CallLimitValue" },
+        "maxCallSeconds": { "$ref": "#/$defs/CallLimitValue" },
+        "scope": { "const": "folder-profile" },
+        "applies": { "const": "next-call" }
+      },
+      "required": ["safetyCloseAfterSeconds", "maxCallSeconds", "scope", "applies"]
+    },
     "EarconSettingsInput": {
       "type": "object",
       "additionalProperties": false,
@@ -10638,6 +10673,15 @@
             "schema": { "type": "boolean", "default": true }
           }
         ]
+      }
+    },
+    "/v1/settings/call-limits": {
+      "get": {
+        "response": "CallLimits"
+      },
+      "put": {
+        "request": "CallLimitsInput",
+        "response": "CallLimits"
       }
     },
     "/v1/settings/earcons": {

@@ -1,5 +1,7 @@
 import { microphoneMeter, type MicrophoneMeter } from './microphone-meter';
-import { microphoneDevices } from './microphones';
+import { microphoneDevices, microphoneKey } from './microphones';
+import { deviceEnvironment } from './device';
+import { audioOutputKey, audioOutputs, localOutputTest } from './audio-output';
 
 export interface SoundPreview {
   play(): Promise<void>;
@@ -67,6 +69,8 @@ export interface BrowserEnv {
   route: Route;
   microphoneMeter(signal: AbortSignal): Promise<MicrophoneMeter>;
   microphones: ReturnType<typeof microphoneDevices>;
+  outputs: ReturnType<typeof audioOutputs>;
+  testOutput(signal: AbortSignal, routed: (sink: string) => void): Promise<void>;
   readSetupProgress(): SetupProgress | undefined;
   writeSetupProgress(step?: SetupProgress): void;
   sound(path: string, ended: () => void): SoundPreview;
@@ -75,7 +79,7 @@ export interface BrowserEnv {
   matches(query: string): boolean;
   watch(query: string, changed: () => void): () => void;
   theme(dark: boolean): void;
-  onPageHide(work: () => void): () => void;
+  onPageHide(work: () => void, includeCached?: boolean): () => void;
   pageVisible(): boolean;
   watchPage(work: () => void): () => void;
   every(this: void, milliseconds: number, work: () => void): () => void;
@@ -149,13 +153,24 @@ function browserStorage(view: Window): Pick<BrowserEnv, 'stored' | 'store'> {
 }
 
 export function browserEnv(view: Window = window): BrowserEnv {
+  const storage = browserStorage(view);
+  const outputs = audioOutputs(view.navigator);
   return {
     route: browserRoute(view),
     ...pageVisibility(view),
-    ...browserStorage(view),
+    ...storage,
     copy: async (text) => view.navigator.clipboard.writeText(text),
     download: (file, name) => downloadFile(view, file, name),
-    microphoneMeter,
+    microphoneMeter: (signal) =>
+      microphoneMeter(signal, deviceEnvironment, storage.stored(microphoneKey)),
+    outputs,
+    testOutput: (signal, routed) =>
+      localOutputTest(
+        deviceEnvironment.context(),
+        (outputs.supported() && storage.stored(audioOutputKey)) || '',
+        signal,
+        routed,
+      ),
     microphones: microphoneDevices(view.navigator),
     readSetupProgress() {
       try {
@@ -208,9 +223,9 @@ export function browserEnv(view: Window = window): BrowserEnv {
       const timer = view.setInterval(work, milliseconds);
       return () => view.clearInterval(timer);
     },
-    onPageHide(work) {
+    onPageHide(work, includeCached) {
       const leaving = (event: PageTransitionEvent) => {
-        if (!event.persisted) work();
+        if (includeCached || !event.persisted) work();
       };
       view.addEventListener('pagehide', leaving);
       return () => view.removeEventListener('pagehide', leaving);
