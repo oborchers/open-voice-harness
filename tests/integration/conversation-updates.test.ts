@@ -4,6 +4,7 @@ import { conversationId } from '@ovh/core';
 import type {
   AgentEvent,
   AgentSubmission,
+  Conversation,
   ConversationSelection,
   ConversationView,
   ExternalEnvelope,
@@ -241,6 +242,15 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
       conversation: { sessionId: b },
     } = await change(app.runtime, '', 'new');
     const other = await client(app.runtime.url, cleanup);
+    const archived = await fetch(
+      new URL(`v1/conversations/${conversationId(a)}/organization`, app.runtime.url),
+      { method: 'PATCH', body: JSON.stringify({ archived: true }) },
+    );
+    expect(archived.status).toBe(200);
+    expect((await archived.json()) as Conversation).toMatchObject({
+      sessionId: a,
+      archived: true,
+    });
     const { outdated, fresh } = await buildAbsence(app, a, taskId);
     expect(await history(app.runtime, b)).toEqual([]);
     expect(app.frames().some((frame) => JSON.stringify(frame).includes('Old progress'))).toBe(
@@ -263,6 +273,7 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
       openQuestions: 0,
     });
     const selection = await change(runtime, `/${conversationId(a)}/resume`, 'return');
+    expect(selection.conversation.archived).toBe(true);
     const offset = app.frames().length;
     const back = await client(runtime.url, cleanup, selection.audio.hello);
     // Give the idle relay a full pause in which it could try to announce the inbox.
@@ -353,6 +364,7 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
     ]);
     expect(app.agents.reduce((total, backend) => total + backend.submissions, 0)).toBe(1);
     expect(runtime.store.messages(b)).toHaveLength(0);
+    expect(runtime.store.conversations.get(app.options.cwd, conversationId(a)).archived).toBe(true);
   }, 10000);
 
   test(`${adapter} distinguishes two equal titles across the last hangup`, async () => {

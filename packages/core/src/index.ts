@@ -23,6 +23,7 @@ export {
   parseMcp,
   parseConnection,
   parseConversationRename,
+  parseConversationOrganization,
   parseConversationFolderName,
   parseConversationFolderMove,
   parseEvent,

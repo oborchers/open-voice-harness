@@ -36,6 +36,7 @@ import type {
   ConversationAttachment,
   ConversationFolder,
   ConversationFolderPage,
+  ConversationOrganization,
   TypedMessage,
   TypedMessageInput,
   ConversationPage,
@@ -101,12 +102,13 @@ export interface Api {
   setApprovalMode(mode: 'ask' | 'auto'): Promise<void>;
   callStatus(signal?: AbortSignal): Promise<CallStatus>;
   endDisplayedCall(id: string): Promise<CallEnd>;
-  conversations(cursor?: number, folderId?: number): Promise<ConversationPage>;
+  conversations(cursor?: number, folderId?: number, archived?: boolean): Promise<ConversationPage>;
   conversationFolders(cursor?: number): Promise<ConversationFolderPage>;
   createConversationFolder(name: string): Promise<ConversationFolder>;
   renameConversationFolder(id: number, name: string): Promise<ConversationFolder>;
   deleteConversationFolder(id: number): Promise<ConversationFolder>;
   moveConversation(id: string, folderId: number | null): Promise<Conversation>;
+  organizeConversation(id: string, change: ConversationOrganization): Promise<Conversation>;
   searchConversations(
     query: string,
     cursor?: string,
@@ -330,15 +332,22 @@ function conversationReads(
   json: Json,
 ): Pick<
   Api,
-  'conversations' | 'searchConversations' | 'view' | 'conversationUsage' | 'downloadAttachment'
+  | 'conversations'
+  | 'organizeConversation'
+  | 'searchConversations'
+  | 'view'
+  | 'conversationUsage'
+  | 'downloadAttachment'
 > &
   ReturnType<typeof conversationFolderApi> {
   return {
     ...conversationFolderApi(json),
-    conversations: (cursor, folderId) => {
+    organizeConversation: (id, change) => json(`${base}/${id}/organization`, 'PATCH', change),
+    conversations: (cursor, folderId, archived) => {
       const params = new URLSearchParams();
       if (cursor !== undefined) params.set('cursor', String(cursor));
       if (folderId !== undefined) params.set('folderId', String(folderId));
+      if (archived) params.set('archived', 'true');
       return json(params.size ? `${base}?${params}` : base);
     },
     searchConversations: (query, cursor, signal) => {

@@ -119,12 +119,18 @@ function titledConversation(value: JsonValue): Conversation | undefined {
     return value as unknown as Conversation;
 }
 
-export function useConversations({ api }: Pick<Ports, 'api'>, revision: string, folderId?: number) {
+export function useConversations(
+  { api }: Pick<Ports, 'api'>,
+  revision: string,
+  folderId?: number,
+  archived = false,
+) {
   const [page, setPage] = useState<ConversationPage>();
   const [failed, setFailed] = useState(false);
+  const [reloads, setReloads] = useState(0);
   useEffect(() => {
     let current = true;
-    api.conversations(undefined, folderId).then(
+    api.conversations(undefined, folderId, archived).then(
       (next) => {
         if (!current) return;
         setPage(next);
@@ -135,20 +141,30 @@ export function useConversations({ api }: Pick<Ports, 'api'>, revision: string, 
     return () => {
       current = false;
     };
-  }, [api, revision, folderId]);
+  }, [api, revision, folderId, archived, reloads]);
   const loadMore = useCallback(() => {
     if (page?.nextCursor === undefined) return;
-    api.conversations(page.nextCursor, folderId).then(
+    api.conversations(page.nextCursor, folderId, archived).then(
       (next) =>
         // A list reloaded in the meantime wins over this older page.
         setPage((current) =>
           current === page
-            ? { ...next, conversations: [...page.conversations, ...next.conversations] }
+            ? {
+                ...next,
+                conversations: [
+                  ...new Map(
+                    [...page.conversations, ...next.conversations].map((entry) => [
+                      entry.id,
+                      entry,
+                    ]),
+                  ).values(),
+                ],
+              }
             : current,
         ),
       () => setFailed(true),
     );
-  }, [api, page, folderId]);
+  }, [api, page, folderId, archived]);
   const updateFolder = (updated: Conversation) => {
     setPage(
       (current) =>
@@ -164,7 +180,14 @@ export function useConversations({ api }: Pick<Ports, 'api'>, revision: string, 
         },
     );
   };
-  return { page, failed, loadMore, updateFolder, revision };
+  return {
+    page,
+    failed,
+    loadMore,
+    updateFolder,
+    revision,
+    reload: () => setReloads((count) => count + 1),
+  };
 }
 
 export interface History {

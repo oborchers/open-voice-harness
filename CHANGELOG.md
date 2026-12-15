@@ -38,6 +38,7 @@
 - Download a conversation's stored transcript as UTF-8 Markdown from its options menu. The file includes timestamps, speakers, tool activity and attachment references, with notes for interrupted playback and missing files.
 - Rename any conversation from its options menu. A profile can also opt into one short topic title through a configured text or summary model.
 - Organize conversations in named folders. Create, rename and remove empty folders, move conversations, and see their folder in search results. The organization is saved across devices.
+- Pin a conversation to the top of the list or move it to the archive. Find archived conversations in search and restore them with their pin and folder intact. Calls and delegated work continue independently.
 - Search saved conversation titles and messages in the current working folder. Open a match directly in the transcript while a call continues elsewhere.
 - Open **Files** in a conversation to find uploads and files embedded in Agent Client Protocol results across the saved transcript. Repeated references share one row, with links back to their messages.
 

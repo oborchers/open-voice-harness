@@ -6520,6 +6520,14 @@
           "$ref": "#/$defs/ConversationFolder",
           "description": "Optional grouping label within the working folder. Has no effect on work or access."
         },
+        "pinned": {
+          "type": "boolean",
+          "description": "True when pinned. Omitted otherwise."
+        },
+        "archived": {
+          "type": "boolean",
+          "description": "True when archived. Omitted otherwise."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -6530,6 +6538,15 @@
         }
       },
       "required": ["id", "sessionId", "title", "createdAt", "lastActivityAt"]
+    },
+    "ConversationOrganization": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "pinned": { "type": "boolean" },
+        "archived": { "type": "boolean" }
+      }
     },
     "ConversationRename": {
       "type": "object",
@@ -10813,6 +10830,12 @@
           },
           {
             "in": "query",
+            "name": "archived",
+            "description": "List archived conversations instead of the active list.",
+            "schema": { "type": "boolean", "default": false }
+          },
+          {
+            "in": "query",
             "name": "limit",
             "schema": {
               "type": "integer",
@@ -10905,6 +10928,20 @@
             "name": "id",
             "required": true,
             "schema": { "$ref": "#/$defs/ConversationFolderKey" }
+          }
+        ]
+      }
+    },
+    "/v1/conversations/{id}/organization": {
+      "patch": {
+        "request": "ConversationOrganization",
+        "response": "Conversation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": { "$ref": "#/$defs/ConversationId" }
           }
         ]
       }

@@ -11,7 +11,8 @@ import { CallElsewhere } from './call-elsewhere';
 import { useCallView } from './call-view';
 import { Composer } from './composer';
 import { ConversationUsagePanel } from './conversation-usage';
-import { ConversationList, useConversationDownload } from './conversation-list';
+import { ConversationList } from './conversation-list';
+import { useConversationDownload } from './conversation-row';
 import { useConversationSearch } from './conversation-search';
 import { useConversationFolders } from './conversation-folders';
 import { DeleteDialog } from './delete-dialog';
@@ -257,6 +258,7 @@ function Navigation({ ws, panels, signedIn, settings, settingsButton, ports }: N
       catalog={catalog}
       revision={ws.conversations.revision}
       updateFolder={ws.conversations.updateFolder}
+      reload={ws.conversations.reload}
       titleOf={ws.titleOf}
       search={search}
       openResult={(hit) => then(() => ws.openResult(hit))()}

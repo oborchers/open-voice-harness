@@ -16,6 +16,7 @@ import type {
   SessionId,
 } from '@ovh/core/contracts';
 import { createToken, listTokens } from '@ovh/server';
+import { migrations } from '../../packages/core/src/migrations';
 import { startTestRuntime } from '../fixtures/runtime';
 import { createRuntimeDatabase, migrationBackups } from '../fixtures/runtime-database';
 import { cleanup, launch, workspace } from './mcp-helpers';
@@ -290,7 +291,9 @@ test('migration creates a version 9 backup and preserves named and empty convers
   using backup = new Database(old[0], { readonly: true });
   using upgraded = new Database(path, { readonly: true });
   expect(backup.query('PRAGMA user_version').get()).toEqual({ user_version: 9 });
-  expect(upgraded.query('PRAGMA user_version').get()).toEqual({ user_version: 10 });
+  expect(upgraded.query('PRAGMA user_version').get()).toEqual({
+    user_version: migrations.at(-1)!.version,
+  });
   const columns = 'SELECT session_id,title,title_state FROM conversations ORDER BY ordinal';
   expect(upgraded.query(columns).all()).toEqual(backup.query(columns).all());
   const list = await json<ConversationPage>(await request(app, conversations));

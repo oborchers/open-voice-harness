@@ -138,6 +138,7 @@ function SearchResult({
         </span>
         <span className="mt-0.5 block text-xs text-muted">
           {label[hit.kind]} · <time dateTime={hit.time}>{dateTime.format(new Date(hit.time))}</time>
+          {hit.conversation.archived && ' · Archived'}
         </span>
         {hit.conversation.conversationFolder && (
           <span className="mt-0.5 block text-xs text-muted [overflow-wrap:anywhere]">

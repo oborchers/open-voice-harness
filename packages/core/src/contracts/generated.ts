@@ -3887,6 +3887,14 @@ export interface Conversation {
    */
   titleSource?: "manual" | "model";
   conversationFolder?: ConversationFolder1;
+  /**
+   * True when pinned. Omitted otherwise.
+   */
+  pinned?: boolean;
+  /**
+   * True when archived. Omitted otherwise.
+   */
+  archived?: boolean;
   createdAt: string;
   lastActivityAt: string;
 }
@@ -3896,6 +3904,14 @@ export interface Conversation {
 export interface ConversationFolder1 {
   id: ConversationFolderKey;
   name: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ConversationOrganization".
+ */
+export interface ConversationOrganization {
+  pinned?: boolean;
+  archived?: boolean;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
