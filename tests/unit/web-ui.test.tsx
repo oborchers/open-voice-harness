@@ -712,7 +712,7 @@ test('recorded agent routes follow the history being read', async () => {
     ];
   }
   await render(app);
-  const tasks = () => document.querySelector('[aria-label="Tasks"]')?.textContent;
+  const tasks = () => document.querySelector('aside[aria-label="Tasks"]')?.textContent;
   await click('Import test');
   expect(tasks()).toContain('Agent-managed access');
   await click('Release notes');
