@@ -14,11 +14,11 @@ function server(answer: (path: string, method: string) => Response) {
   const fetch = ((path: string, init: RequestInit) => {
     sent.push({
       path,
-      method: init.method!,
+      method: init.method ?? 'GET',
       key: (init.headers as Record<string, string> | undefined)?.['Idempotency-Key'],
       body: init.body,
     });
-    return Promise.resolve(answer(path, init.method!));
+    return Promise.resolve(answer(path, init.method ?? 'GET'));
   }) as unknown as typeof globalThis.fetch;
   return { sent, api: httpApi(fetch, () => 'key-1') };
 }
@@ -529,4 +529,26 @@ test('the route changes the address without a reload and goes back only within t
   expect(route.path()).toBe('https://example.test/authorize');
   unwatch();
   expect(popped.size).toBe(0);
+});
+
+test('cost-warning settings use the local read path and replace thresholds with a keyed write', async () => {
+  const { api, sent } = server(() =>
+    Response.json({
+      preferences: { timeZone: 'UTC' },
+      preferencesAvailable: true,
+      coverageSince: '2026-12-15T00:00:00.000Z',
+      periods: [],
+    }),
+  );
+  expect((await api.costWarnings(false)).periods).toEqual([]);
+  expect((await api.costWarnings(true, new AbortController().signal)).preferences).toEqual({
+    timeZone: 'UTC',
+  });
+  await api.saveCostWarnings({ timeZone: 'Europe/Berlin', dailyUsd: 1 });
+  expect(sent.map(({ path, method, key }) => [method, path, key])).toEqual([
+    ['GET', '/v1/settings/cost-warnings', undefined],
+    ['GET', '/v1/settings/cost-warnings?includeDisabled=true', undefined],
+    ['PUT', '/v1/settings/cost-warnings', 'key-1'],
+  ]);
+  expect(sent[2]?.body).toBe('{"timeZone":"Europe/Berlin","dailyUsd":1}');
 });

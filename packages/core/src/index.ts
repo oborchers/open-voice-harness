@@ -83,8 +83,10 @@ export { parseAgentCheck, parseAgentSelection } from './validation';
 
 export { parseCallLimitsInput, parseEarconSettingsInput } from './validation';
 export { parseUpdateCheckPreference } from './validation';
+export { parseCostWarningPreferences } from './validation';
 
 export { parseLiveAdapterDescriptor, readLiveUsage } from './validation';
 
-export { usageReport } from './usage-ledger';
+export { usageReport, costWarningReport } from './usage-ledger';
+export { costPeriods } from './cost-periods';
 export type { UsageOwner, UsageMeasure } from './usage-ledger';

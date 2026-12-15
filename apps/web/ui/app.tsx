@@ -491,6 +491,8 @@ function useWorkspaceView(ports: Ports, ws: Workspace, panels: Panels) {
     inSettings,
     answer,
     answerNotice: answerFeedback.notice && <AnswerNotice {...answerFeedback} />,
+    costSettingsOpen: settings.section === 'cost-warnings',
+    openCostSettings: inSettings ? ports.env.route.replace : ports.env.route.go,
   });
   const livePreferences = useLivePreferences(ports.api, ports.env, {
     workspace: ws,

@@ -2,12 +2,16 @@ import type {
   AgentExecutionRoute,
   Clock,
   ConversationUsageGroup,
+  CostWarningPeriod,
   LiveTransport,
   DatabasePort,
   SessionId,
   TaskId,
   TypedMessageId,
 } from './contracts';
+import type { costPeriods } from './cost-periods';
+import { usdUnits, usdValue } from './usage-usd';
+import { costRows } from './usage-cost-rows';
 
 export interface UsageOwner {
   source: 'voice' | 'reasoning' | 'text' | 'summary' | 'title' | 'builtin' | 'tool' | 'agent';
@@ -66,6 +70,8 @@ const pageSize = 100;
 
 export class UsageLedger {
   private closed = false;
+  private changes = 0;
+  readonly coverageSince: string;
 
   constructor(
     private readonly db: DatabasePort,
@@ -74,12 +80,18 @@ export class UsageLedger {
     db.query(
       'INSERT INTO usage_coverage SELECT ? WHERE NOT EXISTS (SELECT 1 FROM usage_coverage)',
     ).run(clock.now());
+    this.coverageSince = trackedSince(db)!;
+  }
+
+  get revision(): number {
+    return this.changes;
   }
 
   restart(): void {
     // A previous process can no longer produce observations. Bound any pending interval
     // by its last known timestamp instead of treating its connection as still open.
     this.db.query('UPDATE usage_connections SET closed_at=seen_at WHERE closed_at IS NULL').run();
+    this.changes++;
   }
 
   acceptAgent(
@@ -111,9 +123,10 @@ export class UsageLedger {
 
   record(id: string, owner: UsageOwner, measure: UsageMeasure = {}, time = this.clock.now()) {
     if (this.closed) return;
-    this.db
-      .query('INSERT INTO usage_evidence VALUES (?, ?, ?) ON CONFLICT DO NOTHING')
-      .run(id, time, JSON.stringify({ ...owner, ...measure, id, time }));
+    const inserted = this.db
+      .query('INSERT INTO usage_evidence VALUES (?, ?, ?) ON CONFLICT DO NOTHING RETURNING id')
+      .get(id, time, JSON.stringify({ ...owner, ...measure, id, time }));
+    if (inserted) this.changes++;
   }
 
   /** Keep original ownership and time when delayed evidence resolves a dispatched request. */
@@ -133,6 +146,7 @@ export class UsageLedger {
     this.db
       .query('UPDATE usage_evidence SET value=? WHERE id=?')
       .run(JSON.stringify({ ...evidence, ...measure }), id);
+    this.changes++;
   }
 
   finishResponse(
@@ -150,9 +164,11 @@ export class UsageLedger {
       ...(model ? { model } : {}),
       time: time ?? evidence.time,
     };
-    this.db
-      .query('UPDATE usage_evidence SET value=?, time=? WHERE id=? AND value<>?')
-      .run(JSON.stringify(updated), updated.time, id, JSON.stringify(updated));
+    const value = JSON.stringify(updated);
+    const changed = this.db
+      .query('UPDATE usage_evidence SET value=?, time=? WHERE id=? AND value<>? RETURNING id')
+      .get(value, updated.time, id, value);
+    if (changed) this.changes++;
   }
 
   private evidence(id: string): UsageEvidence | undefined {
@@ -211,16 +227,24 @@ export class UsageLedger {
 
   closeVoice(session: SessionId, generation: number): void {
     if (this.closed) return;
-    this.db
-      .query('UPDATE usage_connections SET closed_at=? WHERE id=? AND closed_at IS NULL')
-      .run(this.clock.now(), connectionKey(session, generation));
+    const changed = this.db
+      .query(
+        'UPDATE usage_connections SET closed_at=? WHERE id=? AND closed_at IS NULL RETURNING id',
+      )
+      .get(this.clock.now(), connectionKey(session, generation));
+    if (changed) this.changes++;
   }
 
-  private voiceConnection(key: string): Connection | undefined {
+  private voiceConnection(key: string): (Connection & { closedAt?: string }) | undefined {
     const row = this.db
-      .query('SELECT value FROM usage_connections WHERE id=?')
-      .get(key) as Row | null;
-    return row ? (JSON.parse(row.value) as Connection) : undefined;
+      .query('SELECT value, closed_at FROM usage_connections WHERE id=?')
+      .get(key) as (Row & { closed_at: string | null }) | null;
+    return row
+      ? {
+          ...(JSON.parse(row.value) as Connection),
+          ...(row.closed_at ? { closedAt: row.closed_at } : {}),
+        }
+      : undefined;
   }
 
   voice(session: SessionId, generation: number, reading: UsageReading): void {
@@ -230,22 +254,25 @@ export class UsageLedger {
       const connection = this.voiceConnection(key);
       if (!connection) return;
       if (reading.evidenceId && this.evidence(JSON.stringify([key, reading.evidenceId]))) return;
-      const time = this.clock.now();
+      const { closedAt, ...connectionState } = connection;
+      // The final receipt can arrive after this connection ended and another one started.
+      const time = reading.final && closedAt ? closedAt : this.clock.now();
       const measure = voiceMeasure(reading, connection);
       if (!metrics.some((field) => measure[field] !== undefined)) return;
       const sample =
         reading.reporting === 'cumulative'
-          ? cumulativeSample(connection, measure, time, reading.evidenceId !== undefined)
+          ? cumulativeSample(connectionState, measure, time, reading.evidenceId !== undefined)
           : measure;
       if (sample) {
-        const id = JSON.stringify([key, reading.evidenceId ?? ++connection.reading]);
+        const id = JSON.stringify([key, reading.evidenceId ?? ++connectionState.reading]);
         const evidence: UsageEvidence = { ...connection.owner, ...sample, id, time };
         this.db
           .query('INSERT INTO usage_evidence VALUES (?, ?, ?)')
           .run(id, time, JSON.stringify(evidence));
         this.db
           .query('UPDATE usage_connections SET seen_at=?, value=? WHERE id=?')
-          .run(time, JSON.stringify(connection), key);
+          .run(time, JSON.stringify(connectionState), key);
+        this.changes++;
       }
       if (reading.final && (measure.seconds !== undefined || measure.usd !== undefined)) {
         this.closeVoice(session, generation);
@@ -255,7 +282,7 @@ export class UsageLedger {
   }
 
   conversation(session: SessionId, createdAt: string) {
-    const coverageSince = trackedSince(this.db);
+    const coverageSince = this.coverageSince;
     const groups = new Map<string, ConversationUsageGroup>();
     for (const entry of conversationEvidence(this.db, session)) tally(groups, entry);
     const result = summarize(groups, coverageSince, createdAt);
@@ -314,7 +341,7 @@ function cumulativeSample(
     if (total === undefined || (previous !== undefined && total < previous)) continue;
     if (total === previous && !identified) continue;
     if (total !== previous) {
-      difference[field] = total - (previous ?? 0);
+      difference[field] = measureDifference(field, total, previous ?? 0);
       since = earliest(since, connection.boundaries[field] ?? connection.time);
     }
     connection.baseline[field] = total;
@@ -330,8 +357,83 @@ function cumulativeSample(
     };
 }
 
+function measureDifference(field: (typeof metrics)[number], total: number, previous: number) {
+  return field === 'usd' ? usdValue(usdUnits(total) - usdUnits(previous)) : total - previous;
+}
+
 function earliest(a: string, b: string): string {
   return a < b ? a : b;
+}
+
+type CostWindow = ReturnType<typeof costPeriods>[number];
+
+class PeriodCosts {
+  private readonly missing = new Map<string, number>();
+  private externalSamples = 0;
+  private reported: bigint | null = null;
+  private estimated: bigint | null = null;
+
+  constructor(private readonly window: CostWindow) {}
+
+  add(entry: UsageEvidence, closedAt: string | null): void {
+    const evidence = periodEvidence(entry, this.window, closedAt);
+    if (!evidence) return;
+    if (evidence.payer === 'external') {
+      this.externalSamples++;
+      return;
+    }
+    const gap = missingAmount(evidence);
+    if (gap) this.missing.set(gap, (this.missing.get(gap) ?? 0) + 1);
+    if (evidence.payer !== 'operator' || evidence.usd === undefined) return;
+    const amount = usdUnits(evidence.usd);
+    if (evidence.estimated) this.estimated = (this.estimated ?? 0n) + amount;
+    else this.reported = (this.reported ?? 0n) + amount;
+  }
+
+  result(): CostWarningPeriod {
+    const { reported, estimated, window, missing, externalSamples } = this;
+    const { thresholdUsd } = window;
+    return {
+      ...window,
+      reached:
+        thresholdUsd !== null && (reported ?? 0n) + (estimated ?? 0n) >= usdUnits(thresholdUsd),
+      reportedUsd: reported === null ? null : usdValue(reported),
+      estimatedUsd: estimated === null ? null : usdValue(estimated),
+      missing: Object.fromEntries(missing),
+      externalSamples,
+    };
+  }
+}
+
+function periodEvidence(
+  entry: UsageEvidence,
+  { from, until }: CostWindow,
+  closedAt: string | null,
+) {
+  if (entry.time < from)
+    return entry.gap === unconfirmed && (closedAt === null || closedAt > from) ? entry : undefined;
+  if (entry.since && entry.since < until && (entry.since < from || entry.time >= until))
+    return crossingEvidence(entry);
+  if (entry.time < until) return entry;
+}
+
+/** Call with a read snapshot so both periods use the same journal across yields. */
+export async function costWarningReport(
+  db: UsageReader,
+  windows: CostWindow[],
+  yieldToRuntime: () => Promise<void>,
+): Promise<CostWarningPeriod[]> {
+  if (!windows.length) return [];
+  const periods = windows.map((window) => new PeriodCosts(window));
+  const from = windows.map((window) => window.from).reduce(earliest);
+  for (const rows of costRows(db, from)) {
+    for (const row of rows) {
+      const entry = JSON.parse(row.value) as UsageEvidence;
+      for (const period of periods) period.add(entry, row.closed_at);
+    }
+    await yieldToRuntime();
+  }
+  return periods.map((period) => period.result());
 }
 
 export function usageReport(
@@ -433,11 +535,16 @@ function* evidenceIn(db: UsageReader, range: { from: string; until: string }) {
       time = entry.time;
       id = entry.id;
       if (entry.since && (entry.since < range.from || entry.time >= range.until)) {
-        for (const field of metrics) delete entry[field];
-        yield { ...entry, gap: 'usage_crosses_period_boundary' };
+        yield crossingEvidence(entry);
       } else yield entry;
     }
   }
+}
+
+function crossingEvidence(entry: UsageEvidence): UsageEvidence {
+  const crossing = { ...entry, gap: 'usage_crosses_period_boundary' };
+  for (const field of metrics) delete crossing[field];
+  return crossing;
 }
 
 const measured = [

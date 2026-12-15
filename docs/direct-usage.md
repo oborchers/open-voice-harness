@@ -1,5 +1,36 @@
 # Direct API usage
 
+## Calendar warnings
+
+Open **Settings → Cost warnings** to see today's and this month's direct API
+costs. Like `ovh usage`, the report reads one runtime database. When profiles
+use different databases, the report uses the active database. Choose a named
+time zone and enter a positive USD
+threshold for either period. Leave an amount blank to turn that warning off.
+Both warnings start off, and the time zone starts at UTC. The preferences are
+shared across this installation, including profiles that use different databases.
+
+The browser shows a warning when reported amounts plus estimates reach the
+selected threshold. The comparison uses the journal amounts before rounding for
+display. Calls, requests and background work continue after a warning. A warning
+takes no model call. Existing per-call limits apply as configured.
+
+The report distinguishes provider-reported amounts, estimates, pending evidence
+and usage without a price. It also shows when recording began and whether the
+period started earlier. A missing amount contributes no known cost. Agents
+using their own login can incur charges with a separate payer. Compare the
+journal with provider invoices for actual billed totals.
+
+The operator API reads `GET /v1/settings/cost-warnings`. Add
+`?includeDisabled=true` to include reports for periods with no threshold.
+`PUT /v1/settings/cost-warnings` replaces the preferences with a `timeZone`
+and optional `dailyUsd` and `monthlyUsd` fields. Omitting either amount turns
+that warning off. Period start and end are returned as UTC timestamps. A
+`preferencesAvailable` value of `false` means the saved preferences could
+not be read and the warnings need attention.
+
+## Journal and CLI
+
 Run `ovh usage` on the server host to read usage across conversations in one
 runtime database. Run it from the server’s working folder with the same
 `--home` and, if applicable, `--profile`. After a settings import, the report
@@ -24,6 +55,7 @@ zero with missing evidence is only the sum of the available receipts.
 | Reasoning      | GPT-Live's hosted Responses supply input and output tokens separately from voice time. Client delegation records its model HTTP attempts and any returned usage.                                                                                                                 |
 | Text           | The separate text endpoint records each HTTP attempt. Text sent directly through Live references the owning connection in `includedIn`. Its pool of voice and hosted reasoning usage has no separately attributable amount for that input.                                       |
 | Summaries      | Responses supplies token counts. The configured summary tariff estimates the amount even if OVH cannot use the returned summary.                                                                                                                                                 |
+| Titles         | The opted-in connection records the HTTP attempt and uses its configured token rates to estimate the title cost, including a late reply after history deletion.                                                                                                                     |
 | Built-in agent | Each separate model request, including compaction, can record consumption. Existing configured token rates or already-fetched exact-model catalog rates supply estimates. A documented charge in an OpenRouter chat reply takes precedence.                                      |
 | Agent          | The acceptance records the execution route and any recorded working folder. The built-in task receipt carries its task ID. Its top-level acceptance carries no amount because the inference receipts account for those calls. An agent using its own login has a separate payer. |
 | Tools          | Hosted tool items, credentialed declarative HTTP calls and keyed built-in search calls are tracked. Exa can return an estimated amount. Tavily can return credits, which remain separate from USD. Generic tools and Brave Search can leave a pricing gap.                       |
@@ -35,7 +67,8 @@ observations. If the interval overlaps two queried periods, the report shows a
 gap for that increase because it cannot assign the usage precisely. A new
 identified reading with the same cumulative total can narrow the next interval.
 The final provider reading can arrive after the call or after a new connection
-has opened. The old connection keeps that receipt. Until a final statement arrives,
+has opened. The old connection keeps that receipt and bounds it by its recorded
+close time. Until a final statement arrives,
 an open connection leaves overlapping periods incomplete. After close or restart,
 its missing final statement applies only to the period it could affect.
 
