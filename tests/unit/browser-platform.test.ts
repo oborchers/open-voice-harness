@@ -5,6 +5,12 @@ import type { DeviceEnvironment } from '../../apps/web/platform/device';
 import { Earcons } from '../../apps/web/platform/earcons';
 import { connectBrowser, signInPath } from '../../apps/web/platform/network';
 import { createCall } from '../../apps/web/platform/call';
+import { browserEnv } from '../../apps/web/platform/browser';
+import {
+  captureMicrophone,
+  microphoneDevices,
+  microphoneKey,
+} from '../../apps/web/platform/microphones';
 import type { DeviceEvents, DeviceState } from '../../apps/web/client/ports';
 import type { ProbabilityModel, SpeechEvent } from '../../apps/web/audio/detector';
 import type { WorkletControl, WorkletEvent } from '../../apps/web/audio/bridge';
@@ -460,6 +466,7 @@ test('browser platform defaults request browser processing and allow a device-ra
   for (const key of ['AudioContext', 'AudioWorkletNode', 'navigator', 'location'])
     saved.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
   let attempts = 0;
+  const capture: MediaStreamConstraints[] = [];
   Object.assign(globalThis, {
     AudioContext: class {
       constructor(options?: AudioContextOptions) {
@@ -478,11 +485,7 @@ test('browser platform defaults request browser processing and allow a device-ra
         addEventListener() {},
         removeEventListener() {},
         getUserMedia(constraints: MediaStreamConstraints) {
-          expect(constraints.audio).toEqual({
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true,
-          });
+          capture.push(constraints);
           return Promise.resolve(f.stream);
         },
       },
@@ -492,6 +495,8 @@ test('browser platform defaults request browser processing and allow a device-ra
     const context = deviceEnvironment.context();
     expect(attempts).toBe(2);
     expect(await deviceEnvironment.microphone()).toBe(f.stream);
+    const processing = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+    expect(capture).toEqual([{ audio: processing }]);
     expect(deviceEnvironment.node(context)).toBe(f.node as unknown as AudioWorkletNode);
     const failure = await deviceEnvironment.asset('/ignored.wav').then(
       () => '',
@@ -500,9 +505,14 @@ test('browser platform defaults request browser processing and allow a device-ra
     expect(failure).toContain('Network access is forbidden');
     Object.assign(globalThis, { location: { href: 'http://localhost/' } });
     const statuses: string[] = [];
-    const call = createCall(({ status }) => statuses.push(status));
+    const call = createCall(({ status }) => statuses.push(status), undefined, {
+      microphone: () => 'chosen-input',
+    });
     call.start(() => Promise.resolve());
     await settle();
+    expect(capture.at(-1)).toEqual({
+      audio: { ...processing, deviceId: { exact: 'chosen-input' } },
+    });
     expect(statuses.at(-1)).toBe('reconnecting');
     call.stopPlayback();
     call.finish();
@@ -513,6 +523,114 @@ test('browser platform defaults request browser processing and allow a device-ra
       else Reflect.deleteProperty(globalThis, key);
     }
   }
+});
+
+test('a microphone choice and system default take effect when browser storage rejects writes', () => {
+  let stored = 'old';
+  let writable = false;
+  const browser = browserEnv({
+    navigator: {},
+    localStorage: {
+      getItem: () => stored,
+      setItem(_key: string, value: string) {
+        if (!writable) throw new DOMException('Storage full', 'QuotaExceededError');
+        stored = value;
+      },
+    },
+  } as unknown as Window);
+  expect(browser.stored(microphoneKey)).toBe('old');
+  browser.store(microphoneKey, 'selected');
+  expect(browser.stored(microphoneKey)).toBe('selected');
+  browser.store(microphoneKey, '');
+  expect(browser.stored(microphoneKey)).toBe('');
+  writable = true;
+  browser.store(microphoneKey, 'new');
+  expect(stored).toBe('new');
+  stored = 'other-tab';
+  expect(browser.stored(microphoneKey)).toBe('other-tab');
+});
+
+test('capture falls back to system default when the selected microphone is gone', async () => {
+  const { stream } = fixture();
+  const requests: MediaStreamConstraints[] = [];
+  const media = {
+    getUserMedia(constraints: MediaStreamConstraints) {
+      requests.push(constraints);
+      if (requests.length === 1)
+        return Promise.reject(new DOMException('Device removed', 'OverconstrainedError'));
+      return Promise.resolve(stream);
+    },
+  };
+  expect(await captureMicrophone(media, 'unplugged')).toBe(stream);
+  expect(requests[0]?.audio).toHaveProperty('deviceId', { exact: 'unplugged' });
+  expect(requests[1]?.audio).not.toHaveProperty('deviceId');
+});
+
+test('capture reports a permission denial without trying system default', async () => {
+  const reason = new DOMException('Denied', 'NotAllowedError');
+  let requests = 0;
+  const media = {
+    getUserMedia() {
+      requests++;
+      return Promise.reject(reason);
+    },
+  };
+  expect(await captureMicrophone(media, 'headset').catch((error: unknown) => error)).toBe(reason);
+  expect(requests).toBe(1);
+});
+
+test('browser microphone access lists named inputs while capture is open and releases it', async () => {
+  let listener: (() => void) | undefined;
+  let capturing = false;
+  let offline = false;
+  const input = { kind: 'audioinput', deviceId: 'headset', label: 'Headset' };
+  const devices = microphoneDevices({
+    mediaDevices: {
+      enumerateDevices: () =>
+        offline
+          ? Promise.reject(new Error('Cannot enumerate'))
+          : Promise.resolve([
+              { kind: 'audiooutput', deviceId: 'speaker' },
+              { kind: 'audioinput', deviceId: 'default' },
+              { kind: 'audioinput', deviceId: '' },
+              { ...input, label: capturing ? input.label : '' },
+            ]),
+      getUserMedia(constraints: MediaStreamConstraints) {
+        expect(constraints).toEqual({ audio: true });
+        capturing = true;
+        return Promise.resolve({
+          getTracks: () => [
+            {
+              stop: () => {
+                capturing = false;
+              },
+            },
+          ],
+        });
+      },
+      addEventListener(_type: string, notice: () => void) {
+        listener = notice;
+      },
+      removeEventListener(_type: string, notice: () => void) {
+        expect(listener).toBe(notice);
+        listener = undefined;
+      },
+    },
+  } as unknown as Navigator);
+  const remove = devices.watch(() => {
+    offline = true;
+  });
+  expect(await devices.list()).toMatchObject([{ ...input, label: '' }]);
+  expect(await devices.allow()).toMatchObject([input]);
+  expect(capturing).toBe(false);
+  listener!();
+  expect(await devices.allow().catch((error: unknown) => error)).toMatchObject({
+    message: 'Cannot enumerate',
+  });
+  expect(capturing).toBe(false);
+  remove();
+  expect(listener).toBeUndefined();
+  microphoneDevices({} as Navigator).watch(() => {})();
 });
 
 test('reconfigure retains one model and capture; cursor requests come from the worklet and settle on close', async () => {

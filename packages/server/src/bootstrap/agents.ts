@@ -247,12 +247,20 @@ function registerBackends({
       config.minimum_effect_guarantee ?? ports.config.profile.minimum_effect_guarantee,
     );
     if (instance.receive) externals.set(name, instance);
-    agents.register(name, id, instance.backend, instance.connect, {
-      startTimeoutMs: instance.managesLifecycle ? 0 : (config.startTimeoutMs ?? 30_000),
-      workingFolders: instance.workingFolders,
-      executionRoute: instance.executionRoute ?? 'unknown',
-    });
+    agents.register(name, id, instance.backend, instance.connect, registration(instance, config));
   }
+}
+
+function registration(
+  instance: AgentBackendInstance,
+  config: import('@ovh/core/contracts').AgentProfile,
+): NonNullable<Parameters<AgentTasks['register']>[4]> {
+  return {
+    startTimeoutMs: instance.managesLifecycle ? 0 : (config.startTimeoutMs ?? 30_000),
+    workingFolders: instance.workingFolders,
+    executionRoute: instance.executionRoute ?? 'unknown',
+    model: config.model?.model ?? config.acpSession?.model ?? config.harness_model,
+  };
 }
 
 function stateAttention(store: Store, sessionId: SessionId) {

@@ -1,6 +1,12 @@
 export { Store, Conflict, CursorExpired } from './store';
 export type { EventScope } from './store';
-export { effectiveConfig, idleDefaults, reportDefaults, requiresLocalApi } from './config';
+export {
+  effectiveConfig,
+  idleDefaults,
+  reportDefaults,
+  requiresLocalApi,
+  resolveLanguage,
+} from './config';
 export type { Layer } from './config';
 export { Tokens, ownsResource, jobPrincipal } from './auth';
 export {
@@ -68,3 +74,6 @@ export { parseCapabilityChange, parseCodingAgentTokenChange } from './validation
 export { parseEarconSettingsInput } from './validation';
 
 export { parseLiveAdapterDescriptor, readLiveUsage } from './validation';
+
+export { usageReport } from './usage-ledger';
+export type { UsageOwner, UsageMeasure } from './usage-ledger';

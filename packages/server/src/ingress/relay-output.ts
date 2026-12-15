@@ -115,10 +115,8 @@ export function rememberTranscript(
   });
 }
 export function recordProviderOpened(
-  store: Store,
+  { store, live, resolved }: { store: Store; live: LiveAdapter; resolved: ResolvedLive },
   id: SessionId,
-  live: LiveAdapter,
-  resolved: ResolvedLive,
 ): void {
   const { billing, connection } = resolved;
   store.recordEvent(id, 'provider.opened', {
@@ -136,6 +134,12 @@ export function recordProviderOpened(
     usdPerMinute:
       billing?.usdPerMinute ?? live.capabilities.idleCapabilities?.activeBilling.perMinute ?? null,
   });
+}
+
+export function recordProviderClose(store: Store, session: Session, reason: string): void {
+  store.voice.budget(session.id, false);
+  store.usage.closeVoice(session.id, session.providerGen);
+  store.recordEvent(session.id, 'provider.close_requested', { reason });
 }
 
 function providerModalities(capabilities: LiveAdapter['capabilities']): {

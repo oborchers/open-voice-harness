@@ -11,10 +11,11 @@ import type {
   SlotResolver,
   UserTranscriptProof,
 } from '@ovh/core/contracts';
-import { searchWeb } from '@ovh/live';
+import { searchNeedsKey, searchWeb } from '@ovh/live';
 import { searchHttp } from '../platform/web-search';
 import type { SecretOptions } from '../platform/secrets';
 import { searchSecrets } from './secrets';
+import { toolUsage } from './usage';
 
 export function searchHandler(
   config: SearchConfig,
@@ -43,7 +44,13 @@ export function searchHandler(
     return searchWeb(
       config,
       input as unknown as WebSearchInput,
-      { ...ports, mcp: (args, abort) => ports.mcp(args, abort, proof) },
+      {
+        ...ports,
+        mcp: (args, abort) => ports.mcp(args, abort, proof),
+        ...(searchNeedsKey(config)
+          ? { dispatched: () => toolUsage(scope, config.provider, 'web_search') }
+          : {}),
+      },
       signal
         ? AbortSignal.any([signal, AbortSignal.timeout(timeout)])
         : AbortSignal.timeout(timeout),

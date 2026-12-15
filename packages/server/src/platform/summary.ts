@@ -5,6 +5,7 @@ export function summaryTransport(
   secret: SlotResolver,
   endpoint: string,
   idleMs = 0,
+  dispatched?: () => (response: unknown) => void,
 ): SummaryTransport {
   return {
     async send(body, signal) {
@@ -18,6 +19,7 @@ export function summaryTransport(
       };
       progress();
       try {
+        const observe = dispatched?.();
         const response = await fetch(endpoint, {
           method: 'POST',
           headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
@@ -38,7 +40,9 @@ export function summaryTransport(
             },
           }),
         );
-        return (await new Response(stream).json()) as unknown;
+        const result: unknown = await new Response(stream).json();
+        observe?.(result);
+        return result;
       } finally {
         cancel?.();
       }

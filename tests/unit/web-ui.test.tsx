@@ -11,7 +11,7 @@ import type {
   McpToolReload,
 } from '@ovh/core/contracts';
 import { unregisterDom, registerDom } from './web-dom';
-import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, expect, spyOn, test } from 'bun:test';
 import {
   conversationId,
   entry,
@@ -25,13 +25,17 @@ import {
 } from './web-fakes';
 import type { Fakes } from './web-fakes';
 import { ApiError } from '../../apps/web/platform/api';
+import { microphoneKey } from '../../apps/web/platform/microphones';
+import { settingSource } from '../../apps/web/ui/setting-source';
 
 beforeAll(registerDom);
 afterAll(unregisterDom);
 const { act } = await import('react');
 const { mountApp, browserPorts } = await import('../../apps/web/ui/mount');
 const { narrowQuery } = await import('../../apps/web/platform/browser');
+const { fitVisualViewport } = await import('../../apps/web/platform/visual-viewport');
 const { refuse } = await import('../../apps/web/ui/thread');
+const { deviceEnvironment } = await import('../../apps/web/platform/device');
 
 let unmount = () => {};
 afterEach(async () => {
@@ -93,6 +97,146 @@ async function openMenu(trigger: HTMLElement) {
   await settle();
 }
 const openOptions = (title: string) => openMenu(get(`Options for ${title}`));
+
+const phoneCallView = () =>
+  document.querySelector<HTMLDialogElement>('dialog[aria-label="Call view"]')!;
+const phoneAction = (name: string) =>
+  [...phoneCallView().querySelectorAll('button')].find(
+    (button) => (button.getAttribute('aria-label') ?? button.textContent.trim()) === name,
+  )!;
+
+test('the call layout fits the visual viewport with a keyboard and respects pinch zoom', () => {
+  const element = document.createElement('div');
+  const descriptor = Object.getOwnPropertyDescriptor(window, 'visualViewport');
+  const viewport = Object.assign(new EventTarget(), { height: 300, offsetTop: 40, scale: 1 });
+  Object.defineProperty(window, 'visualViewport', { configurable: true, value: viewport });
+  try {
+    let refits = 0;
+    const stop = fitVisualViewport(element, () => refits++);
+    expect(element.style.getPropertyValue('--visible-height')).toBe('300px');
+    expect(element.style.getPropertyValue('--visible-top')).toBe('40px');
+    viewport.offsetTop = 80;
+    viewport.dispatchEvent(new Event('scroll'));
+    expect(element.style.getPropertyValue('--visible-top')).toBe('80px');
+    viewport.height = 270;
+    viewport.dispatchEvent(new Event('resize'));
+    expect(element.style.getPropertyValue('--visible-height')).toBe('270px');
+    expect(refits).toBe(1);
+    viewport.scale = 2;
+    viewport.dispatchEvent(new Event('resize'));
+    expect(element.style.getPropertyValue('--visible-height')).toBe('100dvh');
+    stop();
+    viewport.dispatchEvent(new Event('scroll'));
+    expect(element.style.getPropertyValue('--visible-height')).toBe('');
+  } finally {
+    if (descriptor) Object.defineProperty(window, 'visualViewport', descriptor);
+    else Reflect.deleteProperty(window, 'visualViewport');
+  }
+});
+
+test('the local call view keeps microphone, output, warnings and input with their owner', async () => {
+  const app = fakes([narrowQuery]);
+  let call: CallStatus['call'] = null;
+  app.ports.api.callStatus = () => Promise.resolve({ call });
+  await render(app);
+  await click('Start conversation');
+  call = {
+    id: 'local',
+    conversationId: conversationId(1),
+    title: 'Release notes',
+    state: 'ready',
+    durationSeconds: 10,
+  };
+  await push(app.env.tick);
+  await click('Open call view');
+  expect(phoneCallView().open).toBe(true);
+  await push(() => {
+    app.playing(true);
+    app.events().event(record(task()));
+    app.events().event(record(permission()));
+    app.events().event(
+      record({
+        ...permission(),
+        id: 'req_00000000000000000000000002',
+        kind: 'input',
+        data: { input: { question: 'Which day?' } },
+      }),
+    );
+  });
+  expect(phoneCallView().textContent).toContain('Assistant speaking');
+  expect(phoneCallView().textContent).toContain('From an agent');
+  expect(phoneCallView().textContent).toContain('For Fix the import test');
+  await push(() => phoneAction('Mute microphone').click());
+  expect(phoneCallView().textContent).toContain('Assistant speaking');
+  expect(phoneCallView().textContent).toContain('Microphone muted');
+  await push(() => phoneAction('Interrupt').click());
+  await push(() => phoneAction('Unmute microphone').click());
+  await push(() => app.status('provider_expiring'));
+  expect(phoneCallView().textContent).toContain('The voice provider is about to disconnect.');
+  await push(() => app.status('idle_warning', 'active', 'Quiet call ending soon.'));
+  expect(phoneCallView().textContent).toContain('Quiet call ending soon.');
+  await push(() => phoneAction('Continue').click());
+  await push(() => phoneCallView().dispatchEvent(new Event('cancel', { cancelable: true })));
+  expect(phoneCallView().open).toBe(false);
+  expect(app.log.filter((line) => /^(mute|stop|finish|continue call)/.test(line))).toEqual([
+    'mute true',
+    'stop',
+    'mute false',
+    'continue call',
+  ]);
+  await click('Open call view');
+  await push(() => phoneAction('End call').click());
+  call = null;
+  await push(app.env.tick);
+  expect(phoneCallView().textContent).toContain('Call ended');
+  expect(app.log.filter((line) => line === 'finish')).toHaveLength(1);
+});
+
+test('the observed call view keeps its target while an end request is uncertain', async () => {
+  const app = fakes();
+  app.auth = 'signed-in';
+  let offline = false;
+  let call: CallStatus['call'] = {
+    id: 'original',
+    conversationId: conversationId(2),
+    title: 'Sample call',
+    device: 'iPhone',
+    state: 'disconnected',
+    durationSeconds: 15,
+  };
+  app.ports.api.callStatus = () =>
+    offline ? Promise.reject(new Error('Offline')) : Promise.resolve({ call });
+  const end = Promise.withResolvers<{ ended: boolean }>();
+  const targets: string[] = [];
+  app.ports.api.endDisplayedCall = (id) => {
+    targets.push(id);
+    return end.promise;
+  };
+  await render(app);
+  await click('Open call view');
+  expect(phoneCallView().textContent).toContain('Call connection lost');
+  expect(phoneAction('Mute microphone')).toBeUndefined();
+  offline = true;
+  await push(app.env.tick);
+  expect(phoneCallView().textContent).toContain('Call status unavailable');
+  expect(phoneAction('End call').disabled).toBe(true);
+  offline = false;
+  await push(app.env.tick);
+  await push(() => phoneAction('End call').click());
+  expect(phoneCallView().textContent).toContain('Ending call');
+  await push(() => end.reject(new Error('Lost response')));
+  expect(phoneCallView().textContent).toContain('Could not confirm that the call ended.');
+  expect(phoneAction('End call').disabled).toBe(false);
+  call = { ...call, id: 'successor', title: 'Successor call' };
+  await push(app.env.tick);
+  expect(phoneCallView().textContent).toContain('Call ended');
+  expect(phoneCallView().textContent).not.toContain('Successor call');
+  expect(phoneAction('End call')).toBeUndefined();
+  expect(targets).toEqual(['original']);
+  await push(() => phoneAction('History').click());
+  expect(phoneCallView().open).toBe(false);
+  expect(app.log).not.toContain('finish');
+});
 
 test('a hidden workspace refreshes on return and keeps an uncertain hangup visible', async () => {
   const app = fakes();
@@ -203,7 +347,7 @@ test('start, interrupt and end run one call and failures are explained', async (
   expect(page()).toContain('Speak after the tone.');
   expect(named('Resume conversation')).toBeUndefined();
   await click('Interrupt');
-  await click('End conversation');
+  await click('End call');
   expect(app.log.filter((line) => line === 'stop' || line === 'finish')).toEqual([
     'stop',
     'finish',
@@ -220,7 +364,7 @@ test('start, interrupt and end run one call and failures are explained', async (
   app.fail.delete('start');
   app.fail.add('finish');
   await click('Start conversation');
-  await click('End conversation');
+  await click('End call');
   expect(page()).toContain('Audio could not be closed');
 });
 test('the call header discloses context provenance and clears the value on hangup', async () => {
@@ -248,7 +392,7 @@ test('the call header discloses context provenance and clears the value on hangu
   }
   expect(page()).toContain('fixture-model');
   expect(page()).toContain('Estimated (fixture-adapter)');
-  await click('End conversation');
+  await click('End call');
   expect(named('Context window. 0% used, estimated')).toBeUndefined();
   await click('Resume conversation');
   expect(named('Context window. Context value missing')).toBeDefined();
@@ -272,7 +416,7 @@ test('the idle warning can be dismissed by continuing, and the provider warning 
   expect(page()).not.toContain('The voice provider is about to disconnect.');
   await push(() => app.status('idle_warning'));
   expect(page()).toContain('The call is about to end.');
-  await click('End conversation');
+  await click('End call');
   expect(named('Continue')).toBeUndefined();
 });
 
@@ -292,7 +436,7 @@ test('opening a conversation only reads it; Resume selects it and starts the cal
   expect(page()).toContain('Write the notes');
   await click('Import test');
   expect(page()).toContain('Call in progress');
-  await click('End');
+  await click('End call');
   expect(app.log).toContain('finish');
   await click('Show older');
   expect(named('Older')).toBeDefined();
@@ -323,6 +467,69 @@ test('live transcript renders as text, updates and never loads remote images', a
   await push(() => app.events().signIn!());
   expect(page()).toContain('Sign in again');
 });
+test('copy uses the original text of just the selected answer as it grows', async () => {
+  const app = fakes([], true);
+  const first = { ...entry(1, 4, 'assistant', '  Grüß dich.\n'), responseId: 'first' };
+  const second = { ...entry(1, 7, 'assistant', '  Grüß dich.\n'), origin: 'typed' } as const;
+  const continuation = '\n```ts\n' + '  const größe = "Öl";\n'.repeat(100) + '```\n';
+  await render(app);
+  await click('Start conversation');
+  await push(() => {
+    app.events().event(spoken(entry(1, 3, 'user', 'User words')));
+    app.events().event(spoken(first));
+    app.events().event(
+      spoken({
+        ...entry(1, 5, 'agent', 'Tool output'),
+        toolEvent: { kind: 'tool_result', tool: 'read', state: 'completed', detail: 'Details' },
+      }),
+    );
+    app.events().event(spoken(entry(1, 6, 'agent', 'Agent update')));
+    app.events().event(spoken(second));
+  });
+  const buttons = all().filter((node) => node.getAttribute('aria-label') === 'Copy answer');
+  expect(buttons).toHaveLength(2);
+  await push(() => buttons[0]!.click());
+  expect(app.env.values.get('clipboard')).toBe(first.text);
+  expect(page()).toContain('Copied');
+
+  await push(() => app.events().event(spoken({ ...first, sequence: 8, text: continuation })));
+  expect(page()).toContain('Copied earlier text');
+  await push(() => buttons[0]!.click());
+  expect(app.env.values.get('clipboard')).toBe(first.text + continuation);
+  await push(() => buttons[1]!.click());
+  expect(app.env.values.get('clipboard')).toBe(second.text);
+  expect(get('End call')).toBeDefined();
+});
+
+test('clipboard denial keeps the growing raw answer available for manual selection and retry', async () => {
+  const app = fakes();
+  const copy = app.env.copy.bind(app.env);
+  const attempts: string[] = [];
+  app.env.copy = (text) => {
+    attempts.push(text);
+    return Promise.reject(new Error('Clipboard permission denied'));
+  };
+  const first = { ...entry(1, 3, 'assistant', '  **Grüß dich.**\n'), responseId: 'reply' };
+  const continuation = '\n  Grüße aus Köln.';
+  await render(app);
+  await click('Start conversation');
+  await push(() => app.events().event(spoken(first)));
+  await click('Copy answer');
+  const fallback = document.querySelector<HTMLTextAreaElement>('textarea[readonly]')!;
+  expect(fallback.value).toBe(first.text);
+  await push(() => app.events().event(spoken({ ...first, sequence: 4, text: continuation })));
+  expect(fallback.value).toBe(first.text + continuation);
+  expect(attempts).toEqual([first.text]);
+  await push(() => fallback.focus());
+  expect(fallback.selectionStart).toBe(0);
+  expect(fallback.selectionEnd).toBe(fallback.value.length);
+  expect(page()).toContain('Copying was blocked.');
+  app.env.copy = copy;
+  await click('Copy answer');
+  expect(document.querySelector('textarea[readonly]')).toBeNull();
+  expect(app.env.values.get('clipboard')).toBe(first.text + continuation);
+});
+
 test('a playback update removes the hint for the rendered answer only', async () => {
   const app = fakes();
   await render(app);
@@ -1229,6 +1436,68 @@ test('Settings displays a profile language outside the suggestions and can resto
   expect(saves.at(-1)).toEqual({ language: null });
 });
 
+test('Settings saves the selected language scope, shows its effective source, and inherits after reset', async () => {
+  const app = fakes();
+  const { initial, saves } = voiceSettings(app);
+  const preferences: NonNullable<NonNullable<LiveSettings['language']>['preferences']> = {
+    global: 'de',
+    project: 'fr',
+    folderProfile: 'it',
+  };
+  const save = app.ports.api.saveLiveSettings.bind(app.ports.api);
+  const language = (): NonNullable<LiveSettings['language']> => {
+    const value = preferences.project ?? preferences.folderProfile ?? preferences.global;
+    return {
+      preferences: { ...preferences },
+      ...(value ? { value } : {}),
+      origin: preferences.project
+        ? 'project-settings'
+        : preferences.folderProfile
+          ? 'browser-settings'
+          : 'global-settings',
+      options: ['de', 'fr', 'it'],
+      overridden: preferences.folderProfile !== undefined,
+    };
+  };
+  initial.language = language();
+  app.ports.api.saveLiveSettings = async (input) => {
+    if (input.scope && input.language !== undefined) preferences[input.scope] = input.language;
+    if (!input.scope && input.language === null) delete preferences.folderProfile;
+    return { ...(await save(input)), language: language() };
+  };
+  await settings(app);
+  await click('Voice & audio');
+  expect(combo('Apply language to').textContent).toBe('This trusted folder');
+  expect(activePanel().textContent).toContain('Project folder:');
+  expect(activePanel().textContent).toContain('Next call: French (Project settings)');
+  await choose('Language', 'default');
+  expect(saves.at(-1)).toEqual({ scope: 'project', language: null });
+  expect(activePanel().textContent).toContain('Next call: Italian (Folder and profile settings)');
+  await choose('Apply language to', 'folderProfile');
+  await choose('Language', 'default');
+  expect(saves.at(-1)).toEqual({ language: null });
+  expect(activePanel().textContent).toContain('Next call: German (Global settings)');
+  await choose('Language', 'tag:it');
+  expect(saves.at(-1)).toEqual({ scope: 'global', language: 'it' });
+});
+
+test('Language shows the installation scope when there is no trusted folder', async () => {
+  const app = fakes();
+  const { initial } = voiceSettings(app);
+  initial.language = { preferences: { global: null }, options: ['de'], overridden: false };
+  await settings(app);
+  await click('Voice & audio');
+  expect(activePanel().textContent).toContain('Language applies to all conversations');
+  expect(activePanel().textContent).toContain('Next call: Provider default');
+});
+
+test('setting sources show the configured layer, including extension sources', () => {
+  expect(settingSource('profile:global:default')).toBe('profile.toml');
+  expect(settingSource('profile:project:default')).toBe('Project profile.toml');
+  expect(settingSource('unlock:default')).toBe('unlock.toml');
+  expect(settingSource('external source')).toBe('external source');
+});
+
 test('Settings renders and saves a string field from the Echo adapter descriptor', async () => {
   const value = fakes();
   const { initial, saves } = voiceSettings(value);
@@ -1830,6 +2099,77 @@ test('Device settings keep test recording local and let the user disable the scr
   expect(document.querySelector('[aria-label="Call test events"]')).toBeNull();
 });
 
+test('Device settings recover microphone access and keep the selection in this browser', async () => {
+  const app = fakes();
+  let devices: MediaDeviceInfo[] | undefined;
+  let watch = () => {};
+  let completePermission: (devices: MediaDeviceInfo[]) => void = () => {};
+  let denyPermission: (reason: Error) => void = () => {};
+  app.env.store(microphoneKey, 'headset');
+  app.env.microphones = {
+    list: () => (devices ? Promise.resolve(devices) : Promise.reject(new Error('No device list'))),
+    allow: () =>
+      new Promise((resolve, reject) => {
+        completePermission = resolve;
+        denyPermission = reject;
+      }),
+    watch: (changed) => {
+      watch = changed;
+      return () => {};
+    },
+  };
+  await settings(app);
+  await click('Device');
+  expect(combo('Microphone').textContent).toBe('Saved microphone');
+  expect(activePanel().textContent).toContain('Microphones could not be listed.');
+  await click('Allow microphone access');
+  expect((get('Waiting for access…') as HTMLButtonElement).disabled).toBe(true);
+  await push(() => denyPermission(new Error('Denied')));
+  expect(activePanel().textContent).toContain('Check your browser permissions and try again.');
+  await click('Allow microphone access');
+  devices = [
+    { deviceId: 'headset', label: 'Headset' },
+    { deviceId: 'usb', label: '' },
+  ] as MediaDeviceInfo[];
+  await push(() => completePermission(devices!));
+  expect(combo('Microphone').textContent).toBe('Headset');
+  await choose('Microphone', 'device:usb');
+  expect(combo('Microphone').textContent).toBe('Microphone 2');
+  expect(app.env.stored(microphoneKey)).toBe('usb');
+  devices = devices.slice(0, 1);
+  await push(watch);
+  expect(combo('Microphone').textContent).toBe('Saved microphone unavailable');
+  expect(activePanel().textContent).toContain('The next call uses the system default if');
+  await choose('Microphone', 'default');
+  expect(combo('Microphone').textContent).toBe('System default');
+  expect(app.env.stored(microphoneKey)).toBe('');
+});
+
+test('the shipped call reads the microphone saved by this browser', async () => {
+  const context = spyOn(deviceEnvironment, 'context').mockReturnValue({
+    state: 'running',
+    resume: () => Promise.resolve(),
+    close: () => Promise.resolve(),
+  } as unknown as AudioContext);
+  const capture = spyOn(deviceEnvironment, 'microphone').mockRejectedValue(
+    new DOMException('Denied', 'NotAllowedError'),
+  );
+  const ports = browserPorts();
+  const call = ports.createCall(() => {});
+  try {
+    ports.env.store(microphoneKey, 'headset');
+    call.start(() => Promise.resolve());
+    await settle();
+    expect(capture).toHaveBeenCalledWith('headset');
+    call.finish();
+    await settle();
+  } finally {
+    window.localStorage.removeItem(microphoneKey);
+    capture.mockRestore();
+    context.mockRestore();
+  }
+});
+
 test('call audio recovery remains a separate tap from starting or ending the call', async () => {
   const value = fakes();
   let resumed = 0;
@@ -1990,9 +2330,9 @@ test('setup validates the chosen source and optional limit then starts the regul
   expect(page()).toContain('The connection took too long');
   app.gate = Promise.resolve();
   await click('Start conversation');
-  expect(get('End conversation')).toBeDefined();
+  expect(get('End call')).toBeDefined();
   expect(app.env.readSetupProgress()).toBeUndefined();
-  await click('End conversation');
+  await click('End call');
   expect(page()).not.toContain('Start your first conversation');
   await push(() => pending.resolve());
 });
@@ -2080,7 +2420,7 @@ test('home keeps the central voice action and configuration is only in Settings'
   expect(panel.textContent).toContain('OpenAI GPT-Live');
   expect(panel.textContent).toContain('gpt-live-1.1');
   expect(panel.textContent).toContain('WebRTC');
-  expect(panel.textContent).toContain('Source: Browser settings');
+  expect(panel.textContent).toContain('Source: Folder and profile settings');
   expect(panel.textContent).toContain('Source: unlock.toml');
   await click('Back to app');
   expect(document.activeElement).toBe(get('Settings'));
@@ -2126,7 +2466,7 @@ test('a provider failure before the first audio keeps Home available for retry',
   app.fail.delete('provider');
   await click('Start conversation');
   expect(named('Interrupt')).toBeDefined();
-  await click('End conversation');
+  await click('End call');
   await click('New conversation');
   expect(get('Start conversation').closest('[role=group]')).toBeNull();
   expect(page()).toContain('Ready to start');
@@ -2145,7 +2485,7 @@ test('a running call and the address survive the settings page', async () => {
   expect(app.log).not.toContain('finish');
   await click('Back to call');
   expect(app.ports.env.route.path()).toBe('/');
-  expect(get('End conversation')).toBeDefined();
+  expect(get('End call')).toBeDefined();
 });
 
 test('API keys replaces a stored key and explains the ones it cannot change', async () => {
@@ -2196,7 +2536,7 @@ test('a phone shows the list first, then one page with Back', async () => {
     ['Personalization', '~/.ovh/AGENTS.md'],
     ['Account & session', 'No sign-in'],
     ['Advanced', '~/.ovh/hooks.toml'],
-    ['Device', 'no device settings'],
+    ['Device', 'System default'],
   ] as const) {
     await click(name);
     expect(activePanel().textContent).toContain(text);

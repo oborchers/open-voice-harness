@@ -1,3 +1,4 @@
+import { number } from './protocol';
 import type {
   JsonValue,
   SearchBackend,
@@ -144,6 +145,7 @@ function request(
               include_raw_content: false,
               include_images: false,
               auto_parameters: false,
+              include_usage: true,
             }
           : {
               query: input.query,
@@ -162,14 +164,37 @@ function mcpResults(body: unknown, count: number): SearchResult[] {
     throw new Error('MCP search failed');
   return searchResults(value['results'], count);
 }
+interface SearchUsage {
+  usd?: number;
+  estimated?: true;
+  credits?: number;
+}
+
+function readSearchUsage(
+  provider: SearchConfig['provider'],
+  body: unknown,
+): SearchUsage | undefined {
+  const data = object(body);
+  if (provider === 'exa') {
+    const usd = number(object(data['costDollars'])['total']);
+    if (usd !== undefined && usd >= 0) return { usd, estimated: true };
+  } else if (provider === 'tavily') {
+    const credits = number(object(data['usage'])['credits']);
+    if (credits !== undefined && credits >= 0) return { credits };
+  }
+}
+
+interface SearchPorts {
+  secret: SlotResolver;
+  http?: SearchHttp | undefined;
+  mcp?: (input: JsonValue, signal: AbortSignal) => Promise<JsonValue>;
+  dispatched?: () => (usage?: SearchUsage) => void;
+}
+
 export async function searchWeb(
   config: SearchConfig,
   input: WebSearchInput,
-  ports: {
-    secret: SlotResolver;
-    http?: SearchHttp | undefined;
-    mcp?: (input: JsonValue, signal: AbortSignal) => Promise<JsonValue>;
-  },
+  ports: SearchPorts,
   signal: AbortSignal,
 ): Promise<JsonValue> {
   signal.throwIfAborted();
@@ -180,24 +205,35 @@ export async function searchWeb(
     if (config.mcp_count_argument) args[config.mcp_count_argument] = input.count ?? 5;
     results = mcpResults(await ports.mcp(args, signal), input.count ?? 5);
   } else {
-    const credential = searchNeedsKey(config) ? await ports.secret('api_key')() : undefined;
-    signal.throwIfAborted();
-    const [url, init] = request(config, input, credential);
-    let body: unknown;
-    try {
-      if (!ports.http) throw new Error('No search HTTP transport');
-      const response = await ports.http(url, { ...init, signal });
-      if (!response.ok) {
-        await response.body?.cancel();
-        throw new Error('Search HTTP failure');
-      }
-      body = await responseJson(response, config.response_bytes ?? 8388608);
-    } catch {
-      throw new Error(`Search provider ${config.provider} unavailable`);
-    }
+    const body = await searchHttpResult(config, input, ports, signal);
     results = searchResults(rows(body, config.provider), input.count ?? 5);
   }
   return { provider: config.provider, results: results.map((result) => ({ ...result })) };
+}
+
+async function searchHttpResult(
+  config: SearchConfig,
+  input: WebSearchInput,
+  ports: SearchPorts,
+  signal: AbortSignal,
+): Promise<unknown> {
+  const credential = searchNeedsKey(config) ? await ports.secret('api_key')() : undefined;
+  signal.throwIfAborted();
+  const [url, init] = request(config, input, credential);
+  try {
+    if (!ports.http) throw new Error('No search HTTP transport');
+    const observe = ports.dispatched?.();
+    const response = await ports.http(url, { ...init, signal });
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Error('Search HTTP failure');
+    }
+    const body = await responseJson(response, config.response_bytes ?? 8388608);
+    observe?.(readSearchUsage(config.provider, body));
+    return body;
+  } catch {
+    throw new Error(`Search provider ${config.provider} unavailable`);
+  }
 }
 
 export const searchBackends: ReadonlyMap<string, SearchBackend> = new Map([

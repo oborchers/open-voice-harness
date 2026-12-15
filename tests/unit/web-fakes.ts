@@ -168,6 +168,11 @@ function fakeEnv(queries: string[] = []): FakeEnv {
   let setupProgress: SetupProgress | undefined;
   const env: FakeEnv = {
     microphoneMeter: () => Promise.resolve({ level: () => 0.4 }),
+    microphones: {
+      list: () => Promise.resolve([]),
+      allow: () => Promise.resolve([]),
+      watch: () => () => {},
+    },
     readSetupProgress: () => setupProgress,
     writeSetupProgress: (step) => {
       setupProgress = step;

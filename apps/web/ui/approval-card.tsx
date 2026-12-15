@@ -32,7 +32,7 @@ function Choices({ approval, answer }: { approval: ApprovalView; answer: Answer 
             key={choice.label}
             size="sm"
             variant={index === 0 ? 'primary' : choice.optionId ? 'outline' : 'ghost'}
-            className={index === 0 ? 'w-full sm:w-auto' : 'flex-1 sm:flex-none'}
+            className={`h-auto min-h-11 max-w-full py-1.5 whitespace-normal wrap-anywhere ${index === 0 ? 'w-full sm:w-auto' : 'flex-1 sm:flex-none'}`}
             disabled={state === 'sending'}
             onClick={() => choose(choice)}
           >

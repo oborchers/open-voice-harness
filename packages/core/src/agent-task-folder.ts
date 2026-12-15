@@ -18,6 +18,7 @@ type FolderFields = Pick<Task['data'], 'workingFolder' | 'sessionCwd'>;
 export interface AgentTargetOptions {
   startTimeoutMs?: number;
   executionRoute?: AgentExecutionRoute;
+  model?: string | undefined;
   workingFolders?: AgentFolderResolver | undefined;
 }
 

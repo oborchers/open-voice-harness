@@ -1,3 +1,4 @@
+import { UsageLedger } from './usage-ledger';
 import { diagnosticPreview, InputError, parseId, type RuntimeFailure } from './contracts';
 import type {
   Call,
@@ -80,6 +81,7 @@ function eventQuery(after: number, sessionId?: SessionId, scope?: EventScope) {
 }
 
 export class Store {
+  readonly usage: UsageLedger;
   readonly typed: TypedInputs;
   readonly approvals: ApprovalModes;
   readonly voice: VoiceState;
@@ -99,6 +101,7 @@ export class Store {
     logFailure?: (failure: RuntimeFailure) => void,
   ) {
     initializeSchema(db);
+    this.usage = new UsageLedger(db, clock);
     this.typed = new TypedInputs(db);
     this.approvals = new ApprovalModes(db);
     this.conversations = new Conversations(db, clock);
@@ -206,17 +209,20 @@ export class Store {
     return event;
   }
   idempotentResult<T>(scope: string, key: string): T | undefined {
-    const row = this.db
-      .query('SELECT result FROM idempotency WHERE scope=? AND key=?')
-      .get(scope, key) as { result: string } | null;
+    const row = this.replay(scope, key);
     return row ? (JSON.parse(row.result) as T) : undefined;
+  }
+  private replay(scope: string, key: string) {
+    const row = this.db
+      .query('SELECT fingerprint,result FROM idempotency WHERE scope=? AND key=?')
+      .get(scope, key) as { fingerprint: string; result: string } | null;
+    if (row?.result === '') throw new Conflict('Idempotency key belongs to a deleted conversation');
+    return row;
   }
   mutate<T>(scope: string, key: string, fingerprint: string, work: () => T): T {
     if (!key.trim()) throw new InputError('Idempotency-Key is required');
     return this.transaction(() => {
-      const prior = this.db
-        .query('SELECT fingerprint,result FROM idempotency WHERE scope=? AND key=?')
-        .get(scope, key) as { fingerprint: string; result: string } | null;
+      const prior = this.replay(scope, key);
       if (prior) {
         if (prior.fingerprint !== fingerprint)
           throw new Conflict('Idempotency key reused for a different request');
@@ -591,6 +597,7 @@ export class Store {
   close(): void {
     this.listeners.clear();
     this.conversations.stopRecordings();
+    this.usage.close();
     this.db.close();
   }
 }

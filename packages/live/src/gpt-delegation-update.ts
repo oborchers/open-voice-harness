@@ -145,6 +145,15 @@ export class GptDelegationUpdate {
     return true;
   }
 
+  closed(reason: string): void {
+    if (
+      !['replacing', 'renewal', 'error', 'idle_policy', 'client_away', 'client_replaced'].includes(
+        reason,
+      )
+    )
+      this.reset();
+  }
+
   reset(): void {
     if (this.desired?.status === 'pending') this.finish(this.desired, 'next-call');
     this.confirmed = this.desired = undefined;

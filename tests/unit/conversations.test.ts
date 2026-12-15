@@ -252,8 +252,10 @@ test('selection, idempotency, task results and deletion leave no restorable conv
   f.store.conversation.save(f.first.id, end, { conversation: 'private summary', important: '' });
   const messageId = parseId('msg', 'msg_' + '1'.repeat(26));
   const scope = messageScope('/project', 'notify', 'worker');
+  const jobs = JSON.stringify(['/project', 'agent-job', 'worker']);
   f.store.putRecord({ id: messageId, sessionId: f.first.id, state: 'heard', data: {} });
-  f.store.mutate(scope, 'notification', '', () => messageId);
+  f.store.mutate(scope, 'notification', '{"text":"private notice"}', () => messageId);
+  f.store.mutate(jobs, 'job', '{"prompt":"private prompt"}', () => ({ taskId }));
   f.store.mutate(`agent:${f.first.id}`, 'accepted', '', () => ({ taskId }));
   f.store.mutate(`principal:agent-event:${f.first.id}`, 'event', '', () => ({ accepted: true }));
   expect((await f.request(`/${id}`, 'DELETE', 'delete')).status).toBe(200);
@@ -274,7 +276,18 @@ test('selection, idempotency, task results and deletion leave no restorable conv
     ).toEqual({ count: 0 });
   expect(f.store.conversation.read(f.first.id)).toEqual({ through: 0 });
   expect(f.store.conversations.history(f.first.id)).toEqual([]);
-  expect(f.store.idempotentResult(scope, 'notification')).toBeUndefined();
+  expect(() => f.store.idempotentResult(scope, 'notification')).toThrow(
+    'Idempotency key belongs to a deleted conversation',
+  );
+  expect(() => f.store.mutate(scope, 'notification', 'changed', () => 'new')).toThrow(
+    'Idempotency key belongs to a deleted conversation',
+  );
+  expect(
+    f.db.query('SELECT fingerprint,result FROM idempotency WHERE scope IN (?,?)').all(scope, jobs),
+  ).toEqual([
+    { fingerprint: '', result: '' },
+    { fingerprint: '', result: '' },
+  ]);
   expect(
     f.db
       .query(

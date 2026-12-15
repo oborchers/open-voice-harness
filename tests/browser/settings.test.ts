@@ -61,7 +61,7 @@ test('choose a documented language, save a custom tag, and restore the default',
       await tag.waitFor();
       expect(await tag.inputValue()).toBe('de-AT');
       await language.click();
-      await page.getByRole('option', { name: 'Provider default' }).click();
+      await page.getByRole('option', { name: 'Use inherited language' }).click();
       await page.waitForSelector('[aria-label="Language"][data-value="default"]:enabled');
       expect(await tag.count()).toBe(0);
     },

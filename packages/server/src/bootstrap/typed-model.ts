@@ -1,5 +1,12 @@
 import { InputError } from '@ovh/core/contracts';
-import type { ModelHttp, ModelProvider, RuntimeConfig, SelectedLive } from '@ovh/core/contracts';
+import type {
+  ModelHttp,
+  ModelProvider,
+  ModelConfig,
+  ModelUsageObserver,
+  RuntimeConfig,
+  SelectedLive,
+} from '@ovh/core/contracts';
 import { sdkModelProvider } from '@ovh/live';
 import { dispatcherAccess, modelHttp } from '../platform/model';
 import { dispatcherSecrets, liveSecrets } from './secrets';
@@ -15,6 +22,7 @@ export function typedModelRoute(
   live: SelectedLive | undefined,
   secrets: SecretOptions,
   http?: ModelHttp,
+  track?: (config: ModelConfig) => ModelUsageObserver,
 ) {
   const config = profile.dispatcher;
   if (config)
@@ -24,6 +32,7 @@ export function typedModelRoute(
       create: () =>
         sdkModelProvider({
           config,
+          ...(track ? { usage: track(config) } : {}),
           ...dispatcherAccess(config, dispatcherSecrets(profile, secrets).resolve),
           ...(http ? { http } : {}),
         }),
@@ -36,6 +45,7 @@ export function typedModelRoute(
       create: () =>
         sdkModelProvider({
           config: fallback.config,
+          ...(track ? { usage: track(fallback.config) } : {}),
           http: http ?? modelHttp,
           key: async () => {
             try {

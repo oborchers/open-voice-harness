@@ -147,7 +147,7 @@ test('a retry from the start page stays in the conversation it created', async (
   // Another conversation gets selected before the retry.
   await click('Release notes');
   await click('Resume conversation');
-  await click('End conversation');
+  await click('End call');
   await click('New conversation');
   app.log.length = 0;
   await click('Send');
@@ -345,12 +345,12 @@ test('typing and muting work during a call; hanging up stays beside send', async
   expect(named('Mute microphone')?.textContent?.trim()).toBe('Mute');
   expect(app.log.filter((line) => line.startsWith('mute'))).toEqual(['mute true', 'mute false']);
   await type('Message', 'While talking');
-  expect(named('End conversation')).toBeDefined();
+  expect(named('End call')).toBeDefined();
   await click('Send');
   expect(app.sent).toEqual([{ text: 'While talking' }]);
   expect(app.log.filter((line) => line.startsWith('resume'))).toEqual([]);
   await click('Mute microphone');
-  await click('End conversation');
+  await click('End call');
   await click('Resume conversation');
   expect(named('Mute microphone')).toBeDefined();
 });
@@ -414,7 +414,7 @@ test('the signed-in input row answers an open question, and can go back to messa
   await type('Message', '');
   expect(page()).toContain('Agent asks: Which shelf 2?');
   expect(field().placeholder).toBe('Answer the agent');
-  expect(named('End conversation')).toBeDefined();
+  expect(named('End call')).toBeDefined();
   await type('Message', 'Shelf B');
   await press('Message');
   expect(app.answers.at(-1)).toMatchObject({ outcome: 'answered', text: 'Shelf B' });

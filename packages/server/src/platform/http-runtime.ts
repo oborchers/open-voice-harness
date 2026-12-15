@@ -18,6 +18,7 @@ export class DeclarativeHttp implements HttpRuntime {
       config: NonNullable<RuntimeConfig['profile']['tools']>;
       secrets: Pick<SecretStore, 'get'>;
       request?: (input: HttpNetworkRequest) => Promise<HttpResponse>;
+      credentialed?: (tool: string) => () => void;
     },
   ) {
     this.results = new HttpResults({
@@ -77,6 +78,7 @@ export class DeclarativeHttp implements HttpRuntime {
     const max = this.options.config.http_max_redirects ?? 10;
     for (let hop = 0; hop <= max; hop++) {
       signal.throwIfAborted();
+      const observe = this.beginUsage(input);
       const response = await request({
         url,
         method: input.tool.method,
@@ -86,6 +88,7 @@ export class DeclarativeHttp implements HttpRuntime {
         maxBytes: this.options.config.http_response_bytes ?? 67108864,
         signal,
       });
+      observe?.();
       if (![301, 302, 303, 307, 308].includes(response.status) || !response.location)
         return response;
       if (!input.tool.allow_redirects) throw new Error('HTTP redirects are not approved');
@@ -104,6 +107,11 @@ export class DeclarativeHttp implements HttpRuntime {
     }
     throw new Error('HTTP redirect limit exceeded');
   }
+  private beginUsage(input: HttpRequest) {
+    if (Object.values(input.headers).some((value) => typeof value !== 'string'))
+      return this.options.credentialed?.(input.tool.name);
+  }
+
   private async credential(reference: string): Promise<string | undefined> {
     try {
       return await this.options.secrets.get(reference.slice('secret:'.length));
