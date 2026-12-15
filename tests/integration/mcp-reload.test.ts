@@ -150,6 +150,7 @@ test('GPT-Live replaces the direct catalog on the open control channel', async (
       );
   });
   let skillPath = '';
+  const skillText = '---\nname: alias\ndescription: Fixture skill\n---\nCanonical skill body';
   const f = fixture(
     gpt +
       `[profile.tools]
@@ -164,7 +165,7 @@ command=${JSON.stringify(process.execPath)}
     { liveSockets: peer.factory },
     ({ home, root }) => {
       skillPath = join(root, 'store', 'canonical.md');
-      put(skillPath, '---\nname: alias\ndescription: Fixture skill\n---\nCanonical skill body');
+      put(skillPath, skillText);
       const link = join(home, 'skills', 'alias', 'SKILL.md');
       mkdirSync(dirname(link), { recursive: true });
       symlinkSync(skillPath, link);
@@ -211,7 +212,7 @@ command=${JSON.stringify(process.execPath)}
     outcome(await f.app.tools.invoke('skill_load', { name: 'alias', resource: null })),
   ).toMatchObject({
     status: 'succeeded',
-    result: { path: skillPath, text: expect.stringContaining('Canonical skill body') },
+    result: { path: skillPath, text: skillText },
   });
   expect(peer.requests.filter((frame) => frame['type'] === 'session.start')).toHaveLength(1);
   expect(peer.requests.filter((frame) => frame['type'] === 'response.create')).toHaveLength(0);
