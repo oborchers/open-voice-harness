@@ -19,7 +19,7 @@ function walk(
   function directory(path: string): void {
     try {
       const real = realpathSync(path);
-      if (skillRoot && path === root && dirname(real) === real)
+      if (skillRoot && dirname(real) === real)
         throw new Error('Choose a skill directory inside the filesystem root');
       if (visit(real, path)) return;
       if (seen.has(real)) return;

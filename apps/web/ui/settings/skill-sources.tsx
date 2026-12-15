@@ -375,8 +375,8 @@ export function SkillSources({
     <section className="space-y-4 border-t border-line pt-5">
       <h2 className="text-base font-semibold">Skill sources</h2>
       <p className="text-sm text-muted">
-        Saving or reloading updates the catalog for the next call. The active call keeps its
-        selection. Skill files stay on the server.
+        The next call uses the latest scan. New requests to a separate text model or built-in agent
+        also use it. The active call keeps its selection. Skill files stay on the server.
       </p>
       <LoadResult state={state} signIn={signIn}>
         {(settings) => (
