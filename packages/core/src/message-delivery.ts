@@ -48,10 +48,11 @@ export class MessageDelivery implements AttentionDelivery {
                 },
           )
         : JSON.stringify({
-            messageId: view.message.id,
-            sender: view.details.sender,
-            ...(view.details.taskId ? { taskId: view.details.taskId } : {}),
-            quote: view.details.text,
+            ...store.conversations.modelHistory.quoteMessage(
+              view.message.id,
+              view.details.text,
+              view.details,
+            ),
             options: view.details.options ?? [],
             requestId: requestId(view) ?? null,
           }),

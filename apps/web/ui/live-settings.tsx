@@ -13,6 +13,7 @@ import { AdapterSetting } from './adapter-setting';
 import { SettingsFooter } from './settings-status';
 import { LanguageSetting, ScopedLanguageSetting } from './language-setting';
 import { VoiceModel, VoiceProvider } from './voice-selection';
+import { ModelRoles } from './model-roles';
 
 type Part = 'models' | 'voice';
 type Field = LiveSettings['adapters'][number]['descriptor']['settings'][number];
@@ -72,7 +73,9 @@ export function LiveOptions({
       <h3 id="live-settings-heading" className="sr-only">
         {part === 'models' ? 'Provider and model' : 'Voice and turn detection'}
       </h3>
-      {part === 'models' && status.failed && <VoiceSaveError notice={status.notice} />}
+      {part === 'models' && status.notice && (
+        <ModelSaveStatus notice={status.notice} failed={status.failed} />
+      )}
       {part === 'models' && <VoiceProvider {...{ settings, current, changes, navigate }} />}
       <AdapterFields
         key={`${part}:${settings.selected}`}
@@ -91,27 +94,30 @@ export function LiveOptions({
           )
         }
         reasoning={part === 'models' && renderReasoning(settings, save, status.busy)}
+        models={part === 'models' && <ModelRoles settings={settings} changes={changes} />}
       />
       <SettingsFooter
         status={status}
-        showStatus={part !== 'models' || !status.failed}
+        showStatus={part !== 'models'}
         reset={reset}
-        resetLabel={
-          part === 'voice'
-            ? language?.preferences
-              ? 'Reset voice options'
-              : 'Reset voice'
-            : 'Reset to defaults'
-        }
+        resetLabel={resetLabel(part, language?.preferences !== undefined)}
         disabled={!resetLanguage && !Object.keys(current.overrides).some((key) => here.has(key))}
       />
     </section>
   );
 }
 
-function VoiceSaveError({ notice }: { notice: string }) {
+function resetLabel(part: Part, scopedLanguage: boolean) {
+  if (part === 'models') return 'Reset call model settings';
+  return scopedLanguage ? 'Reset voice options' : 'Reset voice';
+}
+
+function ModelSaveStatus({ notice, failed }: { notice: string; failed: boolean }) {
   return (
-    <p role="alert" className="sticky top-0 z-10 bg-bg py-2 text-sm text-bad">
+    <p
+      role={failed ? 'alert' : 'status'}
+      className={`sticky top-0 z-10 bg-bg py-2 text-sm ${failed ? 'text-bad' : 'text-muted'}`}
+    >
       {notice}
     </p>
   );
@@ -175,6 +181,7 @@ function AdapterFields({
   change,
   language,
   reasoning,
+  models,
 }: {
   part: Part;
   settings: LiveSettings['adapters'][number];
@@ -182,6 +189,7 @@ function AdapterFields({
   change: (key: string, value: AdapterSettingValue) => void;
   language: ReactNode;
   reasoning: ReactNode;
+  models: ReactNode;
 }) {
   const visible = settings.descriptor.settings.filter(
     (field) =>
@@ -228,6 +236,7 @@ function AdapterFields({
               </section>
             )}
             {id === 'voice' && reasoning}
+            {id === 'voice' && models}
           </Fragment>
         );
       })}

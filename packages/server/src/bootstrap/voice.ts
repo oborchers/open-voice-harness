@@ -1,5 +1,5 @@
 import { liveVoice, matchesVoice } from './live-selection-changes';
-import { conversationSummary } from './summary';
+import { conversationSummary, summaryModelId } from './summary';
 import type { Store } from '@ovh/core';
 import type {
   LiveAdapter,
@@ -15,6 +15,7 @@ import type {
   DelegatedUsage,
   VoiceUsageObserver,
   SlotResolver,
+  SummaryTransport,
   Scheduler,
   ResolvedLive,
   SelectedLive,
@@ -73,6 +74,7 @@ export function voiceRelay(
     backgroundWork?: () => boolean;
     hearingCapture?: import('@ovh/core/contracts').HearingCapture | undefined;
     summarySecrets: SlotResolver;
+    summaryTransport?: SummaryTransport | undefined;
     timers?: Scheduler | undefined;
     spend?: LiveSpend | undefined;
     earconAssets?: RuntimeConfig['profile']['earcon_assets'];
@@ -100,7 +102,13 @@ export function voiceRelay(
     token: newToken,
     summary: !resolved.summary
       ? undefined
-      : conversationSummary(store, sessionId, config.profile, undefined, tools.summarySecrets),
+      : conversationSummary(
+          store,
+          sessionId,
+          config.profile,
+          tools.summaryTransport,
+          tools.summarySecrets,
+        ),
     ...voiceHooks(tools),
     input: () => {
       const available = catalog();
@@ -169,7 +177,7 @@ interface ReasoningProvider {
   current(): LiveAdapter;
 }
 
-export function activeCallReasoning(
+export function activeCallModels(
   ready: () => boolean,
   provider: ReasoningProvider,
   selected: () => import('@ovh/core/contracts').LiveVoiceSelection,
@@ -178,9 +186,11 @@ export function activeCallReasoning(
   return () => {
     if (!ready()) return {};
     const selectable = supportsReasoningChange(provider, selected);
+    const summary = provider.resolved().summary ? summaryModelId(provider.profile()) : undefined;
     return {
       callReasoningApplies: selectable ? ('next-response' as const) : ('next-call' as const),
       ...callReasoning(provider, dispatcherOverride, selectable),
+      ...(summary ? { callSummaryModel: summary } : {}),
     };
   };
 }

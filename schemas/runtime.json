@@ -5678,6 +5678,11 @@
           "type": "string",
           "minLength": 1
         },
+        "sourceRef": {
+          "type": "string",
+          "pattern": "^source_[0-9a-f]{32}$",
+          "description": "Conversation-scoped source recorded by the server on authenticated acceptance. Omitted when unverified. Grants no authority."
+        },
         "priority": {
           "$ref": "#/$defs/MessagePriority"
         },
@@ -8976,6 +8981,115 @@
       },
       "required": ["id", "conversationId", "input", "state"]
     },
+    "ModelRoleOverrides": {
+      "type": "object",
+      "description": "Browser overrides of configured connections. Supplied connection blocks replace their overrides. Null restores the profile.",
+      "additionalProperties": false,
+      "properties": {
+        "dispatcher": {
+          "oneOf": [{ "$ref": "#/$defs/ModelConnectionOverride" }, { "type": "null" }]
+        },
+        "summary": {
+          "oneOf": [{ "$ref": "#/$defs/ModelConnectionOverride" }, { "type": "null" }]
+        },
+        "titles": { "enum": ["off", "text", "summary", null] }
+      }
+    },
+    "ModelConnectionOverride": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "model": { "type": "string", "minLength": 1 },
+        "reasoningEffort": {
+          "description": "Use provider-default to omit the effort from requests. Omit the override to inherit it for the configured model.",
+          "enum": ["none", "low", "medium", "high", "xhigh", "max", "provider-default"]
+        }
+      }
+    },
+    "ModelConnectionSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "provider": { "type": "string" },
+        "model": { "type": "string" },
+        "modelOrigin": { "type": "string" },
+        "reasoningEffort": { "type": "string" },
+        "effortOrigin": { "type": "string" },
+        "inheritedModel": { "type": "string" },
+        "inheritedEffort": { "type": "string" },
+        "inheritedEffortOrigin": { "type": "string" },
+        "overrides": { "$ref": "#/$defs/ModelConnectionOverride" },
+        "choices": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "model": { "type": "string" },
+              "label": { "type": "string" },
+              "efforts": { "type": "array", "items": { "type": "string" } },
+              "defaultEffort": { "type": "string" },
+              "titleEligible": { "type": "boolean" }
+            },
+            "required": ["model", "label", "titleEligible"]
+          }
+        }
+      },
+      "required": [
+        "provider",
+        "model",
+        "modelOrigin",
+        "effortOrigin",
+        "inheritedModel",
+        "inheritedEffortOrigin",
+        "overrides",
+        "choices"
+      ]
+    },
+    "ModelRoleSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "dispatcher": { "$ref": "#/$defs/ModelConnectionSettings" },
+        "summary": { "$ref": "#/$defs/ModelConnectionSettings" },
+        "summaries": { "enum": ["model", "local", "off"] },
+        "typed": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "source": { "enum": ["dispatcher", "live-adapter", "none"] },
+            "model": { "type": "string" },
+            "sharedReasoning": { "const": true }
+          },
+          "required": ["source"]
+        },
+        "callControl": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "source": { "enum": ["dispatcher", "live-reasoning", "voice"] },
+            "model": { "type": "string" }
+          },
+          "required": ["source"]
+        },
+        "titles": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "selected": { "enum": ["off", "text", "summary"] },
+            "inherited": { "enum": ["off", "text", "summary"] },
+            "origin": { "type": "string" },
+            "overridden": { "type": "boolean" },
+            "available": {
+              "type": "array",
+              "items": { "enum": ["text", "summary"] }
+            }
+          },
+          "required": ["selected", "inherited", "origin", "overridden", "available"]
+        }
+      },
+      "required": ["typed", "callControl", "summaries", "titles"]
+    },
     "LiveSettingsInput": {
       "type": "object",
       "additionalProperties": false,
@@ -8998,6 +9112,7 @@
         "adapter": {
           "$ref": "#/$defs/AdapterName"
         },
+        "modelRoles": { "$ref": "#/$defs/ModelRoleOverrides" },
         "adapters": {
           "type": "object",
           "additionalProperties": {
@@ -9239,6 +9354,8 @@
           "items": { "$ref": "#/$defs/AgentExecutionChoice" },
           "description": "Configured agent execution routes, separate from the call model."
         },
+        "modelRoles": { "$ref": "#/$defs/ModelRoleSettings" },
+        "callSummaryModel": { "type": "string" },
         "typedInput": {
           "type": "object",
           "additionalProperties": false,
@@ -9255,6 +9372,28 @@
         }
       },
       "required": ["selected", "selectedOrigin", "adapters", "applies"]
+    },
+    "UpdateCheckPreference": {
+      "description": "Whether this server checks for a newer release when the Updates page is open.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" }
+      },
+      "required": ["enabled"]
+    },
+    "UpdateSettings": {
+      "description": "The running build and the state of its background release check.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "runningVersion": { "type": "string" },
+        "status": { "enum": ["disabled", "checking", "unavailable", "current", "available"] },
+        "availableVersion": { "type": "string" },
+        "instructions": { "type": "string" }
+      },
+      "required": ["enabled", "runningVersion", "status"]
     },
     "CallLimitsInput": {
       "type": "object",
@@ -10048,6 +10187,10 @@
         "overrides": {
           "$ref": "#/$defs/AdapterSettingsValues"
         },
+        "defaultOrigins": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        },
         "origins": {
           "type": "object",
           "additionalProperties": {
@@ -10834,7 +10977,7 @@
           {
             "in": "query",
             "name": "catalog",
-            "description": "Set false to use the static model catalog without provider lookups.",
+            "description": "Set false to use local model choices and cached results without provider lookups.",
             "schema": { "type": "boolean", "default": true }
           }
         ]
@@ -10846,10 +10989,19 @@
           {
             "in": "query",
             "name": "catalog",
-            "description": "Set false to use the static model catalog without provider lookups.",
+            "description": "Set false to use local model choices and cached results without provider lookups.",
             "schema": { "type": "boolean", "default": true }
           }
         ]
+      }
+    },
+    "/v1/settings/updates": {
+      "get": {
+        "response": "UpdateSettings"
+      },
+      "put": {
+        "request": "UpdateCheckPreference",
+        "response": "UpdateSettings"
       }
     },
     "/v1/settings/call-limits": {

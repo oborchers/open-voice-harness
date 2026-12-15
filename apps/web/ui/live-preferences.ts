@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import type { CallStatus, LiveSettingsInput } from '@ovh/core/contracts';
 import { ApiError, type Api } from '../platform/api';
 import type { BrowserEnv } from '../platform/browser';
@@ -19,7 +19,6 @@ export function useLivePreferences(
   const { state, live, viewed, callStatusRevision } = workspace;
   const calling = workspace.calling || !!displayedCall;
   const connected = state.phase === 'active' && state.status !== 'reconnecting';
-  const includeCatalog = section === '' || section === 'models' || section === 'voice';
   const refreshKey = JSON.stringify([
     live ?? viewed,
     calling,
@@ -28,25 +27,25 @@ export function useLivePreferences(
     displayedCall?.id,
     displayedCall?.state,
     callStatusRevision,
-    includeCatalog,
   ]);
-  const loaded = useLoaded(() => api.liveSettings(includeCatalog), true, refreshKey);
+  const loaded = useLoaded(() => api.liveSettings(false), true, refreshKey);
+  const { replace } = loaded;
+  const { catalog, refreshCatalog } = useVoiceCatalog(api, replace);
   const settings = loaded.data?.value;
   const status = useSaveStatus(env, (error) =>
     error instanceof ApiError && error.reason
       ? error.reason
-      : 'Voice settings could not be saved. Try again.',
+      : 'Settings could not be saved. Try again.',
   );
   const save = (value: LiveSettingsInput) =>
     void status.run(async () => {
-      loaded.replace(await api.saveLiveSettings(value, includeCatalog));
+      replace(await api.saveLiveSettings(value, false));
     });
   const result = settings?.call;
   const watchId =
     result?.status === 'applied' || result?.status === 'pending' ? result.changeId : undefined;
-  const { replace } = loaded;
   useEffect(() => {
-    if (!calling || status.busy || !watchId) return;
+    if (!calling || status.busy || catalog === 'loading' || !watchId) return;
     let current = true;
     let reading = false;
     let ticks = 0;
@@ -55,7 +54,7 @@ export function useLivePreferences(
       if (reading) return;
       reading = true;
       void api
-        .liveSettings(includeCatalog)
+        .liveSettings(false)
         .then(
           (next) => {
             if (!current) return;
@@ -71,8 +70,35 @@ export function useLivePreferences(
       current = false;
       stop();
     };
-  }, [api, env, calling, status.busy, watchId, replace, includeCatalog]);
-  return { loaded, settings, status, save, displayedCall };
+  }, [api, env, calling, status.busy, watchId, replace, catalog]);
+  return {
+    loaded,
+    settings,
+    status: { ...status, busy: status.busy || catalog === 'loading' },
+    save,
+    displayedCall,
+    catalog,
+    refreshCatalog,
+  };
+}
+
+function useVoiceCatalog(
+  api: Api,
+  replace: (value: Awaited<ReturnType<Api['liveSettings']>>) => void,
+) {
+  const [catalog, setCatalog] = useState<'loading' | 'failed'>();
+  return {
+    catalog,
+    async refreshCatalog(this: void) {
+      setCatalog('loading');
+      try {
+        replace(await api.liveSettings(true));
+        setCatalog(undefined);
+      } catch {
+        setCatalog('failed');
+      }
+    },
+  };
 }
 
 export type LivePreferences = ReturnType<typeof useLivePreferences>;

@@ -8,7 +8,7 @@ import {
   summaryEndpoint,
 } from '@ovh/live';
 import { openDatabase } from '../../packages/server/src/platform/database';
-import { clock, identity } from '../../packages/server/src/platform/runtime';
+import { digest, clock, identity } from '../../packages/server/src/platform/runtime';
 import { summaryTransport } from '../../packages/server/src/platform/summary';
 
 // One explicitly invoked request only. No retries and no conversation/provider connection.
@@ -25,7 +25,7 @@ if (
   throw new Error('Require --max-usd in (0,0.01] and --requests 1');
 const fake = args.includes('--fake');
 const path = args.includes('--state') ? value('--state')! : '.ovh/state/summary-probe.sqlite';
-const store = new Store(openDatabase(resolve(path)), clock, identity);
+const store = new Store(openDatabase(resolve(path)), clock, identity, { digest });
 let reservation: number | undefined;
 try {
   const id = store.resume('summary-probe').id;

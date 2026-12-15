@@ -26,6 +26,18 @@ function providerPath(path: string): boolean {
   );
 }
 
+// The update check reads the official release for this distribution.
+const projectRelease = 'https://api.github.com/repos/oborchers/open-voice-harness/releases/latest';
+
+function isProjectRelease(path: string, text: string, index: number): boolean {
+  const quote = text[index - 1];
+  return (
+    path === 'packages/server/src/platform/release-settings.ts' &&
+    (quote === "'" || quote === '"') &&
+    text.startsWith(`${projectRelease}${quote}`, index)
+  );
+}
+
 export function neutrality(path: string, text: string, config = privatePatterns()): string[] {
   const errors: string[] = [];
   errors.push(...trackedNeutrality(path, text, config));
@@ -35,7 +47,8 @@ export function neutrality(path: string, text: string, config = privatePatterns(
     if (
       host &&
       !/^(localhost|127\.0\.0\.1|example\.(org|com|net)|json-schema\.org)$/.test(host) &&
-      !(providerPath(path) && vocabulary.hosts.includes(host))
+      !(providerPath(path) && vocabulary.hosts.includes(host)) &&
+      !isProjectRelease(path, text, match.index)
     )
       errors.push(`${path}: non-neutral host ${host}`);
   }

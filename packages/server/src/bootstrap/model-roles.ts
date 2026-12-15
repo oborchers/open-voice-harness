@@ -1,0 +1,71 @@
+import type {
+  EffectiveConfig,
+  ModelRoleOverrides,
+  ModelRoleSettings,
+  SelectedLive,
+} from '@ovh/core/contracts';
+import { fakeSummaryAdapter } from '@ovh/live';
+import { modelConnectionSettings } from './model-role-connections';
+import { titleCredentialReference } from './title-model';
+import { textModelConnection } from './typed-model';
+
+function typedConnection(
+  profile: EffectiveConfig['values']['profile'],
+  live: SelectedLive,
+): ModelRoleSettings['typed'] {
+  const selected = textModelConnection(profile, live);
+  if (!selected) return { source: 'none' };
+  return {
+    source: selected.source,
+    model: selected.config.model,
+    ...(selected.source === 'live-adapter' && selected.sharesDelegation
+      ? { sharedReasoning: true }
+      : {}),
+  };
+}
+
+function callControl(
+  dispatcher: ModelRoleSettings['dispatcher'],
+  live: SelectedLive,
+): ModelRoleSettings['callControl'] {
+  const { needsDispatcher, delegationSelection, connection } = live.resolved;
+  if (needsDispatcher && dispatcher) return { source: 'dispatcher', model: dispatcher.model };
+  if (delegationSelection) return { source: 'live-reasoning', model: delegationSelection.model };
+  return { source: 'voice', ...(connection.model ? { model: connection.model } : {}) };
+}
+
+export function modelRoles(
+  base: EffectiveConfig,
+  effective: EffectiveConfig,
+  saved: ModelRoleOverrides | undefined,
+  live: SelectedLive,
+): ModelRoleSettings {
+  const { profile } = effective.values;
+  const dispatcher = modelConnectionSettings(base, effective, 'dispatcher', saved?.dispatcher);
+  const summary = modelConnectionSettings(base, effective, 'summary', saved?.summary);
+  return {
+    ...(dispatcher ? { dispatcher } : {}),
+    ...(summary ? { summary } : {}),
+    summaries: summaryMode(live, profile),
+    typed: typedConnection(profile, live),
+    callControl: callControl(dispatcher, live),
+    titles: {
+      selected: profile.conversation_title_model ?? 'off',
+      inherited: base.values.profile.conversation_title_model ?? 'off',
+      origin: effective.origins['profile.conversation_title_model'] ?? 'defaults',
+      overridden: saved?.titles != null,
+      available: (['text', 'summary'] as const).filter((choice) =>
+        titleCredentialReference({ ...profile, conversation_title_model: choice }),
+      ),
+    },
+  };
+}
+
+function summaryMode(
+  live: SelectedLive,
+  profile: EffectiveConfig['values']['profile'],
+): ModelRoleSettings['summaries'] {
+  if (!live.resolved.summary) return 'off';
+  if (profile.summary?.adapter === fakeSummaryAdapter) return 'local';
+  return profile.summary?.adapter === 'responses' ? 'model' : 'off';
+}

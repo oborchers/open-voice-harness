@@ -2,6 +2,7 @@ import {
   Activity,
   Bot,
   Cable,
+  Download,
   Gauge,
   KeyRound,
   Mic,
@@ -22,8 +23,8 @@ export const groups = [
         id: 'models',
         label: 'Models',
         icon: Sparkles,
-        description: 'Choose the voice and reasoning models, and set call limits.',
-        chips: ['This working folder', 'Next call'],
+        description: 'Manage models for calls, typed messages, summaries and conversation titles.',
+        chips: ['This working folder'],
       },
       {
         id: 'voice',
@@ -118,6 +119,14 @@ export const groups = [
         icon: Activity,
         description: 'Read-only values in effect for the next conversation, with their sources.',
         chips: ['Read-only', 'Next call'],
+      },
+      {
+        id: 'updates',
+        label: 'Updates',
+        icon: Download,
+        description:
+          'See which version this server is running and whether a newer release is available.',
+        chips: [],
       },
     ],
   },

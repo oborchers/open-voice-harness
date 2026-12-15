@@ -129,6 +129,8 @@ function recordingConnection(
   const signature = context.digest.hash(
     JSON.stringify({
       profile: recording.profile,
+      // Older recordings may have quotes without the authenticated source reference.
+      historyFormat: 2,
       settings,
     }),
   );
@@ -144,7 +146,7 @@ function recordingConnection(
   if (source)
     for (const { sequence } of entries)
       if (sequence > source.through) gaps.set(sequence, { sequence });
-  const continuation = source ? continuationContext(input, entries, gaps) : undefined;
+  const continuation = source ? continuationContext(input, entries, gaps, context) : undefined;
   const confirmed = new Set<string>();
   let complete: LiveRecording['finished'] | undefined;
   return {
@@ -158,6 +160,14 @@ function recordingConnection(
         finish(
           result
             ? () => {
+                // A fork can inherit an unacknowledged quote even if local replay omits it.
+                if (
+                  store.conversations.modelHistory.hasUnconfirmedCallQuote(
+                    sessionId,
+                    input.providerGen,
+                  )
+                )
+                  return;
                 const history = store.conversations.voiceHistory(sessionId);
                 const appended = continuation !== undefined && confirmed.has(continuation.id);
                 return {
@@ -226,15 +236,26 @@ function continuationContext(
   input: VoiceInput,
   entries: TranscriptEntry[],
   gaps: Map<number, Gap>,
+  { store, sessionId }: ConnectionContext,
 ): ExternalEnvelope {
   return internalEnvelope({
     id: `fork_history_${input.providerGen}`,
     time: input.stateBrief.time,
     text: JSON.stringify({
       current_state: input.stateBrief.text,
-      saved_history: entries.flatMap(({ sequence, role, text, taskId, attachments }) => {
+      saved_history: entries.flatMap(({ sequence, role, text, taskId, attachments, messageId }) => {
         const gap = gaps.get(sequence);
-        return gap ? [{ role, text: text.slice(0, gap.prefix), taskId, attachments }] : [];
+        if (!gap) return [];
+        const backChannel = role === 'agent' && messageId;
+        const external = backChannel
+          ? store.conversations.modelHistory.historyMessage(sessionId, messageId, text, 'restored')
+          : undefined;
+        if (backChannel && !external) return [];
+        return [
+          external
+            ? { role, external }
+            : { role, text: text.slice(0, gap.prefix), taskId, attachments },
+        ];
       }),
     }),
   });

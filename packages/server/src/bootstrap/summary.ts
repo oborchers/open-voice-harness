@@ -16,6 +16,12 @@ import { scheduler } from '../platform/provider';
 import { identity } from '../platform/runtime';
 import { summaryTransport } from '../platform/summary';
 
+export function summaryModelId(profile: RuntimeConfig['profile']) {
+  if (profile.summary?.adapter === 'responses')
+    return profile.summary.model ?? summaryDefaults.model;
+  if (profile.summary?.adapter === fakeSummaryAdapter) return fakeSummaryAdapter;
+}
+
 export function validateSummaryProfile(profile: RuntimeConfig['profile']): void {
   const config = profile.summary;
   if (!config || config.adapter === 'none') return;

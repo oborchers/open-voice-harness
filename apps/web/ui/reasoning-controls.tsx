@@ -9,6 +9,7 @@ import type {
 } from '@ovh/core/contracts';
 import { Button } from './button';
 import { SettingSelect } from './setting-select';
+import { settingSource } from './setting-source';
 
 const inherit = 'inherit-profile';
 const custom = 'custom-model';
@@ -20,13 +21,16 @@ export function reasoningSettings(settings: LiveSettings | undefined) {
     (field) => field.applies === 'next-response' && field.optionsBy,
   );
   const model = adapter?.descriptor.settings.find((field) => field.key === effort?.optionsBy?.key);
-  return adapter && model && effort ? { adapter, model, effort } : undefined;
+  return adapter && model && effort
+    ? { adapter, model, effort, sharesTyped: settings?.modelRoles?.typed.sharedReasoning === true }
+    : undefined;
 }
 
 export type ReasoningSettings = {
   adapter: LiveAdapterSettings;
   model: LiveSettingField;
   effort: LiveSettingField;
+  sharesTyped?: boolean;
 };
 type Save = (input: LiveSettingsInput) => void;
 
@@ -121,6 +125,41 @@ export function CustomModel({
   );
 }
 
+function inheritEffortLabel({ adapter, effort }: ReasoningSettings, model: string) {
+  const profileEffort = adapter.defaults[effort.key];
+  const origin = adapter.defaultOrigins?.[effort.key] ?? 'defaults';
+  const fallback = knownDefault(effort, model);
+  const label = (value: typeof profileEffort) =>
+    effort.options?.find((option) => option.value === value)?.label ?? String(value);
+  if (profileEffort !== undefined && profileEffort !== providerDefault)
+    return `Inherit ${label(profileEffort)} (${settingSource(origin)})`;
+  const detail = [
+    ...(fallback !== providerDefault ? [label(fallback)] : []),
+    ...(origin !== 'defaults' ? [settingSource(origin)] : []),
+  ].join(', ');
+  return detail ? `Inherit provider default (${detail})` : 'Inherit provider default';
+}
+
+function reasoningEffortOptions(settings: ReasoningSettings, model: string) {
+  const { adapter, effort } = settings;
+  const profileEffort = adapter.defaults[effort.key];
+  const inheritDisabled =
+    typeof profileEffort === 'string' && !allowed(effort, model, profileEffort);
+  const unsupported = `Not supported by ${modelLabel(settings, model)}`;
+  const inheritLabel = inheritEffortLabel(settings, model);
+  return [
+    {
+      value: inherit,
+      label: inheritDisabled ? `${inheritLabel} (${unsupported})` : inheritLabel,
+      disabled: inheritDisabled,
+    },
+    ...(effort.options ?? []).map(({ value, label }) => {
+      const disabled = !allowed(effort, model, value);
+      return { value, label: disabled ? `${label} (${unsupported})` : label, disabled };
+    }),
+  ];
+}
+
 export function ReasoningControls({
   settings,
   save,
@@ -140,23 +179,14 @@ export function ReasoningControls({
     ...listed,
   ].map(({ value, label }) => ({ value: `model:${value}`, label }));
   const choices = [...modelOptions, { value: custom, label: 'Enter a custom model ID…' }];
-  const profileEffort = adapter.defaults[effort.key];
-  const inheritDisabled =
-    typeof profileEffort === 'string' && !allowed(effort, modelValue, profileEffort);
-  const unsupported = `Not supported by ${modelLabel(settings, modelValue)}`;
-  const effortOptions = [
-    {
-      value: inherit,
-      label: inheritDisabled ? `Use profile setting (${unsupported})` : 'Use profile setting',
-      disabled: inheritDisabled,
-    },
-    ...(effort.options ?? []).map(({ value, label }) => {
-      const disabled = !allowed(effort, modelValue, value);
-      return { value, label: disabled ? `${label} (${unsupported})` : label, disabled };
-    }),
-  ];
+  const effortOptions = reasoningEffortOptions(settings, modelValue);
   return (
     <div className="space-y-3">
+      {settings.sharesTyped && (
+        <p className="text-xs text-muted">
+          This connection handles call reasoning and typed replies sent to the text model.
+        </p>
+      )}
       <SettingSelect
         label={model.label}
         value={editing ? custom : `model:${modelValue}`}
