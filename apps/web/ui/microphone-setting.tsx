@@ -50,7 +50,7 @@ export function MicrophoneSetting({
     replace(devices);
     accessChanged();
   });
-  const failure = error || accessError || (failed ? 'Microphones could not be listed.' : '');
+  const failure = [error, accessError, failed && 'Microphones could not be listed.'].find(Boolean);
   return (
     <section className="space-y-3">
       <AudioDeviceSetting

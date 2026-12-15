@@ -138,6 +138,7 @@ function devicesChanged(page: Page, missingInput: boolean, missingOutput: boolea
 function fakeProvider(peer: Page) {
   let starts = 0;
   let opens = 0;
+  let catalogReads = 0;
   const providerErrors: string[] = [];
   const liveSockets: LiveSocketFactory = {
     open(events) {
@@ -207,8 +208,15 @@ function fakeProvider(peer: Page) {
     },
   };
   return {
-    ports: { liveSockets, webRtc, liveModelGet: () => Promise.reject(new Error('Offline test')) },
-    evidence: () => ({ opens, starts, providerErrors }),
+    ports: {
+      liveSockets,
+      webRtc,
+      liveModelGet: () => {
+        catalogReads++;
+        return Promise.reject(new Error('Offline test'));
+      },
+    },
+    evidence: () => ({ opens, starts, catalogReads, providerErrors }),
   };
 }
 
@@ -271,8 +279,8 @@ async function exerciseLocalTools(page: Page) {
 
   await testMicrophone(page).press('Enter');
   await page.getByRole('button', { name: 'Stop microphone test', exact: true }).waitFor();
-  await page.getByRole('link', { name: 'Models', exact: true }).click();
-  await page.getByRole('combobox', { name: 'Voice provider', exact: true }).waitFor();
+  await page.getByRole('link', { name: 'Approvals', exact: true }).click();
+  await page.getByRole('heading', { name: 'Approvals', exact: true }).waitFor();
   expect(await observeAudio(page)).toMatchObject({ liveTracks: 0, liveContexts: 0 });
 }
 
@@ -332,7 +340,12 @@ implementation="manual"
       await main.goto(runtime.url + 'settings/device');
       await exerciseLocalTools(main);
       expect(await currentCall(main)).toBeNull();
-      expect(provider.evidence()).toEqual({ opens: 0, starts: 0, providerErrors: [] });
+      expect(provider.evidence()).toEqual({
+        opens: 0,
+        starts: 0,
+        catalogReads: 0,
+        providerErrors: [],
+      });
       expect(
         runtime.store
           .events(0)
@@ -395,7 +408,7 @@ implementation="manual"
         (await observeAudio(main)).outputs.filter((item) => item.kind === kind).at(-1)?.id,
       ).toBe('headset-out');
       expect((await currentCall(main))?.id).toBe(call.id);
-      expect(provider.evidence()).toEqual({ opens: 1, starts: 1, providerErrors: [] });
+      expect(provider.evidence()).toMatchObject({ opens: 1, starts: 1, providerErrors: [] });
 
       await main.getByRole('button', { name: 'Open call view' }).click();
       const callView = main.getByRole('dialog', { name: 'Call view' });

@@ -33,21 +33,29 @@ test('sink support, selection and fallback are shared by both playback paths', a
   const denied = sink(['', 'headset'], 'speakers');
   expect(await routeAudio(denied as unknown as AudioContext, 'headset')).toBe('speakers');
   expect(await routeAudio(denied as unknown as AudioContext, '')).toBe('speakers');
-  expect(await routeAudio({ sinkId: { type: 'none' } } as AudioContext, 'headset')).toBe('');
+  expect(await routeAudio({ sinkId: { type: 'none' } } as unknown as AudioContext, 'headset')).toBe(
+    '',
+  );
   expect(await routeAudio({} as HTMLAudioElement, 'headset')).toBe('');
 });
 
 test('the device picker lists explicit outputs only and checks both sink APIs', async () => {
-  const entries = [
+  const entries: MediaDeviceInfo[] = [
     { kind: 'audioinput', deviceId: 'mic' },
     { kind: 'audiooutput', deviceId: '' },
     { kind: 'audiooutput', deviceId: 'default' },
     { kind: 'audiooutput', deviceId: 'headset' },
-  ];
+  ].map((entry) => ({
+    ...entry,
+    kind: entry.kind as MediaDeviceKind,
+    label: '',
+    groupId: '',
+    toJSON: () => ({}),
+  }));
   const output = audioOutputs({
     mediaDevices: { enumerateDevices: () => Promise.resolve(entries) },
   } as unknown as Navigator);
-  expect(await output.list()).toEqual([entries[3]]);
+  expect(await output.list()).toEqual([entries[3]!]);
   const context = Object.getOwnPropertyDescriptor(globalThis, 'AudioContext');
   const element = Object.getOwnPropertyDescriptor(globalThis, 'HTMLMediaElement');
   const set = (key: string, value: unknown) =>
