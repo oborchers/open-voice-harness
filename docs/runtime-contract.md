@@ -3156,7 +3156,8 @@ Send `POST /v1/settings/instructions` from the browser to read local rule
 files again. This updates the next snapshot for the working folder.
 The active call, including reconnections and provider renewals, keeps its
 original rules. Messages routed directly through that call keep its rules
-too. Text-model requests keep the snapshot they had when accepted.
+too. Text-model requests and built-in agent tasks keep the snapshot they
+had when accepted, including while queued.
 Reloading rules does not change installed skills, start tools or providers,
 edit files or switch conversations.
 

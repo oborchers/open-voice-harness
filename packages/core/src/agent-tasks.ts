@@ -14,7 +14,7 @@ import {
 import { requestCancellation } from './agent-cancellation';
 import { forwardFollowUp, steeringBackend } from './agent-follow-up';
 import type { CancellationPresentation } from './agent-cancellation';
-import { conversationId, taskTitle } from './backend-contracts';
+import { conversationId, prepareAgentSubmission, taskTitle } from './backend-contracts';
 import { askMessageForRequest } from './messages';
 import {
   requestFingerprint,
@@ -254,7 +254,6 @@ export class AgentTasks {
       resumeSessionId?: string;
     },
   ): Promise<void> {
-    const { key, attachments } = input;
     let submitted = false,
       expired = false;
     const expire = () => {
@@ -269,6 +268,7 @@ export class AgentTasks {
         : () => {};
     this.starts.set(taskId, stop);
     try {
+      const submit = prepareAgentSubmission(target.backend);
       await this.start(name);
       if (this.closed || expired) return;
       if (this.task(taskId).state === 'cancel_requested') {
@@ -280,15 +280,15 @@ export class AgentTasks {
       const task = this.task(taskId);
       this.write(taskId, 'starting', { ...task.data, backendGen: generation });
       submitted = true;
-      const acceptance = await target.backend.submit({
+      const acceptance = await submit({
         agentId: target.id,
         taskId,
         sessionId: this.ports.sessionId,
         prompt,
         title: task.data.title,
         conversationId: task.conversationId,
-        idempotencyKey: task.data['requester'] ? taskId : key,
-        attachments,
+        idempotencyKey: task.data['requester'] ? taskId : input.key,
+        attachments: input.attachments,
         ...folderFromTask(task.data),
         ...(input.resumeSessionId ? { resumeSessionId: input.resumeSessionId } : {}),
       });

@@ -12,7 +12,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { trust, configuration } from '@ovh/server';
-import { conversationId } from '@ovh/core';
+import { conversationId, taskText } from '@ovh/core';
 import type { InstructionSettings, ModelTurn, TypedMessage } from '@ovh/core/contracts';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { skillCatalog, sourcePrompt } from '@ovh/tools';
@@ -20,6 +20,8 @@ import type { JsonValue } from '@ovh/core/contracts';
 import { loadSources } from '../../packages/server/src/bootstrap/sources';
 import { sourceFile, skillResource } from '../../packages/server/src/platform/source-files';
 import { client, geminiPeer, provider } from './live-tool-helper';
+import { modelPeer } from './model-peer';
+import { waitAgentTask } from './agent-wait';
 
 const cleanup: (() => void)[] = [];
 afterEach(() => {
@@ -153,6 +155,64 @@ ${gpt ? 'responsesModel="fixture"' : ''}`,
     expect(readFileSync(newRule, 'utf8')).toBe('PROJECT_AFTER_RELOAD');
   },
 );
+
+test('builtin tasks retain the rules accepted for running and queued work across reload', async () => {
+  const release = Promise.withResolvers<void>();
+  const peer = modelPeer(
+    'openai-compatible',
+    'sequence',
+    { name: 'skills_list', input: { offset: 0 } },
+    (requestNumber) => (requestNumber === 1 ? release.promise : Promise.resolve()),
+  );
+  cleanup.push(() => {
+    release.resolve();
+    peer.close();
+  });
+  const opts = workspace(
+    `[profile.agents.worker]
+backend="builtin"
+prompt="BUILTIN_AGENT_PROMPT"
+maxConcurrentTasks=1
+[profile.agents.worker.model]
+adapter="openai-compatible"
+model="fixture"
+base_url="${peer.url}"`,
+  );
+  put(join(opts.cwd, 'CLAUDE.md'), 'ORIGINAL_BUILTIN_RULE');
+  trust(opts);
+  const runtime = launch(opts);
+  const submit = (name: string) => runtime.agents.submit('worker', taskText(name), name).taskId;
+  const running = submit('Running');
+  await peer.ready;
+  const queued = submit('Queued');
+  await waitAgentTask(runtime.store, queued, 'queued');
+  put(join(opts.cwd, 'AGENTS.md'), 'RELOADED_BUILTIN_RULE');
+  const response = await fetch(new URL('/v1/settings/instructions', runtime.url), {
+    method: 'POST',
+  });
+  expect(response.status).toBe(200);
+  const fresh = submit('After reload');
+  await waitAgentTask(runtime.store, fresh, 'queued');
+  expect(peer.requests).toHaveLength(1);
+  release.resolve();
+  await Promise.all(
+    [running, queued, fresh].map((id) => waitAgentTask(runtime.store, id, 'completed')),
+  );
+  const systems = peer.requests.map(
+    ({ body }) =>
+      (body['messages'] as { role: string; content: string }[]).find(
+        ({ role }) => role === 'system',
+      )?.content,
+  );
+  expect(systems).toHaveLength(4);
+  expect(systems[3]).toContain('RELOADED_BUILTIN_RULE');
+  expect(systems[3]).not.toContain('ORIGINAL_BUILTIN_RULE');
+  for (const system of systems.slice(0, 3)) {
+    expect(system).toContain('ORIGINAL_BUILTIN_RULE');
+    expect(system).not.toContain('RELOADED_BUILTIN_RULE');
+  }
+  for (const system of systems) expect(system).toContain('BUILTIN_AGENT_PROMPT');
+});
 
 test('rules use OVH global and trusted project conventions, excluding foreign globals', () => {
   const opts = workspace();

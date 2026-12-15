@@ -55,9 +55,11 @@ function RuleSnapshot({
   return (
     <section className="space-y-2">
       <h3 className="font-medium">{title}</h3>
-      {call && (
-        <p className="text-xs text-muted">Text sent directly to this call follows its rules.</p>
-      )}
+      <p className="text-xs text-muted">
+        {call
+          ? 'Text sent directly to this call follows its rules.'
+          : 'New text requests and built-in agent tasks also use these rules.'}
+      </p>
       <p className="text-xs text-muted">
         {levels.some(({ file }) => file?.loaded) ? 'Loaded at' : 'Checked at'}{' '}
         <time dateTime={loadedAt}>
@@ -119,7 +121,7 @@ export function Personalization({
               Rules could not be reloaded. Try again.
             </p>
           )}
-          <RuleSnapshot title="Next call and new text requests" snapshot={next} />
+          <RuleSnapshot title="Next call" snapshot={next} />
           {active && <RuleSnapshot title="Active call" snapshot={active} call />}
           {!projectTrusted && (
             <p className="text-sm text-muted">

@@ -167,7 +167,7 @@ export function toolServices(
   const profile = config.values.profile;
   const rules = ports.rules ?? workspaceRules(loaded);
   const local = loadSources(loaded, hookLayers(loaded), rules.current());
-  const { sources, prompt } = local;
+  const { sources } = local;
   const diagnostic = (message: string) =>
     store.recordEvent(sessionId, 'sources.diagnostic', { message });
   sources.diagnostics?.forEach(diagnostic);
@@ -218,7 +218,6 @@ export function toolServices(
     mcp,
     remoteTasks,
     sources,
-    prompt,
     ruleState,
     runtime,
     hostedTools,
