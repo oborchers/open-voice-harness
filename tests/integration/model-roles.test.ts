@@ -330,6 +330,45 @@ test('Gemini Live works independently and title changes require model-specific e
   expect(text.requests).toHaveLength(1);
 });
 
+test('role overrides leave the configuration of a built-in agent on the same model intact', async () => {
+  const voice = provider();
+  const agent = `
+[profile.agents.worker]
+backend = "builtin"
+[profile.agents.worker.model]
+adapter = "openai"
+model = "gpt-6.1-terra"
+reasoning_effort = "medium"
+max_output_tokens = 128
+input_cost_per_token = 0.000003
+output_cost_per_token = 0.000004
+`;
+  const f = fixture(`conversation_title_model = "summary"\n${gpt}${dispatcher}${summary}${agent}`, {
+    liveSockets: voice.factory,
+    summaryTransport: fakeSummary().port,
+  });
+  const agents = () => f.app.config.values.profile.agents;
+  const original = structuredClone(agents());
+  expect(original?.['worker']?.model).toMatchObject({
+    model: 'gpt-6.1-terra',
+    reasoning_effort: 'medium',
+    max_output_tokens: 128,
+  });
+  const changes: LiveSettingsInput[] = [
+    { modelRoles: { dispatcher: { model: 'gpt-6.2-sol', reasoningEffort: 'high' } } },
+    { modelRoles: { summary: { model: 'gpt-6-luna', reasoningEffort: 'high' } } },
+    { modelRoles: { titles: 'off' } },
+    { adapters: { 'gpt-live': { configVersion: 1, values: { responsesEffort: 'high' } } } },
+    { modelRoles: { dispatcher: null, summary: null, titles: null } },
+  ];
+  for (const change of changes) {
+    await f.read(change);
+    expect(agents()).toEqual(original);
+  }
+  f.restart();
+  expect(agents()).toEqual(original);
+});
+
 test('a configured client dispatcher is shared and Gemini starts without any additional model', async () => {
   const gptVoice = provider();
   const shared = fixture(

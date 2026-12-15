@@ -108,11 +108,7 @@ function supportedResponses(profile: Profile, role: Connection) {
   return role === 'summary' || hasResponsesChoices(profile.dispatcher!);
 }
 
-export function validateConnection(
-  profile: Profile,
-  role: Connection,
-  change: ModelConnectionOverride,
-) {
+function validateConnection(profile: Profile, role: Connection, change: ModelConnectionOverride) {
   const models = selectableModels(profile, role);
   const model = change.model ?? models[0];
   if (!model || !models.includes(model))
