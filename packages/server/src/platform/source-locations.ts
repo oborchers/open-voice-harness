@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { RuntimeConfig } from '@ovh/core/contracts';
@@ -6,7 +5,7 @@ import { environment, globalFolder } from './runtime';
 
 export interface SourceLocation {
   name: string;
-  rules: string[];
+  ruleRoot?: string;
   skills: string[];
   agents: { root: string; format: 'claude-markdown' | 'codex-toml' | 'opencode-markdown' }[];
 }
@@ -59,7 +58,6 @@ function nativeLocation(
 ): SourceLocation {
   return {
     name,
-    rules: [],
     skills: [
       join(codex, 'skills'),
       join(open, 'skills'),
@@ -81,7 +79,7 @@ export function sourceLocations(loaded: SourceWorkspace): SourceLocation[] {
   const claude = (standard && environment('CLAUDE_CONFIG_DIR')) || join(user, '.claude');
   const xdg = (standard && environment('XDG_CONFIG_HOME')) || join(user, '.config');
   const global = nativeLocation('global', user, codex, claude, join(xdg, 'opencode'));
-  global.rules.push(join(loaded.home, 'AGENTS.md'));
+  global.ruleRoot = loaded.home;
   global.skills.push(join(loaded.home, 'skills'));
   return [
     global,
@@ -93,12 +91,7 @@ export function sourceLocations(loaded: SourceWorkspace): SourceLocation[] {
         join(base, '.claude'),
         join(base, '.opencode'),
       );
-      const override = join(base, 'AGENTS.override.md');
-      location.rules.push(
-        existsSync(override) ? override : join(base, 'AGENTS.md'),
-        join(base, 'CLAUDE.md'),
-        join(base, '.claude/CLAUDE.md'),
-      );
+      location.ruleRoot = base;
       location.skills.push(join(base, '.ovh/skills'));
       return location;
     }),

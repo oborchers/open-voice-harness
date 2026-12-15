@@ -1,10 +1,22 @@
-import { existsSync } from 'node:fs';
+import { lstatSync } from 'node:fs';
+import { join } from 'node:path';
 import type { ResolvedSources, RuleFiles, SkillSource } from '@ovh/core/contracts';
 import { absolute } from './runtime';
 import { sourceFile } from './source-files';
 import { sourceDisplayPath, sourceLocations } from './source-locations';
 import type { SourceWorkspace } from './source-locations';
 import { discoverAgents, discoverSkills } from './source-discovery';
+
+const ruleNames = ['AGENTS.override.md', 'AGENTS.md', 'CLAUDE.md', '.claude/CLAUDE.md'];
+
+function ruleEntryExists(path: string): boolean {
+  try {
+    return lstatSync(path, { throwIfNoEntry: false }) !== undefined;
+  } catch (error) {
+    // Let the reader diagnose inaccessible entries rather than fall through to a lower priority.
+    return (error as NodeJS.ErrnoException).code !== 'ENOTDIR';
+  }
+}
 
 export function sourceLayers(loaded: SourceWorkspace, skillBase: string) {
   const diagnostics: string[] = [];
@@ -14,7 +26,6 @@ export function sourceLayers(loaded: SourceWorkspace, skillBase: string) {
   const locations = sourceLocations(loaded);
   locations.push({
     name: 'profile',
-    rules: [],
     skills: (options?.skill_paths ?? []).map((path) => absolute(path, skillBase)),
     agents: [],
   });
@@ -26,8 +37,9 @@ export function sourceLayers(loaded: SourceWorkspace, skillBase: string) {
       mcpServers: [],
       agentDefinitions: [],
     };
-    for (const file of location.rules) {
-      if (!existsSync(file)) continue;
+    const root = location.ruleRoot;
+    const file = root ? ruleNames.map((name) => join(root, name)).find(ruleEntryExists) : undefined;
+    if (file) {
       const status: RuleFiles[number] = {
         path: sourceDisplayPath(loaded, file, location.name),
         kind: location.name === 'global' ? 'global-rule' : 'project-rule',
