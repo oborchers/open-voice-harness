@@ -47,14 +47,18 @@ export function messageRouting(options: RoutingOptions) {
     route: (
       input: NotifyInput | AskInput,
       principal: string,
-      kind: 'notify' | 'ask',
+      kind: Parameters<typeof messageScope>[1],
       operation: (owner: Messages, taskId?: TaskId, standalone?: true) => MessageView,
       backend?: string,
     ) => {
+      const webhookTarget =
+        kind === 'webhook' ? messageTarget(options, input, principal, backend, false) : undefined;
       const key = input.idempotency_key;
       const prior = key
         ? options.store.idempotentResult<string>(messageScope(options.folder, kind, principal), key)
         : undefined;
+      if (prior && webhookTarget && options.store.record(prior)?.sessionId !== webhookTarget.id)
+        throw new Conflict('Webhook event already belongs to another conversation');
       if (prior)
         return options.use(owned(options, prior).sessionId, (runtime) =>
           operation(runtime.agentControl.messages),
@@ -69,7 +73,7 @@ export function messageRouting(options: RoutingOptions) {
         });
       }
       return options.store.transaction(() => {
-        const target = messageTarget(options, input, principal, backend);
+        const target = webhookTarget ?? messageTarget(options, input, principal, backend);
         return options.use(target.id, (runtime) =>
           operation(runtime.agentControl.messages, undefined, target.standalone),
         );
@@ -132,9 +136,10 @@ function messageTarget(
   input: VoiceStatusInput,
   principal: string,
   backend?: string,
+  allowTransition = true,
 ) {
   const grant = options.store.messageAccess.target(principal);
-  if (!grant && options.store.messageAccess.inTransition(principal))
+  if (!grant && allowTransition && options.store.messageAccess.inTransition(principal))
     return { id: transitionTarget(options, input, principal, backend) };
   if (
     grant?.folder !== options.folder ||

@@ -22,6 +22,7 @@ import type {
   VoiceInactiveError,
   VoiceStatus,
   VoiceStatusInput,
+  WebhookNoticeReceipt,
 } from './contracts';
 import type { Store } from './store';
 import type { PendingInputs } from './pending-input';
@@ -30,6 +31,7 @@ import {
   parseMessageData,
   parseNotify,
   parsePendingInput,
+  parseWebhookNotice,
   readMessageData,
 } from './validation';
 import { jsonObject } from './json';
@@ -37,6 +39,7 @@ import { noticeValidity } from './notice-validity';
 import { MessageAccessDenied } from './message-access';
 
 const jsonValue = (value: unknown): JsonValue => JSON.parse(JSON.stringify(value)) as JsonValue;
+type MessageScopeKind = 'notify' | 'ask' | 'webhook';
 export interface MessagePorts {
   store: Store;
   sessionId: SessionId;
@@ -51,7 +54,7 @@ export interface MessagePorts {
   route?: (
     input: NotifyInput | AskInput,
     principal: string,
-    kind: 'notify' | 'ask',
+    kind: MessageScopeKind,
     operation: (owner: Messages, taskId?: TaskId, standalone?: true) => MessageView,
     backend?: string,
   ) => MessageView;
@@ -99,7 +102,7 @@ export class Messages {
     if (!owner) throw new InputError('Message not found');
     return owner;
   }
-  private scope(kind: 'notify' | 'ask', principal: string): string {
+  private scope(kind: MessageScopeKind, principal: string): string {
     return messageScope(this.ports.store.session(this.ports.sessionId).folder, kind, principal);
   }
   voiceStatus(input: VoiceStatusInput, principal: string, backend?: string): VoiceStatus {
@@ -126,6 +129,17 @@ export class Messages {
       owner.notifyInSession(input, principal, taskId, standalone);
     return this.ports.route?.(input, principal, 'notify', deliver, backend) ?? deliver(this);
   }
+  webhookNotice(value: unknown, principal: string, sender: string): WebhookNoticeReceipt {
+    const { event_id, text } = parseWebhookNotice(value);
+    const input: NotifyInput = { text, sender, priority: 'silent', idempotency_key: event_id };
+    const accepted = this.ports.store.transaction(() =>
+      this.ports.route?.(input, principal, 'webhook', (owner) =>
+        owner.notifyInSession(input, principal, undefined, true, 'webhook'),
+      ),
+    );
+    if (!accepted) throw new MessageAccessDenied();
+    return { message_id: accepted.message.id };
+  }
   toolResult(
     name: string,
     result: import('./contracts').ExternalEnvelope,
@@ -142,11 +156,12 @@ export class Messages {
     principal: string,
     taskId?: TaskId,
     standalone?: true,
+    kind: 'notify' | 'webhook' = 'notify',
   ): MessageView {
     const id = this.ports.store.mutate(
-      this.scope('notify', principal),
+      this.scope(kind, principal),
       input.idempotency_key ?? this.ports.ids.next('msg'),
-      JSON.stringify(input),
+      kind === 'webhook' ? input.text : JSON.stringify(input),
       () => {
         const sharedTopic = input.shared_topic?.trim();
         if (input.shared_topic !== undefined && (!standalone || !sharedTopic))
@@ -508,6 +523,6 @@ export function askMessageForRequest(store: Store, request: StateRecord): Messag
   return parseId('msg', message.id);
 }
 
-export function messageScope(folder: string, kind: 'notify' | 'ask', principal: string): string {
-  return JSON.stringify([folder, 'message', kind, principal]);
+export function messageScope(folder: string, kind: MessageScopeKind, principal: string): string {
+  return JSON.stringify([kind === 'webhook' ? null : folder, 'message', kind, principal]);
 }

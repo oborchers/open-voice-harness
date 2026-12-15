@@ -185,9 +185,11 @@ export class HarnessOAuthProvider implements OAuthServerProvider {
     const grant = this.access(token);
     if (!grant) return;
     const sender = `oauth:${grant.clientId}`;
+    const displayName = this.store.client(grant.clientId)?.client_name?.trim();
     return {
       kind: 'oauth-client' as const,
       sender,
+      ...(displayName && { displayName }),
       owner: sender,
       submit: this.canSubmit(grant.clientId),
       remote: true as const,

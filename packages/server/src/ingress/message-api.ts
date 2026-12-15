@@ -2,7 +2,23 @@ import { InputError } from '@ovh/core/contracts';
 import { readJson } from './request-json';
 import { parseAsk, parseMessageLookup } from '@ovh/core';
 import type { Messages } from '@ovh/core';
-import type { CredentialLifetime } from './credentials';
+import type { ApiCredential, CredentialLifetime } from './credentials';
+
+export async function webhookNoticeApi(
+  request: Request,
+  messages: Messages,
+  owner: string,
+  credential?: ApiCredential,
+): Promise<Response> {
+  if (!credential) return Response.json({ error: 'Bearer token required' }, { status: 401 });
+  const body: unknown = await readJson(request);
+  if (!credential.valid()) return expiredResponse();
+  const sender =
+    credential.kind === 'oauth-client'
+      ? (credential.displayName ?? credential.sender)
+      : credential.sender;
+  return Response.json(messages.webhookNotice(body, owner, sender));
+}
 
 /** A short call always returns the durable handle; waiting never owns the question. */
 export async function messageApi(
