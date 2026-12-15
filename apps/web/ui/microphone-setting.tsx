@@ -15,7 +15,10 @@ export function MicrophoneSetting({
   accessChanged: () => void;
 }) {
   const [selected, setSelected] = useState(() => env.stored(microphoneKey) ?? '');
-  const { devices, refresh } = useDeviceList(env.microphones.list, env.microphones.watch);
+  const { devices, failed, refresh, replace } = useDeviceList(
+    env.microphones.list,
+    env.microphones.watch,
+  );
   const [allowing, setAllowing] = useState(false);
   const [accessError, setAccessError] = useState('');
   const { status, error, level, usingDefault, test, stop } = useMicrophoneTest(env);
@@ -30,8 +33,7 @@ export function MicrophoneSetting({
     setAllowing(true);
     setAccessError('');
     try {
-      await env.microphones.allow();
-      refresh();
+      replace(await env.microphones.allow());
       accessChanged();
     } catch {
       setAccessError(
@@ -41,6 +43,7 @@ export function MicrophoneSetting({
       setAllowing(false);
     }
   };
+  const failure = error || accessError || (failed ? 'Microphones could not be listed.' : '');
   return (
     <section className="space-y-3">
       <AudioDeviceSetting
@@ -75,9 +78,9 @@ export function MicrophoneSetting({
           </Button>
         )}
       </div>
-      {(error || accessError) && (
+      {failure && (
         <p role="alert" className="text-sm text-bad">
-          {error || accessError}
+          {failure}
         </p>
       )}
     </section>

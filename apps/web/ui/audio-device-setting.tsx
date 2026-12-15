@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BrowserEnv } from '../platform/browser';
 import { SettingSelect } from './setting-select';
 
@@ -6,25 +6,30 @@ export function useDeviceList(
   list: () => Promise<MediaDeviceInfo[]>,
   watch: BrowserEnv['microphones']['watch'],
 ) {
-  const [devices, setDevices] = useState<MediaDeviceInfo[]>();
+  const [result, setResult] = useState<{ devices?: MediaDeviceInfo[]; failed?: boolean }>({});
+  const revision = useRef(0);
+  const replace = useCallback((devices: MediaDeviceInfo[]) => {
+    revision.current++;
+    setResult({ devices });
+  }, []);
   const [version, setVersion] = useState(0);
   const refresh = useCallback(() => setVersion((previous) => previous + 1), []);
   useEffect(() => watch(refresh), [watch, refresh]);
   useEffect(() => {
-    let current = true;
+    const request = ++revision.current;
     void list().then(
       (next) => {
-        if (current) setDevices(next);
+        if (request === revision.current) replace(next);
       },
       () => {
-        if (current) setDevices(undefined);
+        if (request === revision.current) setResult({ failed: true });
       },
     );
     return () => {
-      current = false;
+      revision.current++;
     };
-  }, [list, version]);
-  return { devices, refresh };
+  }, [list, replace, version]);
+  return { ...result, refresh, replace };
 }
 
 export function AudioDeviceSetting({
@@ -49,7 +54,11 @@ export function AudioDeviceSetting({
     })),
   ];
   const missing = selected && !options.some((option) => option.value === value);
-  if (missing) options.push({ value, label: `Saved ${deviceName.toLowerCase()} unavailable` });
+  if (missing)
+    options.push({
+      value,
+      label: `Saved ${deviceName.toLowerCase()}${devices ? ' unavailable' : ''}`,
+    });
   return (
     <div className="space-y-2">
       <SettingSelect
@@ -60,7 +69,7 @@ export function AudioDeviceSetting({
       />
       <p className="text-sm text-muted" role="status">
         {missing
-          ? `The browser does not list the saved ${deviceName.toLowerCase()}. If it cannot be opened, the system default is used.`
+          ? `The next call uses the system default if the saved ${deviceName.toLowerCase()} cannot be opened.`
           : selected
             ? 'The next call uses this device.'
             : 'The next call follows the system default.'}
