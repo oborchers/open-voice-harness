@@ -3121,7 +3121,14 @@ export interface PendingInput {
   options: AgentOption[];
   details: JsonValue;
   expiresAt?: string;
-  taskId?: TaskId;
+  /**
+   * The task waiting for this input. Ending the task closes the input.
+   */
+  taskId?: string & {readonly __brand: "TaskId"};
+  /**
+   * The verified task reference of an accepted back-channel question with its own reply lifetime.
+   */
+  relatedTaskId?: string & {readonly __brand: "TaskId"};
   backendGen?: number;
   /**
    * The working directory of the ACP task requesting permission.
@@ -3629,6 +3636,10 @@ export interface MessageData {
   key?: string;
   expiresAt?: string;
   requestId?: RequestId;
+  /**
+   * The task whose ownership was verified when accepting the message.
+   */
+  taskId?: string & {readonly __brand: "TaskId"};
   answer?: RequestAnswer;
   originId?: string;
   /**

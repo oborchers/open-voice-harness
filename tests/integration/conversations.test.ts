@@ -8,6 +8,7 @@ import { createRuntimeDatabase, migrationBackups } from '../fixtures/runtime-dat
 import { FakeLive } from '@ovh/live';
 import { FakeAgent } from '@ovh/agents';
 import { conversationId, messageScope, runtimeSchemaVersion } from '@ovh/core';
+import { parseId } from '@ovh/core/contracts';
 import { createToken, listTokens } from '@ovh/server';
 import { rpc } from './mcp-helper';
 import type {
@@ -1218,6 +1219,319 @@ test('deleting a completed external job keeps retries from starting another back
     const owner = await runningTask(f.runtime.store, job.taskId);
     expect(f.runtime.store.session(owner.sessionId).folder).toBe(folder);
     expect(submissions()).toEqual([taskId, next.taskId, separate.taskId, job.taskId]);
+  } finally {
+    f.close();
+  }
+});
+
+async function submitMessageTask(
+  f: ReturnType<typeof fixture>,
+  client: ReturnType<typeof externalRequests>,
+  title: string,
+) {
+  const submitted = await client.rest('agents/submit', {
+    agent: 'worker',
+    prompt: title,
+    idempotency_key: title,
+  });
+  expect(submitted.status).toBe(200);
+  const { taskId } = (await submitted.json()) as { taskId: TaskId };
+  await runningTask(f.runtime.store, taskId);
+  return taskId;
+}
+
+async function messageResponse(response: Response, status = 200): Promise<MessageView> {
+  const body: unknown = await response.json();
+  expect(response.status, JSON.stringify(body)).toBe(status);
+  return body as MessageView;
+}
+
+test('progress replacement follows the authenticated sender and explicit task across conversations', async () => {
+  const f = fixture(2);
+  const client = externalRequests(f);
+  try {
+    const first = await submitMessageTask(f, client, 'Run tests');
+    const second = await submitMessageTask(f, client, 'Build site');
+    const owner = f.runtime.store.record(first)!.sessionId;
+    const callA = call(f.runtime.url);
+    await callA.ready;
+    const b = (await (
+      await f.request('/v1/conversations', 'POST', 'test-progress-b')
+    ).json()) as ConversationSelection;
+    await callA.closed;
+    const callB = call(f.runtime.url, b);
+    await callB.ready;
+    const notify = (key: string, taskId?: TaskId, headers?: typeof client.second) =>
+      client.rest(
+        'messages/notify',
+        {
+          sender: client.sender,
+          text: key,
+          key: 'progress',
+          priority: 'pause',
+          idempotency_key: key,
+          ...(taskId ? { task_id: taskId } : { conversation_id: conversationId(owner) }),
+        },
+        headers,
+      );
+
+    const initial = await messageResponse(await notify('tests-initial', first));
+    const site = await messageResponse(await notify('site', second));
+    const latest = await messageResponse(await notify('tests-latest', first));
+    const free = await messageResponse(await notify('free'));
+    expect((await notify('site', second, client.second)).status).toBe(400);
+    expect(
+      (await client.rest('messages/get', { message_id: site.message.id }, client.second)).status,
+    ).toBe(400);
+    expect(
+      (await client.rest('messages/cancel', { message_id: site.message.id }, client.second)).status,
+    ).toBe(400);
+    expect((await notify('tests-latest', second)).status).toBe(409);
+    const latestFree = await messageResponse(await notify('latest-free'));
+    expect(f.runtime.store.messages(b.snapshot.session.id)).toEqual([]);
+    expect(f.runtime.store.conversations.selected(f.cwd)).toBe(b.snapshot.session.id);
+
+    f.restart();
+    const get = async (view: MessageView) =>
+      messageResponse(await client.rest('messages/get', { message_id: view.message.id }));
+    const saved = await Promise.all([initial, site, latest, free, latestFree].map(get));
+    expect(saved.map((view) => view.message.state)).toEqual([
+      'superseded',
+      'queued',
+      'queued',
+      'superseded',
+      'queued',
+    ]);
+    expect(saved.map((view) => view.details.taskId)).toEqual([
+      first,
+      second,
+      first,
+      undefined,
+      undefined,
+    ]);
+    expect((await messageResponse(await notify('tests-latest', first))).message).toEqual(
+      latest.message,
+    );
+    expect(f.runtime.store.messages(b.snapshot.session.id)).toEqual([]);
+    expect(f.agents.flatMap((agent) => agent.submissions)).toHaveLength(2);
+  } finally {
+    f.close();
+  }
+});
+
+test('two identical questions retain their distinct task and reply route in the original history', async () => {
+  const f = fixture(2);
+  const client = externalRequests(f);
+  try {
+    const first = await submitMessageTask(f, client, 'Run tests');
+    const second = await submitMessageTask(f, client, 'Build site');
+    const owner = f.runtime.store.record(first)!.sessionId;
+    const a = conversationId(owner);
+    const callA = call(f.runtime.url);
+    await callA.ready;
+    const b = (await (
+      await f.request('/v1/conversations', 'POST', 'test-questions-b')
+    ).json()) as ConversationSelection;
+    await callA.closed;
+    const callB = call(f.runtime.url, b);
+    await callB.ready;
+    const ask = async (key: string, taskId?: TaskId) =>
+      messageResponse(
+        await client.rest('messages/ask', {
+          sender: client.sender,
+          question: 'Which branch?',
+          idempotency_key: key,
+          conversation_id: a,
+          ...(taskId ? { task_id: taskId } : {}),
+        }),
+      );
+    const tests = await ask('question-tests', first);
+    const site = await ask('question-site', second);
+    const unbound = await ask('question-unbound');
+    const views = [tests, site, unbound];
+    const get = async (view: MessageView) =>
+      messageResponse(await client.rest('messages/get', { message_id: view.message.id }));
+
+    f.restart();
+    expect(f.runtime.store.messages(b.snapshot.session.id)).toEqual([]);
+    expect((await Promise.all(views.map(get))).map((view) => view.details.taskId)).toEqual([
+      first,
+      second,
+      undefined,
+    ]);
+    const history = (await (await f.request('/v1/conversations/' + a)).json()) as ConversationView;
+    expect(
+      views.map(
+        (view) => history.entries.find((entry) => entry.messageId === view.message.id)?.taskId,
+      ),
+    ).toEqual([first, second, undefined]);
+    expect(f.runtime.store.conversations.selected(f.cwd)).toBe(b.snapshot.session.id);
+    await f.request('/v1/conversations/' + a + '/resume', 'POST', 'test-questions-resume');
+    const open = f.runtime.inputs.list();
+    expect(
+      views.map(
+        (view) => open.find((input) => input.requestId === view.details.requestId)?.relatedTaskId,
+      ),
+    ).toEqual([first, second, undefined]);
+    const status = await f.runtime.tools.invoke('agent_status', { task_id: second });
+    expect(JSON.parse(status.text)).toMatchObject({
+      status: 'succeeded',
+      result: {
+        title: 'Build site',
+        requests: [{ relatedTaskId: second, details: { messageId: site.message.id } }],
+      },
+    });
+    const answer = await f.runtime.tools.invoke('ask_answer', {
+      msg_id: site.message.id,
+      answer: 'release',
+    });
+    expect(JSON.parse(answer.text)).toMatchObject({ status: 'succeeded' });
+
+    f.restart();
+    expect((await get(tests)).details.answer).toBeUndefined();
+    expect((await get(unbound)).details.taskId).toBeUndefined();
+    expect((await get(site)).details.answer?.text).toBe('release');
+    expect(f.runtime.store.openRequests(owner).map(({ id }) => id)).toEqual([
+      tests.details.requestId!,
+      unbound.details.requestId!,
+    ]);
+    const withdrawn = await messageResponse(
+      await client.rest('messages/cancel', { message_id: tests.message.id }),
+    );
+    expect(withdrawn.message.state).toBe('withdrawn');
+    expect((await get(site)).details.answer?.text).toBe('release');
+    expect(f.agents.flatMap((agent) => agent.submissions)).toHaveLength(2);
+  } finally {
+    f.close();
+  }
+});
+
+test('an accepted question outlives its task but further messages require an open task', async () => {
+  const f = fixture(2);
+  const client = externalRequests(f);
+  try {
+    const taskId = await submitMessageTask(f, client, 'Prepare tests');
+    const unknownTask = await submitMessageTask(f, client, 'Check the build');
+    const backend = f.agents[0]!;
+    const { agentId } = backend.submissions[0]!;
+    const { backendGen } = backend;
+    const eventTask = { taskId, agentId, backendGen };
+    const owner = f.runtime.store.record(taskId)!.sessionId;
+    const input = {
+      sender: client.sender,
+      task_id: taskId,
+      question: 'Which branch next?',
+      idempotency_key: 'next-branch',
+      expires_in: 300,
+    };
+    const accepted = await messageResponse(await client.rest('messages/ask', input));
+    const requestId = accepted.details.requestId!;
+    const b = (await (
+      await f.request('/v1/conversations', 'POST', 'test-terminal-b')
+    ).json()) as ConversationSelection;
+    const callB = call(f.runtime.url, b);
+    await callB.ready;
+    backend.observer!({ type: 'lost', ...eventTask, taskId: unknownTask });
+    expect(f.runtime.store.record(unknownTask)?.state).toBe('unknown');
+    expect(
+      (
+        await client.rest('messages/ask', {
+          ...input,
+          task_id: unknownTask,
+          idempotency_key: 'during-unknown',
+        })
+      ).status,
+    ).toBe(409);
+
+    const permissionId = parseId('req', 'req_' + '7'.repeat(26));
+    backend.observer!({
+      type: 'request',
+      ...eventTask,
+      request: {
+        requestId: permissionId,
+        correlationId: 'tests',
+        source: 'worker',
+        kind: 'permission',
+        question: 'Run tests?',
+        options: [{ id: 'once', label: 'Allow once', kind: 'allow_once' }],
+        details: {},
+        taskId,
+        backendGen,
+        relatedTaskId: parseId('task', 'task_' + '7'.repeat(26)),
+      },
+    });
+    expect(f.runtime.store.record(permissionId)).toMatchObject({
+      state: 'open',
+      data: { input: { taskId } },
+    });
+    expect(f.runtime.store.record(permissionId)?.data).not.toHaveProperty('input.relatedTaskId');
+    backend.completed = true;
+    const completed = {
+      type: 'completed',
+      ...eventTask,
+      output: 'Tests finished',
+    } as const;
+    backend.observer!(completed);
+    backend.observer!(completed);
+    expect(f.runtime.store.record(taskId)).toMatchObject({
+      state: 'completed',
+      data: { output: 'Tests finished' },
+    });
+    expect(f.runtime.store.record(permissionId)?.state).toBe('expired');
+    expect(f.runtime.store.record(requestId)?.state).toBe('open');
+    expect(
+      (await client.rest('messages/ask', { ...input, idempotency_key: 'after-completion' })).status,
+    ).toBe(409);
+    expect(
+      (
+        await client.rest('messages/notify', {
+          task_id: taskId,
+          sender: client.sender,
+          text: 'Late update',
+          priority: 'pause',
+        })
+      ).status,
+    ).toBe(409);
+    expect(f.runtime.store.messages(b.snapshot.session.id)).toEqual([]);
+
+    f.restart();
+    expect((await messageResponse(await client.rest('messages/ask', input))).message).toEqual(
+      accepted.message,
+    );
+    expect(await (await client.rest('agents/result', { task_id: taskId })).json()).toMatchObject({
+      taskId,
+      state: 'completed',
+      output: 'Tests finished',
+    });
+    const history = (await (
+      await f.request('/v1/conversations/' + conversationId(owner))
+    ).json()) as ConversationView;
+    expect(
+      history.entries.filter(({ taskId: id, text }) => id === taskId && text === 'Tests finished'),
+    ).toHaveLength(1);
+    expect(f.runtime.store.conversations.selected(f.cwd)).toBe(b.snapshot.session.id);
+    await f.request(
+      '/v1/conversations/' + conversationId(owner) + '/resume',
+      'POST',
+      'test-terminal-resume',
+    );
+    expect(f.runtime.inputs.list()).toMatchObject([{ requestId, relatedTaskId: taskId }]);
+    const answer = (text: string) =>
+      f.runtime.tools.invoke('ask_answer', { msg_id: accepted.message.id, answer: text });
+    const replies = await Promise.all([answer('release'), answer('wrong')]);
+    expect(replies.map((reply) => (JSON.parse(reply.text) as { status: string }).status)).toEqual([
+      'succeeded',
+      'failed',
+    ]);
+    const saved = await messageResponse(
+      await client.rest('messages/get', { message_id: accepted.message.id }),
+    );
+    expect(saved.details).toMatchObject({ taskId, answer: { requestId, text: 'release' } });
+    expect(f.runtime.store.record(unknownTask)?.state).toBe('unknown');
+    expect(f.agents.flatMap((agent) => agent.submissions.map(({ taskId }) => taskId))).toEqual([
+      taskId,
+      unknownTask,
+    ]);
   } finally {
     f.close();
   }

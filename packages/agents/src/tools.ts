@@ -235,16 +235,17 @@ function resultData(result: AgentResult, maxOutput = 2000) {
 }
 function taskRequests(pending: PendingInput[], id: TaskId) {
   const requests = pending
-    .filter((request) => request.taskId === id)
-    .map(({ requestId, kind, source, question, options, details, approval, workingFolder }) => ({
-      requestId,
-      kind,
-      source,
-      question,
-      options: options.map((option) => ({ ...option })),
-      details,
-      ...(workingFolder ? { workingFolder } : {}),
-      ...(approval ? { approval: { ...approval } } : {}),
+    .filter((request) => request.taskId === id || request.relatedTaskId === id)
+    .map((request) => ({
+      requestId: request.requestId,
+      kind: request.kind,
+      source: request.source,
+      question: request.question,
+      options: request.options.map((option) => ({ ...option })),
+      details: request.details,
+      ...(request.relatedTaskId ? { relatedTaskId: request.relatedTaskId } : {}),
+      ...(request.workingFolder ? { workingFolder: request.workingFolder } : {}),
+      ...(request.approval ? { approval: { ...request.approval } } : {}),
     }));
   return requests.length ? { requests } : {};
 }

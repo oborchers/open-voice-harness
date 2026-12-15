@@ -50,6 +50,7 @@ export class MessageDelivery implements AttentionDelivery {
         : JSON.stringify({
             messageId: view.message.id,
             sender: view.details.sender,
+            ...(view.details.taskId ? { taskId: view.details.taskId } : {}),
             quote: view.details.text,
             options: view.details.options ?? [],
             requestId: requestId(view) ?? null,

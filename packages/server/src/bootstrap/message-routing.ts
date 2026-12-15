@@ -1,5 +1,5 @@
 import { InputError } from '@ovh/core/contracts';
-import { Conflict, messageScope, jobPrincipal, ownsResource } from '@ovh/core';
+import { Conflict, isTerminalTask, messageScope, jobPrincipal, ownsResource } from '@ovh/core';
 import type { Messages, Store } from '@ovh/core';
 import type {
   AgentResult,
@@ -36,7 +36,7 @@ export function messageRouting(options: RoutingOptions) {
     return record;
   };
   const voiceTarget = (input: VoiceStatusInput, principal: string, backend?: string): SessionId => {
-    if (input.task_id) return taskTarget(input, principal, backend);
+    if (input.task_id) return owningTask(input, principal, backend).sessionId;
     if (input.conversation_id)
       return conversationTarget(options, input.conversation_id, principal, backend);
     const owners = options.store.conversations.taskOwners(
@@ -48,7 +48,7 @@ export function messageRouting(options: RoutingOptions) {
       throw new Conflict('Target conversation is ambiguous; supply task_id or conversation_id');
     return owners[0] ?? options.current();
   };
-  function taskTarget(input: VoiceStatusInput, principal: string, backend?: string) {
+  function owningTask(input: VoiceStatusInput, principal: string, backend?: string) {
     const task = owned(input.task_id!);
     if (!('conversationId' in task)) throw new InputError('Task not found');
     const requester = task.data['requester'];
@@ -63,7 +63,7 @@ export function messageRouting(options: RoutingOptions) {
         task.sessionId
     )
       throw new Conflict('Task and conversation differ');
-    return task.sessionId;
+    return task;
   }
   return {
     voiceTarget,
@@ -73,15 +73,30 @@ export function messageRouting(options: RoutingOptions) {
       input: NotifyInput | AskInput,
       principal: string,
       kind: 'notify' | 'ask',
-      operation: (owner: Messages) => MessageView,
+      operation: (owner: Messages, taskId?: TaskId) => MessageView,
       backend?: string,
     ) => {
       const key = input.idempotency_key;
       const prior = key
         ? options.store.idempotentResult<string>(messageScope(options.folder, kind, principal), key)
         : undefined;
-      const target = prior ? owned(prior).sessionId : voiceTarget(input, principal, backend);
-      return options.use(target, (runtime) => operation(runtime.agentControl.messages));
+      if (prior)
+        return options.use(owned(prior).sessionId, (runtime) =>
+          operation(runtime.agentControl.messages),
+        );
+      if (!input.task_id)
+        return options.use(voiceTarget(input, principal, backend), (runtime) =>
+          operation(runtime.agentControl.messages),
+        );
+      const task = owningTask(input, principal, backend);
+      return options.use(task.sessionId, (runtime) => {
+        // Loading a conversation can reconcile persisted work with an unknown outcome.
+        const current = options.store.record(task.id);
+        if (!current || !('conversationId' in current)) throw new InputError('Task not found');
+        if (isTerminalTask(current.state) || current.state === 'unknown')
+          throw new Conflict('Task is not open for new messages');
+        return operation(runtime.agentControl.messages, task.id);
+      });
     },
     status: (id: TaskId, principal: string) =>
       options.use(owned(id).sessionId, (runtime) =>

@@ -187,9 +187,19 @@ An `ask` or `notify` retry keeps its original conversation across selection and
 restart. New calls from an agent principal with unfinished tasks or open questions in
 one conversation go there. Completed tasks alone do not bind later messages.
 With several owning conversations, include optional `task_id` or `conversation_id`;
-an ambiguous request returns 409. A task ID must belong to that principal.
+an ambiguous request returns 409. An explicit `task_id` binds a new message to an
+open task the authenticated sender is allowed to address. A completed, failed,
+cancelled or unknown task returns 409 for a new message. Previously accepted
+messages remain readable and identical retries return their original handles.
 A new unbound principal uses the currently selected conversation. Pending quotes
 for an inactive conversation are journaled there and spoken only when it resumes.
+
+REST and MCP keep the existing request fields. Clients that used `task_id` only
+to select a conversation can use `conversation_id` for conversation-scoped
+messages under the existing destination checks. A task-scoped message includes
+the optional `details.taskId` in acceptance, status and lookup responses. Its
+transcript entry carries the same `taskId`. Messages accepted before this change
+retain their original data and can still be read, answered or cancelled by ID.
 
 `sender` is a display name. In token mode, the token's registered principal owns
 idempotency, replacement and polling access. Loopback can run without
@@ -207,10 +217,11 @@ secret store and send it as a Bearer token. Never put it in a repository.
 | `wait_seconds`                         | Default 0, maximum 25 seconds; timeout returns the handle, leaving the question open |
 | `expires_in`                           | No expiry by default; optional maximum 2592000 seconds, must be positive             |
 
-Notifications keep their requested priority. A replace `key` supersedes an
-undelivered message from the same authenticated sender in the same conversation,
-except an in-flight message. It always creates a new message ID. Already delivered
-messages remain delivered.
+Notifications keep their requested priority. A replace `key` supersedes
+undelivered messages from the same authenticated sender in the same conversation
+and bound to the same task. For messages without a task link, it supersedes
+only other unbound messages. In-flight and delivered messages keep their state.
+Each new notification gets its own message ID.
 
 ## Voice and evidence
 
@@ -248,7 +259,13 @@ results remain available through `agent_result`.
 See [the interruption replay](interruption-replay.md) for the recorded regression.
 
 Questions use `PendingInputs`, just like backend questions. They carry source,
-idempotency correlation, options and expiry. The existing `request_answer` tool
+idempotency correlation, options and expiry. An accepted task-linked question
+has a `relatedTaskId` and an independent reply path. It stays open when the task
+ends, subject to the question's own expiry, withdrawal and conditional call
+lifetime. Backend inputs that the task is waiting for still close with the task.
+`agent_status` and `agent_tasks` include open questions for their verified task in
+the current conversation. Return a back-channel answer via its exact message ID.
+The existing `request_answer` tool
 accepts an exact option or free text. `ask_answer(msg_id, answer)` is a small
 voice-facing alias for the same answer function. Answers persist on the
 message, wake waiting callers and appear in polling results. Decline is explicit.
