@@ -87,3 +87,16 @@ test('another user order clears pending confirmation even before a later yes', (
   simultaneous.reserve(beta);
   expect(simultaneous.inspect(1000, 1000).kind).toBe('clarify');
 });
+
+test('a folder clarification separates the next voice answer from an unpunctuated fragment', () => {
+  const value = formation(f('Website'));
+  const question = value.inspect(300, 1000).order!;
+  value.reserve(question, 300);
+  value.add(f(' in the original phrase', 200));
+  expect(value.inspect(300, 1000).kind).toBe('duplicate');
+  value.add(f('Website in the second project', 500));
+  expect(value.inspect(1000, 1000).order).toEqual({
+    anchor: 500,
+    text: 'Website in the second project',
+  });
+});
