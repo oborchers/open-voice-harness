@@ -17,6 +17,7 @@
 - Open Voice Harness loads one rule file per directory in its home and trusted project tree. The rule files view shows the selected files and whether they loaded.
 - Tasks and reply controls follow the conversation being read. Activity in the selected conversation is labeled separately, and background work links to its transcript or result.
 - Adjacent tool calls share an expandable transcript group even when they run in separate rounds. Speech and late replies keep their place between groups.
+- Retrying an accepted agent job, question, or notice after deleting its conversation no longer creates work or messages in the next conversation.
 - Built-in agents send each model request once, including when a provider loses the response.
 - Voice follow-ups use the capabilities of the specific agent task. Unsupported follow-ups leave the existing work alone, and a requested follow-up does not confirm delivery or execution.
 

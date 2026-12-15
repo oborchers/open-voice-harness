@@ -157,6 +157,9 @@ creates no message, pending question, idempotency entry or task handle.
 A retry with the same idempotency key and content returns the existing result
 even after the call ends. Changing the option under the same key is an
 idempotency conflict. Omit it or set it to `false` for normal durable queuing.
+If the owning conversation was deleted, a retry under an accepted key returns
+`Idempotency key belongs to a deleted conversation` as an HTTP 409 in REST or
+a JSON-RPC error in MCP.
 
 A conditional message belongs to the call that accepted it. If that call
 ends before any delivery attempt, the message becomes `expired`. An attempt
@@ -333,8 +336,10 @@ REST returns the result object directly. MCP returns it in text and
 `Idempotency-Key` header. If both are present they must agree. Retries with the
 same token, working folder and key return the same task across MCP, REST,
 conversation changes and server restarts. Changing the agent, prompt or
-continuation reference causes a conflict. With `resume_task_id`, the earlier
-task must have a confirmed ACP session and belong to the same token and agent.
+continuation reference causes a conflict. After deletion of the owning
+conversation, the used key returns the same deletion error as a message retry.
+With `resume_task_id`, the earlier task must have a confirmed ACP session and
+belong to the same token and agent.
 A supplied `conversation_id` must match the continuation. For new work, a
 client can target the current conversation or one with a message or job it
 already owns. Conversation and attachment views require the operator.
