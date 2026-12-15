@@ -342,3 +342,38 @@ for (const kind of ['notify', 'ask'] as const) {
     }
   });
 }
+
+test('hanging up clears standalone offers even when an older audio client omits the new-start flag', async () => {
+  const options = workspace();
+  const bearer = createToken(options, 'Calendar');
+  const peer = new FakeLive();
+  const runtime = startTestRuntime(options, { live: () => peer });
+  cleanup.push(runtime.close);
+  const target = runtime.messages.ports.sessionId;
+  setMessageAccess(options, 'token:' + listTokens(options)[0]!.id, conversationId(target));
+  const hello = { type: 'hello', version: 1 } as const;
+  const firstCall = await client(runtime.url, cleanup, hello);
+  const addNotice = async (label: string) => {
+    const response = await rest(runtime.url, 'notify', bearer, { ...notice, text: label });
+    expect(response.status).toBe(200);
+    return ((await response.json()) as MessageView).message.id;
+  };
+  await addNotice('First message');
+  const secondId = await addNotice('Second message');
+  const resumed = await runtime.tools.invoke('message_resume', {});
+  expect(JSON.parse(resumed.text)).toMatchObject({ result: { scheduled: 2 } });
+  await Bun.sleep(850);
+  expect(peer.received).toHaveLength(1);
+  firstCall.ws.send(JSON.stringify({ type: 'finish' }));
+  await firstCall.closed;
+
+  await client(runtime.url, cleanup, hello);
+  runtime.attention.ready('pause');
+  await Bun.sleep(850);
+  expect(runtime.store.deliveryAttempts(target, secondId)).toHaveLength(0);
+  expect(peer.received).toHaveLength(1);
+  const requested = await runtime.tools.invoke('message_resume', {});
+  expect(JSON.parse(requested.text)).toMatchObject({ result: { scheduled: 1 } });
+  await Bun.sleep(850);
+  expect(peer.received[1]?.text).toContain('Second message');
+});

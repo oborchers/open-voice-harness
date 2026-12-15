@@ -211,8 +211,8 @@ the authenticated originating client can obtain that answer by the existing
 REST or MCP message handle. An answer to a question grants no permission.
 
 REST and MCP keep the existing request fields. Clients that used `task_id` only
-to select a conversation can use `conversation_id` for conversation-scoped
-messages under the existing destination checks. A task-scoped message includes
+to select a conversation can use `conversation_id` with a standalone grant
+or an eligible transition allowance. A task-scoped message includes
 the optional `details.taskId` in acceptance, status and lookup responses. Its
 transcript entry carries the same `taskId`. Messages accepted before this change
 retain their original data and can still be read, answered or cancelled by ID.

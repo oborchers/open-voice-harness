@@ -18,7 +18,6 @@ import { parsePendingInput } from './validation';
 /** One durable delivery batch at a time; missing attribution can never become heard. */
 export class MessageDelivery implements AttentionDelivery {
   private readonly offeredStandalone = new Set<MessageId>();
-  private offerCall: number | undefined;
 
   constructor(private readonly messages: Messages) {
     this.close();
@@ -72,12 +71,11 @@ export class MessageDelivery implements AttentionDelivery {
     const { store, sessionId } = this.messages.ports;
     if (store.pendingDelivery(sessionId).length) return;
     this.materialize();
-    const offers = this.standaloneOffers();
     const eligible = this.messages
       .list('queued')
       .filter(
         (view) =>
-          (!view.details.standalone || offers.has(view.message.id)) &&
+          (!view.details.standalone || this.offeredStandalone.has(view.message.id)) &&
           this.eligible(view, priority),
       );
     const view = eligible[0];
@@ -133,24 +131,19 @@ export class MessageDelivery implements AttentionDelivery {
     if (scheduled) attention.ready('pause');
     return { scheduled };
   }
-  private standaloneOffers(): Set<MessageId> {
-    const { store, sessionId } = this.messages.ports;
-    const call = store.voice.callGeneration(sessionId);
-    if (this.offerCall !== call) {
-      this.offeredStandalone.clear();
-      this.offerCall = call;
-    }
-    return this.offeredStandalone;
+  endCall(): void {
+    this.offeredStandalone.clear();
   }
   private offerStandalone(): number {
-    const offers = this.standaloneOffers();
     const queued = this.messages
       .list('queued')
       .filter(
         (view) =>
-          view.details.standalone && !offers.has(view.message.id) && this.eligible(view, 'pause'),
+          view.details.standalone &&
+          !this.offeredStandalone.has(view.message.id) &&
+          this.eligible(view, 'pause'),
       );
-    for (const { message } of queued) offers.add(message.id);
+    for (const { message } of queued) this.offeredStandalone.add(message.id);
     return queued.length;
   }
   private requestStillOpen(view: MessageView): boolean {
