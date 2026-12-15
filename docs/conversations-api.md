@@ -12,21 +12,22 @@ Origin validation applies in every mode. Cookie reads require a trusted Origin
 or `Sec-Fetch-Site: same-origin`; cookie mutations require the exact Origin.
 Conversations from another project folder are not accessible through these routes.
 
-| Method and route                     | Result                                                                                     |
-| ------------------------------------ | ------------------------------------------------------------------------------------------ |
-| `GET /v1/conversations`              | `ConversationPage`, newest created first, plus `selectedId`                                |
-| `GET /v1/conversations/search`       | `ConversationSearchPage`, paged title and transcript matches                               |
-| `POST /v1/conversations`             | Create and select an empty conversation, return `ConversationSelection`                    |
-| `GET /v1/conversations/{id}`         | `ConversationView`, metadata and transcript oldest first                                   |
-| `PATCH /v1/conversations/{id}`       | Change the title and return the updated `Conversation`                                     |
-| `GET /v1/conversations/{id}/usage`   | `ConversationUsage`, the viewed conversation’s call time and recorded direct costs         |
-| `POST /v1/conversations/{id}/resume` | Select this conversation and prepare its voice entry point, return `ConversationSelection` |
-| `DELETE /v1/conversations/{id}`      | Permanently remove this conversation, return deleted and selected IDs                      |
+| Method and route                            | Result                                                                                     |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `GET /v1/conversations`                     | `ConversationPage`, pinned first, plus `selectedId`                                        |
+| `GET /v1/conversations/search`              | `ConversationSearchPage`, paged title and transcript matches                               |
+| `POST /v1/conversations`                    | Create and select an empty conversation, return `ConversationSelection`                    |
+| `GET /v1/conversations/{id}`                | `ConversationView`, metadata and transcript oldest first                                   |
+| `PATCH /v1/conversations/{id}`              | Change the title and return the updated `Conversation`                                     |
+| `PATCH /v1/conversations/{id}/organization` | Change pin or archive state and return the updated `Conversation`                          |
+| `GET /v1/conversations/{id}/usage`          | `ConversationUsage`, the viewed conversation’s call time and recorded direct costs         |
+| `POST /v1/conversations/{id}/resume`        | Select this conversation and prepare its voice entry point, return `ConversationSelection` |
+| `DELETE /v1/conversations/{id}`             | Permanently remove this conversation, return deleted and selected IDs                      |
 
 List and transcript reads accept `limit` (1 to 100, default 50) and the opaque
 numeric `cursor` returned as `nextCursor`. An absent `nextCursor` means the page
-is complete. List cursors use creation order, so new activity does not move a
-conversation across pages. Transcript cursors use a stable increasing entry
+is complete. Pass the cursor unchanged with the same filters. New activity
+does not move a conversation across pages. Transcript cursors use a stable increasing entry
 sequence. Creation and last activity timestamps use UTC. Titles use the first
 nonempty user transcript text, normalized and capped at 120 characters, with
 `New conversation` as the empty fallback. Stored titles include a
@@ -38,7 +39,8 @@ A name can be changed again at any time.
 When starting from a blank workspace, the browser sends
 `POST /v1/conversations?reuseEmpty=true`. The server reuses the selected
 conversation only if it has no call, stored title, transcript, messages or
-tasks. A conversation named `New conversation` can still contain history.
+tasks. A conversation with a folder, a pin or an archive flag is also kept.
+A conversation named `New conversation` can still contain history.
 
 Create, resume and delete require `Idempotency-Key`. Retrying the same operation returns its
 original result without repeating selection or creation. Changing the operation
@@ -68,13 +70,34 @@ current working folder. Folder creation and deletion require `Idempotency-Key`.
 An existing name or an attempt to delete a folder containing conversations
 returns 409. An unknown folder or a folder from another working folder returns 404. List folders with the same `limit` and `cursor` convention as the
 conversation list. To list a folder's conversations, pass `folderId` to
-`GET /v1/conversations`. The usual unfiltered list still includes all
-conversations in the current working folder.
+`GET /v1/conversations`. The usual list spans all conversation folders in the
+current working folder.
+
+## Pin and archive conversations
+
+Send `{ "pinned": true }` to pin a conversation or `{ "archived": true }` to
+archive it. Set either field to `false` to undo that change. A request can set
+both fields. Omitted fields keep their saved values. Conversation metadata in
+lists, history and search includes each flag when it is true.
+
+The normal list and conversation folders show unarchived conversations,
+pinned first and newest created first within each group. Use `archived=true`
+to list the archive in newest creation order. It can be combined with
+`folderId`. Restoring a conversation keeps its saved pin and folder. If
+another device changes the organization during pagination, refresh from the
+first page to see the new order. Use the conversation ID for row actions.
+
+Archiving only changes list visibility. The selected ID can still refer to
+an archived conversation. The session, call, permissions, and work keep their
+existing lifetimes and routing. A late outcome stays in the conversation that
+owns it. It leaves the archive flag in place. History reads, explicit resumes,
+and replies to pending questions use the same conversation and message IDs.
 
 ## Search saved conversations
 
 Use `GET /v1/conversations/search?q=Kornblumenblau` to search titles and
-visible spoken and typed contributions in the current working folder. The
+visible spoken and typed contributions in the current working folder,
+including the archive. The
 server compares literal text without case differences, normalizes Unicode
 to NFC and treats runs of whitespace as one space. Punctuation is literal.
 The query accepts up to 200 characters. A blank query returns no hits.

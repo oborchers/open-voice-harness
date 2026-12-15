@@ -3,6 +3,7 @@ import {
   Conflict,
   conversationId,
   parseConversationRename,
+  parseConversationOrganization,
   parseConversationFolderMove,
   parseConversationFolderName,
 } from '@ovh/core';
@@ -147,13 +148,17 @@ export function conversationApi(options: ConversationApiOptions) {
       return moveConversation(options, request, parseId('conv', move[1]!), sender.valid);
     if (url.pathname === '/v1/conversations/search' && request.method === 'GET')
       return searchConversations(options, url, request.signal, sender.valid);
-    const match = /^\/v1\/conversations(?:\/([^/]+)(?:\/(resume|usage))?)?$/.exec(url.pathname);
+    const match = /^\/v1\/conversations(?:\/([^/]+)(?:\/(resume|usage|organization))?)?$/.exec(
+      url.pathname,
+    );
     if (!match) return Response.json({ error: 'Route not found' }, { status: 404 });
     const id = match[1] ? parseId('conv', match[1]) : undefined;
     const action = id ? (match[2] ?? 'item') : 'collection';
     const operation = `${request.method}:${action}`;
     if (request.method === 'GET') return readConversation(options, url, action, id);
     if (operation === 'PATCH:item') return renameConversation(options, request, id!, sender.valid);
+    if (operation === 'PATCH:organization')
+      return organizeConversation(options, request, id!, sender.valid);
     if (!['POST:collection', 'POST:resume', 'DELETE:item'].includes(operation))
       return Response.json({ error: 'Route not found' }, { status: 404 });
     return mutateConversation(options, request, url, sender.principal, { operation, id });
@@ -288,6 +293,24 @@ async function renameConversation(
   return Response.json(conversation);
 }
 
+async function organizeConversation(
+  { store, folder }: ConversationApiOptions,
+  request: Request,
+  id: ConversationId,
+  allowed: () => boolean,
+): Promise<Response> {
+  const change = parseConversationOrganization(await readJson(request));
+  if (!allowed()) return credentialExpired();
+  return Response.json(store.transaction(() => store.conversations.organize(folder, id, change)));
+}
+
+function archiveFilter(url: URL): boolean {
+  const archived = url.searchParams.get('archived');
+  if (archived === null || archived === 'false') return false;
+  if (archived !== 'true') throw new InputError('Invalid archived filter');
+  return true;
+}
+
 function readConversation(
   options: ConversationApiOptions,
   url: URL,
@@ -304,6 +327,7 @@ function readConversation(
         url.searchParams.has('folderId')
           ? integer(url, 'folderId', 0, Number.MAX_SAFE_INTEGER)
           : undefined,
+        archiveFilter(url),
       ),
       ...(attachments ? { attachments: attachments.policy } : {}),
     });

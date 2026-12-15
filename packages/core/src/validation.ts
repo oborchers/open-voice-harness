@@ -184,6 +184,8 @@ export const parseLiveAdapterDescriptor = (value: unknown) =>
 
 export const parseConversationRename = (value: unknown) =>
   assertValid(validators.ConversationRename, value, 'conversation title');
+export const parseConversationOrganization = (value: unknown) =>
+  assertValid(validators.ConversationOrganization, value, 'conversation organization');
 
 export const parseConversationFolderName = (value: unknown) =>
   assertValid(validators.ConversationFolderName, value, 'conversation folder name');

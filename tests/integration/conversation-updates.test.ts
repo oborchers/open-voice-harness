@@ -184,22 +184,28 @@ async function change(runtime: Runtime, path: string, key: string) {
   return (await response.json()) as ConversationSelection;
 }
 
-async function archive(runtime: Runtime, id: SessionId) {
-  const request = (path: string, method: 'POST' | 'PUT', body: object) =>
+async function fileAndArchive(runtime: Runtime, id: SessionId) {
+  const request = (path: string, method: 'POST' | 'PUT' | 'PATCH', body: object) =>
     fetch(new URL(`v1/conversations${path}`, runtime.url), {
       method,
       headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'archive-origin' },
       body: JSON.stringify(body),
     });
-  const created = await request('/folders', 'POST', { name: 'Archive' });
+  const created = await request('/folders', 'POST', { name: 'Website' });
   expect(created.status).toBe(200);
   const folder = (await created.json()) as ConversationFolder;
   const moved = await request(`/${conversationId(id)}/folder`, 'PUT', { folderId: folder.id });
   expect(moved.status).toBe(200);
-  expect((await moved.json()) as Conversation).toMatchObject({
+  const archived = await request(`/${conversationId(id)}/organization`, 'PATCH', {
+    archived: true,
+  });
+  expect(archived.status).toBe(200);
+  expect((await archived.json()) as Conversation).toMatchObject({
     sessionId: id,
     conversationFolder: folder,
+    archived: true,
   });
+  return folder;
 }
 
 async function history(runtime: Runtime, id: SessionId) {
@@ -290,6 +296,15 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
       conversation: { sessionId: b },
     } = await change(app.runtime, '', 'new');
     const other = await client(app.runtime.url, cleanup);
+    const archived = await fetch(
+      new URL(`v1/conversations/${conversationId(a)}/organization`, app.runtime.url),
+      { method: 'PATCH', body: JSON.stringify({ archived: true }) },
+    );
+    expect(archived.status).toBe(200);
+    expect((await archived.json()) as Conversation).toMatchObject({
+      sessionId: a,
+      archived: true,
+    });
     const { outdated, fresh } = await buildAbsence(app, a, taskId);
     expect(await history(app.runtime, b)).toEqual([]);
     expect(app.frames().some((frame) => JSON.stringify(frame).includes('Old progress'))).toBe(
@@ -312,6 +327,7 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
       openQuestions: 0,
     });
     const selection = await change(runtime, `/${conversationId(a)}/resume`, 'return');
+    expect(selection.conversation.archived).toBe(true);
     const offset = app.frames().length;
     const back = await client(runtime.url, cleanup, selection.audio.hello);
     // Give the idle relay a full pause in which it could try to announce the inbox.
@@ -402,6 +418,7 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
     ]);
     expect(app.agents.reduce((total, backend) => total + backend.submissions, 0)).toBe(1);
     expect(runtime.store.messages(b)).toHaveLength(0);
+    expect(runtime.store.conversations.get(app.options.cwd, conversationId(a)).archived).toBe(true);
   }, 10000);
 
   test(`${adapter} distinguishes two equal titles across the last hangup`, async () => {
@@ -641,7 +658,7 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
 const inbox = { view: 'recap', offset: null, id: null, topic: null };
 
 for (const adapter of ['gpt-live', 'gemini-live'] as const) {
-  test(`${adapter} recalls a late result and an open question from another conversation`, async () => {
+  test(`${adapter} recalls a late result and answers an open question from an archived conversation`, async () => {
     const app = setup(adapter);
     const a = app.runtime.messages.ports.sessionId;
     const first = await client(app.runtime.url, cleanup);
@@ -670,7 +687,7 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
     expect(JSON.stringify(app.frames().slice(before))).not.toContain(answer);
     expect(JSON.stringify(app.frames().slice(before))).not.toContain(question);
     expect(runtime.store.conversations.history(b)).toEqual([]);
-    await archive(runtime, a);
+    const folder = await fileAndArchive(runtime, a);
     expect(runtime.store.conversations.selected(app.options.cwd)).toBe(b);
     expect(call.ws.readyState).toBe(WebSocket.OPEN);
 
@@ -679,7 +696,14 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
     expect(recap).toMatchObject({
       result: {
         results: {
-          items: [{ id: taskId, preview: answer, period: 'sinceCallEnd' }],
+          items: [
+            {
+              id: taskId,
+              preview: answer,
+              period: 'sinceCallEnd',
+              origin: { conversationId: conversationId(a) },
+            },
+          ],
           nextOffset: null,
         },
         questions: { items: [{ id: fresh.message.id, preview: question }], nextOffset: null },
@@ -784,6 +808,11 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
       result: { results: { items: [{ id: taskId, preview: answer }] }, questions: { items: [] } },
     });
     expect(runtime.store.conversations.selected(app.options.cwd)).toBe(b);
+    expect(runtime.store.conversations.get(app.options.cwd, conversationId(a))).toMatchObject({
+      archived: true,
+      conversationFolder: folder,
+    });
+    expect(call.ws.readyState).toBe(WebSocket.OPEN);
     expect(runtime.store.messages(b)).toHaveLength(0);
     expect(
       JSON.stringify(runtime.store.events(0).filter(({ sessionId }) => sessionId === b)),

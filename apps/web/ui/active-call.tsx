@@ -118,10 +118,36 @@ export function CallElapsed({
   );
 }
 
+function CallConversation({
+  call,
+  viewed,
+  open,
+}: {
+  call: DisplayedCall;
+  viewed: string | undefined;
+  open: (id: string) => void;
+}) {
+  const elsewhere = viewed !== undefined && viewed !== call.conversationId;
+  const title = displayTitle(call.title, call.titleSource);
+  return (
+    <button
+      type="button"
+      className="flex min-h-11 max-w-full cursor-pointer flex-col items-start justify-center text-left text-muted hover:text-ink"
+      aria-label={elsewhere ? `Return to call: ${title}` : undefined}
+      onClick={() => open(call.conversationId)}
+      title={title}
+    >
+      {elsewhere && <span className="text-xs font-medium">Call in another conversation</span>}
+      <span className="line-clamp-2 wrap-anywhere underline underline-offset-2">{title}</span>
+    </button>
+  );
+}
+
 export function ActiveCall({
   env,
   status,
   local,
+  viewed,
   open,
   openCallView,
   hangUpLocal,
@@ -129,6 +155,7 @@ export function ActiveCall({
   env: BrowserEnv;
   status: ReturnType<typeof useActiveCall>;
   local: boolean;
+  viewed: string | undefined;
   open: (id: string) => void;
   openCallView: (() => void) | undefined;
   hangUpLocal: { finish: () => void; ending: boolean } | undefined;
@@ -153,16 +180,7 @@ export function ActiveCall({
               {local ? 'This browser' : (call.device ?? 'Elsewhere')}
             </span>
           </div>
-          <button
-            type="button"
-            className="flex min-h-11 max-w-full cursor-pointer items-center text-left text-muted underline underline-offset-2 hover:text-ink"
-            onClick={() => open(call.conversationId)}
-            title={displayTitle(call.title, call.titleSource)}
-          >
-            <span className="line-clamp-2 wrap-anywhere">
-              {displayTitle(call.title, call.titleSource)}
-            </span>
-          </button>
+          <CallConversation call={call} viewed={viewed} open={open} />
         </div>
         <div className="flex items-center gap-1">
           {openCallView && (

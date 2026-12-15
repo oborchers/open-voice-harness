@@ -79,7 +79,7 @@ function setup(profile = '') {
   };
 }
 
-test('a configured webhook stores one quoted notice per source and event in its granted conversation', async () => {
+test('a configured webhook stores one quoted notice per source and event in its granted archived conversation', async () => {
   const app = setup(`[profile.live]
 adapter="gpt-live"
 [profile.live.adapters.gpt-live]
@@ -94,6 +94,11 @@ responsesModel="test"`);
     },
   } = await app.select('/v1/conversations?reuseEmpty=false');
   expect(b).not.toBe(a);
+  const archived = await app.request(`/v1/conversations/${conversationId(a)}/organization`, {
+    method: 'PATCH',
+    body: JSON.stringify({ archived: true }),
+  });
+  expect(archived.status).toBe(200);
   const first = createToken(app.options, source);
   const second = createToken(app.options, source);
   for (const token of [first, second]) grantFixtureMessages(app.options, token, a);
@@ -125,6 +130,9 @@ responsesModel="test"`);
   expect((await app.post(webhook, { ...event, text: 'Changed' }, first)).status).toBe(409);
   expect(app.runtime.store.messages(a)).toHaveLength(3);
   expect(app.runtime.store.messages(b)).toEqual([]);
+  expect(app.runtime.store.conversations.get(app.options.cwd, conversationId(a)).archived).toBe(
+    true,
+  );
   expect(app.peer.requests).toEqual([]);
   expect(app.modelCalls()).toBe(0);
   const detail = app.runtime.messages.get(left.message_id);
@@ -192,7 +200,8 @@ responsesModel="test"`);
   await call.closed;
   const history = await app.request(`/v1/conversations/${conversationId(a)}`);
   expect(history.status).toBe(200);
-  const { entries } = (await history.json()) as ConversationView;
+  const { conversation, entries } = (await history.json()) as ConversationView;
+  expect(conversation.archived).toBe(true);
   expect(
     entries.filter((entry) => entry.role === 'assistant' && entry.text === recap),
   ).toHaveLength(1);

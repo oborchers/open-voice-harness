@@ -178,6 +178,9 @@ Version 9 records standalone message grants by sender and conversation and
 preserves eligible older senders through a transition policy.
 Version 10 adds display folders for organizing conversations within a working folder.
 Version 11 indexes inbox lookups of saved outcomes, open questions and shared notices.
+Version 12 stores conversation pins and archive flags separately. Existing
+conversations start unpinned and unarchived, with their folder and selection
+preserved.
 
 OVH rejects newer versions and unversioned databases with existing schema objects.
 The error reports the database path and the found and expected versions. The
