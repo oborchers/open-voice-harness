@@ -17,6 +17,7 @@ const checkpointMs = 30_000;
 const pausedWorkGraceMs = 30 * 60 * 1000;
 export class CallOwnerMismatch extends Error {}
 type DisplayedCall = Omit<NonNullable<CallStatus['call']>, 'conversationId' | 'title'>;
+type CallIdentity = { id: string; durationMs: number; state: 'new' | 'continued' | 'recovered' };
 
 /** Call deadlines survive provider and browser reconnects. Only conversation evidence renews idle time. */
 export class CallGuard {
@@ -91,30 +92,30 @@ export class CallGuard {
         link.userAgent ?? '',
       )?.[1] as DisplayedCall['device'],
     });
-    store.recordEvent(sessionId, identity.continuous ? 'call.client' : 'call.started', {
+    store.recordEvent(sessionId, identity.state === 'continued' ? 'call.client' : 'call.started', {
       callId: call.id,
       userAgent: link.userAgent ?? null,
-      ...(identity.recovered ? { priorDurationMs: identity.durationMs } : {}),
+      ...(identity.state === 'recovered' ? { priorDurationMs: identity.durationMs } : {}),
     });
     this.cancelCheckpoint?.();
     this.checkpoint();
   }
 
-  private callIdentity(resumed: boolean, now: number) {
+  private callIdentity(resumed: boolean, now: number): CallIdentity {
     const { store, sessionId } = this.options;
     const calls = store.voice.calls;
     const previous = this.displayed;
     if (resumed && previous) {
       calls.resume(sessionId, previous.id, now);
-      return { id: previous.id, durationMs: now - previous.startedAt, continuous: true };
+      return { id: previous.id, durationMs: now - previous.startedAt, state: 'continued' };
     }
     const recovered = resumed ? calls.recover(sessionId, now) : undefined;
-    if (recovered) return { ...recovered, recovered: true };
+    if (recovered) return { ...recovered, state: 'recovered' };
     // A replacement without a valid resume token must not inherit the previous hangup action.
     if (previous) calls.finish(sessionId, previous.id, now);
     const id = this.options.token();
     calls.start(sessionId, id, now);
-    return { id, durationMs: 0 };
+    return { id, durationMs: 0, state: 'new' };
   }
 
   private checkpoint(): void {
