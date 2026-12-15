@@ -2,7 +2,7 @@ import { responsesEfforts, responsesModels } from './responses-models';
 import { gptInstructionLimit } from './instruction-budget';
 import { gptAppendTokens } from './gpt-injection';
 import type { LiveAdapterDescriptor } from '@ovh/core/contracts';
-import { pricedGptModel } from './gpt-capabilities';
+import { gptLiveModels, gptLiveTransports } from './gpt-capabilities';
 import { gptActiveUsdPerMinute, gptLiveCapabilities, gptPriceVersion } from './gpt-live';
 import { geminiLiveCapabilities } from './gemini-live';
 import { fakeLiveCapabilities } from './fake-live';
@@ -184,6 +184,8 @@ const responsesFields = {
 
 const [firstResponsesModel, ...otherResponsesModels] = responsesModels;
 const modelOption = ({ id, label }: (typeof responsesModels)[number]) => ({ value: id, label });
+const [firstVoiceModel, ...otherVoiceModels] = gptLiveModels;
+const voiceModelOption = ({ value, label }: (typeof gptLiveModels)[number]) => ({ value, label });
 
 const responsesSettings: LiveAdapterDescriptor['settings'] = [
   {
@@ -222,14 +224,14 @@ export const gptDescriptor: LiveAdapterDescriptor & { id: 'gpt-live' } = {
   contractVersion: 1,
   configVersion: 1,
   protocolRevision: gptLiveCapabilities.protocolRevision,
-  transports: ['webrtc', 'websocket'],
+  transports: [...gptLiveTransports],
   audio: { input: pcm24, output: pcm24, conversion: 'bidirectional' },
   interruption: { sources: gptLiveCapabilities.interruptionSources!, manualStop: 'unsupported' },
   settings: [
     {
       ...choice('model', 'Live model', [
-        { value: pricedGptModel, label: 'GPT-Live 1.1' },
-        { value: 'gpt-live-1', label: 'GPT-Live 1' },
+        voiceModelOption(firstVoiceModel),
+        ...otherVoiceModels.map(voiceModelOption),
       ]),
       customChoice: true,
     },
@@ -342,7 +344,11 @@ export const geminiDescriptor: LiveAdapterDescriptor & { id: 'gemini-live' } = {
   audio: { input: { ...pcm24, sampleRate: 16000 }, output: pcm24, conversion: 'input-resample' },
   interruption: { sources: geminiLiveCapabilities.interruptionSources!, manualStop: 'unsupported' },
   settings: [
-    { ...choice('model', 'Live model', [pricedGeminiModel]), customChoice: true },
+    {
+      ...choice('model', 'Live model', [pricedGeminiModel]),
+      customChoice: true,
+      description: 'Gemini Live manages reasoning within this voice model.',
+    },
     {
       ...voiceChoice(
         geminiVoices,

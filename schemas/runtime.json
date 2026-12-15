@@ -5454,6 +5454,16 @@
     "MessagePriority": {
       "enum": ["now", "pause", "silent"]
     },
+    "LiveVoiceSelection": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "adapter": { "$ref": "#/$defs/AdapterName" },
+        "model": { "type": "string" },
+        "transport": { "enum": ["websocket", "webrtc"] }
+      },
+      "required": ["adapter", "transport"]
+    },
     "CallStatus": {
       "type": "object",
       "description": "The current operator's call, including an audio client that can still reconnect.",
@@ -5473,6 +5483,10 @@
                 "title": { "type": "string" },
                 "titleSource": { "enum": ["manual", "model"] },
                 "state": { "enum": ["connecting", "ready", "idle", "disconnected"] },
+                "voice": {
+                  "$ref": "#/$defs/LiveVoiceSelection",
+                  "description": "Connection selected for this call. The call state indicates whether it is ready."
+                },
                 "durationSeconds": {
                   "type": "integer",
                   "minimum": 0,
@@ -7462,6 +7476,10 @@
         "availability": {
           "enum": ["available", "missing"],
           "description": "Reported for local attachments when the conversation view checks file availability."
+        },
+        "availabilityIssue": {
+          "enum": ["forbidden", "unavailable"],
+          "description": "Why this local attachment could not be checked. Forbidden means access was denied. Unavailable means the storage check failed for another reason."
         }
       },
       "required": ["kind", "reference"]
@@ -8382,6 +8400,34 @@
       },
       "required": ["id", "sender", "submit"]
     },
+    "OAuthClientAccess": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "submit": { "type": "boolean" }
+      },
+      "required": ["id", "submit"]
+    },
+    "ClientAccessSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "authMode": { "enum": ["none", "token", "oidc"] },
+        "editable": { "type": "boolean" },
+        "issued": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/CodingAgentToken" }
+        },
+        "configuredId": { "type": "string" },
+        "oauth": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/OAuthClientAccess" }
+        }
+      },
+      "required": ["authMode", "editable", "issued"]
+    },
     "AgentCheckInput": {
       "type": "object",
       "additionalProperties": false,
@@ -8562,6 +8608,32 @@
             }
           },
           "required": ["action", "id"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "action": { "const": "create" },
+            "sender": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9 _.-]*$"
+            },
+            "submit": { "type": "boolean" },
+            "transcriptVerify": { "const": true }
+          },
+          "required": ["action", "sender", "transcriptVerify"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "action": { "const": "set-transcript-verify" },
+            "id": { "type": "string", "minLength": 1 },
+            "transcriptVerify": { "type": "boolean" }
+          },
+          "required": ["action", "id", "transcriptVerify"]
         }
       ]
     },
@@ -9135,7 +9207,12 @@
           }
         },
         "call": {
-          "$ref": "#/$defs/LiveSelectionStatus"
+          "$ref": "#/$defs/LiveSelectionStatus",
+          "description": "Status of the reasoning model or effort change."
+        },
+        "callReasoningApplies": {
+          "enum": ["next-response", "next-call"],
+          "description": "Where a reasoning change can apply on the current voice connection. Independent of whether its reasoning model is known."
         },
         "callReasoning": {
           "type": "object",
@@ -10716,6 +10793,11 @@
       "post": {
         "request": "CodingAgentTokenChange",
         "response": "CodingAgentTokenResult"
+      }
+    },
+    "/v1/settings/client-access": {
+      "get": {
+        "response": "ClientAccessSettings"
       }
     },
     "/v1/setup": {

@@ -80,6 +80,21 @@ test('an export asks for attachment status on every page and rejects a failed la
   expect(sent.every((call) => call.method === 'GET')).toBe(true);
 });
 
+test('the file download uses the exact address and retains a failed response status', async () => {
+  let status = 200;
+  const { sent, api } = server(
+    () => new Response(status === 200 ? 'second proposal' : null, { status }),
+  );
+  const download = () => api.downloadAttachment('conv_1', 'upl_2' as never);
+  expect(await (await download()).text()).toBe('second proposal');
+  status = 404;
+  expect(await download().catch((error: unknown) => error)).toMatchObject({ status: 404 });
+  expect(sent.map(({ path }) => path)).toEqual([
+    '/v1/conversations/conv_1/attachments/upl_2',
+    '/v1/conversations/conv_1/attachments/upl_2',
+  ]);
+});
+
 test('failures keep their status, busy deletion returns the tasks', async () => {
   let status = 409;
   let body: unknown = { tasks: ['t'] };

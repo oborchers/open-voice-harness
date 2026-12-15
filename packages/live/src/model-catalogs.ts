@@ -1,9 +1,10 @@
 import type { LiveModelCatalogPorts } from '@ovh/core/contracts';
 import { gptAuthorization } from './gpt-transport';
 import { object } from './protocol';
+import { gptLiveModels } from './gpt-capabilities';
 
 // The Live create-session reference lists these models for the protocol this adapter uses.
-const documentedGptLive = new Set(['gpt-live-1', 'gpt-live-1.1']);
+const documentedGptLive = new Set<string>(gptLiveModels.map(({ value }) => value));
 
 export async function listGptLiveModels(ports: LiveModelCatalogPorts): Promise<string[]> {
   const page = object(

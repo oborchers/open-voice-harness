@@ -1,23 +1,42 @@
 import { useEffect } from 'react';
-import type { LiveSettingsInput } from '@ovh/core/contracts';
-import type { Api } from '../platform/api';
+import type { CallStatus, LiveSettingsInput } from '@ovh/core/contracts';
+import { ApiError, type Api } from '../platform/api';
 import type { BrowserEnv } from '../platform/browser';
 import { useLoaded } from './settings/loaded';
 import { useSaveStatus } from './settings-status';
+import type { Workspace } from './workspace';
 
 export function useLivePreferences(
   api: Api,
   env: BrowserEnv,
-  context: { calling: boolean; refreshKey: string; includeCatalog: boolean },
+  context: {
+    workspace: Workspace;
+    section: string | undefined;
+    displayedCall: CallStatus['call'];
+  },
 ) {
-  const { calling, refreshKey, includeCatalog } = context;
-  const loaded = useLoaded(
-    () => api.liveSettings(includeCatalog),
-    true,
-    `${refreshKey}:${includeCatalog}`,
-  );
+  const { workspace, section, displayedCall } = context;
+  const { state, live, viewed, callStatusRevision } = workspace;
+  const calling = workspace.calling || !!displayedCall;
+  const connected = state.phase === 'active' && state.status !== 'reconnecting';
+  const includeCatalog = section === '' || section === 'models' || section === 'voice';
+  const refreshKey = JSON.stringify([
+    live ?? viewed,
+    calling,
+    connected,
+    section,
+    displayedCall?.id,
+    displayedCall?.state,
+    callStatusRevision,
+    includeCatalog,
+  ]);
+  const loaded = useLoaded(() => api.liveSettings(includeCatalog), true, refreshKey);
   const settings = loaded.data?.value;
-  const status = useSaveStatus(env, 'Voice settings could not be saved. Try again.');
+  const status = useSaveStatus(env, (error) =>
+    error instanceof ApiError && error.reason
+      ? error.reason
+      : 'Voice settings could not be saved. Try again.',
+  );
   const save = (value: LiveSettingsInput) =>
     void status.run(async () => {
       loaded.replace(await api.saveLiveSettings(value, includeCatalog));
@@ -53,7 +72,7 @@ export function useLivePreferences(
       stop();
     };
   }, [api, env, calling, status.busy, watchId, replace, includeCatalog]);
-  return { loaded, settings, status, save };
+  return { loaded, settings, status, save, displayedCall };
 }
 
 export type LivePreferences = ReturnType<typeof useLivePreferences>;

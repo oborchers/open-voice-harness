@@ -13,7 +13,7 @@ import { connect } from 'node:net';
 import { join, resolve } from 'node:path';
 import { createToken, listTokens, rotateToken, start } from '@ovh/server';
 import { taskText } from '@ovh/core';
-import type { TaskId } from '@ovh/core/contracts';
+import type { CodingAgentTokenResult, TaskId } from '@ovh/core/contracts';
 import { post, rpc } from './mcp-helper';
 import { waitAgentTask } from './agent-wait';
 
@@ -917,3 +917,106 @@ test('an invalid bearer cannot fall back to the unauthenticated loopback operato
   expect((await request(f.a)).status).toBe(403);
   expect((await request()).status).toBe(200);
 });
+
+test('changing transcript verification keeps a local token, its question and its job', async () => {
+  const f = fixture(false, 20, '', 'acp-pool-peer.mjs', 'ask', 'none');
+  const rest = (path: string, headers?: HeadersInit, body?: object) =>
+    fetch(new URL(path, f.app.url), {
+      headers: { ...headers, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}),
+    });
+  const create = await rest('/v1/settings/coding-agents', undefined, {
+    action: 'create',
+    sender: 'laptop',
+    submit: true,
+  });
+  const { token, settings } = (await create.json()) as CodingAgentTokenResult;
+  const { id } = settings.tokens.find(({ sender }) => sender === 'laptop')!;
+  const owner = { Authorization: `Bearer ${token}` };
+  const same = { Authorization: `Bearer ${createToken(f.options, 'laptop')}` };
+  const session = f.app.messages.ports.sessionId;
+  const entry = f.app.store.transcript(session, {
+    role: 'user',
+    text: 'Proof fixture',
+    origin: 'voice',
+    hearing: 'received',
+  })!;
+  const verify = (headers = owner) =>
+    rest(`/v1/sessions/${session}/transcript?ids=${entry.sequence}`, headers);
+  const ask = await rest('/v1/messages/ask', owner, {
+    sender: 'laptop',
+    question: 'Which branch?',
+    wait_seconds: 0,
+    idempotency_key: 'laptop-question',
+  });
+  expect(ask.status).toBe(200);
+  const message_id = ((await ask.json()) as { message: { id: string } }).message.id;
+  const message = (headers = owner) => rest('/v1/messages/get', headers, { message_id });
+  const job = { agent: 'worker', prompt: 'Check the fixture', idempotency_key: 'laptop-job' };
+  const submit = (headers = owner) => rest('/v1/agents/submit', headers, job);
+  const started = await submit();
+  expect(started.status).toBe(200);
+  const { taskId } = (await started.json()) as { taskId: TaskId };
+  await waitAgentTask(f.app.store, taskId, 'waiting_input');
+  const status = (headers = owner) => rest('/v1/agents/status', headers, { task_id: taskId });
+  const change = (transcriptVerify: boolean, headers?: HeadersInit) =>
+    rest('/v1/settings/coding-agents', headers, {
+      action: 'set-transcript-verify',
+      id,
+      transcriptVerify,
+    });
+  expect((await verify()).status).toBe(403);
+  expect((await change(true, same)).status).toBe(403);
+  const beforeGrant = (await rest('/v1/events', owner)).body!.getReader();
+  cleanup.push(() => void beforeGrant.cancel().catch(() => {}));
+  expect((await beforeGrant.read()).done).toBe(false);
+  const grant = await change(true);
+  expect(grant.status).toBe(200);
+  expect((await beforeGrant.read()).done).toBe(true);
+  expect(await grant.json()).not.toHaveProperty('token');
+  expect(await (await verify()).json()).toMatchObject({ entries: [{ text: 'Proof fixture' }] });
+  expect((await verify(same)).status).toBe(403);
+  const stream = (await rest('/v1/events', owner)).body!.getReader();
+  cleanup.push(() => void stream.cancel().catch(() => {}));
+  expect((await stream.read()).done).toBe(false);
+  expect((await change(false)).status).toBe(200);
+  expect((await stream.read()).done).toBe(true);
+  expect((await verify()).status).toBe(403);
+  expect((await message()).status).toBe(200);
+  const requestId = f.app.messages.get(message_id).details.requestId!;
+  const answer = await rest(
+    '/v1/requests/answer',
+    { Origin: new URL(f.app.url).origin },
+    {
+      requestId,
+      outcome: 'answered',
+      text: 'Use the fixture branch.',
+    },
+  );
+  expect(answer.status).toBe(200);
+  expect(await (await message()).json()).toMatchObject({
+    message: { id: message_id, state: 'answered' },
+    details: { answer: { text: 'Use the fixture branch.' } },
+  });
+  expect((await message(same)).status).toBe(400);
+  expect((await status()).status).toBe(200);
+  expect((await status(same)).status).toBe(404);
+  expect((await submit(same)).status).toBe(403);
+  expect(await (await submit()).json()).toMatchObject({ taskId });
+  expect(listTokens(f.options).find((token) => token.id === id)).toEqual({
+    id,
+    sender: 'laptop',
+    submit: true,
+  });
+  const active = (await rest('/v1/events', owner)).body!.getReader();
+  cleanup.push(() => void active.cancel().catch(() => {}));
+  expect((await active.read()).done).toBe(false);
+  expect(
+    (await rest('/v1/settings/coding-agents', undefined, { action: 'revoke', id })).status,
+  ).toBe(200);
+  expect((await active.read()).done).toBe(true);
+  expect((await message()).status).toBe(401);
+  expect((await status()).status).toBe(401);
+  expect((await submit()).status).toBe(401);
+  expect(f.processes()).toBe(1);
+}, 10000);

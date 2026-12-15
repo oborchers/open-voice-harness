@@ -130,6 +130,8 @@ export class GptLive implements LiveAdapter {
     if (delegation === 'client' && (!this.clientPorts || !this.scheduler))
       throw new LiveConnectionRejected('Client delegation requires a dispatcher and scheduler');
   }
+  delegationModel = () => this.delegationUpdate.model();
+
   updateDelegation(
     selection: LiveDelegationSelection,
     changeId: string,

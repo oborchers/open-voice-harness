@@ -31,6 +31,7 @@ interface Attempt {
 
 export class GptDelegationUpdate {
   private confirmed: LiveDelegationSelection | undefined;
+  private backendRejected = false;
   private desired: Change | undefined;
   private summary: NonNullable<GptResponsesOptions['reasoning']>['summary'];
   private sentEffort = false;
@@ -41,6 +42,10 @@ export class GptDelegationUpdate {
     private readonly scheduler?: Scheduler,
   ) {}
 
+  model(): string | null | undefined {
+    return this.backendRejected ? null : this.confirmed?.model;
+  }
+
   connect(input: LiveConnect): LiveConnect {
     const options = gptConnectionOptions(input.options);
     const base = responsesSelection(options);
@@ -50,16 +55,16 @@ export class GptDelegationUpdate {
     }
     const confirmed = this.desired ? (this.confirmed ?? base) : base;
     this.confirmed = confirmed;
-    const startup = this.desired?.status === 'pending' ? this.desired.selection : confirmed;
+    this.backendRejected = false;
     this.summary = options.provider?.responses?.reasoning?.summary;
-    this.sentEffort = Boolean(startup.reasoningEffort);
+    this.sentEffort = Boolean(confirmed.reasoningEffort);
     this.attempts.clear();
     return {
       ...input,
       options: {
         ...input.options,
-        backendModel: startup.model,
-        backendEffort: startup.reasoningEffort ?? 'provider-default',
+        backendModel: confirmed.model,
+        backendEffort: confirmed.reasoningEffort ?? 'provider-default',
       },
     };
   }
@@ -84,7 +89,6 @@ export class GptDelegationUpdate {
   }
 
   ready(): void {
-    // The start payload already set the requested value for a fresh provider session.
     // Keep an unacknowledged change open and send it on the now-ready control channel.
     this.flush();
   }
@@ -157,6 +161,7 @@ export class GptDelegationUpdate {
   reset(): void {
     if (this.desired?.status === 'pending') this.finish(this.desired, 'next-call');
     this.confirmed = this.desired = undefined;
+    this.backendRejected = false;
     this.sentEffort = false;
     this.attempts.clear();
   }
@@ -174,6 +179,7 @@ export class GptDelegationUpdate {
       this.attempts.delete(id);
     }
     this.confirmed = change.selection;
+    this.backendRejected = false;
     this.finish(change, 'applied');
   }
 
@@ -185,8 +191,8 @@ export class GptDelegationUpdate {
     if (acknowledged) this.confirmed = previous;
     this.attempts.delete(eventId);
     const message = text(error['message']) || text(error['code']);
-    const previousModel =
-      error['code'] === 'responses_validation_failed' ? undefined : this.confirmed?.model;
+    this.backendRejected ||= error['code'] === 'responses_validation_failed';
+    const previousModel = this.backendRejected ? undefined : this.confirmed?.model;
     this.finish(change, 'rejected', {
       ...(message ? { message } : {}),
       ...(previousModel ? { previousModel } : {}),

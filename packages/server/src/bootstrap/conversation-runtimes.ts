@@ -1,6 +1,6 @@
 import { InputError } from '@ovh/core/contracts';
 import { conversationId, type Store } from '@ovh/core';
-import type { AudioRelay, ClientLink, SessionId } from '@ovh/core/contracts';
+import type { AudioRelay, ClientLink, LiveVoiceSelection, SessionId } from '@ovh/core/contracts';
 import type { VoiceRelay } from '../ingress/audio';
 
 function busyReason(store: Store, id: SessionId, audio: VoiceRelay): string | undefined {
@@ -33,6 +33,7 @@ function busyAcross(
 
 interface OwnedRuntime {
   audio: VoiceRelay;
+  liveVoice?(): LiveVoiceSelection;
   dispatcher?: { readonly hasDeferred: boolean };
   activate(): void;
   prepareCall?(): void;
@@ -57,13 +58,21 @@ function displayedCallControl(
 ) {
   return {
     status(owner: string) {
-      const call = current().audio.describeCall(owner);
+      const runtime = current();
+      const call = runtime.audio.describeCall(owner);
       if (!call) return null;
       const { id, title, titleSource } = store.conversations.get(
         folder,
         conversationId(selected()),
       );
-      return { ...call, conversationId: id, title, ...(titleSource ? { titleSource } : {}) };
+      const voice = runtime.liveVoice?.();
+      return {
+        ...call,
+        conversationId: id,
+        title,
+        ...(titleSource ? { titleSource } : {}),
+        ...(voice ? { voice } : {}),
+      };
     },
     end: (owner: string, id: string) => current().audio.endByOperator(owner, id),
   };

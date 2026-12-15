@@ -5,7 +5,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import type { ModelStep, TypedMessage } from '@ovh/core/contracts';
+import type { ClientAccessSettings, ModelStep, TypedMessage } from '@ovh/core/contracts';
 import { createToken } from '@ovh/server';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { fakeIdp } from '../fixtures/oidc-provider';
@@ -669,9 +669,12 @@ test('encrypted grants survive restart, can be approved for agent submission, an
   const f = fixture();
   let app = launch(f);
   const registered = await client(app, cloudCallback, 'client_secret_post');
-  const first = await tokens(
-    await app.request('/token', form(await authorize(app, registered, cloudCallback))),
-  );
+  const { session, exchange } = await authorizeOperator(app, registered, cloudCallback);
+  const inventory = () =>
+    app.request('/v1/settings/client-access', { headers: { Cookie: session } });
+  expect((await app.request('/v1/settings/client-access')).status).toBe(401);
+  expect(((await (await inventory()).json()) as ClientAccessSettings).oauth).toEqual([]);
+  const first = await tokens(await app.request('/token', form(exchange)));
   app.runtime.close();
   f.configure(registered.client_id);
   const key = process.env[keyName]!;
@@ -681,6 +684,29 @@ test('encrypted grants survive restart, can be approved for agent submission, an
   expect(() => start(f.options)).toThrow('32-byte');
   process.env[keyName] = key;
   app = launch(f);
+  const access = await inventory();
+  expect(access.headers.get('cache-control')).toBe('no-store');
+  const summary = await access.text();
+  for (const secret of [registered.client_secret, first.access_token, first.refresh_token])
+    expect(summary).not.toContain(secret);
+  expect(JSON.parse(summary) as ClientAccessSettings).toEqual({
+    authMode: 'oidc',
+    editable: false,
+    issued: [],
+    oauth: [{ id: registered.client_id, name: '<fixture client>', submit: true }],
+  });
+  expect(
+    (
+      await app.request('/v1/settings/client-access', {
+        headers: authorization(first.access_token),
+      })
+    ).status,
+  ).toBe(401);
+  const change = await app.request('/v1/settings/coding-agents', {
+    ...json({ action: 'set-transcript-verify', id: registered.client_id, transcriptVerify: true }),
+    headers: { Cookie: session, Origin: origin, 'Content-Type': 'application/json' },
+  });
+  expect(change.status).toBe(403);
   const headers = mcpAuth(first.access_token);
   const toolList = await rpc(app.base, 'tools/list', {}, false, headers);
   expect(JSON.stringify(toolList.result)).toContain('agent_submit');
@@ -717,6 +743,9 @@ test('encrypted grants survive restart, can be approved for agent submission, an
     }),
   );
   expect(revoked.status).toBe(200);
+  expect(((await (await inventory()).json()) as ClientAccessSettings).oauth).toEqual([
+    { id: second.client_id, name: '<fixture client>', submit: false },
+  ]);
   expect(
     (await rest(app, '/v1/agents/status', next.access_token, { task_id: taskId })).status,
   ).toBe(401);

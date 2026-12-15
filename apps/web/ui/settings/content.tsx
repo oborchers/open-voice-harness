@@ -10,17 +10,18 @@ import type { LivePreferences } from '../live-preferences';
 import { LiveOptions } from '../live-settings';
 import { UnlockPanel } from '../unlock';
 import { UnlockAgents } from '../unlock-agents';
-import { UnlockConnect } from '../unlock-connect';
 import { UnlockSearch } from '../unlock-search';
 import { UnlockTools } from '../unlock-tools';
 import { CallLimitOptions } from './call-limits';
 import { ApiKeys } from './api-keys';
+import { ClientAccess } from './client-access';
 import { Account, Advanced } from './file-pages';
 import { McpServers } from './mcp-servers';
 import { Personalization } from './personalization';
 import { Loaded, LoadResult } from './loaded';
 import { pathOf, type PageId } from './pages';
 import { ReadOnlyCapabilities } from './read-only-capabilities';
+import { Button } from '../button';
 
 export interface ContentProps {
   ports: Ports;
@@ -46,7 +47,13 @@ export function LiveContent({
     <div className={part === 'voice' ? 'mb-8' : undefined}>
       <LoadResult state={preferences.loaded} signIn={signInPath(env.route.path())}>
         {(settings) => (
-          <LiveOptions part={part} settings={settings} changes={preferences} folder={folder} />
+          <LiveOptions
+            part={part}
+            settings={settings}
+            changes={preferences}
+            folder={folder}
+            navigate={env.route.go}
+          />
         )}
       </LoadResult>
     </div>
@@ -79,19 +86,21 @@ export function PageContent({ page, ...props }: ContentProps & { page: PageId })
       );
     case 'agents':
       return (
-        <UnlockPanel
-          api={api}
-          openKeys={openKeys}
-          readOnly={<ReadOnlyCapabilities api={api} page={page} signIn={signIn} />}
-        >
-          {(settings, unlock) => (
-            <>
-              <UnlockAgents settings={settings} unlock={unlock} />
-              <UnlockConnect settings={settings} unlock={unlock} env={env} />
-            </>
-          )}
-        </UnlockPanel>
+        <>
+          <Button onClick={() => env.route.replace(pathOf('client-access'))}>
+            Access to this server
+          </Button>
+          <UnlockPanel
+            api={api}
+            openKeys={openKeys}
+            readOnly={<ReadOnlyCapabilities api={api} page={page} signIn={signIn} />}
+          >
+            {(settings, unlock) => <UnlockAgents settings={settings} unlock={unlock} />}
+          </UnlockPanel>
+        </>
       );
+    case 'client-access':
+      return <ClientAccess api={api} env={env} signIn={signIn} />;
     case 'tools':
       return (
         <UnlockPanel

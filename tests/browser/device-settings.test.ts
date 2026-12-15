@@ -441,6 +441,8 @@ implementation="manual"
       ]);
       await choose(main, 'Microphone', 'System default');
       await choose(main, 'Audio output', 'System default');
+      await microphone.filter({ hasText: 'System default' }).waitFor();
+      await output.filter({ hasText: 'System default' }).waitFor();
       expect(await microphone.innerText()).toBe('System default');
       expect(await output.innerText()).toBe('System default');
       await testMicrophone(main).press('Enter');

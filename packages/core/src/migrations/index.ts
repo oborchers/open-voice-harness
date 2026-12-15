@@ -5,10 +5,13 @@ import { migration4 } from './004';
 import { migration5 } from './005';
 import { migration6 } from './006';
 import { migration7 } from './007';
+import { migration8 } from './008';
+import type { DatabasePort } from '../contracts';
 
 export interface Migration {
   readonly version: number;
   readonly sql: string;
+  readonly data?: (db: DatabasePort) => void;
 }
 
 // Published steps are immutable. Append the next numbered module here.
@@ -20,4 +23,5 @@ export const migrations: readonly Migration[] = [
   migration5,
   migration6,
   migration7,
+  migration8,
 ];

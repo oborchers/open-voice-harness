@@ -2,6 +2,7 @@ import { runToolBatch } from '@ovh/agents';
 import type { agentAdmission } from './agent-admission';
 import type { LiveRegistry } from './live-registry';
 import { replaceableLive } from './replaceable-live';
+import { liveVoice } from './live-selection-changes';
 import { toolServices } from './tools';
 import { ToolDispatcher } from './tool-dispatcher';
 import { agentRuntime } from './agents';
@@ -12,7 +13,7 @@ import { builtinPorts } from './builtin';
 import { clientDispatcherPorts } from './client-dispatcher';
 import { clientToolAllowed } from './client-policy';
 import { activeCallReasoning, liveAdapter, voiceRelay, voiceToolCatalog } from './voice';
-import { mcpVoiceTools } from './mcp-voice-tools';
+import { mcpVoiceSettings } from './mcp-voice-tools';
 import type { McpConnections } from './mcp-connections';
 import { liveSecrets, summarySecrets, workspaceSecrets } from './secrets';
 import type { configuration } from './configuration';
@@ -213,19 +214,19 @@ function assembleVoice(
     profileRevision(loaded.config, provider),
   );
   cleanup.splice(0, cleanup.length, () => owned.close());
-  const mcp = voiceMcpReload(provider, services, () => owned.audio.callState.ready);
   return {
     ...attachTyped(owned, { loaded, ports, store, sessionId, files }),
     get audio() {
       return owned.audio;
     },
     liveProvider: provider.current,
-    liveAdapterId: provider.adapterId,
-    ...mcp,
+    liveVoice: () => liveVoice(provider.adapterId(), provider.resolved()),
+    liveResolved: provider.resolved,
+    ...voiceMcpReload(provider, services, () => owned.audio.callState.ready),
     callReasoning: activeCallReasoning(
-      () => owned.audio.callActive,
+      () => owned.audio.callState.ready,
       provider,
-      () => loaded.config.values.profile.live.adapter,
+      () => configuredVoice(ports.liveRegistry, loaded.config.values.profile),
       Boolean(ports.dispatcherModel),
     ),
     agentSettings: agentSettings(provider, services, agentControl.agents),
@@ -249,28 +250,14 @@ function voiceMcpReload(
   services: ReturnType<typeof toolServices>,
   ready: () => boolean,
 ) {
-  const voice = mcpVoiceTools(
+  return mcpVoiceSettings(
     provider,
+    services,
     ready,
     () => voiceToolCatalog(provider.profile(), callCatalog(provider.resolved(), services)).tools,
-    (name) => services.mcp.serverFor(name),
   );
-  return {
-    mcpStatus(name: string, enabled: boolean) {
-      const tools = services.mcp.catalog(name);
-      return {
-        status: services.mcp.taskClient(name)?.status,
-        tools: tools && voice.status(tools, enabled),
-      };
-    },
-    async reloadMcpTools(name: string, signal: AbortSignal) {
-      const catalog = await services.reloadMcpTools(name, signal);
-      return catalog?.status === 'ready' ? voice.update(name, catalog) : catalog;
-    },
-    withdrawMcpTools: (name: string) =>
-      voice.update(name, { status: 'ready', tools: [], added: [], updated: [], removed: [] }),
-  };
 }
+
 function callCatalog(resolved: ResolvedLive, services: ReturnType<typeof toolServices>) {
   return {
     ...services.voiceTools,
@@ -278,6 +265,11 @@ function callCatalog(resolved: ResolvedLive, services: ReturnType<typeof toolSer
     resolved,
   };
 }
+function configuredVoice(registry: LiveRegistry, profile: RuntimeConfig['profile']) {
+  const { descriptor, resolved } = registry.resolveLive(profile);
+  return liveVoice(descriptor.id, resolved);
+}
+
 function voiceDispatcher(
   store: Store,
   sessionId: SessionId,

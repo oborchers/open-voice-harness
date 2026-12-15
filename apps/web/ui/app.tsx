@@ -176,7 +176,8 @@ function Content({
       )}
       <Thread
         key={viewed}
-        env={ports.env}
+        ports={ports}
+        files={ws.files}
         items={ws.items}
         destination={ws.searchDestination}
         openingResult={ws.searchTarget !== undefined}
@@ -481,13 +482,6 @@ function useWorkspaceView(ports: Ports, ws: Workspace, panels: Panels) {
   const auth = useAuth(ports);
   const settings = useSettingsEntry(ports, panels.close);
   const inSettings = settings.section !== undefined;
-  const connected = ws.state.phase === 'active' && ws.state.status !== 'reconnecting';
-  const livePreferences = useLivePreferences(ports.api, ports.env, {
-    calling: ws.calling,
-    includeCatalog:
-      settings.section === '' || settings.section === 'models' || settings.section === 'voice',
-    refreshKey: `${ws.live ?? ws.viewed ?? ''}:${ws.calling}:${connected}`,
-  });
   const answerFeedback = useAnswerFeedback(ports, panels.close, ws.viewed);
   const answer: Answer | undefined =
     ws.viewedSelected && auth && auth !== 'signed-out' ? answerFeedback.send : undefined;
@@ -498,6 +492,11 @@ function useWorkspaceView(ports: Ports, ws: Workspace, panels: Panels) {
     inSettings,
     answer,
     answerNotice: answerFeedback.notice && <AnswerNotice {...answerFeedback} />,
+  });
+  const livePreferences = useLivePreferences(ports.api, ports.env, {
+    workspace: ws,
+    section: settings.section,
+    displayedCall: callView.displayedCall,
   });
   return { auth, settings, inSettings, livePreferences, answerFeedback, answer, callView };
 }

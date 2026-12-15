@@ -2,6 +2,7 @@ import type {
   AgentCheck,
   CapabilityChange,
   CapabilitySettings,
+  ClientAccessSettings,
   CodingAgentTokenChange,
   CodingAgentTokenResult,
   Task,
@@ -48,6 +49,7 @@ const liveSettingsPath = (includeCatalog = true) =>
 
 export interface Api {
   capabilities(): Promise<CapabilitySettings>;
+  clientAccess(): Promise<ClientAccessSettings>;
   changeCapabilities(change: CapabilityChange): Promise<CapabilitySettings>;
   applyCapabilities(): Promise<CapabilitySettings>;
   selectAgent(agent: string | null): Promise<CapabilitySettings>;
@@ -111,6 +113,7 @@ export interface Api {
     key: string,
   ): Promise<AttachmentId>;
   message(conversation: string, id: string): Promise<TypedMessage>;
+  downloadAttachment(conversation: string, id: AttachmentId): Promise<Blob>;
   cancelMessage(conversation: string, id: string): Promise<TypedMessage>;
   /** Accepted at once; progress arrives on the event stream. */
   send(conversation: string, input: TypedMessageInput, key: string): Promise<void>;
@@ -178,6 +181,7 @@ function capabilityApi(
 ): Pick<
   Api,
   | 'capabilities'
+  | 'clientAccess'
   | 'changeCapabilities'
   | 'applyCapabilities'
   | 'codingAgentToken'
@@ -186,6 +190,7 @@ function capabilityApi(
 > {
   return {
     capabilities: () => json('/v1/settings/capabilities'),
+    clientAccess: () => json('/v1/settings/client-access'),
     changeCapabilities: (change) => json('/v1/settings/capabilities', 'PUT', change),
     applyCapabilities: () => json('/v1/settings/capabilities/apply', 'POST', {}),
     selectAgent: (agent) => json('/v1/settings/agent-target', 'PUT', { agent }),
@@ -299,7 +304,10 @@ async function readConversation(json: Json, id: string, includeAttachmentStatus 
 function conversationReads(
   fetch: typeof globalThis.fetch,
   json: Json,
-): Pick<Api, 'conversations' | 'searchConversations' | 'view' | 'conversationUsage'> {
+): Pick<
+  Api,
+  'conversations' | 'searchConversations' | 'view' | 'conversationUsage' | 'downloadAttachment'
+> {
   return {
     conversations: (cursor) => json(cursor === undefined ? base : `${base}?cursor=${cursor}`),
     searchConversations: (query, cursor, signal) => {
@@ -311,6 +319,12 @@ function conversationReads(
       }).then(jsonResponse<ConversationSearchPage>);
     },
     view: (id, options) => readConversation(json, id, options?.includeAttachmentStatus),
+    async downloadAttachment(conversation, id) {
+      const path = `${base}/${encodeURIComponent(conversation)}/attachments/${encodeURIComponent(id)}`;
+      const response = await fetch(path, { method: 'GET', credentials: 'same-origin' });
+      if (!response.ok) throw await failure(response);
+      return response.blob();
+    },
     conversationUsage: (id, signal) =>
       fetch(`${base}/${encodeURIComponent(id)}/usage`, {
         credentials: 'same-origin',

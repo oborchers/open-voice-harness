@@ -1,5 +1,6 @@
 import type { LiveTool, McpToolReload } from '@ovh/core/contracts';
 import type { replaceableLive } from './replaceable-live';
+import type { toolServices } from './tools';
 
 type Provider = ReturnType<typeof replaceableLive>;
 type Ready = Extract<McpToolReload, { status: 'ready' }>;
@@ -79,4 +80,28 @@ export function mcpVoiceTools(
     return work;
   }
   return { update, status };
+}
+
+export function mcpVoiceSettings(
+  provider: Provider,
+  services: Pick<ReturnType<typeof toolServices>, 'mcp' | 'reloadMcpTools'>,
+  ready: () => boolean,
+  available: () => LiveTool[],
+) {
+  const voice = mcpVoiceTools(provider, ready, available, (name) => services.mcp.serverFor(name));
+  return {
+    mcpStatus(name: string, enabled: boolean) {
+      const tools = services.mcp.catalog(name);
+      return {
+        status: services.mcp.taskClient(name)?.status,
+        tools: tools && voice.status(tools, enabled),
+      };
+    },
+    async reloadMcpTools(name: string, signal: AbortSignal) {
+      const catalog = await services.reloadMcpTools(name, signal);
+      return catalog?.status === 'ready' ? voice.update(name, catalog) : catalog;
+    },
+    withdrawMcpTools: (name: string) =>
+      voice.update(name, { status: 'ready', tools: [], added: [], updated: [], removed: [] }),
+  };
 }

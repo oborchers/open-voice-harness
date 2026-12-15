@@ -86,7 +86,7 @@ function saveReasoning(
   });
 }
 
-function CustomModel({
+export function CustomModel({
   initial,
   disabled,
   save,
@@ -189,6 +189,38 @@ export function ReasoningControls({
   );
 }
 
+export function reasoningTiming(settings: LiveSettings | undefined) {
+  const nextAnswer = settings?.callReasoningApplies === 'next-response';
+  const deferred = settings?.call?.status === 'next-call';
+  return { nextAnswer, deferred, applies: nextAnswer && !deferred ? 'next-response' : 'next-call' };
+}
+
+const deferredNotice = 'The saved setting applies from the next call.';
+
+export function ReasoningTiming({
+  nextAnswer,
+  deferred,
+}: {
+  nextAnswer: boolean;
+  deferred: boolean;
+}) {
+  const timing = nextAnswer
+    ? 'Supported changes apply to the next answer after the provider confirms.'
+    : 'Changes apply when you start the next call.';
+  return (
+    <div className="space-y-1 text-xs text-muted">
+      <p aria-live="polite">{deferred ? deferredNotice : timing}</p>
+      {nextAnswer && (
+        <p>
+          {deferred
+            ? 'Choose another model or effort to try during this call.'
+            : 'A running answer may finish with the previous model.'}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function ReasoningStatus({
   result,
   settings,
@@ -198,15 +230,15 @@ export function ReasoningStatus({
 }) {
   if (!result || result.status === 'applied') return null;
   let message = 'Switching…';
-  if (result.status === 'next-call') message = 'The saved setting applies from the next call.';
+  if (result.status === 'next-call') message = deferredNotice;
   if (result.status === 'rejected') {
     const rejection = result.message
       ? `OpenAI rejected the change: ${result.message}`
       : 'OpenAI rejected the change.';
     const current = result.previousModel
       ? `This call keeps ${modelLabel(settings, result.previousModel)}.`
-      : 'Delegated answers may fail for the rest of this call.';
-    message = `${rejection} ${current} The saved setting applies from the next call.`;
+      : 'The current reasoning model is unconfirmed.';
+    message = `${rejection} ${current} Choose another model or effort to try again.`;
   }
   return (
     <p

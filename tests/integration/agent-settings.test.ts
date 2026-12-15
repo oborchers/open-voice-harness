@@ -7,6 +7,7 @@ import type {
   AgentCheck,
   CapabilitySettings,
   ExternalEnvelope,
+  LiveSettings,
   JsonValue,
   ModelProvider,
 } from '@ovh/core/contracts';
@@ -29,7 +30,7 @@ function fixture(root: string, delegation: 'client' | 'responses' = 'client') {
 [profile.live]
 adapter="gpt-live"
 [profile.live.adapters.gpt-live]
-model="test-live"
+model="gpt-live-1.1"
 transport="websocket"
 delegation=${JSON.stringify(delegation)}
 ${delegation === 'responses' ? 'responsesModel="test-backend"' : ''}
@@ -65,6 +66,7 @@ steer="fixture__steer"
 function localPeers() {
   const methods: { name: string; folder: string }[] = [];
   const external: string[] = [];
+  const prompted = Promise.withResolvers<void>();
   let closes = 0;
   let offline = false;
   const agents: NonNullable<NonNullable<Parameters<typeof startTestRuntime>[1]>['agents']> = {
@@ -78,6 +80,7 @@ function localPeers() {
           send(line) {
             const { id, method } = JSON.parse(line) as { id: string; method: string };
             methods.push({ name: method, folder: launch.cwd });
+            if (method === 'session/prompt') prompted.resolve();
             const results: Record<string, JsonValue> = {
               initialize: { protocolVersion: 1 },
               'session/new': { sessionId: 'local-peer' },
@@ -102,6 +105,7 @@ function localPeers() {
     methods,
     external,
     agents,
+    prompted: prompted.promise,
     closes: () => closes,
     offline: (value: boolean) => {
       offline = value;
@@ -362,6 +366,70 @@ test('a default is cleared when its revocation takes effect and stays clear afte
     expect((await settings(request)).preferredAgent).toBeNull();
     await client(runtime.url, cleanup);
     expect(JSON.stringify(await listed(runtime))).not.toContain('preferred');
+  } finally {
+    cleanup.forEach((close) => close());
+    runtime.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a rejected reasoning change leaves the confirmed model and the agent for new work in place', async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'ovh-agent-settings-reasoning-')));
+  const { options, usual } = fixture(root, 'responses');
+  const local = localPeers();
+  const voice = provider((frame, events) => {
+    if (frame['type'] !== 'session.update') return;
+    queueMicrotask(() =>
+      events.message(
+        JSON.stringify({
+          type: 'error',
+          error: {
+            code: 'unsupported_setting',
+            message: 'Fixture refused the reasoning model',
+            client_event_id: frame['event_id'],
+          },
+        }),
+      ),
+    );
+  });
+  const runtime = startTestRuntime(options, { liveSockets: voice.factory, agents: local.agents });
+  const request = requests(runtime.url);
+  const cleanup: (() => void)[] = [];
+  try {
+    expect((await request(selection, 'PUT', { agent: 'worker' })).status).toBe(200);
+    await client(runtime.url, cleanup);
+    const settingsUrl = new URL('/v1/settings/live?catalog=false', runtime.url);
+    const response = await fetch(settingsUrl, {
+      method: 'PUT',
+      headers: { Origin: settingsUrl.origin, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        adapters: { 'gpt-live': { configVersion: 1, values: { responsesModel: 'gpt-6.1-terra' } } },
+      }),
+    });
+    expect(response.status).toBe(200);
+    const result = (await response.json()) as LiveSettings;
+    expect(result.call).toMatchObject({
+      status: 'rejected',
+      model: 'gpt-6.1-terra',
+      previousModel: 'test-backend',
+    });
+    expect(result.callReasoning).toEqual({ model: 'test-backend', selectable: true });
+    expect((await settings(request)).preferredAgent).toBe('worker');
+    const output = voice.result('new-work');
+    voice.call('new-work', 'agent_submit', {
+      agent: null,
+      prompt: 'Report the folder',
+      idempotency_key: 'after-rejection',
+    });
+    await output;
+    await local.prompted;
+    expect((await runtime.agents.tasks()).tasks).toMatchObject([
+      { agent: 'worker', workingFolder: usual },
+    ]);
+    expect(local.methods.filter(({ name }) => name === 'session/prompt')).toEqual([
+      { name: 'session/prompt', folder: usual },
+    ]);
+    expect(voice.requests.filter(({ type }) => type === 'session.start')).toHaveLength(1);
   } finally {
     cleanup.forEach((close) => close());
     runtime.close();

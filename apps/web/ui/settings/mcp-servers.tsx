@@ -64,10 +64,11 @@ function ServerRow({
   const enabled = server.enabled !== false;
   const reload = useToolReload(api, name, refresh);
   const canReload = enabled && selected && transport !== 'unsupported';
+  const canSignIn = oauth && (!server.restartRequired || Boolean(server.activeTarget));
   return (
     <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-4 py-3.5">
       <ServerDetails server={server} />
-      {(canReload || oauth) && (
+      {(canReload || canSignIn) && (
         <div className="flex flex-wrap gap-2">
           {canReload && (
             <Button
@@ -81,7 +82,7 @@ function ServerRow({
               Reload Tools
             </Button>
           )}
-          {oauth && (!signedIn || status === 'needs auth') && (
+          {canSignIn && (!signedIn || status === 'needs auth') && (
             <Button
               variant="primary"
               aria-label={`Sign in to ${name}`}
@@ -91,7 +92,7 @@ function ServerRow({
               Sign in
             </Button>
           )}
-          {signedIn && (
+          {canSignIn && signedIn && (
             <Button
               aria-label={`Sign out of ${name}`}
               disabled={busy}
@@ -136,7 +137,9 @@ function ServerDetails({ server }: { server: McpServerStatus }) {
         <code className="block break-all text-xs text-muted">{sourcePath}</code>
       )}
       <ConnectionTarget server={server} />
-      {signedIn && <GrantStatus expiresAt={expiresAt} />}
+      {signedIn && (!server.restartRequired || server.activeTarget) && (
+        <GrantStatus expiresAt={expiresAt} />
+      )}
     </div>
   );
 }
@@ -156,6 +159,11 @@ function ConnectionTarget({ server }: { server: McpServerStatus }) {
       {server.savedTarget && (
         <p>
           Saved target <code className="break-all">{server.savedTarget}</code>
+        </p>
+      )}
+      {server.activeTarget && (
+        <p>
+          Reload Tools uses the loaded target.{server.oauth && ' Sign-in applies to that target.'}
         </p>
       )}
       <p className="text-warn">

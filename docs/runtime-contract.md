@@ -156,7 +156,7 @@ existing `[profile]` configuration keys still work in configuration files.
 
 ### SQLite schema version
 
-The current development build uses SQLite schema version 6. The last entry in the
+The current development build uses SQLite schema version 8. The last entry in the
 [migration register](../packages/core/src/migrations/index.ts) determines the
 version for a given build. Startup and token commands apply the same migrations
 to a fresh database or upgrade an older one in place.
@@ -169,6 +169,12 @@ Version 6 records call intervals independently of the diagnostic log, recovers
 intervals from retained call events, and indexes usage by conversation. An
 interval with no confirmed end remains incomplete. Earlier diagnostic events
 stay available in their conversation reports.
+Version 7 records whether title generation was attempted and whether the
+current title came from the user or a model.
+Version 8 indexes embedded files in the stored answers from Agent Client Protocol
+tasks, including older results. Each index entry points to its original task
+and output record. Downloads read that record's bytes. Deleting the task
+removes its file references with its journal.
 
 OVH rejects newer versions and unversioned databases with existing schema objects.
 The error reports the database path and the found and expected versions. The
@@ -614,7 +620,9 @@ connection. Remote OAuth clients cannot use this operation.
 The workspace shows the current call on each signed-in browser for the same
 operator. `GET /v1/call` returns `{"call": null}` when that operator has no call.
 Otherwise it returns the conversation ID and title, the call ID, elapsed
-seconds, and one of `connecting`, `ready`, `idle`, or `disconnected`. The
+seconds, and one of `connecting`, `ready`, `idle`, or `disconnected`. When
+available, `voice` identifies the call's adapter, transport and model. A
+connecting call reports the combination it is opening. The
 optional device family comes from the audio client's user agent when it
 explicitly identifies an iPhone, iPad, or Android device.
 
@@ -895,6 +903,8 @@ bun run ovh token create example-agent
 bun run ovh token list
 bun run ovh token revoke <id>
 bun run ovh token rotate <id>
+bun run ovh token transcript-verify <id> on
+bun run ovh token transcript-verify <id> off
 ```
 
 Create and rotate print the bearer once. SQLite stores a random token ID,
@@ -911,10 +921,15 @@ Change the environment value and restart to replace it. Revoking the
 `configured` token disables the current value across restarts. Effective
 configuration exposes the variable name. Database files use mode 600.
 
+Changing transcript verification updates the existing issued token by its ID.
+The bearer, message and job ownership, and submission permission stay the same.
+Configured environment tokens and OAuth clients cannot receive this grant.
+
 Revocation takes effect on the next authorization check. Active streams
-verify the credential before sending data. A single process-wide check runs
-every 100 milliseconds for idle local streams and closes revoked connections. Bytes already sent can still
-arrive. The same rules apply to losing an OAuth access token after refresh.
+verify the credential and its grants before sending data. A single process-wide
+check runs every 100 milliseconds for idle local streams and closes connections
+when their credential or grants change. Bytes already sent can still arrive.
+The same rules apply to losing an OAuth access token after refresh.
 
 A non-loopback listener requires authentication and a separate loopback API
 port. A public browser uses OpenID Connect (OIDC). Its advertised origin must use
@@ -1030,6 +1045,10 @@ Browser exceptions are explicit method/path pairs:
   tokens, command lines and credentials. If this server cannot offer local
   editing, the snapshot includes a relative display path to `profile.toml`.
 - `GET` and `PUT` for `/v1/settings/approvals`, `/v1/settings/earcons` and `/v1/settings/live`.
+- `GET /v1/settings/client-access` for the browser operator. This reports the
+  authentication mode, issued token IDs and permissions, the active configured
+  token ID if present, and OAuth clients with an active grant when remote OAuth
+  is enabled. It never returns stored bearer tokens or OAuth secrets.
 - `GET` and `PUT` for `/v1/settings/capabilities`, `POST /v1/settings/capabilities/apply`,
   `POST /v1/settings/coding-agents`, `POST /v1/settings/agent-check` and
   `PUT /v1/settings/agent-target`. These also require the local operator:
@@ -1048,6 +1067,16 @@ operations return 404. The public browser requires an OIDC session for operator
 actions. Local agent tokens and OAuth clients can use their own messages and
 jobs. Configured HTTP tools are available through voice and through MCP on a
 shared loopback server in the explicit unauthenticated mode.
+
+In Settings, open **Access to this server** to review client access. In the
+local operator view you can create, renew or revoke local tokens. To change
+only transcript verification, post
+`{"action":"set-transcript-verify","id":"<issued-token-id>","transcriptVerify":true}`
+to `/v1/settings/coding-agents`. Use `false` to remove the grant. Creation can also
+enable it by including `"transcriptVerify":true`. Only creation and renewal
+return a bearer. If browser editing is unavailable, use `ovh token` on the server
+for local bearer tokens. OAuth clients authorize through sign-in and consent
+and revoke grants through `POST /revoke` using their OAuth client credentials.
 
 Agent settings report the actions the active voice catalog and adapter support.
 Task status remains authoritative for a particular task. The connection check
@@ -3328,6 +3357,23 @@ language, if set. Send a language tag in `PUT /v1/settings/live` to save it
 for the next call. Omit the field to keep the current choice, or send
 `"language": null` to restore the profile default.
 
+Models displays the current call's voice from `GET /v1/call` alongside the
+saved choices for the next call. Changing the voice adapter, model or
+transport takes effect when the next call starts. Cancel voice change restores
+the current call's combination for the next call. Neither operation ends the
+call or restarts its agent work. If the provider refuses the next call, check
+the key in Settings > API keys or choose an earlier combination in Models,
+then resume the same conversation.
+
+`callReasoning` describes the confirmed reasoning model for the active call when
+it is known. `callReasoningApplies` gives the timing of the next change based
+on the connection, including when a rejection leaves the model unknown. An update to the
+separate GPT-Live Responses model or effort can apply after the provider
+acknowledges the change on a supported voice connection. The `call` member
+reports that update as pending, applied, rejected or saved for the next call.
+Gemini Live handles reasoning with its voice model. See the
+[Live capability matrix](live-capabilities.md) for the applicable combinations.
+
 `GET /v1/settings/rule-files` returns the next selected rule
 files and discovered, allowed skills with their load status to browser
 operators. Paths are relative to the project
@@ -3356,9 +3402,10 @@ The server discovers models using each adapter’s own credential. It caches
 results for five minutes and logs provider lookup failures. Send
 `?catalog=false` on GET or PUT to use the static catalog in the response
 without a provider catalog lookup. The composer uses this option.
-The static catalog
-remains available in the dialog when a lookup fails. A model or voice in the
-profile can be outside the catalog if the provider accepts it.
+The static catalog remains available when a lookup fails. The server filters
+model and transport choices through the same adapter selection checks it uses
+for calls. Where the adapter permits a custom ID, it can be entered directly.
+Custom IDs do not establish support for in-call model updates.
 
 - OpenAI lists models visible to the account without capability metadata. The
   adapter intersects that list with the full-duplex GPT-Live model IDs declared

@@ -65,16 +65,34 @@ export class Tokens {
     });
   }
 
-  list(): TokenInfo[] {
+  issued(): TokenInfo[] {
     const rows = this.db
       .query(
         'SELECT id,sender,agent_submit,transcript_verify FROM issued_tokens ORDER BY sender,id',
       )
       .all() as TokenEntry[];
-    const entries = rows.map(tokenInfo);
-    if (this.db.query('SELECT 1 FROM configured_token WHERE enabled=1 AND revoked=0').get())
+    return rows.map(tokenInfo);
+  }
+
+  configuredOwner(): string | undefined {
+    const row = this.db
+      .query('SELECT id FROM configured_token WHERE enabled=1 AND revoked=0')
+      .get() as { id: string } | null;
+    return row?.id;
+  }
+
+  list(): TokenInfo[] {
+    const entries = this.issued();
+    if (this.configuredOwner())
       entries.unshift({ id: configured, sender: configured, submit: false });
     return entries;
+  }
+
+  setTranscriptVerify(id: string, enabled: boolean): void {
+    const updated = this.db
+      .query('UPDATE issued_tokens SET transcript_verify=? WHERE id=? RETURNING id')
+      .get(Number(enabled), id);
+    if (!updated) throw new Error('Token ID not found');
   }
 
   revoke(id: string): void {

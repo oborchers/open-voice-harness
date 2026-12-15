@@ -6,6 +6,7 @@ import {
   KeyRound,
   Mic,
   Monitor,
+  Plug,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
@@ -47,7 +48,14 @@ export const groups = [
         id: 'agents',
         label: 'Agents',
         icon: Bot,
-        description: 'Coding agents the voice can use and connections from other agents.',
+        description: 'Coding agents the voice can use and which agents may receive incoming work.',
+        chips: [],
+      },
+      {
+        id: 'client-access',
+        label: 'Access to this server',
+        icon: Plug,
+        description: 'Manage which clients can use this server’s API and Model Context Protocol.',
         chips: [],
       },
       {

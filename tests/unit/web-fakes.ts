@@ -564,6 +564,8 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
         return `upl_${value.keys.length}` as AttachmentId;
       }),
     message: (id, message) => run(`message ${id.at(-1)} ${message}`, () => value.states[message]!),
+    downloadAttachment: (id, uploadId) =>
+      run(`download ${id} ${uploadId}`, () => new Blob(['fixture'])),
     cancelMessage: (id, message) =>
       run(`cancel message ${id.at(-1)} ${message}`, () => value.states[message]!),
     send: (id, input, key) =>
@@ -573,6 +575,12 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
       }),
     approvalMode: () => run('mode', () => value.mode),
     capabilities: () => run('capabilities', () => value.capabilities),
+    clientAccess: () =>
+      run('client access', () => ({
+        authMode: 'none',
+        editable: true,
+        issued: value.capabilities.tokens,
+      })),
     changeCapabilities: (change) =>
       run(`change ${JSON.stringify(change)}`, () => value.capabilities),
     applyCapabilities: () =>
@@ -587,7 +595,9 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
     codingAgentToken: (change) =>
       run(`token ${JSON.stringify(change)}`, () => ({
         settings: value.capabilities,
-        ...(change.action === 'revoke' ? {} : { token: 'fixture-token' }),
+        ...(change.action === 'create' || change.action === 'rotate'
+          ? { token: 'fixture-token' }
+          : {}),
       })),
     auth: () => run('auth', () => value.auth),
   };
