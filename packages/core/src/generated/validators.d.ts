@@ -138,6 +138,11 @@ export function ProviderCloseReason(data: unknown): data is import('../contracts
 export function ConversationId(data: unknown): data is import('../contracts/generated').ConversationId;
 export function TaskText(data: unknown): data is import('../contracts/generated').TaskText;
 export function EffectGuarantee(data: unknown): data is import('../contracts/generated').EffectGuarantee;
+export function ConversationFolderKey(data: unknown): data is import('../contracts/generated').ConversationFolderKey;
+export function ConversationFolderName(data: unknown): data is import('../contracts/generated').ConversationFolderName;
+export function ConversationFolder(data: unknown): data is import('../contracts/generated').ConversationFolder;
+export function ConversationFolderPage(data: unknown): data is import('../contracts/generated').ConversationFolderPage;
+export function ConversationFolderMove(data: unknown): data is import('../contracts/generated').ConversationFolderMove;
 export function Conversation(data: unknown): data is import('../contracts/generated').Conversation;
 export function ConversationRename(data: unknown): data is import('../contracts/generated').ConversationRename;
 export function SecretReference(data: unknown): data is import('../contracts/generated').SecretReference;

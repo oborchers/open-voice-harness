@@ -722,6 +722,11 @@ export type ProviderCloseReason =
   | "cost_limit";
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ConversationFolderKey".
+ */
+export type ConversationFolderKey = number;
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "ProviderCredentialStatus".
  */
 export type ProviderCredentialStatus =
@@ -3813,6 +3818,39 @@ export interface CompactionSummary {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ConversationFolderName".
+ */
+export interface ConversationFolderName {
+  name: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ConversationFolder".
+ */
+export interface ConversationFolder {
+  id: ConversationFolderKey;
+  name: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ConversationFolderPage".
+ */
+export interface ConversationFolderPage {
+  /**
+   * @maxItems 100
+   */
+  folders: ConversationFolder[];
+  nextCursor?: ConversationFolderKey;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ConversationFolderMove".
+ */
+export interface ConversationFolderMove {
+  folderId: ConversationFolderKey | null;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "Conversation".
  */
 export interface Conversation {
@@ -3823,8 +3861,16 @@ export interface Conversation {
    * Present for durable titles. Omitted for the local transcript title.
    */
   titleSource?: "manual" | "model";
+  conversationFolder?: ConversationFolder1;
   createdAt: string;
   lastActivityAt: string;
+}
+/**
+ * Optional grouping label within the working folder. Has no effect on work or access.
+ */
+export interface ConversationFolder1 {
+  id: ConversationFolderKey;
+  name: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

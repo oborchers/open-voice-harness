@@ -23,6 +23,8 @@ export {
   parseMcp,
   parseConnection,
   parseConversationRename,
+  parseConversationFolderName,
+  parseConversationFolderMove,
   parseEvent,
   parseSession,
   parseRecord,
@@ -61,6 +63,7 @@ export { parseProviderCredentialCheck, parseSecretWrite } from './validation';
 export { parseAgentActivity } from './validation';
 
 export { ConversationMissing } from './conversations';
+export { ConversationFolderConflict, ConversationFolderMissing } from './conversation-folders';
 
 export { messageScope } from './messages';
 

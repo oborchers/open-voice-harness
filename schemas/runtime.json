@@ -6429,6 +6429,49 @@
       "type": "string",
       "enum": ["gated", "observed", "opaque"]
     },
+    "ConversationFolderKey": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "ConversationFolderName": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120, "pattern": "\\S" }
+      },
+      "required": ["name"]
+    },
+    "ConversationFolder": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/ConversationFolderKey" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 }
+      },
+      "required": ["id", "name"]
+    },
+    "ConversationFolderPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "folders": {
+          "type": "array",
+          "maxItems": 100,
+          "items": { "$ref": "#/$defs/ConversationFolder" }
+        },
+        "nextCursor": { "$ref": "#/$defs/ConversationFolderKey" }
+      },
+      "required": ["folders"]
+    },
+    "ConversationFolderMove": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "folderId": { "anyOf": [{ "$ref": "#/$defs/ConversationFolderKey" }, { "type": "null" }] }
+      },
+      "required": ["folderId"]
+    },
     "Conversation": {
       "type": "object",
       "additionalProperties": false,
@@ -6445,6 +6488,10 @@
         "titleSource": {
           "enum": ["manual", "model"],
           "description": "Present for durable titles. Omitted for the local transcript title."
+        },
+        "conversationFolder": {
+          "$ref": "#/$defs/ConversationFolder",
+          "description": "Optional grouping label within the working folder. Has no effect on work or access."
         },
         "createdAt": {
           "type": "string",
@@ -10664,6 +10711,12 @@
           },
           {
             "in": "query",
+            "name": "folderId",
+            "description": "List only the conversations assigned to this conversation folder.",
+            "schema": { "$ref": "#/$defs/ConversationFolderKey" }
+          },
+          {
+            "in": "query",
             "name": "limit",
             "schema": {
               "type": "integer",
@@ -10708,6 +10761,68 @@
             "in": "query",
             "name": "limit",
             "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 }
+          }
+        ]
+      }
+    },
+    "/v1/conversations/folders": {
+      "get": {
+        "response": "ConversationFolderPage",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cursor",
+            "schema": { "$ref": "#/$defs/ConversationFolderKey" }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 50 }
+          }
+        ]
+      },
+      "post": {
+        "request": "ConversationFolderName",
+        "response": "ConversationFolder",
+        "idempotent": true
+      }
+    },
+    "/v1/conversations/folders/{id}": {
+      "patch": {
+        "request": "ConversationFolderName",
+        "response": "ConversationFolder",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": { "$ref": "#/$defs/ConversationFolderKey" }
+          }
+        ]
+      },
+      "delete": {
+        "response": "ConversationFolder",
+        "idempotent": true,
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": { "$ref": "#/$defs/ConversationFolderKey" }
+          }
+        ]
+      }
+    },
+    "/v1/conversations/{id}/folder": {
+      "put": {
+        "request": "ConversationFolderMove",
+        "response": "Conversation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": { "$ref": "#/$defs/ConversationId" }
           }
         ]
       }

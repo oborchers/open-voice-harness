@@ -1281,7 +1281,7 @@ test('a saved title updates a viewed live conversation and takes precedence over
   await click('Start conversation');
   const id = conversationId(1);
   const original = (await app.ports.api.view(id)).conversation;
-  const conversation = { ...original, title: 'Paper order', titleSource: 'model' };
+  const conversation = { id: original.id, title: 'Paper order', titleSource: 'model' };
   const publishTitle = (data: typeof conversation, seq: number) =>
     app.events().event({
       ...record(null),
