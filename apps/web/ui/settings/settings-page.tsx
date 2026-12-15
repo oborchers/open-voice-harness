@@ -217,7 +217,7 @@ export function SettingsPage({ page, folder, status, livePreferences, ...content
           <div
             className={phone ? cn('py-4', list ? 'px-3' : 'px-4') : 'mx-auto max-w-3xl px-8 py-8'}
           >
-            {!phone && <div className="mb-7">{workspace}</div>}
+            {!phone && shown !== 'cost-warnings' && <div className="mb-7">{workspace}</div>}
             {list && (
               <div className="space-y-3">
                 {workspace}

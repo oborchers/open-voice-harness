@@ -2,12 +2,17 @@ import type {
   AgentExecutionRoute,
   Clock,
   ConversationUsageGroup,
+  CostWarningPeriod,
+  CostWarningPreferences,
+  CostWarnings,
   LiveTransport,
   DatabasePort,
   SessionId,
   TaskId,
   TypedMessageId,
 } from './contracts';
+import { costPeriods } from './cost-periods';
+import { usdUnits, usdValue } from './usage-usd';
 
 export interface UsageOwner {
   source: 'voice' | 'reasoning' | 'text' | 'summary' | 'title' | 'builtin' | 'tool' | 'agent';
@@ -216,11 +221,16 @@ export class UsageLedger {
       .run(this.clock.now(), connectionKey(session, generation));
   }
 
-  private voiceConnection(key: string): Connection | undefined {
+  private voiceConnection(key: string): (Connection & { closedAt?: string }) | undefined {
     const row = this.db
-      .query('SELECT value FROM usage_connections WHERE id=?')
-      .get(key) as Row | null;
-    return row ? (JSON.parse(row.value) as Connection) : undefined;
+      .query('SELECT value, closed_at FROM usage_connections WHERE id=?')
+      .get(key) as (Row & { closed_at: string | null }) | null;
+    return row
+      ? {
+          ...(JSON.parse(row.value) as Connection),
+          ...(row.closed_at ? { closedAt: row.closed_at } : {}),
+        }
+      : undefined;
   }
 
   voice(session: SessionId, generation: number, reading: UsageReading): void {
@@ -230,22 +240,24 @@ export class UsageLedger {
       const connection = this.voiceConnection(key);
       if (!connection) return;
       if (reading.evidenceId && this.evidence(JSON.stringify([key, reading.evidenceId]))) return;
-      const time = this.clock.now();
+      const { closedAt, ...connectionState } = connection;
+      // The final receipt can arrive after this connection ended and another one started.
+      const time = reading.final && closedAt ? closedAt : this.clock.now();
       const measure = voiceMeasure(reading, connection);
       if (!metrics.some((field) => measure[field] !== undefined)) return;
       const sample =
         reading.reporting === 'cumulative'
-          ? cumulativeSample(connection, measure, time, reading.evidenceId !== undefined)
+          ? cumulativeSample(connectionState, measure, time, reading.evidenceId !== undefined)
           : measure;
       if (sample) {
-        const id = JSON.stringify([key, reading.evidenceId ?? ++connection.reading]);
+        const id = JSON.stringify([key, reading.evidenceId ?? ++connectionState.reading]);
         const evidence: UsageEvidence = { ...connection.owner, ...sample, id, time };
         this.db
           .query('INSERT INTO usage_evidence VALUES (?, ?, ?)')
           .run(id, time, JSON.stringify(evidence));
         this.db
           .query('UPDATE usage_connections SET seen_at=?, value=? WHERE id=?')
-          .run(time, JSON.stringify(connection), key);
+          .run(time, JSON.stringify(connectionState), key);
       }
       if (reading.final && (measure.seconds !== undefined || measure.usd !== undefined)) {
         this.closeVoice(session, generation);
@@ -267,6 +279,17 @@ export class UsageLedger {
         ? result.knownUsd
         : null,
     };
+  }
+
+  costWarnings(preferences: CostWarningPreferences, includeDisabled: boolean): CostWarnings {
+    const coverageSince = trackedSince(this.db)!;
+    const periods =
+      includeDisabled || preferences.dailyUsd !== undefined || preferences.monthlyUsd !== undefined
+        ? costPeriods(this.clock.now(), preferences)
+            .filter(({ thresholdUsd }) => includeDisabled || thresholdUsd !== null)
+            .map((window) => periodCosts(window, evidenceIn(this.db, window)))
+        : [];
+    return { preferences, coverageSince, periods };
   }
 
   close(): void {
@@ -314,7 +337,10 @@ function cumulativeSample(
     if (total === undefined || (previous !== undefined && total < previous)) continue;
     if (total === previous && !identified) continue;
     if (total !== previous) {
-      difference[field] = total - (previous ?? 0);
+      difference[field] =
+        field === 'usd'
+          ? usdValue(usdUnits(total) - usdUnits(previous ?? 0))
+          : total - (previous ?? 0);
       since = earliest(since, connection.boundaries[field] ?? connection.time);
     }
     connection.baseline[field] = total;
@@ -332,6 +358,38 @@ function cumulativeSample(
 
 function earliest(a: string, b: string): string {
   return a < b ? a : b;
+}
+
+function periodCosts(
+  window: ReturnType<typeof costPeriods>[number],
+  entries: Iterable<UsageEvidence>,
+): CostWarningPeriod {
+  const missing = new Map<string, number>();
+  let externalSamples = 0;
+  let reported: bigint | null = null;
+  let estimated: bigint | null = null;
+  for (const entry of entries) {
+    if (entry.payer === 'external') {
+      externalSamples++;
+      continue;
+    }
+    const gap = missingAmount(entry);
+    if (gap) missing.set(gap, (missing.get(gap) ?? 0) + 1);
+    if (entry.payer !== 'operator' || entry.usd === undefined) continue;
+    const amount = usdUnits(entry.usd);
+    if (entry.estimated) estimated = (estimated ?? 0n) + amount;
+    else reported = (reported ?? 0n) + amount;
+  }
+  const { thresholdUsd } = window;
+  return {
+    ...window,
+    reached:
+      thresholdUsd !== null && (reported ?? 0n) + (estimated ?? 0n) >= usdUnits(thresholdUsd),
+    reportedUsd: reported === null ? null : usdValue(reported),
+    estimatedUsd: estimated === null ? null : usdValue(estimated),
+    missing: Object.fromEntries(missing),
+    externalSamples,
+  };
 }
 
 export function usageReport(

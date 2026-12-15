@@ -463,6 +463,13 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
         applies: 'next-call',
       }),
     saveCallLimits: () => Promise.reject(new Error('Unexpected call limits save')),
+    costWarnings: () =>
+      Promise.resolve({
+        preferences: { timeZone: 'UTC' },
+        coverageSince: '2026-12-10T12:00:00.000Z',
+        periods: [],
+      }),
+    saveCostWarnings: () => Promise.reject(new Error('Unexpected cost warnings save')),
     updateSettings: () =>
       Promise.resolve({ enabled: true, runningVersion: '0.9.0', status: 'current' }),
     saveUpdateSettings: () => Promise.reject(new Error('Unexpected update settings save')),

@@ -21,6 +21,8 @@ import type {
   CallEnd,
   CallLimits,
   CallLimitsInput,
+  CostWarningPreferences,
+  CostWarnings,
   UpdateCheckPreference,
   UpdateSettings,
   CallStatus,
@@ -79,6 +81,8 @@ export interface Api {
   saveSetup(input: SetupInput): Promise<SetupResult>;
   callLimits(): Promise<CallLimits>;
   saveCallLimits(value: CallLimitsInput): Promise<CallLimits>;
+  costWarnings(includeDisabled: boolean, signal?: AbortSignal): Promise<CostWarnings>;
+  saveCostWarnings(value: CostWarningPreferences): Promise<CostWarnings>;
   updateSettings(): Promise<UpdateSettings>;
   saveUpdateSettings(value: UpdateCheckPreference): Promise<UpdateSettings>;
   earconSettings(): Promise<import('@ovh/core/contracts').EarconSettings>;
@@ -375,6 +379,12 @@ export function httpApi(
     ...callControlApi(fetch, json),
     saveSetup: (input) => saveSetup(fetch, input),
     ...voiceSettingsApi(json),
+    costWarnings: (includeDisabled, signal) =>
+      fetch(`/v1/settings/cost-warnings${includeDisabled ? '?includeDisabled=true' : ''}`, {
+        credentials: 'same-origin',
+        ...(signal ? { signal } : {}),
+      }).then(jsonResponse<CostWarnings>),
+    saveCostWarnings: (value) => json('/v1/settings/cost-warnings', 'PUT', value),
     async setApprovalMode(mode) {
       await json('/v1/settings/approvals', 'PUT', { mode });
     },

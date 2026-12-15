@@ -13,6 +13,7 @@ import { UnlockAgents } from '../unlock-agents';
 import { UnlockSearch } from '../unlock-search';
 import { UnlockTools } from '../unlock-tools';
 import { CallLimitOptions } from './call-limits';
+import { CostWarningSettings } from './cost-warnings';
 import { ApiKeys } from './api-keys';
 import { ClientAccess } from './client-access';
 import { Account, Advanced } from './file-pages';
@@ -79,6 +80,8 @@ export function PageContent({ page, ...props }: ContentProps & { page: PageId })
           {(earcons) => <EarconOptions initial={earcons} api={api} env={env} />}
         </Loaded>
       );
+    case 'cost-warnings':
+      return <CostWarningSettings ports={ports} signIn={signIn} />;
     case 'approvals':
       return (
         <Loaded load={() => api.approvalMode()} signIn={signIn}>

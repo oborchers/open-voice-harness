@@ -11,6 +11,7 @@ import { CallElsewhere } from './call-elsewhere';
 import { useCallView } from './call-view';
 import { Composer } from './composer';
 import { ConversationUsagePanel } from './conversation-usage';
+import { CostWarningNotice, costWarningNotice, useCostWarnings } from './cost-warnings';
 import { ConversationList, useConversationDownload } from './conversation-list';
 import { useConversationSearch } from './conversation-search';
 import { DeleteDialog } from './delete-dialog';
@@ -485,6 +486,14 @@ function useWorkspaceView(ports: Ports, ws: Workspace, panels: Panels) {
   const answerFeedback = useAnswerFeedback(ports, panels.close, ws.viewed);
   const answer: Answer | undefined =
     ws.viewedSelected && auth && auth !== 'signed-out' ? answerFeedback.send : undefined;
+  const costs = costWarningNotice(
+    useCostWarnings(
+      ports,
+      !ws.signInRequired &&
+        (auth === 'signed-in' || auth === 'none') &&
+        settings.section !== 'cost-warnings',
+    ),
+  );
   const callView = useCallView({
     ports,
     ws,
@@ -492,19 +501,20 @@ function useWorkspaceView(ports: Ports, ws: Workspace, panels: Panels) {
     inSettings,
     answer,
     answerNotice: answerFeedback.notice && <AnswerNotice {...answerFeedback} />,
+    costs,
   });
   const livePreferences = useLivePreferences(ports.api, ports.env, {
     workspace: ws,
     section: settings.section,
     displayedCall: callView.displayedCall,
   });
-  return { auth, settings, inSettings, livePreferences, answerFeedback, answer, callView };
+  return { auth, settings, inSettings, livePreferences, answerFeedback, answer, callView, costs };
 }
 
 function WorkspaceView({ ports, theme, ws }: { ports: Ports; theme: Theme; ws: Workspace }) {
   const panels = usePanels(ports);
   const tasksButton = useRef<HTMLButtonElement>(null);
-  const { auth, settings, inSettings, livePreferences, answerFeedback, answer, callView } =
+  const { auth, settings, inSettings, livePreferences, answerFeedback, answer, callView, costs } =
     useWorkspaceView(ports, ws, panels);
   const { callStatus, activeConversation, callScreen, fitted, workspace } = callView;
   return (
@@ -526,6 +536,13 @@ function WorkspaceView({ ports, theme, ws }: { ports: Ports; theme: Theme; ws: W
         <main className="flex min-w-0 flex-1 flex-col">
           <WorkspaceHeader {...{ ws, panels, settings, tasksButton, theme }} />
           {!inSettings && callStatus}
+          {!inSettings && (
+            <CostWarningNotice
+              reading={costs}
+              open={ports.env.route.go}
+              className="border-b border-line px-4 py-1"
+            />
+          )}
           <AnswerNotice {...answerFeedback} />
           <AudioRecovery state={ws.state} resume={ws.call.resumeAudio} />
           {ws.viewed && auth && auth !== 'signed-out' && (
@@ -567,6 +584,11 @@ function WorkspaceView({ ports, theme, ws }: { ports: Ports; theme: Theme; ws: W
           status={
             <>
               {callStatus}
+              <CostWarningNotice
+                reading={costs}
+                open={ports.env.route.replace}
+                className="border-b border-line px-4 py-1"
+              />
               <SettingsStatus
                 ws={ws}
                 leave={ports.env.route.home}

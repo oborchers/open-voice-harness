@@ -39,6 +39,8 @@ const operations = new Map<string, Operation>([
   ['PUT /v1/settings/updates', 'operator'],
   ['GET /v1/settings/call-limits', 'operator'],
   ['PUT /v1/settings/call-limits', 'operator'],
+  ['GET /v1/settings/cost-warnings', 'operator'],
+  ['PUT /v1/settings/cost-warnings', 'operator'],
   ['GET /v1/settings/earcons', 'operator'],
   ['PUT /v1/settings/earcons', 'operator'],
   ['GET /v1/settings/live', 'operator'],

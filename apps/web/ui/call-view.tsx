@@ -9,6 +9,7 @@ import { ActiveCall, CallElapsed, displayedCallLabel, useActiveCall } from './ac
 import type { DisplayedCall } from './active-call';
 import { ApprovalCard, type Answer } from './approval-card';
 import { Button } from './button';
+import { CostWarningNotice, type costWarningNotice } from './cost-warnings';
 import { AudioRecovery } from './device-options';
 import type { HomeAuth } from './home';
 import type { Ports } from './hooks';
@@ -29,6 +30,7 @@ export function useCallView({
   inSettings,
   answer,
   answerNotice,
+  costs,
 }: {
   ports: Ports;
   ws: Workspace;
@@ -36,6 +38,7 @@ export function useCallView({
   inSettings: boolean;
   answer: Answer | undefined;
   answerNotice: ReactNode;
+  costs: ReturnType<typeof costWarningNotice>;
 }) {
   const authorized = !ws.signInRequired && (auth === 'signed-in' || auth === 'none');
   const activeCall = titledCall(useActiveCall(ports, authorized, ws.callStatusRevision), ws);
@@ -88,6 +91,7 @@ export function useCallView({
         ws={ws}
         answer={answer}
         answerNotice={answerNotice}
+        costs={costs}
         env={ports.env}
         close={() => setScreen({ ...screen, shown: false })}
       />
@@ -331,6 +335,7 @@ function CallView({
   close,
   shown,
   answerNotice,
+  costs,
 }: {
   target: CallViewTarget;
   status: Reading;
@@ -340,6 +345,7 @@ function CallView({
   close: () => void;
   shown: boolean;
   answerNotice: ReactNode;
+  costs: ReturnType<typeof costWarningNotice>;
 }) {
   const { dialog, heading } = useCallDialog(shown);
   const view = callViewState(target, status, ws);
@@ -356,7 +362,9 @@ function CallView({
     !ws.state.audioInterrupted &&
     !ws.state.idleWarning &&
     !ws.state.providerWarning &&
-    !answerNotice;
+    !answerNotice &&
+    !costs.reached.length &&
+    !costs.gap;
   return (
     <dialog
       ref={dialog}
@@ -385,6 +393,7 @@ function CallView({
               ws={ws}
               failed={!view.ended && status.failedEnd === target.call.id}
             />
+            <CostWarningNotice reading={costs} />
             {answerNotice}
             {belongsHere && <CallRequests board={ws.selectedBoard} answer={answer} />}
           </div>

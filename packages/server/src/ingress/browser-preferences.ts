@@ -1,11 +1,14 @@
 import {
   parseCallLimitsInput,
+  parseCostWarningPreferences,
   parseEarconSettingsInput,
   parseUpdateCheckPreference,
 } from '@ovh/core';
 import type {
   CallLimits,
   CallLimitsInput,
+  CostWarningPreferences,
+  CostWarnings,
   EarconSettings,
   EarconSettingsInput,
   UpdateCheckPreference,
@@ -22,6 +25,10 @@ export interface BrowserPreferences {
   callLimits?: Preference<CallLimitsInput, CallLimits>;
   earconSettings?: Preference<EarconSettingsInput, EarconSettings>;
   updateSettings?: Preference<UpdateCheckPreference, UpdateSettings>;
+  costWarnings?: {
+    get(includeDisabled: boolean): CostWarnings;
+    set(value: CostWarningPreferences): CostWarnings;
+  };
 }
 
 interface Access {
@@ -57,7 +64,25 @@ export function browserPreferencesRoute(
   access: Access,
 ): Promise<Response> | undefined {
   if (request.method !== 'GET' && request.method !== 'PUT') return;
-  switch (new URL(request.url).pathname) {
+  const url = new URL(request.url);
+  switch (url.pathname) {
+    case '/v1/settings/cost-warnings': {
+      const costs = settings.costWarnings;
+      return servePreference(
+        request,
+        costs && {
+          get: () => costs.get(url.searchParams.get('includeDisabled') === 'true'),
+          set: costs.set,
+        },
+        access,
+        {
+          parse: parseCostWarningPreferences,
+          label: 'cost warnings',
+          unavailable: 'Cost warnings unavailable',
+          response: { headers: { 'Cache-Control': 'no-store' } },
+        },
+      );
+    }
     case '/v1/settings/call-limits':
       return servePreference(request, settings.callLimits, access, {
         parse: parseCallLimitsInput,

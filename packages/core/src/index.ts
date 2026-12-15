@@ -81,6 +81,7 @@ export { parseAgentCheck, parseAgentSelection } from './validation';
 
 export { parseCallLimitsInput, parseEarconSettingsInput } from './validation';
 export { parseUpdateCheckPreference } from './validation';
+export { parseCostWarningPreferences } from './validation';
 
 export { parseLiveAdapterDescriptor, readLiveUsage } from './validation';
 
