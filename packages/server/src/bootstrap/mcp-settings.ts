@@ -1,5 +1,5 @@
 import { McpClient, type McpLogin } from '@ovh/tools';
-import { mcpGrantLockTimeoutMessage, type McpSettings } from '@ovh/core/contracts';
+import { mcpGrantLockTimeoutMessage, type McpSettings, type SessionId } from '@ovh/core/contracts';
 import { mcpSettingsRoute, type McpSettingsControl } from '../ingress/mcp-settings';
 import type { BrowserAuth } from '../ingress/browser-auth';
 import type { RequestIdentity } from '../ingress/credentials';
@@ -40,13 +40,31 @@ interface Pending {
   state?: string;
   finish?: Flow['acceptRedirect'];
 }
+type Reload = McpSettingsControl['reloadTools'];
+interface ReloadRuntimes {
+  id(): SessionId;
+  use<R>(id: SessionId, operation: (runtime: { reloadMcpTools: Reload }) => R): R;
+}
+async function reloadTools(
+  runtimes: ReloadRuntimes | undefined,
+  name: string,
+  signal: AbortSignal,
+) {
+  return runtimes?.use(runtimes.id(), (runtime) => runtime.reloadMcpTools(name, signal));
+}
 
-export function mcpSettings(current: () => Loaded, browserAuth: BrowserAuth | undefined) {
+function configured(loaded: Loaded, name: string) {
+  return mcpSources(loaded).allServers.find(
+    ({ name: server, config }) => server === name && config.transport === 'http' && config.oauth,
+  );
+}
+
+export function mcpSettings(
+  current: () => Loaded,
+  browserAuth: BrowserAuth | undefined,
+  active: () => ReloadRuntimes | undefined,
+) {
   const pending = new Map<string, Pending>();
-  const configured = (loaded: Loaded, name: string) =>
-    mcpSources(loaded).allServers.find(
-      ({ name: server, config }) => server === name && config.transport === 'http' && config.oauth,
-    );
   const begin: McpSettingsControl['begin'] = async (name, redirect, owner) => {
     const loaded = current();
     const source = configured(loaded, name);
@@ -84,6 +102,7 @@ export function mcpSettings(current: () => Loaded, browserAuth: BrowserAuth | un
   const control: McpSettingsControl = {
     list: () => list(current()),
     begin,
+    reloadTools: (name, signal) => reloadTools(active(), name, signal),
     async finish(state, callback, owner) {
       const entry = [...pending.values()].find((flow) => flow.state === state);
       if (!entry?.finish || entry.owner !== owner) return false;

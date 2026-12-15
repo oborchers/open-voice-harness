@@ -779,6 +779,26 @@ export type SetupIssue =
 export type EarconChoice = "stock" | "profile" | "off";
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "McpToolReload".
+ */
+export type McpToolReload =
+  | {
+      status: "ready";
+      directUpdate: "unchanged" | "current-call" | "sent" | "next-call";
+      tools: McpReloadedTool[];
+      added: string[];
+      removed: string[];
+      updated: string[];
+    }
+  | {
+      status: "announcement-required";
+      command: string;
+    }
+  | {
+      status: "failed" | "needs-auth" | "denied";
+    };
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "RuleFiles".
  */
 export type RuleFiles = {
@@ -4865,6 +4885,19 @@ export interface McpSettings {
  */
 export interface McpSignIn {
   authorizationUrl: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "McpReloadedTool".
+ */
+export interface McpReloadedTool {
+  name: string;
+  qualifiedName: string;
+  direct: "current-call" | "sent" | "next-call" | "unavailable";
+  /**
+   * When the profile offers mcp_call for this route.
+   */
+  generic: "current-call" | "next-call" | "unavailable";
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

@@ -7,6 +7,7 @@ import type {
   UserRequestAnswer,
   McpSettings,
   McpSignIn,
+  McpToolReload,
 } from '@ovh/core/contracts';
 import type {
   AttachmentId,
@@ -45,6 +46,7 @@ export interface Api {
   mcpSettings(): Promise<McpSettings>;
   mcpSignIn(server: string): Promise<McpSignIn>;
   mcpSignOut(server: string): Promise<void>;
+  mcpReloadTools(server: string): Promise<McpToolReload>;
   saveSetup(input: SetupInput): Promise<SetupResult>;
   earconSettings(): Promise<import('@ovh/core/contracts').EarconSettings>;
   saveEarconSettings(
@@ -169,10 +171,13 @@ function voiceSettingsApi(
   };
 }
 
-function mcpSettingsApi(json: Json): Pick<Api, 'mcpSettings' | 'mcpSignIn' | 'mcpSignOut'> {
+function mcpSettingsApi(
+  json: Json,
+): Pick<Api, 'mcpSettings' | 'mcpSignIn' | 'mcpSignOut' | 'mcpReloadTools'> {
   return {
     mcpSettings: () => json(mcpSettings),
     mcpSignIn: (server) => json(`${mcpSettings}/sign-in`, 'POST', { server }),
+    mcpReloadTools: (server) => json(`${mcpSettings}/reload-tools`, 'POST', { server }),
     async mcpSignOut(server) {
       await json(`${mcpSettings}/sign-out`, 'POST', { server });
     },

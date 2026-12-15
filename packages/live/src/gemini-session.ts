@@ -6,9 +6,13 @@ import type {
   LiveEvent,
   LiveSocket,
   LiveSocketFactory,
+  LiveTool,
+  LiveToolUpdate,
   Scheduler,
 } from '@ovh/core/contracts';
+import type { GeminiToolUpdate } from './generated/provider-contracts';
 import { geminiSetup } from './gemini-setup';
+import { geminiDeclarations } from './gemini-tools';
 import { object, text } from './protocol';
 
 type Renewal = Extract<LiveEvent, { type: 'transportRenewed' }>;
@@ -58,6 +62,18 @@ export class GeminiSession {
     this.input = input;
     this.phase = 'opening';
     this.open(input);
+  }
+  updateTools(tools: LiveTool[]): LiveToolUpdate {
+    if (!this.ready || this.input?.model !== 'gemini-4-live') return 'next-call';
+    const declarations = geminiDeclarations(tools, this.input.model);
+    const frame: GeminiToolUpdate = {
+      contextUpdate: {
+        tools: { tools: declarations.length ? [{ functionDeclarations: declarations }] : [] },
+      },
+    };
+    if (!this.send(frame)) return 'next-call';
+    this.input = { ...this.input, tools };
+    return 'sent';
   }
 
   private open(input: LiveConnect, handle?: string): void {

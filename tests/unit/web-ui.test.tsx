@@ -8,6 +8,7 @@ import type {
   LiveSettingsInput,
   LiveSelectionStatus,
   McpServerStatus,
+  McpToolReload,
 } from '@ovh/core/contracts';
 import { unregisterDom, registerDom } from './web-dom';
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
@@ -2211,6 +2212,102 @@ test('MCP settings show profile membership, authorize and remove a shared grant'
   await click('Sign out of linear');
   expect(page()).toContain('Signed out.');
   expect(named('Sign in to linear')).toBeDefined();
+});
+
+test('MCP reload shows a server’s complete catalog, retries and keeps the previous result on failure', async () => {
+  const app = fakes([narrowQuery]);
+  const server: McpServerStatus = {
+    name: 'fixture',
+    sourcePath: '~/.ovh/mcp.toml',
+    transport: 'http',
+    status: 'ok',
+    selected: true,
+    oauth: false,
+    signedIn: false,
+  };
+  app.ports.api.mcpSettings = () =>
+    Promise.resolve({
+      configFiles: [server.sourcePath],
+      profileFile: '~/.ovh/profile.toml',
+      configError: false,
+      servers: [server, { ...server, name: 'other', selected: false }],
+    });
+  const pending = Promise.withResolvers<McpToolReload>();
+  const reload = 'Reload Tools for fixture';
+  let requests = 0;
+  app.ports.api.mcpReloadTools = (name) => {
+    expect(name).toBe('fixture');
+    requests++;
+    return pending.promise;
+  };
+  app.ports.env.route.go('/settings/mcp');
+  await render(app);
+  expect(named('Reload Tools for other')).toBeUndefined();
+  await click(reload);
+  await click(reload);
+  expect(requests).toBe(1);
+  expect(page()).toContain('Reloading tools');
+  expect(get(reload).getAttribute('aria-disabled')).toBe('true');
+  await push(() => pending.resolve({ status: 'announcement-required', command: 'fixture-mcp' }));
+  expect(page()).toContain('Reloading starts fixture-mcp');
+  expect(get(reload).getAttribute('aria-disabled')).toBe('false');
+
+  const ready: Extract<McpToolReload, { status: 'ready' }> = {
+    status: 'ready',
+    directUpdate: 'sent',
+    added: ['files', 'notes'],
+    removed: ['old'],
+    updated: ['search'],
+    tools: [
+      { name: 'files', qualifiedName: 'fixture__files', direct: 'sent', generic: 'current-call' },
+      {
+        name: 'notes',
+        qualifiedName: 'fixture__notes',
+        direct: 'unavailable',
+        generic: 'unavailable',
+      },
+    ],
+  };
+  app.ports.api.mcpReloadTools = () => Promise.resolve(ready);
+  await click(reload);
+  expect(page()).toContain('Added files, notes');
+  expect(page()).toContain('Removed old');
+  expect(page()).toContain('Updated search');
+  expect(page()).toContain('The provider has not confirmed the update');
+  expect(page()).toContain('Direct update sent to this call · Via mcp_call in this call');
+  expect(page()).toContain('Unavailable to voice');
+  expect(get('2 tools at last reload')).toBeDefined();
+
+  app.ports.api.mcpReloadTools = () => Promise.resolve({ status: 'failed' });
+  await click(reload);
+  expect(page()).toContain('Showing tools from the last successful reload');
+  expect(get('2 tools at last reload')).toBeDefined();
+  app.ports.api.mcpReloadTools = () => Promise.reject(new ApiError(404));
+  await click(reload);
+  expect(page()).toContain('This server is unavailable in the active profile.');
+  app.ports.api.mcpReloadTools = () => Promise.reject(new Error('Offline'));
+  await click(reload);
+  expect(page()).toContain('Could not reload tools. Try again.');
+
+  const unchanged = {
+    ...ready,
+    directUpdate: 'unchanged' as const,
+    added: [],
+    removed: [],
+    updated: [],
+  };
+  app.ports.api.mcpReloadTools = () =>
+    Promise.resolve({
+      ...unchanged,
+      tools: [{ ...ready.tools[0]!, direct: 'next-call', generic: 'next-call' }],
+    });
+  await click(reload);
+  expect(page()).toContain('No changes to the tool list.');
+  expect(page()).toContain('Some tools are available starting with the next call.');
+  expect(get('1 tool at last reload')).toBeDefined();
+  app.ports.api.mcpReloadTools = () => Promise.resolve({ ...unchanged, tools: [] });
+  await click(reload);
+  expect(page()).toContain('This server lists no enabled tools.');
 });
 
 test('the account page warns that signing out leaves a running call', async () => {

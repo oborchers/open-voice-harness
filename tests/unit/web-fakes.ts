@@ -366,6 +366,7 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
       }),
     mcpSignIn: () => Promise.resolve({ authorizationUrl: 'https://example.test/authorize' }),
     mcpSignOut: () => Promise.resolve(),
+    mcpReloadTools: () => Promise.resolve({ status: 'failed' }),
     setupStatus: () => Promise.resolve({ status: 'ready' }),
     secrets: () =>
       run('secrets', () => ({
