@@ -314,6 +314,10 @@ test('a new token is shown once with commands that keep it out of the files', as
   app.env.copy = () => Promise.reject(new Error('denied'));
   await click('Copy: 1. In your terminal, run this and paste the token');
   expect(page()).toContain('Copying was blocked');
+  await click('Close token details');
+  expect(page()).not.toContain('fixture-token');
+  expect(document.activeElement).toBe(document.querySelector('input[name=sender]'));
+  await click('Create token');
   await click('Agents');
   expect(page()).not.toContain('fixture-token');
 });
@@ -321,7 +325,7 @@ test('a new token is shown once with commands that keep it out of the files', as
 test('permission and revoke actions identify the correct same-name token before changing access', async () => {
   const app = fakes();
   app.capabilities.tokens = [
-    { id: 'tok_1', sender: 'laptop', submit: true },
+    { id: 'tok_1', sender: 'laptop', submit: true, transcriptVerify: true },
     { id: 'tok_2', sender: 'laptop', submit: false },
   ];
   await render(app, 'Access to this server');
@@ -333,10 +337,16 @@ test('permission and revoke actions identify the correct same-name token before 
   expect(app.log).toContain(
     'token {"action":"set-transcript-verify","id":"tok_2","transcriptVerify":true}',
   );
+  await click('Remove transcript verification for laptop (tok_1)');
+  expect(page()).toContain('It can reconnect with the same token');
+  await click('Confirm remove transcript verification for laptop (tok_1)');
+  expect(page()).toContain('Transcript verification removed');
   await click('Replace token for laptop (tok_1)');
   expect(page()).toContain('The old token stops working');
   await click('Confirm replace token for laptop (tok_1)');
   expect(app.log).toContain('token {"action":"rotate","id":"tok_1"}');
+  await click('Close token details');
+  expect(document.activeElement).toBe(control('Replace token for laptop (tok_1)'));
   await click('Revoke token for laptop (tok_1)');
   expect(page()).toContain('its open question answers or job results');
   await click('Cancel');
@@ -345,6 +355,34 @@ test('permission and revoke actions identify the correct same-name token before 
   await click('Confirm revocation for laptop (tok_2)');
   expect(app.log).toContain('token {"action":"revoke","id":"tok_2"}');
   expect(page()).not.toContain('fixture-token');
+});
+
+test('revoking a configured bearer reports a refusal and a retry moves focus out of the removed row', async () => {
+  const app = fakes();
+  app.capabilities.tokens = [{ id: 'configured', sender: 'configured', submit: false }];
+  app.ports.api.clientAccess = () =>
+    Promise.resolve({
+      authMode: 'none',
+      editable: true,
+      configuredId: 'tok_configured',
+      issued: [],
+    });
+  const change = app.ports.api.codingAgentToken;
+  app.ports.api.codingAgentToken = () =>
+    Promise.reject(new ApiError(409, 'Retry from the server.'));
+  await render(app, 'Access to this server');
+  await click('Revoke token for configured token (tok_configured)');
+  await click('Confirm revocation for configured token (tok_configured)');
+  expect(page()).toContain('Retry from the server.');
+  expect(document.activeElement).toBe(
+    control('Revoke token for configured token (tok_configured)'),
+  );
+  app.capabilities.tokens = [];
+  app.ports.api.codingAgentToken = change;
+  await click('Revoke token for configured token (tok_configured)');
+  await click('Confirm revocation for configured token (tok_configured)');
+  expect(page()).toContain('No active bearer tokens');
+  expect(document.activeElement).toBe(document.querySelector('input[name=sender]'));
 });
 
 test('the signed-in browser lists access without local write controls', async () => {
