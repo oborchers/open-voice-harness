@@ -45,7 +45,9 @@ function setup(adapter: 'gpt-live' | 'gemini-live') {
   const model = google
     ? 'model="gemini-4-live"'
     : 'model="test"\nvoice="nuri"\nresponsesModel="test"';
-  const options = workspace(`[profile.live]
+  const options = workspace(`[profile]
+prompt="Help the caller with stored conversation updates."
+[profile.live]
 adapter="${adapter}"
 [profile.live.adapters.${adapter}]
 transport="websocket"

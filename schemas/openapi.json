@@ -13047,7 +13047,12 @@
             "format": "date-time"
           },
           "taskId": {
-            "$ref": "#/components/schemas/TaskId"
+            "$ref": "#/components/schemas/TaskId",
+            "description": "The task waiting for this input. Ending the task closes the input."
+          },
+          "relatedTaskId": {
+            "$ref": "#/components/schemas/TaskId",
+            "description": "The verified task reference of an accepted back-channel question with its own reply lifetime."
           },
           "backendGen": {
             "type": "integer",
@@ -13907,6 +13912,10 @@
           },
           "requestId": {
             "$ref": "#/components/schemas/RequestId"
+          },
+          "taskId": {
+            "$ref": "#/components/schemas/TaskId",
+            "description": "The task whose ownership was verified when accepting the message."
           },
           "answer": {
             "$ref": "#/components/schemas/RequestAnswer"

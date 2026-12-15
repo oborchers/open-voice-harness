@@ -2,7 +2,6 @@ import { InputError, textPage } from './contracts';
 import type { ConversationUpdatesInput, Message, MessageData, PendingInput } from './contracts';
 import { askMessageForRequest, type Messages } from './messages';
 import type { PendingInputs } from './pending-input';
-import { jsonObject } from './json';
 import { obsoleteProgress } from './message-relevance';
 import { parseMessageData } from './validation';
 
@@ -55,15 +54,12 @@ function question(messages: Messages, input: PendingInput) {
   const record = store.record(input.requestId);
   const messageId = record && askMessageForRequest(store, record);
   const details = messageId ? messages.get(messageId).details : undefined;
-  const relatedTask = messageId
-    ? jsonObject(store.record(messageId)?.data ?? null)['taskId']
-    : input.taskId;
   return {
     target: {
       id: messageId ?? input.requestId,
       source: textPage(input.source, 0, 160).text,
       sourceRef: details?.sourceRef ?? null,
-      taskId: typeof relatedTask === 'string' ? relatedTask : null,
+      taskId: input.taskId ?? input.relatedTaskId ?? details?.taskId ?? null,
       kind: input.kind,
       answerTool: messageId ? 'ask_answer' : 'request_answer',
     },
@@ -86,9 +82,8 @@ function notices(messages: Messages, offset: number, id: string | null) {
     return { ...noticeRef(found.message, found.details), ...readText(found.details.text, offset) };
   }
   const tasks = new Set<string>();
-  const current = visible.filter(({ message }) => {
-    const taskId = jsonObject(message.data)['taskId'];
-    if (typeof taskId !== 'string') return true;
+  const current = visible.filter(({ details: { taskId } }) => {
+    if (!taskId) return true;
     if (tasks.has(taskId)) return false;
     tasks.add(taskId);
     return true;

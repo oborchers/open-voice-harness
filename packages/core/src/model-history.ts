@@ -1,7 +1,9 @@
 import type { DatabasePort, Digest, MessageData, MessageId, SessionId } from './contracts';
 
 type Prepared = { sequence: number; model_value: string; message_id?: MessageId | null };
-type MessageSource = Partial<Pick<MessageData, 'principal' | 'sender' | 'sourceRef' | 'type'>>;
+type MessageSource = Partial<
+  Pick<MessageData, 'principal' | 'sender' | 'sourceRef' | 'taskId' | 'type'>
+>;
 
 const modelVisible = `AND coalesce(json_extract(value,'$.toolEvent.kind'), '')
   NOT IN ('tool_call','tool_result','agent_call','agent_result','task_reply')
@@ -53,8 +55,8 @@ export class ModelHistory {
   }
   quoteMessage(messageId: MessageId, quote: string, source?: MessageSource) {
     // Older message owners could be user-supplied names, even in today's identity namespaces.
-    const { sender, sourceRef, type: kind } = source ?? {};
-    return { messageId, kind, sender, sourceRef, quote };
+    const { sender, sourceRef, taskId, type: kind } = source ?? {};
+    return { messageId, kind, sender, sourceRef, taskId, quote };
   }
   historyMessage(id: SessionId, messageId: MessageId, quote: string, selection?: 'restored') {
     const visible = selection === 'restored' ? restoredQuote : '';
