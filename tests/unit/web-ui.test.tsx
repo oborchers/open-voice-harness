@@ -10,6 +10,8 @@ import type {
   LiveSettings,
   LiveSettingsInput,
   LiveSelectionStatus,
+  ModelConnectionSettings,
+  ModelRoleSettings,
   McpServerStatus,
   McpToolReload,
   SkillSettings,
@@ -1636,6 +1638,213 @@ test('Models restores the active voice combination and explains how to set up an
   expect(activePanel().textContent).toContain('Set the provider key in the profile.');
   await click('Manage voice provider API keys');
   expect(activePanel().textContent).toContain('API keys');
+});
+
+function roleSettings(): ModelRoleSettings {
+  const dispatcher: ModelConnectionSettings = {
+    provider: 'openai',
+    model: 'text-default',
+    inheritedModel: 'text-default',
+    reasoningEffort: 'low',
+    inheritedEffort: 'low',
+    modelOrigin: 'global',
+    effortOrigin: 'global',
+    inheritedEffortOrigin: 'global',
+    overrides: {},
+    choices: [
+      {
+        model: 'text-default',
+        label: 'Text default',
+        titleEligible: true,
+        efforts: ['low', 'high'],
+        defaultEffort: 'medium',
+      },
+      { model: 'text-other', label: 'Text other', titleEligible: false, efforts: ['xhigh', 'max'] },
+    ],
+  };
+  return {
+    dispatcher,
+    summary: {
+      ...dispatcher,
+      model: 'summary-next',
+      inheritedModel: 'summary-default',
+      modelOrigin: 'browser-settings',
+      overrides: { model: 'summary-next', reasoningEffort: 'high' },
+      choices: [
+        { model: 'summary-default', label: 'Summary default', titleEligible: false },
+        {
+          model: 'summary-next',
+          label: 'Summary next',
+          titleEligible: true,
+          efforts: ['low', 'high'],
+        },
+      ],
+    },
+    typed: { source: 'dispatcher', model: 'text-default' },
+    callControl: { source: 'dispatcher', model: 'text-default' },
+    summaries: 'model',
+    titles: {
+      selected: 'text',
+      inherited: 'text',
+      origin: 'global',
+      available: ['text', 'summary'],
+      overridden: false,
+    },
+  };
+}
+
+test('model settings preview shared roles and save eligible text, summary and title changes separately', async () => {
+  const app = fakes();
+  const { initial, saves } = voiceSettings(app);
+  const roles = roleSettings();
+  initial.modelRoles = roles;
+  initial.callSummaryModel = 'summary-current';
+  initial.typedInput = { direct: true, model: 'text-default' };
+  app.ports.api.callStatus = () =>
+    Promise.resolve({
+      call: {
+        id: 'existing-call',
+        conversationId: conversationId(1),
+        title: 'Release notes',
+        durationSeconds: 30,
+        state: 'ready',
+      },
+    });
+  const save = app.ports.api.saveLiveSettings.bind(app.ports.api);
+  app.ports.api.saveLiveSettings = (input) => {
+    const titles = input.modelRoles?.titles;
+    if (titles !== undefined) {
+      roles.titles = {
+        ...roles.titles,
+        selected: titles ?? roles.titles.inherited,
+        overridden: titles !== null,
+      };
+    }
+    const change = input.modelRoles?.dispatcher;
+    if (change) {
+      roles.dispatcher = { ...roles.dispatcher!, model: change.model!, overrides: change };
+      roles.titles = { ...roles.titles, available: ['summary'] };
+    }
+    return save(input);
+  };
+  await settings(app);
+  expect(activePanel().textContent).toContain(
+    'local call control from the next call · future model titles',
+  );
+  expect(activePanel().textContent).toContain('Current call summaries use summary-current');
+  expect(activePanel().textContent).toContain('Attached files use the text model');
+  expect(combo('Text model reasoning effort').textContent).toContain(
+    'Inherit Low (Global configuration)',
+  );
+  await choose('Text model selection', 'text-other');
+  expect(activePanel().textContent).toContain('Choose local titles before switching models');
+  expect((get('Save text model settings') as HTMLButtonElement).disabled).toBe(true);
+  expect(saves).toHaveLength(0);
+
+  await choose('Conversation titles', 'off');
+  expect(saves).toHaveLength(0);
+  await click('Save title setting');
+  expect(saves.at(-1)).toEqual({ modelRoles: { titles: 'off' } });
+  await choose('Text model reasoning effort', 'max');
+  await click('Save text model settings');
+  expect(saves.at(-1)).toEqual({
+    modelRoles: { dispatcher: { model: 'text-other', reasoningEffort: 'max' } },
+  });
+  await click('Reset text model settings');
+  expect(saves.at(-1)).toEqual({ modelRoles: { dispatcher: null } });
+
+  await choose('Conversation titles', 'summary');
+  await click('Save title setting');
+  expect(activePanel().textContent).toContain('Summaries from the next call · future model titles');
+  expect((get('Reset summary model settings') as HTMLButtonElement).disabled).toBe(true);
+  await choose('Summary model reasoning effort', 'low');
+  await click('Save summary model settings');
+  expect(saves.at(-1)).toEqual({
+    modelRoles: { summary: { model: 'summary-next', reasoningEffort: 'low' } },
+  });
+  await click('Reset title setting');
+  expect(activePanel().textContent).toContain('Using local titles');
+  await click('Reset summary model settings');
+  expect(saves.at(-1)).toEqual({ modelRoles: { summary: null } });
+});
+
+test('model settings explain the default routes without a separate dispatcher or summary', async () => {
+  const app = fakes();
+  const { initial } = voiceSettings(app);
+  const roles: ModelRoleSettings = {
+    typed: { source: 'none' },
+    callControl: { source: 'voice', model: 'fixture-voice' },
+    summaries: 'off',
+    titles: {
+      selected: 'off',
+      inherited: 'off',
+      origin: 'defaults',
+      overridden: false,
+      available: [],
+    },
+  };
+  initial.modelRoles = roles;
+  initial.typedInput = { direct: true, problem: 'No text model' };
+  app.ports.api.callStatus = () =>
+    Promise.resolve({
+      call: {
+        id: 'existing-call',
+        conversationId: conversationId(1),
+        title: 'Release notes',
+        durationSeconds: 30,
+        state: 'ready',
+      },
+    });
+  await settings(app);
+  expect(activePanel().textContent).toContain('Uses the next call’s voice model, fixture-voice');
+  expect(activePanel().textContent).toContain('No separate text model is configured');
+  expect(activePanel().textContent).toContain('No summary model is configured');
+  expect(activePanel().textContent).toContain('Configure a text model to send attachments');
+  expect(activePanel().textContent).toContain('Built-in default');
+  roles.typed = { source: 'live-adapter', model: 'fixture-fallback' };
+  roles.summaries = 'local';
+  await click('Voice & audio');
+  await click('Models');
+  expect(activePanel().textContent).toContain('Uses fixture-fallback from the voice adapter');
+  expect(activePanel().textContent).toContain('Uses a local summarizer');
+});
+
+test('models preserve an unverified endpoint and make provider discovery explicit', async () => {
+  const app = fakes();
+  const { initial, saves } = voiceSettings(app);
+  const roles = roleSettings();
+  roles.dispatcher = {
+    ...roles.dispatcher!,
+    provider: 'openai-compatible',
+    choices: [{ model: 'text-default', label: 'Text default', titleEligible: false }],
+  };
+  roles.callControl = { source: 'voice' };
+  roles.summaries = 'off';
+  roles.titles = { ...roles.titles, selected: 'summary', available: ['summary'] };
+  initial.modelRoles = roles;
+  const read = app.ports.api.liveSettings.bind(app.ports.api);
+  const reads: (boolean | undefined)[] = [];
+  let failed = true;
+  app.ports.api.liveSettings = (catalog) => {
+    reads.push(catalog);
+    if (catalog && failed) return Promise.reject(new Error('Fixture catalog unavailable'));
+    return read(catalog);
+  };
+  await settings(app);
+  expect(reads.every((catalog) => catalog === false)).toBe(true);
+  expect(activePanel().textContent).toContain('OpenAI-compatible endpoint');
+  expect(activePanel().textContent).toContain(
+    'Settings has no verified choices for this model and endpoint',
+  );
+  expect(activePanel().textContent).toContain('Future model titles');
+  expect(named('Save text model settings')).toBeUndefined();
+  await click('Check available voice models');
+  expect(activePanel().textContent).toContain('Could not refresh voice models');
+  failed = false;
+  await click('Check available voice models');
+  expect(reads.filter(Boolean)).toHaveLength(2);
+  expect(activePanel().textContent).not.toContain('Could not refresh voice models');
+  expect(saves).toHaveLength(0);
 });
 
 test('Models offers checked voice IDs and deliberately saves a custom ID', async () => {

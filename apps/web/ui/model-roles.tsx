@@ -81,8 +81,10 @@ export function ModelRoles({
       )}
       {changes.displayedCall && settings.typedInput?.direct && (
         <p className="text-xs text-muted">
-          Plain messages in this call go directly to the voice model. Attached files use the text
-          model.
+          Plain messages in this call go directly to the voice model.{' '}
+          {settings.typedInput.problem
+            ? 'Configure a text model to send attachments.'
+            : 'Attached files use the text model.'}
         </p>
       )}
       {roles.summary ? (
