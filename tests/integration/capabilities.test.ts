@@ -297,11 +297,20 @@ test('tokens can be renewed and revoked, and work only with submit permission', 
     const response = await f.call('/v1/settings/coding-agents', 'POST', body);
     return { response, result: (await response.json()) as CodingAgentTokenResult };
   };
-  const created = await act({ action: 'create', sender: 'codex', submit: true });
+  const created = await act({
+    action: 'create',
+    sender: 'codex',
+    submit: true,
+    transcriptVerify: true,
+  });
+  expect(created.response.status).toBe(200);
+  expect(created.result.settings.tokens).toMatchObject([{ submit: true, transcriptVerify: true }]);
   const id = created.result.settings.tokens[0]!.id;
   const renewed = await act({ action: 'rotate', id });
   expect(renewed.result.token).not.toBe(created.result.token);
-  expect(renewed.result.settings.tokens).toMatchObject([{ id, submit: true }]);
+  expect(renewed.result.settings.tokens).toMatchObject([
+    { id, submit: true, transcriptVerify: true },
+  ]);
   expect((await act({ action: 'rotate', id: 'tok_missing' })).response.status).toBe(409);
 });
 

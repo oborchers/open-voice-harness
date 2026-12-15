@@ -769,11 +769,16 @@ export type CodingAgentTokenChange =
       action: "create";
       sender: string;
       submit?: boolean;
-      transcriptVerify?: boolean;
     }
   | {
       action: "rotate" | "revoke";
       id: string;
+    }
+  | {
+      action: "create";
+      sender: string;
+      submit?: boolean;
+      transcriptVerify: true;
     }
   | {
       action: "set-transcript-verify";

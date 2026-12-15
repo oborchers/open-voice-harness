@@ -248,7 +248,7 @@ function changeToken(tokens: Tokens, change: CodingAgentTokenChange): string | u
   try {
     if (change.action === 'create') {
       const token = newToken();
-      tokens.register(token, change.sender, change.submit, change.transcriptVerify);
+      tokens.register(token, change.sender, change.submit, 'transcriptVerify' in change);
       return token;
     }
     if (change.action === 'rotate') {

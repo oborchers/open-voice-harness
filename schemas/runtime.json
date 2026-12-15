@@ -8573,8 +8573,7 @@
             },
             "submit": {
               "type": "boolean"
-            },
-            "transcriptVerify": { "type": "boolean" }
+            }
           },
           "required": ["action", "sender"]
         },
@@ -8591,6 +8590,22 @@
             }
           },
           "required": ["action", "id"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "action": { "const": "create" },
+            "sender": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9 _.-]*$"
+            },
+            "submit": { "type": "boolean" },
+            "transcriptVerify": { "const": true }
+          },
+          "required": ["action", "sender", "transcriptVerify"]
         },
         {
           "type": "object",
