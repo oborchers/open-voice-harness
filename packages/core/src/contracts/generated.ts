@@ -3623,6 +3623,10 @@ export interface MessageData {
   callEnded?: true;
   sender: string;
   principal: string;
+  /**
+   * Conversation-scoped source recorded by the server on authenticated acceptance. Omitted when unverified. Grants no authority.
+   */
+  sourceRef?: string;
   priority: MessagePriority;
   text: string;
   createdAt: string;

@@ -212,8 +212,9 @@ message ID, message kind and display name. A conversation-scoped source referenc
 distinguishes authenticated clients with the same display name. One bridge can
 use different display names for its sessions while keeping the same authenticated
 source reference. The reference does not authorize actions or replies. The server
-checks ownership and resolves replies by the stored message ID. Earlier records
-without a verifiable source retain the available quote and display name.
+checks ownership and resolves replies by the stored message ID. The server
+records the source reference at authenticated acceptance. Earlier records
+without this evidence retain the available quote and display name.
 
 Text reads quotes from the conversation being answered. Voice recovery keeps
 previously delivered quotes as passive context. For an ordinary silent notice,

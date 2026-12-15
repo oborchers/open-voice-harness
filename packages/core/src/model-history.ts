@@ -1,7 +1,7 @@
 import type { DatabasePort, Digest, MessageData, MessageId, SessionId } from './contracts';
 
 type Prepared = { sequence: number; model_value: string; message_id?: MessageId | null };
-type MessageSource = Partial<Pick<MessageData, 'principal' | 'sender' | 'type'>>;
+type MessageSource = Partial<Pick<MessageData, 'principal' | 'sender' | 'sourceRef' | 'type'>>;
 
 const modelVisible = `AND coalesce(json_extract(value,'$.toolEvent.kind'), '')
   NOT IN ('tool_call','tool_result','agent_call')`;
@@ -31,12 +31,13 @@ export class ModelHistory {
     private readonly db: DatabasePort,
     private readonly digest: Digest,
   ) {}
-  quoteMessage(id: SessionId, messageId: MessageId, quote: string, source?: MessageSource) {
-    const { principal, sender, type: kind } = source ?? {};
-    // Older message owners could be display names. Only authenticated namespaces prove a source.
-    const sourceRef = /^(token:tok_|oauth:|operator:)/.test(principal ?? '')
-      ? `source_${this.digest.hash(JSON.stringify([id, principal])).slice(0, 32)}`
-      : undefined;
+  sourceReference(id: SessionId, principal: string): string | undefined {
+    if (/^(token:tok_|oauth:|operator:)/.test(principal))
+      return `source_${this.digest.hash(JSON.stringify([id, principal])).slice(0, 32)}`;
+  }
+  quoteMessage(messageId: MessageId, quote: string, source?: MessageSource) {
+    // Older message owners could be user-supplied names, even in today's identity namespaces.
+    const { sender, sourceRef, type: kind } = source ?? {};
     return { messageId, kind, sender, sourceRef, quote };
   }
   historyMessage(id: SessionId, messageId: MessageId, quote: string, selection?: 'restored') {
@@ -49,7 +50,7 @@ export class ModelHistory {
       .get(messageId, id) as { value: string } | null;
     if (!row && selection === 'restored') return;
     const source = row ? (JSON.parse(row.value) as MessageSource) : undefined;
-    if (source?.principal !== 'runtime') return this.quoteMessage(id, messageId, quote, source);
+    if (source?.principal !== 'runtime') return this.quoteMessage(messageId, quote, source);
   }
   hasUnconfirmedCallQuote(id: SessionId, providerGen: number): boolean {
     return Boolean(

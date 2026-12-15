@@ -1148,6 +1148,24 @@ for (const dispatcher of [false, true]) {
         { ...notice, sender: 'Stored legacy label', idempotency_key: 'legacy' },
         'legacy-owner-name',
       );
+      // A legacy display name could use the spelling of a modern authenticated principal.
+      f.runtime.store.putRecord({
+        ...legacy.message,
+        data: {
+          type: 'notify',
+          sender: legacy.details.sender,
+          text: quote,
+          priority: 'silent',
+          createdAt: legacy.details.createdAt,
+          principal: a.details.principal,
+        },
+      });
+      const forged = await post('notify', second, {
+        ...notice,
+        idempotency_key: 'forged',
+        sourceRef: a.details.sourceRef,
+      });
+      expect(forged.status).toBe(400);
       const unlinked = parseId('msg', 'msg_00000000000000000000000001');
       f.runtime.store.transcript(f.initial, {
         role: 'agent',

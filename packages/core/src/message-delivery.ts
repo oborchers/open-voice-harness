@@ -49,7 +49,6 @@ export class MessageDelivery implements AttentionDelivery {
           )
         : JSON.stringify({
             ...store.conversations.modelHistory.quoteMessage(
-              sessionId,
               view.message.id,
               view.details.text,
               view.details,
