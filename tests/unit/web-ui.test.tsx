@@ -3,6 +3,7 @@ import { parseId } from '@ovh/core/contracts';
 import type {
   AdapterSettingsValues,
   CallStatus,
+  InstructionSettings,
   LiveAdapterDescriptor,
   LiveSettings,
   LiveSettingsInput,
@@ -2580,17 +2581,35 @@ test('API keys replaces a stored key and explains the ones it cannot change', as
 
 test('a phone shows the list first, then one page with Back', async () => {
   const app = fakes([narrowQuery]);
-  app.ports.api.ruleFiles = () =>
-    Promise.resolve([
-      { path: '~/.ovh/AGENTS.md', kind: 'global-rule', loaded: true },
-      { path: './CLAUDE.md', kind: 'project-rule', loaded: false },
-      { path: './.ovh/skills/example/SKILL.md', kind: 'skill', loaded: true },
-    ]);
+  app.ports.api.instructions = () =>
+    Promise.resolve({
+      active: null,
+      next: {
+        loadedAt: '2026-12-12T13:00:00.000Z',
+        levels: [
+          {
+            kind: 'global-rule',
+            folder: '~/.ovh',
+            file: { path: '~/.ovh/AGENTS.md', loaded: true },
+            shadowed: [],
+          },
+          {
+            kind: 'project-rule',
+            folder: './',
+            file: { path: './CLAUDE.md', loaded: false },
+            shadowed: [],
+          },
+        ],
+      },
+      projectTrusted: true,
+      skills: [{ path: './.ovh/skills/example/SKILL.md', kind: 'skill', loaded: true }],
+    });
   await render(app);
   await click('Show conversations');
   await openMenu(get('Settings'));
   await click('Voice and preferences');
-  expect(activePanel().textContent).toContain('Profile: work');
+  expect(activePanel().textContent).toContain('This working folder');
+  expect(activePanel().textContent).not.toContain('Profile:');
   await click('MCP servers');
   expect(activePanel().textContent).toContain('~/.ovh/mcp.toml');
   expect(activePanel().textContent).toContain('~/.ovh/profiles/work/profile.toml');
@@ -2599,7 +2618,7 @@ test('a phone shows the list first, then one page with Back', async () => {
   for (const [name, text] of [
     ['Personalization', '~/.ovh/AGENTS.md'],
     ['Account & session', 'No sign-in'],
-    ['Advanced', '~/.ovh/hooks.toml'],
+    ['Advanced', 'OVH home: hooks.toml'],
     ['Device', 'System default'],
   ] as const) {
     await click(name);
@@ -2610,10 +2629,81 @@ test('a phone shows the list first, then one page with Back', async () => {
   expect(app.ports.env.route.path()).toBe('/');
 });
 
+test('Advanced identifies the settings file used for the imported working folder', async () => {
+  const app = fakes();
+  const effective = await app.ports.api.effectiveConfig();
+  const profileFile = 'OVH home: state/workspaces/imported.toml';
+  app.ports.api.effectiveConfig = () =>
+    Promise.resolve({
+      ...effective,
+      capabilities: { profileFile, tools: [], agents: [], handWork: [] },
+    });
+  await settings(app);
+  await click('Advanced');
+  const files = Array.from(activePanel().querySelectorAll('code'), (node) => node.textContent);
+  expect(files.filter((file) => file === profileFile)).toHaveLength(2);
+  expect(files).not.toContain('~/.ovh/profiles/work/profile.toml');
+});
+
 test('Personalization explains when there are no rule files', async () => {
   await settings(fakes());
   await click('Personalization');
-  expect(activePanel().textContent).toContain('No rule files found.');
+  expect(activePanel().textContent).toContain('No rule file found');
+  expect(activePanel().textContent).toContain('Checked at');
+});
+
+test('Personalization can retry a reload and keeps the active call rules visible', async () => {
+  const app = fakes();
+  const next: InstructionSettings['next'] = {
+    loadedAt: '2026-12-12T13:00:00.000Z',
+    levels: [
+      {
+        kind: 'project-rule',
+        folder: './',
+        file: { path: './CLAUDE.md', loaded: true },
+        shadowed: [],
+      },
+    ],
+  };
+  app.ports.api.instructions = () =>
+    Promise.resolve({ active: next, next, projectTrusted: true, skills: [] });
+  const reload = Promise.withResolvers<InstructionSettings>();
+  const request = spyOn(app.ports.api, 'reloadInstructions')
+    .mockRejectedValueOnce(new ApiError(503))
+    .mockImplementation(() => reload.promise);
+  await settings(app);
+  await click('Personalization');
+  await click('Reload rules');
+  expect(activePanel().querySelector('[role="alert"]')?.textContent).toContain(
+    'Rules could not be reloaded',
+  );
+  await click('Reload rules');
+  expect(activePanel().textContent).toContain('Reloading rules');
+  await click('Reload rules');
+  expect(request).toHaveBeenCalledTimes(2);
+  await push(() =>
+    reload.resolve({
+      active: next,
+      next: {
+        loadedAt: '2026-12-12T13:01:00.000Z',
+        levels: [
+          {
+            ...next.levels[0]!,
+            file: { path: './AGENTS.md', loaded: true },
+            shadowed: ['./CLAUDE.md'],
+          },
+        ],
+      },
+      projectTrusted: true,
+      skills: [],
+    }),
+  );
+  const [following, active] = activePanel().querySelectorAll('section');
+  expect(following?.textContent).toContain('./AGENTS.md');
+  expect(following?.textContent).toContain('selected file takes priority');
+  expect(active?.textContent).toContain('./CLAUDE.md');
+  expect(active?.textContent).not.toContain('./AGENTS.md');
+  expect(activePanel().textContent).toContain('Rules reloaded');
 });
 
 test('MCP settings show profile membership, authorize and remove a shared grant', async () => {

@@ -1,5 +1,5 @@
 import { parseId } from './contracts';
-import type { ConversationId, EffectGuarantee, SessionId } from './contracts';
+import type { AgentBackend, ConversationId, EffectGuarantee, SessionId } from './contracts';
 
 /** Each session has a corresponding conversation ID. */
 export function conversationId(sessionId: SessionId): ConversationId {
@@ -9,6 +9,10 @@ export function conversationId(sessionId: SessionId): ConversationId {
 /** A short stable fallback, never a generated summary of the task prompt. */
 export function taskTitle(title: string | undefined, agent: string): string {
   return (title?.trim() || agent).slice(0, 120);
+}
+
+export function prepareAgentSubmission(backend: AgentBackend): AgentBackend['submit'] {
+  return backend.prepareSubmission?.() ?? ((input) => backend.submit(input));
 }
 
 /** Unknown capabilities are opaque. A profile must explicitly request a stronger minimum. */

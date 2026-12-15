@@ -36,7 +36,11 @@ export function loopFailure(kind: string, partial = ''): LoopOutcome {
     output: JSON.stringify({ kind, status: 'failed', ...(partial ? { partial } : {}) }),
   };
 }
-export function abortLoop(ports: LoopPorts, run: LoopRun, reason: LoopReason): void {
+export function abortLoop(
+  ports: Pick<LoopPorts, 'effects'>,
+  run: LoopRun,
+  reason: LoopReason,
+): void {
   if (run.controller.signal.aborted) return;
   run.reason = reason;
   run.controller.abort();

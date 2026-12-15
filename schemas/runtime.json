@@ -9206,6 +9206,47 @@
         "required": ["path", "kind", "loaded"]
       }
     },
+    "InstructionSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "loadedAt": { "type": "string", "format": "date-time" },
+        "levels": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "folder": { "type": "string" },
+              "kind": { "enum": ["global-rule", "project-rule"] },
+              "file": {
+                "type": ["object", "null"],
+                "additionalProperties": false,
+                "properties": {
+                  "path": { "type": "string" },
+                  "loaded": { "type": "boolean" }
+                },
+                "required": ["path", "loaded"]
+              },
+              "shadowed": { "type": "array", "items": { "type": "string" } }
+            },
+            "required": ["folder", "kind", "file", "shadowed"]
+          }
+        }
+      },
+      "required": ["loadedAt", "levels"]
+    },
+    "InstructionSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "active": { "oneOf": [{ "$ref": "#/$defs/InstructionSnapshot" }, { "type": "null" }] },
+        "next": { "$ref": "#/$defs/InstructionSnapshot" },
+        "projectTrusted": { "type": "boolean" },
+        "skills": { "$ref": "#/$defs/RuleFiles" }
+      },
+      "required": ["active", "next", "projectTrusted", "skills"]
+    },
     "BrowserEffectiveConfig": {
       "type": "object",
       "additionalProperties": false,
@@ -9218,7 +9259,7 @@
           "properties": {
             "profileFile": {
               "type": "string",
-              "description": "Display path for profile.toml when browser editing is unavailable on this server."
+              "description": "Display path for the active settings file, relative to the OVH home or working folder."
             },
             "tools": {
               "type": "array",
@@ -9650,6 +9691,14 @@
     "/v1/settings/rule-files": {
       "get": {
         "response": "RuleFiles"
+      }
+    },
+    "/v1/settings/instructions": {
+      "get": {
+        "response": "InstructionSettings"
+      },
+      "post": {
+        "response": "InstructionSettings"
       }
     },
     "/v1/settings/mcp": {

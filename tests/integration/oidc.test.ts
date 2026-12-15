@@ -5,7 +5,7 @@ import { recoveryProcess } from './recovery-helper';
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { join } from 'node:path';
 import { createToken, trust } from '@ovh/server';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { parseId } from '@ovh/core/contracts';
@@ -608,9 +608,7 @@ agents=["claude"]
   expect(text).not.toContain('fixture-codex');
   expect(text).not.toContain('fixture-claude');
   const { capabilities } = JSON.parse(text) as import('@ovh/core/contracts').BrowserEffectiveConfig;
-  expect(capabilities?.profileFile).toBe(
-    `./${basename(s.options.home)}/profiles/default/profile.toml`,
-  );
+  expect(capabilities?.profileFile).toBe('OVH home: profiles/default/profile.toml');
   expect(capabilities?.tools).toContainEqual({ label: 'read', value: true, source: 'unlock' });
   expect(capabilities?.tools).toContainEqual({ label: 'bash', value: false, source: 'unlock' });
   expect(capabilities?.agents).toEqual([
@@ -1254,6 +1252,28 @@ test('hosted browser operators see rule file locations relative to home or proje
     { path: '~/home/AGENTS.md', kind: 'global-rule', loaded: true },
     { path: './CLAUDE.md', kind: 'project-rule', loaded: true },
   ]);
+
+  const instructions = '/v1/settings/instructions';
+  writeFileSync(join(s.options.cwd, 'AGENTS.md'), 'New private rule text');
+  expect(
+    (await app.request(instructions, { method: 'POST', headers: { Origin: origin } })).status,
+  ).toBe(401);
+  expect(
+    (
+      await app.request(instructions, {
+        method: 'POST',
+        headers: { Cookie: cookie, Origin: 'https://foreign.example' },
+      })
+    ).status,
+  ).toBe(403);
+  const headers = { Cookie: cookie, Origin: origin };
+  const before = await app.request(instructions, { headers });
+  expect(await before.text()).not.toContain('./AGENTS.md');
+  const after = await app.request(instructions, { method: 'POST', headers });
+  expect(after.status).toBe(200);
+  const payload = await after.text();
+  expect(payload).toContain('./AGENTS.md');
+  expect(payload).not.toMatch(/Private (?:global|project)|New private/);
 });
 
 test('only the browser call owner or a direct local bearer can end a hosted call', async () => {

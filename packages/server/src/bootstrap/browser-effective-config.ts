@@ -7,18 +7,20 @@ import type {
   LiveDelegationSelection,
   ResolvedLive,
 } from '@ovh/core/contracts';
-import { isLoopback } from '../ingress/security';
-import { sourceDisplayPath, type SourceWorkspace } from '../platform/source-locations';
+import { settingsDisplayPath } from '../platform/source-locations';
 import { adapterInput, profileValues } from './adapter-profile';
 import { capabilityTools, searchMode } from './capabilities';
 import { codingAgents } from './coding-agents';
-import { profilePath } from './configuration';
+import type { configuration } from './configuration';
 import type { LiveRegistry } from './live-registry';
 import { skillToggleTools, toggleTools } from './unlock-layer';
 
 type Section = BrowserEffectiveConfig['sections'][number];
 type Setting = (label: string, value: EffectiveSetting['value'], path: string) => EffectiveSetting;
-type BrowserWorkspace = Pick<SourceWorkspace, 'cwd' | 'home'> & { config: EffectiveConfig };
+type BrowserWorkspace = Pick<
+  ReturnType<typeof configuration>,
+  'cwd' | 'home' | 'config' | 'profileFile'
+>;
 
 function source(origin: string | undefined): EffectiveSetting['source'] {
   if (origin === undefined) return 'defaults';
@@ -179,12 +181,12 @@ function effectiveCapabilities(
   resolved: ResolvedLive,
   setting: Setting,
 ): NonNullable<BrowserEffectiveConfig['capabilities']> {
-  const { profile, server, default_profile: name } = loaded.config.values;
+  const { profile } = loaded.config.values;
   const agentNames = new Set([...Object.keys(codingAgents), ...Object.keys(profile.agents ?? {})]);
-  const profileFile = sourceDisplayPath(loaded, profilePath(loaded.home, name), 'profile');
+  const profileFile = settingsDisplayPath(loaded, loaded.profileFile);
   const search = searchMode(profile);
   return {
-    ...(server.public_url || !isLoopback(server.host) ? { profileFile } : {}),
+    profileFile,
     tools: [
       ...capabilityTools(profile, resolved.needsDispatcher === true, [
         ...toggleTools,

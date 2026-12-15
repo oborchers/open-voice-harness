@@ -12,11 +12,16 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { trust, configuration } from '@ovh/server';
+import { conversationId, taskText } from '@ovh/core';
+import type { InstructionSettings, ModelTurn, TypedMessage } from '@ovh/core/contracts';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { skillCatalog, sourcePrompt } from '@ovh/tools';
 import type { JsonValue } from '@ovh/core/contracts';
 import { loadSources } from '../../packages/server/src/bootstrap/sources';
 import { sourceFile, skillResource } from '../../packages/server/src/platform/source-files';
+import { client, geminiPeer, provider } from './live-tool-helper';
+import { modelPeer } from './model-peer';
+import { waitAgentTask } from './agent-wait';
 
 const cleanup: (() => void)[] = [];
 afterEach(() => {
@@ -55,6 +60,192 @@ function launch(opts: ReturnType<typeof workspace>) {
   cleanup.push(() => runtime.close());
   return runtime;
 }
+
+test.each(['gpt-live', 'gemini-live'] as const)(
+  'reloading rules preserves the active %s call and updates the next call and text model',
+  async (adapter) => {
+    const gpt = adapter === 'gpt-live';
+    const opts = workspace(
+      `[profile]
+prompt="Test assistant"
+[profile.live]
+adapter="${adapter}"
+[profile.live.adapters.${adapter}]
+model="${gpt ? 'gpt-live-1.1' : 'gemini-4-live'}"
+transport="websocket"
+${gpt ? 'responsesModel="fixture"' : ''}`,
+    );
+    const oldRule = join(opts.cwd, 'CLAUDE.md');
+    const newRule = join(opts.cwd, 'AGENTS.md');
+    put(oldRule, 'PROJECT_BEFORE_RELOAD');
+    skill(join(opts.cwd, '.agents/skills'), 'existing', 'EXISTING_SKILL');
+    trust(opts);
+    const peer = provider();
+    const gemini = geminiPeer();
+    const setups = () =>
+      gpt
+        ? peer.requests.filter((frame) => frame['type'] === 'session.start')
+        : gemini.frames.filter(({ setup }) => setup);
+    const turns: ModelTurn[] = [];
+    const runtime = start(opts, {
+      liveSockets: gpt ? peer.factory : gemini.factory,
+      textModel: {
+        turn(input) {
+          turns.push(input);
+          return Promise.resolve({ text: 'Finished', toolCalls: [], finish: 'stop' });
+        },
+      },
+    });
+    cleanup.push(() => runtime.close());
+    const endpoint = new URL('/v1/settings/instructions', runtime.url);
+    const read = async (method = 'GET') => {
+      const response = await fetch(endpoint, { method });
+      expect(response.status).toBe(200);
+      expect(response.headers.get('Cache-Control')).toBe('no-store');
+      return (await response.json()) as InstructionSettings;
+    };
+    const selected = runtime.store.events(0)[0]!.sessionId;
+    const first = await client(runtime.url, cleanup);
+    expect(JSON.stringify(setups())).toContain('PROJECT_BEFORE_RELOAD');
+    put(newRule, 'PROJECT_AFTER_RELOAD');
+    skill(join(opts.cwd, '.agents/skills'), 'new', 'NEW_SKILL');
+    const before = await read();
+    expect(before.next.levels.find(({ kind }) => kind === 'project-rule')?.file).toEqual({
+      path: './CLAUDE.md',
+      loaded: true,
+    });
+    const after = await read('POST');
+    expect(after.active).toEqual(before.next);
+    expect(Date.parse(after.next.loadedAt)).toBeGreaterThanOrEqual(
+      Date.parse(before.next.loadedAt),
+    );
+    expect(after.next.levels.find(({ kind }) => kind === 'project-rule')).toMatchObject({
+      file: { path: './AGENTS.md', loaded: true },
+      shadowed: ['./CLAUDE.md'],
+    });
+    expect(JSON.stringify(after)).not.toMatch(/PROJECT_(?:BEFORE|AFTER)_RELOAD|NEW_SKILL/);
+    expect(first.ws.readyState).toBe(WebSocket.OPEN);
+    expect(setups()).toHaveLength(1);
+    expect(turns).toHaveLength(0);
+    first.ws.send(JSON.stringify({ type: 'finish' }));
+    await first.closed;
+    expect(await read()).toMatchObject({ active: null, next: after.next });
+    const second = await client(runtime.url, cleanup);
+    const last = JSON.stringify(setups().at(-1));
+    expect(setups()).toHaveLength(2);
+    expect(last).toContain('PROJECT_AFTER_RELOAD');
+    expect(last).toContain('EXISTING_SKILL');
+    expect(last).not.toMatch(/PROJECT_BEFORE_RELOAD|NEW_SKILL/);
+    second.ws.send(JSON.stringify({ type: 'finish' }));
+    await second.closed;
+    const message = await fetch(
+      new URL(`/v1/conversations/${conversationId(selected)}/messages`, runtime.url),
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'after-rule-reload' },
+        body: JSON.stringify({ text: 'Use the current rules' }),
+      },
+    );
+    expect(message.status).toBe(200);
+    expect(((await message.json()) as TypedMessage).conversationId).toBe(conversationId(selected));
+    expect(turns).toHaveLength(1);
+    expect(turns[0]?.instructions).toContain('PROJECT_AFTER_RELOAD');
+    expect(turns[0]?.instructions).not.toContain('PROJECT_BEFORE_RELOAD');
+    expect(readFileSync(oldRule, 'utf8')).toBe('PROJECT_BEFORE_RELOAD');
+    expect(readFileSync(newRule, 'utf8')).toBe('PROJECT_AFTER_RELOAD');
+  },
+);
+
+test('builtin tasks retain the rules accepted for running and queued work across reload', async () => {
+  const release = Promise.withResolvers<void>();
+  const peer = modelPeer(
+    'openai-compatible',
+    'sequence',
+    { name: 'skills_list', input: { offset: 0 } },
+    (requestNumber) => (requestNumber === 1 ? release.promise : Promise.resolve()),
+  );
+  cleanup.push(() => {
+    release.resolve();
+    peer.close();
+  });
+  const opts = workspace(
+    `[profile.agents.worker]
+backend="builtin"
+prompt="BUILTIN_AGENT_PROMPT"
+maxConcurrentTasks=1
+[profile.agents.worker.model]
+adapter="openai-compatible"
+model="fixture"
+base_url="${peer.url}"`,
+  );
+  put(join(opts.cwd, 'CLAUDE.md'), 'ORIGINAL_BUILTIN_RULE');
+  trust(opts);
+  const runtime = launch(opts);
+  const submit = (name: string) => runtime.agents.submit('worker', taskText(name), name).taskId;
+  const running = submit('Running');
+  await peer.ready;
+  const queued = submit('Queued');
+  await waitAgentTask(runtime.store, queued, 'queued');
+  put(join(opts.cwd, 'AGENTS.md'), 'RELOADED_BUILTIN_RULE');
+  const response = await fetch(new URL('/v1/settings/instructions', runtime.url), {
+    method: 'POST',
+  });
+  expect(response.status).toBe(200);
+  const fresh = submit('After reload');
+  await waitAgentTask(runtime.store, fresh, 'queued');
+  expect(peer.requests).toHaveLength(1);
+  release.resolve();
+  await Promise.all(
+    [running, queued, fresh].map((id) => waitAgentTask(runtime.store, id, 'completed')),
+  );
+  const systems = peer.requests.map(
+    ({ body }) =>
+      (body['messages'] as { role: string; content: string }[]).find(
+        ({ role }) => role === 'system',
+      )?.content,
+  );
+  expect(systems).toHaveLength(4);
+  expect(systems[3]).toContain('RELOADED_BUILTIN_RULE');
+  expect(systems[3]).not.toContain('ORIGINAL_BUILTIN_RULE');
+  for (const system of systems.slice(0, 3)) {
+    expect(system).toContain('ORIGINAL_BUILTIN_RULE');
+    expect(system).not.toContain('RELOADED_BUILTIN_RULE');
+  }
+  for (const system of systems) expect(system).toContain('BUILTIN_AGENT_PROMPT');
+});
+
+test('a builtin task cannot read the previous rules through the Live instruction tool', async () => {
+  const reader = 'read_live_instructions';
+  const peer = modelPeer('openai-compatible', 'sequence', {
+    name: reader,
+    input: { source: 1, offset: 0 },
+  });
+  cleanup.push(() => peer.close());
+  const opts = workspace(
+    `[profile.agents.worker]
+backend="builtin"
+[profile.agents.worker.model]
+adapter="openai-compatible"
+model="fixture"
+base_url="${peer.url}"`,
+  );
+  put(join(opts.home, 'CLAUDE.md'), 'ORIGINAL_LIVE_RULE');
+  const runtime = launch(opts);
+  put(join(opts.home, 'AGENTS.md'), 'NEW_BUILTIN_RULE');
+  const reload = await fetch(new URL('/v1/settings/instructions', runtime.url), { method: 'POST' });
+  expect(reload.status).toBe(200);
+  const { taskId } = runtime.agents.submit('worker', taskText('Check the rules'), 'check-rules');
+  await Promise.race(
+    ['failed', 'completed'].map((state) => waitAgentTask(runtime.store, taskId, state)),
+  );
+  expect(JSON.stringify(peer.requests.map(({ body }) => body['messages']))).not.toContain(
+    'ORIGINAL_LIVE_RULE',
+  );
+  expect(peer.requests).toHaveLength(1);
+  expect(JSON.stringify(peer.requests[0]!.body['messages'])).toContain('NEW_BUILTIN_RULE');
+  expect(JSON.stringify(peer.requests[0]!.body['tools'])).not.toContain(reader);
+  expect(runtime.agents.result(taskId)).toMatchObject({ state: 'failed' });
+});
 
 test('rules use OVH global and trusted project conventions, excluding foreign globals', () => {
   const opts = workspace();
@@ -132,6 +323,33 @@ test('selected rule links are read in place and broken links do not fall back', 
   expect(readlinkSync(global)).toBe(missing);
   expect(readlinkSync(project)).toBe(shared);
   expect(readFileSync(shared, 'utf8')).toBe('Shared rule');
+});
+
+test('the folder snapshot explains unreadable winners and excludes untrusted rules on reload', async () => {
+  const opts = workspace();
+  const broken = join(opts.home, 'AGENTS.override.md');
+  symlinkSync(join(opts.root, 'missing.md'), broken);
+  put(join(opts.home, 'CLAUDE.md'), 'GLOBAL_FALLBACK');
+  put(join(opts.cwd, 'AGENTS.md'), 'UNTRUSTED_PROJECT');
+  const runtime = launch(opts);
+  const endpoint = new URL('/v1/settings/instructions', runtime.url);
+  const response = await fetch(endpoint, { method: 'POST' });
+  expect(await response.json()).toMatchObject({
+    active: null,
+    projectTrusted: false,
+    next: {
+      levels: [
+        {
+          kind: 'global-rule',
+          folder: '~/global',
+          file: { path: '~/global/AGENTS.override.md', loaded: false },
+          shadowed: ['~/global/CLAUDE.md'],
+        },
+      ],
+    },
+  });
+  expect(runtime.sources.instructions).toEqual([]);
+  expect(readlinkSync(broken)).toBe(join(opts.root, 'missing.md'));
 });
 test('untrusted project configuration, rules, hooks and skills are ignored; explicit reads stay external', async () => {
   const opts = workspace();

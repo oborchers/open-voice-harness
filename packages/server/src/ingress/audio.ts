@@ -67,13 +67,14 @@ export interface RelayOptions {
   input: () => LiveConnect;
   scheduler: Scheduler;
   digest: Digest;
-  recordingProfile?: string | undefined;
+  recordingProfile?: () => string;
   token: () => string;
   attention?: AttentionSignal;
   summary?: ConversationSummaryWorker | undefined;
   endSession?: () => void;
   expireVoiceMessages?: () => void;
   callState?: (active: boolean) => void;
+  startCall?: () => void;
   backgroundWork?: () => boolean;
 }
 export class VoiceRelay implements AudioRelay {
@@ -306,6 +307,7 @@ export class VoiceRelay implements AudioRelay {
       return;
     }
     if (newStart) this.recovery.reset();
+    if (!this.claimed) this.options.startCall?.();
     if (this.claimed && !claim.resumed) {
       this.options.store.voice.detached(this.session.id);
       this.options.expireVoiceMessages?.();

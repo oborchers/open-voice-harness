@@ -6,7 +6,6 @@ import type {
   CapabilitySettings,
   CodingAgentKind,
   CodingAgentTokenChange,
-  ConfigLayer,
   EffectiveConfig,
   RuntimeConfig,
 } from '@ovh/core/contracts';
@@ -15,8 +14,9 @@ import { requireEffectGuarantee } from '@ovh/core';
 import { codingAgents } from './coding-agents';
 import { RuntimeLost } from './active-runtime';
 import { CapabilityConflict, type CapabilityControl } from '../ingress/capabilities';
-import { findProgram, newToken, readLayer, writeLayer } from '../platform/runtime';
-import { configuration, unlockPath, type LaunchOptions } from './configuration';
+import { findProgram, newToken, writeLayer } from '../platform/runtime';
+import { configuration, type LaunchOptions } from './configuration';
+import { updateWorkspaceSettings } from './workspace-settings';
 import type { LiveRegistry } from './live-registry';
 import {
   answerTools,
@@ -153,14 +153,14 @@ export function capabilityTools<T extends string>(
 }
 
 function current(options: CapabilityOptions): CapabilitySettings {
-  const { config, home } = configuration(options.launch);
+  const { config, unlock } = configuration(options.launch);
   const { profile } = config.values;
   const enabled = profile.tools?.enabled;
   const readingByDefault = clientDelegation(profile, options.registry);
   const busy = options.busy();
   const has = options.hasProgram ?? findProgram;
   return {
-    file: unlockPath(home, config.values.default_profile),
+    file: unlock.path,
     pending: capabilitySections(config) !== capabilitySections(options.active()),
     ...(busy ? { busy } : {}),
     tools: capabilityTools(profile, readingByDefault, toggleTools),
@@ -202,12 +202,11 @@ function tookEffect(profile: Profile, change: CapabilityChange): boolean {
 
 /** Validates the resulting profile before the layer is written. */
 function save(options: CapabilityOptions, change: LayerChange): void {
-  const { config, home } = configuration(options.launch);
-  const path = unlockPath(home, config.values.default_profile);
+  const { config, unlock, workspace } = configuration(options.launch);
   const layer = unlockLayer(
     {
       profile: config.values.profile,
-      layer: (readLayer(path) ?? { config_version: 1 }) as ConfigLayer,
+      layer: unlock.layer ?? { config_version: 1 },
       offered: options.offered(),
       connected: options.tokens.list().length > 0,
       readingByDefault: clientDelegation(config.values.profile, options.registry),
@@ -222,12 +221,15 @@ function save(options: CapabilityOptions, change: LayerChange): void {
     const reason = error instanceof Error ? error.message : 'invalid configuration';
     throw new CapabilityConflict(`This change does not fit your profile: ${reason}`);
   }
-  if ('answers' in change) return writeLayer(path, layer, header);
-  if (!tookEffect(next.values.profile, change))
+  if (!('answers' in change) && !tookEffect(next.values.profile, change))
     throw new CapabilityConflict(
       'Another part of your configuration overrides this setting, such as a project profile, the command line or adapter options. Change it there.',
     );
-  writeLayer(path, layer, header);
+  if (workspace)
+    updateWorkspaceSettings(workspace.path, (settings) => {
+      settings.layers.unlock = layer;
+    });
+  else writeLayer(unlock.path, layer, header);
 }
 
 function changeToken(tokens: Tokens, change: CodingAgentTokenChange): string | undefined {

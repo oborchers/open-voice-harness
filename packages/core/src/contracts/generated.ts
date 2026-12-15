@@ -4936,6 +4936,32 @@ export interface McpSignOut {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "InstructionSnapshot".
+ */
+export interface InstructionSnapshot {
+  loadedAt: string;
+  levels: {
+    folder: string;
+    kind: "global-rule" | "project-rule";
+    file: {
+      path: string;
+      loaded: boolean;
+    } | null;
+    shadowed: string[];
+  }[];
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "InstructionSettings".
+ */
+export interface InstructionSettings {
+  active: InstructionSnapshot | null;
+  next: InstructionSnapshot;
+  projectTrusted: boolean;
+  skills: RuleFiles;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "BrowserEffectiveConfig".
  */
 export interface BrowserEffectiveConfig {
@@ -4948,7 +4974,7 @@ export interface BrowserEffectiveConfig {
    */
   capabilities?: {
     /**
-     * Display path for profile.toml when browser editing is unavailable on this server.
+     * Display path for the active settings file, relative to the OVH home or working folder.
      */
     profileFile?: string;
     tools: EffectiveSetting[];

@@ -14,6 +14,7 @@ import type {
   CallEnd,
   CallStatus,
   BrowserEffectiveConfig,
+  InstructionSettings,
   RuleFiles,
   Conversation,
   ConversationAttachment,
@@ -43,6 +44,8 @@ export interface Api {
   saveSecret(reference: string, value: string): Promise<void>;
   effectiveConfig(): Promise<BrowserEffectiveConfig>;
   ruleFiles(): Promise<RuleFiles>;
+  instructions(): Promise<InstructionSettings>;
+  reloadInstructions(): Promise<InstructionSettings>;
   mcpSettings(): Promise<McpSettings>;
   mcpSignIn(server: string): Promise<McpSignIn>;
   mcpSignOut(server: string): Promise<void>;
@@ -240,6 +243,8 @@ export function httpApi(
     setupStatus: () => json('/v1/setup'),
     effectiveConfig: () => json('/v1/settings/effective'),
     ruleFiles: () => json('/v1/settings/rule-files'),
+    instructions: () => json('/v1/settings/instructions'),
+    reloadInstructions: () => json('/v1/settings/instructions', 'POST'),
     ...mcpSettingsApi(json),
     ...callControlApi(fetch, json),
     saveSetup: (input) => saveSetup(fetch, input),

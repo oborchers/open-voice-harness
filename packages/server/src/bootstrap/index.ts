@@ -18,11 +18,10 @@ import { bindVoicePorts, createOwnedRuntime } from './conversation-runtime';
 import type { RuntimePorts, VoiceRuntimePorts } from './conversation-runtime';
 import { conversationRuntimes } from './conversation-runtimes';
 import { serverLock } from '../platform/server-lock';
-import { globalFolder } from '../platform/runtime';
 import { assertWebBuild } from '../platform/web-build';
 import { Store, Tokens, BrowserSessions } from '@ovh/core';
 import { browserPages } from './secret-settings';
-import { digest, environment, identity } from '../platform/runtime';
+import { digest, environment, globalFolder, identity } from '../platform/runtime';
 import {
   audioAccess,
   closeRuntime,
@@ -315,7 +314,7 @@ function assembleRuntime(
 ) {
   const { store, session } = state;
   const { browserAuth, earcons, settings, registry, admission, cleanup } = context;
-  const voicePorts = bindVoicePorts(ports, registry, admission);
+  const voicePorts = bindVoicePorts(ports, registry, admission, loaded);
   const attachments = attachmentFiles(loaded);
   const runtimes = conversationRuntimes({
     store,
@@ -432,7 +431,8 @@ function runtimeApi(
     publicConfig: () => publicConfig(loaded.config, ports.liveRegistry),
     browserEffectiveConfig: () =>
       browserEffectiveConfig(loaded, ports.liveRegistry, access.settings.earcons.get()),
-    ruleFiles: () => runtimes.current().ruleFiles,
+    ruleFiles: () => runtimes.current().ruleFiles(),
+    instructions: (reload: boolean) => runtimes.current().instructions(reload),
     resolveLive: () => ports.liveRegistry.resolveLive(loaded.config.values.profile).resolved,
     ...auditedSettings(access.settings, loaded.config, store, runtimes.id, {
       selection: liveSelectionChanges(ports.liveRegistry, runtimes.peek, identity),
@@ -529,7 +529,7 @@ function runtimeView(options: {
       return current().tools;
     },
     get sources() {
-      return current().services.sources;
+      return current().services.ruleState.sources();
     },
     get mcp() {
       return current().services.mcp;

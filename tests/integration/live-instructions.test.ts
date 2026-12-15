@@ -174,7 +174,7 @@ test('Gemini sends core system instructions and returns referenced rule pages th
   put(join(opts.home, 'AGENTS.md'), rules);
   const app = start(opts, { liveSockets: p.factory });
   close.push(() => app.close());
-  await client(app.url, close);
+  const firstCall = await client(app.url, close);
   const setup = p.sent[0]!['setup'] as {
     systemInstruction: { parts: { text: string }[] };
     tools: { functionDeclarations: { name: string }[] }[];
@@ -186,6 +186,10 @@ test('Gemini sends core system instructions and returns referenced rule pages th
   expect(instructions).toContain('[Instruction source 1:');
   expect(instructions).toContain(reader);
   expect(setup.tools[0]!.functionDeclarations.map(({ name }) => name)).toContain(reader);
+  const updatedRules = 'Reloaded rule.\n' + rules;
+  put(join(opts.home, 'AGENTS.md'), updatedRules);
+  const reload = await fetch(new URL('/v1/settings/instructions', app.url), { method: 'POST' });
+  expect(reload.status).toBe(200);
   const result = (await p.page(1, 0)) as {
     toolResponse: {
       functionResponses: { response: { output: { status: string; result: Page } } }[];
@@ -202,6 +206,16 @@ test('Gemini sends core system instructions and returns referenced rule pages th
       return reply.result as Page;
     }),
   ).toBe(rules);
+  firstCall.ws.send(JSON.stringify({ type: 'finish' }));
+  await firstCall.closed;
+  await client(app.url, close);
+  expect(
+    await recoverSource(async (offset) => {
+      const reply = outcome(await app.tools.invoke(reader, { source: 1, offset }));
+      expect(reply.status).toBe('succeeded');
+      return reply.result as Page;
+    }),
+  ).toBe(updatedRules);
 });
 
 function startupSignal(url: string) {
