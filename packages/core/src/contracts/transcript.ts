@@ -10,6 +10,10 @@ function gap(previous: TranscriptEntry, next: TranscriptEntry): number {
   return Date.parse(next.time) - Date.parse(previous.time);
 }
 
+function interruptionBetween(previous: TranscriptEntry, next: TranscriptEntry): boolean {
+  return (previous.hearing === 'interrupted') !== (next.hearing === 'interrupted');
+}
+
 function followsWithin(previous: TranscriptEntry, next: TranscriptEntry, limit: number): boolean {
   const elapsed = gap(previous, next);
   return elapsed >= earliestGapMs && elapsed <= limit;
@@ -43,6 +47,7 @@ export function joinsVoiceContribution(
   const id = voiceContributionId(previous);
   const nextId = voiceContributionId(next);
   if (id !== undefined || nextId !== undefined) return id === nextId;
+  if (interruptionBetween(previous, next)) return false;
   if (adjacent) {
     const limit = previous.providerTiming && next.providerTiming ? overlapGapMs : adjacentGapMs;
     return followsWithin(previous, next, limit);
@@ -74,24 +79,29 @@ function addFragment<K, T>(groups: Map<K, T[]>, key: K, entry: T): void {
   else groups.set(key, [entry]);
 }
 
-function indexBlock(blocks: VoiceBlocks, fragments: TranscriptEntry[]): void {
-  for (const entry of fragments) blocks.set(entry.sequence, fragments);
+function* indexBlock(blocks: VoiceBlocks, fragments: TranscriptEntry[]): Generator<number, void> {
+  for (const entry of fragments) {
+    blocks.set(entry.sequence, fragments);
+    yield 1;
+  }
 }
 
-function indexTimedBlocks(blocks: VoiceBlocks, entries: TimedEntry[]): void {
+function* indexTimedBlocks(blocks: VoiceBlocks, entries: TimedEntry[]): Generator<number, void> {
   let fragments: TimedEntry[] = [];
   let end = -Infinity;
   for (const entry of entries.sort(audioOrder)) {
+    yield 1;
     const { startMs, endMs } = entry.providerTiming;
-    if (startMs > end + overlapGapMs) {
-      if (fragments.length) indexBlock(blocks, fragments);
+    const previous = fragments.at(-1);
+    if (previous && (startMs > end + overlapGapMs || interruptionBetween(previous, entry))) {
+      yield* indexBlock(blocks, fragments);
       fragments = [];
       end = -Infinity;
     }
     fragments.push(entry);
     end = Math.max(end, endMs);
   }
-  if (fragments.length) indexBlock(blocks, fragments);
+  if (fragments.length) yield* indexBlock(blocks, fragments);
 }
 
 function earlierUntimedBlock(
@@ -106,12 +116,23 @@ function earlierUntimedBlock(
 
 /** Project sequence-ordered transcript entries. Each fragment points to its block in text order. */
 export function voiceBlocks(entries: readonly TranscriptEntry[]): VoiceBlocks {
+  const projection = voiceBlockSteps(entries);
+  let step = projection.next();
+  while (!step.done) step = projection.next();
+  return step.value;
+}
+
+/** Yield progress while building the same projection for a long-running search. */
+export function* voiceBlockSteps(
+  entries: readonly TranscriptEntry[],
+): Generator<number, VoiceBlocks> {
   const identified = new Map<string, TranscriptEntry[]>();
   const timed = new Map<string, TimedEntry[]>();
   const untimed: TranscriptEntry[][] = [];
   const recent = new Map<TranscriptEntry['role'], TranscriptEntry[]>();
   let previous: TranscriptEntry | undefined;
   for (const entry of entries) {
+    yield 1;
     if (entry.role === 'agent' || entry.toolEvent) continue;
     if (entry.origin !== 'voice') {
       recent.clear();
@@ -136,10 +157,20 @@ export function voiceBlocks(entries: readonly TranscriptEntry[]): VoiceBlocks {
   }
   const blocks: VoiceBlocks = new Map();
   for (const fragments of identified.values())
-    indexBlock(blocks, fragments.every(isTimed) ? fragments.sort(audioOrder) : fragments);
-  for (const fragments of timed.values()) indexTimedBlocks(blocks, fragments);
-  for (const fragments of untimed) indexBlock(blocks, fragments);
+    yield* indexBlock(blocks, fragments.every(isTimed) ? fragments.sort(audioOrder) : fragments);
+  for (const fragments of timed.values()) yield* indexTimedBlocks(blocks, fragments);
+  for (const fragments of untimed) yield* indexBlock(blocks, fragments);
   return blocks;
+}
+
+export function voiceBlockText(fragments: readonly TranscriptEntry[]): string {
+  return fragments.map(({ text }) => text).join('');
+}
+
+export function transcriptItemId(entry: TranscriptEntry): string {
+  return entry.role === 'assistant' && entry.typedMessageId
+    ? entry.typedMessageId
+    : String(entry.sequence);
 }
 
 export function transcriptTitle(text: string): string {

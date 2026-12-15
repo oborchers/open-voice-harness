@@ -52,6 +52,7 @@ const operations = new Map<string, Operation>([
   ['PUT /v1/settings/approvals', 'operator'],
   ['POST /v1/requests/answer', 'operator'],
   ['GET /v1/conversations', 'operator'],
+  ['GET /v1/conversations/search', 'operator'],
   ['POST /v1/conversations', 'operator'],
   ['GET /v1/openapi.json', 'service-info'],
   ['GET /v1/config/effective', 'service-info'],

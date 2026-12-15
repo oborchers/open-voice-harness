@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useState, useSyncExternalStore } from 'react';
 import { darkQuery } from '../platform/browser';
-import type { Api } from '../platform/api';
+import { ApiError, type Api } from '../platform/api';
 import type { BrowserEnv } from '../platform/browser';
 import type { Call } from '../platform/call';
 import type { CallDiagnostics } from '../platform/call-diagnostics';
@@ -12,6 +12,7 @@ import { emptySession, sessionReducer } from '../state/session';
 import type {
   Conversation,
   ConversationPage,
+  ConversationSearchHit,
   JsonValue,
   TranscriptEntry,
 } from '@ovh/core/contracts';
@@ -155,21 +156,36 @@ export interface History {
   conversation?: Conversation;
   entries: TranscriptEntry[];
   failed: boolean;
+  missing?: boolean;
+  target: ConversationSearchHit | undefined;
 }
-export function useHistory({ api }: Ports, id: string | undefined, revision: string) {
+export function useHistory(
+  { api }: Ports,
+  id: string | undefined,
+  revision: string,
+  target: ConversationSearchHit | undefined,
+) {
   const [history, setHistory] = useState<History>();
   useEffect(() => {
     if (!id) return;
     let current = true;
     api.view(id).then(
-      (view) => current && setHistory({ id, ...view, failed: false }),
-      () => current && setHistory({ id, entries: [], failed: true }),
+      (view) => current && setHistory({ id, target, ...view, failed: false }),
+      (error: unknown) =>
+        current &&
+        setHistory({
+          id,
+          target,
+          entries: [],
+          failed: true,
+          missing: error instanceof ApiError && error.status === 404,
+        }),
     );
     return () => {
       current = false;
     };
-  }, [api, id, revision]);
-  return history && history.id === id ? history : undefined;
+  }, [api, id, revision, target]);
+  return history && history.id === id && history.target === target ? history : undefined;
 }
 
 export function useAuth({ api }: Ports) {

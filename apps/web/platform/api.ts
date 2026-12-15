@@ -23,6 +23,7 @@ import type {
   TypedMessage,
   TypedMessageInput,
   ConversationPage,
+  ConversationSearchPage,
   ConversationSelection,
   ConversationView,
   ConversationUsage,
@@ -72,6 +73,11 @@ export interface Api {
   callStatus(signal?: AbortSignal): Promise<CallStatus>;
   endDisplayedCall(id: string): Promise<CallEnd>;
   conversations(cursor?: number): Promise<ConversationPage>;
+  searchConversations(
+    query: string,
+    cursor?: string,
+    signal?: AbortSignal,
+  ): Promise<ConversationSearchPage>;
   /** All transcript pages of one conversation, oldest first. Reading selects nothing. */
   view(
     id: string,
@@ -243,6 +249,29 @@ async function readConversation(json: Json, id: string, includeAttachmentStatus 
   }
 }
 
+function conversationReads(
+  fetch: typeof globalThis.fetch,
+  json: Json,
+): Pick<Api, 'conversations' | 'searchConversations' | 'view' | 'conversationUsage'> {
+  return {
+    conversations: (cursor) => json(cursor === undefined ? base : `${base}?cursor=${cursor}`),
+    searchConversations: (query, cursor, signal) => {
+      const params = new URLSearchParams({ q: query });
+      if (cursor) params.set('cursor', cursor);
+      return fetch(`${base}/search?${params}`, {
+        credentials: 'same-origin',
+        ...(signal ? { signal } : {}),
+      }).then(jsonResponse<ConversationSearchPage>);
+    },
+    view: (id, options) => readConversation(json, id, options?.includeAttachmentStatus),
+    conversationUsage: (id, signal) =>
+      fetch(`${base}/${encodeURIComponent(id)}/usage`, {
+        credentials: 'same-origin',
+        ...(signal ? { signal } : {}),
+      }).then(jsonResponse<ConversationUsage>),
+  };
+}
+
 export function httpApi(
   fetch: typeof globalThis.fetch = globalThis.fetch.bind(globalThis),
   key: () => string = () => crypto.randomUUID(),
@@ -280,13 +309,7 @@ export function httpApi(
     async setApprovalMode(mode) {
       await json('/v1/settings/approvals', 'PUT', { mode });
     },
-    conversations: (cursor) => json(cursor === undefined ? base : `${base}?cursor=${cursor}`),
-    view: (id, options) => readConversation(json, id, options?.includeAttachmentStatus),
-    conversationUsage: (id, signal) =>
-      fetch(`${base}/${encodeURIComponent(id)}/usage`, {
-        credentials: 'same-origin',
-        ...(signal ? { signal } : {}),
-      }).then(jsonResponse<ConversationUsage>),
+    ...conversationReads(fetch, json),
     create: (reuseEmpty) => json(reuseEmpty ? `${base}?reuseEmpty=true` : base, 'POST'),
     rename: (id, title) => json(`${base}/${id}`, 'PATCH', { title }),
     resume: (id) => json(`${base}/${id}/resume`, 'POST'),

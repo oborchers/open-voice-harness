@@ -1029,6 +1029,7 @@ Browser exceptions are explicit method/path pairs:
   bearer or browser sign-in identity.
 - `POST /v1/requests/answer`.
 - `GET /v1/conversations`, `POST /v1/conversations`.
+- `GET /v1/conversations/search`.
 - `GET /v1/conversations/:id`, `DELETE /v1/conversations/:id`.
 - `POST /v1/conversations/:id/resume`.
 - `POST /v1/conversations/:id/messages`, `GET /v1/conversations/:id/messages/:message`, and `POST /v1/conversations/:id/messages/:message/cancel`.

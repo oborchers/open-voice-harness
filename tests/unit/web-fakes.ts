@@ -511,6 +511,7 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
           : { conversations: [conversation(3, 'Older')], selectedId: conversationId(selected) },
       );
     },
+    searchConversations: () => Promise.resolve({ hits: [] }),
     view: (id) =>
       run('view', () => ({
         conversation: list.find((c) => c.id === id) ?? conversation(3, 'Older'),

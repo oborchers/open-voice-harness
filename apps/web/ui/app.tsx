@@ -12,6 +12,7 @@ import { useCallView } from './call-view';
 import { Composer } from './composer';
 import { ConversationUsagePanel } from './conversation-usage';
 import { ConversationList, useConversationDownload } from './conversation-list';
+import { useConversationSearch } from './conversation-search';
 import { DeleteDialog } from './delete-dialog';
 import { Drawer } from './drawer';
 import { DropZone } from './drop-zone';
@@ -115,7 +116,9 @@ function callInView(ws: Workspace, activeConversation: string | undefined) {
   const here = calling && (viewed === live || state.phase === 'starting');
   return {
     here,
-    writable: here || (!calling && (!activeConversation || viewed === activeConversation)),
+    writable:
+      !ws.searchDestination?.unavailable &&
+      (here || (!calling && (!activeConversation || viewed === activeConversation))),
     elsewhere: calling && live && !activeConversation && (
       <CallElsewhere back={() => ws.open(live)} finish={call.finish} />
     ),
@@ -175,6 +178,8 @@ function Content({
         key={viewed}
         env={ports.env}
         items={ws.items}
+        destination={ws.searchDestination}
+        openingResult={ws.searchTarget !== undefined}
         inCall={here}
         playing={state.playing === true}
         sentCount={ws.sentCount}
@@ -225,14 +230,16 @@ interface ContentProps {
   activeConversation: string | undefined;
 }
 function emptyText(ws: Workspace, here: boolean): string {
+  if (ws.searchDestination?.unavailable) return 'This search result is no longer available.';
   if (ws.historyFailed) return 'This conversation could not be loaded.';
   if (ws.loading) return 'Loading';
   return here ? 'Speak after the tone.' : 'Nothing here yet.';
 }
 
-function Navigation({ ws, panels, signedIn, settings, settingsButton }: NavigationProps) {
+function Navigation({ ws, panels, signedIn, settings, settingsButton, ports }: NavigationProps) {
   const page = ws.conversations.page;
   const download = useConversationDownload(ws.download);
+  const search = useConversationSearch(ports);
   const then = (action: () => void) => () => {
     action();
     panels.close();
@@ -240,6 +247,9 @@ function Navigation({ ws, panels, signedIn, settings, settingsButton }: Navigati
   const list = (
     <ConversationList
       items={page?.conversations ?? []}
+      folder={ws.folder}
+      search={search}
+      openResult={(hit) => then(() => ws.openResult(hit))()}
       current={ws.viewed}
       more={page?.nextCursor !== undefined}
       failed={ws.conversations.failed}
@@ -264,6 +274,7 @@ function Navigation({ ws, panels, signedIn, settings, settingsButton }: Navigati
   return panels.nav ? <div className="flex w-66 shrink-0 flex-col bg-side">{list}</div> : null;
 }
 interface NavigationProps {
+  ports: Ports;
   ws: Workspace;
   panels: Panels;
   signedIn: boolean;
@@ -506,6 +517,7 @@ function WorkspaceView({ ports, theme, ws }: { ports: Ports; theme: Theme; ws: W
         inert={inSettings}
       >
         <Navigation
+          ports={ports}
           ws={ws}
           panels={panels}
           signedIn={auth === 'signed-in'}

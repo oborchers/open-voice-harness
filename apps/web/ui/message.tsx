@@ -151,10 +151,20 @@ function Attachments({ items }: { items: Attachment[] }) {
   );
 }
 
+function transcriptAnchor(id: string) {
+  return {
+    id: `transcript-${id}`,
+    tabIndex: -1,
+  };
+}
+
 export function UserMessage() {
   const meta = useMeta();
   return (
-    <MessagePrimitive.Root className="flex flex-col items-end gap-1">
+    <MessagePrimitive.Root
+      {...transcriptAnchor(meta.id)}
+      className="flex scroll-mt-6 flex-col items-end gap-1 rounded-lg focus:outline-2 focus:outline-accent"
+    >
       <span className="flex items-center gap-2 text-xs text-muted">
         {meta.live && (
           <span
@@ -426,7 +436,10 @@ export function AssistantMessage() {
       </MessagePrimitive.Root>
     );
   return (
-    <MessagePrimitive.Root className="flex flex-col items-start">
+    <MessagePrimitive.Root
+      {...transcriptAnchor(meta.id)}
+      className="flex scroll-mt-6 flex-col items-start rounded-lg focus:outline-2 focus:outline-accent"
+    >
       <AnswerHeader meta={meta} />
       <div className="w-full min-w-0 text-base break-words">
         <MessagePrimitive.Parts components={{ Text: Markdown }} />
