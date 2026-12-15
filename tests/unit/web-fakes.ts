@@ -466,6 +466,7 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
     costWarnings: () =>
       Promise.resolve({
         preferences: { timeZone: 'UTC' },
+        preferencesAvailable: true,
         coverageSince: '2026-12-10T12:00:00.000Z',
         periods: [],
       }),

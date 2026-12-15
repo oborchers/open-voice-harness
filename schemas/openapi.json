@@ -19289,6 +19289,10 @@
           "preferences": {
             "$ref": "#/components/schemas/CostWarningPreferences"
           },
+          "preferencesAvailable": {
+            "type": "boolean",
+            "description": "False if the saved preferences could not be read. The response uses the defaults in that case."
+          },
           "coverageSince": {
             "type": "string",
             "format": "date-time"
@@ -19302,6 +19306,7 @@
         },
         "required": [
           "preferences",
+          "preferencesAvailable",
           "coverageSince",
           "periods"
         ]

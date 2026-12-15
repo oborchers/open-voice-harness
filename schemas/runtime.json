@@ -9405,13 +9405,17 @@
       "additionalProperties": false,
       "properties": {
         "preferences": { "$ref": "#/$defs/CostWarningPreferences" },
+        "preferencesAvailable": {
+          "type": "boolean",
+          "description": "False if the saved preferences could not be read. The response uses the defaults in that case."
+        },
         "coverageSince": { "type": "string", "format": "date-time" },
         "periods": {
           "type": "array",
           "items": { "$ref": "#/$defs/CostWarningPeriod" }
         }
       },
-      "required": ["preferences", "coverageSince", "periods"]
+      "required": ["preferences", "preferencesAvailable", "coverageSince", "periods"]
     },
     "UpdateCheckPreference": {
       "description": "Whether this server checks for a newer release when the Updates page is open.",

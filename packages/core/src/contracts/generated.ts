@@ -5196,6 +5196,10 @@ export interface CostWarningPeriod {
  */
 export interface CostWarnings {
   preferences: CostWarningPreferences;
+  /**
+   * False if the saved preferences could not be read. The response uses the defaults in that case.
+   */
+  preferencesAvailable: boolean;
   coverageSince: string;
   periods: CostWarningPeriod[];
 }

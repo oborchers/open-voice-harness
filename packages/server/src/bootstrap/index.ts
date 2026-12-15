@@ -218,7 +218,7 @@ function serverApi(
   initialApi.capabilities = capabilities;
   initialApi.mcpSettings = mcp.route;
   initialApi.updateSettings = updates;
-  initialApi.costWarnings = costWarningSettings(loaded.home, store.usage);
+  initialApi.costWarnings = costWarningSettings(loaded, store.usage);
   return {
     apiOptions,
     initialApi,

@@ -1,5 +1,12 @@
 import { expect, test } from 'bun:test';
-import { cleanup, launch, workspace } from './mcp-helpers';
+import type { CostWarnings } from '@ovh/core/contracts';
+import { join } from 'node:path';
+import { costPeriods, costWarningReport, type UsageOwner } from '@ovh/core';
+import { configuration } from '@ovh/server';
+import { costWarningSettings } from '../../packages/server/src/platform/cost-warnings';
+import { readDatabaseSnapshot } from '../../packages/server/src/platform/database';
+import { clock } from '../../packages/server/src/platform/runtime';
+import { cleanup, launch, put, workspace } from './mcp-helpers';
 
 test('cost warnings default to off and can be set independently across server restarts', async () => {
   const options = workspace();
@@ -19,7 +26,7 @@ test('cost warnings default to off and can be set independently across server re
       const response = await fetch(endpoint());
       expect(response.status).toBe(200);
       expect(response.headers.get('Cache-Control')).toBe('no-store');
-      return response.json();
+      return (await response.json()) as CostWarnings;
     };
     expect(await read()).toMatchObject({ preferences: { timeZone: 'UTC' }, periods: [] });
     expect((await put({ timeZone: 'UTC', dailyUsd: 1 }, false)).status).toBe(403);
@@ -43,11 +50,100 @@ test('cost warnings default to off and can be set independently across server re
     });
     const report = new URL(endpoint());
     report.searchParams.set('includeDisabled', 'true');
-    const periods = (await (await fetch(report)).json()).periods;
+    const periods = ((await (await fetch(report)).json()) as CostWarnings).periods;
     expect(periods).toMatchObject([
       { period: 'day', thresholdUsd: null, reached: false },
       { period: 'month', thresholdUsd: 2, reached: false },
     ]);
+  } finally {
+    cleanup
+      .splice(0)
+      .reverse()
+      .forEach((close) => close());
+  }
+});
+
+test('both calendar periods keep a single snapshot while receipts arrive between batches', async () => {
+  const options = workspace();
+  try {
+    const runtime = launch(options);
+    const { store } = runtime;
+    const window = costPeriods(clock.now(), { timeZone: 'UTC', dailyUsd: 4, monthlyUsd: 4 });
+    const owner: UsageOwner = {
+      sessionId: store.conversations.selected(options.cwd)!,
+      source: 'text',
+      payer: 'operator',
+      executionRoute: 'direct_model_api',
+    };
+    store.transaction(() => {
+      for (let i = 0; i < 600; i++) store.usage.record(`charge-${i}`, owner, { usd: 0.005 });
+      store.usage.record('pending', owner, { requests: 1, gap: 'model_usage_unconfirmed' });
+    });
+    const path = configuration(options).statePath;
+    let batches = 0;
+    const initial = await readDatabaseSnapshot(path, (db) =>
+      costWarningReport(db, window, () => {
+        if (++batches === 1) {
+          store.usage.resolve('pending', { usd: 1 });
+          store.usage.record('parallel', owner, { usd: 2 });
+        }
+        return Promise.resolve();
+      }),
+    );
+    expect(batches).toBeGreaterThan(1);
+    expect(initial).toMatchObject([
+      { period: 'day', reportedUsd: 3, missing: { model_usage_unconfirmed: 1 }, reached: false },
+      { period: 'month', reportedUsd: 3, missing: { model_usage_unconfirmed: 1 }, reached: false },
+    ]);
+    const revised = await readDatabaseSnapshot(path, (db) =>
+      costWarningReport(db, window, () => Promise.resolve()),
+    );
+    expect(revised).toMatchObject([
+      { period: 'day', reportedUsd: 6, missing: {}, reached: true },
+      { period: 'month', reportedUsd: 6, missing: {}, reached: true },
+    ]);
+    const settings = costWarningSettings({ home: options.home, statePath: path }, store.usage);
+    const saved = await settings.set({ timeZone: 'UTC', dailyUsd: 4, monthlyUsd: 4 });
+    store.usage.record('parallel', owner, { usd: 2 });
+    const [tablet, phone] = await Promise.all([settings.get(true), settings.get(false)]);
+    expect(tablet.periods).toBe(saved.periods);
+    expect(phone.periods[0]).toBe(saved.periods[0]);
+    store.usage.record('new', owner, { usd: 1 });
+    expect((await settings.get(false)).periods[0]?.reportedUsd).toBe(7);
+  } finally {
+    cleanup
+      .splice(0)
+      .reverse()
+      .forEach((close) => close());
+  }
+});
+
+test('a malformed saved preference is visible and saving new preferences restores warnings', async () => {
+  const options = workspace();
+  put(join(options.home, 'state/cost-warnings.toml'), 'dailyUsd = ');
+  try {
+    const runtime = launch(options);
+    const endpoint = new URL('/v1/settings/cost-warnings', runtime.url);
+    const read = async () => (await (await fetch(endpoint)).json()) as CostWarnings;
+    expect(await read()).toMatchObject({
+      preferencesAvailable: false,
+      preferences: { timeZone: 'UTC' },
+      periods: [],
+    });
+    endpoint.searchParams.set('includeDisabled', 'true');
+    const invalid = await read();
+    expect(invalid.preferencesAvailable).toBe(false);
+    expect(invalid.periods).toHaveLength(2);
+    const saved = await fetch(endpoint, {
+      method: 'PUT',
+      headers: { Origin: endpoint.origin },
+      body: JSON.stringify({ timeZone: 'UTC', dailyUsd: 1 }),
+    });
+    expect(saved.status).toBe(200);
+    expect(await read()).toMatchObject({
+      preferencesAvailable: true,
+      preferences: { timeZone: 'UTC', dailyUsd: 1 },
+    });
   } finally {
     cleanup
       .splice(0)

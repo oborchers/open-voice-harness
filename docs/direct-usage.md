@@ -23,7 +23,9 @@ The operator API reads `GET /v1/settings/cost-warnings`. Add
 `?includeDisabled=true` to include reports for periods with no threshold.
 `PUT /v1/settings/cost-warnings` replaces the preferences with a `timeZone`
 and optional `dailyUsd` and `monthlyUsd` fields. Omitting either amount turns
-that warning off. Period start and end are returned as UTC timestamps.
+that warning off. Period start and end are returned as UTC timestamps. A
+`preferencesAvailable` value of `false` means the saved preferences could
+not be read and the warnings need attention.
 
 ## Journal and CLI
 

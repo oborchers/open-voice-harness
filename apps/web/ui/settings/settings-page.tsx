@@ -1,6 +1,7 @@
 import { ArrowLeft, ChevronLeft, ChevronRight, Folder } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { narrowQuery, type BrowserEnv } from '../../platform/browser';
+import { signInPath } from '../../platform/network';
 import { Button } from '../button';
 import { cn } from '../cn';
 import { useMedia } from '../hooks';
@@ -8,6 +9,7 @@ import type { LivePreferences } from '../live-preferences';
 import { reasoningTiming } from '../reasoning-controls';
 import { LiveContent, PageContent, type ContentProps } from './content';
 import { groups, pageOf, pathOf, root, type PageId } from './pages';
+import { CostWarningSettings } from './cost-warnings';
 
 function Workspace({ folder }: { folder: string | undefined }) {
   const name = folder?.split('/').filter(Boolean).at(-1);
@@ -235,13 +237,18 @@ export function SettingsPage({ page, folder, status, livePreferences, ...content
                 }
               />
               <LiveContent preferences={livePreferences} env={env} page={shown} folder={folder} />
-              {!list && (
-                <PageContent key={shown} {...content} page={shown} configuration={configuration} />
-              )}
+              {!list && <SettingsContent {...content} page={shown} configuration={configuration} />}
             </div>
           </div>
         </main>
       </div>
     </div>
   );
+}
+
+function SettingsContent(props: ContentProps & { page: PageId }) {
+  const { page, ports } = props;
+  if (page === 'cost-warnings')
+    return <CostWarningSettings ports={ports} signIn={signInPath(ports.env.route.path())} />;
+  return <PageContent key={page} {...props} page={page} />;
 }

@@ -68,27 +68,28 @@ function missingPrice({ missing }: CostWarningPeriod) {
 
 export function costWarningNotice(reading: ReturnType<typeof useCostWarnings>) {
   const periods = reading.failed ? [] : (reading.data?.value.periods ?? []);
-  return {
-    reached: periods.filter((period) => period.reached),
-    gap: periods.some(missingPrice),
-  };
+  const reached = periods.filter((period) => period.reached);
+  const gap = periods.some(missingPrice);
+  const unavailable =
+    reading.data?.value.preferencesAvailable === false ||
+    (!!reading.failed && !!reading.data?.value.periods.length);
+  return { reached, gap, unavailable, visible: reached.length > 0 || gap || unavailable };
 }
 
 export function CostWarningNotice({
   reading,
   open,
-  className = '',
 }: {
   reading: ReturnType<typeof costWarningNotice>;
   open?: (path: string) => void;
-  className?: string;
 }) {
-  const { reached, gap } = reading;
-  const visible = reached.length > 0 || gap;
+  const { reached, gap, unavailable, visible } = reading;
   return (
     <div
       className={
-        visible ? `flex flex-wrap items-center gap-x-3 text-sm text-warn ${className}` : 'sr-only'
+        visible
+          ? `flex flex-wrap items-center gap-x-3 text-sm text-warn${open ? ' border-b border-line px-4 py-1' : ''}`
+          : 'sr-only'
       }
     >
       <div role="status">
@@ -100,6 +101,7 @@ export function CostWarningNotice({
           </p>
         )}
         {gap && <p>Some usage is missing cost evidence.</p>}
+        {unavailable && <p>Cost warnings are unavailable.</p>}
       </div>
       {visible && open && (
         <button

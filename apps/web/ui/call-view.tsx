@@ -9,7 +9,7 @@ import { ActiveCall, CallElapsed, displayedCallLabel, useActiveCall } from './ac
 import type { DisplayedCall } from './active-call';
 import { ApprovalCard, type Answer } from './approval-card';
 import { Button } from './button';
-import { CostWarningNotice, type costWarningNotice } from './cost-warnings';
+import { CostWarningNotice, costWarningNotice, useCostWarnings } from './cost-warnings';
 import { AudioRecovery } from './device-options';
 import type { HomeAuth } from './home';
 import type { Ports } from './hooks';
@@ -30,7 +30,8 @@ export function useCallView({
   inSettings,
   answer,
   answerNotice,
-  costs,
+  costSettingsOpen,
+  openCostSettings,
 }: {
   ports: Ports;
   ws: Workspace;
@@ -38,10 +39,12 @@ export function useCallView({
   inSettings: boolean;
   answer: Answer | undefined;
   answerNotice: ReactNode;
-  costs: ReturnType<typeof costWarningNotice>;
+  costSettingsOpen: boolean;
+  openCostSettings: (path: string) => void;
 }) {
   const authorized = !ws.signInRequired && (auth === 'signed-in' || auth === 'none');
   const activeCall = titledCall(useActiveCall(ports, authorized, ws.callStatusRevision), ws);
+  const costs = costWarningNotice(useCostWarnings(ports, authorized && !costSettingsOpen));
   const [screen, setScreen] = useState<{ target: CallViewTarget; shown: boolean }>();
   const reported = activeCall.call;
   const fitted = ws.calling || !!reported;
@@ -60,25 +63,27 @@ export function useCallView({
         setScreen({ target: { call: reported, onThisDevice: local }, shown: true });
       }
     : undefined;
-  const callStatus = (
-    <ActiveCall
-      env={ports.env}
-      status={activeCall}
-      local={local}
-      openCallView={openCallView}
-      hangUpLocal={
-        local
-          ? {
-              finish: () => finishCall(reported, activeCall, ws, true),
-              ending: ws.state.phase === 'ending',
-            }
-          : undefined
-      }
-      open={open}
-    />
-  );
   return {
-    callStatus,
+    callStatus: (
+      <>
+        <ActiveCall
+          env={ports.env}
+          status={activeCall}
+          local={local}
+          openCallView={openCallView}
+          hangUpLocal={
+            local
+              ? {
+                  finish: () => finishCall(reported, activeCall, ws, true),
+                  ending: ws.state.phase === 'ending',
+                }
+              : undefined
+          }
+          open={open}
+        />
+        <CostWarningNotice reading={costs} open={openCostSettings} />
+      </>
+    ),
     displayedCall: activeCall.stale ? null : reported,
     fitted,
     workspace,
@@ -363,8 +368,7 @@ function CallView({
     !ws.state.idleWarning &&
     !ws.state.providerWarning &&
     !answerNotice &&
-    !costs.reached.length &&
-    !costs.gap;
+    !costs.visible;
   return (
     <dialog
       ref={dialog}

@@ -17,8 +17,8 @@ import type {
 import { readJson } from './request-json';
 
 interface Preference<Input, Settings> {
-  get(): Settings;
-  set(value: Input): Settings;
+  get(): Settings | Promise<Settings>;
+  set(value: Input): Settings | Promise<Settings>;
 }
 
 export interface BrowserPreferences {
@@ -26,8 +26,8 @@ export interface BrowserPreferences {
   earconSettings?: Preference<EarconSettingsInput, EarconSettings>;
   updateSettings?: Preference<UpdateCheckPreference, UpdateSettings>;
   costWarnings?: {
-    get(includeDisabled: boolean): CostWarnings;
-    set(value: CostWarningPreferences): CostWarnings;
+    get(includeDisabled: boolean): Promise<CostWarnings>;
+    set(value: CostWarningPreferences): Promise<CostWarnings>;
   };
 }
 
@@ -48,14 +48,16 @@ async function servePreference<Input, Settings>(
   },
 ): Promise<Response> {
   if (!preference) return Response.json({ error: detail.unavailable }, { status: 503 });
-  if (request.method === 'GET') return Response.json(preference.get(), detail.response);
+  if (request.method === 'GET') return Response.json(await preference.get(), detail.response);
   if (!access.confirm())
     return Response.json(
       { error: `Browser confirmation required for ${detail.label}` },
       { status: 403 },
     );
   const input = await readJson(request);
-  return access.revoked() ?? Response.json(preference.set(detail.parse(input)), detail.response);
+  return (
+    access.revoked() ?? Response.json(await preference.set(detail.parse(input)), detail.response)
+  );
 }
 
 export function browserPreferencesRoute(
@@ -68,11 +70,11 @@ export function browserPreferencesRoute(
   switch (url.pathname) {
     case '/v1/settings/cost-warnings': {
       const costs = settings.costWarnings;
-      return servePreference(
+      return servePreference<CostWarningPreferences, CostWarnings>(
         request,
         costs && {
           get: () => costs.get(url.searchParams.get('includeDisabled') === 'true'),
-          set: costs.set,
+          set: (value) => costs.set(value),
         },
         access,
         {

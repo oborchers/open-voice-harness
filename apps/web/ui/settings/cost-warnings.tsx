@@ -22,10 +22,12 @@ function CostWarningForm({
   ports: { api, env },
   preferences,
   replace,
+  available,
 }: {
   ports: Ports;
   preferences: CostWarningPreferences;
   replace: (value: CostWarnings) => void;
+  available: boolean;
 }) {
   const id = useId();
   const [draft, setDraft] = useState<Draft>({});
@@ -35,9 +37,11 @@ function CostWarningForm({
       : 'Cost warnings could not be saved. Try again.',
   );
   const value = (key: keyof CostWarningPreferences) => draft[key] ?? String(preferences[key] ?? '');
-  const dirty = Object.entries(draft).some(
-    ([key, text]) => text !== String(preferences[key as keyof CostWarningPreferences] ?? ''),
-  );
+  const dirty =
+    !available ||
+    Object.entries(draft).some(
+      ([key, text]) => text !== String(preferences[key as keyof CostWarningPreferences] ?? ''),
+    );
   const save = () =>
     status.run(async () => {
       const input: CostWarningPreferences = { timeZone: value('timeZone').trim() };
@@ -61,46 +65,19 @@ function CostWarningForm({
         Leave either amount blank to turn its warning off. Warnings let calls and other work
         continue.
       </p>
-      <fieldset disabled={status.busy} className="grid gap-3 sm:grid-cols-2">
-        {fields.map(({ key, label }) => (
-          <label key={key} className="space-y-1.5 text-sm font-medium">
-            <span className="block">{label}</span>
-            <input
-              type="number"
-              inputMode="decimal"
-              step="any"
-              min={0}
-              aria-describedby={`${id}-detail`}
-              placeholder="Off"
-              value={value(key)}
-              onChange={(event) => setDraft({ ...draft, [key]: event.currentTarget.value })}
-              className={inputStyle}
-            />
-          </label>
-        ))}
-        <label className="space-y-1.5 text-sm font-medium">
-          <span className="block">Time zone</span>
-          <input
-            required
-            spellCheck={false}
-            list={`${id}-zones`}
-            aria-describedby={`${id}-time-detail`}
-            value={value('timeZone')}
-            onChange={(event) => setDraft({ ...draft, timeZone: event.currentTarget.value })}
-            className={inputStyle}
-          />
-        </label>
-        <datalist id={`${id}-zones`}>
-          {['UTC', ...Intl.supportedValuesOf('timeZone')].map((zone) => (
-            <option key={zone} value={zone} />
-          ))}
-        </datalist>
-        <p id={`${id}-time-detail`} className="text-sm text-muted sm:col-span-2">
-          Both periods use this time zone on every device. Enter a name such as Europe/Berlin.
-        </p>
-      </fieldset>
+      <CostWarningFields
+        id={id}
+        busy={status.busy}
+        value={value}
+        change={(key, text) => setDraft((current) => ({ ...current, [key]: text }))}
+      />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <Button type="submit" variant="primary" disabled={!dirty || status.busy}>
+        <Button
+          type="submit"
+          variant="primary"
+          className="h-auto min-h-11 max-w-full whitespace-normal text-center"
+          disabled={!dirty || status.busy}
+        >
           Save cost warnings
         </Button>
         <p
@@ -111,6 +88,59 @@ function CostWarningForm({
         </p>
       </div>
     </form>
+  );
+}
+
+function CostWarningFields({
+  id,
+  busy,
+  value,
+  change,
+}: {
+  id: string;
+  busy: boolean;
+  value: (key: keyof CostWarningPreferences) => string;
+  change: (key: keyof CostWarningPreferences, text: string) => void;
+}) {
+  return (
+    <fieldset disabled={busy} className="grid gap-3 sm:grid-cols-2">
+      {fields.map(({ key, label }) => (
+        <label key={key} className="space-y-1.5 text-sm font-medium">
+          <span className="block">{label}</span>
+          <input
+            type="number"
+            inputMode="decimal"
+            step="any"
+            min={0}
+            aria-describedby={`${id}-detail`}
+            placeholder="Off"
+            value={value(key)}
+            onChange={(event) => change(key, event.currentTarget.value)}
+            className={inputStyle}
+          />
+        </label>
+      ))}
+      <label className="space-y-1.5 text-sm font-medium">
+        <span className="block">Time zone</span>
+        <input
+          required
+          spellCheck={false}
+          list={`${id}-zones`}
+          aria-describedby={`${id}-time-detail`}
+          value={value('timeZone')}
+          onChange={(event) => change('timeZone', event.currentTarget.value)}
+          className={inputStyle}
+        />
+      </label>
+      <datalist id={`${id}-zones`}>
+        {['UTC', ...Intl.supportedValuesOf('timeZone')].map((zone) => (
+          <option key={zone} value={zone} />
+        ))}
+      </datalist>
+      <p id={`${id}-time-detail`} className="text-sm text-muted sm:col-span-2">
+        Both periods use this time zone on every device. Enter a name such as Europe/Berlin.
+      </p>
+    </fieldset>
   );
 }
 
@@ -204,10 +234,16 @@ export function CostWarningSettings({ ports, signIn }: { ports: Ports; signIn: s
     <LoadResult state={state} signIn={signIn}>
       {(report) => (
         <div className="space-y-7">
+          {!report.preferencesAvailable && (
+            <p role="alert" className="text-sm text-bad">
+              Saved cost warnings could not be read. Save new settings to restore warnings.
+            </p>
+          )}
           <CostWarningForm
             ports={ports}
             preferences={report.preferences}
             replace={reading.replace}
+            available={report.preferencesAvailable}
           />
           {reading.failed && (
             <div className="flex flex-wrap items-center gap-2 text-sm text-warn">

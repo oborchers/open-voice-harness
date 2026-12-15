@@ -38,7 +38,12 @@ export function globalFolder(): string {
   return resolve(homedir(), '.ovh');
 }
 export function readLayer(path: string): unknown {
-  return existsSync(path) ? parse(readFileSync(path, 'utf8')) : undefined;
+  try {
+    return parse(readFileSync(path, 'utf8'));
+  } catch (error) {
+    if ((error as { code?: string }).code === 'ENOENT') return undefined;
+    throw error;
+  }
 }
 export function findProgram(name: string): boolean {
   return Bun.which(name) !== null;
