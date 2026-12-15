@@ -1,6 +1,7 @@
 export { GeminiLive, geminiLiveCapabilities } from './gemini-live';
 export { liveLanguages } from './languages';
 export { GptLive, gptLiveCapabilities } from './gpt-live';
+export { gptStartupSize } from './gpt-context';
 export { ClientDispatcher } from './client-dispatcher';
 export { ClientFormation } from './client-formation';
 export type { ClientFragment, ClientOrder } from './client-formation';

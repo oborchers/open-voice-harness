@@ -2,7 +2,7 @@ import { afterEach, expect, spyOn, test } from 'bun:test';
 import { join } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { liveInstructionSize } from '../../packages/live/src/instruction-budget';
-import { doctor } from '@ovh/server';
+import { doctor, trust } from '@ovh/server';
 import type { LiveSocketEvents } from '@ovh/core/contracts';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { cleanup, outcome, put, workspace } from './mcp-helpers';
@@ -82,6 +82,92 @@ test('GPT-Live appends trusted overflow after session start even with tools disa
     .join('');
   expect(content).toBe('[Instruction source 1]\n' + rules + '\n[End of startup instructions]');
 });
+
+const workspaceRules = (count: number, header = 'RULE_A') =>
+  header +
+  '\n' +
+  'Use the established workflow for this workspace.\n'.repeat(count) +
+  '\nENDMARKER';
+const clientDelegation = `delegation="client"
+[profile.dispatcher]
+adapter="openai-compatible"
+model="fixture-dispatcher"
+base_url="http://127.0.0.1:1/v1"`;
+
+function gptWorkspace(delegation: 'responses' | 'client', extra = '') {
+  const opts = options(gpt, (delegation === 'client' ? clientDelegation + '\n' : '') + extra);
+  trust(opts);
+  return opts;
+}
+
+for (const delegation of ['responses', 'client'] as const) {
+  for (const lines of [6500, 15500]) {
+    test(`WebSocket starts twice with ${lines} rule lines and ${delegation} delegation`, async () => {
+      const p = provider();
+      const opts = gptWorkspace(delegation);
+      const path = join(opts.cwd, 'AGENTS.md');
+      const original = workspaceRules(lines);
+      const updated = workspaceRules(lines, 'RULE_B');
+      put(path, original);
+      const app = start(opts, { liveSockets: p.factory });
+      close.push(() => app.close());
+
+      const useReader = delegation === 'responses' || lines === 15500;
+      for (const rules of [original, updated]) {
+        const requestStart = p.requests.length;
+        const call = await client(app.url, close);
+        const frames = p.requests.slice(requestStart);
+        expect(frames.filter((frame) => frame['type'] === 'session.start')).toHaveLength(1);
+        const session = frames[0]!['session'] as {
+          instructions: string;
+          delegation: { type: string; responses?: { tools: { name: string }[] } };
+        };
+        expect(session.delegation.type).toBe(delegation);
+        expect(session.instructions.includes(reader)).toBe(useReader);
+        if (delegation === 'responses')
+          expect(session.delegation.responses?.tools.map(({ name }) => name)).toContain(reader);
+        const appended = frames
+          .filter((frame) => frame['type'] === 'session.instructions.append')
+          .map((frame) => frame['content'])
+          .join('');
+        // A reload during the call must keep its reader bound to the original snapshot.
+        put(path, updated);
+        const reload = await fetch(new URL('/v1/settings/instructions', app.url), {
+          method: 'POST',
+        });
+        expect(reload.status).toBe(200);
+        if (useReader) {
+          expect(appended).toBe('');
+          expect(
+            await recoverSource((offset) => readGptPage(p, app, delegation, requestStart, offset)),
+          ).toBe(rules);
+        } else {
+          expect(appended).toBe(`[Instruction source 1]\n${rules}\n[End of startup instructions]`);
+        }
+        call.ws.send(JSON.stringify({ type: 'finish' }));
+        await call.closed;
+      }
+      expect(app.store.events(0).filter((event) => event.type === 'provider.retry')).toEqual([]);
+    });
+  }
+}
+
+async function readGptPage(
+  peer: ReturnType<typeof provider>,
+  app: ReturnType<typeof start>,
+  delegation: 'responses' | 'client',
+  callStart: number,
+  offset: number,
+): Promise<Page> {
+  const input = { source: 1, offset };
+  if (delegation === 'client') return outcome(await app.tools.invoke(reader, input)).result as Page;
+  const id = `call-${callStart}-page-${offset}`;
+  const result = peer.result(id);
+  peer.call(id, reader, input);
+  const { item } = await result;
+  const { external } = JSON.parse(item.output) as { external: { text: string } };
+  return outcome(external).result as Page;
+}
 
 for (const language of ['English', 'German'] as const) {
   test(`the ${language} back-channel instructions fit the GPT-Live startup budget`, async () => {
@@ -233,19 +319,42 @@ function startupSignal(url: string) {
   });
 }
 
-test('disabled reader fails before connecting and reports the rule path and measured size', async () => {
+test('disabled reader stops once and reports the rule path and full startup cost', async () => {
   const p = provider();
-  const opts = options(gpt, '[profile.tools]\nenabled=[]');
-  const path = join(opts.home, 'AGENTS.md');
-  const rules = overflow(12000);
+  const opts = gptWorkspace('responses', '[profile.tools]\nenabled=[]');
+  const path = join(opts.cwd, 'AGENTS.md');
+  const rules = workspaceRules(6500);
   put(path, rules);
   const connected = spyOn(p.factory, 'open');
   const app = start(opts, { liveSockets: p.factory });
   close.push(() => app.close());
   const message = await startupSignal(app.url);
+  expect(message).toContain('startup context budget 108800');
   expect(message).toContain(`${path}: ${liveInstructionSize(gpt, rules)} estimated tokens`);
   expect(message).toContain(reader);
   expect(connected).not.toHaveBeenCalled();
+  expect(app.store.events(0).filter((event) => event.type === 'provider.retry')).toEqual([]);
+});
+
+test('doctor matches GPT-Live startup delivery with or without Responses and the reader', async () => {
+  const fetchMock = spyOn(globalThis, 'fetch').mockResolvedValue(
+    new Response(null, { status: 401 }),
+  );
+  close.push(() => fetchMock.mockRestore());
+  for (const { mode, allowReader, status, guidance } of [
+    { mode: 'responses', allowReader: true, status: 'WARN', guidance: 'read them on demand' },
+    { mode: 'client', allowReader: true, status: 'WARN', guidance: 'receive them after startup' },
+    { mode: 'responses', allowReader: false, status: 'FAIL', guidance: 'startup context budget' },
+  ] as const) {
+    const opts = gptWorkspace(mode, allowReader ? '' : '[profile.tools]\nenabled=[]');
+    const path = join(opts.cwd, 'AGENTS.md');
+    put(path, workspaceRules(6500));
+    const checks = await doctor(opts);
+    expect(checks.find((check) => check.message.includes(path))).toMatchObject({
+      status,
+      message: expect.stringContaining(guidance),
+    });
+  }
 });
 
 test('doctor warns on overflow and identifies a core profile prompt that cannot fit', async () => {

@@ -1,5 +1,4 @@
 import { conversationSummary } from './summary';
-import { profileText } from '@ovh/core';
 import type { Store } from '@ovh/core';
 import type {
   LiveAdapter,
@@ -25,7 +24,7 @@ import { LastClient } from '../ingress/lease';
 import { liveHttp, liveSockets, scheduler } from '../platform/provider';
 import { clock, digest, newToken } from '../platform/runtime';
 import { clientToolAllowed } from './client-policy';
-import { instructionCore, instructionReader, planLiveInstructions } from './live-instructions';
+import { instructionCore, planLiveInstructions } from './live-instructions';
 import type { instructionSources } from './live-instructions';
 
 export function liveAdapter(
@@ -107,29 +106,13 @@ export function voiceRelay(
       const timestamp = resolved.summary
         ? `${clock.now()} ${Intl.DateTimeFormat().resolvedOptions().timeZone}`
         : undefined;
-      const plan = planLiveInstructions(
+      const { connection } = planLiveInstructions(
         instructionCore(loaded, timestamp),
         tools.instructions(),
         resolved,
         available,
       );
-      return {
-        instructions: profileText(plan.instructions),
-        providerGen: 0,
-        history: [],
-        ...(tools.language ? { language: tools.language } : {}),
-        ...resolved.connection,
-        ...available,
-        tools: available.tools.filter(
-          ({ name }) => name !== instructionReader || plan.delivery === 'reference',
-        ),
-        ...(plan.instructionOverflow
-          ? { instructionOverflow: profileText(plan.instructionOverflow) }
-          : {}),
-        ...(plan.backendInstructions
-          ? { backendInstructions: profileText(plan.backendInstructions) }
-          : {}),
-      };
+      return { ...connection, ...(tools.language ? { language: tools.language } : {}) };
     },
   });
 }

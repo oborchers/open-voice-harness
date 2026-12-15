@@ -1,13 +1,15 @@
-import { contextBridgeRatio } from '@ovh/core/contracts';
+import { profileText } from '@ovh/core';
 import type {
   EffectiveConfig,
   HostedTool,
+  LiveConnect,
   LiveTool,
   ResolvedLive,
   ResolvedSources,
   RuntimeConfig,
 } from '@ovh/core/contracts';
 import {
+  gptStartupSize,
   liveCanReadInstructions,
   liveInstructionMeasurement,
   liveProviderHostedTools,
@@ -25,6 +27,13 @@ type Workspace = {
 };
 type Part = { source: string; text: string };
 type Delivery = 'append' | 'reference' | undefined;
+type Catalog = { tools: readonly LiveTool[]; hostedTools: readonly HostedTool[] };
+type Overflow = { deferred: Set<number>; delivery: Delivery; responsesCatalog?: number };
+type Candidate = {
+  connection: LiveConnect;
+  deferredSources: (Part & { index: number })[];
+  delivery: Delivery;
+};
 export const instructionReader = 'read_live_instructions';
 const catalogSource = 'skill and agent catalog';
 
@@ -103,83 +112,124 @@ export function planLiveInstructions(
   input: ReturnType<typeof instructionCore>,
   sources: Part[],
   resolved: ResolvedLive,
-  catalog: { tools: readonly LiveTool[]; hostedTools: readonly HostedTool[] },
-) {
-  const { adapter, core, timestamp, boundary, backend } = input;
+  catalog: Catalog,
+): Candidate {
+  const { adapter, core, boundary, backend, renewalRatio } = input;
   const { tools } = catalog;
-  const { instructionLimit: limit } = resolved.capabilities;
-  const instructionLimit =
-    limit === undefined
-      ? undefined
-      : startupInstructionBudget(adapter, limit, tools, input.renewalRatio);
+  const { instructionLimit, contextLimit } = resolved.capabilities;
+  const limit =
+    instructionLimit === undefined
+      ? Infinity
+      : startupInstructionBudget(adapter, instructionLimit, tools, renewalRatio);
+  const { size, canAppend } = liveInstructionMeasurement(adapter);
+  const measured = (instructions: string) => size(instructions + (boundary?.text ?? ''));
   const canRead =
     tools.some(({ name }) => name === instructionReader) &&
     liveCanReadInstructions(adapter, resolved, instructionReader);
-  const deferred = new Set<number>();
-  const { size, canAppend } = liveInstructionMeasurement(adapter);
-  const appendBudget =
-    contextBridgeRatio(input.renewalRatio) * (resolved.capabilities.contextLimit ?? 0);
   const catalogIndex = sources.findIndex(({ source }) => source === catalogSource);
-  const hasCatalog = catalogIndex !== -1;
-  const responsesCatalog = resolved.delegationSelection ? catalogIndex : -1;
-  const catalogGuide = hasCatalog ? skillGuide(tools, adapter, resolved) : '';
-  let delivery: Delivery;
-  const inventory = (includeReader: boolean) =>
-    callInventory(input, resolved, catalog, includeReader);
-  const compose = (prefix: Part[], stamp?: Part, overflow: Overflow = { deferred, delivery }) =>
-    composeLivePrompt(prefix, sources, {
-      ...overflow,
-      catalogGuide,
-      inventory: inventory(delivery === 'reference').text,
-      stamp,
+  const build = instructionCandidate(input, sources, resolved, catalog, catalogIndex !== -1);
+  let context: ReturnType<typeof gptStartupSize> | undefined;
+  const fits = ({ connection }: Candidate) => {
+    if (instructionLimit !== undefined && measured(connection.instructions) > limit) return false;
+    if (!canAppend || contextLimit === undefined) return true;
+    context = gptStartupSize(connection, contextLimit);
+    return context.used <= context.limit;
+  };
+  const inline = build({ deferred: new Set(), delivery: undefined });
+  if (fits(inline)) return inline;
+  const order = sources
+    .map(({ text }, index) => ({ index, size: size(text) }))
+    .sort((left, right) => right.size - left.size);
+  for (const choice of overflowChoices({ canAppend, canRead, catalogIndex, resolved })) {
+    const candidate = deferLargeSources(order, {
+      build: (deferred) => build({ deferred, ...choice }),
+      fits,
+      measured,
     });
-  const voice = () => compose(core, timestamp, { deferred, delivery, responsesCatalog });
-  const measured = () => size(voice() + (boundary?.text ?? ''));
-  if (instructionLimit !== undefined && measured() > instructionLimit) {
-    // The setup also carries delegation instructions and tool declarations.
-    // Leave room for those fields and the resumed conversation.
-    const estimate = measured() + instructionLimit + size(backend?.text ?? '');
-    delivery = overflowDelivery(canAppend, canRead, hasCatalog, estimate, appendBudget);
-    if (delivery) deferLargeSources(sources, { deferred, measured, size, limit: instructionLimit });
-    if (measured() > instructionLimit)
-      throw new LiveInstructionsTooLong(
-        `Live instructions exceed the ${instructionLimit}-token startup budget. ` +
-          sourceSizes(
-            [
-              ...core,
-              ...sources,
-              inventory(delivery === 'reference'),
-              ...(boundary ? [boundary] : []),
-            ],
-            adapter,
-          ) +
-          (canRead
-            ? ' Shorten the core profile instructions.'
-            : ` Shorten the instructions or allow ${instructionReader} in the Live tool settings.`),
-      );
+    if (candidate) return candidate;
   }
-  const deferredSources = [...deferred]
-    .sort((a, b) => a - b)
-    .map((index) => ({
-      ...sources[index]!,
-      index: index + 1,
-    }));
-  return {
-    instructions: voice(),
-    backendInstructions: composeBackend(input, responsesCatalog, { deferred, delivery }, compose),
-    instructionOverflow:
+  const parts = [
+    ...core,
+    ...(backend ? [backend] : []),
+    ...sources,
+    callInventory(input, resolved, catalog, canRead),
+    ...(boundary ? [boundary] : []),
+  ];
+  throw new LiveInstructionsTooLong(
+    (context
+      ? `GPT-Live setup and continuation need ${context.used} estimated tokens (startup context budget ${context.limit}). `
+      : `Live instructions exceed the ${limit}-token startup budget. `) +
+      sourceSizes(parts, adapter) +
+      (canRead
+        ? ' Shorten the core or backend instructions, or reduce the startup tool catalog.'
+        : ` Shorten the instructions or allow ${instructionReader} in the Live tool settings.`),
+  );
+}
+
+function overflowChoices({
+  canAppend,
+  canRead,
+  catalogIndex,
+  resolved,
+}: {
+  canAppend: boolean;
+  canRead: boolean;
+  catalogIndex: number;
+  resolved: ResolvedLive;
+}): Omit<Overflow, 'deferred'>[] {
+  const choices: Omit<Overflow, 'deferred'>[] = [];
+  if (canRead && catalogIndex !== -1 && resolved.delegationSelection)
+    choices.push({ delivery: 'reference', responsesCatalog: catalogIndex });
+  if (canAppend && catalogIndex === -1) choices.push({ delivery: 'append' });
+  if (canRead) choices.push({ delivery: 'reference' });
+  if (canAppend && catalogIndex !== -1) choices.push({ delivery: 'append' });
+  return choices;
+}
+
+function instructionCandidate(
+  input: ReturnType<typeof instructionCore>,
+  sources: Part[],
+  resolved: ResolvedLive,
+  catalog: Catalog,
+  hasCatalog: boolean,
+): (overflow: Overflow) => Candidate {
+  const { adapter, core, timestamp, renewalRatio } = input;
+  const catalogGuide = hasCatalog ? skillGuide(catalog.tools, adapter, resolved) : '';
+  return (overflow) => {
+    const { deferred, delivery, responsesCatalog = -1 } = overflow;
+    const includeReader = delivery === 'reference';
+    const inventory = callInventory(input, resolved, catalog, includeReader).text;
+    const compose = (prefix: Part[], stamp?: Part, formatting = overflow) =>
+      composeLivePrompt(prefix, sources, { ...formatting, catalogGuide, inventory, stamp });
+    const deferredSources = [...deferred]
+      .sort((a, b) => a - b)
+      .map((index) => ({ ...sources[index]!, index: index + 1 }));
+    const instructions = compose(core, timestamp);
+    const backendInstructions = composeBackend(input, responsesCatalog, overflow, compose);
+    const instructionOverflow =
       delivery === 'append'
         ? deferredSources
             .map(({ index, text }) => `[Instruction source ${index}]\n${text}`)
             .concat('[End of startup instructions]')
             .join('\n')
-        : undefined,
-    deferredSources,
-    delivery,
+        : undefined;
+    return {
+      connection: {
+        ...resolved.connection,
+        tools: catalog.tools.filter(({ name }) => name !== instructionReader || includeReader),
+        hostedTools: [...catalog.hostedTools],
+        providerGen: 0,
+        history: [],
+        instructions: profileText(instructions),
+        ...(renewalRatio === undefined ? {} : { contextRenewalRatio: renewalRatio }),
+        ...(backendInstructions ? { backendInstructions: profileText(backendInstructions) } : {}),
+        ...(instructionOverflow ? { instructionOverflow: profileText(instructionOverflow) } : {}),
+      },
+      deferredSources,
+      delivery,
+    };
   };
 }
-
-type Overflow = { deferred: Set<number>; delivery: Delivery; responsesCatalog?: number };
 
 function composeBackend(
   { core, backend, timestamp }: ReturnType<typeof instructionCore>,
@@ -278,18 +328,6 @@ function callInventory(
   };
 }
 
-function overflowDelivery(
-  canAppend: boolean,
-  canRead: boolean,
-  preferRead: boolean,
-  estimate: number,
-  budget: number,
-) {
-  if (preferRead && canRead) return 'reference';
-  if (canAppend && estimate < budget) return 'append';
-  if (canRead) return 'reference';
-}
-
 function deliveryGuide(delivery: Delivery, rulesOnly: boolean): string {
   if (!delivery) return '';
   const order = 'Apply instruction sources in their numbered order.';
@@ -299,23 +337,21 @@ function deliveryGuide(delivery: Delivery, rulesOnly: boolean): string {
 }
 
 function deferLargeSources(
-  sources: Part[],
+  order: { index: number }[],
   options: {
-    deferred: Set<number>;
-    measured: () => number;
-    size: (text: string) => number;
-    limit: number;
+    build: (deferred: Set<number>) => Candidate;
+    fits: (candidate: Candidate) => boolean;
+    measured: (instructions: string) => number;
   },
-): void {
-  const { deferred, measured, size, limit } = options;
-  const order = sources
-    .map(({ text }, index) => ({ index, size: size(text) }))
-    .sort((left, right) => right.size - left.size);
-  let current = measured();
+): Candidate | undefined {
+  const { build, fits, measured } = options;
+  const deferred = new Set<number>();
+  let current = measured(build(deferred).connection.instructions);
   for (const { index } of order) {
     deferred.add(index);
-    const next = measured();
-    if (next <= limit) return;
+    const candidate = build(deferred);
+    if (fits(candidate)) return candidate;
+    const next = measured(candidate.connection.instructions);
     if (next >= current) deferred.delete(index);
     else current = next;
   }
