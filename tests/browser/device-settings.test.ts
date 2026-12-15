@@ -386,6 +386,11 @@ implementation="manual"
       const call = (await currentCall(main))!;
       expect(call).not.toBeNull();
       expect(await testMicrophone(main).isEnabled()).toBe(false);
+      expect(await main.getByRole('meter', { name: 'Input level' }).count()).toBe(0);
+      expect(await main.getByText('Microphone off', { exact: true }).count()).toBe(0);
+      await main
+        .getByText('End the call before testing the microphone.', { exact: true })
+        .waitFor();
       expect(await observeAudio(main)).toMatchObject({ inputs: ['headset-in'], liveTracks: 1 });
       const kind = transport === 'webrtc' ? 'element' : 'context';
       await main.waitForFunction(

@@ -3524,6 +3524,9 @@ test('Device runs a local microphone check, reports the actual fallback and stop
   expect(signals[2]?.aborted).toBe(true);
   expect((get('Test microphone') as HTMLButtonElement).disabled).toBe(true);
   expect((get('Play test sound') as HTMLButtonElement).disabled).toBe(true);
+  expect(activePanel().querySelector('[role=meter]')).toBeNull();
+  expect(activePanel().textContent).not.toContain('Microphone off');
+  expect(activePanel().textContent).toContain('End the call before testing the microphone.');
 });
 
 test('Device tests or stops the saved output and reports fallback and playback failure', async () => {

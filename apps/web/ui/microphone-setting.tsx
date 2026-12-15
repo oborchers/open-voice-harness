@@ -64,13 +64,23 @@ export function MicrophoneSetting({
           setSelected(id);
         }}
       />
-      <InputLevel level={level} status={status} />
-      {usingDefault && (
-        <p role="status" className="text-sm text-muted">
-          The saved microphone could not be opened. Testing the system default.
-        </p>
+      {calling ? (
+        <p className="text-sm text-muted">End the call before testing the microphone.</p>
+      ) : (
+        <>
+          <InputLevel level={level} status={status} />
+          {usingDefault && (
+            <p role="status" className="text-sm text-muted">
+              The saved microphone could not be opened. Testing the system default.
+            </p>
+          )}
+          {failure && (
+            <p role="alert" className="text-sm text-bad">
+              {failure}
+            </p>
+          )}
+        </>
       )}
-      {calling && <p className="text-sm text-muted">End the call before testing the microphone.</p>}
       <div className="flex flex-wrap gap-2">
         {status === 'idle' ? (
           <Button onClick={() => void test()} disabled={calling || allowing}>
@@ -85,11 +95,6 @@ export function MicrophoneSetting({
           </Button>
         )}
       </div>
-      {failure && (
-        <p role="alert" className="text-sm text-bad">
-          {failure}
-        </p>
-      )}
     </section>
   );
 }
