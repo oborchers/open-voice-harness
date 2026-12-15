@@ -27,8 +27,11 @@ mode and browser identifier separately.
 ## Check the call on the phone
 
 Open an older test conversation from the list and check that its transcript is
-visible. Tap **Resume conversation** and refer aloud to a distinctive early
-decision from that transcript. Record whether the answer uses that context.
+visible. If the test account is empty, choose **New conversation**, then
+**Start conversation**. Say “For our sample, we chose teal,” confirm that the
+decision appears in the transcript, then end the call. Reopen that conversation
+from the list. Tap **Resume conversation** and refer aloud to the early decision
+without repeating it. Record whether the answer uses that context.
 
 In **Current call**, tap **Open call view** to open the full-screen view.
 Verify that **Mute**, **Unmute**, **Interrupt**, **History** and **End call**
@@ -56,29 +59,34 @@ directions with the previous mute setting.
 
 During an approved Gemini Live run on the loudspeaker, record whether speech
 interrupts the reply as intended. Note any clipped words or false interruption.
-If you hear an unintended interruption, repeat the same sentence with **Start
-sensitivity** set to **Low** and record the difference.
+If you hear an unintended interruption, finish the rest of the checks first.
+End the call, set Gemini Live **Start sensitivity** to **Low** under **Turn
+detection**, then start a new approved call with that setting in effect.
+Repeat the same sentence on the loudspeaker and record the difference.
 
 ## End the iPhone call from a computer and call again
 
-1. While the iPhone call is running, sign in as the same operator on the
-   computer. In **Current call**, match the conversation title, device and
+1. On the iPhone, return to **Current call** and tap **Open call view**.
+   Leave the call view open. While the call is running, sign in as the same
+   operator on the computer. In **Current call**, match the conversation title, device and
    duration to the phone call. In the browser’s developer tools, use the
    Network panel to read the call ID and conversation ID in the signed-in
    `GET /v1/call` response.
-2. On the computer, choose **End call** for that call. Record the result of
-   `POST /v1/call/{callId}/end` and check for `{"call":null}` in a fresh status
-   response. Check that the iPhone stops capture and shows **Call ended** in
-   the call view. Look for **The call was ended on the server.** Correlate the end time with the server events for the
+2. On the computer, choose **End call** for that call. Confirm that
+   `POST /v1/call/{callId}/end` for the recorded call ID returns
+   `{"ended": true}`. Check for `{"call": null}` in a fresh status response. Check that the iPhone stops capture and shows **Call ended** in
+   the call view. Look for **The call was ended on the server.** Correlate
+   the end time with the server events for the
    provider connection. Record a close observation such as `live.closed`, or
    mark closure unconfirmed if you only have `provider.close_requested`.
 3. On the computer, open the same conversation from the list and verify the
    earlier transcript. Choose **Resume conversation** to start a new call.
    Confirm the same conversation ID and a new call ID. Refer to the early
    decision again and check that the new exchange appears in that transcript.
-4. End that call and choose **New conversation** for a separate run. Check for
-   a different conversation ID and a separate transcript without the earlier
-   decision or exchanges. End the test call.
+4. End that call. On the computer, choose **New conversation**, then **Start
+   conversation**. Speak a different test phrase. Check for a different
+   conversation ID and a separate transcript without the earlier decision or
+   exchanges. End the test call.
 
 See the [call-control contract](runtime-contract.md#browser-voice-client) for the call
 status and targeted end operations.
