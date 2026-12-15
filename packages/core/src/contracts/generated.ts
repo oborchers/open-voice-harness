@@ -106,6 +106,11 @@ export type AdapterName = string;
 export type AdapterSettingValue = string | number | boolean;
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "NativeSkillSource".
+ */
+export type NativeSkillSource = "pi" | "codex" | "claude" | "opencode";
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "EffectGuarantee".
  */
 export type EffectGuarantee = "gated" | "observed" | "opaque";
@@ -1748,7 +1753,7 @@ export interface SourceConfig {
   /**
    * Optional native skill roots to include alongside shared and OVH roots.
    */
-  skill_sources?: ("pi" | "codex" | "claude" | "opencode")[];
+  skill_sources?: NativeSkillSource[];
   skill_paths?: string[];
 }
 /**
@@ -5016,6 +5021,72 @@ export interface InstructionSettings {
   next: InstructionSnapshot;
   projectTrusted: boolean;
   skills: RuleFiles;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "SkillSettingsInput".
+ */
+export interface SkillSettingsInput {
+  scope: "global" | "project" | "folder";
+  /**
+   * Replace the native source selection, or use null to inherit it.
+   */
+  skill_sources?: NativeSkillSource[] | null;
+  /**
+   * Replace the explicit directories with absolute or home-relative paths, or use null to inherit them.
+   */
+  skill_paths?: string[] | null;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "SkillSourceSelection".
+ */
+export interface SkillSourceSelection {
+  skill_sources: {
+    value: NativeSkillSource[];
+    origin: string;
+  };
+  skill_paths: {
+    value: string[];
+    origin: string;
+  };
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "SkillSnapshot".
+ */
+export interface SkillSnapshot {
+  loadedAt: string;
+  roots: {
+    path: string;
+    kind: "standard" | "native" | "explicit";
+    scope: "global" | "project" | "profile";
+    native?: NativeSkillSource;
+    status: "disabled" | "missing" | "ready" | "error";
+    diagnostics: string[];
+  }[];
+  entries: {
+    name: string;
+    description: string;
+    installedPath: string;
+    resolvedPath: string;
+    linked: boolean;
+    root: number;
+    status: "selected" | "shadowed" | "filtered";
+  }[];
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "SkillSettings".
+ */
+export interface SkillSettings {
+  active: SkillSnapshot | null;
+  next: SkillSnapshot;
+  projectTrusted: boolean;
+  selection: SkillSourceSelection;
+  global: SkillSourceSelection;
+  folder: SkillSourceSelection | null;
+  project: SkillSourceSelection | null;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

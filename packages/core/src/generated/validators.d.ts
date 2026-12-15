@@ -80,6 +80,7 @@ export function GlobInput(data: unknown): data is import('../contracts/generated
 export function GrepInput(data: unknown): data is import('../contracts/generated').GrepInput;
 export function WebFetchInput(data: unknown): data is import('../contracts/generated').WebFetchInput;
 export function PreToolInput(data: unknown): data is import('../contracts/generated').PreToolInput;
+export function NativeSkillSource(data: unknown): data is import('../contracts/generated').NativeSkillSource;
 export function SourceConfig(data: unknown): data is import('../contracts/generated').SourceConfig;
 export function IdleConfig(data: unknown): data is import('../contracts/generated').IdleConfig;
 export function AgentOption(data: unknown): data is import('../contracts/generated').AgentOption;
@@ -252,6 +253,10 @@ export function McpSignOut(data: unknown): data is import('../contracts/generate
 export function RuleFiles(data: unknown): data is import('../contracts/generated').RuleFiles;
 export function InstructionSnapshot(data: unknown): data is import('../contracts/generated').InstructionSnapshot;
 export function InstructionSettings(data: unknown): data is import('../contracts/generated').InstructionSettings;
+export function SkillSettingsInput(data: unknown): data is import('../contracts/generated').SkillSettingsInput;
+export function SkillSourceSelection(data: unknown): data is import('../contracts/generated').SkillSourceSelection;
+export function SkillSnapshot(data: unknown): data is import('../contracts/generated').SkillSnapshot;
+export function SkillSettings(data: unknown): data is import('../contracts/generated').SkillSettings;
 export function BrowserEffectiveConfig(data: unknown): data is import('../contracts/generated').BrowserEffectiveConfig;
 export function PublicConfig(data: unknown): data is import('../contracts/generated').PublicConfig;
 export function AdapterSettingsValues(data: unknown): data is import('../contracts/generated').AdapterSettingsValues;

@@ -4719,6 +4719,9 @@
         "workingFolder"
       ]
     },
+    "NativeSkillSource": {
+      "enum": ["pi", "codex", "claude", "opencode"]
+    },
     "SourceConfig": {
       "type": "object",
       "additionalProperties": false,
@@ -4727,9 +4730,7 @@
           "description": "Optional native skill roots to include alongside shared and OVH roots.",
           "type": "array",
           "uniqueItems": true,
-          "items": {
-            "enum": ["pi", "codex", "claude", "opencode"]
-          }
+          "items": { "$ref": "#/$defs/NativeSkillSource" }
         },
         "skill_paths": {
           "type": "array",
@@ -9351,6 +9352,114 @@
       },
       "required": ["active", "next", "projectTrusted", "skills"]
     },
+    "SkillSettingsInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 2,
+      "properties": {
+        "scope": { "enum": ["global", "project", "folder"] },
+        "skill_sources": {
+          "description": "Replace the native source selection, or use null to inherit it.",
+          "type": ["array", "null"],
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/NativeSkillSource" }
+        },
+        "skill_paths": {
+          "description": "Replace the explicit directories with absolute or home-relative paths, or use null to inherit them.",
+          "type": ["array", "null"],
+          "items": { "type": "string", "minLength": 1 }
+        }
+      },
+      "required": ["scope"]
+    },
+    "SkillSourceSelection": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "skill_sources": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "value": { "type": "array", "items": { "$ref": "#/$defs/NativeSkillSource" } },
+            "origin": { "type": "string" }
+          },
+          "required": ["value", "origin"]
+        },
+        "skill_paths": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "value": { "type": "array", "items": { "type": "string" } },
+            "origin": { "type": "string" }
+          },
+          "required": ["value", "origin"]
+        }
+      },
+      "required": ["skill_sources", "skill_paths"]
+    },
+    "SkillSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "loadedAt": { "type": "string", "format": "date-time" },
+        "roots": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "path": { "type": "string" },
+              "kind": { "enum": ["standard", "native", "explicit"] },
+              "scope": { "enum": ["global", "project", "profile"] },
+              "native": { "$ref": "#/$defs/NativeSkillSource" },
+              "status": { "enum": ["disabled", "missing", "ready", "error"] },
+              "diagnostics": { "type": "array", "items": { "type": "string" } }
+            },
+            "required": ["path", "kind", "scope", "status", "diagnostics"]
+          }
+        },
+        "entries": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": { "type": "string" },
+              "description": { "type": "string" },
+              "installedPath": { "type": "string" },
+              "resolvedPath": { "type": "string" },
+              "linked": { "type": "boolean" },
+              "root": { "type": "integer", "minimum": 0 },
+              "status": { "enum": ["selected", "shadowed", "filtered"] }
+            },
+            "required": [
+              "name",
+              "description",
+              "installedPath",
+              "resolvedPath",
+              "linked",
+              "root",
+              "status"
+            ]
+          }
+        }
+      },
+      "required": ["loadedAt", "roots", "entries"]
+    },
+    "SkillSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "active": { "oneOf": [{ "$ref": "#/$defs/SkillSnapshot" }, { "type": "null" }] },
+        "next": { "$ref": "#/$defs/SkillSnapshot" },
+        "projectTrusted": { "type": "boolean" },
+        "selection": { "$ref": "#/$defs/SkillSourceSelection" },
+        "global": { "$ref": "#/$defs/SkillSourceSelection" },
+        "folder": { "oneOf": [{ "$ref": "#/$defs/SkillSourceSelection" }, { "type": "null" }] },
+        "project": { "oneOf": [{ "$ref": "#/$defs/SkillSourceSelection" }, { "type": "null" }] }
+      },
+      "required": ["active", "next", "projectTrusted", "selection", "global", "folder", "project"]
+    },
     "BrowserEffectiveConfig": {
       "type": "object",
       "additionalProperties": false,
@@ -9804,6 +9913,11 @@
       "post": {
         "response": "InstructionSettings"
       }
+    },
+    "/v1/settings/skills": {
+      "get": { "response": "SkillSettings" },
+      "post": { "response": "SkillSettings" },
+      "put": { "request": "SkillSettingsInput", "response": "SkillSettings" }
     },
     "/v1/settings/mcp": {
       "get": {

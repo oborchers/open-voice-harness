@@ -3,6 +3,7 @@ import { effectiveConfig, Tokens } from '@ovh/core';
 import { api } from '../../packages/server/src/ingress/api';
 import type { ApiOptions } from '../../packages/server/src/ingress/api';
 import { readJson } from '../../packages/server/src/ingress/request-json';
+import { sourceSettingsRoute } from '../../packages/server/src/ingress/source-settings';
 import { harness } from './helpers';
 
 function fixture(extra: Partial<ApiOptions> = {}) {
@@ -114,4 +115,35 @@ test('JSON body read failures other than malformed JSON remain internal failures
   const failure = new Error('transport failed');
   spyOn(request, 'json').mockRejectedValue(failure);
   expect(readJson(request)).rejects.toBe(failure);
+});
+
+test('source settings report unavailable operations before runtime setup', async () => {
+  const f = fixture();
+  try {
+    for (const endpoint of ['effective', 'rule-files', 'instructions', 'skills']) {
+      const response = await f.request(`/v1/settings/${endpoint}`);
+      expect(response.status).toBe(503);
+      expect(response.headers.get('Cache-Control')).toBe('no-store');
+    }
+  } finally {
+    f.store.close();
+  }
+});
+
+test('a skill settings write aborts when its operator loses access', async () => {
+  const request = new Request('http://localhost/v1/settings/skills', {
+    method: 'PUT',
+    body: JSON.stringify({ scope: 'global', skill_sources: ['pi'] }),
+  });
+  const result = await sourceSettingsRoute(
+    request,
+    {
+      sourceSettings: () => {
+        throw new Error('An expired request must never reach the settings service');
+      },
+    },
+    () => true,
+    () => false,
+  );
+  expect(result?.status).toBe(401);
 });

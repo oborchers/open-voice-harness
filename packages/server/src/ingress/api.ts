@@ -60,6 +60,7 @@ import { setupRequired, setupRoute, type SetupControl } from './setup';
 import { capabilityRoute, type CapabilityControl } from './capabilities';
 import { callControl, callEnd, type DisplayedCallControl } from './call-api';
 import { transcriptApi } from './transcript-api';
+import { sourceSettingsRoute, type SourceSettingsControl } from './source-settings';
 
 export interface ApiOptions {
   access?: ListenerAccess;
@@ -77,8 +78,7 @@ export interface ApiOptions {
   config: EffectiveConfig;
   publicConfig?: () => PublicConfig;
   browserEffectiveConfig?: () => BrowserEffectiveConfig;
-  ruleFiles?: () => import('@ovh/core/contracts').RuleFiles;
-  instructions?: (reload: boolean) => import('@ovh/core/contracts').InstructionSettings;
+  sourceSettings?: () => SourceSettingsControl;
   resolveLive?(): Pick<ResolvedLive, 'transport'>;
   sessionId: SessionId;
   origins: Set<string>;
@@ -345,23 +345,6 @@ async function publicRoute(request: Request, operation: Operation, options: ApiO
   );
 }
 
-function effectiveConfigRoute(request: Request, options: ApiOptions): Response | undefined {
-  const path = new URL(request.url).pathname;
-  const read = {
-    '/v1/settings/effective': options.browserEffectiveConfig,
-    '/v1/settings/rule-files': options.ruleFiles,
-    '/v1/settings/instructions': options.instructions
-      ? () => options.instructions!(request.method === 'POST')
-      : undefined,
-  };
-  if (!(path in read)) return;
-  const load = read[path as keyof typeof read];
-  if (!load) throw new ServiceUnavailable('Settings unavailable');
-  return Response.json(load(), {
-    headers: { 'Cache-Control': 'no-store' },
-  });
-}
-
 async function protectedRoute(
   request: Request,
   options: ApiOptions,
@@ -377,7 +360,12 @@ async function protectedRoute(
     (await (operation === 'secrets'
       ? options.settings?.(request, handlers.peer, () => validIdentity(identity))
       : undefined)) ??
-    effectiveConfigRoute(request, options) ??
+    (await sourceSettingsRoute(
+      request,
+      options,
+      () => operatorRequest(request, options),
+      () => validIdentity(identity),
+    )) ??
     (await earconSettingsRoute(request, options, identity)) ??
     (await liveSettingsRoute(request, options, identity)) ??
     (await approvalSettingsRoute(request, options, identity)) ??
