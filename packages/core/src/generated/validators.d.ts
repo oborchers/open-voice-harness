@@ -166,6 +166,7 @@ export function AgentPlanEntry(data: unknown): data is import('../contracts/gene
 export function AgentActivity(data: unknown): data is import('../contracts/generated').AgentActivity;
 export function AgentSubagentActivity(data: unknown): data is import('../contracts/generated').AgentSubagentActivity;
 export function AgentDefinitionSource(data: unknown): data is import('../contracts/generated').AgentDefinitionSource;
+export function ConversationUpdatesInput(data: unknown): data is import('../contracts/generated').ConversationUpdatesInput;
 export function AgentTasksInput(data: unknown): data is import('../contracts/generated').AgentTasksInput;
 export function AgentTaskPage(data: unknown): data is import('../contracts/generated').AgentTaskPage;
 export function AgentResultInput(data: unknown): data is import('../contracts/generated').AgentResultInput;

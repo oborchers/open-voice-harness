@@ -7,6 +7,7 @@ import {
   StateAttention,
   Messages,
   askMessageForRequest,
+  conversationUpdates,
   MessageDelivery,
   taskText,
   voiceApprovalMode,
@@ -194,8 +195,9 @@ function installAgentTools(
           },
           mode,
         ),
-      askAnswer: (id, text) => messages.answer(id, text),
+      askAnswer: (id, text) => messages.answerHere(id, text),
       backchannel: services.delivery,
+      updates: conversationUpdates(messages, inputs),
     });
 }
 function data(value: unknown): { [key: string]: unknown } {

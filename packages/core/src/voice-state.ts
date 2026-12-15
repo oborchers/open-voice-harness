@@ -95,7 +95,7 @@ export class VoiceState {
         .get(id) as { sequence: number };
       data.transcriptStart = { sequence, time: this.clock.now() };
     }
-    if (input.newStart && input.resumeToken === undefined) data.callGen++;
+    if (!resumed) data.callGen++;
     if (input.newStart) {
       data.spentMs = 0;
       data.openAt = null;

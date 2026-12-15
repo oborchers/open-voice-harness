@@ -1,0 +1,326 @@
+import { afterEach, expect, test } from 'bun:test';
+import { FakeAgent } from '@ovh/agents';
+import { conversationId } from '@ovh/core';
+import type {
+  AgentEvent,
+  AgentSubmission,
+  ConversationSelection,
+  ConversationView,
+  ExternalEnvelope,
+  JsonValue,
+  MessageView,
+  SessionId,
+  TaskId,
+} from '@ovh/core/contracts';
+import { createToken } from '@ovh/server';
+import { startTestRuntime as start } from '../fixtures/runtime';
+import { client, geminiPeer, provider } from './live-tool-helper';
+import { cleanup, outcome, workspace } from './mcp-helpers';
+
+afterEach(() => {
+  for (const close of cleanup.splice(0).reverse()) close();
+});
+
+class FinishingAgent extends FakeAgent {
+  submissions = 0;
+  listener: ((event: AgentEvent) => void) | undefined;
+
+  override submit(input: AgentSubmission) {
+    this.submissions++;
+    return super.submit(input);
+  }
+
+  override subscribe(listener: (event: AgentEvent) => void) {
+    const remove = super.subscribe(listener);
+    this.listener = listener;
+    return () => {
+      this.listener = undefined;
+      remove();
+    };
+  }
+}
+
+function setup(adapter: 'gpt-live' | 'gemini-live') {
+  const google = adapter === 'gemini-live';
+  const model = google
+    ? 'model="gemini-4-live"'
+    : 'model="test"\nvoice="nuri"\nresponsesModel="test"';
+  const options = workspace(`[profile.live]
+adapter="${adapter}"
+[profile.live.adapters.${adapter}]
+transport="websocket"
+${model}
+[profile.agents.worker]
+backend="return-test"
+[profile.summary]
+adapter="responses"
+debounceSeconds=1`);
+  const token = createToken(options, 'worker');
+  const gpt = provider();
+  const gemini = geminiPeer();
+  const agents: FinishingAgent[] = [];
+  let summaryRequests = 0;
+  const launch = () => {
+    const runtime = start(options, {
+      liveSockets: google ? gemini.factory : gpt.factory,
+      summaryTransport: {
+        send() {
+          summaryRequests++;
+          return Promise.reject(new Error('Unexpected fixture summary request'));
+        },
+      },
+      agents: {
+        backends: new Map([
+          [
+            'return-test',
+            ({ id }) => {
+              const backend = new FinishingAgent(id);
+              agents.push(backend);
+              return { backend, connect: () => Promise.resolve() };
+            },
+          ],
+        ]),
+      },
+    });
+    let closed = false;
+    const close = () => {
+      if (!closed) runtime.close();
+      closed = true;
+    };
+    cleanup.push(close);
+    return { runtime, close };
+  };
+  return {
+    ...launch(),
+    launch,
+    agents,
+    token,
+    summaryRequests: () => summaryRequests,
+    frames: () => (google ? gemini.frames : gpt.requests),
+    user(text: string) {
+      if (google) gemini.emit({ serverContent: { inputTranscription: { text } } });
+      else gpt.receive({ type: 'session.input_transcript.delta', delta: text });
+    },
+    async tool(id: string, name: string, input: JsonValue) {
+      if (google) {
+        const result = gemini.result(id);
+        gemini.call({ id, name, args: input });
+        return (await result).response.output;
+      }
+      const result = gpt.result(id);
+      gpt.call(id, name, input);
+      const { external } = JSON.parse((await result).item.output) as { external: ExternalEnvelope };
+      return outcome(external);
+    },
+  };
+}
+
+type Runtime = ReturnType<typeof start>;
+
+async function send(
+  app: { runtime: Runtime; token: string },
+  kind: 'notify' | 'ask' | 'get',
+  value: object,
+  status = 200,
+) {
+  const response = await fetch(new URL(`v1/messages/${kind}`, app.runtime.url), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${app.token}` },
+    body: JSON.stringify(value),
+  });
+  const result = (await response.json()) as MessageView;
+  expect(response.status).toBe(status);
+  return result;
+}
+
+async function change(runtime: Runtime, path: string, key: string) {
+  const response = await fetch(new URL(`v1/conversations${path}`, runtime.url), {
+    method: 'POST',
+    headers: { 'Idempotency-Key': key },
+  });
+  expect(response.status).toBe(200);
+  return (await response.json()) as ConversationSelection;
+}
+
+async function history(runtime: Runtime, id: SessionId) {
+  const response = await fetch(new URL(`v1/conversations/${conversationId(id)}`, runtime.url));
+  expect(response.status).toBe(200);
+  return ((await response.json()) as ConversationView).entries;
+}
+
+async function until(predicate: () => boolean) {
+  const end = Date.now() + 2000;
+  while (!predicate() && Date.now() < end) await Bun.sleep(10);
+  expect(predicate()).toBe(true);
+}
+
+const answer = 'Tests finished with 42 passing.';
+const question = 'Which branch should receive the report?';
+const overview = { view: 'overview', offset: null, id: null };
+
+function finishAgents(app: ReturnType<typeof setup>, a: SessionId, taskId: TaskId) {
+  const state = app.runtime.store.record(taskId)!;
+  const { agentId, backendGen, taskGeneration } = state.data as {
+    agentId: AgentEvent['agentId'];
+    backendGen: number;
+    taskGeneration?: number;
+  };
+  app.agents[0]!.listener!({
+    type: 'completed',
+    agentId,
+    backendGen,
+    taskId,
+    ...(taskGeneration ? { taskGeneration } : {}),
+    output: answer,
+  });
+  expect(app.runtime.store.record(taskId)).toMatchObject({
+    sessionId: a,
+    state: 'completed',
+    data: { output: answer },
+  });
+}
+
+async function buildAbsence(app: ReturnType<typeof setup>, a: SessionId, taskId: TaskId) {
+  const target = { task_id: taskId, conversation_id: conversationId(a), sender: 'Worker' };
+  const notices = { ...target, priority: 'pause' };
+  for (let n = 0; n < 20; n++)
+    await send(app, 'notify', {
+      ...notices,
+      text: `Old progress ${n}`,
+      idempotency_key: `progress-${n}`,
+    });
+  const outdated = await send(app, 'ask', {
+    ...target,
+    question: 'Did the window close?',
+    expires_in: 0.02,
+    idempotency_key: 'expired',
+  });
+  const current = { ...target, question, idempotency_key: 'current' };
+  const fresh = await send(app, 'ask', current);
+  finishAgents(app, a, taskId);
+  await send(app, 'notify', { ...notices, text: 'Late progress', idempotency_key: 'late' }, 409);
+  expect((await send(app, 'ask', current)).message.id).toBe(fresh.message.id);
+  return { outdated, fresh };
+}
+
+for (const adapter of ['gpt-live', 'gemini-live'] as const) {
+  test(`${adapter} reads only the stored outcomes and answer targets in the returned conversation`, async () => {
+    const app = setup(adapter);
+    const a = app.runtime.messages.ports.sessionId;
+    const first = await client(app.runtime.url, cleanup);
+    const attempt = { agent: 'worker', prompt: 'Run the test suite', idempotency_key: 'suite' };
+    const accepted = outcome(await app.runtime.tools.invoke('agent_submit', attempt));
+    expect(accepted.status).toBe('succeeded');
+    const { taskId } = accepted.result as { taskId: TaskId };
+    await until(() => app.agents[0]!.submissions === 1);
+    first.ws.send(JSON.stringify({ type: 'finish' }));
+    await first.closed;
+    const {
+      conversation: { sessionId: b },
+    } = await change(app.runtime, '', 'new');
+    const other = await client(app.runtime.url, cleanup);
+    const { outdated, fresh } = await buildAbsence(app, a, taskId);
+    expect(await history(app.runtime, b)).toEqual([]);
+    expect(app.frames().some((frame) => JSON.stringify(frame).includes('Old progress'))).toBe(
+      false,
+    );
+    await until(() => app.runtime.store.record(outdated.message.id)?.state === 'expired');
+    app.runtime.store.transcript(a, {
+      role: 'user',
+      origin: 'voice',
+      hearing: 'received',
+      text: 'Earlier discussion.',
+    });
+    app.close();
+    await other.closed;
+    const { runtime } = app.launch();
+    expect(runtime.messages.ports.sessionId).toBe(b);
+    expect(outcome(await runtime.tools.invoke('conversation_updates', overview)).result).toEqual({
+      results: {},
+      openQuestions: 0,
+    });
+    const selection = await change(runtime, `/${conversationId(a)}/resume`, 'return');
+    const offset = app.frames().length;
+    const back = await client(runtime.url, cleanup, selection.audio.hello);
+    // Give the idle relay a full pause in which it could try to announce the inbox.
+    await Bun.sleep(1250);
+    const startup = JSON.stringify(app.frames().slice(offset));
+    expect(startup).toContain('conversation_updates');
+    for (const hidden of ['Old progress', answer, question, 'Did the window close?'])
+      expect(startup).not.toContain(hidden);
+    expect(app.summaryRequests()).toBe(0);
+    expect(runtime.store.deliveryAttempts(a, fresh.message.id)).toEqual([]);
+
+    app.user('What happened while I was away?');
+    expect(await app.tool('overview', 'conversation_updates', overview)).toMatchObject({
+      status: 'succeeded',
+      result: { results: { completed: 1 }, openQuestions: 1 },
+    });
+    expect(
+      await app.tool('results', 'conversation_updates', { ...overview, view: 'results' }),
+    ).toMatchObject({
+      result: { items: [{ taskId, source: 'worker', state: 'completed' }], nextOffset: null },
+    });
+    expect(
+      await app.tool('questions', 'conversation_updates', { ...overview, view: 'questions' }),
+    ).toMatchObject({
+      result: {
+        items: [{ id: fresh.message.id, taskId, answerTool: 'ask_answer', preview: question }],
+        nextOffset: null,
+      },
+    });
+    expect(
+      await app.tool('notices', 'conversation_updates', { ...overview, view: 'notices' }),
+    ).toMatchObject({ result: { items: [], nextOffset: null } });
+    expect(
+      await app.tool('report', 'agent_result', {
+        task_id: taskId,
+        offset: 0,
+        length: 2000,
+        view: null,
+      }),
+    ).toMatchObject({ result: { output: answer, state: 'completed' } });
+
+    const { clientGen, providerGen, playbackEpoch } = runtime.store.session(a);
+    const interruptCount = runtime.store.eventCount(a, 'playback.interrupted');
+    back.ws.send(
+      JSON.stringify({
+        type: 'clear',
+        clientGen,
+        providerGen,
+        playbackEpoch: playbackEpoch + 1,
+        rendered: 0,
+        discarded: 0,
+        reason: 'manual',
+      }),
+    );
+    await until(() => runtime.store.eventCount(a, 'playback.interrupted') === interruptCount + 1);
+    expect(
+      await app.tool('ask-again', 'conversation_updates', {
+        ...overview,
+        view: 'questions',
+        id: fresh.message.id,
+      }),
+    ).toMatchObject({ result: { text: question, id: fresh.message.id, answerTool: 'ask_answer' } });
+    const reply = { msg_id: fresh.message.id, answer: 'Use main.' };
+    expect(await app.tool('answer', 'ask_answer', reply)).toMatchObject({
+      result: { requestId: fresh.details.requestId, text: reply.answer },
+    });
+    expect(
+      await send({ runtime, token: app.token }, 'get', { message_id: fresh.message.id }),
+    ).toMatchObject({
+      message: { state: 'answered' },
+      details: { answer: { text: reply.answer } },
+    });
+    expect(runtime.store.record(outdated.message.id)?.state).toBe('expired');
+    const entries = await history(runtime, a);
+    expect(entries.filter((entry) => entry.toolEvent?.kind === 'agent_result')).toMatchObject([
+      { taskId, text: answer, hearing: 'uncertain', toolEvent: { state: 'completed' } },
+    ]);
+    expect(entries.filter(({ messageId }) => messageId === fresh.message.id)).toMatchObject([
+      { requestId: fresh.details.requestId, text: question, hearing: 'uncertain' },
+    ]);
+    expect(app.agents.reduce((total, backend) => total + backend.submissions, 0)).toBe(1);
+    expect(runtime.store.messages(b)).toHaveLength(0);
+  }, 10000);
+}

@@ -42,7 +42,15 @@ export { parseUserRequestAnswer } from './validation';
 
 export { Messages, VoiceInactive, askMessageForRequest } from './messages';
 export { MessageDelivery, deliverySuppressed } from './message-delivery';
-export { parseNotify, parseAsk, parseMessageLookup, parseVoiceStatusInput } from './validation';
+export { currentCallMessage, obsoleteProgress } from './message-relevance';
+export { conversationUpdates } from './conversation-updates';
+export {
+  parseNotify,
+  parseAsk,
+  parseMessageData,
+  parseMessageLookup,
+  parseVoiceStatusInput,
+} from './validation';
 
 export { parseCompactionSummary, parseSummaryResult } from './validation';
 export { BrowserSessions } from './browser-sessions';

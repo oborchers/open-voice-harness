@@ -13868,6 +13868,11 @@
             "const": true,
             "description": "The call ended with delivery uncertain. This message will not be delivered again."
           },
+          "deliveryCallGen": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Call generation in which a spoken message was created or explicitly resumed."
+          },
           "sender": {
             "type": "string",
             "minLength": 1
@@ -15652,6 +15657,40 @@
           "source",
           "format",
           "trusted"
+        ]
+      },
+      "ConversationUpdatesInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "view": {
+            "enum": [
+              "overview",
+              "results",
+              "questions",
+              "notices"
+            ]
+          },
+          "offset": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A question or notice ID for its full text. Use null to list."
+          }
+        },
+        "required": [
+          "view",
+          "offset",
+          "id"
         ]
       },
       "AgentTasksInput": {

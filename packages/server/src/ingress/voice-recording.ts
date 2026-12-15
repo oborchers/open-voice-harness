@@ -129,8 +129,8 @@ function recordingConnection(
   const signature = context.digest.hash(
     JSON.stringify({
       profile: recording.profile,
-      // Older recordings may have quotes without the authenticated source reference.
-      historyFormat: 2,
+      // Older recordings included saved outcomes in their startup payload.
+      historyFormat: 3,
       settings,
     }),
   );

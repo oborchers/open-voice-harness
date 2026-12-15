@@ -47,6 +47,7 @@ import { AcpOutput } from './acp-output';
 import { RuntimeFailures } from './runtime-failures';
 import { RemoteMcpJournal } from './remote-mcp';
 import { agentTranscript, callTranscript } from './tool-transcript';
+import { ConversationOutcomes } from './conversation-outcomes';
 
 export class Conflict extends Error {}
 export class CursorExpired extends Error {}
@@ -67,6 +68,7 @@ export class Store {
   readonly conversations: Conversations;
   readonly acpOutput: AcpOutput;
   readonly remoteMcp: RemoteMcpJournal;
+  readonly outcomes: ConversationOutcomes;
   private readonly failures: RuntimeFailures;
   private depth = 0;
   private publishing = false;
@@ -86,6 +88,7 @@ export class Store {
     this.voice = new VoiceState(db, clock);
     this.acpOutput = new AcpOutput(db);
     this.remoteMcp = new RemoteMcpJournal(this, db);
+    this.outcomes = new ConversationOutcomes(db);
     this.failures = new RuntimeFailures(db, clock, options.logFailure);
   }
 

@@ -114,6 +114,7 @@ function startupCatalog(
         approvalMode: true,
         askAnswer: true,
         backchannel: true,
+        updates: true,
         workingFolder: Object.values(loaded.config.values.profile.agents ?? {}).some(
           ({ backend }) => backend === 'acp',
         ),

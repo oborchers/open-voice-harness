@@ -321,7 +321,7 @@ export class VoiceRelay implements AudioRelay {
     claim: ReturnType<Store['claimVoice']>,
     token: string,
   ): void {
-    this.options.summary?.start();
+    if (!this.claimed) this.options.summary?.start(true);
     this.guard.claim(link, claim.resumed);
     this.claimed = true;
     this.gap = claim.gap;
@@ -490,7 +490,7 @@ export class VoiceRelay implements AudioRelay {
     this.rtc.event(event);
     if (event.type === 'transcript') {
       rememberTranscript(this.options.store, this.session.id, event);
-      this.options.summary?.refresh();
+      this.options.summary?.refresh(event.role === 'user' && Boolean(event.text.trim()));
       this.idle.activity();
     }
     this.guard.observe(event);

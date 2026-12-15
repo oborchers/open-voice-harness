@@ -212,6 +212,7 @@ export class Messages {
       TranscriptInput,
       'kind' | 'text' | 'requestId' | 'taskId' | 'toolEvent' | 'toolDelivery'
     >,
+    deliveryCallGen = this.ports.store.voice.callGeneration(this.ports.sessionId),
   ): void {
     if (this.ports.store.hasAnnouncement(this.ports.sessionId, originId, text)) return;
     this.create(
@@ -222,6 +223,7 @@ export class Messages {
         priority: 'pause',
         text,
         originId,
+        deliveryCallGen,
         createdAt: this.ports.clock.now(),
       },
       undefined,
@@ -264,13 +266,18 @@ export class Messages {
       id,
       sessionId,
       state: 'queued',
-      data: jsonValue({ ...details, ...(sourceRef && { sourceRef }) }),
+      data: jsonValue({
+        deliveryCallGen: store.voice.callGeneration(sessionId),
+        ...details,
+        ...(sourceRef && { sourceRef }),
+      }),
     });
     store.transcript(sessionId, {
       role: 'agent',
       origin: 'agent',
       text: details.text,
       hearing: 'uncertain',
+      ...(details.requestId ? { requestId: details.requestId } : {}),
       ...transcript,
       messageId: id,
     });
@@ -327,6 +334,11 @@ export class Messages {
       outcome: 'answered',
       text,
     });
+  }
+  answerHere(id: string, text: string): Promise<RequestAnswer> {
+    if (this.ports.store.record(parseId('msg', id))?.sessionId !== this.ports.sessionId)
+      throw new InputError('Message not found in this conversation');
+    return this.answer(id, text);
   }
   cancel(id: string, principal: string): MessageView {
     const view = this.get(id, principal);

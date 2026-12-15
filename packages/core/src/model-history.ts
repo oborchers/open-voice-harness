@@ -4,7 +4,20 @@ type Prepared = { sequence: number; model_value: string; message_id?: MessageId 
 type MessageSource = Partial<Pick<MessageData, 'principal' | 'sender' | 'sourceRef' | 'type'>>;
 
 const modelVisible = `AND coalesce(json_extract(value,'$.toolEvent.kind'), '')
-  NOT IN ('tool_call','tool_result','agent_call')`;
+  NOT IN ('tool_call','tool_result','agent_call','agent_result','task_reply')
+  AND NOT EXISTS (
+    SELECT 1 FROM records AS message
+    WHERE message.id=json_extract(transcript.value,'$.messageId')
+    AND (
+      message.state IN ('expired','withdrawn','superseded')
+      OR (json_extract(message.value,'$.data.type')='notify' AND EXISTS (
+        SELECT 1 FROM records AS task
+        WHERE task.id=json_extract(message.value,'$.data.taskId')
+          AND task.session_id=message.session_id AND task.kind='task'
+          AND task.state IN ('completed','failed','cancelled')
+      ))
+    )
+  )`;
 
 export const voiceModelVisible = `${modelVisible} AND NOT EXISTS (
   SELECT 1 FROM records AS message
@@ -16,13 +29,16 @@ export const voiceModelVisible = `${modelVisible} AND NOT EXISTS (
 const restoredQuote = `AND (
   message.state IN ('heard','context_accepted','answered')
   OR (message.state='uncertain'
-    AND json_extract(message.value,'$.data.priority')='silent'
+    AND json_extract(message.value,'$.data.type')='notify'
     AND json_extract(message.value,'$.data.only_if_active') IS NOT 1
     AND EXISTS (
       SELECT 1 FROM records AS attempt
       WHERE attempt.session_id=message.session_id AND attempt.kind='att'
         AND json_extract(attempt.value,'$.data.messageId')=message.id
-        AND json_extract(attempt.value,'$.data.transportAccepted')=1
+        AND (json_extract(attempt.value,'$.data.accepted')=1 OR (
+          json_extract(message.value,'$.data.priority')='silent'
+          AND json_extract(attempt.value,'$.data.transportAccepted')=1
+        ))
     ))
 )`;
 

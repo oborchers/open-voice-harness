@@ -162,6 +162,7 @@ test('connecting an agent shows the token once and keeps its questions answerabl
   expect(result.settings.mcpUrl).toBe(new URL('/mcp', f.runtime.url).href);
   expect(f.toolNames().sort()).toEqual([
     'ask_answer',
+    'conversation_updates',
     'message_defer',
     'message_resume',
     'request_answer',

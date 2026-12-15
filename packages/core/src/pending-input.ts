@@ -19,6 +19,7 @@ import { parsePendingInput, parseRequestAnswer } from './validation';
 
 type Entry = {
   input: PendingInput;
+  deliveryCallGen: number;
   callback: (answer: RequestAnswer) => Promise<void>;
   cancel: () => void;
   answer?: RequestAnswer;
@@ -77,9 +78,16 @@ export class PendingInputs implements PendingInputPort {
     input: PendingInput,
     callback: Entry['callback'],
     agentPermission = false,
+    deliveryCallGen = this.ports.store.voice.callGeneration(this.ports.sessionId),
   ): void {
     const value = structuredClone(input);
-    const entry: Entry = { input: value, callback, cancel: () => {}, agentPermission };
+    const entry: Entry = {
+      input: value,
+      deliveryCallGen,
+      callback,
+      cancel: () => {},
+      agentPermission,
+    };
     this.entries.set(input.requestId, entry);
     this.persist(entry, 'open');
     if (input.expiresAt !== undefined)
@@ -114,7 +122,10 @@ export class PendingInputs implements PendingInputPort {
         data: { ...data, openedAt: this.openedAt },
       });
       void callback(answer);
-    } else this.register(input, callback);
+    } else {
+      const callGen = data['deliveryCallGen'];
+      this.register(input, callback, false, typeof callGen === 'number' ? callGen : 0);
+    }
   }
   expireRequest(id: RequestId | undefined): RequestAnswer | undefined {
     if (!id) return;
@@ -409,6 +420,7 @@ export class PendingInputs implements PendingInputPort {
       data: JSON.parse(
         JSON.stringify({
           input: entry.input,
+          deliveryCallGen: entry.deliveryCallGen,
           openedAt: this.openedAt,
           answer: entry.answer ?? null,
           submitted: entry.submitted,

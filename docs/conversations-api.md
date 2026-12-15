@@ -163,6 +163,9 @@ Runtime announcements carry optional `kind: input_request` or `kind: task_notice
 Their `text` is the readable question or task status, never the serialized runtime
 record. `requestId` links an input request and `taskId` links its task when known.
 Both retain `messageId` for delivery tracking. Ordinary entries can omit `kind`.
+An external question retains its `messageId` for `ask_answer`; new entries
+also include the underlying `requestId`. The current request state determines
+whether an older question still accepts an answer.
 
 Optional `toolEvent` metadata describes a tool call, tool result, delayed task
 reply, background agent start or agent result. It includes the tool and state,
@@ -175,6 +178,11 @@ the existing row when a result arrives and shows a delayed reply's readable
 `text` below that row.
 Entries with `toolDelivery: true` track delivery of a result already represented
 by its tool event. Clients can omit that duplicate from the conversation view.
+
+The voice model can fetch saved outcome references and open questions on
+request through [the conversation recap](backchannel.md#ask-what-happened-while-you-were-away).
+This keeps an undelivered result in the conversation even if a later call
+never asks for it. Reading the recap records no playback receipt.
 
 `hearing: received` means the runtime received user input. `uncertain` means
 there is no complete playback evidence. Voice assistant text and agent results are

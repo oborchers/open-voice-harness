@@ -35,6 +35,8 @@
 
 ### Fixed
 
+- Ask what happened while you were away in a returning call. The assistant can find saved agent and MCP outcomes and answerable questions in that conversation. Queued spoken updates wait for your request.
+
 - Ask who sent a back-channel notice after switching from a call to text or reopening the conversation. Model context keeps each quote and distinguishes authenticated sources that use the same display name.
 
 - Downloading an attachment whose stored content has been removed now returns HTTP 404. Same-name uploads remain independent.
