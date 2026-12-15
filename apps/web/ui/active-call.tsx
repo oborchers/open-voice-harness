@@ -85,6 +85,21 @@ export const displayedCallLabel: Record<DisplayedCall['state'], string> = {
   disconnected: 'Call connection lost',
 };
 
+export function useElapsedSeconds(env: BrowserEnv, observedAt: number | undefined) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (observedAt === undefined) return;
+    return env.every(1000, () => {
+      if (env.pageVisible()) setNow(Date.now());
+    });
+  }, [env, observedAt]);
+  return observedAt === undefined ? 0 : Math.max(0, Math.floor((now - observedAt) / 1000));
+}
+
+export function clockDuration(seconds: number): string {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
 export function CallElapsed({
   reading,
   env,
@@ -94,19 +109,11 @@ export function CallElapsed({
   env: BrowserEnv;
   seconds: number;
 }) {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    if (reading.stale) return;
-    return env.every(1000, () => {
-      if (env.pageVisible()) setNow(Date.now());
-    });
-  }, [env, reading.stale]);
-  if (!reading.stale && reading.observedAt !== undefined)
-    seconds += Math.max(0, Math.floor((now - reading.observedAt) / 1000));
-  const minutes = Math.floor(seconds / 60);
+  const ticking = !reading.stale && reading.call?.state !== 'disconnected';
+  const elapsed = useElapsedSeconds(env, ticking ? reading.observedAt : undefined);
   return (
     <span className="text-muted tabular-nums" aria-label="Call duration">
-      {minutes}:{String(seconds % 60).padStart(2, '0')}
+      {clockDuration(seconds + elapsed)}
     </span>
   );
 }
@@ -150,9 +157,11 @@ export function ActiveCall({
             type="button"
             className="flex min-h-11 max-w-full cursor-pointer items-center text-left text-muted underline underline-offset-2 hover:text-ink"
             onClick={() => open(call.conversationId)}
-            title={displayTitle(call.title)}
+            title={displayTitle(call.title, call.titleSource)}
           >
-            <span className="line-clamp-2 wrap-anywhere">{displayTitle(call.title)}</span>
+            <span className="line-clamp-2 wrap-anywhere">
+              {displayTitle(call.title, call.titleSource)}
+            </span>
           </button>
         </div>
         <div className="flex items-center gap-1">

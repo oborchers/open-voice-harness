@@ -56,7 +56,7 @@ export class VoiceLimits {
   usage(event: LiveEvent): void {
     const { spend } = this.options;
     if (event.type !== 'usage' || !spend || this.maxUsd === Infinity) return;
-    const estimate = event.estimatedUsd;
+    const estimate = event.limitEstimateUsd ?? event.estimatedUsd;
     if (this.rate > 0 || estimate === undefined || !Number.isFinite(estimate) || estimate <= 0)
       return;
     if (event.reporting === 'delta') spend.usd += estimate;

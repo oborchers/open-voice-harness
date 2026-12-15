@@ -156,7 +156,7 @@ existing `[profile]` configuration keys still work in configuration files.
 
 ### SQLite schema version
 
-The current development build uses SQLite schema version 5. The last entry in the
+The current development build uses SQLite schema version 6. The last entry in the
 [migration register](../packages/core/src/migrations/index.ts) determines the
 version for a given build. Startup and token commands apply the same migrations
 to a fresh database or upgrade an older one in place.
@@ -165,7 +165,10 @@ Upgrades preserve conversation history. Version 3 removes the obsolete session
 questions table and legacy reply references from messages. Version 4 adds the
 transcript verification permission, disabled for all existing tokens. Version 5
 adds the [direct usage journal](direct-usage.md) and its collection start time.
-Earlier diagnostic events stay available in their conversation reports.
+Version 6 records call intervals independently of the diagnostic log, recovers
+intervals from retained call events, and indexes usage by conversation. An
+interval with no confirmed end remains incomplete. Earlier diagnostic events
+stay available in their conversation reports.
 
 OVH rejects newer versions and unversioned databases with existing schema objects.
 The error reports the database path and the found and expected versions. The
@@ -1921,14 +1924,32 @@ skill_sources = ["pi"] # omission or [] includes only shared and OVH roots plus 
 skill_paths = ["skills"] # optional additional skill roots
 ```
 
-When upgrading, keep existing `skill_paths` and `profile.skills` entries.
-To keep previously implicit native skills, add the source names you used,
-for example `skill_sources = ["codex", "claude", "opencode"]` to keep all three.
-Apply the change by restarting OVH.
+In Settings → Personalization, **Skill sources** shows the standard directories,
+optional native directories and explicit paths. Shared choices apply across
+folders. A trusted working folder can save its own choices. An imported folder
+can also save choices alongside its other browser settings. Trusted folder
+choices take priority, followed by imported folder choices, the folder's
+configuration and shared choices. The selection in use and its origin appear
+separately from the scope being edited. **Use inherited sources** clears the
+skill preferences at the selected scope. Existing TOML choices and name filters still apply.
+Relative `skill_paths` resolve from their owning TOML file, including profiles.
+New directories entered in the browser use an absolute path or `~/`. Selecting
+a directory does not grant project trust. To keep previously implicit native
+skills, select each native source you used.
 
-Relative `skill_paths` resolve from their owning TOML file, including profile
-folders. Absolute paths and `~/` work. Trusted rule files enter the prompt in full.
-
+`GET /v1/settings/skills` returns the last scan and the active call's catalog
+when present. `POST /v1/settings/skills` scans the configured directories again.
+`PUT /v1/settings/skills` saves either or both source fields in the requested
+scope and scans again. An empty array disables the sources in that field.
+A null field returns it to inheritance. The catalog reports inaccessible
+directories, same-name alternatives, the selected installed path and a symlink's
+resolved target. These operations are independent of rule reload. They run
+locally and start no model round. Source changes apply to the next call, even
+in a conversation you already used. A running call keeps its descriptions and
+resolved paths across reconnects. New typed requests with a separate model
+and new built-in tasks capture the current selection on acceptance, including
+when queued. The skill tool reads the contents of the selected path when
+invoked. Edits to that file's body can be read by existing work.
 Skills follow the Agent Skills standard: a lowercase hyphenated name up to 64
 characters matching the installed directory entry, and a nonempty description up to 1024
 characters. YAML quoted, folded and literal descriptions work. Aliases are
@@ -2874,7 +2895,8 @@ slots whose sources could be read. Neither list carries the stored value.
 The instance and credential name together identify a shared storage target.
 The page names every affected use in this working folder before a save.
 The selected voice key includes the adapter’s own reasoning and any text chat
-that uses the same adapter for inference. `POST /settings/secrets` requires the current `target` from the
+that uses the same adapter for inference. If explicitly enabled, conversation
+titles are shown on the text or summary credential selected for title generation. `POST /settings/secrets` requires the current `target` from the
 listing for a shared replacement. If either the source or its uses changed,
 reload the page before retrying. Any other workspace that refers to the same
 name in that store also reads the replacement.

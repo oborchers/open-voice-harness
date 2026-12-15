@@ -5,7 +5,7 @@ const fakeConfig = () =>
     [{ name: 'test', value: { config_version: 1, profile: { live: { adapter: 'fake' } } } }],
     false,
   );
-import { parseId } from '@ovh/core/contracts';
+import { parseId, voiceBlocks } from '@ovh/core/contracts';
 import type {
   ConversationPage,
   ConversationSelection,
@@ -15,7 +15,9 @@ import type {
 import { api } from '../../packages/server/src/ingress/api';
 import { Tokens, effectiveConfig } from '@ovh/core';
 import { resolvedLive } from '../live/configured-adapter';
-import { harness, clock } from './helpers';
+import { harness, clock, database } from './helpers';
+import { migrations } from '../../packages/core/src/migrations';
+import { initializeVersionedSchema } from '../../packages/core/src/sqlite-schema';
 
 function fixture(live?: RuntimeConfig['profile']['live']) {
   const h = harness();
@@ -198,7 +200,7 @@ test('conversation pages are stable, folder-scoped and preserve transcript beyon
   expect((await f.request('/' + conversationId(f.store.resume('/foreign').id))).status).toBe(404);
   expect((await f.request(`/${id}/bad`)).status).toBe(404);
   expect((await f.request(`/${id}/resume/extra`)).status).toBe(404);
-  expect((await f.request(`/${id}`, 'PATCH')).status).toBe(404);
+  expect((await f.request(`/${id}`, 'PATCH')).status).toBe(400);
   expect((await f.request('', 'POST', '')).status).toBe(400);
   f.store.close();
 });
@@ -401,4 +403,171 @@ test('open backend requests keep their task principal bound after a task complet
   f.store.putRecord({ ...request, state: 'resolved' });
   expect(f.store.conversations.taskOwners('/project', 'worker')).toEqual([]);
   f.store.close();
+});
+
+test('a legacy automatically cached title does not become a manual name on upgrade', () => {
+  const db = database();
+  try {
+    initializeVersionedSchema(
+      db,
+      migrations.filter(({ version }) => version <= 6),
+    );
+    const id = parseId('ses', 'ses_00000000000000000000000001');
+    db.query('INSERT INTO sessions VALUES (?,?,?)').run(id, '/project', '{}');
+    db.query(
+      'INSERT INTO conversations(session_id,title,title_open,created_at,activity_at) VALUES (?,?,?,?,?)',
+    ).run(id, 'Legacy cached title', 0, clock.now(), clock.now());
+    db.query('INSERT INTO transcript(session_id,value,model_value) VALUES (?,?,?)').run(
+      id,
+      JSON.stringify({ role: 'user', origin: 'typed', text: 'Saved opening sentence' }),
+      '{}',
+    );
+    const { store } = harness(db);
+    const conversation = store.conversations.get('/project', conversationId(id));
+    expect(conversation.title).toBe('Saved opening sentence');
+    expect(conversation.titleSource).toBeUndefined();
+    expect(store.conversations.titles.claim(id)).toBe(true);
+    expect(store.conversations.titles.claim(id)).toBe(false);
+  } finally {
+    db.close();
+  }
+});
+
+test('title input uses transcript neighbors within the conversation despite global gaps', () => {
+  let time = Date.parse(clock.now());
+  const { store } = harness(undefined, { now: () => new Date(time).toISOString() });
+  try {
+    const a = store.create('/project').id;
+    const b = store.create('/project').id;
+    const user = { role: 'user', origin: 'voice', providerGen: 1, hearing: 'received' } as const;
+    const assistant = {
+      role: 'assistant',
+      origin: 'voice',
+      providerGen: 1,
+      hearing: 'uncertain',
+    } as const;
+    const first = store.transcript(a, { ...user, text: 'Die Druckerei sucht neues Papier. ' })!;
+    time += 1000;
+    store.transcript(b, {
+      role: 'user',
+      origin: 'typed',
+      text: 'Anderes Gespräch.',
+      hearing: 'received',
+    });
+    time += 1000;
+    const second = store.transcript(a, { ...user, text: 'Was empfiehlst du?' })!;
+    const answer = store.transcript(a, { ...assistant, text: 'Ich empfehle Recyclingpapier.' })!;
+    expect(second.sequence - first.sequence).toBe(2);
+
+    const view = voiceBlocks(store.conversations.history(a)).get(first.sequence)!;
+    const visible = view.map(({ text }) => text).join('');
+    expect(visible).toBe('Die Druckerei sucht neues Papier. Was empfiehlst du?');
+    expect(store.conversations.titles.question(a, answer)).toBe(visible);
+
+    const next = store.transcript(a, { ...user, text: 'Wie lange ist ' })!;
+    store.transcript(a, {
+      role: 'agent',
+      origin: 'agent',
+      text: 'Found the hours',
+      hearing: 'received',
+    });
+    store.transcript(a, {
+      ...assistant,
+      text: '',
+      toolEvent: { kind: 'tool_result', tool: 'read', state: 'running' },
+    });
+    const last = store.transcript(a, { ...user, text: 'das Museum geöffnet?' })!;
+    const secondAnswer = store.transcript(a, { ...assistant, text: 'Bis achtzehn Uhr.' })!;
+    expect(store.conversations.titles.question(a, secondAnswer)).toBe(next.text + last.text);
+
+    const afterReconnect = store.transcript(a, { ...assistant, providerGen: 2, text: 'Ready.' })!;
+    expect(store.conversations.titles.question(a, afterReconnect)).toBe('');
+    store.transcript(a, {
+      role: 'user',
+      origin: 'typed',
+      text: 'This is a typed turn.',
+      hearing: 'received',
+    });
+    const unsolicited = store.transcript(a, {
+      ...assistant,
+      providerGen: 2,
+      text: 'Ready again.',
+    })!;
+    expect(store.conversations.titles.question(a, unsolicited)).toBe('');
+  } finally {
+    store.close();
+  }
+});
+
+test('the selected event stream includes other titles from the same folder only', () => {
+  const { store } = harness();
+  try {
+    const active = store.create('/project').id;
+    const other = store.create('/project').id;
+    const foreign = store.create('/elsewhere').id;
+    const watermark = store.watermark();
+    store.recordEvent(other, 'conversation.title', { title: 'Paper order' });
+    store.recordEvent(other, 'conversation.transcript', { text: 'Other transcript' });
+    store.recordEvent(foreign, 'conversation.title', { title: 'Other folder' });
+    const scope = { folder: '/project', conversationTitles: true };
+    const seen = store.events(watermark, 10, active, scope);
+    expect(seen).toMatchObject([{ type: 'conversation.title', sessionId: other }]);
+    expect(store.events(watermark, 10, active)).toEqual([]);
+    store.recordEvent(other, 'record.changed', {
+      id: 'task_fixture',
+      data: { requester: 'worker' },
+    });
+    const owned = store.events(watermark, 10, undefined, {
+      folder: '/project',
+      own: { owner: 'worker', principal: 'worker' },
+    });
+    expect(owned).toMatchObject([{ type: 'record.changed', sessionId: other }]);
+  } finally {
+    store.close();
+  }
+});
+
+test('title input uses audio order when an earlier fragment arrives last', () => {
+  const { store } = harness();
+  try {
+    const a = store.create('/project').id;
+    const b = store.create('/project').id;
+    const user = { role: 'user', origin: 'voice', providerGen: 1, hearing: 'received' } as const;
+    const voice = (text: string, startMs: number, endMs: number) =>
+      store.transcript(a, { ...user, text, providerTiming: { startMs, endMs } })!;
+    voice('Wie lange ist das Museum geöffnet?', 0, 1000);
+    store.transcript(a, {
+      role: 'assistant',
+      origin: 'voice',
+      providerGen: 1,
+      text: 'Bis achtzehn Uhr.',
+      hearing: 'uncertain',
+    });
+    const first = voice('Die Druckerei sucht neues Papier. ', 8100, 9500);
+    store.transcript(b, {
+      role: 'user',
+      origin: 'typed',
+      text: 'Anderes Gespräch.',
+      hearing: 'received',
+    });
+    voice('Was empfiehlst du?', 11400, 12100);
+    voice('Es soll matt sein. ', 9650, 11300);
+    // A late caption from the earlier topic must not become the anchor of the current exchange.
+    voice('Hat es sonntags offen?', 1200, 2400);
+    const answer = store.transcript(a, {
+      role: 'assistant',
+      origin: 'voice',
+      providerGen: 1,
+      text: 'Ich empfehle Recyclingpapier.',
+      hearing: 'uncertain',
+    })!;
+    const visible = voiceBlocks(store.conversations.history(a))
+      .get(first.sequence)!
+      .map(({ text }) => text)
+      .join('');
+    expect(visible).toBe('Die Druckerei sucht neues Papier. Es soll matt sein. Was empfiehlst du?');
+    expect(store.conversations.titles.question(a, answer)).toBe(visible);
+  } finally {
+    store.close();
+  }
 });

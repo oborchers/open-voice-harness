@@ -1,3 +1,4 @@
+import { configuredTitles } from './title-model';
 import { liveSelectionChanges } from './live-selection-changes';
 import { approvalSettings, auditConfig, auditedSettings } from './config-audit';
 import { version } from '../version';
@@ -358,11 +359,14 @@ function assembleRuntime(
   });
   for (const id of store.remoteMcp.owners(loaded.cwd)) runtimes.load(id);
   const access = { browserAuth, attachments, earcons, settings };
+  const stopTitles = configuredTitles(loaded, ports, store);
+  cleanup.unshift(stopTitles);
   const apiOptions = runtimeApi(loaded, voicePorts, runtimes, { base, jobs }, access);
   return {
     apiOptions,
     runtimes,
     close() {
+      stopTitles();
       admission.close();
       runtimes.close();
     },
@@ -386,10 +390,11 @@ function createOwnedRuntime(
     messageRouting: routing,
   });
   try {
-    const mcp = agentMcp(
-      voice.agentControl,
-      voice.services.httpBridge(voice.gate),
+    const mcp = new MessageMcp(
+      voice.agentControl.messages,
+      mcpTransport,
       routing.status,
+      voice.services.httpBridge(voice.gate),
       jobs,
     );
     return {
@@ -463,8 +468,7 @@ function runtimeApi(
     publicConfig: () => publicConfig(loaded.config, ports.liveRegistry),
     browserEffectiveConfig: () =>
       browserEffectiveConfig(loaded, ports.liveRegistry, access.settings.earcons.get()),
-    ruleFiles: () => runtimes.current().ruleFiles(),
-    instructions: (reload: boolean) => runtimes.current().instructions(reload),
+    sourceSettings: runtimes.current,
     resolveLive: () => ports.liveRegistry.resolveLive(loaded.config.values.profile).resolved,
     ...auditedSettings(access.settings, loaded.config, store, runtimes.id, {
       selection: liveSelectionChanges(ports.liveRegistry, runtimes.peek, identity),
@@ -533,15 +537,6 @@ function secureConfiguration(options: LaunchOptions) {
   const loaded = configuration(options);
   bindPolicy(loaded.config.values);
   return loaded;
-}
-
-function agentMcp(
-  control: ReturnType<typeof prepareVoice>['agentControl'],
-  http: import('@ovh/core/contracts').HttpMcpBridge,
-  status: ReturnType<typeof messageRouting>['status'],
-  jobs: AgentJobs,
-): MessageMcp {
-  return new MessageMcp(control.messages, mcpTransport, status, http, jobs);
 }
 
 function runtimeView(options: {

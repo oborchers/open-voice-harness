@@ -25,6 +25,7 @@ import type { ProviderUse, SecretSlot } from '../ingress/provider-credentials';
 import { providerChecks } from '../platform/provider-credentials';
 import { checkedProviderModels } from './model-check';
 import { SetupFailure } from '../ingress/setup';
+import { titleCredentialReference } from './title-model';
 import { searchChoices, summaryProvider } from '@ovh/live';
 import type { RuntimePorts } from './conversation-runtime';
 
@@ -143,6 +144,9 @@ function providerSnapshot(
       use: 'Web search',
       slot: 'API key',
     });
+  const title = titleCredentialReference(profile);
+  const titleUse = title && slots.has(title) ? uses.get(title) : undefined;
+  if (titleUse) titleUse.use += ', conversation titles';
   return { slots, uses };
 }
 

@@ -15,6 +15,8 @@ import type {
   CallStatus,
   BrowserEffectiveConfig,
   InstructionSettings,
+  SkillSettings,
+  SkillSettingsInput,
   RuleFiles,
   Conversation,
   ConversationAttachment,
@@ -23,6 +25,7 @@ import type {
   ConversationPage,
   ConversationSelection,
   ConversationView,
+  ConversationUsage,
   SetupInput,
   SetupResult,
   SecretSlotList,
@@ -48,6 +51,9 @@ export interface Api {
   ruleFiles(): Promise<RuleFiles>;
   instructions(): Promise<InstructionSettings>;
   reloadInstructions(): Promise<InstructionSettings>;
+  skillSettings(): Promise<SkillSettings>;
+  reloadSkills(): Promise<SkillSettings>;
+  saveSkillSettings(input: SkillSettingsInput): Promise<SkillSettings>;
   mcpSettings(): Promise<McpSettings>;
   mcpSignIn(server: string): Promise<McpSignIn>;
   mcpSignOut(server: string): Promise<void>;
@@ -71,7 +77,9 @@ export interface Api {
     id: string,
     options?: { includeAttachmentStatus: boolean },
   ): Promise<{ conversation: Conversation; entries: TranscriptEntry[] }>;
-  create(): Promise<ConversationSelection>;
+  conversationUsage(id: string, signal?: AbortSignal): Promise<ConversationUsage>;
+  create(reuseEmpty?: boolean): Promise<ConversationSelection>;
+  rename(id: string, title: string): Promise<Conversation>;
   resume(id: string): Promise<ConversationSelection>;
   /** Unfinished tasks block deletion and are returned instead. */
   remove(id: string): Promise<{ busy?: Task[] }>;
@@ -262,6 +270,9 @@ export function httpApi(
     ruleFiles: () => json('/v1/settings/rule-files'),
     instructions: () => json('/v1/settings/instructions'),
     reloadInstructions: () => json('/v1/settings/instructions', 'POST'),
+    skillSettings: () => json('/v1/settings/skills'),
+    reloadSkills: () => json('/v1/settings/skills', 'POST'),
+    saveSkillSettings: (input) => json('/v1/settings/skills', 'PUT', input),
     ...mcpSettingsApi(json),
     ...callControlApi(fetch, json),
     saveSetup: (input) => saveSetup(fetch, input),
@@ -271,7 +282,13 @@ export function httpApi(
     },
     conversations: (cursor) => json(cursor === undefined ? base : `${base}?cursor=${cursor}`),
     view: (id, options) => readConversation(json, id, options?.includeAttachmentStatus),
-    create: () => json(base, 'POST'),
+    conversationUsage: (id, signal) =>
+      fetch(`${base}/${encodeURIComponent(id)}/usage`, {
+        credentials: 'same-origin',
+        ...(signal ? { signal } : {}),
+      }).then(jsonResponse<ConversationUsage>),
+    create: (reuseEmpty) => json(reuseEmpty ? `${base}?reuseEmpty=true` : base, 'POST'),
+    rename: (id, title) => json(`${base}/${id}`, 'PATCH', { title }),
     resume: (id) => json(`${base}/${id}/resume`, 'POST'),
     async remove(id) {
       const response = await request(`${base}/${id}`, 'DELETE');

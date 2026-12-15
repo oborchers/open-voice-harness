@@ -22,6 +22,7 @@ export {
   parseHooks,
   parseMcp,
   parseConnection,
+  parseConversationRename,
   parseEvent,
   parseSession,
   parseRecord,
@@ -68,7 +69,7 @@ export { parseMcpServerInput } from './validation';
 export { parseExternalAgentSubmit, parseAgentTaskInput, parseAgentResultInput } from './validation';
 export { parseTypedMessageInput, parseAttachmentUpload } from './validation';
 
-export { parseLiveSettingsInput, parseSetupInput } from './validation';
+export { parseLiveSettingsInput, parseSetupInput, parseSkillSettingsInput } from './validation';
 export { parseCapabilityChange, parseCodingAgentTokenChange } from './validation';
 
 export { parseEarconSettingsInput } from './validation';

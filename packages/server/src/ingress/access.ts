@@ -39,6 +39,9 @@ const operations = new Map<string, Operation>([
   ['GET /v1/settings/rule-files', 'operator'],
   ['GET /v1/settings/instructions', 'operator'],
   ['POST /v1/settings/instructions', 'operator'],
+  ['GET /v1/settings/skills', 'operator'],
+  ['POST /v1/settings/skills', 'operator'],
+  ['PUT /v1/settings/skills', 'operator'],
   ['GET /v1/settings/mcp', 'mcp-settings'],
   ['POST /v1/settings/mcp/sign-in', 'mcp-settings'],
   ['POST /v1/settings/mcp/sign-out', 'mcp-settings'],
@@ -95,9 +98,10 @@ export const displayedCallEnd = /^\/v1\/call\/([A-Za-z0-9_-]+)\/end$/;
 
 const patterns: readonly [RegExp, Operation][] = [
   [/^GET \/v1\/sessions\/[^/]+\/transcript$/, 'transcript:verify'],
-  [/^(GET|DELETE) \/v1\/conversations\/[^/]+$/, 'operator'],
+  [/^(GET|PATCH|DELETE) \/v1\/conversations\/[^/]+$/, 'operator'],
   [/^POST \/v1\/conversations\/[^/]+\/(resume|messages|attachments)$/, 'operator'],
   [/^GET \/v1\/conversations\/[^/]+\/(messages|attachments)\/[^/]+$/, 'operator'],
+  [/^GET \/v1\/conversations\/[^/]+\/usage$/, 'operator'],
   [/^POST \/v1\/conversations\/[^/]+\/messages\/[^/]+\/cancel$/, 'operator'],
   [/^GET \/(?:index\.html|client\.(?:js|css)|worklet\.js|ASSET-LICENSES\.txt)?$/, 'assets'],
   [/^GET \/manifest\.webmanifest$/, 'assets'],

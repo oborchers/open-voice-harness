@@ -80,6 +80,7 @@ export function GlobInput(data: unknown): data is import('../contracts/generated
 export function GrepInput(data: unknown): data is import('../contracts/generated').GrepInput;
 export function WebFetchInput(data: unknown): data is import('../contracts/generated').WebFetchInput;
 export function PreToolInput(data: unknown): data is import('../contracts/generated').PreToolInput;
+export function NativeSkillSource(data: unknown): data is import('../contracts/generated').NativeSkillSource;
 export function SourceConfig(data: unknown): data is import('../contracts/generated').SourceConfig;
 export function IdleConfig(data: unknown): data is import('../contracts/generated').IdleConfig;
 export function AgentOption(data: unknown): data is import('../contracts/generated').AgentOption;
@@ -137,6 +138,7 @@ export function ConversationId(data: unknown): data is import('../contracts/gene
 export function TaskText(data: unknown): data is import('../contracts/generated').TaskText;
 export function EffectGuarantee(data: unknown): data is import('../contracts/generated').EffectGuarantee;
 export function Conversation(data: unknown): data is import('../contracts/generated').Conversation;
+export function ConversationRename(data: unknown): data is import('../contracts/generated').ConversationRename;
 export function SecretReference(data: unknown): data is import('../contracts/generated').SecretReference;
 export function ModelToolCall(data: unknown): data is import('../contracts/generated').ModelToolCall;
 export function ModelStep(data: unknown): data is import('../contracts/generated').ModelStep;
@@ -193,6 +195,8 @@ export function TranscriptCallVerification(data: unknown): data is import('../co
 export function TranscriptVerificationResponse(data: unknown): data is import('../contracts/generated').TranscriptVerificationResponse;
 export function ConversationPage(data: unknown): data is import('../contracts/generated').ConversationPage;
 export function ConversationView(data: unknown): data is import('../contracts/generated').ConversationView;
+export function ConversationUsageGroup(data: unknown): data is import('../contracts/generated').ConversationUsageGroup;
+export function ConversationUsage(data: unknown): data is import('../contracts/generated').ConversationUsage;
 export function ConversationSelection(data: unknown): data is import('../contracts/generated').ConversationSelection;
 export function ConversationDeleted(data: unknown): data is import('../contracts/generated').ConversationDeleted;
 export function ConversationBusy(data: unknown): data is import('../contracts/generated').ConversationBusy;
@@ -253,6 +257,10 @@ export function McpSignOut(data: unknown): data is import('../contracts/generate
 export function RuleFiles(data: unknown): data is import('../contracts/generated').RuleFiles;
 export function InstructionSnapshot(data: unknown): data is import('../contracts/generated').InstructionSnapshot;
 export function InstructionSettings(data: unknown): data is import('../contracts/generated').InstructionSettings;
+export function SkillSettingsInput(data: unknown): data is import('../contracts/generated').SkillSettingsInput;
+export function SkillSourceSelection(data: unknown): data is import('../contracts/generated').SkillSourceSelection;
+export function SkillSnapshot(data: unknown): data is import('../contracts/generated').SkillSnapshot;
+export function SkillSettings(data: unknown): data is import('../contracts/generated').SkillSettings;
 export function BrowserEffectiveConfig(data: unknown): data is import('../contracts/generated').BrowserEffectiveConfig;
 export function PublicConfig(data: unknown): data is import('../contracts/generated').PublicConfig;
 export function AdapterSettingsValues(data: unknown): data is import('../contracts/generated').AdapterSettingsValues;

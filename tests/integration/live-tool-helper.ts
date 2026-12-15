@@ -1,4 +1,9 @@
-import type { LiveSocketEvents, LiveSocketFactory, JsonValue } from '@ovh/core/contracts';
+import type {
+  AudioControl,
+  LiveSocketEvents,
+  LiveSocketFactory,
+  JsonValue,
+} from '@ovh/core/contracts';
 export type Output = { item: { call_id: string; output: string } };
 export function provider(
   observe?: (frame: Record<string, unknown>, events: LiveSocketEvents) => void,
@@ -53,13 +58,20 @@ export function provider(
     result: (id: string) => new Promise<Output>((resolve) => results.set(id, resolve)),
   };
 }
-export async function client(url: string, cleanup: (() => void)[]) {
+export async function client(
+  url: string,
+  cleanup: (() => void)[],
+  hello: Extract<AudioControl, { type: 'hello' }> = { type: 'hello', version: 1, newStart: true },
+) {
   const ws = new WebSocket(`${url.replace('http:', 'ws:')}v1/audio`, 'ovh.audio.v1');
   cleanup.push(() => ws.close());
+  let welcome: { type: string; resumeToken?: string } | undefined;
   const ready = new Promise<void>((resolve, reject) => {
     ws.onmessage = ({ data }) => {
-      if (typeof data === 'string' && (JSON.parse(data) as { type: string }).type === 'ready')
-        resolve();
+      if (typeof data !== 'string') return;
+      const message = JSON.parse(data) as { type: string; resumeToken?: string };
+      if (message.type === 'welcome') welcome = message;
+      if (message.type === 'ready') resolve();
     };
     ws.onerror = () => reject(new Error('Voice client failed'));
   });
@@ -69,9 +81,9 @@ export async function client(url: string, cleanup: (() => void)[]) {
   await new Promise<void>((resolve) => {
     ws.onopen = () => resolve();
   });
-  ws.send(JSON.stringify({ type: 'hello', version: 1, newStart: true }));
+  ws.send(JSON.stringify(hello));
   await ready;
-  return { ws, closed };
+  return { ws, closed, welcome };
 }
 
 export type GeminiFunctionCall = { id: string; name: string; args: JsonValue };

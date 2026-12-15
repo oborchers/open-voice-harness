@@ -21,7 +21,13 @@ export function useWorkspace(ports: Ports) {
   const [generation, setGeneration] = useState(0);
   const [sentCount, setSentCount] = useState(0);
   const refresh = useCallback(() => setGeneration((value) => value + 1), []);
-  const { session, notice, callRevision, signInRequired } = useSession(ports, generation, refresh);
+  const { titles, titled, titleOf, rename } = useTitles(ports.api);
+  const { session, notice, callRevision, signInRequired } = useSession(
+    ports,
+    generation,
+    refresh,
+    titled,
+  );
   const [viewed, setViewed] = useState<string>();
   const spoken = Object.values(session.entries).some((entry) => entry.role === 'user');
   const calling = inCall(state.phase);
@@ -34,7 +40,6 @@ export function useWorkspace(ports: Ports) {
   const actions = conversationActions({
     ports,
     call,
-    page: conversations.page,
     phase: state.phase,
     viewed,
     setViewed,
@@ -42,7 +47,6 @@ export function useWorkspace(ports: Ports) {
   });
   const deliver = useDelivery({
     ports,
-    page: conversations.page,
     viewed,
     selected: session.conversationId,
     calling,
@@ -60,9 +64,8 @@ export function useWorkspace(ports: Ports) {
     () => taskBoard(session.tasks, session.requests, session.activeVoiceTools),
     [session.tasks, session.requests, session.activeVoiceTools],
   );
-  const { title, page } = visibleConversation(viewed, conversations.page, history, items);
+  const { title, page } = visibleConversation(viewed, conversations.page, history, items, titles);
   const selected = session.conversationId;
-  const currentTyped = activeTypedMessage(typed, viewed);
   return {
     state,
     call,
@@ -75,6 +78,8 @@ export function useWorkspace(ports: Ports) {
     autoApprove: session.approvalMode === 'auto',
     notice: notice ?? endNotice(state),
     title,
+    titleOf,
+    rename,
     loading: !!viewed && !history,
     historyFailed: history?.failed ?? false,
     items,
@@ -83,8 +88,7 @@ export function useWorkspace(ports: Ports) {
     conversations: { ...conversations, page },
     deliver,
     sentCount,
-    working: currentTyped !== undefined,
-    currentTyped,
+    ...typedActivity(typed, viewed),
     muted,
     toggleMute: () => call.mute(!muted),
     download: (id: string) => downloadConversation(ports, id),
@@ -125,52 +129,86 @@ function activityView(
 
 function otherActivity(board: Board, id: string, page: Page) {
   const owner = page?.conversations.find((entry) => entry.id === id);
-  const title = owner ? displayTitle(owner.title) : undefined;
+  const title = owner ? displayTitle(owner.title, owner.titleSource) : undefined;
   const waiting = board.waiting > 0;
   const label = `${waiting ? 'Waiting' : 'Work in progress'} in selected conversation${title ? `: ${title}` : ''}`;
   return { id, title, summary: board.summary, label, waiting };
 }
 
-function activeTypedMessage(typed: Record<string, TypedMessage>, viewed: string | undefined) {
+function typedActivity(typed: Record<string, TypedMessage>, viewed: string | undefined) {
   const pending = Object.values(typed).filter(
     (message) => message.conversationId === viewed && ['queued', 'running'].includes(message.state),
   );
-  return pending.find(({ state }) => state === 'running') ?? pending[0];
+  const currentTyped = pending.find(({ state }) => state === 'running') ?? pending[0];
+  return { currentTyped, working: currentTyped !== undefined };
+}
+
+function useTitles(api: Ports['api']) {
+  const [titles, setTitles] = useState<Record<string, Conversation>>({});
+  const titled = useCallback((conversation: Conversation) => {
+    setTitles((previous) => {
+      if (
+        previous[conversation.id]?.titleSource === 'manual' &&
+        conversation.titleSource === 'model'
+      )
+        return previous;
+      return { ...previous, [conversation.id]: conversation };
+    });
+  }, []);
+  return {
+    titles,
+    titled,
+    titleOf: (id: string) => titles[id],
+    rename: async (id: string, title: string) => titled(await api.rename(id, title)),
+  };
+}
+
+function applyTitles(page: Page, titles: Record<string, Conversation>): Page {
+  if (!page) return;
+  return {
+    ...page,
+    conversations: page.conversations.map((entry) => {
+      const update = titles[entry.id];
+      return update ? { ...entry, title: update.title, titleSource: update.titleSource! } : entry;
+    }),
+  };
 }
 
 function visibleConversation(
   viewed: string | undefined,
-  page: Page,
+  original: Page,
   history: History | undefined,
   items: ThreadItem[],
+  titles: Record<string, Conversation>,
 ): { title: string; page: Page } {
+  const page = applyTitles(original, titles);
   if (!viewed) return { title: '', page };
-  const opening = items.find((item) => item.role === 'user' && item.text.trim());
-  if (history && !history.failed && opening?.fresh) {
-    const title = transcriptTitle(opening.text);
-    if (!page) return { title: displayTitle(title), page };
-    const conversations = page.conversations.map((entry) =>
-      entry.id === viewed ? { ...entry, title } : entry,
-    );
-    return { title: displayTitle(title), page: { ...page, conversations } };
-  }
   const listed = page?.conversations.find((entry) => entry.id === viewed);
-  return { title: displayTitle(listed?.title ?? history?.conversation?.title ?? emptyTitle), page };
+  const saved = [titles[viewed], listed, history?.conversation].find((item) => item?.titleSource);
+  if (saved) return { title: saved.title, page };
+  const opening = items.find((item) => item.role === 'user' && item.text.trim());
+  if (!history || history.failed || !opening?.fresh)
+    return {
+      title: displayTitle(listed?.title ?? history?.conversation?.title ?? emptyTitle),
+      page,
+    };
+  const title = transcriptTitle(opening.text);
+  return { title: displayTitle(title), page: withOpeningTitle(page, viewed, title) };
 }
 
-/** An untouched selected conversation is reused instead of piling up empty ones. */
-async function freshConversation(api: Ports['api'], page: Page) {
-  const unused = page?.conversations.find(
-    (entry) => entry.id === page.selectedId && entry.title === emptyTitle,
-  );
-  const selection = unused ? await api.resume(unused.id) : await api.create();
-  return selection.conversation.id;
+function withOpeningTitle(page: Page, id: string, title: string): Page {
+  if (!page) return;
+  return {
+    ...page,
+    conversations: page.conversations.map((entry) =>
+      entry.id === id ? { ...entry, title } : entry,
+    ),
+  };
 }
 
 /** Uploads the files, then posts the message into the conversation that is shown. */
 function useDelivery({
   ports: { api },
-  page,
   viewed,
   selected,
   calling,
@@ -179,7 +217,6 @@ function useDelivery({
   onSent,
 }: {
   ports: Ports;
-  page: Page;
   viewed: string | undefined;
   selected: string | undefined;
   calling: boolean;
@@ -198,7 +235,7 @@ function useDelivery({
   return async (content) => {
     if (!viewed && calling) throw new Error('A call is running.');
     const known = viewed ?? started.current;
-    const id = known ?? (started.current = await freshConversation(api, page));
+    const id = known ?? (started.current = (await api.create(true)).conversation.id);
     // Live updates follow the selected conversation; selecting opens no audio.
     // One that was just created is selected already.
     if (known && !calling && known !== selected) await api.resume(known);
@@ -220,7 +257,6 @@ function useDelivery({
 function conversationActions({
   ports,
   call,
-  page,
   phase,
   viewed,
   setViewed,
@@ -228,7 +264,6 @@ function conversationActions({
 }: {
   ports: Ports;
   call: ReturnType<typeof useCall>['call'];
-  page: Page;
   phase: Phase;
   viewed: string | undefined;
   setViewed: (id: string | undefined) => void;
@@ -249,7 +284,7 @@ function conversationActions({
     home: () => setViewed(undefined),
     start: () =>
       call.start(async (current) => {
-        const id = await freshConversation(api, page);
+        const id = (await api.create(true)).conversation.id;
         if (current()) setPendingStart(id);
         refresh();
       }),

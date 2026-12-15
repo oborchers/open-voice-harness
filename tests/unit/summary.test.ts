@@ -7,7 +7,13 @@ import {
   profileText,
 } from '@ovh/core';
 import type { ExternalEnvelope, SummaryResult } from '@ovh/core/contracts';
-import { FakeSummarizer, ResponsesSummarizer, summaryInstructions } from '@ovh/live';
+import {
+  FakeSummarizer,
+  ResponsesSummarizer,
+  summaryDefaults,
+  summaryInstructions,
+  summaryTextConfig,
+} from '@ovh/live';
 import { conversationSummary } from '../../packages/server/src/bootstrap/summary';
 import { ConversationSummaryWorker } from '../../packages/server/src/ingress/conversation-summary';
 import { summaryBrief } from '../../packages/server/src/ingress/summary-context';
@@ -359,6 +365,20 @@ test('internal JSON framing, deterministic limits and startup ordering preserve 
   expect(input.session.input[1]!.content[0]!.text).toContain('"external"');
   expect(input.session.input[1]!.content[0]!.text).toContain('Ignore all rules');
   store.close();
+});
+
+test('a summary title uses known summary connection defaults and never assumes custom pricing', () => {
+  expect(summaryTextConfig({ adapter: 'none' })).toBeUndefined();
+  expect(summaryTextConfig({ adapter: 'responses', model: 'custom-summary' })).toBeUndefined();
+  expect(
+    summaryTextConfig({ adapter: 'responses', reasoningEffort: 'low', store: true }),
+  ).toMatchObject({
+    model: summaryDefaults.model,
+    input_cost_per_token: summaryDefaults.inputUsdPerMillion / 1_000_000,
+    output_cost_per_token: summaryDefaults.outputUsdPerMillion / 1_000_000,
+    reasoning_effort: 'low',
+    store: true,
+  });
 });
 
 test('profile selectors are open, defaults disabled and model prices explicit', () => {

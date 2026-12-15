@@ -248,7 +248,7 @@ test('model transcripts and completed turns cannot keep a paused call alive afte
 
 test('a new call starts a fresh user idle window even when the previous call held attention', () => {
   const time = virtualTime();
-  const { store } = harness(undefined, time.clock);
+  const { store, ids: identity } = harness(undefined, time.clock);
   const sessionId = store.resume('/test').id;
   const guard = new CallGuard(
     {
@@ -260,7 +260,7 @@ test('a new call starts a fresh user idle window even when the previous call hel
       sessionId,
       scheduler: time.scheduler,
       live: new FakeLive(),
-      token: () => 'call-control-fixture',
+      token: () => identity.next('call'),
       backgroundWork: () => true,
     },
     { signal() {}, end() {} },

@@ -1,3 +1,5 @@
+import { eventQuery, type EventScope } from './event-scope';
+export type { EventScope } from './event-scope';
 import { UsageLedger } from './usage-ledger';
 import { diagnosticPreview, InputError, parseId, type RuntimeFailure } from './contracts';
 import type {
@@ -50,36 +52,6 @@ export class Conflict extends Error {}
 export class CursorExpired extends Error {}
 const deliverableMessages = `${queuedMessages} AND json_extract(value,'$.data.callEnded') IS NULL AND json_extract(value,'$.data.deferred') IS NULL`;
 type Row = { value: string };
-export interface EventScope {
-  folder: string;
-  own?: { owner: string; principal: string };
-}
-
-function eventQuery(after: number, sessionId?: SessionId, scope?: EventScope) {
-  const conditions = ['events.seq>?'];
-  const values: (string | number)[] = [after];
-  if (sessionId) {
-    conditions.push('events.session_id=?');
-    values.push(sessionId);
-  }
-  if (scope) {
-    conditions.push('EXISTS (SELECT 1 FROM sessions WHERE id=events.session_id AND folder=?)');
-    values.push(scope.folder);
-  }
-  if (scope?.own) {
-    conditions.push(`
-      json_extract(events.value,'$.type')='record.changed' AND (
-        (substr(json_extract(events.value,'$.data.id'),1,5)='task_' AND
-         json_extract(events.value,'$.data.data.requester')=?) OR
-        (substr(json_extract(events.value,'$.data.id'),1,4)='msg_' AND
-         json_extract(events.value,'$.data.data.principal')=?)
-      )
-    `);
-    values.push(scope.own.owner, scope.own.principal);
-  }
-  return { where: conditions.join(' AND '), values };
-}
-
 export class Store {
   readonly usage: UsageLedger;
   readonly typed: TypedInputs;

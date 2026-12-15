@@ -106,6 +106,11 @@ export type AdapterName = string;
 export type AdapterSettingValue = string | number | boolean;
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "NativeSkillSource".
+ */
+export type NativeSkillSource = "pi" | "codex" | "claude" | "opencode";
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "EffectGuarantee".
  */
 export type EffectGuarantee = "gated" | "observed" | "opaque";
@@ -545,6 +550,14 @@ export type LiveEvent =
        */
       remainingSeconds?: number;
       tokens?: LiveUsageTokens;
+      inputTokens?: number;
+      outputTokens?: number;
+      totalTokens?: number;
+      pricingGap?: "token_pricing_incomplete";
+      /**
+       * Conservative input to the existing spending limit. This is not a cost receipt.
+       */
+      limitEstimateUsd?: number;
       estimatedUsd?: number;
       priceVersion?: string;
       estimate: boolean;
@@ -1404,6 +1417,10 @@ export interface ConfigLayer {
       [k: string]: AgentProfile;
     };
     summary?: SummaryConfig;
+    /**
+     * Generate one topic title through the configured dispatcher or summarizer. Defaults to off.
+     */
+    conversation_title_model?: "off" | "text" | "summary";
     report?: ReportConfig;
     minimum_effect_guarantee?: EffectGuarantee;
     credentials?: {
@@ -1742,7 +1759,7 @@ export interface SourceConfig {
   /**
    * Optional native skill roots to include alongside shared and OVH roots.
    */
-  skill_sources?: ("pi" | "codex" | "claude" | "opencode")[];
+  skill_sources?: NativeSkillSource[];
   skill_paths?: string[];
 }
 /**
@@ -2138,6 +2155,10 @@ export interface RuntimeConfig {
       [k: string]: AgentProfile;
     };
     summary?: SummaryConfig;
+    /**
+     * Generate one topic title through the configured dispatcher or summarizer. Defaults to off.
+     */
+    conversation_title_model?: "off" | "text" | "summary";
     report?: ReportConfig;
     minimum_effect_guarantee?: EffectGuarantee;
     credentials?: {
@@ -2354,6 +2375,7 @@ export interface LiveAdapterDescriptor {
     unit: "none" | "seconds" | "tokens";
     reporting?: "delta" | "cumulative";
     pricing?: {
+      source?: string;
       version: string;
       rates: {
         [k: string]: number;
@@ -3241,6 +3263,7 @@ export interface CallStatus {
     id: string;
     conversationId: ConversationId;
     title: string;
+    titleSource?: "manual" | "model";
     state: "connecting" | "ready" | "idle" | "disconnected";
     /**
      * Seconds since the first audio handshake, including time spent reconnecting.
@@ -3730,8 +3753,19 @@ export interface Conversation {
   id: ConversationId;
   sessionId: SessionId;
   title: string;
+  /**
+   * Present for durable titles. Omitted for the local transcript title.
+   */
+  titleSource?: "manual" | "model";
   createdAt: string;
   lastActivityAt: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ConversationRename".
+ */
+export interface ConversationRename {
+  title: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -4133,6 +4167,54 @@ export interface ConversationView {
   conversation: Conversation;
   entries: TranscriptEntry[];
   nextCursor?: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ConversationUsageGroup".
+ */
+export interface ConversationUsageGroup {
+  source: string;
+  payer: "operator" | "external" | "unknown";
+  executionRoute: AgentExecutionRoute;
+  provider?: string;
+  model?: string;
+  transport?: "websocket" | "webrtc";
+  priceVersion?: string;
+  priceSource?: string;
+  requests: number;
+  credits: number;
+  seconds: number;
+  inputTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  measured: ("requests" | "credits" | "seconds" | "inputTokens" | "outputTokens" | "totalTokens")[];
+  reportedUsd: number;
+  estimatedUsd: number;
+  pricedSamples: number;
+  missing: {
+    [k: string]: number;
+  };
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ConversationUsage".
+ */
+export interface ConversationUsage {
+  time: {
+    durationMs: number;
+    complete: boolean;
+    active: boolean;
+  };
+  costs: {
+    coverageSince: string | null;
+    currency: "USD";
+    complete: boolean;
+    /**
+     * Known direct costs, or null when no direct amount was measured or estimated.
+     */
+    knownUsd: number | null;
+    totals: ConversationUsageGroup[];
+  };
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -4982,6 +5064,72 @@ export interface InstructionSettings {
   next: InstructionSnapshot;
   projectTrusted: boolean;
   skills: RuleFiles;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "SkillSettingsInput".
+ */
+export interface SkillSettingsInput {
+  scope: "global" | "project" | "folder";
+  /**
+   * Replace the native source selection, or use null to inherit it.
+   */
+  skill_sources?: NativeSkillSource[] | null;
+  /**
+   * Replace the explicit directories with absolute or home-relative paths, or use null to inherit them.
+   */
+  skill_paths?: string[] | null;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "SkillSourceSelection".
+ */
+export interface SkillSourceSelection {
+  skill_sources: {
+    value: NativeSkillSource[];
+    origin: string;
+  };
+  skill_paths: {
+    value: string[];
+    origin: string;
+  };
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "SkillSnapshot".
+ */
+export interface SkillSnapshot {
+  loadedAt: string;
+  roots: {
+    path: string;
+    kind: "standard" | "native" | "explicit";
+    scope: "global" | "project" | "profile";
+    native?: NativeSkillSource;
+    status: "disabled" | "missing" | "ready" | "error";
+    diagnostics: string[];
+  }[];
+  entries: {
+    name: string;
+    description: string;
+    installedPath: string;
+    resolvedPath: string;
+    linked: boolean;
+    root: number;
+    status: "selected" | "shadowed" | "filtered";
+  }[];
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "SkillSettings".
+ */
+export interface SkillSettings {
+  active: SkillSnapshot | null;
+  next: SkillSnapshot;
+  projectTrusted: boolean;
+  selection: SkillSourceSelection;
+  global: SkillSourceSelection;
+  folder: SkillSourceSelection | null;
+  project: SkillSourceSelection | null;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

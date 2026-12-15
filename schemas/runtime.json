@@ -1133,6 +1133,10 @@
             "summary": {
               "$ref": "#/$defs/SummaryConfig"
             },
+            "conversation_title_model": {
+              "enum": ["off", "text", "summary"],
+              "description": "Generate one topic title through the configured dispatcher or summarizer. Defaults to off."
+            },
             "report": {
               "$ref": "#/$defs/ReportConfig"
             },
@@ -1542,6 +1546,10 @@
             "summary": {
               "$ref": "#/$defs/SummaryConfig"
             },
+            "conversation_title_model": {
+              "enum": ["off", "text", "summary"],
+              "description": "Generate one topic title through the configured dispatcher or summarizer. Defaults to off."
+            },
             "report": {
               "$ref": "#/$defs/ReportConfig"
             },
@@ -1850,6 +1858,7 @@
               "type": "object",
               "additionalProperties": false,
               "properties": {
+                "source": { "type": "string", "minLength": 1 },
                 "version": {
                   "type": "string",
                   "minLength": 1
@@ -3774,6 +3783,15 @@
             "tokens": {
               "$ref": "#/$defs/LiveUsageTokens"
             },
+            "inputTokens": { "type": "number", "minimum": 0 },
+            "outputTokens": { "type": "number", "minimum": 0 },
+            "totalTokens": { "type": "number", "minimum": 0 },
+            "pricingGap": { "const": "token_pricing_incomplete" },
+            "limitEstimateUsd": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Conservative input to the existing spending limit. This is not a cost receipt."
+            },
             "estimatedUsd": {
               "type": "number",
               "minimum": 0
@@ -4701,6 +4719,9 @@
         "workingFolder"
       ]
     },
+    "NativeSkillSource": {
+      "enum": ["pi", "codex", "claude", "opencode"]
+    },
     "SourceConfig": {
       "type": "object",
       "additionalProperties": false,
@@ -4709,9 +4730,7 @@
           "description": "Optional native skill roots to include alongside shared and OVH roots.",
           "type": "array",
           "uniqueItems": true,
-          "items": {
-            "enum": ["pi", "codex", "claude", "opencode"]
-          }
+          "items": { "$ref": "#/$defs/NativeSkillSource" }
         },
         "skill_paths": {
           "type": "array",
@@ -5440,6 +5459,7 @@
                 },
                 "conversationId": { "$ref": "#/$defs/ConversationId" },
                 "title": { "type": "string" },
+                "titleSource": { "enum": ["manual", "model"] },
                 "state": { "enum": ["connecting", "ready", "idle", "disconnected"] },
                 "durationSeconds": {
                   "type": "integer",
@@ -6378,6 +6398,10 @@
         "title": {
           "type": "string"
         },
+        "titleSource": {
+          "enum": ["manual", "model"],
+          "description": "Present for durable titles. Omitted for the local transcript title."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -6388,6 +6412,19 @@
         }
       },
       "required": ["id", "sessionId", "title", "createdAt", "lastActivityAt"]
+    },
+    "ConversationRename": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "\\S"
+        }
+      },
+      "required": ["title"]
     },
     "SecretReference": {
       "type": "object",
@@ -7803,6 +7840,100 @@
         }
       },
       "required": ["conversation", "entries"]
+    },
+    "ConversationUsageGroup": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "type": "string",
+          "x-extensible-enum": [
+            "voice",
+            "reasoning",
+            "text",
+            "summary",
+            "title",
+            "builtin",
+            "tool",
+            "agent"
+          ]
+        },
+        "payer": { "enum": ["operator", "external", "unknown"] },
+        "executionRoute": { "$ref": "#/$defs/AgentExecutionRoute" },
+        "provider": { "type": "string" },
+        "model": { "type": "string" },
+        "transport": { "enum": ["websocket", "webrtc"] },
+        "priceVersion": { "type": "string" },
+        "priceSource": { "type": "string" },
+        "requests": { "type": "number", "minimum": 0 },
+        "credits": { "type": "number", "minimum": 0 },
+        "seconds": { "type": "number", "minimum": 0 },
+        "inputTokens": { "type": "number", "minimum": 0 },
+        "outputTokens": { "type": "number", "minimum": 0 },
+        "totalTokens": { "type": "number", "minimum": 0 },
+        "measured": {
+          "type": "array",
+          "items": {
+            "enum": ["requests", "credits", "seconds", "inputTokens", "outputTokens", "totalTokens"]
+          }
+        },
+        "reportedUsd": { "type": "number", "minimum": 0 },
+        "estimatedUsd": { "type": "number", "minimum": 0 },
+        "pricedSamples": { "type": "integer", "minimum": 0 },
+        "missing": {
+          "type": "object",
+          "additionalProperties": { "type": "integer", "minimum": 1 }
+        }
+      },
+      "required": [
+        "source",
+        "payer",
+        "executionRoute",
+        "requests",
+        "credits",
+        "seconds",
+        "inputTokens",
+        "outputTokens",
+        "totalTokens",
+        "measured",
+        "reportedUsd",
+        "estimatedUsd",
+        "pricedSamples",
+        "missing"
+      ]
+    },
+    "ConversationUsage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "time": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "durationMs": { "type": "number", "minimum": 0 },
+            "complete": { "type": "boolean" },
+            "active": { "type": "boolean" }
+          },
+          "required": ["durationMs", "complete", "active"]
+        },
+        "costs": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "coverageSince": { "type": ["string", "null"], "format": "date-time" },
+            "currency": { "const": "USD" },
+            "complete": { "type": "boolean" },
+            "knownUsd": {
+              "type": ["number", "null"],
+              "minimum": 0,
+              "description": "Known direct costs, or null when no direct amount was measured or estimated."
+            },
+            "totals": { "type": "array", "items": { "$ref": "#/$defs/ConversationUsageGroup" } }
+          },
+          "required": ["coverageSince", "currency", "complete", "knownUsd", "totals"]
+        }
+      },
+      "required": ["time", "costs"]
     },
     "ConversationSelection": {
       "type": "object",
@@ -9277,6 +9408,114 @@
       },
       "required": ["active", "next", "projectTrusted", "skills"]
     },
+    "SkillSettingsInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 2,
+      "properties": {
+        "scope": { "enum": ["global", "project", "folder"] },
+        "skill_sources": {
+          "description": "Replace the native source selection, or use null to inherit it.",
+          "type": ["array", "null"],
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/NativeSkillSource" }
+        },
+        "skill_paths": {
+          "description": "Replace the explicit directories with absolute or home-relative paths, or use null to inherit them.",
+          "type": ["array", "null"],
+          "items": { "type": "string", "minLength": 1 }
+        }
+      },
+      "required": ["scope"]
+    },
+    "SkillSourceSelection": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "skill_sources": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "value": { "type": "array", "items": { "$ref": "#/$defs/NativeSkillSource" } },
+            "origin": { "type": "string" }
+          },
+          "required": ["value", "origin"]
+        },
+        "skill_paths": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "value": { "type": "array", "items": { "type": "string" } },
+            "origin": { "type": "string" }
+          },
+          "required": ["value", "origin"]
+        }
+      },
+      "required": ["skill_sources", "skill_paths"]
+    },
+    "SkillSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "loadedAt": { "type": "string", "format": "date-time" },
+        "roots": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "path": { "type": "string" },
+              "kind": { "enum": ["standard", "native", "explicit"] },
+              "scope": { "enum": ["global", "project", "profile"] },
+              "native": { "$ref": "#/$defs/NativeSkillSource" },
+              "status": { "enum": ["disabled", "missing", "ready", "error"] },
+              "diagnostics": { "type": "array", "items": { "type": "string" } }
+            },
+            "required": ["path", "kind", "scope", "status", "diagnostics"]
+          }
+        },
+        "entries": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": { "type": "string" },
+              "description": { "type": "string" },
+              "installedPath": { "type": "string" },
+              "resolvedPath": { "type": "string" },
+              "linked": { "type": "boolean" },
+              "root": { "type": "integer", "minimum": 0 },
+              "status": { "enum": ["selected", "shadowed", "filtered"] }
+            },
+            "required": [
+              "name",
+              "description",
+              "installedPath",
+              "resolvedPath",
+              "linked",
+              "root",
+              "status"
+            ]
+          }
+        }
+      },
+      "required": ["loadedAt", "roots", "entries"]
+    },
+    "SkillSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "active": { "oneOf": [{ "$ref": "#/$defs/SkillSnapshot" }, { "type": "null" }] },
+        "next": { "$ref": "#/$defs/SkillSnapshot" },
+        "projectTrusted": { "type": "boolean" },
+        "selection": { "$ref": "#/$defs/SkillSourceSelection" },
+        "global": { "$ref": "#/$defs/SkillSourceSelection" },
+        "folder": { "oneOf": [{ "$ref": "#/$defs/SkillSourceSelection" }, { "type": "null" }] },
+        "project": { "oneOf": [{ "$ref": "#/$defs/SkillSourceSelection" }, { "type": "null" }] }
+      },
+      "required": ["active", "next", "projectTrusted", "selection", "global", "folder", "project"]
+    },
     "BrowserEffectiveConfig": {
       "type": "object",
       "additionalProperties": false,
@@ -9737,6 +9976,11 @@
         "response": "InstructionSettings"
       }
     },
+    "/v1/settings/skills": {
+      "get": { "response": "SkillSettings" },
+      "post": { "response": "SkillSettings" },
+      "put": { "request": "SkillSettingsInput", "response": "SkillSettings" }
+    },
     "/v1/settings/mcp": {
       "get": {
         "response": "McpSettings"
@@ -9898,7 +10142,15 @@
       },
       "post": {
         "response": "ConversationSelection",
-        "idempotent": true
+        "idempotent": true,
+        "parameters": [
+          {
+            "in": "query",
+            "name": "reuseEmpty",
+            "description": "Reuse the selected conversation if it is still unused.",
+            "schema": { "type": "boolean", "default": false }
+          }
+        ]
       }
     },
     "/v1/conversations/{id}": {
@@ -9943,6 +10195,20 @@
           }
         ]
       },
+      "patch": {
+        "request": "ConversationRename",
+        "response": "Conversation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "$ref": "#/$defs/ConversationId"
+            }
+          }
+        ]
+      },
       "delete": {
         "response": "ConversationDeleted",
         "idempotent": true,
@@ -9957,6 +10223,19 @@
           }
         ],
         "conflict": "ConversationBusy"
+      }
+    },
+    "/v1/conversations/{id}/usage": {
+      "get": {
+        "response": "ConversationUsage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": { "$ref": "#/$defs/ConversationId" }
+          }
+        ]
       }
     },
     "/v1/conversations/{id}/resume": {

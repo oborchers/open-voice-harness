@@ -17,6 +17,8 @@ Conversations from another project folder are not accessible through these route
 | `GET /v1/conversations`              | `ConversationPage`, newest created first, plus `selectedId`                                |
 | `POST /v1/conversations`             | Create and select an empty conversation, return `ConversationSelection`                    |
 | `GET /v1/conversations/{id}`         | `ConversationView`, metadata and transcript oldest first                                   |
+| `PATCH /v1/conversations/{id}`       | Change the title and return the updated `Conversation`                                     |
+| `GET /v1/conversations/{id}/usage`   | `ConversationUsage`, the viewed conversation’s call time and recorded direct costs         |
 | `POST /v1/conversations/{id}/resume` | Select this conversation and prepare its voice entry point, return `ConversationSelection` |
 | `DELETE /v1/conversations/{id}`      | Permanently remove this conversation, return deleted and selected IDs                      |
 
@@ -26,14 +28,81 @@ is complete. List cursors use creation order, so new activity does not move a
 conversation across pages. Transcript cursors use a stable increasing entry
 sequence. Creation and last activity timestamps use UTC. Titles use the first
 nonempty user transcript text, normalized and capped at 120 characters, with
-`New conversation` as the empty fallback. Title creation makes no model call.
+`New conversation` as the empty fallback. Stored titles include a
+`titleSource` of `manual` or `model`. A `PATCH` body contains a `title`
+string of up to 120 characters. Blank titles return 400. Renaming applies
+only to the specified conversation and leaves selection and the call in place.
+A name can be changed again at any time.
 
-All mutations require `Idempotency-Key`. Retrying the same operation returns its
+When starting from a blank workspace, the browser sends
+`POST /v1/conversations?reuseEmpty=true`. The server reuses the selected
+conversation only if it has no call, stored title, transcript, messages or
+tasks. A conversation named `New conversation` can still contain history.
+
+Create, resume and delete require `Idempotency-Key`. Retrying the same operation returns its
 original result without repeating selection or creation. Changing the operation
 under the same scope/key returns 409. As with other idempotent routes, an old
 successful response describes that operation, not a fresh snapshot of later
 selection. Deletion invalidates older cached responses containing the deleted
 conversation. A retry of the delete itself still succeeds.
+
+## Optional topic titles
+
+Set `profile.conversation_title_model = "text"` to use the configured
+`profile.dispatcher`, or `"summary"` to use the configured Responses summary
+connection. Omit the setting or use `"off"` to use the local title. Text
+models need configured input and output token prices and a context window
+before the harness can use them for titles. The title request uses the
+profile language and follows the selected connection's context and output
+limits and the summary connection's hourly budget when configured.
+
+After a substantive user exchange, the harness can send one background
+request with a bounded sample of that exchange. Greeting and audio checks
+keep the local title. Opening a conversation does not generate a title.
+An unknown or failed request leaves the local title and is not retried.
+A manual title takes precedence over a pending model response and survives
+restart. The voice connection is independent of title requests.
+The conversation usage view and `ovh usage` report title requests under the
+`title` source, including measured tokens, estimated amounts and unknown outcomes.
+
+## Conversation usage
+
+The operator can read usage for a conversation in the current working folder
+without selecting it or making a provider request. The response includes
+totals across all its journal receipts. It contains no receipt details or
+usage from another conversation. The installation-wide `ovh usage` command
+reports a separate total for its requested period.
+
+`time.durationMs` sums recorded calls, including the current call through the
+latest observation. `time.active` tells the client when it can advance the
+display between reads. The total excludes time between calls. A valid reconnect keeps
+the same call and confirms the intervening elapsed time. A takeover without
+a valid resume starts a new call. When a call loses its client or the process
+exits without confirming the end, the report keeps the recorded time and
+sets `time.complete` to false. Old conversations can also have incomplete
+time when earlier boundaries were pruned. A valid resume after process loss
+keeps the call identity and continues from its last known duration. The
+unobserved interval stays marked as incomplete. These measurements are independent
+of provider sessions, provider usage seconds and safety-limit timers.
+
+`costs.knownUsd` is the sum of available operator-paid amounts in US dollars.
+A recorded zero is valid. A null value means no direct amount is available.
+`costs.complete` is false when usage collection started after the
+conversation was created or any recorded direct or unknown billing route
+has a gap. Each group identifies its provider, model and transport where
+known, source, payer, execution route, and available pricing basis. The
+source is an open string so clients can retain amounts and billing routes
+when a new kind of usage is recorded.
+`measured` identifies the observed counters so absent measurements can be
+distinguished from zero. Usage billed separately by an agent is shown under
+its own route and excluded from the direct estimate. Reported usage is
+separate from a price estimate. Provider usage can arrive after hangup.
+
+GPT-Live active seconds use the recorded rate for the priced model and
+transport. WebRTC standby is flagged when observed without a metered amount.
+Gemini 4 Live applies its standard rates to supported, classified tokens.
+The estimate can omit unclassified, cached or thought tokens, and a final
+usage gap remains when the provider supplies no final reading.
 
 ## One action from a voice button
 
@@ -107,7 +176,9 @@ publish agent status. Cookie streams follow the selected conversation, remain
 scoped to it, and preserve authentication expiry and bounded replay. Bearer
 streams retain their existing global event behavior. Every event carries its
 own session ID, so a client can route events already queued before selection.
-Selection emits `conversation.selected`; a fresh snapshot and conversation read
+Title changes emit `conversation.title` with updated conversation metadata,
+including for a different conversation in the same folder. Selection emits
+`conversation.selected`; a fresh snapshot and conversation read
 recover state after an expired event cursor.
 
 Transcript storage is independent of summary journal compaction and event

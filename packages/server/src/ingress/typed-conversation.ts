@@ -54,6 +54,7 @@ export interface TypedConversationOptions {
   tools(): LiveTool[];
   runToolBatch: ToolBatchRunner;
   instructions(): string;
+  captureContext(): <T>(work: () => T) => T;
   liveReply?(): string;
   gate: EffectGate;
   live: LiveAdapter;
@@ -139,8 +140,9 @@ export class TypedConversation {
       const audio = this.options.audio();
       audio.typedActivity(true);
       const start = audio.callState.active ? store.voice.transcriptStart(session) : undefined;
-      const instructions = profileText(this.options.instructions());
-      this.tail = this.tail.then(() => this.run(id, start, instructions));
+      const context = this.options.captureContext();
+      const instructions = context(() => profileText(this.options.instructions()));
+      this.tail = this.tail.then(() => context(() => this.run(id, start, instructions)));
     }
     return store.typed.get(id)!;
   }

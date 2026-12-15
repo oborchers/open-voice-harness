@@ -1,5 +1,5 @@
 import { InputError } from '@ovh/core/contracts';
-import { Conflict, conversationId } from '@ovh/core';
+import { Conflict, conversationId, parseConversationRename } from '@ovh/core';
 import type { Store } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
 import type {
@@ -10,6 +10,8 @@ import type {
   SessionId,
   Task,
 } from '@ovh/core/contracts';
+
+import { readJson } from './request-json';
 
 export interface ConversationControl {
   current(): SessionId;
@@ -75,67 +77,116 @@ interface ConversationApiOptions {
 }
 
 export function conversationApi(options: ConversationApiOptions) {
-  const { store, folder, control, attachments } = options;
-  const selection = (id: SessionId) =>
-    voiceSelection(store, folder, id, selectedTransport(options.transport));
-  return (request: Request, sender: string): Response | undefined => {
+  return async (request: Request, sender: { principal: string; valid: () => boolean }) => {
     const url = new URL(request.url);
     if (!isConversationPath(url.pathname)) return;
-    const match = /^\/v1\/conversations(?:\/([^/]+)(\/resume)?)?$/.exec(url.pathname);
+    const match = /^\/v1\/conversations(?:\/([^/]+)(?:\/(resume|usage))?)?$/.exec(url.pathname);
     if (!match) return Response.json({ error: 'Route not found' }, { status: 404 });
     const id = match[1] ? parseId('conv', match[1]) : undefined;
-    const action = id ? (match[2] ? 'resume' : 'item') : 'collection';
+    const action = id ? (match[2] ?? 'item') : 'collection';
     const operation = `${request.method}:${action}`;
-    if (operation === 'GET:collection')
-      return Response.json({
-        ...store.conversations.list(
-          folder,
-          integer(url, 'limit', 50, 100),
-          integer(url, 'cursor', Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER),
-        ),
-        ...(attachments ? { attachments: attachments.policy } : {}),
-      });
-    if (operation === 'GET:item') return readPage(options, url, id!);
+    if (request.method === 'GET') return readConversation(options, url, action, id);
+    if (operation === 'PATCH:item') return renameConversation(options, request, id!, sender.valid);
     if (!['POST:collection', 'POST:resume', 'DELETE:item'].includes(operation))
       return Response.json({ error: 'Route not found' }, { status: 404 });
-    let removed: SessionId | undefined, replacement: SessionId | undefined;
-    let rollback: (() => void) | undefined;
-    let result: unknown;
-    try {
-      result = store.mutate(
-        `${sender}:conversation:${folder}:${url.pathname}`,
-        request.headers.get('idempotency-key') ?? '',
-        request.method,
-        () => {
-          if (operation === 'POST:collection') {
-            const session = store.create(folder);
-            control.select(session.id);
-            return selection(session.id);
-          }
-          const conversation = store.conversations.get(folder, id!);
-          if (operation === 'POST:resume') {
-            control.select(conversation.sessionId);
-            return selection(conversation.sessionId);
-          }
-          const tasks = store.snapshot(conversation.sessionId).tasks;
-          if (tasks.length) throw new ConversationBusy(tasks);
-          if (store.typed.pending(conversation.sessionId))
-            throw new Conflict('Conversation has unfinished typed messages');
-          rollback = control.prepareDelete?.(conversation.sessionId);
-          if (control.current() === conversation.sessionId) replacement = store.create(folder).id;
-          removed = conversation.sessionId;
-          store.conversations.remove(conversation.sessionId);
-          return { deletedId: id!, selectedId: conversationId(replacement ?? control.current()) };
-        },
-      );
-    } catch (error) {
-      rollback?.();
-      throw error;
-    }
-    if (replacement) control.select(replacement);
-    if (removed) control.remove(removed);
-    return Response.json(result);
+    return mutateConversation(options, request, url, sender.principal, { operation, id });
   };
+}
+
+function mutateConversation(
+  options: ConversationApiOptions,
+  request: Request,
+  url: URL,
+  principal: string,
+  { operation, id }: { operation: string; id: ConversationId | undefined },
+) {
+  const { store, folder, control } = options;
+  const reuse = operation === 'POST:collection' && url.searchParams.get('reuseEmpty') === 'true';
+  const selection = (id: SessionId) =>
+    voiceSelection(store, folder, id, selectedTransport(options.transport));
+  let removed: SessionId | undefined, replacement: SessionId | undefined;
+  let rollback: (() => void) | undefined;
+  let result: unknown;
+  try {
+    result = store.mutate(
+      `${principal}:conversation:${folder}:${url.pathname}`,
+      request.headers.get('idempotency-key') ?? '',
+      reuse ? 'POST:reuseEmpty' : request.method,
+      () => {
+        if (operation === 'POST:collection') {
+          const current = control.current();
+          if (reuse && store.conversations.unused(current)) return selection(current);
+          const session = store.create(folder);
+          control.select(session.id);
+          return selection(session.id);
+        }
+        const conversation = store.conversations.get(folder, id!);
+        if (operation === 'POST:resume') {
+          control.select(conversation.sessionId);
+          return selection(conversation.sessionId);
+        }
+        const tasks = store.snapshot(conversation.sessionId).tasks;
+        if (tasks.length) throw new ConversationBusy(tasks);
+        if (store.typed.pending(conversation.sessionId))
+          throw new Conflict('Conversation has unfinished typed messages');
+        rollback = control.prepareDelete?.(conversation.sessionId);
+        if (control.current() === conversation.sessionId) replacement = store.create(folder).id;
+        removed = conversation.sessionId;
+        store.conversations.remove(conversation.sessionId);
+        return { deletedId: id!, selectedId: conversationId(replacement ?? control.current()) };
+      },
+    );
+  } catch (error) {
+    rollback?.();
+    throw error;
+  }
+  if (replacement) control.select(replacement);
+  if (removed) control.remove(removed);
+  return Response.json(result);
+}
+
+async function renameConversation(
+  { store, folder }: ConversationApiOptions,
+  request: Request,
+  id: ConversationId,
+  allowed: () => boolean,
+): Promise<Response> {
+  const { title } = parseConversationRename(await readJson(request));
+  if (!allowed()) return Response.json({ error: 'Credential expired or revoked' }, { status: 401 });
+  const conversation = store.transaction(() => {
+    const result = store.conversations.rename(folder, id, title.trim());
+    store.recordEvent(result.sessionId, 'conversation.title', result);
+    return result;
+  });
+  return Response.json(conversation);
+}
+
+function readConversation(
+  options: ConversationApiOptions,
+  url: URL,
+  action: string,
+  id?: ConversationId,
+): Response {
+  const { store, folder, attachments } = options;
+  if (action === 'collection')
+    return Response.json({
+      ...store.conversations.list(
+        folder,
+        integer(url, 'limit', 50, 100),
+        integer(url, 'cursor', Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER),
+      ),
+      ...(attachments ? { attachments: attachments.policy } : {}),
+    });
+  if (action === 'item') return readPage(options, url, id!);
+  if (action !== 'usage') return Response.json({ error: 'Route not found' }, { status: 404 });
+  const { sessionId, createdAt } = store.conversations.get(folder, id!);
+  return Response.json(
+    {
+      time: store.voice.calls.total(sessionId),
+      costs: store.usage.conversation(sessionId, createdAt),
+    },
+    { headers: { 'Cache-Control': 'no-store' } },
+  );
 }
 
 function voiceSelection(

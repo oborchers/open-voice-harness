@@ -3,6 +3,8 @@ import { parseId } from '@ovh/core/contracts';
 import type {
   AdapterSettingsValues,
   CallStatus,
+  ConversationUsage,
+  ConversationUsageGroup,
   InstructionSettings,
   LiveAdapterDescriptor,
   LiveSettings,
@@ -10,6 +12,8 @@ import type {
   LiveSelectionStatus,
   McpServerStatus,
   McpToolReload,
+  SkillSettings,
+  SkillSourceSelection,
 } from '@ovh/core/contracts';
 import { unregisterDom, registerDom } from './web-dom';
 import { afterAll, afterEach, beforeAll, expect, spyOn, test } from 'bun:test';
@@ -133,6 +137,180 @@ test('the call layout fits the visual viewport with a keyboard and respects pinc
     if (descriptor) Object.defineProperty(window, 'visualViewport', descriptor);
     else Reflect.deleteProperty(window, 'visualViewport');
   }
+});
+
+test('conversation usage preserves the amount and billing route of a new source', async () => {
+  const app = fakes();
+  app.ports.api.conversationUsage = () =>
+    Promise.resolve({
+      time: { durationMs: 12000, complete: true, active: false },
+      costs: {
+        coverageSince: '2026-12-15T12:00:00.000Z',
+        currency: 'USD',
+        complete: true,
+        knownUsd: null,
+        totals: [
+          {
+            source: 'future_source',
+            payer: 'external',
+            executionRoute: 'agent_managed',
+            provider: 'Test provider',
+            requests: 1,
+            credits: 0,
+            seconds: 0,
+            inputTokens: 0,
+            outputTokens: 0,
+            totalTokens: 0,
+            measured: ['requests'],
+            reportedUsd: 1.25,
+            estimatedUsd: 0,
+            pricedSamples: 1,
+            missing: {},
+          },
+        ],
+      },
+    });
+  await render(app);
+  await click('Start conversation');
+  const summary = all().find(
+    (node) => node.tagName === 'SUMMARY' && node.textContent.includes('Conversation usage'),
+  );
+  expect(summary?.textContent).toContain('Direct cost unavailable');
+  await push(() => summary!.click());
+  const breakdown = document.querySelector('[aria-label="Usage breakdown"]');
+  expect(breakdown?.textContent).toContain('Other usage');
+  expect(breakdown?.textContent).toContain('Billed separately by agent');
+  const amount = new Intl.NumberFormat(undefined, {
+    style: 'currency',
+    currency: 'USD',
+    currencyDisplay: 'code',
+  }).format(1.25);
+  expect(breakdown?.textContent).toContain(amount);
+});
+
+const usageReading: ConversationUsage = {
+  time: { durationMs: 12000, complete: true, active: false },
+  costs: {
+    currency: 'USD',
+    coverageSince: '2026-12-15T12:00:00.000Z',
+    knownUsd: 0.25,
+    complete: true,
+    totals: [],
+  },
+};
+
+test('usage refresh waits for visibility, preserves the last reading on network failure, and clears it on denial', async () => {
+  const app = fakes();
+  let visible = false;
+  let requests = 0;
+  let resolve!: (value: ConversationUsage) => void;
+  let next = () =>
+    new Promise<ConversationUsage>((done) => {
+      resolve = done;
+    });
+  app.env.pageVisible = () => visible;
+  app.ports.api.conversationUsage = () => {
+    requests++;
+    return next();
+  };
+  await render(app);
+  await click('Start conversation');
+  expect(page()).toContain('Loading conversation usage');
+  expect(requests).toBe(0);
+  visible = true;
+  await push(app.env.tick);
+  await push(app.env.tick);
+  expect(requests).toBe(1);
+  await push(() => resolve(usageReading));
+  expect(page()).toContain('Total call time 0:12');
+  expect(page()).toContain('Estimated direct cost');
+
+  next = () => Promise.reject(new Error('Network failed'));
+  await push(app.env.tick);
+  expect(page()).toContain('Last available reading');
+  expect(page()).toContain('Estimated direct cost');
+
+  next = () => Promise.reject(new ApiError(403));
+  await push(app.env.tick);
+  expect(page()).toContain('Conversation usage is unavailable');
+  expect(page()).not.toContain('Estimated direct cost');
+
+  next = () => Promise.resolve(usageReading);
+  await push(app.env.tick);
+  expect(page()).toContain('Estimated direct cost');
+  expect(page()).not.toContain('Last available reading');
+});
+
+const knownUsageGroup: ConversationUsageGroup = {
+  source: 'voice',
+  payer: 'operator',
+  executionRoute: 'direct_model_api',
+  model: 'test-model',
+  transport: 'websocket',
+  measured: ['requests', 'inputTokens'],
+  requests: 2,
+  credits: 0,
+  seconds: 0,
+  inputTokens: 0,
+  outputTokens: 0,
+  totalTokens: 0,
+  reportedUsd: 0,
+  estimatedUsd: 0.0000001,
+  pricedSamples: 1,
+  missing: {},
+  priceVersion: '2026-12-15',
+};
+
+test('partial usage keeps recorded time, tiny amounts, measured zero and gaps distinguishable', async () => {
+  const app = fakes();
+  const external: ConversationUsageGroup = {
+    ...knownUsageGroup,
+    source: 'agent',
+    payer: 'external',
+    executionRoute: 'agent_managed',
+  };
+  const unpriced: ConversationUsageGroup = {
+    ...knownUsageGroup,
+    source: 'tool',
+    pricedSamples: 0,
+    missing: { amount_unavailable: 2, other_gap: 1 },
+  };
+  app.ports.api.conversationUsage = () =>
+    Promise.resolve({
+      time: { durationMs: 42000, complete: false, active: true },
+      costs: {
+        ...usageReading.costs,
+        knownUsd: knownUsageGroup.estimatedUsd,
+        complete: false,
+        totals: [external, unpriced, knownUsageGroup],
+      },
+    });
+  await render(app);
+  await click('Start conversation');
+  expect(page()).toContain('Total call time 0:42 recorded');
+  expect(page()).toContain('Estimated direct cost <');
+  expect(page()).toContain('(partial)');
+  expect(page()).toContain('Some call time could not be recovered');
+  expect(page()).toContain('Some direct costs are missing');
+  const rows = [...document.querySelectorAll('[aria-label="Usage breakdown"] li')].map(
+    (row) => row.textContent,
+  );
+  expect(rows[0]).toContain('Voice · Direct API billing');
+  expect(rows[0]).toContain('2 requests');
+  expect(rows[0]).toContain('0 input tokens');
+  expect(rows[0]).toContain('Adapter pricing');
+  expect(rows[1]).toContain('Price unavailable (2)');
+  expect(rows[1]).toContain('Cost evidence missing');
+  expect(rows[2]).toContain('Billed separately by agent');
+
+  app.ports.api.conversationUsage = () =>
+    Promise.resolve({
+      time: { durationMs: 0, complete: false, active: false },
+      costs: { ...usageReading.costs, knownUsd: null, complete: false },
+    });
+  await push(app.env.tick);
+  expect(page()).toContain('Total call time Unavailable');
+  expect(page()).toContain('Direct cost unavailable');
 });
 
 test('the local call view keeps microphone, output, warnings and input with their owner', async () => {
@@ -1067,6 +1245,70 @@ test('deleting asks first, explains unfinished work and leaves the deleted view'
   expect(named('Release notes')).toBeUndefined();
   expect(page()).toContain('What can I do for you?');
 });
+test('rename validates the title and keeps the editor open for a retry', async () => {
+  const app = fakes();
+  await render(app);
+  await openOptions('Release notes');
+  await click('Rename');
+  const input = document.querySelector<HTMLInputElement>('#conversation-title')!;
+  expect(input.value).toBe('Release notes');
+  const change = (title: string) =>
+    push(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, title);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  await change('  ');
+  expect(get('Save').hasAttribute('disabled')).toBe(true);
+  await push(() =>
+    input.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })),
+  );
+  expect(app.log).not.toContain('rename');
+  await change('x'.repeat(121));
+  expect(page()).toContain('Use up to 120 characters.');
+  expect(get('Save').hasAttribute('disabled')).toBe(true);
+  await change('  Print run  ');
+  app.fail.add('rename');
+  await click('Save');
+  expect(page()).toContain('Could not save the title. Try again.');
+  expect(input.value).toBe('  Print run  ');
+  app.fail.delete('rename');
+  await click('Save');
+  expect(named('Options for Print run')).toBeDefined();
+  await openOptions('Print run');
+  await click('Rename');
+  await click('Cancel');
+  expect(named('Save')).toBeUndefined();
+  expect(app.log.filter((line) => line === 'rename')).toHaveLength(2);
+});
+
+test('a saved title updates a viewed live conversation and takes precedence over fresh fragments', async () => {
+  const app = fakes();
+  await render(app);
+  await click('Start conversation');
+  const id = conversationId(1);
+  const original = (await app.ports.api.view(id)).conversation;
+  const conversation = { ...original, title: 'Paper order', titleSource: 'model' };
+  const publishTitle = (data: typeof conversation, seq: number) =>
+    app.events().event({
+      ...record(null),
+      type: 'conversation.title',
+      sessionId: original.sessionId,
+      data,
+      seq,
+    });
+  await push(() => publishTitle(conversation, 2));
+  expect(named('Options for Paper order')).toBeDefined();
+  await push(() =>
+    publishTitle({ ...conversation, title: 'New conversation', titleSource: 'manual' }, 3),
+  );
+  await push(() => app.events().event(spoken(entry(1, 4, 'user', 'Further voice transcript'))));
+  await push(() => publishTitle(conversation, 5));
+  expect(named('Options for New conversation')).toBeDefined();
+  expect(document.querySelector('header')?.textContent).toContain('New conversation');
+  expect(page()).toContain('Further voice transcript');
+  expect(app.log.filter((line) => line.startsWith('resume'))).toEqual([]);
+});
+
 test('export retries the requested history and downloads once after a successful read', async () => {
   const app = fakes([narrowQuery]);
   const id = conversationId(2);
@@ -2643,6 +2885,196 @@ test('Personalization can retry a reload and keeps the active call rules visible
   expect(active?.textContent).toContain('./CLAUDE.md');
   expect(active?.textContent).not.toContain('./AGENTS.md');
   expect(activePanel().textContent).toContain('Rules reloaded');
+});
+
+test('Personalization keeps the current skill catalog visible through a reload and reports its sources', async () => {
+  const app = fakes();
+  const base = await app.ports.api.skillSettings();
+  const next: SkillSettings['next'] = {
+    loadedAt: '2026-12-15T12:00:00.000Z',
+    roots: [
+      { path: '/shared', kind: 'standard', scope: 'global', status: 'ready', diagnostics: [] },
+      { path: '/project', kind: 'standard', scope: 'project', status: 'missing', diagnostics: [] },
+      {
+        path: '/pi',
+        kind: 'native',
+        native: 'pi',
+        scope: 'global',
+        status: 'ready',
+        diagnostics: [],
+      },
+      { path: '/missing', kind: 'explicit', scope: 'profile', status: 'missing', diagnostics: [] },
+      {
+        path: '/manual',
+        kind: 'explicit',
+        scope: 'profile',
+        status: 'error',
+        diagnostics: ['/manual: Directory read failed', '/manual/folder: Folder read failed'],
+      },
+    ],
+    entries: [
+      {
+        name: 'review',
+        description: 'From Pi',
+        installedPath: '/pi/review/SKILL.md',
+        resolvedPath: '/pi/review/SKILL.md',
+        linked: false,
+        root: 2,
+        status: 'shadowed',
+      },
+      {
+        name: 'review',
+        description: 'From shared',
+        installedPath: '/shared/review/SKILL.md',
+        resolvedPath: '/target/review/SKILL.md',
+        linked: true,
+        root: 0,
+        status: 'selected',
+      },
+      {
+        name: 'filtered',
+        description: 'Filtered description',
+        installedPath: '/manual/filtered/SKILL.md',
+        resolvedPath: '/manual/filtered/SKILL.md',
+        linked: false,
+        root: 4,
+        status: 'filtered',
+      },
+    ],
+  };
+  const shared: SkillSourceSelection = {
+    skill_sources: { value: [], origin: 'global-settings' },
+    skill_paths: { value: ['/manual'], origin: 'profile:global:work' },
+  };
+  const folder: SkillSourceSelection = {
+    skill_sources: { value: ['pi'], origin: 'imported-profile' },
+    skill_paths: { value: ['/missing', '/manual'], origin: 'folder-settings' },
+  };
+  app.ports.api.skillSettings = () =>
+    Promise.resolve({
+      ...base,
+      next,
+      active: next,
+      selection: folder,
+      global: shared,
+      folder,
+    });
+  const reply = Promise.withResolvers<SkillSettings>();
+  const load = spyOn(app.ports.api, 'reloadSkills')
+    .mockRejectedValueOnce(new Error('Offline'))
+    .mockImplementation(() => reply.promise);
+  await settings(app);
+  await click('Personalization');
+  for (const label of [
+    'Skills for the active call',
+    'the imported configuration',
+    'working folder settings',
+    'Lower priority',
+    'Excluded by skill filter',
+    '/target/review/SKILL.md',
+    'Directory read failed',
+    '/manual/folder: Folder read failed',
+    'Directory not found',
+    'A different setting takes priority here',
+  ])
+    expect(activePanel().textContent).toContain(label);
+  await click('Reload skills');
+  expect(activePanel().querySelector('[role="alert"]')?.textContent).toContain('Try again.');
+  expect(activePanel().textContent).toContain('From shared');
+  await click('Reload skills');
+  await click('Reload skills');
+  expect(load).toHaveBeenCalledTimes(2);
+  expect(activePanel().textContent).toContain('Reloading skills');
+  await push(() => reply.resolve({ ...base, selection: shared, global: shared }));
+  expect(activePanel().textContent).toContain('Skills reloaded');
+  expect(activePanel().textContent).toContain('No skills found');
+  expect(activePanel().textContent).toContain('shared profile');
+});
+
+test('Personalization edits a trusted scope, retries an invalid directory and resets its preferences', async () => {
+  const app = fakes();
+  const base = await app.ports.api.skillSettings();
+  const shared: SkillSourceSelection = {
+    skill_sources: { value: [], origin: 'global' },
+    skill_paths: { value: [], origin: 'global' },
+  };
+  const project: SkillSourceSelection = {
+    skill_sources: { value: ['codex'], origin: 'project-settings' },
+    skill_paths: { value: ['/configured'], origin: 'profile:project:work' },
+  };
+  const configured: SkillSettings = {
+    ...base,
+    global: shared,
+    project,
+    projectTrusted: true,
+    selection: project,
+  };
+  app.ports.api.skillSettings = () => Promise.resolve(configured);
+  const pending = Promise.withResolvers<SkillSettings>();
+  const save = spyOn(app.ports.api, 'saveSkillSettings')
+    .mockRejectedValueOnce(new ApiError(400, 'Enter an absolute directory path'))
+    .mockImplementationOnce(() => pending.promise)
+    .mockResolvedValue(configured);
+  await settings(app);
+  await click('Personalization');
+  const scope = activePanel().querySelector('select')!;
+  await push(() => {
+    scope.value = 'project';
+    scope.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  expect(activePanel().textContent).toContain('trusted folder profile');
+  const native = (name: string) =>
+    [...activePanel().querySelectorAll<HTMLInputElement>('input[type=checkbox]')].find(
+      (input) => input.closest('label')?.textContent === name,
+    )!;
+  await push(() => native('Codex').click());
+  await push(() => native('Pi').click());
+  await click('Remove /configured');
+  const input = activePanel().querySelector<HTMLInputElement>(
+    '[aria-describedby="skill-directory-format"]',
+  )!;
+  await push(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+      input,
+      '/added',
+    );
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter' }));
+  });
+  await click('Save skill sources');
+  expect(activePanel().querySelector('[role="alert"]')?.textContent).toContain(
+    'Enter an absolute directory path',
+  );
+  await click('Save skill sources');
+  expect(activePanel().textContent).toContain('Saving skill sources');
+  await click('Save skill sources');
+  expect(save).toHaveBeenCalledTimes(2);
+  expect(save).toHaveBeenLastCalledWith({
+    scope: 'project',
+    skill_sources: ['pi'],
+    skill_paths: ['/added'],
+  });
+  await push(() =>
+    pending.resolve({
+      ...configured,
+      project: {
+        skill_sources: { value: ['pi'], origin: 'project-settings' },
+        skill_paths: { value: ['/added'], origin: 'project-settings' },
+      },
+    }),
+  );
+  expect(activePanel().textContent).toContain('Skill sources saved');
+  await click('Use inherited sources');
+  expect(save).toHaveBeenLastCalledWith({
+    scope: 'project',
+    skill_sources: null,
+    skill_paths: null,
+  });
+  await push(() => native('Codex').click());
+  await push(() => native('Codex').click());
+  await click('Remove /configured');
+  await click('Save skill sources');
+  expect(save).toHaveBeenLastCalledWith({ scope: 'project', skill_paths: [] });
 });
 
 test('MCP settings show profile membership, authorize and remove a shared grant', async () => {

@@ -29,3 +29,4 @@ export {
   restoreTransition,
 } from './bootstrap/migrate-settings';
 export { readUsage } from './bootstrap/usage';
+export { updateInstallation } from './platform/installation-update';

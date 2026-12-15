@@ -62,7 +62,7 @@ function browserSettingsStorage({ home, cwd, workspace }: SettingsLocation, prof
     save(this: void, live: LiveSettingsInput, earcons: EarconSettingsInput) {
       if (workspace)
         updateWorkspaceSettings(workspace.path, (settings) => {
-          settings.browser = { live, earcons };
+          settings.browser = { ...settings.browser, live, earcons };
         });
       else writeLayer(path, { live, earcons });
     },

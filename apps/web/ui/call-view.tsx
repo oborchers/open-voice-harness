@@ -38,7 +38,7 @@ export function useCallView({
   answerNotice: ReactNode;
 }) {
   const authorized = !ws.signInRequired && (auth === 'signed-in' || auth === 'none');
-  const activeCall = useActiveCall(ports, authorized, ws.callStatusRevision);
+  const activeCall = titledCall(useActiveCall(ports, authorized, ws.callStatusRevision), ws);
   const [screen, setScreen] = useState<{ target: CallViewTarget; shown: boolean }>();
   const reported = activeCall.call;
   const fitted = ws.calling || !!reported;
@@ -92,6 +92,16 @@ export function useCallView({
       />
     ),
   };
+}
+
+function titledCall(reading: Reading, ws: Workspace): Reading {
+  const title = reading.call && ws.titleOf(reading.call.conversationId);
+  return reading.call && title
+    ? {
+        ...reading,
+        call: { ...reading.call, title: title.title, titleSource: title.titleSource! },
+      }
+    : reading;
 }
 
 function callViewState(target: CallViewTarget, status: Reading, ws: Workspace) {
@@ -333,9 +343,11 @@ function CallView({
   const { dialog, heading } = useCallDialog(shown);
   const view = callViewState(target, status, ws);
   const viewedTitle = ws.viewed === target.call.conversationId ? ws.title : undefined;
-  const title = view.call
-    ? displayTitle(view.call.title)
-    : viewedTitle || displayTitle(target.call.title);
+  const call = view.call ?? target.call;
+  const title =
+    ws.titleOf(call.conversationId)?.title ||
+    viewedTitle ||
+    displayTitle(call.title, call.titleSource);
   const belongsHere = target.call.conversationId === ws.live;
   const spacious =
     view.connected &&

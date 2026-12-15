@@ -1,3 +1,4 @@
+import { ConversationTitles } from './conversation-titles';
 import { conversationId } from './backend-contracts';
 import {
   joinsVoiceContribution,
@@ -32,6 +33,8 @@ interface Metadata {
   session_id: SessionId;
   created_at: string;
   activity_at: string;
+  title: string;
+  title_state: Conversation['titleSource'] | 'attempted' | null;
 }
 interface Row {
   sequence: number;
@@ -69,11 +72,14 @@ interface PendingRecording {
 }
 /** One durable session is one conversation, independent of call/provider generations. */
 export class Conversations {
+  readonly titles: ConversationTitles;
   private readonly recordings = new Map<SessionId, PendingRecording>();
   constructor(
     private readonly db: DatabasePort,
     private readonly clock: Clock,
-  ) {}
+  ) {
+    this.titles = new ConversationTitles(db);
+  }
   create(id: SessionId): void {
     const time = this.clock.now();
     this.db
@@ -106,13 +112,37 @@ export class Conversations {
     return this.metadata(row);
   }
   private metadata(row: Metadata): Conversation {
+    const source =
+      row.title_state === 'manual' || row.title_state === 'model' ? row.title_state : undefined;
     return {
       id: conversationId(row.session_id),
       sessionId: row.session_id,
-      title: this.openingTitle(row.session_id) || 'New conversation',
+      title: source ? row.title : this.openingTitle(row.session_id) || 'New conversation',
+      ...(source ? { titleSource: source } : {}),
       createdAt: row.created_at,
       lastActivityAt: row.activity_at,
     };
+  }
+  unused(id: SessionId): boolean {
+    return Boolean(
+      this.db
+        .query(
+          `SELECT 1 FROM conversations WHERE session_id=?1
+      AND title_state IS NULL
+      AND (SELECT json_extract(value,'$.clientGen') FROM sessions WHERE id=?1)=0
+      AND NOT EXISTS (SELECT 1 FROM transcript WHERE session_id=?1)
+      AND NOT EXISTS (SELECT 1 FROM records WHERE session_id=?1)
+      AND NOT EXISTS (SELECT 1 FROM typed_inputs WHERE session_id=?1)`,
+        )
+        .get(id),
+    );
+  }
+  rename(folder: string, id: ConversationId, title: string): Conversation {
+    const conversation = this.get(folder, id);
+    this.db
+      .query("UPDATE conversations SET title=?,title_state='manual' WHERE session_id=?")
+      .run(title, conversation.sessionId);
+    return { ...conversation, title, titleSource: 'manual' };
   }
   private openingTitle(id: SessionId): string {
     const row = this.db

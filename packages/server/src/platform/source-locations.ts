@@ -1,15 +1,15 @@
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import type { RuntimeConfig, SourceConfig } from '@ovh/core/contracts';
+import type { NativeSkillSource, RuntimeConfig, SkillSnapshot } from '@ovh/core/contracts';
 import { absolute, environment, globalFolder } from './runtime';
 
-type NativeSkillSource = NonNullable<SourceConfig['skill_sources']>[number];
 const nativeSkillOrder: readonly NativeSkillSource[] = ['pi', 'codex', 'opencode', 'claude'];
 
+export type SkillRoot = Omit<SkillSnapshot['roots'][number], 'status' | 'diagnostics'>;
 export interface SourceLocation {
-  name: string;
+  name: 'global' | 'project';
   ruleRoot?: string;
-  skills: string[];
+  skills: SkillRoot[];
   agents: { root: string; format: 'claude-markdown' | 'codex-toml' | 'opencode-markdown' }[];
 }
 export interface SourceWorkspace {
@@ -58,15 +58,17 @@ function projectFolders({ cwd, home, config }: SourceWorkspace): string[] {
   return chain;
 }
 function nativeLocation(
-  name: string,
+  name: SourceLocation['name'],
   roots: Record<NativeSkillSource, string>,
-  enabled: readonly NativeSkillSource[],
 ): SourceLocation {
   return {
     name,
-    skills: nativeSkillOrder
-      .filter((source) => enabled.includes(source))
-      .map((source) => join(roots[source], 'skills')),
+    skills: nativeSkillOrder.map((native) => ({
+      kind: 'native',
+      native,
+      path: join(roots[native], 'skills'),
+      scope: name,
+    })),
     agents: [
       { root: join(roots.codex, 'agents'), format: 'codex-toml' },
       { root: join(roots.opencode, 'agents'), format: 'opencode-markdown' },
@@ -74,40 +76,36 @@ function nativeLocation(
     ],
   };
 }
+function standardRoots(location: SourceLocation, ...paths: string[]) {
+  location.skills.push(
+    ...paths.map((path) => ({ kind: 'standard', scope: location.name, path }) as const),
+  );
+}
 export function sourceLocations(loaded: SourceWorkspace): SourceLocation[] {
   // An explicit OVH home isolates native discovery beside that home, including in tests.
   const standard = resolve(loaded.home) === globalFolder();
   const user = userFolder(loaded.home);
   const xdg = (standard && environment('XDG_CONFIG_HOME')) || join(user, '.config');
-  const enabled = loaded.config.values.profile.sources?.skill_sources ?? [];
-  const pi = standard && enabled.includes('pi') && environment('PI_CODING_AGENT_DIR');
-  const global = nativeLocation(
-    'global',
-    {
-      pi: pi ? absolute(pi === '~' ? '~/' : pi, '.') : join(user, '.pi/agent'),
-      codex: (standard && environment('CODEX_HOME')) || join(user, '.codex'),
-      claude: (standard && environment('CLAUDE_CONFIG_DIR')) || join(user, '.claude'),
-      opencode: join(xdg, 'opencode'),
-    },
-    enabled,
-  );
+  const pi = standard && environment('PI_CODING_AGENT_DIR');
+  const global = nativeLocation('global', {
+    pi: pi ? absolute(pi === '~' ? '~/' : pi, '.') : join(user, '.pi/agent'),
+    codex: (standard && environment('CODEX_HOME')) || join(user, '.codex'),
+    claude: (standard && environment('CLAUDE_CONFIG_DIR')) || join(user, '.claude'),
+    opencode: join(xdg, 'opencode'),
+  });
   global.ruleRoot = loaded.home;
-  global.skills.push(join(user, '.agents/skills'), join(loaded.home, 'skills'));
+  standardRoots(global, join(user, '.agents/skills'), join(loaded.home, 'skills'));
   return [
     global,
     ...projectFolders(loaded).map((base) => {
-      const location = nativeLocation(
-        'project',
-        {
-          pi: join(base, '.pi'),
-          codex: join(base, '.codex'),
-          claude: join(base, '.claude'),
-          opencode: join(base, '.opencode'),
-        },
-        enabled,
-      );
+      const location = nativeLocation('project', {
+        pi: join(base, '.pi'),
+        codex: join(base, '.codex'),
+        claude: join(base, '.claude'),
+        opencode: join(base, '.opencode'),
+      });
       location.ruleRoot = base;
-      location.skills.push(join(base, '.agents/skills'), join(base, '.ovh/skills'));
+      standardRoots(location, join(base, '.agents/skills'), join(base, '.ovh/skills'));
       return location;
     }),
   ];

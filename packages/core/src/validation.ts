@@ -133,6 +133,9 @@ export const parseSetupInput = (value: unknown) =>
 export const parseLiveSettingsInput = (value: unknown): import('./contracts').LiveSettingsInput =>
   assertValid(validators.LiveSettingsInput, value, 'Live settings');
 
+export const parseSkillSettingsInput = (value: unknown) =>
+  assertValid(validators.SkillSettingsInput, value, 'skill settings');
+
 export const parseEarconSettingsInput = (
   value: unknown,
 ): import('./contracts').EarconSettingsInput =>
@@ -146,3 +149,6 @@ export function readLiveUsage(
 
 export const parseLiveAdapterDescriptor = (value: unknown) =>
   assertValid(validators.LiveAdapterDescriptor, value, 'Live adapter descriptor');
+
+export const parseConversationRename = (value: unknown) =>
+  assertValid(validators.ConversationRename, value, 'conversation title');

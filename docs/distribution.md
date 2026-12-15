@@ -120,8 +120,9 @@ SHA-256 before extraction and prepares the executable and web assets together.
 It installs them at `<prefix>/lib/ovh/<archive-sha256>/` and switches
 `<prefix>/bin/ovh` in one filesystem rename. The installer prints which directory
 to add to `PATH`. Use `--prefix` or `OVH_INSTALL_PREFIX` to choose another
-installation directory. It keeps the current installation and one previous
-version. A later run removes abandoned staging directories. OVH configuration
+installation directory. It records an installer receipt and keeps the current
+installation and one previous installer-managed version. A later run removes
+abandoned staging directories. OVH configuration
 and state stay in the OVH home.
 Checksums detect corrupted downloads. The GitHub release remains the source of trust.
 
@@ -142,9 +143,21 @@ directory together in `libexec`. Once the maintainer has published the formula t
 
 ### Updates
 
-Run the README installer command again to switch to the latest published
-archive. For a Homebrew installation, run `brew upgrade --formula oborchers/tap/ovh`.
-Restart any running OVH service after upgrading. See the [service guide](local-service.md#update-and-restart).
+Run `ovh update` through the active command installed by the archive installer.
+It downloads and verifies the latest release before changing the command link.
+If the download or verification fails, resolve the reported error and retry.
+The installed executable remains available.
+
+For Homebrew, `ovh update` prints `brew upgrade --formula oborchers/tap/ovh`.
+A source checkout shows its Bun install and build commands. For a manually
+extracted archive, use the same archive or service activation procedure you used
+to install it. If an older official archive has no receipt or update command,
+run the [README installer command](../README.md#install-and-start) again with
+the original prefix.
+
+Restart OVH with the same startup command or service after upgrading to load
+the new version. Keep using the same OVH home to reopen your conversations.
+See the [service guide](local-service.md#update-and-restart).
 
 ## GitHub Actions
 

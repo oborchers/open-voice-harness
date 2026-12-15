@@ -29,3 +29,9 @@ export function skillResource(skill: string, resource: string): string {
     throw new Error('Skill resource must stay inside its directory');
   return inside(dirname(skill), resolve(dirname(skill), resource));
 }
+
+export function selectedSkillPath(path: string, resource: string | null): string {
+  if (realpathSync(path) !== path)
+    throw new Error('The selected skill moved. Reload skills before starting new work.');
+  return resource === null ? path : skillResource(path, resource);
+}
