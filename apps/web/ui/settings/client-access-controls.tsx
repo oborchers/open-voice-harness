@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type RefObject } fr
 import { Button } from '../button';
 import { field } from '../unlock-kit';
 
-export const transcriptScope =
+const transcriptScope =
   'Clients can check stored transcript proofs and read user speech and typed text by ID in this workspace.';
 
 export type TokenChange = (change: CodingAgentTokenChange, trigger?: HTMLButtonElement) => void;
