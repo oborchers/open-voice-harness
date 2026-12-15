@@ -91,7 +91,7 @@ export async function listMcpSettings(
       { sourcePath: display(paths[source]!, source), selected },
       selected && enabled && running?.source !== 'settings'
         ? undefined
-        : { status: enabled && running ? view?.status : undefined },
+        : { status: enabled ? view?.status : undefined },
     );
     const editable =
       browser.canManage && source === 'settings' ? connections.editable(name) : undefined;
