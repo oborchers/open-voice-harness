@@ -38,6 +38,7 @@ import type { AttachmentFiles } from '../platform/attachments';
 import { TypedConversation } from '../ingress/typed-conversation';
 import { noTextModel, requireTextModel, typedModelRoute } from './typed-model';
 import { workspaceRules } from './sources';
+import { instructionReader } from './live-instructions';
 import { modelUsage } from './usage';
 import { delegatedUsage, voiceUsage } from './live-usage';
 import type { TypedMessageId } from '@ovh/core/contracts';
@@ -433,7 +434,7 @@ function attachTyped(owned: ReturnType<typeof ownedVoice>, options: TypedRuntime
     tools: () =>
       services.tools
         .modelDefinitions()
-        .filter(({ name }) => name !== 'request_answer' && name !== 'ask_answer'),
+        .filter(({ name }) => !['request_answer', 'ask_answer', instructionReader].includes(name)),
     runToolBatch,
     policy: callToolPolicy,
     instructions: () =>

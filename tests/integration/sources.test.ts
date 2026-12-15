@@ -214,6 +214,39 @@ base_url="${peer.url}"`,
   for (const system of systems) expect(system).toContain('BUILTIN_AGENT_PROMPT');
 });
 
+test('a builtin task cannot read the previous rules through the Live instruction tool', async () => {
+  const reader = 'read_live_instructions';
+  const peer = modelPeer('openai-compatible', 'sequence', {
+    name: reader,
+    input: { source: 1, offset: 0 },
+  });
+  cleanup.push(peer.close);
+  const opts = workspace(
+    `[profile.agents.worker]
+backend="builtin"
+[profile.agents.worker.model]
+adapter="openai-compatible"
+model="fixture"
+base_url="${peer.url}"`,
+  );
+  put(join(opts.home, 'CLAUDE.md'), 'ORIGINAL_LIVE_RULE');
+  const runtime = launch(opts);
+  put(join(opts.home, 'AGENTS.md'), 'NEW_BUILTIN_RULE');
+  const reload = await fetch(new URL('/v1/settings/instructions', runtime.url), { method: 'POST' });
+  expect(reload.status).toBe(200);
+  const { taskId } = runtime.agents.submit('worker', taskText('Check the rules'), 'check-rules');
+  await Promise.race(
+    ['failed', 'completed'].map((state) => waitAgentTask(runtime.store, taskId, state)),
+  );
+  expect(JSON.stringify(peer.requests.map(({ body }) => body['messages']))).not.toContain(
+    'ORIGINAL_LIVE_RULE',
+  );
+  expect(peer.requests).toHaveLength(1);
+  expect(JSON.stringify(peer.requests[0]!.body['messages'])).toContain('NEW_BUILTIN_RULE');
+  expect(JSON.stringify(peer.requests[0]!.body['tools'])).not.toContain(reader);
+  expect(await runtime.agents.result(taskId)).toMatchObject({ state: 'failed' });
+});
+
 test('rules use OVH global and trusted project conventions, excluding foreign globals', () => {
   const opts = workspace();
   put(join(opts.home, 'AGENTS.md'), 'GLOBAL');

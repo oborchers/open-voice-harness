@@ -476,6 +476,12 @@ test('rules stay pinned for running and queued text work when the folder reloads
             finish: 'tools',
           };
         }
+        if (input.task === 'After reload' && !input.exchanges.length)
+          return {
+            text: '',
+            toolCalls: [{ name: 'read_live_instructions', input: { source: 1, offset: 0 } }],
+            finish: 'tools',
+          };
         return { text: 'Done', toolCalls: [], finish: 'stop' };
       },
     },
@@ -501,12 +507,17 @@ test('rules stay pinned for running and queued text work when the folder reloads
       'Running',
       'Queued',
       'After reload',
+      'After reload',
     ]);
     for (const turn of turns.slice(0, 3)) {
       expect(turn.instructions).toContain('ORIGINAL_TEXT_RULE');
       expect(turn.instructions).not.toContain('RELOADED_TEXT_RULE');
     }
     expect(turns[3]?.instructions).toContain('RELOADED_TEXT_RULE');
+    expect(turns[3]?.tools.some(({ name }) => name === 'read_live_instructions')).toBe(false);
+    const toolResults = JSON.stringify(turns[4]?.exchanges[0]?.results);
+    expect(toolResults).toContain('unavailable');
+    expect(toolResults).not.toContain('ORIGINAL_TEXT_RULE');
   } finally {
     release.resolve();
     f.close();

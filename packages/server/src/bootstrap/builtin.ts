@@ -13,6 +13,7 @@ import type {
 } from '@ovh/core/contracts';
 import { modelAccess } from '../platform/model';
 import { modelUsage } from './usage';
+import { instructionReader } from './live-instructions';
 import type { SecretOptions } from '../platform/secrets';
 
 export interface BuiltinPorts {
@@ -39,7 +40,9 @@ export function builtinPorts(
     services.tools
       .modelDefinitions(true)
       .filter(
-        (tool) => tool.name !== 'agent_working_folder' && (!readOnly() || tool.effect === 'read'),
+        (tool) =>
+          !['agent_working_folder', instructionReader].includes(tool.name) &&
+          (!readOnly() || tool.effect === 'read'),
       );
   // A provider can receive and bill for an inference even when its response is lost.
   const model = (config: ModelConfig, usage?: ModelUsageObserver) =>
@@ -65,7 +68,7 @@ export function builtinPorts(
             signal,
             allowedTools: readOnly()
               ? allowedTools.filter((name) => catalog().some((tool) => tool.name === name))
-              : allowedTools,
+              : allowedTools.filter((name) => name !== instructionReader),
           },
         ),
       cancel: (taskId) => gate.cancel(taskId),
