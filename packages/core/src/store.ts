@@ -392,15 +392,8 @@ export class Store {
   messages(id: SessionId, selection: 'all' | 'open' | 'queued' = 'all'): Message[] {
     if (selection === 'open')
       return this.matchRecords(id, openMessages, [], 'records_open_messages');
-    if (selection === 'queued') {
-      const now = this.voice.now();
-      return this.matchRecords<Message>(
-        id,
-        deliverableMessages,
-        [],
-        'records_queued_messages',
-      ).filter((message) => noticeIsCurrent(message, now));
-    }
+    if (selection === 'queued')
+      return this.matchRecords(id, deliverableMessages, [], 'records_queued_messages');
     return this.matchRecords(id, "kind='msg'");
   }
   hasAnnouncement(id: SessionId, origin: string, text: string): boolean {
@@ -522,11 +515,12 @@ export class Store {
     ).map((row) => parseRecord(JSON.parse(row.value)) as T);
   }
   snapshot(id: SessionId, includeTyped = false): Snapshot {
+    const now = this.voice.now();
     return this.db.transaction(() => ({
       session: this.session(id),
       tasks: this.matchRecords(id, openTasks, [], 'records_open_tasks'),
       requests: this.openRequests(id),
-      messages: this.messages(id, 'queued'),
+      messages: this.messages(id, 'queued').filter((message) => noticeIsCurrent(message, now)),
       ...(includeTyped
         ? { typed: this.typed.active(id), activeVoiceTools: this.voice.activeTools(id) }
         : {}),

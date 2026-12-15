@@ -168,6 +168,35 @@ test('notice validity ends at the original deadline without scheduling delivery 
   expect(f.store.conversations.history(f.sessionId)[0]?.text).toBe(notification.text);
   f.close();
 });
+test('a deferred notice cannot be resumed after its deadline', () => {
+  const f = messagesFixture();
+  const view = f.messages.notify({ ...notification, expires_in: 1 });
+  expect(f.delivery.defer(view.message.id)).toEqual({ deferred: 1 });
+  f.time.advance(1000);
+  expect(f.delivery.resume()).toEqual({ scheduled: 0 });
+  expect(f.delivery.take('pause')).toBeUndefined();
+  expect(f.messages.get(view.message.id)).toMatchObject({
+    validity: 'expired',
+    attempts: [],
+  });
+  f.close();
+});
+test('withdrawal after acknowledged delivery preserves the delivery record', () => {
+  const f = messagesFixture();
+  const notice = f.messages.notify({ ...notification, priority: 'silent' }, 'agent:a');
+  const item = f.delivery.take('silent')!;
+  f.delivery.settle(item.attemptId, { outcome: 'accepted' });
+  const delivered = f.messages.get(notice.message.id);
+  expect(delivered.message.state).toBe('context_accepted');
+  expect(() => f.messages.cancel(notice.message.id, 'agent:b')).toThrow('not found');
+  expect(f.messages.cancel(notice.message.id, 'agent:a')).toMatchObject({
+    message: { state: delivered.message.state },
+    validity: 'withdrawn',
+    attempts: delivered.attempts,
+  });
+  f.close();
+});
+
 test('now priority remains unchanged across multiple calls and service reconstruction', () => {
   const f = messagesFixture();
   const restored = new Messages(f);
