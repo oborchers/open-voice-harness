@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { BrowserEffectiveConfig, EffectiveSetting } from '@ovh/core/contracts';
 import { ApiError, type Api } from '../platform/api';
 import { Button } from './button';
+import { settingSource } from './setting-source';
 
 type LoadState =
   | { status: 'loading' | 'failed' | 'signed-out' }
@@ -37,19 +38,6 @@ function useEffectiveConfig(api: Api) {
   };
 }
 
-const sourceLabel = {
-  defaults: 'Default',
-  profile: 'profile.toml',
-  'project-profile': 'Project profile.toml',
-  unlock: 'unlock.toml',
-  'browser-settings': 'Browser settings',
-  environment: 'Environment',
-  global: 'Global configuration',
-  project: 'Project configuration',
-  'command-line': 'Command line',
-  listener: 'Runtime listener',
-} satisfies Record<EffectiveSetting['source'], string>;
-
 const settingValue = (value: EffectiveSetting['value']) =>
   typeof value === 'boolean' ? (value ? 'On' : 'Off') : value;
 
@@ -74,7 +62,7 @@ export function ConfigurationSection({
               <span className="block font-medium tabular-nums">{settingValue(value)}</span>
               <span className="block text-xs text-muted">
                 <span className="sr-only">Source: </span>
-                {sourceLabel[source]}
+                {source === 'defaults' ? 'Default' : settingSource(source)}
               </span>
             </dd>
           </div>

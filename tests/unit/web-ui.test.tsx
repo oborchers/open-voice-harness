@@ -11,7 +11,7 @@ import type {
   McpToolReload,
 } from '@ovh/core/contracts';
 import { unregisterDom, registerDom } from './web-dom';
-import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, expect, spyOn, test } from 'bun:test';
 import {
   conversationId,
   entry,
@@ -25,6 +25,8 @@ import {
 } from './web-fakes';
 import type { Fakes } from './web-fakes';
 import { ApiError } from '../../apps/web/platform/api';
+import { microphoneKey } from '../../apps/web/platform/microphones';
+import { settingSource } from '../../apps/web/ui/setting-source';
 
 beforeAll(registerDom);
 afterAll(unregisterDom);
@@ -32,6 +34,7 @@ const { act } = await import('react');
 const { mountApp, browserPorts } = await import('../../apps/web/ui/mount');
 const { narrowQuery } = await import('../../apps/web/platform/browser');
 const { refuse } = await import('../../apps/web/ui/thread');
+const { deviceEnvironment } = await import('../../apps/web/platform/device');
 
 let unmount = () => {};
 afterEach(async () => {
@@ -1232,6 +1235,68 @@ test('Settings displays a profile language outside the suggestions and can resto
   expect(saves.at(-1)).toEqual({ language: null });
 });
 
+test('Settings saves the selected language scope, shows its effective source, and inherits after reset', async () => {
+  const app = fakes();
+  const { initial, saves } = voiceSettings(app);
+  const preferences: NonNullable<NonNullable<LiveSettings['language']>['preferences']> = {
+    global: 'de',
+    project: 'fr',
+    folderProfile: 'it',
+  };
+  const save = app.ports.api.saveLiveSettings.bind(app.ports.api);
+  const language = (): NonNullable<LiveSettings['language']> => {
+    const value = preferences.project ?? preferences.folderProfile ?? preferences.global;
+    return {
+      preferences: { ...preferences },
+      ...(value ? { value } : {}),
+      origin: preferences.project
+        ? 'project-settings'
+        : preferences.folderProfile
+          ? 'browser-settings'
+          : 'global-settings',
+      options: ['de', 'fr', 'it'],
+      overridden: preferences.folderProfile !== undefined,
+    };
+  };
+  initial.language = language();
+  app.ports.api.saveLiveSettings = async (input) => {
+    if (input.scope && input.language !== undefined) preferences[input.scope] = input.language;
+    if (!input.scope && input.language === null) delete preferences.folderProfile;
+    return { ...(await save(input)), language: language() };
+  };
+  await settings(app);
+  await click('Voice & audio');
+  expect(combo('Apply language to').textContent).toBe('This trusted folder');
+  expect(activePanel().textContent).toContain('Project folder:');
+  expect(activePanel().textContent).toContain('Next call: French (Project settings)');
+  await choose('Language', 'default');
+  expect(saves.at(-1)).toEqual({ scope: 'project', language: null });
+  expect(activePanel().textContent).toContain('Next call: Italian (Folder and profile settings)');
+  await choose('Apply language to', 'folderProfile');
+  await choose('Language', 'default');
+  expect(saves.at(-1)).toEqual({ language: null });
+  expect(activePanel().textContent).toContain('Next call: German (Global settings)');
+  await choose('Language', 'tag:it');
+  expect(saves.at(-1)).toEqual({ scope: 'global', language: 'it' });
+});
+
+test('Language shows the installation scope when there is no trusted folder', async () => {
+  const app = fakes();
+  const { initial } = voiceSettings(app);
+  initial.language = { preferences: { global: null }, options: ['de'], overridden: false };
+  await settings(app);
+  await click('Voice & audio');
+  expect(activePanel().textContent).toContain('Language applies to all conversations');
+  expect(activePanel().textContent).toContain('Next call: Provider default');
+});
+
+test('setting sources show the configured layer, including extension sources', () => {
+  expect(settingSource('profile:global:default')).toBe('profile.toml');
+  expect(settingSource('profile:project:default')).toBe('Project profile.toml');
+  expect(settingSource('unlock:default')).toBe('unlock.toml');
+  expect(settingSource('external source')).toBe('external source');
+});
+
 test('Settings renders and saves a string field from the Echo adapter descriptor', async () => {
   const value = fakes();
   const { initial, saves } = voiceSettings(value);
@@ -1833,6 +1898,77 @@ test('Device settings keep test recording local and let the user disable the scr
   expect(document.querySelector('[aria-label="Call test events"]')).toBeNull();
 });
 
+test('Device settings recover microphone access and keep the selection in this browser', async () => {
+  const app = fakes();
+  let devices: MediaDeviceInfo[] | undefined;
+  let watch = () => {};
+  let completePermission: (devices: MediaDeviceInfo[]) => void = () => {};
+  let denyPermission: (reason: Error) => void = () => {};
+  app.env.store(microphoneKey, 'headset');
+  app.env.microphones = {
+    list: () => (devices ? Promise.resolve(devices) : Promise.reject(new Error('No device list'))),
+    allow: () =>
+      new Promise((resolve, reject) => {
+        completePermission = resolve;
+        denyPermission = reject;
+      }),
+    watch: (changed) => {
+      watch = changed;
+      return () => {};
+    },
+  };
+  await settings(app);
+  await click('Device');
+  expect(combo('Microphone').textContent).toBe('Saved microphone');
+  expect(activePanel().textContent).toContain('Microphones could not be listed.');
+  await click('Allow microphone access');
+  expect((get('Waiting for access…') as HTMLButtonElement).disabled).toBe(true);
+  await push(() => denyPermission(new Error('Denied')));
+  expect(activePanel().textContent).toContain('Check your browser permissions and try again.');
+  await click('Allow microphone access');
+  devices = [
+    { deviceId: 'headset', label: 'Headset' },
+    { deviceId: 'usb', label: '' },
+  ] as MediaDeviceInfo[];
+  await push(() => completePermission(devices!));
+  expect(combo('Microphone').textContent).toBe('Headset');
+  await choose('Microphone', 'device:usb');
+  expect(combo('Microphone').textContent).toBe('Microphone 2');
+  expect(app.env.stored(microphoneKey)).toBe('usb');
+  devices = devices.slice(0, 1);
+  await push(watch);
+  expect(combo('Microphone').textContent).toBe('Saved microphone unavailable');
+  expect(activePanel().textContent).toContain('The next call uses the system default if');
+  await choose('Microphone', 'default');
+  expect(combo('Microphone').textContent).toBe('System default');
+  expect(app.env.stored(microphoneKey)).toBe('');
+});
+
+test('the shipped call reads the microphone saved by this browser', async () => {
+  const context = spyOn(deviceEnvironment, 'context').mockReturnValue({
+    state: 'running',
+    resume: () => Promise.resolve(),
+    close: () => Promise.resolve(),
+  } as unknown as AudioContext);
+  const capture = spyOn(deviceEnvironment, 'microphone').mockRejectedValue(
+    new DOMException('Denied', 'NotAllowedError'),
+  );
+  const ports = browserPorts();
+  const call = ports.createCall(() => {});
+  try {
+    ports.env.store(microphoneKey, 'headset');
+    call.start(() => Promise.resolve());
+    await settle();
+    expect(capture).toHaveBeenCalledWith('headset');
+    call.finish();
+    await settle();
+  } finally {
+    window.localStorage.removeItem(microphoneKey);
+    capture.mockRestore();
+    context.mockRestore();
+  }
+});
+
 test('call audio recovery remains a separate tap from starting or ending the call', async () => {
   const value = fakes();
   let resumed = 0;
@@ -2083,7 +2219,7 @@ test('home keeps the central voice action and configuration is only in Settings'
   expect(panel.textContent).toContain('OpenAI GPT-Live');
   expect(panel.textContent).toContain('gpt-live-1.1');
   expect(panel.textContent).toContain('WebRTC');
-  expect(panel.textContent).toContain('Source: Browser settings');
+  expect(panel.textContent).toContain('Source: Folder and profile settings');
   expect(panel.textContent).toContain('Source: unlock.toml');
   await click('Back to app');
   expect(document.activeElement).toBe(get('Settings'));
@@ -2199,7 +2335,7 @@ test('a phone shows the list first, then one page with Back', async () => {
     ['Personalization', '~/.ovh/AGENTS.md'],
     ['Account & session', 'No sign-in'],
     ['Advanced', '~/.ovh/hooks.toml'],
-    ['Device', 'no device settings'],
+    ['Device', 'System default'],
   ] as const) {
     await click(name);
     expect(activePanel().textContent).toContain(text);

@@ -348,9 +348,32 @@ for (const adapter of ['Gemini Live', 'GPT-Live Responses'] as const) {
     const openai = provider();
     const useGemini = adapter === 'Gemini Live';
     f.configure(useGemini ? gemini : gpt);
+    writeFileSync(
+      join(f.second, '.ovh', 'config.toml'),
+      'config_version=1\n[profile]\nlanguage="fr-FR"\n',
+    );
     const runtime = f.start({ liveSockets: useGemini ? google.factory : openai.factory });
+    const settings = new URL('/v1/settings/live?catalog=false', runtime.url);
+    const saved = await fetch(settings, {
+      method: 'PUT',
+      headers: { Origin: settings.origin },
+      body: JSON.stringify({ scope: 'global', language: 'de-DE' }),
+    });
+    expect(saved.status).toBe(200);
     await client(runtime.url, cleanup);
     const setup = useGemini ? google.frames[0]?.setup : openai.requests[0]?.['session'];
+    if (useGemini) {
+      expect(setup).toMatchObject({
+        generationConfig: { speechConfig: { languageCode: 'de-DE' } },
+      });
+    } else {
+      expect(setup).toHaveProperty(
+        'instructions',
+        expect.stringContaining('Speak in the language "de-DE".'),
+      );
+      expect(setup).not.toHaveProperty('voice');
+      expect(setup).not.toHaveProperty('language');
+    }
     const offer = JSON.stringify(setup);
     expect(offer).toContain('"agent_working_folder"');
     expect(offer).toContain('"working_folder"');
@@ -392,6 +415,9 @@ for (const adapter of ['Gemini Live', 'GPT-Live Responses'] as const) {
     expect(await report(runtime, accepted.taskId)).toMatchObject({
       processFolder: f.second,
       sessionFolder: f.second,
+    });
+    expect(await (await fetch(settings)).json()).toMatchObject({
+      language: { value: 'de-DE', origin: 'global-settings' },
     });
   }, 12000);
 }

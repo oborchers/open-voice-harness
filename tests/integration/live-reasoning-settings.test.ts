@@ -55,6 +55,16 @@ function fixture() {
     request,
     read,
     adapter,
+    async setLanguage(language: string) {
+      const url = new URL('/v1/settings/live?catalog=false', runtime.url);
+      const response = await fetch(url, {
+        method: 'PUT',
+        headers: { Origin: url.origin },
+        body: JSON.stringify({ scope: 'global', language }),
+      });
+      expect(response.status).toBe(200);
+      return (await response.json()) as LiveSettings;
+    },
     connect: (cleanup: (() => void)[]) => client(runtime.url, cleanup),
     restart() {
       runtime.close();
@@ -134,6 +144,12 @@ test('overlapping PUTs keep the latest saved pair and ignore stale provider resu
     const latestPending = (await f.read()).call!;
     expect(latestPending).toMatchObject({ status: 'pending', model: 'gpt-6.3-astra' });
     expect(latestPending.changeId).not.toBe(firstPending.changeId);
+    const updatedLanguage = await f.setLanguage('de-DE');
+    expect(updatedLanguage).toMatchObject({
+      language: { value: 'de-DE', origin: 'global-settings' },
+      call: latestPending,
+    });
+    expect(f.peer.requests.filter((item) => item['type'] === 'session.update')).toHaveLength(2);
     f.peer.receive({ type: 'session.updated', client_event_id: firstEvent['event_id'] });
     expect((await f.read()).call).toEqual(latestPending);
 

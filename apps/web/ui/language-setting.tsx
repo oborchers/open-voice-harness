@@ -1,7 +1,12 @@
 import { useState } from 'react';
-import type { LiveSettings } from '@ovh/core/contracts';
+import type { LiveSettings, LiveSettingsInput } from '@ovh/core/contracts';
 import { Button } from './button';
 import { SettingSelect } from './setting-select';
+import { settingSource } from './setting-source';
+
+type Language = NonNullable<LiveSettings['language']>;
+type Preferences = NonNullable<Language['preferences']>;
+type Scope = keyof Preferences;
 
 const names = new Intl.DisplayNames(['en'], { type: 'language' });
 const label = (tag: string) => {
@@ -16,10 +21,12 @@ export function LanguageSetting({
   settings,
   disabled,
   save,
+  inheritedLabel,
 }: {
-  settings: NonNullable<LiveSettings['language']>;
+  settings: Language;
   disabled: boolean;
   save: (language: string | null) => void;
+  inheritedLabel?: string;
 }) {
   const { value, overridden } = settings;
   const [custom, setCustom] = useState(false);
@@ -34,9 +41,14 @@ export function LanguageSetting({
         label="Language"
         value={useCustom ? 'custom' : known ? `tag:${value}` : 'default'}
         options={[
-          ...(!settings.default
-            ? [{ value: 'default', label: 'Provider default' }]
-            : [{ value: 'default', label: `Profile default (${label(settings.default)})` }]),
+          {
+            value: 'default',
+            label:
+              inheritedLabel ??
+              (settings.default
+                ? `Profile default (${label(settings.default)})`
+                : 'Provider default'),
+          },
           ...options,
           { value: 'custom', label: 'Custom language' },
         ]}
@@ -57,6 +69,74 @@ export function LanguageSetting({
           save={save}
         />
       )}
+    </div>
+  );
+}
+
+export function ScopedLanguageSetting({
+  settings,
+  preferences,
+  disabled,
+  save,
+  folder,
+}: {
+  settings: Language;
+  preferences: Preferences;
+  disabled: boolean;
+  save: (input: LiveSettingsInput) => void;
+  folder: string | undefined;
+}) {
+  const [scope, setScope] = useState<Scope>(() =>
+    preferences.project ? 'project' : preferences.folderProfile ? 'folderProfile' : 'global',
+  );
+  const options = [
+    { value: 'global', label: 'All conversations' },
+    ...(preferences.project === undefined
+      ? []
+      : [{ value: 'project', label: 'This trusted folder' }]),
+    ...(preferences.folderProfile === undefined
+      ? []
+      : [{ value: 'folderProfile', label: 'Existing folder and profile override' }]),
+  ];
+  const target = options.some(({ value }) => value === scope) ? scope : 'global';
+  const saved = preferences[target];
+  return (
+    <div className="space-y-3">
+      {options.length > 1 ? (
+        <SettingSelect
+          label="Apply language to"
+          value={target}
+          options={options}
+          disabled={disabled}
+          change={(next) => setScope(next as Scope)}
+        />
+      ) : (
+        <p className="text-sm text-muted">Language applies to all conversations.</p>
+      )}
+      {target === 'project' && folder && (
+        <p className="break-words text-sm text-muted" title={folder}>
+          Project folder: {folder.split('/').filter(Boolean).at(-1) ?? folder}
+        </p>
+      )}
+      <LanguageSetting
+        key={target}
+        settings={{
+          ...(saved == null ? {} : { value: saved }),
+          overridden: saved != null,
+          options: settings.options,
+        }}
+        inheritedLabel="Use inherited language"
+        disabled={disabled}
+        save={(language) => {
+          if (target === 'folderProfile' && language === null) setScope('global');
+          save(target === 'folderProfile' ? { language } : { scope: target, language });
+        }}
+      />
+      <p className="text-sm text-muted" role="status">
+        {settings.value
+          ? `Next call: ${label(settings.value)} (${settingSource(settings.origin ?? 'defaults')})`
+          : 'Next call: Provider default'}
+      </p>
     </div>
   );
 }

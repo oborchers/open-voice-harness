@@ -140,6 +140,25 @@ export interface Layer {
   name: string;
   value: unknown;
 }
+
+/** Resolve the language on top of the original configuration and named profiles. */
+export function resolveLanguage(
+  config: EffectiveConfig,
+  preferences: { global: string | null; project?: string | null; folderProfile?: string },
+) {
+  const origin = config.origins['profile.language'] ?? 'defaults';
+  const configured = { value: config.values.profile.language, origin };
+  if (origin === 'command-line') return configured;
+  if (config.projectTrusted && preferences.project != null)
+    return { value: preferences.project, origin: 'project-settings' };
+  if (preferences.folderProfile !== undefined)
+    return { value: preferences.folderProfile, origin: 'browser-settings' };
+  if (origin === 'project' || origin.startsWith('profile:project:')) return configured;
+  return preferences.global === null
+    ? configured
+    : { value: preferences.global, origin: 'global-settings' };
+}
+
 function isObject(value: unknown): value is { [key: string]: unknown } {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

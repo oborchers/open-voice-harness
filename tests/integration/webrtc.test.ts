@@ -187,6 +187,48 @@ function peer() {
 }
 const events: LiveSocketEvents = { open() {}, message() {}, error() {}, closed() {} };
 
+for (const language of ['de-DE', null]) {
+  test(`WebRTC startup sends only the configured language instruction (${language ?? 'provider default'})`, async () => {
+    const rtc = peer();
+    const runtime = start(
+      options(
+        '',
+        `config_version=1
+[profile]
+prompt="Server instructions"
+[profile.live]
+adapter="gpt-live"
+[profile.live.adapters.gpt-live]
+model="gpt-live-1.1"
+responsesModel="test-backend"
+transport="webrtc"
+`,
+      ),
+      { webRtc: rtc.provider },
+    );
+    cleanup.push(() => runtime.close());
+    const settings = new URL('/v1/settings/live?catalog=false', runtime.url);
+    const saved = await fetch(settings, {
+      method: 'PUT',
+      headers: { Origin: settings.origin },
+      body: JSON.stringify({ scope: 'global', language }),
+    });
+    expect(saved.status).toBe(200);
+    const call = browser(runtime.url);
+    await call.opened;
+    call.send({ type: 'hello', version: 1, newStart: true, capabilities: ['rtc'] });
+    const { clientGen, providerGen, playbackEpoch } = await call.until('welcome');
+    await call.until('rtc.offer_requested');
+    call.send({ type: 'webrtc_offer', clientGen, providerGen, playbackEpoch, sdp: offer });
+    await call.until('ready');
+    const { session } = rtc.requests[0]!.body as { session: { instructions: string } };
+    if (language) expect(session.instructions).toContain('Speak in the language "de-DE".');
+    else expect(session.instructions).not.toContain('Speak in the language');
+    expect(session).not.toHaveProperty('voice');
+    expect(session).not.toHaveProperty('language');
+  });
+}
+
 test('WebRTC posts bounded startup instructions when a rule is oversized', async () => {
   const p = peer();
   const config = options();

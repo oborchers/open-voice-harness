@@ -25,6 +25,8 @@ function source(origin: string | undefined): EffectiveSetting['source'] {
   if (origin.startsWith('profile:global:')) return 'profile';
   if (origin.startsWith('profile:project:')) return 'project-profile';
   if (origin.startsWith('unlock:')) return 'unlock';
+  if (origin === 'global-settings') return 'global';
+  if (origin === 'project-settings') return 'project';
   switch (origin) {
     case 'profile':
     case 'browser-settings':
@@ -267,6 +269,13 @@ export function browserEffectiveConfig(
       {
         title: 'Voice',
         settings: [
+          setting(
+            'Language',
+            config.origins['profile.language'] === 'defaults'
+              ? 'Provider default'
+              : (profile.language ?? 'Provider default'),
+            'profile.language',
+          ),
           ...voiceSettings,
           ...reasoningSettings(descriptor, resolved.delegationSelection, settings, setting),
           ...credentialSource(descriptor, profile, setting),

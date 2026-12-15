@@ -91,7 +91,8 @@ export function auditedSettings(
         const id = current();
         const result = await settings.set(value, selection.onSave(id), includeCatalog);
         auditConfig(store, id, before, config.values);
-        return { ...result, ...runtimeSettings(id) };
+        const call = result.call ?? selection.get(id);
+        return { ...result, ...(call ? { call } : {}), ...runtimeSettings(id) };
       },
     },
     earconSettings: {
