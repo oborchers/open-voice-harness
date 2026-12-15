@@ -208,6 +208,7 @@ function fakeEnv(queries: string[] = []): FakeEnv {
     released: 0,
     uuid: () => `key-${++ids}`,
     copy: (text) => Promise.resolve(void env.values.set('clipboard', text)),
+    download: () => {},
     later(work) {
       let cancelled = false;
       queueMicrotask(() => !cancelled && work());
