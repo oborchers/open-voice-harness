@@ -26,6 +26,7 @@ import {
   previewTransition,
   applyTransition,
   restoreTransition,
+  updateInstallation,
 } from '@ovh/server';
 import type { LaunchOptions } from '@ovh/server';
 
@@ -49,6 +50,7 @@ Commands:
   migrate restore               Restore the previous start for this working folder
   setup                         Choose a Live provider and enter its key without echo
   doctor                        Check configuration, credentials, connectivity, and ports
+  update                        Update an installer-managed archive or show update instructions
   report [session-id]           Report the active call or latest recorded session
   usage --from <time> --until <time> [--offset <n>]  Read installation usage as JSON
   call end                      End the running voice call in this home
@@ -255,6 +257,9 @@ function runCommand(args: string[]): void | Promise<void> {
       return migrateCommand(args.slice(1));
     case 'setup':
       return setupTerminal(argumentsFor(args.slice(1), process.cwd()));
+    case 'update':
+      if (args.length !== 1) throw new Error('Usage: ovh update');
+      return updateInstallation();
     case 'doctor':
       return doctor(argumentsFor(args.slice(1), process.cwd())).then((checks) => {
         for (const { status, message } of checks) console.log(`${status} ${message}`);

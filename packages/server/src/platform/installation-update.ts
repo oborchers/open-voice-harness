@@ -1,0 +1,87 @@
+import { spawnSync } from 'node:child_process';
+import { lstatSync, readFileSync, realpathSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
+
+declare const OVH_INSTALLER_SCRIPT: string | undefined;
+
+type Installation =
+  { kind: 'source' | 'homebrew' | 'unknown' } | { kind: 'archive'; prefix: string; digest: string };
+
+function isHomebrew(executable: string): boolean {
+  const libexec = dirname(executable);
+  const keg = dirname(libexec);
+  const formula = dirname(keg);
+  if (
+    basename(executable) !== 'ovh' ||
+    basename(libexec) !== 'libexec' ||
+    basename(formula) !== 'ovh' ||
+    basename(dirname(formula)) !== 'Cellar'
+  )
+    return false;
+  const receipt = JSON.parse(readFileSync(join(keg, 'INSTALL_RECEIPT.json'), 'utf8')) as {
+    source?: { tap?: string };
+  };
+  return receipt?.source?.tap === 'oborchers/tap';
+}
+
+function detectInstallation(): Installation {
+  if (typeof OVH_INSTALLER_SCRIPT === 'undefined') return { kind: 'source' };
+  try {
+    const executable = realpathSync(process.execPath);
+    if (isHomebrew(executable)) return { kind: 'homebrew' };
+    const directory = dirname(executable);
+    const digest = basename(directory);
+    const root = dirname(directory);
+    const prefix = dirname(dirname(root));
+    if (root !== join(prefix, 'lib/ovh') || !/^[0-9a-f]{64}$/.test(digest))
+      return { kind: 'unknown' };
+    const command = join(prefix, 'bin/ovh');
+    const receipt = join(directory, '.ovh-installer-receipt');
+    if (
+      lstatSync(command).isSymbolicLink() &&
+      realpathSync(command) === executable &&
+      basename(executable) === 'ovh' &&
+      lstatSync(receipt).isFile() &&
+      readFileSync(receipt, 'utf8') === `ovh-installer-v1 ${digest}\n`
+    )
+      return { kind: 'archive', prefix, digest };
+  } catch {
+    // Missing or unreadable installation metadata cannot authorize an update.
+  }
+  return { kind: 'unknown' };
+}
+
+const restart = 'After updating, restart OVH using the same command or service.';
+
+export function updateInstallation(): void {
+  const installation = detectInstallation();
+  switch (installation.kind) {
+    case 'homebrew':
+      console.log(`Run brew upgrade --formula oborchers/tap/ovh. ${restart}`);
+      return;
+    case 'source':
+      console.log(
+        `Update your checkout, then run bun install --frozen-lockfile and bun run build. ${restart}`,
+      );
+      return;
+    case 'unknown':
+      console.log(
+        `Installation method could not be verified. Update it using its original installation method. ${restart}`,
+      );
+      return;
+    case 'archive': {
+      const { status, error } = spawnSync(
+        '/bin/sh',
+        ['-s', '--', '--prefix', installation.prefix, '--update-from', installation.digest],
+        { input: OVH_INSTALLER_SCRIPT, stdio: ['pipe', 'inherit', 'inherit'] },
+      );
+      if (status !== 0) {
+        const detail = error ? ` (${error.message})` : '';
+        throw new Error(
+          `Archive update failed${detail}. Resolve the error and run ovh update again.`,
+        );
+      }
+      console.log(restart);
+    }
+  }
+}

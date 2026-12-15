@@ -14,12 +14,14 @@ export function nativeTarget(): DistributionTarget {
   return target as DistributionTarget;
 }
 
-export async function distribution(target: DistributionTarget): Promise<string> {
-  const tag = Bun.env.OVH_RELEASE_TAG;
+export async function distribution(
+  target: DistributionTarget,
+  { output = resolve('dist/distribution'), tag = Bun.env.OVH_RELEASE_TAG } = {},
+): Promise<string> {
   if (tag && !/^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(tag))
     throw new Error('OVH_RELEASE_TAG must be a stable vMAJOR.MINOR.PATCH version');
   assertWebBuild({ directory: resolve('dist/web'), source: process.cwd() });
-  const directory = resolve(`dist/distribution/${target}`);
+  const directory = resolve(output, target);
   mkdirSync(directory, { recursive: true });
   const stamp = (await Bun.file('dist/web/meta.json').json()) as {
     sourceVersion: string;
@@ -33,6 +35,8 @@ export async function distribution(target: DistributionTarget): Promise<string> 
       '--compile',
       '--define',
       `OVH_WEB_BUILD=${JSON.stringify(stamp.sourceVersion)}`,
+      '--define',
+      `OVH_INSTALLER_SCRIPT=${JSON.stringify(await Bun.file('install/ovh-installer.sh').text())}`,
       ...(tag ? ['--define', `OVH_RELEASE_VERSION=${JSON.stringify(tag.slice(1))}`] : []),
       `--target=bun-${target}${target.endsWith('x64') ? '-baseline' : ''}`,
       '--minify',
@@ -60,7 +64,7 @@ export async function distribution(target: DistributionTarget): Promise<string> 
   ];
   for (const pattern of ['web/vad/*', 'web/ort/*', 'web/earcons/*'])
     files.push(...new Bun.Glob(pattern).scanSync(directory));
-  const archive = resolve(`dist/distribution/ovh-${target}.tar.gz`);
+  const archive = resolve(output, `ovh-${target}.tar.gz`);
   run(['tar', '-czf', archive, '-C', directory, ...files]);
   const hash = createHash('sha256')
     .update(await Bun.file(archive).bytes())
