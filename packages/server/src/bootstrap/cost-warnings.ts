@@ -1,7 +1,7 @@
 import { costPeriods, costWarningReport, parseCostWarningPreferences, type Store } from '@ovh/core';
 import type { CostWarningPeriod, CostWarningPreferences, CostWarnings } from '@ovh/core/contracts';
-import { readDatabaseSnapshot } from './database';
-import { clock, readLayer, writeLayer } from './runtime';
+import { readDatabaseSnapshot } from '../platform/database';
+import { clock, readLayer, writeLayer, yieldToRuntime } from '../platform/runtime';
 
 const defaults: CostWarningPreferences = { timeZone: 'UTC' };
 
@@ -29,7 +29,7 @@ function readReport(
     key,
     pending: true,
     periods: readDatabaseSnapshot(statePath, (db) =>
-      costWarningReport(db, windows, () => new Promise<void>((resume) => setImmediate(resume))),
+      costWarningReport(db, windows, yieldToRuntime),
     ),
   };
   report.periods = report.periods.finally(() => {

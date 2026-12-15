@@ -5,6 +5,8 @@ import type {
   CallStatus,
   ConversationUsage,
   ConversationUsageGroup,
+  CostWarningPreferences,
+  CostWarnings,
   InstructionSettings,
   LiveAdapterDescriptor,
   LiveSettings,
@@ -424,7 +426,6 @@ test('a hidden workspace refreshes on return and keeps an uncertain hangup visib
   let visible = false;
   let online = true;
   let refuseEnd = true;
-  let watchPage = () => {};
   let reads = 0;
   let call: CallStatus['call'] = {
     id: 'displayed-call',
@@ -434,10 +435,6 @@ test('a hidden workspace refreshes on return and keeps an uncertain hangup visib
     durationSeconds: 54,
   };
   app.env.pageVisible = () => visible;
-  app.env.watchPage = (work) => {
-    watchPage = work;
-    return () => {};
-  };
   app.ports.api.callStatus = () => {
     reads++;
     if (!online) return Promise.reject(new Error('Offline'));
@@ -454,16 +451,16 @@ test('a hidden workspace refreshes on return and keeps an uncertain hangup visib
   await push(app.env.tick);
   expect(reads).toBe(0);
   visible = true;
-  await push(watchPage);
+  await push(app.env.refreshPage);
   expect(page()).toContain('Call connection lost');
   expect(page()).toContain('0:54');
   expect((get('Start conversation') as HTMLButtonElement).disabled).toBe(true);
   online = false;
-  await push(watchPage);
+  await push(app.env.refreshPage);
   expect(page()).toContain('Call status unavailable');
   expect((get('End call') as HTMLButtonElement).disabled).toBe(true);
   online = true;
-  await push(watchPage);
+  await push(app.env.refreshPage);
   await click('End call');
   expect(page()).toContain('Could not confirm that the call ended.');
   refuseEnd = false;
@@ -479,11 +476,6 @@ test('revoked sign-in clears the call title while a network error retains it', a
   app.auth = 'signed-in';
   let issue: Error | undefined;
   const title = 'Project handover call';
-  let watchPage = () => {};
-  app.env.watchPage = (work) => {
-    watchPage = work;
-    return () => {};
-  };
   app.ports.api.callStatus = () =>
     issue
       ? Promise.reject(issue)
@@ -499,17 +491,17 @@ test('revoked sign-in clears the call title while a network error retains it', a
   await render(app);
   expect(page()).toContain(title);
   issue = new Error('Offline');
-  await push(watchPage);
+  await push(app.env.refreshPage);
   expect(page()).toContain('Call status unavailable');
   expect(page()).toContain(title);
 
   for (const status of [401, 403]) {
     issue = new ApiError(status);
-    await push(watchPage);
+    await push(app.env.refreshPage);
     expect(page()).not.toContain(title);
     expect(named('End call')).toBeUndefined();
     issue = undefined;
-    await push(watchPage);
+    await push(app.env.refreshPage);
     expect(page()).toContain(title);
   }
   await push(() => app.events().signIn?.());
@@ -4349,3 +4341,168 @@ test.each(['capture', 'denial'] as const)(
     expect(get('Test microphone')).toBeDefined();
   },
 );
+
+function costReading(
+  preferences: CostWarningPreferences,
+  includeDisabled = true,
+  preferencesAvailable = true,
+): CostWarnings {
+  const { dailyUsd, monthlyUsd } = preferences;
+  const from = '2026-12-15T00:00:00.000Z';
+  return {
+    preferences,
+    preferencesAvailable,
+    coverageSince: '2026-12-15T12:00:00.000Z',
+    periods: (
+      [
+        {
+          period: 'day',
+          from,
+          until: '2026-12-16T00:00:00.000Z',
+          thresholdUsd: dailyUsd ?? null,
+          reached: dailyUsd === 0.1,
+          reportedUsd: 0.1,
+          estimatedUsd: null,
+          missing: { amount_unavailable: 1, model_usage_unconfirmed: 1 },
+          externalSamples: 1,
+        },
+        {
+          period: 'month',
+          from: '2026-12-01T00:00:00.000Z',
+          until: '2027-01-01T00:00:00.000Z',
+          thresholdUsd: monthlyUsd ?? null,
+          reached: monthlyUsd === 1,
+          reportedUsd: null,
+          estimatedUsd: null,
+          missing: { other: 2 },
+          externalSamples: 0,
+        },
+      ] as CostWarnings['periods']
+    ).filter(({ thresholdUsd }) => includeDisabled || thresholdUsd !== null),
+  };
+}
+
+async function changeCostField(label: string, value: string) {
+  const input = [...document.querySelectorAll<HTMLInputElement>('input')].find((item) =>
+    item.closest('label')?.textContent?.trim().startsWith(label),
+  )!;
+  await push(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+test('cost settings save and clear independent thresholds, and keep the draft after failed writes', async () => {
+  const app = fakes();
+  app.env.route.go('/settings/cost-warnings');
+  let preferences: CostWarningPreferences = { timeZone: 'UTC' };
+  const writes: CostWarningPreferences[] = [];
+  let failure: Error | undefined;
+  let slow: ReturnType<typeof Promise.withResolvers<CostWarnings>> | undefined;
+  app.ports.api.costWarnings = (includeDisabled) =>
+    slow?.promise ?? Promise.resolve(costReading(preferences, includeDisabled));
+  app.ports.api.saveCostWarnings = (value) => {
+    if (failure) return Promise.reject(failure);
+    writes.push(value);
+    preferences = value;
+    return Promise.resolve(costReading(value));
+  };
+  await render(app);
+  expect(page()).toContain('Daily warning off');
+  expect(page()).toContain('Monthly warning off');
+  expect(document.querySelectorAll('datalist option[value=UTC]')).toHaveLength(1);
+  expect(page()).toContain('Recording started after this period began.');
+  expect(page()).toContain('Provider-reported');
+  expect(page()).toContain('Price unavailable (1)');
+  expect(page()).toContain('Model usage confirmation pending (1)');
+  expect(page()).toContain('Cost evidence missing (2)');
+  expect(page()).toContain('Billed separately by agents (1)');
+  await click('Save cost warnings');
+  expect(writes).toEqual([]);
+
+  await changeCostField('Time zone', 'Europe/Berlin');
+  await changeCostField('Daily warning (USD)', '0.1');
+  await changeCostField('Monthly warning (USD)', '2');
+  failure = new ApiError(400);
+  await click('Save cost warnings');
+  expect(page()).toContain('Enter a named time zone');
+  failure = new Error('Offline');
+  await click('Save cost warnings');
+  expect(page()).toContain('Cost warnings could not be saved.');
+  failure = undefined;
+
+  slow = Promise.withResolvers<CostWarnings>();
+  await push(app.env.tick);
+  await click('Save cost warnings');
+  await push(() => slow!.resolve(costReading({ timeZone: 'UTC' })));
+  expect(writes).toEqual([{ timeZone: 'Europe/Berlin', dailyUsd: 0.1, monthlyUsd: 2 }]);
+  expect(page()).toContain('(reached)');
+  expect(page()).not.toContain('Daily warning off');
+  slow = undefined;
+  await changeCostField('Daily warning (USD)', '');
+  await click('Save cost warnings');
+  expect(writes.at(-1)).toEqual({ timeZone: 'Europe/Berlin', monthlyUsd: 2 });
+  expect(page()).toContain('Daily warning off');
+  expect(page()).not.toContain('Monthly warning off');
+});
+
+test('cost warnings coalesce refreshes, keep the same notice on repeats, and recover from read failure', async () => {
+  const app = fakes();
+  let visible = false;
+  app.env.pageVisible = () => visible;
+  let pending = Promise.withResolvers<CostWarnings>();
+  let next = () => pending.promise;
+  const observed: AbortSignal[] = [];
+  app.ports.api.costWarnings = (_includeDisabled, signal) => {
+    observed.push(signal!);
+    return next();
+  };
+  await render(app);
+  expect(observed).toHaveLength(0);
+  visible = true;
+  await push(app.env.tick);
+  await push(app.env.tick);
+  expect(observed).toHaveLength(1);
+  const daily: CostWarningPreferences = { timeZone: 'UTC', dailyUsd: 0.1 };
+  const both: CostWarningPreferences = { ...daily, monthlyUsd: 1 };
+  await push(() => pending.resolve(costReading(daily, false)));
+  expect(page()).toContain('Daily cost warning threshold reached.');
+  expect(page()).toContain('Some usage is missing cost evidence.');
+  const findWarning = () =>
+    [...document.querySelectorAll('[role=status] p')].find((node) =>
+      node.textContent.includes('threshold reached'),
+    );
+  const first = findWarning();
+  next = () => Promise.resolve(costReading(daily, false));
+  await push(app.env.tick);
+  expect(findWarning()).toBe(first);
+  next = () => Promise.resolve(costReading(both));
+  await push(app.env.tick);
+  expect(page()).toContain('Daily and monthly cost warning thresholds reached.');
+  next = () => Promise.reject(new Error('Offline'));
+  await push(app.env.tick);
+  expect(page()).toContain('Cost warnings are unavailable.');
+  expect(page()).not.toContain('thresholds reached.');
+  next = () => Promise.resolve(costReading(both));
+  await push(app.env.tick);
+  await click('View cost warnings');
+  expect(app.env.route.path()).toBe('/settings/cost-warnings');
+  expect(observed[0]?.aborted).toBe(true);
+  next = () => Promise.reject(new Error('Offline'));
+  await push(app.env.tick);
+  expect(page()).toContain('Showing the last available cost report.');
+  next = () => Promise.reject(new ApiError(403));
+  await push(app.env.tick);
+  expect(page()).not.toContain('Recorded usage');
+  expect(page()).toContain('This browser may not view these settings.');
+  next = () => Promise.resolve(costReading({ timeZone: 'UTC' }, true, false));
+  await click('Try again');
+  expect(page()).toContain('Saved cost warnings could not be read.');
+  pending = Promise.withResolvers<CostWarnings>();
+  next = () => pending.promise;
+  await push(app.env.tick);
+  const last = observed.at(-1);
+  await push(() => app.env.route.go('/'));
+  expect(last?.aborted).toBe(true);
+  await push(() => pending.reject(new Error('Closed settings request')));
+});

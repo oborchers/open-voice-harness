@@ -208,3 +208,56 @@ test('a late final voice receipt uses the closed connection period once', async 
     store.close();
   }
 });
+
+test('periods count the same evidence differently when a live connection spans a boundary', async () => {
+  const { store, a, b, owner, at, warnings } = fixture('2026-04-30T23:55:00.000Z');
+  const ledger = store.usage;
+  const voice: UsageOwner = { ...owner, source: 'voice', providerGen: 1 };
+  try {
+    ledger.openVoice(voice, null);
+    ledger.openVoice({ ...voice, providerGen: 2 }, null);
+    ledger.openVoice({ ...voice, sessionId: b }, null);
+    ledger.closeVoice(a, 2);
+    ledger.voice(a, 1, { reporting: 'cumulative', usd: 0.1 });
+    at('2026-05-01T00:00:01.000Z');
+    ledger.closeVoice(b, 1);
+    ledger.voice(a, 1, { reporting: 'cumulative', usd: 0.2 });
+    at('2026-05-01T23:59:59.999Z');
+    ledger.voice(a, 1, { reporting: 'cumulative', usd: 0.3 });
+    at('2026-05-02T00:00:01.000Z');
+    ledger.voice(a, 1, { reporting: 'cumulative', usd: 0.4 });
+    ledger.record('later-text', owner, { usd: 8 });
+    at('2026-05-01T23:59:59.999Z');
+    expect((await warnings({ ...utc, dailyUsd: 1, monthlyUsd: 1 }, false)).periods).toMatchObject([
+      {
+        period: 'day',
+        reportedUsd: 0.1,
+        reached: false,
+        missing: { final_connection_usage_unconfirmed: 2, usage_crosses_period_boundary: 2 },
+      },
+      {
+        period: 'month',
+        reportedUsd: 8.2,
+        reached: true,
+        missing: { final_connection_usage_unconfirmed: 2, usage_crosses_period_boundary: 1 },
+      },
+    ]);
+  } finally {
+    store.close();
+  }
+});
+
+test('the smallest separately recorded decimal remains an amount', async () => {
+  const { store, owner, warnings } = fixture('2026-05-01T12:05:00.000Z');
+  try {
+    store.usage.record('smallest', owner, { usd: Number.MIN_VALUE, estimated: true });
+    const report = await warnings({ ...utc, dailyUsd: Number.MIN_VALUE }, false);
+    expect(report.periods[0]).toMatchObject({
+      reached: true,
+      estimatedUsd: Number.MIN_VALUE,
+      reportedUsd: null,
+    });
+  } finally {
+    store.close();
+  }
+});

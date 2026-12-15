@@ -19,6 +19,9 @@ import type { Clock, Digest, Identity } from '@ovh/core/contracts';
 const ulid = monotonicFactory();
 export const identity: Identity = { next: (prefix) => `${prefix}_${ulid()}` };
 export const clock: Clock = { now: () => new Date().toISOString() };
+export function yieldToRuntime(): Promise<void> {
+  return new Promise((resume) => setImmediate(resume));
+}
 export const digest: Digest = { hash: (text) => createHash('sha256').update(text).digest('hex') };
 export function newToken(): string {
   return randomBytes(32).toString('base64url');

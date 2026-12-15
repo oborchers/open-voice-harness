@@ -15,6 +15,7 @@ const fields = [
 
 const inputStyle =
   'min-h-11 w-full rounded-lg border border-muted/70 bg-raise px-3 text-base tabular-nums text-ink placeholder:text-muted focus-visible:outline-2 focus-visible:outline-accent';
+const timeZones = new Set(['UTC', ...Intl.supportedValuesOf('timeZone')]);
 
 type Draft = Partial<Record<keyof CostWarningPreferences, string>>;
 
@@ -133,7 +134,7 @@ function CostWarningFields({
         />
       </label>
       <datalist id={`${id}-zones`}>
-        {['UTC', ...Intl.supportedValuesOf('timeZone')].map((zone) => (
+        {[...timeZones].map((zone) => (
           <option key={zone} value={zone} />
         ))}
       </datalist>

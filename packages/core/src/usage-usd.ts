@@ -3,9 +3,13 @@
 const scale = 324;
 
 export function usdUnits(amount: number): bigint {
-  const [mantissa = '', exponent = '0'] = String(amount).split('e');
-  const [whole = '', fraction = ''] = mantissa.split('.');
-  return BigInt(whole + fraction) * 10n ** BigInt(scale + Number(exponent) - fraction.length);
+  const parts = String(amount).split('e');
+  const mantissa = parts[0]!;
+  const point = mantissa.indexOf('.');
+  const fraction = point < 0 ? 0 : mantissa.length - point - 1;
+  return (
+    BigInt(mantissa.replace('.', '')) * 10n ** BigInt(scale + Number(parts[1] ?? 0) - fraction)
+  );
 }
 
 export function usdValue(units: bigint): number {

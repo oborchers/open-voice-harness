@@ -51,7 +51,7 @@ export { createToken, listTokens, revokeToken, rotateToken } from './tokens';
 import { setupApi } from './setup-api';
 import { mcpSettings } from './mcp-settings';
 import { releaseSettings } from '../platform/release-settings';
-import { costWarningSettings } from '../platform/cost-warnings';
+import { costWarningSettings } from './cost-warnings';
 import { workspaceMcpConnections, type McpConnections } from './mcp-connections';
 
 interface BrowserResources {

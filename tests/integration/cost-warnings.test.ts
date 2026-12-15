@@ -3,7 +3,7 @@ import type { CostWarnings } from '@ovh/core/contracts';
 import { join } from 'node:path';
 import { costPeriods, costWarningReport, type UsageOwner } from '@ovh/core';
 import { configuration } from '@ovh/server';
-import { costWarningSettings } from '../../packages/server/src/platform/cost-warnings';
+import { costWarningSettings } from '../../packages/server/src/bootstrap/cost-warnings';
 import { readDatabaseSnapshot } from '../../packages/server/src/platform/database';
 import { clock } from '../../packages/server/src/platform/runtime';
 import { cleanup, launch, put, workspace } from './mcp-helpers';
@@ -109,7 +109,11 @@ test('both calendar periods keep a single snapshot while receipts arrive between
     expect(tablet.periods).toBe(saved.periods);
     expect(phone.periods[0]).toBe(saved.periods[0]);
     store.usage.record('new', owner, { usd: 1 });
-    expect((await settings.get(false)).periods[0]?.reportedUsd).toBe(7);
+    const reading = settings.get(false);
+    store.usage.record('newer', owner, { usd: 1 });
+    const newer = settings.get(true);
+    expect((await reading).periods.map(({ reportedUsd }) => reportedUsd)).toEqual([7, 7]);
+    expect((await newer).periods.map(({ reportedUsd }) => reportedUsd)).toEqual([8, 8]);
   } finally {
     cleanup
       .splice(0)
