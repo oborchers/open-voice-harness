@@ -49,7 +49,7 @@ export function RenameDialog({
               aria-invalid={tooLong || undefined}
               onFocus={(event) => event.currentTarget.select()}
               onChange={(event) => setTitle(event.currentTarget.value)}
-              className="mt-1 min-h-11 w-full rounded-lg border border-line bg-bg px-3 text-base outline-none focus-visible:border-ink"
+              className="mt-1 min-h-11 w-full rounded-lg border border-muted bg-bg px-3 text-base outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink"
             />
             {tooLong && (
               <p role="status" className="mt-2 text-sm text-bad">
