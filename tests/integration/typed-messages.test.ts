@@ -1013,6 +1013,32 @@ for (const dispatcher of [false, true]) {
       },
     });
     try {
+      const keys = async () =>
+        (await (
+          await f.request('/v1/settings/secrets')
+        ).json()) as import('@ovh/core/contracts').SecretSlotList;
+      const voiceKey = (await keys()).providers!.find(
+        ({ reference }) => reference === 'live.gpt-live.api_key',
+      )!;
+      expect(voiceKey).toMatchObject({ separateKey: true, source: 'env' });
+      expect(voiceKey.use).toContain('integrated reasoning');
+      if (dispatcher) expect(voiceKey.use).not.toContain('text chat');
+      else expect(voiceKey.use).toContain('text chat with or without attachments');
+      const saved = await fetch(new URL('/settings/secrets', f.runtime.url), {
+        method: 'POST',
+        headers: { Origin: new URL(f.runtime.url).origin },
+        body: new URLSearchParams({
+          reference: voiceKey.reference,
+          value: 'fixture-separated-voice',
+          target: voiceKey.writeTarget,
+          separate: 'true',
+        }),
+      });
+      expect(saved.status).toBe(200);
+      f.restart();
+      expect(
+        (await keys()).providers!.find(({ reference }) => reference === voiceKey.reference),
+      ).toMatchObject({ source: 'file', status: 'unverified', use: voiceKey.use });
       const upload = { name: 'photo.png', mediaType: 'image/png', data: 'YWJj' };
       const image = (await (
         await f.request(`${f.base}/attachments`, 'POST', upload)
@@ -1030,7 +1056,7 @@ for (const dispatcher of [false, true]) {
       });
       expect(origins).toEqual(['https://api.openai.com/v1/responses']);
       expect(peer.requests[0]?.headers.get('authorization')).toBe(
-        dispatcher ? 'Bearer fixture-DISPATCHER_KEY' : 'Bearer fixture-LIVE_KEY',
+        dispatcher ? 'Bearer fixture-DISPATCHER_KEY' : 'Bearer fixture-separated-voice',
       );
       expect(peer.requests[0]?.body).toMatchObject({
         model: expectedModel,

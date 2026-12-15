@@ -426,7 +426,7 @@ function runtimeApi(
       return runtimes.id();
     },
     browserAuth,
-    catalogGet: ports.liveModelGet,
+    ports,
   };
   return {
     ...base,

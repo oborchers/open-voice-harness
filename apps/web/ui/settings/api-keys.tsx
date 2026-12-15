@@ -76,10 +76,12 @@ function KeyForm({
     <form onSubmit={save} className="space-y-2">
       <p id={hint} className="text-sm text-muted">
         {separate
-          ? 'Save a key in a private file on the server for this voice provider in this working folder. Other uses keep their current source.'
-          : affected.length
-            ? `Saving here replaces the same key for ${affected.join(', ')}.`
-            : 'Saving here updates this use the next time it reads the key.'}
+          ? `Save a key in a private file for ${entry.use.toLowerCase()} in this working folder.`
+          : `Saving updates the key for ${entry.use.toLowerCase()}.`}{' '}
+        {affected.length > 0 &&
+          (separate
+            ? `${affected.join(', ')} will keep using the current source.`
+            : `Saving here also replaces the key for ${affected.join(', ')}.`)}
       </p>
       <div className="flex flex-wrap gap-2">
         <input
@@ -137,8 +139,7 @@ function CheckAccess({
   return (
     <div className="space-y-2">
       <p id={hint} className="text-sm text-muted">
-        Only requests the provider’s model list. This does not start a call or use billable
-        inference.
+        Lists provider models without starting a call or running billable inference.
       </p>
       <Button
         onClick={() => {

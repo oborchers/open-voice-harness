@@ -2803,6 +2803,26 @@ test('MCP reload shows a server’s complete catalog, retries and keeps the prev
   expect(page()).toContain('This server lists no enabled tools.');
 });
 
+test('a separate voice key names its text and reasoning uses before entry', async () => {
+  const app = fakes();
+  const load = app.ports.api.secrets;
+  app.ports.api.secrets = async () => {
+    const list = await load();
+    const voice = list.providers!.find(({ reference }) => reference === 'env')!;
+    voice.use = 'Voice (selected), integrated reasoning, text chat with or without attachments';
+    voice.separateKey = true;
+    return list;
+  };
+  await settings(app);
+  await click('API keys');
+  await click('Save a key on this server');
+  const scope = activePanel().querySelector('form')!;
+  expect(scope.textContent).toContain(
+    'voice (selected), integrated reasoning, text chat with or without attachments',
+  );
+  expect(scope.querySelector('input')!.value).toBe('');
+});
+
 test('the account page warns that signing out leaves a running call', async () => {
   const app = fakes();
   app.auth = 'signed-in';

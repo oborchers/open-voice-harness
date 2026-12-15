@@ -2872,8 +2872,9 @@ source leaves the other uses visible. The legacy `keys` array contains bound
 slots whose sources could be read. Neither list carries the stored value.
 
 The instance and credential name together identify a shared storage target.
-The page names every affected use in this working folder before it replaces a
-shared key. `POST /settings/secrets` requires the current `target` from the
+The page names every affected use in this working folder before a save.
+The selected voice key includes the adapter’s own reasoning and any text chat
+that uses the same adapter for inference. `POST /settings/secrets` requires the current `target` from the
 listing for a shared replacement. If either the source or its uses changed,
 reload the page before retrying. Any other workspace that refers to the same
 name in that store also reads the replacement.

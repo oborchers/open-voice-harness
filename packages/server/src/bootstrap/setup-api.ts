@@ -40,7 +40,7 @@ export function setupApi(
       store,
       sessionId: session.id,
       browserAuth,
-      catalogGet: ports.liveModelGet,
+      ports,
     }),
   };
 }

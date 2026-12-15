@@ -16,6 +16,7 @@ import type { configuration } from './configuration';
 import type {
   LiveModelCatalogPorts,
   RegisteredLiveAdapter,
+  ResolvedLive,
   RuntimeConfig,
   SessionId,
 } from '@ovh/core/contracts';
@@ -25,6 +26,9 @@ import { providerChecks } from '../platform/provider-credentials';
 import { checkedProviderModels } from './model-check';
 import { SetupFailure } from '../ingress/setup';
 import { searchChoices, summaryProvider } from '@ovh/live';
+import type { RuntimePorts } from './conversation-runtime';
+
+type AccessPorts = Pick<RuntimePorts, 'liveModelGet' | 'textModel' | 'dispatcherModel'>;
 
 export function secretSlots(
   profile: RuntimeConfig['profile'],
@@ -58,14 +62,39 @@ function catalogCheck(
   };
 }
 
+function liveUse(
+  slot: string,
+  resolved: ResolvedLive | undefined,
+  context: { selected: boolean; hasTextModel: boolean },
+): string {
+  const uses = [context.selected ? 'Voice (selected)' : 'Voice'];
+  if (resolved?.delegationCredentialSlot === slot) uses.push('integrated reasoning');
+  if (!context.hasTextModel && resolved?.textModel?.credentialSlot === slot)
+    uses.push('text chat with or without attachments');
+  return uses.join(', ');
+}
+
+function resolvedProvider(profile: RuntimeConfig['profile'], registry: LiveRegistry) {
+  try {
+    return registry.resolveLive(profile).resolved;
+  } catch {
+    // A broken voice configuration still needs a repairable credential view.
+    return undefined;
+  }
+}
+
 function liveUses(
   profile: RuntimeConfig['profile'],
   options: SecretOptions,
   definition: RegisteredLiveAdapter,
-  get: LiveModelCatalogPorts['get'] | undefined,
+  selection: { resolved: ResolvedLive | undefined; ports: AccessPorts },
 ): [string, ProviderUse][] {
   const { descriptor, setup } = definition;
   const { separate } = liveSecrets(profile, descriptor, options);
+  const selected = profile.live.adapter === descriptor.id;
+  const hasTextModel = Boolean(
+    profile.dispatcher || selection.ports.textModel || selection.ports.dispatcherModel,
+  );
   return descriptor.secrets.map(({ slot, label }) => {
     const reference = `live.${descriptor.id}.${slot}`;
     const local = profile.live.adapter && separate.get(reference);
@@ -74,10 +103,12 @@ function liveUses(
       reference,
       {
         provider: descriptor.label,
-        use: profile.live.adapter === descriptor.id ? 'Voice (selected)' : 'Voice',
+        use: liveUse(slot, selected ? selection.resolved : undefined, { selected, hasTextModel }),
         slot: label,
         ...(local ? { local } : {}),
-        ...(checksKey ? { keyUrl: setup.keyUrl, check: catalogCheck(definition, get) } : {}),
+        ...(checksKey
+          ? { keyUrl: setup.keyUrl, check: catalogCheck(definition, selection.ports.liveModelGet) }
+          : {}),
       },
     ];
   });
@@ -87,18 +118,21 @@ function providerSnapshot(
   profile: RuntimeConfig['profile'],
   options: SecretOptions,
   registry: LiveRegistry,
-  get: LiveModelCatalogPorts['get'] | undefined,
+  ports: AccessPorts,
 ) {
   const slots = secretSlots(profile, options, registry);
+  const resolved = resolvedProvider(profile, registry);
   const uses = new Map(
-    registry.definitions.flatMap((definition) => liveUses(profile, options, definition, get)),
+    registry.definitions.flatMap((definition) =>
+      liveUses(profile, options, definition, { resolved, ports }),
+    ),
   );
   const { dispatcher, summary, tools } = profile;
   const search = tools?.search;
   if (dispatcher)
     uses.set('dispatcher.api_key', {
       provider: dispatcher.adapter,
-      use: 'Reasoning and text',
+      use: resolved?.needsDispatcher ? 'Call reasoning and text chat' : 'Text chat',
       slot: 'API key',
     });
   if (summary?.adapter === 'responses')
@@ -122,7 +156,7 @@ export function browserPages(
     sessionId: SessionId;
     browserAuth: BrowserAuth | undefined;
     customAssets?: (request: Request) => Response | undefined;
-    catalogGet?: LiveModelCatalogPorts['get'] | undefined;
+    ports: AccessPorts;
   },
 ) {
   const settings = secretSettings({
@@ -133,7 +167,7 @@ export function browserPages(
         loaded.config.values.profile,
         workspaceSecrets(loaded, options),
         context.registry,
-        context.catalogGet,
+        context.ports,
       ),
     evidence: providerChecks(loaded.home),
     ...(context.browserAuth ? { browserAuth: context.browserAuth } : {}),

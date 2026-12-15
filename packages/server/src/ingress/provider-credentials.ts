@@ -55,10 +55,11 @@ export function writeTarget(
   slot: SecretSlot | undefined,
 ): string {
   const local = snapshot.uses?.get(reference)?.local;
+  const affected = slot ? sharedUses(snapshot.slots, slot) : [reference];
   return JSON.stringify([
     slot ? identity(slot) : null,
     local ? identity(local) : null,
-    slot ? sharedUses(snapshot.slots, slot) : [],
+    affected.map((id) => [id, snapshot.uses?.get(id)?.use]),
   ]);
 }
 
@@ -70,7 +71,7 @@ export function canSeparate(
   return Boolean(use?.local && (!slot || slot.store === 'env' || shared > 0));
 }
 
-export function evidenceTarget(reference: string, slot: SecretSlot): string {
+function evidenceTarget(reference: string, slot: SecretSlot): string {
   return JSON.stringify([reference, slot.store, slot.name]);
 }
 
