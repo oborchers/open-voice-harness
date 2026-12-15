@@ -1,5 +1,6 @@
 import type {
   AudioControl,
+  AudioWelcome,
   LiveSocketEvents,
   LiveSocketFactory,
   JsonValue,
@@ -65,12 +66,12 @@ export async function client(
 ) {
   const ws = new WebSocket(`${url.replace('http:', 'ws:')}v1/audio`, 'ovh.audio.v1');
   cleanup.push(() => ws.close());
-  let welcome: { type: string; resumeToken?: string } | undefined;
+  let welcome: AudioWelcome | undefined;
   const ready = new Promise<void>((resolve, reject) => {
     ws.onmessage = ({ data }) => {
       if (typeof data !== 'string') return;
-      const message = JSON.parse(data) as { type: string; resumeToken?: string };
-      if (message.type === 'welcome') welcome = message;
+      const message = JSON.parse(data) as { type: string };
+      if (message.type === 'welcome') welcome = message as AudioWelcome;
       if (message.type === 'ready') resolve();
     };
     ws.onerror = () => reject(new Error('Voice client failed'));

@@ -6,6 +6,7 @@ import type {
   ConversationSelection,
   ConversationView,
   JsonValue,
+  McpSettings,
   SessionId,
   TranscriptEntry,
   UserTranscriptProof,
@@ -653,6 +654,44 @@ async function saveTaskServer(runtime: App['runtime'], url: URL): Promise<unknow
   return response.json();
 }
 
+async function selectTaskServer(runtime: App['runtime'], selected = true) {
+  const settings = (await (await fetch(runtime.url + 'v1/settings/mcp')).json()) as McpSettings;
+  const revision = settings.servers.find(({ name }) => name === 'sessions')?.selectionRevision;
+  const response = await fetch(runtime.url + 'v1/settings/mcp/selection', {
+    method: 'PUT',
+    headers: { Origin: new URL(runtime.url).origin, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ server: 'sessions', revision, selected }),
+  });
+  expect(response.status).toBe(200);
+}
+
+test('a deselected server can finish its stored task across restart without taking new calls', async () => {
+  const time = virtualTime();
+  const app = setup(undefined, 'managed', time);
+  await saveTaskServer(app.runtime, app.server.url);
+  await selectTaskServer(app.runtime);
+  const {
+    connection: { ws, closed },
+    receipt,
+  } = await ask(app);
+  const id = app.runtime.messages.ports.sessionId;
+  expect(receipt).toMatchObject({ status: 'succeeded', result: { taskId } });
+  await selectTaskServer(app.runtime, false);
+  ws.send(JSON.stringify({ type: 'finish' }));
+  await closed;
+  app.close();
+  const next = app.launch().runtime;
+  expect(await next.mcp.discover('sessions')).toEqual({ status: 'unavailable' });
+  const done = delivered(next, id);
+  app.server.set('completed');
+  time.advance(250);
+  await done;
+  expect(next.store.remoteMcp.read(id, receiptId(receipt))?.data.remoteTask?.state).toBe(
+    'completed',
+  );
+  expect(app.server.calls).toHaveLength(1);
+});
+
 test('a saved address change under the same name never sends the old handle to the new server', async () => {
   const time = virtualTime();
   const app = setup(undefined, 'managed', time);
@@ -661,6 +700,7 @@ test('a saved address change under the same name never sends the old handle to t
     saved: true,
     restartRequired: false,
   });
+  await selectTaskServer(app.runtime);
   const {
     connection: { ws, closed },
     receipt,
@@ -694,6 +734,8 @@ test('a saved address change under the same name never sends the old handle to t
   expect(app.server.requests.filter(({ method }) => method === 'tasks/get')).toHaveLength(1);
   expect(app.server.calls).toHaveLength(1);
   expect(replacement.requests).toEqual([]);
+  expect(await runtime.mcp.discover('sessions')).toEqual({ status: 'unavailable' });
+  await selectTaskServer(runtime);
   expect(await runtime.mcp.discover('sessions')).toMatchObject({ status: 'ready' });
   expect(replacement.requests.map(({ method }) => method)).toContain('tools/list');
   expect(replacement.requests.filter(({ method }) => method.startsWith('tasks/'))).toEqual([]);

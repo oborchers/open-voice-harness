@@ -2,6 +2,7 @@ import {
   parseMcpConnectionCheckInput,
   parseMcpConnectionInput,
   parseMcpEnabledInput,
+  parseMcpSelectionInput,
   parseMcpServerInput,
 } from '@ovh/core';
 import { mcpGrantLockTimeoutMessage } from '@ovh/core/contracts';
@@ -12,6 +13,7 @@ import type {
   McpConnectionCheck,
   McpConnectionCheckInput,
   McpEnabledInput,
+  McpSelectionInput,
   McpSignIn,
   McpSignOut,
   McpToolReload,
@@ -26,6 +28,9 @@ const base = '/v1/settings/mcp';
 const callbackPath = `${base}/callback`;
 const page = '/settings/mcp';
 const headers = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' };
+const managementPaths = new Set(
+  ['connection', 'enabled', 'selection', 'check-saved'].map((action) => `${base}/${action}`),
+);
 
 interface McpBrowserOwner {
   id: string;
@@ -35,6 +40,7 @@ export interface McpSettingsControl {
   list(canManage: boolean): Promise<McpSettings>;
   save(input: McpConnectionInput): McpConnectionChange;
   setEnabled(input: McpEnabledInput): Promise<McpConnectionChange | undefined>;
+  setSelected(input: McpSelectionInput): Promise<McpConnectionChange | 'changed' | undefined>;
   checkSaved(
     input: McpConnectionCheckInput,
     signal: AbortSignal,
@@ -73,11 +79,7 @@ export async function mcpSettingsRoute(request: Request, context: Context): Prom
     return json({ error: 'Same-origin browser request required' }, 403);
   const body = await readJson(request);
   if (!validIdentity(identity)) return json({ error: 'Browser session expired' }, 401);
-  if (
-    url.pathname === `${base}/connection` ||
-    url.pathname === `${base}/enabled` ||
-    url.pathname === `${base}/check-saved`
-  )
+  if (managementPaths.has(url.pathname))
     return manage(url.pathname, { canManage, body, control, signal: request.signal });
   const { server } = parseMcpServerInput(body);
   if (url.pathname === `${base}/sign-out`) return signOut(control, server);
@@ -105,16 +107,24 @@ async function manage(
 ) {
   if (!canManage) return json({ error: 'Local operator required' }, 403);
   if (path === `${base}/connection`) return json(control.save(parseMcpConnectionInput(body)));
-  const result =
-    path === `${base}/enabled`
-      ? await control.setEnabled(parseMcpEnabledInput(body))
-      : await control.checkSaved(parseMcpConnectionCheckInput(body), signal);
+  const result = await connectionAction(path, control, body, signal);
   if (result === 'changed')
     return json(
       { error: 'The saved connection changed. Refresh status and select it again.' },
       409,
     );
   return result ? json(result) : json({ error: 'Configured MCP server not found' }, 404);
+}
+
+function connectionAction(
+  path: string,
+  control: McpSettingsControl,
+  body: unknown,
+  signal: AbortSignal,
+) {
+  if (path === `${base}/enabled`) return control.setEnabled(parseMcpEnabledInput(body));
+  if (path === `${base}/selection`) return control.setSelected(parseMcpSelectionInput(body));
+  return control.checkSaved(parseMcpConnectionCheckInput(body), signal);
 }
 
 async function reloadTools(control: McpSettingsControl, server: string, signal: AbortSignal) {

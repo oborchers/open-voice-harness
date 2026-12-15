@@ -54,6 +54,7 @@ const operations = new Map<string, Operation>([
   ['GET /v1/settings/mcp', 'mcp-settings'],
   ['PUT /v1/settings/mcp/connection', 'mcp-settings'],
   ['PUT /v1/settings/mcp/enabled', 'mcp-settings'],
+  ['PUT /v1/settings/mcp/selection', 'mcp-settings'],
   ['POST /v1/settings/mcp/check-saved', 'mcp-settings'],
   ['POST /v1/settings/mcp/sign-in', 'mcp-settings'],
   ['POST /v1/settings/mcp/sign-out', 'mcp-settings'],

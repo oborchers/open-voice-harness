@@ -110,7 +110,7 @@ function ConnectionFeedback({
           role={check.status === 'ok' ? 'status' : 'alert'}
           className="break-all text-sm text-muted"
         >
-          <code>{check.target}</code> {' · '}
+          Saved address <code>{check.target}</code> {' · '}
           {checkText[check.status]}
         </p>
       )}
@@ -125,7 +125,7 @@ function ConnectionFeedback({
 
 function useConnectionActions(
   api: Api,
-  { name, enabled, savedRevision }: McpServerStatus,
+  { name, enabled, selected, savedRevision }: McpServerStatus,
   refresh: () => void,
 ) {
   const [working, setWorking] = useState(false);
@@ -150,7 +150,9 @@ function useConnectionActions(
           enabled
             ? 'Disabled for new tool calls. Calls already sent can finish.' +
                 (stale ? ' This call may still show the old tool names.' : '')
-            : 'Enabled. Reload tools to check the connection and load its catalog.',
+            : selected
+              ? 'Connection enabled. Reload its tools when discovery is allowed.'
+              : 'Connection enabled. Select it for calls to use its tools.',
         );
         refresh();
       }

@@ -825,6 +825,11 @@ export type SetupIssue =
 export type EarconChoice = "stock" | "profile" | "off";
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "McpConnectionRevision".
+ */
+export type McpConnectionRevision = string;
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "McpToolReload".
  */
 export type McpToolReload =
@@ -4769,6 +4774,10 @@ export interface CapabilityChange {
     grep?: boolean;
     skills_list?: boolean;
     skill_load?: boolean;
+    mcp_discover?: true;
+    mcp_call?: true;
+    mcp_result?: true;
+    mcp_tasks?: true;
     web_fetch?: boolean;
     write?: boolean;
     edit?: boolean;
@@ -5445,6 +5454,12 @@ export interface McpEnabledInput {
 export interface McpConnectionPreferences {
   connections: McpConnectionInput[];
   disabled: string[];
+  /**
+   * Explicit server selection in this working folder. A revision selects only the reviewed connection.
+   */
+  selection?: {
+    [k: string]: false | McpConnectionRevision;
+  };
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -5482,7 +5497,16 @@ export interface McpConnectionCheck {
  */
 export interface McpConnectionCheckInput {
   server: string;
-  revision: string;
+  revision: McpConnectionRevision;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "McpSelectionInput".
+ */
+export interface McpSelectionInput {
+  server: string;
+  revision: McpConnectionRevision;
+  selected: boolean;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -5505,6 +5529,11 @@ export interface McpServerStatus {
    */
   savedRevision?: string;
   restartRequired?: boolean;
+  /**
+   * Revision of the loaded connection available for explicit selection.
+   */
+  selectionRevision?: string;
+  selectedAfterRestart?: boolean;
   enabled?: boolean;
   editable?: McpConnectionInput;
   /**
@@ -5531,7 +5560,21 @@ export interface McpSettings {
   configFiles: string[];
   configError: boolean;
   canManage?: boolean;
+  permissions?: McpToolPermissions;
   profileFile: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "McpToolPermissions".
+ */
+export interface McpToolPermissions {
+  discover: "allowed" | "missing" | "pending";
+  call: "allowed" | "missing" | "pending" | "unavailable";
+  result: "allowed" | "missing" | "pending" | "unavailable";
+  tasks: "allowed" | "missing" | "pending" | "unavailable";
+  scope: "working-folder" | "profile";
+  locked: boolean;
+  busy?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
