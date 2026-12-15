@@ -280,23 +280,30 @@ test('browser facts survive refused storage and report media and page changes', 
   env.theme(false);
   expect(root.dataset['theme']).toBe('light');
 });
-test('setup progress persists per tab and ignores unavailable or unrelated session data', () => {
-  const values = new Map<string, string>();
-  const sessionStorage = {
-    getItem: (key: string) => values.get(key) ?? null,
-    setItem: (key: string, value: string) => values.set(key, value),
-    removeItem: (key: string) => values.delete(key),
-  } as unknown as Storage;
-  const env = browserEnv({ sessionStorage } as Window);
+test('setup progress survives a new tab and can resume progress from an older client', () => {
+  const makeStorage = () => {
+    const values = new Map<string, string>();
+    return {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => values.set(key, value),
+      removeItem: (key: string) => values.delete(key),
+    } as unknown as Storage;
+  };
+  const sessionStorage = makeStorage();
+  const localStorage = makeStorage();
+  const env = browserEnv({ sessionStorage, localStorage } as Window);
+  const reopened = browserEnv({ localStorage, sessionStorage: makeStorage() } as Window);
   expect(env.readSetupProgress()).toBeUndefined();
-  env.writeSetupProgress('microphone');
-  expect(browserEnv({ sessionStorage } as Window).readSetupProgress()).toBe('microphone');
-  env.writeSetupProgress('call');
+  sessionStorage.setItem('ovh.setup-progress', 'call');
   expect(env.readSetupProgress()).toBe('call');
-  sessionStorage.setItem('ovh.setup-progress', 'provider');
-  expect(env.readSetupProgress()).toBeUndefined();
+  env.writeSetupProgress('microphone');
+  expect(reopened.readSetupProgress()).toBe('microphone');
+  env.writeSetupProgress('call');
+  expect(reopened.readSetupProgress()).toBe('call');
   env.writeSetupProgress();
-  expect([...values]).toEqual([]);
+  expect(reopened.readSetupProgress()).toBeUndefined();
+  sessionStorage.setItem('ovh.setup-progress', 'call');
+  expect(env.readSetupProgress()).toBeUndefined();
   const unavailable = browserEnv({} as Window);
   expect(unavailable.readSetupProgress()).toBeUndefined();
   unavailable.writeSetupProgress('call');

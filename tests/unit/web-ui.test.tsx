@@ -3105,8 +3105,19 @@ test('setup validates the chosen source and optional limit then starts the regul
   app.gate = Promise.resolve();
   await click('Start conversation');
   expect(get('End call')).toBeDefined();
-  expect(app.env.readSetupProgress()).toBeUndefined();
+  expect(page()).toContain('Ask a short question after the tone');
+  expect(app.env.readSetupProgress()).toBe('call');
+  await click('Mute microphone');
+  await click('Unmute microphone');
+  await click('Interrupt');
+  await push(() => app.status('reconnecting', 'reconnecting'));
+  expect(named('Cancel')).toBeUndefined();
+  expect(get('End call')).toBeDefined();
   await click('End call');
+  expect(page()).toContain('The call ended before a voice answer.');
+  expect(app.env.readSetupProgress()).toBe('call');
+  await click('Skip voice test');
+  expect(app.env.readSetupProgress()).toBeUndefined();
   expect(page()).not.toContain('Start your first conversation');
   await push(() => pending.resolve());
 });
@@ -3154,7 +3165,7 @@ test('setup allows retrying a pasted key and shows the file warning and micropho
   app.fail.add('start');
   await click('Start conversation');
   expect(page()).toContain('Audio could not start');
-  await click('Skip for now');
+  await click('Skip voice test');
   expect(page()).toContain('What can I do for you?');
   expect(app.env.readSetupProgress()).toBeUndefined();
 });
@@ -3164,13 +3175,89 @@ test('a resumed microphone step can be skipped after a capture failure', async (
   app.env.writeSetupProgress('microphone');
   app.env.microphoneMeter = () => Promise.reject(new Error('Device unavailable'));
   await render(app);
-  expect(page()).toContain('API key verified.');
+  expect(page()).toContain('Voice connection settings are saved.');
   const status = document.querySelector('main [role=status]');
   await click('Test microphone');
   expect(document.querySelector('main [role=status]')).toBe(status);
-  await click('Skip for now');
+  await click('Skip voice test');
   expect(page()).toContain('What can I do for you?');
   expect(app.env.readSetupProgress()).toBeUndefined();
+});
+
+test('a saved first-call step can restore sign-in or finish without starting a call', async () => {
+  const app = fakes();
+  app.env.writeSetupProgress('call');
+  await render(app);
+  expect(page()).toContain('Your provider may charge your account');
+  await push(() => app.events().signIn?.());
+  expect(get('Sign in').getAttribute('href')).toBe('/auth/login');
+  expect(get('Start conversation').hasAttribute('disabled')).toBe(true);
+  await click('Skip voice test');
+  expect(app.env.readSetupProgress()).toBeUndefined();
+  expect(app.log).not.toContain('create');
+  await push(() => unmount());
+  await render(app);
+  expect(page()).toContain('What can I do for you?');
+  expect(page()).not.toContain('Start your first conversation');
+});
+
+test('returning from API key settings resumes the saved first call', async () => {
+  const app = fakes();
+  app.env.writeSetupProgress('call');
+  app.env.route.go('/settings/api-keys');
+  await render(app);
+  expect(named('Skip voice test')).toBeUndefined();
+  await click('Back to app');
+  expect(page()).toContain('Start your first conversation');
+  expect(app.env.readSetupProgress()).toBe('call');
+});
+
+for (const code of [401, 403, 404, 500]) {
+  test(`saved microphone step waits for current setup status after HTTP ${code}`, async () => {
+    const app = fakes();
+    app.env.writeSetupProgress('microphone');
+    app.auth = code === 401 || code === 404 ? 'signed-out' : 'signed-in';
+    app.ports.api.setupStatus = () => Promise.reject(new ApiError(code));
+    await render(app);
+    expect(app.env.readSetupProgress()).toBe('microphone');
+    expect(page()).not.toContain('API key verified');
+    expect(named('Test microphone')).toBeUndefined();
+    if (app.auth === 'signed-out') expect(get('Sign in').getAttribute('href')).toBe('/auth/login');
+    app.ports.api.setupStatus = () => Promise.resolve({ status: 'ready' });
+    await click('Try again');
+    expect(get('Test microphone')).toBeDefined();
+    expect(page()).not.toContain('API key verified');
+  });
+}
+
+test('the app can still open on a legacy server without a setup route', async () => {
+  const app = fakes();
+  app.ports.api.setupStatus = () => Promise.reject(new ApiError(404));
+  await render(app);
+  expect(page()).toContain('What can I do for you?');
+  expect(app.env.readSetupProgress()).toBeUndefined();
+});
+
+test('setup distinguishes settings save failures from a required restart', async () => {
+  const app = fakes();
+  app.ports.api.setupStatus = () =>
+    Promise.resolve({ status: 'setup_required', providers: setupOptions });
+  let code = 'profile_save_failed';
+  app.ports.api.saveSetup = () => Promise.reject(new ApiError(500, undefined, code));
+  await render(app);
+  await click('Continue');
+  await submitSetup('fixture-key');
+  expect(page()).toContain('The voice settings could not be saved.');
+  expect(app.env.readSetupProgress()).toBeUndefined();
+  code = 'key_saved_profile_failed';
+  await submitSetup('fixture-key');
+  expect(page()).toContain('retry with the same key.');
+  expect(app.env.readSetupProgress()).toBeUndefined();
+  code = 'profile_saved_restart_required';
+  await submitSetup('fixture-key');
+  expect(page()).toContain('Restart the server, then reload this page to continue.');
+  expect(app.env.readSetupProgress()).toBe('microphone');
+  expect(page()).not.toContain('API key verified');
 });
 
 test('home keeps the central voice action and configuration is only in Settings', async () => {

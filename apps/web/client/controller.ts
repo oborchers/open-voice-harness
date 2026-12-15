@@ -12,6 +12,7 @@ import type { SpeechEvent } from '../audio/detector';
 import type { WorkletEvent } from '../audio/bridge';
 import { callWarning, endTone, Reconnect, terminalBeforeWelcome } from './reconnect';
 import { CallStartup } from './call-startup';
+import { FirstExchange } from './first-exchange';
 import { limitLine } from '../state/call';
 import type { ClientPorts, DeviceEvents, VoiceDevice } from './ports';
 
@@ -40,15 +41,17 @@ export class VoiceClient {
   private lastDeviceState = '';
   private lastProgress: PlaybackProgress | undefined;
   private readonly startup: CallStartup;
+  private exchange: FirstExchange | undefined;
   phase: 'idle' | 'starting' | 'active' | 'reconnecting' | 'standby' | 'waking' | 'ending' = 'idle';
   constructor(private readonly ports: ClientPorts) {
     this.startup = new CallStartup(ports.startupClock, (mark) =>
       this.send({ type: 'call_start', ...this.generations(), mark }),
     );
   }
-  async start(): Promise<void> {
+  async start(exchanged?: () => void): Promise<void> {
     if (this.phase !== 'idle') return;
     const token = ++this.token;
+    this.exchange = exchanged && new FirstExchange(exchanged);
     this.startup.start();
     this.phase = 'starting';
     this.prepared = false;
@@ -250,8 +253,10 @@ export class VoiceClient {
     this.ready();
   }
   private acceptWelcome(event: AudioWelcome, token: number): Promise<void> {
-    if (!event.resumed || event.providerGen !== this.welcome?.providerGen)
+    if (!event.resumed || event.providerGen !== this.welcome?.providerGen) {
       this.ports.context?.(undefined);
+      this.exchange?.reset();
+    }
     this.welcome = event;
     this.startup.welcome(event.startupTracing === true);
     this.ports.record?.('transport', event.transport ?? 'websocket');
@@ -281,6 +286,7 @@ export class VoiceClient {
   }
   private observeLiveActivity(event: LiveEvent | AudioContext): void {
     if (event.type === 'context') return this.ports.context?.(event);
+    if (event.type === 'transcript' && this.everReady) this.exchange?.observe(event);
     if (event.type === 'transcript' && event.role === 'user')
       this.ports.record?.('received words', event.text);
     if (event.type === 'transcript' && event.role === 'user' && event.text.trim())
@@ -340,6 +346,7 @@ export class VoiceClient {
       this.providerReady = false;
       this.startup.newProvider();
       this.ports.context?.(undefined);
+      this.exchange?.reset();
     }
     this.welcome!.providerGen = event.providerGen;
     this.welcome!.playbackEpoch = event.playbackEpoch ?? this.welcome!.playbackEpoch;
@@ -558,6 +565,7 @@ export class VoiceClient {
   async finish(reason = 'ended', message?: string): Promise<void> {
     if (this.phase === 'idle' || this.phase === 'ending') return;
     this.token++;
+    this.exchange = undefined;
     this.phase = 'ending';
     this.stopDiagnostics();
     this.stopDiagnostics = () => {};

@@ -2,12 +2,24 @@ import { Check, Moon, Sun } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { Tooltip } from 'radix-ui';
+import { signInPath } from '../platform/network';
 import { IconButton } from './button';
 import { cn } from './cn';
 import type { useTheme } from './hooks';
 import { Brand } from './logo';
 
 const steps = ['Provider', 'API key', 'Microphone', 'First call'];
+
+export function SetupSignIn({ path }: { path?: string }) {
+  return (
+    <a
+      href={signInPath(path)}
+      className="inline-flex min-h-11 items-center text-sm font-medium text-accent underline"
+    >
+      Sign in
+    </a>
+  );
+}
 
 export function SetupFrame({
   theme,
