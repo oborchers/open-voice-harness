@@ -26,6 +26,8 @@ export function clientDispatcherPorts(options: {
   if (!options.enabled) return;
   const config = profile.dispatcher;
   if (!config) throw new Error('Client delegation requires profile.dispatcher');
+  const { agent_folder_preview: workingFolder, agent_folder_choices: folderChoices } =
+    profile.strings;
   return {
     model:
       options.model ??
@@ -56,8 +58,8 @@ export function clientDispatcherPorts(options: {
     strings: {
       clarify: profile.strings['client_clarify'] ?? '',
       progress: profile.strings['client_progress'] ?? '',
-      workingFolder: profile.strings['agent_folder_preview'] ?? '',
-      folderChoices: profile.strings['agent_folder_choices'] ?? '',
+      ...(workingFolder === undefined ? {} : { workingFolder }),
+      ...(folderChoices === undefined ? {} : { folderChoices }),
     },
   };
 }
