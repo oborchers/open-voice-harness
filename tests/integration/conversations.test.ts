@@ -1,20 +1,24 @@
 import { expect, test } from 'bun:test';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, realpathSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { FakeLive } from '@ovh/live';
 import { FakeAgent } from '@ovh/agents';
-import { conversationId } from '@ovh/core';
+import { conversationId, messageScope } from '@ovh/core';
+import { createToken } from '@ovh/server';
+import { rpc } from './mcp-helper';
 import type {
   AgentEvent,
   AgentStatus,
+  AgentSubmission,
   CallStatus,
   ConversationSelection,
   ConversationView,
   ExternalEnvelope,
   LiveConnect,
   LiveEvent,
+  MessageView,
   SessionId,
   Snapshot,
   TaskId,
@@ -41,10 +45,15 @@ class ObservableLive extends FakeLive {
   }
 }
 class ContinuingAgent extends FakeAgent {
+  readonly submissions: TaskId[] = [];
   observer: ((event: AgentEvent) => void) | undefined;
   closed = false;
   onClose?: () => void;
   completed = false;
+  override submit(input: AgentSubmission) {
+    this.submissions.push(input.taskId);
+    return super.submit(input);
+  }
   override subscribe(listener: (event: AgentEvent) => void): () => void {
     this.observer = listener;
     return () => {
@@ -60,15 +69,18 @@ class ContinuingAgent extends FakeAgent {
     super.close();
   }
 }
-function fixture() {
-  const cwd = mkdtempSync(join(tmpdir(), 'ovh-conversations-'));
+function fixture(maxConcurrentTasks = 1) {
+  const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'ovh-conversations-')));
   const home = join(cwd, 'home');
   mkdirSync(home);
   writeFileSync(
     join(home, 'config.toml'),
     `config_version=1
+[profile.agent_jobs]
+agents=["worker"]
 [profile.agents.worker]
 backend="continuing-test"
+maxConcurrentTasks=${maxConcurrentTasks}
 `,
   );
   const lives = new Map<SessionId, ObservableLive>();
@@ -97,9 +109,9 @@ backend="continuing-test"
     get runtime() {
       return runtime;
     },
-    restart() {
+    restart(folder = cwd) {
       runtime.close();
-      runtime = start({ cwd, home, port: 0 }, ports);
+      runtime = start({ cwd: folder, home, port: 0 }, ports);
     },
     close() {
       runtime.close();
@@ -809,6 +821,8 @@ test('failed deletion keeps runtime and questions alive, committed deletion expi
     await active.closed;
     expect(f.agents[0]!.closed).toBe(false);
     expect(f.runtime.store.record(message.details.requestId!)!.state).toBe('open');
+    const scope = messageScope(f.runtime.store.session(initial).folder, 'ask', 'local');
+    expect(f.runtime.store.idempotentResult(scope, 'delete-question')).toBe(message.message.id);
     expect(((await (await f.request('/v1/session')).json()) as Snapshot).session.id).toBe(initial);
     db.exec('DROP TRIGGER reject_delete');
     f.agents[0]!.onClose = () => {
@@ -899,3 +913,184 @@ for (const finishedConversations of [1, 2]) {
     }
   });
 }
+
+function externalRequests(f: ReturnType<typeof fixture>) {
+  const options = { cwd: f.cwd, home: join(f.cwd, 'home') };
+  const sender = 'Shared display name';
+  const first = { Authorization: `Bearer ${createToken(options, sender, true)}` };
+  const second = { Authorization: `Bearer ${createToken(options, sender, true)}` };
+  return {
+    sender,
+    second,
+    rest: (path: string, input: object, headers = first) =>
+      fetch(new URL('/v1/' + path, f.runtime.url), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...headers },
+        body: JSON.stringify(input),
+      }),
+    mcp: (name: string, input: object) =>
+      rpc(f.runtime.url, 'tools/call', { name, arguments: input }, false, first),
+  };
+}
+
+const deletedRetry = 'Idempotency key belongs to a deleted conversation';
+
+for (const kind of ['ask', 'notify']) {
+  test(`deleting a conversation blocks ${kind} retries across REST, MCP and restart`, async () => {
+    const f = fixture();
+    const client = externalRequests(f);
+    const input = {
+      idempotency_key: 'original-message',
+      sender: client.sender,
+      ...(kind === 'ask'
+        ? { question: 'Private question?' }
+        : { text: 'Private notice', priority: 'pause' }),
+    };
+    const path = 'messages/' + kind;
+    try {
+      const first = await client.rest(path, input);
+      expect(first.status).toBe(200);
+      const old = (await first.json()) as MessageView;
+      const a = old.message.sessionId;
+      if (kind === 'ask') {
+        await f.runtime.messages.answer(old.message.id, 'Private answer');
+        expect(
+          await (await client.rest('messages/get', { message_id: old.message.id })).json(),
+        ).toMatchObject({ details: { answer: { text: 'Private answer' } } });
+      }
+      const selected = (await (
+        await f.request('/v1/conversations', 'POST', 'new')
+      ).json()) as ConversationSelection;
+      const b = selected.snapshot.session.id;
+      expect((await client.mcp(kind, input)).result).toMatchObject({
+        structuredContent: { message: { id: old.message.id } },
+      });
+      const deletion = await f.request(
+        '/v1/conversations/' + conversationId(a),
+        'DELETE',
+        'delete',
+      );
+      expect(deletion.status).toBe(200);
+
+      const rejected = await client.rest(path, input);
+      expect(f.runtime.store.messages(b)).toEqual([]);
+      expect(rejected.status).toBe(409);
+      expect(await rejected.json()).toEqual({ error: deletedRetry });
+
+      f.restart();
+      const phone = call(f.runtime.url);
+      await phone.ready;
+      try {
+        expect((await client.mcp(kind, input)).error).toMatchObject({ message: deletedRetry });
+        const live = f.lives.get(b)!;
+        expect(live.received).toEqual([]);
+        expect(f.runtime.store.messages(b)).toEqual([]);
+        expect(f.runtime.store.snapshot(b).requests).toEqual([]);
+        expect(f.runtime.store.record(old.message.id)).toBeUndefined();
+        if (old.details.requestId)
+          expect(f.runtime.store.record(old.details.requestId)).toBeUndefined();
+        expect((await client.rest('messages/get', { message_id: old.message.id })).status).toBe(
+          400,
+        );
+        expect(
+          (await client.mcp('messages/get', { message_id: old.message.id })).error,
+        ).toBeDefined();
+        expect((await f.request('/v1/conversations/' + conversationId(a))).status).toBe(404);
+      } finally {
+        phone.socket.close();
+        await phone.closed;
+      }
+
+      // A new request and a different token with the same display name can still queue in B.
+      const fresh = await client.rest(path, { ...input, idempotency_key: 'fresh-message' });
+      expect(await fresh.json()).toMatchObject({ message: { sessionId: b } });
+      const other = await client.rest(path, input, client.second);
+      expect(await other.json()).toMatchObject({ message: { sessionId: b } });
+
+      const folder = join(f.cwd, 'another-folder');
+      mkdirSync(folder);
+      f.restart(folder);
+      const separate = await client.rest(path, input);
+      expect(separate.status).toBe(200);
+      const message = (await separate.json()) as MessageView;
+      expect(f.runtime.store.session(message.message.sessionId).folder).toBe(folder);
+    } finally {
+      f.close();
+    }
+  });
+}
+
+test('deleting a completed external job keeps retries from starting another backend submission', async () => {
+  const f = fixture(2);
+  const client = externalRequests(f);
+  const input = { agent: 'worker', prompt: 'Private prompt', idempotency_key: 'original-job' };
+  const submissions = () => f.agents.flatMap((agent) => agent.submissions);
+  try {
+    const submitted = await client.mcp('agent_submit', input);
+    expect(submitted.error).toBeUndefined();
+    const { taskId } = submitted.result['structuredContent'] as { taskId: TaskId };
+    const task = await runningTask(f.runtime.store, taskId);
+    const { sessionId: a } = task;
+    expect(submissions()).toEqual([taskId]);
+
+    const selected = (await (
+      await f.request('/v1/conversations', 'POST', 'new')
+    ).json()) as ConversationSelection;
+    const b = selected.snapshot.session.id;
+    const deleteA = () => f.request('/v1/conversations/' + conversationId(a), 'DELETE', 'delete');
+    expect((await deleteA()).status).toBe(409);
+    expect(await (await client.rest('agents/submit', input)).json()).toMatchObject({ taskId });
+    expect(submissions()).toEqual([taskId]);
+
+    const backend = f.agents[0]!;
+    backend.completed = true;
+    backend.observer!({
+      type: 'completed',
+      taskId,
+      agentId: task.data['agentId'] as AgentEvent['agentId'],
+      backendGen: task.data['backendGen'] as number,
+      output: 'Private result',
+    });
+    expect(await (await client.rest('agents/result', { task_id: taskId })).json()).toMatchObject({
+      state: 'completed',
+      output: 'Private result',
+    });
+    expect((await deleteA()).status).toBe(200);
+    expect((await client.mcp('agent_submit', input)).error).toMatchObject({
+      message: deletedRetry,
+    });
+
+    f.restart();
+    const retried = await client.rest('agents/submit', input);
+    expect(retried.status).toBe(409);
+    expect(await retried.json()).toEqual({ error: deletedRetry });
+    expect(submissions()).toEqual([taskId]);
+    expect(f.runtime.store.snapshot(b).tasks).toEqual([]);
+    expect(f.runtime.store.messages(b)).toEqual([]);
+    expect(f.runtime.store.record(taskId)).toBeUndefined();
+    expect((await client.rest('agents/result', { task_id: taskId })).status).toBe(404);
+    expect((await client.mcp('agent_result', { task_id: taskId })).error).toBeDefined();
+
+    const fresh = await client.rest('agents/submit', { ...input, idempotency_key: 'fresh-job' });
+    expect(fresh.status).toBe(200);
+    const next = (await fresh.json()) as { taskId: TaskId };
+    expect((await runningTask(f.runtime.store, next.taskId)).sessionId).toBe(b);
+    const other = await client.rest('agents/submit', input, client.second);
+    expect(other.status).toBe(200);
+    const separate = (await other.json()) as { taskId: TaskId };
+    expect((await runningTask(f.runtime.store, separate.taskId)).sessionId).toBe(b);
+    expect(submissions()).toEqual([taskId, next.taskId, separate.taskId]);
+
+    const folder = join(f.cwd, 'another-folder');
+    mkdirSync(folder);
+    f.restart(folder);
+    const parallel = await client.rest('agents/submit', input);
+    expect(parallel.status).toBe(200);
+    const job = (await parallel.json()) as { taskId: TaskId };
+    const owner = await runningTask(f.runtime.store, job.taskId);
+    expect(f.runtime.store.session(owner.sessionId).folder).toBe(folder);
+    expect(submissions()).toEqual([taskId, next.taskId, separate.taskId, job.taskId]);
+  } finally {
+    f.close();
+  }
+});

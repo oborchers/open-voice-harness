@@ -489,6 +489,7 @@ export class Conversations {
   }
   remove(id: SessionId): void {
     this.discardRecording(id);
+    this.retireExternalRetries(id);
     this.db
       .query(
         'DELETE FROM idempotency WHERE EXISTS (SELECT 1 FROM records WHERE session_id=? AND instr(idempotency.result,records.id)>0)',
@@ -524,5 +525,22 @@ export class Conversations {
         conversationId(id),
       );
     this.db.query('DELETE FROM sessions WHERE id=?').run(id);
+  }
+
+  private retireExternalRetries(id: SessionId): void {
+    // Keep only the scoped key. An empty result marks an accepted request whose content was erased.
+    this.db
+      .query(
+        `
+      UPDATE idempotency SET fingerprint='', result=''
+      WHERE CASE WHEN json_valid(scope) THEN json_extract(scope,'$[1]') END = 'message'
+        AND result IN (SELECT json_quote(id) FROM records WHERE session_id=? AND kind='msg')
+      OR CASE WHEN json_valid(scope) THEN json_extract(scope,'$[1]') END = 'agent-job'
+        AND json_extract(nullif(result,''),'$.taskId') IN (
+          SELECT id FROM records WHERE session_id=? AND kind='task'
+        )
+    `,
+      )
+      .run(id, id);
   }
 }

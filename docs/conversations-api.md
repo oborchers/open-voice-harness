@@ -145,7 +145,15 @@ records, events and session in one database transaction. Other conversations
 remain intact. Global summary cost reservations remain accounting records. Runtime resources
 close only after the deletion commits. Waiting questions expire in memory, so
 closing their waiters cannot recreate deleted rows. A failed SQL deletion keeps
-the conversation runtime and its questions available.
+the conversation runtime, its questions and the original retry receipts
+available.
+
+For accepted `agent_submit`, `ask` and `notify` requests, deletion keeps only
+the scoped idempotency key and a marker. Retrying under that key returns HTTP
+409 in REST or a JSON-RPC error in MCP, including after a server restart. The
+marker holds no request content or cached result. Use a new key to submit new
+work or send a new message. Conversations deleted by earlier versions left no
+such markers, so the server cannot recognize retries for those requests.
 
 Inactive runtimes are released once they have neither unfinished tasks nor open
 questions, including when their last background task finishes. Later ID lookups
