@@ -70,6 +70,7 @@ export function useCallView({
           env={ports.env}
           status={activeCall}
           local={local}
+          viewed={ws.viewed}
           openCallView={openCallView}
           hangUpLocal={
             local

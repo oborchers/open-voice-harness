@@ -122,6 +122,7 @@ export function ActiveCall({
   env,
   status,
   local,
+  viewed,
   open,
   openCallView,
   hangUpLocal,
@@ -129,6 +130,7 @@ export function ActiveCall({
   env: BrowserEnv;
   status: ReturnType<typeof useActiveCall>;
   local: boolean;
+  viewed: string | undefined;
   open: (id: string) => void;
   openCallView: (() => void) | undefined;
   hangUpLocal: { finish: () => void; ending: boolean } | undefined;
@@ -136,6 +138,8 @@ export function ActiveCall({
   const { call, stale, ending, failedEnd, finish } = status;
   if (!call) return null;
   const isEnding = ending || hangUpLocal?.ending;
+  const elsewhere = viewed !== undefined && viewed !== call.conversationId;
+  const title = displayTitle(call.title, call.titleSource);
   return (
     <section
       aria-label="Current call"
@@ -155,13 +159,13 @@ export function ActiveCall({
           </div>
           <button
             type="button"
-            className="flex min-h-11 max-w-full cursor-pointer items-center text-left text-muted underline underline-offset-2 hover:text-ink"
+            className="flex min-h-11 max-w-full cursor-pointer flex-col items-start justify-center text-left text-muted hover:text-ink"
+            aria-label={elsewhere ? `Return to call: ${title}` : undefined}
             onClick={() => open(call.conversationId)}
-            title={displayTitle(call.title, call.titleSource)}
+            title={title}
           >
-            <span className="line-clamp-2 wrap-anywhere">
-              {displayTitle(call.title, call.titleSource)}
-            </span>
+            {elsewhere && <span className="text-xs font-medium">Call in another conversation</span>}
+            <span className="line-clamp-2 wrap-anywhere underline underline-offset-2">{title}</span>
           </button>
         </div>
         <div className="flex items-center gap-1">

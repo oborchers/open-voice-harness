@@ -4579,6 +4579,60 @@ test('search retries, pages with keyboard focus and opens a saved contribution w
   expect(page()).toContain('Recent');
 });
 
+test('the call bar distinguishes an archived search hit from a same-title active call', async () => {
+  const app = fakes([narrowQuery]);
+  const archived = conversationId(2);
+  const active = conversationId(1);
+  const title = 'Release notes';
+  await app.ports.api.rename(active, title);
+  await app.ports.api.rename(archived, title);
+  app.histories[active] = [entry(1, 3, 'user', 'In the active conversation')];
+  app.ports.api.callStatus = () =>
+    Promise.resolve({
+      call: {
+        id: 'active-call',
+        conversationId: active,
+        title,
+        state: 'ready',
+        durationSeconds: 30,
+      },
+    });
+  const { conversation } = await app.ports.api.view(archived);
+  app.ports.api.searchConversations = () =>
+    Promise.resolve({
+      hits: [
+        {
+          conversation: { ...conversation, archived: true },
+          kind: 'voice',
+          sequence: 2,
+          time: conversation.lastActivityAt,
+          snippet: { before: '', match: 'Done', after: '' },
+        },
+      ],
+    });
+  await render(app);
+  await click('Show conversations');
+  const search = document.querySelector<HTMLInputElement>('[aria-label="Search conversations"]')!;
+  await push(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, 'Done');
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const hit = document.querySelector<HTMLButtonElement>(
+    'section[aria-label="Search results"] li button',
+  )!;
+  await push(() => hit.click());
+  expect(document.activeElement?.id).toBe('transcript-2');
+  expect(named('Close conversations')).toBeUndefined();
+  const bar = document.querySelector('section[aria-label="Current call"]')!;
+  expect(bar.textContent).toContain('Call in another conversation');
+  await click(`Return to call: ${title}`);
+  expect(page()).toContain('In the active conversation');
+  expect(bar.textContent).not.toContain('Call in another conversation');
+  expect(get('Open call view')).toBeDefined();
+  expect(get('End call')).toBeDefined();
+  expect(app.log.filter((line) => /^(resume|start|finish)/.test(line))).toEqual([]);
+});
+
 test('Device runs a local microphone check, reports the actual fallback and stops for a call', async () => {
   const app = fakes();
   app.env.store(microphoneKey, 'saved');
