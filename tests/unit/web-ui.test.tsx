@@ -1439,6 +1439,90 @@ test('conversation files group exact references, keep their sources, and recover
   expect(app.log.filter((line) => /^(resume|start|finish)/u.test(line))).toEqual([]);
 });
 
+test('file status refreshes on return and an interrupted download can retry the same file', async () => {
+  const app = fakes();
+  const id = conversationId(2);
+  const file: import('@ovh/core/contracts').TranscriptAttachment = {
+    kind: 'file',
+    name: 'Receipt.pdf',
+    reference: `/v1/conversations/${id}/attachments/upl_${'4'.repeat(26)}`,
+    availability: 'available',
+  };
+  app.histories[id] = [
+    {
+      ...entry(2, 1, 'user', 'Recorded files'),
+      origin: 'typed',
+      attachments: [
+        file,
+        {
+          kind: 'file',
+          name: 'New file',
+          reference: `/v1/conversations/${id}/attachments/upl_${'5'.repeat(26)}`,
+        },
+      ],
+    },
+  ];
+  const pageWatchers = new Set<() => void>();
+  const pageChanged = () => pageWatchers.forEach((work) => work());
+  let visible = false;
+  app.env.pageVisible = () => visible;
+  app.env.watchPage = (work) => {
+    pageWatchers.add(work);
+    return () => {
+      pageWatchers.delete(work);
+    };
+  };
+  const view = app.ports.api.view.bind(app.ports.api);
+  let reads = 0;
+  app.ports.api.view = (requested, options) => {
+    if (requested === id) reads++;
+    return view(requested, options).then((value) => structuredClone(value));
+  };
+  const waiting = Promise.withResolvers<Blob>();
+  let downloads = 0;
+  app.ports.api.downloadAttachment = (conversation, upload) => {
+    expect(conversation).toBe(id);
+    expect(file.reference.endsWith(upload)).toBe(true);
+    return ++downloads === 1 ? waiting.promise : Promise.reject(new ApiError(403));
+  };
+
+  await render(app);
+  await click('Release notes');
+  expect(page()).toContain('Status not checked');
+  const details = get('Files (2)').closest('details')!;
+  await push(() => {
+    details.open = true;
+    details.dispatchEvent(new Event('toggle'));
+  });
+  const before = reads;
+  await push(pageChanged);
+  expect(reads).toBe(before);
+  visible = true;
+  await push(pageChanged);
+  expect(reads).toBeGreaterThan(before);
+
+  const download = 'Download Receipt.pdf from message 1';
+  await click(download);
+  expect(page()).toContain('Downloading…');
+  expect(get(download).getAttribute('aria-disabled')).toBe('true');
+  await click(download);
+  expect(downloads).toBe(1);
+  await push(() => waiting.reject(new TypeError('Connection lost')));
+  expect(page()).toContain('Temporarily unavailable');
+  expect(get(download).getAttribute('aria-disabled')).toBe('false');
+  await click(download);
+  expect(downloads).toBe(2);
+  expect(page()).toContain('Access denied');
+  expect(get(download).getAttribute('aria-disabled')).toBe('true');
+  await push(() => {
+    details.open = false;
+    details.dispatchEvent(new Event('toggle'));
+  });
+  const closed = reads;
+  await push(pageChanged);
+  expect(reads).toBe(closed);
+});
+
 test('loading failures are shown instead of an empty success', async () => {
   const app = fakes();
   await render(app);
