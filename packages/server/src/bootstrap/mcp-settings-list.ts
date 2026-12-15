@@ -21,6 +21,20 @@ export function mcpTarget(source: McpSource | undefined): string | undefined {
   return url.origin + url.pathname + (url.search ? '?…' : '');
 }
 
+function targets(running: McpSource | undefined, saved: McpSource | undefined, canManage: boolean) {
+  const activeTarget = mcpTarget(running);
+  const savedTarget = mcpTarget(saved);
+  const savedRevision =
+    canManage && saved?.config.transport === 'http' && savedTarget
+      ? mcpConnectionRevision(saved)
+      : undefined;
+  return {
+    ...(activeTarget !== undefined && { activeTarget }),
+    ...(savedTarget !== undefined && { savedTarget }),
+    ...(savedRevision && { savedRevision }),
+  };
+}
+
 export async function listMcpSettings(
   loaded: Loaded,
   connections: McpConnections,
@@ -54,21 +68,13 @@ export async function listMcpSettings(
     );
     const editable =
       browser.canManage && source === 'settings' ? connections.editable(name) : undefined;
-    const activeTarget = mcpTarget(running);
-    const savedTarget = mcpTarget(next);
-    const savedRevision =
-      browser.canManage && next?.config.transport === 'http' && savedTarget
-        ? mcpConnectionRevision(next)
-        : undefined;
     return {
       ...status,
       source,
       enabled,
       restartRequired: !sameMcpSource(running, next),
       ...(editable && { editable }),
-      ...(activeTarget !== undefined && { activeTarget }),
-      ...(savedTarget !== undefined && { savedTarget }),
-      ...(savedRevision && { savedRevision }),
+      ...targets(running, next, browser.canManage),
       ...(view?.tools && { tools: view.tools }),
     };
   }

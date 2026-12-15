@@ -273,10 +273,7 @@ export class McpTools implements McpCall {
     const after = this.serverRoutes(server);
     return {
       status: 'ready' as const,
-      tools: [...after].map(([qualifiedName, route]) => ({
-        name: route.tool,
-        qualifiedName,
-      })),
+      tools: [...after].map(([qualifiedName, { tool: name }]) => ({ name, qualifiedName })),
       added: [...after].filter(([key]) => !before.has(key)).map(([, route]) => route.tool),
       removed: [...before].filter(([key]) => !after.has(key)).map(([, route]) => route.tool),
       updated: [...after]
