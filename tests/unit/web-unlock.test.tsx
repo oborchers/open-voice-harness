@@ -303,7 +303,16 @@ test('hosted and custom search describe the effective integrations', async () =>
 
 test('a new token is shown once with commands that keep it out of the files', async () => {
   const app = fakes();
-  await render(app, 'Access to this server');
+  await render(app, 'Agents');
+  const access = [...document.querySelectorAll<HTMLButtonElement>('main button')].find(
+    (button) => button.textContent.trim() === 'Access to this server',
+  );
+  await act(async () => {
+    access?.click();
+    await Promise.resolve();
+  });
+  await settle();
+  expect(app.ports.env.route.path()).toBe('/settings/client-access');
   await click('Create token');
   expect(app.log).toContain('token {"action":"create","sender":"coding-agent","submit":false}');
   expect(page()).toContain('fixture-token');
