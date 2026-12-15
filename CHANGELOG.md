@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- See the current call across signed-in browsers and end the displayed call from another device. The workspace shows the call's conversation, duration and connection state, and independent work continues after hangup.
+
 ### Fixed
 
 - Tasks and reply controls follow the conversation being read. Activity in the selected conversation is labeled separately, and background work links to its transcript or result.

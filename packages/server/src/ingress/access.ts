@@ -17,6 +17,7 @@ export type Operation =
   | 'mcp-settings'
   | 'login'
   | 'account'
+  | 'call-control'
   | 'call-end'
   | 'oauth'
   | 'consent';
@@ -51,6 +52,7 @@ const operations = new Map<string, Operation>([
   ['POST /v1/session/connections', 'local-operator'],
   ['POST /v1/agents/events', 'backend-event'],
   ['GET /v1/voice/status', 'agent'],
+  ['GET /v1/call', 'call-control'],
   ['POST /v1/call/end', 'call-end'],
   ['POST /v1/messages/notify', 'agent'],
   ['POST /v1/messages/ask', 'agent'],
@@ -85,6 +87,8 @@ export function isSettingsPath(path: string): boolean {
   return /^\/settings(?:\/[a-z-]+)?$/.exec(path)?.[0] === path;
 }
 
+export const displayedCallEnd = /^\/v1\/call\/([A-Za-z0-9_-]+)\/end$/;
+
 const patterns: readonly [RegExp, Operation][] = [
   [/^GET \/v1\/sessions\/[^/]+\/transcript$/, 'transcript:verify'],
   [/^(GET|DELETE) \/v1\/conversations\/[^/]+$/, 'operator'],
@@ -107,6 +111,7 @@ export function operationFor(request: Request): Operation | undefined {
   const operation = `${request.method} ${path}`;
   return (
     operations.get(operation) ??
+    (request.method === 'POST' && displayedCallEnd.test(path) ? 'call-control' : undefined) ??
     (request.method === 'GET' && isSettingsPath(path) ? 'assets' : undefined) ??
     patterns.find(([pattern]) => pattern.test(operation))?.[1]
   );
@@ -122,6 +127,7 @@ const browserOperations = new Set<Operation>([
   'mcp-settings',
   'login',
   'account',
+  'call-control',
   'call-end',
 ]);
 const remoteOperations = new Set<Operation>(['agent', 'submit', 'mcp']);

@@ -37,11 +37,20 @@ export function useCall(ports: Ports) {
 
 const signInNotice = 'Sign in again to receive updates.';
 const reloadNotice = 'Updates could not be recovered. Fully reload this page to continue.';
+const callStatusEvents = new Set([
+  'call.started',
+  'call.client',
+  'session.voice',
+  'live.ready',
+  'live.transportRenewed',
+  'provider.close_requested',
+]);
 
 /** `generation` restarts the stream after the selected conversation changed. */
 export function useSession(ports: Ports, generation: number, switched: () => void) {
   const [session, dispatch] = useReducer(sessionReducer, emptySession);
   const [notice, setNotice] = useState<string>();
+  const [callRevision, setCallRevision] = useState(0);
   useEffect(() => {
     let active = true;
     let sessionId: string | undefined;
@@ -58,6 +67,8 @@ export function useSession(ports: Ports, generation: number, switched: () => voi
       },
       event: (event) => {
         if (!active) return;
+        if (callStatusEvents.has(event.type) || event.type.startsWith('idle.'))
+          setCallRevision(event.seq);
         if (event.type !== 'conversation.selected') dispatch({ type: 'event', event });
         else if (event.sessionId !== sessionId) {
           active = false;
@@ -75,7 +86,7 @@ export function useSession(ports: Ports, generation: number, switched: () => voi
       disconnect();
     };
   }, [ports, generation, switched]);
-  return { session, notice };
+  return { session, notice, callRevision };
 }
 
 export function useConversations({ api }: Ports, revision: string) {
