@@ -1349,7 +1349,7 @@ test('folder names, loading, conflicts and empty deletion are handled in the sid
   api.deleteConversationFolder = () => deleting.promise;
   await click('Delete folder');
   expect(page()).toContain('Deleting folder…');
-  await push(() => deleting.resolve(folders.pop()!));
+  await push(() => deleting.resolve(folders.pop()));
   expect(named('Release folder')).toBeUndefined();
 });
 
