@@ -17,6 +17,13 @@ const mutations: Record<string, { file: string; before: string; after: string }>
     before: 'this.interrupt(true);',
     after: '/* startup recovery disabled */',
   },
+  'agent-double-start': {
+    file: 'core/src/agent-tasks.ts',
+    before: '    if (created)\n      void this.run',
+    after:
+      "    if (created && key === 'project-tests') this.submit(name, prompt, key + '-duplicate', attachments, options);\n" +
+      '    if (created)\n      void this.run',
+  },
   'agent-recovery': {
     file: 'core/src/agent-tasks.ts',
     before: "...task,\n        state: 'unknown',",

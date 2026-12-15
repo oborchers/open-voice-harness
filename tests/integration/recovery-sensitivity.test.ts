@@ -1,17 +1,18 @@
 import { expect, test } from 'bun:test';
 
-// Each control reruns a real recovery assertion with one mechanism disabled in
+// Each control reruns a real recovery assertion with one fault injected during
 // child module loading. Independent children avoid changing shared source files.
 const controls = [
   ['journal', 'SIGKILL at complete tool effect', 'recovery-process'],
   ['call-recovery', 'SIGKILL at pending tool effect', 'recovery-process'],
+  ['agent-double-start', 'ACP stores one result', 'agent-continuation'],
   ['agent-recovery', 'SIGKILL after agent submission', 'recovery-process'],
   ['message-recovery', 'SIGKILL preserves notify delivery', 'recovery-process'],
   ['context-bridge', 'context pressure bridges compacted conversation', 'recovery-process'],
   ['oidc-revocation', 'SIGKILL retains OIDC login', 'oidc'],
 ] as const;
 for (const [mutation, pattern, suite] of controls) {
-  test(`recovery assertion rejects disabled ${mutation}`, async () => {
+  test(`recovery assertion rejects ${mutation}`, async () => {
     const child = Bun.spawn(
       [
         process.execPath,

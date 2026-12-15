@@ -139,3 +139,47 @@ member generations remain, every state is unknown, and orphaned questions expire
 Retries return the original acceptances. The peer-side process and prompt log
 stays unchanged. Neither running nor queued work resumes automatically.
 This proves crash recovery with synthetic peers, not remote-effect completion.
+
+## Agent work after hangup
+
+[Agent continuation tests](../tests/integration/agent-continuation.test.ts)
+send the same project-test request from conversation A through `agent_submit`
+to a local Agent Client Protocol (ACP) subprocess and to a configured
+`external-mcp` agent. The external agent runs independently, returns its
+acceptance through a mapped Model Context Protocol (MCP) tool over HTTP, and
+posts authenticated task events through the agent back channel.
+[A caller using the agent jobs API](backchannel.md#agent-jobs) can also submit
+an ACP job. That API still runs the agent process on the OVH host, as exercised
+by [the ACP session tests](../tests/integration/acp-session.test.ts).
+
+| Interruption | Local agent via ACP | External agent via `external-mcp` |
+| --- | --- | --- |
+| Hang up in A, talk in B, return to A | One confirmed prompt keeps running. A records one result with the task ID and agent name. | The peer acknowledges one submission. Its completion callback, including a retry, produces one result in A with the task ID and agent name. A different sender is rejected. |
+| Connection loss | The voice client reconnects with the same pending permission. Losing the agent process makes its outcome unknown. | The voice client reconnects with the same pending permission. If the MCP endpoint becomes unreachable, a status read makes the task unknown. The same submission key returns the original acceptance. |
+| OVH process killed after acceptance | The unfinished task becomes unknown. Its unanswered permission expires. An old answer is rejected and retrying the submission key starts zero processes. | The unfinished task becomes unknown. Its unanswered permission expires. Startup does not reattach the outstanding task. The late callback and old answer fail. Retry returns the first acceptance and sends zero submissions. |
+| Input while the agent is reachable | After reconnect, one explicit rejection reaches the subprocess. An identical retry has no further effect. | The configured sender can open one permission, including after a repeated event. After reconnect, one explicit rejection reaches the mapped answer tool. An identical retry has no further effect. |
+
+For a separate **asynchronous tool** case, an MCP Tasks peer returns a task
+handle to `mcp_call`. OVH polls that handle and stores one reply in the
+original conversation. A temporary HTTP failure preserves the last observed
+status, and an invalid reply leaves the result unknown without a second tool
+call. The tests observe `input_required` before and after OVH restarts. Input
+remains the peer's responsibility. The reply can arrive without a voice call.
+
+B receives no transcript or model input from A in the tested window. Returning
+to A exposes the same result. The tests count processes, prompts, MCP tool
+calls, task polls, terminal replies and permission answers at the protocol
+boundaries. Recording the result adds zero model response requests or
+dispatcher turns in the tested profile with summarization disabled.
+An injected second ACP submission fails the one-task assertion. The unmodified
+runtime passes. The scripted peers establish protocol behavior. Provider
+billing, vendor-specific continuation and acoustic playback need separate
+evidence.
+
+An existing agent can continue its accepted turn under its own authority and
+billing. Saving an arriving reply is a separate OVH operation. A new model API
+request from OVH would have its own cost. Before expanding the interface,
+decide whether OVH should initiate paid coordination after hangup and what
+permission and budget would cover it. Also decide how someone should resolve
+remote input or reconcile an unknown outcome when the integration provides no
+answer or recovery operation.
