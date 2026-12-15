@@ -220,7 +220,7 @@ test('a builtin task cannot read the previous rules through the Live instruction
     name: reader,
     input: { source: 1, offset: 0 },
   });
-  cleanup.push(peer.close);
+  cleanup.push(() => peer.close());
   const opts = workspace(
     `[profile.agents.worker]
 backend="builtin"
@@ -244,7 +244,7 @@ base_url="${peer.url}"`,
   expect(peer.requests).toHaveLength(1);
   expect(JSON.stringify(peer.requests[0]!.body['messages'])).toContain('NEW_BUILTIN_RULE');
   expect(JSON.stringify(peer.requests[0]!.body['tools'])).not.toContain(reader);
-  expect(await runtime.agents.result(taskId)).toMatchObject({ state: 'failed' });
+  expect(runtime.agents.result(taskId)).toMatchObject({ state: 'failed' });
 });
 
 test('rules use OVH global and trusted project conventions, excluding foreign globals', () => {

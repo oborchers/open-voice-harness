@@ -3,6 +3,7 @@ import { parseId } from '@ovh/core/contracts';
 import type {
   AdapterSettingsValues,
   CallStatus,
+  InstructionSettings,
   LiveAdapterDescriptor,
   LiveSettings,
   LiveSettingsInput,
@@ -2568,6 +2569,60 @@ test('Personalization explains when there are no rule files', async () => {
   await click('Personalization');
   expect(activePanel().textContent).toContain('No rule file found');
   expect(activePanel().textContent).toContain('Checked at');
+});
+
+test('Personalization can retry a reload and keeps the active call rules visible', async () => {
+  const app = fakes();
+  const next: InstructionSettings['next'] = {
+    loadedAt: '2026-12-12T13:00:00.000Z',
+    levels: [
+      {
+        kind: 'project-rule',
+        folder: './',
+        file: { path: './CLAUDE.md', loaded: true },
+        shadowed: [],
+      },
+    ],
+  };
+  app.ports.api.instructions = () =>
+    Promise.resolve({ active: next, next, projectTrusted: true, skills: [] });
+  const reload = Promise.withResolvers<InstructionSettings>();
+  const request = spyOn(app.ports.api, 'reloadInstructions')
+    .mockRejectedValueOnce(new ApiError(503))
+    .mockImplementation(() => reload.promise);
+  await settings(app);
+  await click('Personalization');
+  await click('Reload rules');
+  expect(activePanel().querySelector('[role="alert"]')?.textContent).toContain(
+    'Rules could not be reloaded',
+  );
+  await click('Reload rules');
+  expect(activePanel().textContent).toContain('Reloading rules');
+  await click('Reload rules');
+  expect(request).toHaveBeenCalledTimes(2);
+  await push(() =>
+    reload.resolve({
+      active: next,
+      next: {
+        loadedAt: '2026-12-12T13:01:00.000Z',
+        levels: [
+          {
+            ...next.levels[0]!,
+            file: { path: './AGENTS.md', loaded: true },
+            shadowed: ['./CLAUDE.md'],
+          },
+        ],
+      },
+      projectTrusted: true,
+      skills: [],
+    }),
+  );
+  const [following, active] = activePanel().querySelectorAll('section');
+  expect(following?.textContent).toContain('./AGENTS.md');
+  expect(following?.textContent).toContain('selected file takes priority');
+  expect(active?.textContent).toContain('./CLAUDE.md');
+  expect(active?.textContent).not.toContain('./AGENTS.md');
+  expect(activePanel().textContent).toContain('Rules reloaded');
 });
 
 test('MCP settings show profile membership, authorize and remove a shared grant', async () => {
