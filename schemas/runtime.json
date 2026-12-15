@@ -7762,7 +7762,10 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "source": { "enum": ["voice", "reasoning", "text", "summary", "builtin", "tool", "agent"] },
+        "source": {
+          "type": "string",
+          "x-extensible-enum": ["voice", "reasoning", "text", "summary", "builtin", "tool", "agent"]
+        },
         "payer": { "enum": ["operator", "external", "unknown"] },
         "executionRoute": { "$ref": "#/$defs/AgentExecutionRoute" },
         "provider": { "type": "string" },

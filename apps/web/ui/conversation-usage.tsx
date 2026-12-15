@@ -63,15 +63,15 @@ function duration({ complete, durationMs }: ConversationUsage['time'], elapsed: 
   return `${clockDuration(Math.floor(durationMs / 1000) + elapsed)}${complete ? '' : ' recorded'}`;
 }
 
-const sources: Record<ConversationUsageGroup['source'], string> = {
-  voice: 'Voice',
-  reasoning: 'Reasoning',
-  text: 'Text',
-  summary: 'Summary',
-  builtin: 'Built-in agent',
-  tool: 'Tool',
-  agent: 'Agent',
-};
+const sources = new Map([
+  ['voice', 'Voice'],
+  ['reasoning', 'Reasoning'],
+  ['text', 'Text'],
+  ['summary', 'Summary'],
+  ['builtin', 'Built-in agent'],
+  ['tool', 'Tool'],
+  ['agent', 'Agent'],
+]);
 const measures: Record<ConversationUsageGroup['measured'][number], string> = {
   requests: 'requests',
   credits: 'credits',
@@ -119,11 +119,11 @@ function UsageGroup({ group }: { group: ConversationUsageGroup }) {
   return (
     <li className="space-y-0.5 border-t border-line py-2 wrap-anywhere">
       <p className="font-medium text-ink">
-        {sources[source]} · {routes[executionRoute]}
+        {sources.get(source) ?? 'Other usage'} · {routes[executionRoute]}
       </p>
       {identity && <p>{identity}</p>}
       {measured && <p>{measured}</p>}
-      {pricedSamples > 0 && payer === 'operator' && (
+      {pricedSamples > 0 && (
         <p>
           {money(group.estimatedUsd + group.reportedUsd)} {basis || 'from recorded amounts'}
         </p>

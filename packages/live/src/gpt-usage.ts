@@ -1,6 +1,12 @@
 import type { LiveEvent } from '@ovh/core/contracts';
-import { gptLiveCapabilities } from './gpt-capabilities';
+import { gptLiveCapabilities, gptPriceVersion, pricedGptModel } from './gpt-capabilities';
 import { number, object, text } from './protocol';
+
+type UsageEvent = Extract<LiveEvent, { type: 'usage' }>;
+
+export function withGptPriceVersion(usage: UsageEvent, model: string | undefined): UsageEvent {
+  return model === pricedGptModel ? { ...usage, priceVersion: gptPriceVersion } : usage;
+}
 
 export function gptUsage(
   event: Record<string, unknown>,
@@ -14,7 +20,7 @@ export function gptUsage(
   const seconds = number(object(event['usage'])['seconds']);
   const remainingSeconds = number(object(object(event['limits'])['session'])['remaining_seconds']);
   const evidenceId = text(event['event_id']);
-  const usage: Extract<LiveEvent, { type: 'usage' }> = {
+  const usage: UsageEvent = {
     type: 'usage',
     providerGen,
     reporting: 'cumulative',

@@ -61,7 +61,9 @@ A recorded zero is valid. A null value means no direct amount is available.
 `costs.complete` is false when usage collection started after the
 conversation was created or any recorded direct or unknown billing route
 has a gap. Each group identifies its provider, model and transport where
-known, source, payer, execution route, and available pricing basis.
+known, source, payer, execution route, and available pricing basis. The
+source is an open string so clients can retain amounts and billing routes
+when a new kind of usage is recorded.
 `measured` identifies the observed counters so absent measurements can be
 distinguished from zero. Usage billed separately by an agent is shown under
 its own route and excluded from the direct estimate. Reported usage is

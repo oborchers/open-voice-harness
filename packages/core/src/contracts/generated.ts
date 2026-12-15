@@ -4105,7 +4105,7 @@ export interface ConversationView {
  * via the `definition` "ConversationUsageGroup".
  */
 export interface ConversationUsageGroup {
-  source: "voice" | "reasoning" | "text" | "summary" | "builtin" | "tool" | "agent";
+  source: string;
   payer: "operator" | "external" | "unknown";
   executionRoute: AgentExecutionRoute;
   provider?: string;

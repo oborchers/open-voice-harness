@@ -95,7 +95,11 @@ transport="websocket"
       expect(sample).toMatchObject({ outputTokens: 20 });
       if (model === 'gemini-4-live') {
         expect(sample?.usd).toBeCloseTo(0.00054, 9);
-        expect(sample?.estimated).toBe(true);
+        expect(sample).toMatchObject({
+          estimated: true,
+          priceVersion: '2026-12-12',
+          priceSource: 'Google Gemini 4 Live standard pricing',
+        });
       } else {
         expect(sample).not.toHaveProperty('usd');
         expect(sample).not.toHaveProperty('priceVersion');

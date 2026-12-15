@@ -14892,7 +14892,8 @@
         "additionalProperties": false,
         "properties": {
           "source": {
-            "enum": [
+            "type": "string",
+            "x-extensible-enum": [
               "voice",
               "reasoning",
               "text",

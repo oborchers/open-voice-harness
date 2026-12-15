@@ -2,6 +2,7 @@ import { responsesEfforts, responsesModels } from './responses-models';
 import { gptInstructionLimit } from './instruction-budget';
 import { gptAppendTokens } from './gpt-injection';
 import type { LiveAdapterDescriptor } from '@ovh/core/contracts';
+import { pricedGptModel } from './gpt-capabilities';
 import { gptActiveUsdPerMinute, gptLiveCapabilities, gptPriceVersion } from './gpt-live';
 import { geminiLiveCapabilities } from './gemini-live';
 import { fakeLiveCapabilities } from './fake-live';
@@ -226,7 +227,7 @@ export const gptDescriptor: LiveAdapterDescriptor & { id: 'gpt-live' } = {
   settings: [
     {
       ...choice('model', 'Live model', [
-        { value: 'gpt-live-1.1', label: 'GPT-Live 1.1' },
+        { value: pricedGptModel, label: 'GPT-Live 1.1' },
         { value: 'gpt-live-1', label: 'GPT-Live 1' },
       ]),
       customChoice: true,

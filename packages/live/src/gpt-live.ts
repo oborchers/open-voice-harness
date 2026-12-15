@@ -37,7 +37,7 @@ import {
 } from './gpt-injection';
 import { startupContext } from './gpt-context';
 import { gptLiveCapabilities } from './gpt-capabilities';
-import { gptFinalUsage, gptUsage } from './gpt-usage';
+import { gptFinalUsage, gptUsage, withGptPriceVersion } from './gpt-usage';
 import { ClientDispatcher } from './client-dispatcher';
 import { GptAudio } from './gpt-audio';
 import { GptRecording, socketForkStart } from './gpt-recording';
@@ -420,12 +420,12 @@ export class GptLive implements LiveAdapter {
     if (used !== undefined) this.setContextUsed(Math.ceil(used));
     else if (ratio !== undefined && ratio <= 1)
       this.setContextUsed(Math.ceil(ratio * this.capabilities.contextLimit!));
-    this.emit(usage);
+    this.emit(withGptPriceVersion(usage, this.startupInput?.model));
   }
   private closedEvent(event: { [key: string]: unknown }): void {
     accountLateVoice(event, this.generation, this.lateVoiceUsage);
     const usage = gptFinalUsage(event, this.generation);
-    if (usage) this.emit(usage);
+    if (usage) this.emit(withGptPriceVersion(usage, this.startupInput?.model));
     this.ended(text(event['reason']) || 'provider_closed');
     this.socket?.close();
   }

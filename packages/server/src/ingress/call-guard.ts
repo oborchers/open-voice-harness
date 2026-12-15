@@ -85,15 +85,14 @@ export class CallGuard {
     const { store, sessionId } = this.options;
     this.caller = link.caller;
     const identity = this.callIdentity(resumed, now);
-    const call = (this.displayed = {
+    this.displayed = {
       id: identity.id,
       startedAt: now - identity.durationMs,
       device: /\b(iPhone|iPad|Android)\b/.exec(
         link.userAgent ?? '',
       )?.[1] as DisplayedCall['device'],
-    });
+    };
     store.recordEvent(sessionId, identity.state === 'continued' ? 'call.client' : 'call.started', {
-      callId: call.id,
       userAgent: link.userAgent ?? null,
       ...(identity.state === 'recovered' ? { priorDurationMs: identity.durationMs } : {}),
     });

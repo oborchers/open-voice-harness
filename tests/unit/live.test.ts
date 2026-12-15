@@ -254,6 +254,7 @@ for (const ending of ['assistant', 'user'] as const) {
     const id = store.resume('/test').id;
     const script = scripted();
     const profile = fakeConfig().values.profile;
+    let tokenSequence = 0;
     const relay = new VoiceRelay({
       store,
       sessionId: id,
@@ -264,7 +265,7 @@ for (const ending of ['assistant', 'user'] as const) {
       input: () => input,
       scheduler: time.scheduler,
       digest: { hash: (text) => text },
-      token: () => 'test-token',
+      token: () => `test-token-${++tokenSequence}`,
     });
     const begin = () => {
       const link = { send: () => true, close() {} };
@@ -670,9 +671,9 @@ test('optional context usage is an observation and does not fabricate an engine 
   expect(s.events.at(-1)).toEqual({
     type: 'usage',
     providerGen: 1,
+    priceVersion: '2026-12-11',
     reporting: 'cumulative',
     estimate: false,
-    priceVersion: '2026-12-11',
   });
   s.receive({
     type: 'session.usage.updated',

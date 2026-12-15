@@ -135,6 +135,55 @@ test('the call layout fits the visual viewport with a keyboard and respects pinc
   }
 });
 
+test('conversation usage preserves the amount and billing route of a new source', async () => {
+  const app = fakes();
+  app.ports.api.conversationUsage = () =>
+    Promise.resolve({
+      time: { durationMs: 12000, complete: true, active: false },
+      costs: {
+        coverageSince: '2026-12-15T12:00:00.000Z',
+        currency: 'USD',
+        complete: true,
+        knownUsd: null,
+        totals: [
+          {
+            source: 'future_source',
+            payer: 'external',
+            executionRoute: 'agent_managed',
+            provider: 'Test provider',
+            requests: 1,
+            credits: 0,
+            seconds: 0,
+            inputTokens: 0,
+            outputTokens: 0,
+            totalTokens: 0,
+            measured: ['requests'],
+            reportedUsd: 1.25,
+            estimatedUsd: 0,
+            pricedSamples: 1,
+            missing: {},
+          },
+        ],
+      },
+    });
+  await render(app);
+  await click('Start conversation');
+  const summary = all().find(
+    (node) => node.tagName === 'SUMMARY' && node.textContent.includes('Conversation usage'),
+  );
+  expect(summary?.textContent).toContain('Direct cost unavailable');
+  await push(() => summary!.click());
+  const breakdown = document.querySelector('[aria-label="Usage breakdown"]');
+  expect(breakdown?.textContent).toContain('Other usage');
+  expect(breakdown?.textContent).toContain('Billed separately by agent');
+  const amount = new Intl.NumberFormat(undefined, {
+    style: 'currency',
+    currency: 'USD',
+    currencyDisplay: 'code',
+  }).format(1.25);
+  expect(breakdown?.textContent).toContain(amount);
+});
+
 test('the local call view keeps microphone, output, warnings and input with their owner', async () => {
   const app = fakes([narrowQuery]);
   let call: CallStatus['call'] = null;
