@@ -98,7 +98,7 @@ function silence(value: JsonValue | undefined): { silenceMs?: number } {
   return typeof value === 'number' ? { silenceMs: value } : {};
 }
 
-export function asText(value: JsonValue | undefined): string {
+function asText(value: JsonValue | undefined): string {
   return typeof value === 'string' ? value : '';
 }
 
