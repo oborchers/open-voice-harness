@@ -1076,7 +1076,13 @@ test('a saved title updates a viewed live conversation and takes precedence over
   const publishTitle = (data: typeof conversation, seq: number) =>
     app
       .events()
-      .event({ ...record(null), type: 'conversation.title', sessionId: session(1), data, seq });
+      .event({
+        ...record(null),
+        type: 'conversation.title',
+        sessionId: original.sessionId,
+        data,
+        seq,
+      });
   await push(() => publishTitle(conversation, 2));
   expect(named('Options for Paper order')).toBeDefined();
   await push(() =>
