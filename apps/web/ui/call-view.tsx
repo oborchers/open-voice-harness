@@ -72,14 +72,7 @@ export function useCallView({
           local={local}
           viewed={ws.viewed}
           openCallView={openCallView}
-          hangUpLocal={
-            local
-              ? {
-                  finish: () => finishCall(reported, activeCall, ws, true),
-                  ending: ws.state.phase === 'ending',
-                }
-              : undefined
-          }
+          hangUpLocal={local ? localHangUp(reported, activeCall, ws) : undefined}
           open={open}
         />
         <CostWarningNotice reading={costs} open={openCostSettings} />
@@ -102,6 +95,13 @@ export function useCallView({
         close={() => setScreen({ ...screen, shown: false })}
       />
     ),
+  };
+}
+
+function localHangUp(call: DisplayedCall, status: Reading, ws: Workspace) {
+  return {
+    finish: () => finishCall(call, status, ws, true),
+    ending: ws.state.phase === 'ending',
   };
 }
 
