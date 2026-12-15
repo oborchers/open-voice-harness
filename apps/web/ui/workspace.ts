@@ -3,6 +3,7 @@ import { endNotice, inCall } from '../state/call';
 import { conversationFilename, conversationMarkdown } from '../state/conversation-markdown';
 import type { Phase } from '../state/call';
 import { recordedActivity } from '../state/recorded-activity';
+import type { SessionState } from '../state/session';
 import { taskBoard, type Board } from '../state/tasks';
 import { threadItems, type ThreadItem } from '../state/thread';
 import type {
@@ -37,10 +38,7 @@ export function useWorkspace(ports: Ports) {
   const calling = inCall(state.phase);
   const revision = `${session.sessionId} ${calling} ${spoken} ${generation} ${sentCount}`;
   const conversations = useConversations(ports, revision);
-  const { history, setViewed, ...location } = useViewedHistory(
-    ports,
-    `${session.sessionId} ${session.snapshots}`,
-  );
+  const { history, setViewed, ...location } = useViewedHistory(ports, session);
   const { viewed } = location;
   useEffect(() => {
     if (state.status === 'conversation_changed') refresh();
@@ -103,9 +101,11 @@ export function useWorkspace(ports: Ports) {
 }
 export type Workspace = ReturnType<typeof useWorkspace>;
 
-function useViewedHistory(ports: Ports, revision: string) {
+function useViewedHistory(ports: Ports, { sessionId, snapshots, entries }: SessionState) {
   const [viewed, setViewedId] = useState<string>();
   const [searchTarget, setSearchTarget] = useState<ConversationSearchHit>();
+  const [fileCheck, setFileCheck] = useState(0);
+  const refreshHistory = useCallback(() => setFileCheck((value) => value + 1), []);
   const setViewed = useCallback((id: string | undefined) => {
     setViewedId(id);
     setSearchTarget(undefined);
@@ -115,7 +115,23 @@ function useViewedHistory(ports: Ports, revision: string) {
     // Re-read even if this conversation is open or the same result was clicked before.
     setSearchTarget({ ...hit });
   };
-  const history = useHistory(ports, viewed, revision, searchTarget);
+  const savedFile = useMemo(
+    () =>
+      Object.values(entries)
+        .reverse()
+        .find(
+          (entry) =>
+            entry.conversationId === viewed &&
+            (entry.attachments?.length || entry.toolEvent?.kind === 'agent_result'),
+        ),
+    [entries, viewed],
+  );
+  const history = useHistory(
+    ports,
+    viewed,
+    `${sessionId} ${snapshots} ${fileCheck} ${savedFile?.sequence}`,
+    searchTarget,
+  );
   return {
     viewed,
     setViewed,
@@ -123,6 +139,12 @@ function useViewedHistory(ports: Ports, revision: string) {
     searchTarget,
     searchDestination: searchDestination(searchTarget, history),
     openResult,
+    files: {
+      conversation: viewed,
+      checked: history?.entries,
+      stale: history?.failed ?? false,
+      refresh: refreshHistory,
+    },
   };
 }
 

@@ -101,8 +101,31 @@ function readItem(
       throw new InputError('Message not found');
     return Response.json(message);
   }
-  const attachment = control.attachments.metadata(id, parseId('upl', target.item));
-  return new Response(new Uint8Array(control.attachments.read(id, attachment.id)), {
+  const attachmentId = parseId('upl', target.item);
+  const result = store.acpOutput.download(id, attachmentId);
+  if (result) {
+    const bytes =
+      'text' in result
+        ? new TextEncoder().encode(result.text)
+        : Uint8Array.from(atob(result.base64), (char) => char.charCodeAt(0));
+    return attachmentResponse(result, bytes);
+  }
+  const file = control.attachments.download(id, attachmentId);
+  if ('status' in file) {
+    const missing = file.status === 'missing';
+    return Response.json(
+      { error: missing ? 'Attachment not found' : 'Attachment access denied' },
+      { status: missing ? 404 : 403, headers: { 'Cache-Control': 'no-store' } },
+    );
+  }
+  return attachmentResponse(file.attachment, file.bytes);
+}
+
+function attachmentResponse(
+  attachment: { mediaType: string; name: string },
+  bytes: Uint8Array,
+): Response {
+  return new Response(new Uint8Array(bytes), {
     headers: {
       'Content-Type': attachment.mediaType,
       'X-Content-Type-Options': 'nosniff',

@@ -15,7 +15,6 @@ function useUnlock(api: Api, openKeys: () => void) {
   const [loadError, setLoadError] = useState<'remote' | 'failed'>();
   const [notice, setNotice] = useState<{ text: string; failed: boolean }>();
   const [busy, setBusy] = useState(false);
-  const [secret, setSecret] = useState<string>();
   const load = useCallback(() => {
     setLoadError(undefined);
     void api.capabilities().then(setSettings, (error: unknown) => {
@@ -38,19 +37,10 @@ function useUnlock(api: Api, openKeys: () => void) {
   };
   const unlock: Unlock = {
     busy,
-    secret,
     openKeys,
     change: (change) => run(() => api.changeCapabilities(change)),
     selectAgent: (agent) => run(() => api.selectAgent(agent)),
     checkAgent: (agent) => api.checkAgent(agent),
-    token: (change) => {
-      setSecret(undefined);
-      run(async () => {
-        const result = await api.codingAgentToken(change);
-        setSecret(result.token);
-        return result.settings;
-      });
-    },
   };
   return {
     settings,

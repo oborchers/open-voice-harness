@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { approvalView } from '../../apps/web/state/approvals';
 import { fileSize, mediaTypeOf } from '../../apps/web/state/attachments';
 import { callLabel, endNotice, inCall } from '../../apps/web/state/call';
+import { conversationFiles } from '../../apps/web/state/conversation-files';
 import { fields, list, text } from '../../apps/web/state/json';
 import { displayTitle } from '../../apps/web/ui/title';
 import { emptySession, sessionReducer } from '../../apps/web/state/session';
@@ -25,6 +26,37 @@ test('unknown JSON never throws', () => {
   expect(text(3)).toBe('');
   expect(list('no')).toEqual([]);
 });
+
+test('file status comes from the owning history and duplicate fields share one source link', () => {
+  const id = conversationId(1);
+  const attachment = (digit: string) => ({
+    kind: 'file' as const,
+    reference: `/v1/conversations/${id}/attachments/upl_${digit.repeat(26)}`,
+  });
+  const denied = { ...attachment('1'), availabilityIssue: 'forbidden' as const };
+  const unverified = attachment('2');
+  const misleading = { ...unverified, availability: 'available' as const };
+  const history: TranscriptEntry[] = [
+    { ...entry(1, 1, 'user', 'Two files'), attachments: [denied, unverified, denied] },
+    { ...entry(2, 2, 'user', 'Other conversation'), attachments: [misleading] },
+    { ...entry(1, 3, 'agent', 'Playback copy'), attachments: [misleading], toolDelivery: true },
+  ];
+  const items = threadItems(history, {}, id);
+  expect(conversationFiles(id, items, history)).toMatchObject([
+    {
+      reference: denied.reference,
+      name: 'Unnamed file',
+      availability: 'forbidden',
+      occurrences: [{ target: 'transcript-1', number: 1 }],
+    },
+    {
+      reference: unverified.reference,
+      availability: undefined,
+      occurrences: [{ target: 'transcript-1', number: 1 }],
+    },
+  ]);
+});
+
 test('tool and agent rows keep their position and use the latest outcome after reload', () => {
   const callId = parseId('call', 'call_00000000000000000000000001');
   const taskId = task().id;

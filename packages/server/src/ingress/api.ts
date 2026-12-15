@@ -57,6 +57,7 @@ import type { ListenerAccess } from './access';
 import { readEvents } from './events';
 import { setupRequired, setupRoute, type SetupControl } from './setup';
 import { capabilityRoute, type CapabilityControl } from './capabilities';
+import { clientAccess } from './client-access';
 import { callControl, callEnd, type DisplayedCallControl } from './call-api';
 import { transcriptApi } from './transcript-api';
 import { sourceSettingsRoute, type SourceSettingsControl } from './source-settings';
@@ -368,7 +369,7 @@ async function protectedRoute(
     })) ??
     (await liveSettingsRoute(request, options, identity)) ??
     (await approvalSettingsRoute(request, options, identity)) ??
-    (await unlockRoute(request, options, identity, handlers.peer)) ??
+    (await capabilitySettingsRoute(request, options, identity, handlers.peer)) ??
     (await jobsRoute(request, options, identity)) ??
     (await messagesRoute(request, options, identity)) ??
     (await handlers.route(request, identity));
@@ -514,12 +515,14 @@ async function approvalSettingsRoute(
   return json(options.approvals.set(value));
 }
 
-async function unlockRoute(
+async function capabilitySettingsRoute(
   request: Request,
   options: ApiOptions,
   identity: RequestIdentity,
   peer: string | undefined,
 ): Promise<Response | undefined> {
+  if (new URL(request.url).pathname === '/v1/settings/client-access')
+    return clientAccess(request, options, identity, peer);
   if (operationFor(request) !== 'unlock') return;
   if (!options.capabilities) throw new ServiceUnavailable('Capability settings unavailable');
   if (!localOperatorRequest(request, options.config.values.server, peer, identity.kind))

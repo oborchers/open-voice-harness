@@ -135,11 +135,13 @@ async function verifyMcpSettings(page: Page, origin: string, layout: string) {
   await page.goto(origin + '/auth/login');
   await page.goto(origin + path);
   const servers = page.getByRole('list', { name: 'Configured servers' });
-  await servers.getByText('OK', { exact: true }).waitFor();
-  await servers.getByText('Error', { exact: true }).waitFor();
+  const row = (name: string) =>
+    servers.getByRole('listitem').filter({ has: page.getByRole('heading', { name, exact: true }) });
+  await row('chief').getByText('Reachable', { exact: true }).waitFor();
+  await row('plaud').getByText('Connection failed', { exact: true }).waitFor();
   const connect = page.getByRole('button', { name: 'Sign in to linear' });
   await connect.waitFor();
-  await servers.getByText('Needs auth', { exact: true }).first().waitFor();
+  await row('linear').getByText('Authentication required', { exact: true }).waitFor();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
   );

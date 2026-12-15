@@ -11,9 +11,12 @@ import type { ThreadItem } from '../state/thread';
 import { groupToolCalls, type ThreadRow } from '../state/tool-groups';
 import type { BrowserEnv } from '../platform/browser';
 import { AssistantMessage, focusTranscriptItem, MessageEnv, UserMessage } from './message';
+import { ConversationFiles } from './conversation-files';
+import type { Ports } from './hooks';
 import type { Workspace } from './workspace';
 
 interface Now {
+  conversation: string | undefined;
   /** The user's turn being spoken. */
   liveId: string | undefined;
   /** The answer being played. */
@@ -34,7 +37,7 @@ function playingAnswer(items: ThreadItem[]): string | undefined {
   // Audio can precede its text, which must not mark an earlier answer.
   return answer?.role === 'assistant' && answer.playback === 'unconfirmed' ? answer.id : undefined;
 }
-function converter({ liveId, playingId, inCall }: Now) {
+function converter({ conversation, liveId, playingId, inCall }: Now) {
   return (item: ThreadRow): ThreadMessageLike => {
     // Display captions without indenting the row. The projection preserves every delta.
     const text = item.text.trimStart();
@@ -51,6 +54,7 @@ function converter({ liveId, playingId, inCall }: Now) {
           ...(item.source ? { source: item.source } : {}),
           ...(item.toolEvent ? { toolEvent: item.toolEvent } : {}),
           id: item.id,
+          conversation,
           ...(item.calls ? { calls: item.calls } : {}),
           ...(item.replyTo ? { replyTo: item.replyTo } : {}),
           live: item.id === liveId,
@@ -106,7 +110,8 @@ function useSearchFocus(
 }
 
 export function Thread({
-  env,
+  ports,
+  files,
   items,
   destination,
   openingResult,
@@ -116,7 +121,8 @@ export function Thread({
   empty,
   footer,
 }: {
-  env: BrowserEnv;
+  ports: Ports;
+  files: Workspace['files'];
   items: ThreadItem[];
   destination: Workspace['searchDestination'];
   openingResult: boolean;
@@ -127,14 +133,16 @@ export function Thread({
   empty: string;
   footer?: ReactNode;
 }) {
+  const { env } = ports;
+  const { conversation } = files;
   const log = useRef<HTMLDivElement>(null);
   useSearchFocus(env, log, destination);
   const last = items.at(-1);
   const liveId = inCall && last?.role === 'user' ? last.id : undefined;
   const playingId = inCall && playing ? playingAnswer(items) : undefined;
   const convertMessage = useCallback(
-    (item: ThreadRow) => converter({ liveId, playingId, inCall })(item),
-    [liveId, playingId, inCall],
+    (item: ThreadRow) => converter({ conversation, liveId, playingId, inCall })(item),
+    [conversation, liveId, playingId, inCall],
   );
   const messages = useMemo(() => groupToolCalls(items), [items]);
   const runtime = useExternalStoreRuntime({
@@ -146,6 +154,9 @@ export function Thread({
     <MessageEnv.Provider value={env}>
       <AssistantRuntimeProvider runtime={runtime}>
         <ThreadPrimitive.Root className="flex min-h-0 flex-1 flex-col">
+          {conversation && (
+            <ConversationFiles {...files} ports={ports} conversation={conversation} items={items} />
+          )}
           <ThreadPrimitive.Viewport
             className="fade-top min-h-0 flex-1 overflow-y-auto px-4"
             scrollToBottomOnInitialize={!openingResult}

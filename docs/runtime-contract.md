@@ -156,7 +156,7 @@ existing `[profile]` configuration keys still work in configuration files.
 
 ### SQLite schema version
 
-The current development build uses SQLite schema version 6. The last entry in the
+The current development build uses SQLite schema version 8. The last entry in the
 [migration register](../packages/core/src/migrations/index.ts) determines the
 version for a given build. Startup and token commands apply the same migrations
 to a fresh database or upgrade an older one in place.
@@ -169,6 +169,12 @@ Version 6 records call intervals independently of the diagnostic log, recovers
 intervals from retained call events, and indexes usage by conversation. An
 interval with no confirmed end remains incomplete. Earlier diagnostic events
 stay available in their conversation reports.
+Version 7 records whether title generation was attempted and whether the
+current title came from the user or a model.
+Version 8 indexes embedded files in the stored answers from Agent Client Protocol
+tasks, including older results. Each index entry points to its original task
+and output record. Downloads read that record's bytes. Deleting the task
+removes its file references with its journal.
 
 OVH rejects newer versions and unversioned databases with existing schema objects.
 The error reports the database path and the found and expected versions. The
@@ -897,6 +903,8 @@ bun run ovh token create example-agent
 bun run ovh token list
 bun run ovh token revoke <id>
 bun run ovh token rotate <id>
+bun run ovh token transcript-verify <id> on
+bun run ovh token transcript-verify <id> off
 ```
 
 Create and rotate print the bearer once. SQLite stores a random token ID,
@@ -913,10 +921,15 @@ Change the environment value and restart to replace it. Revoking the
 `configured` token disables the current value across restarts. Effective
 configuration exposes the variable name. Database files use mode 600.
 
+Changing transcript verification updates the existing issued token by its ID.
+The bearer, message and job ownership, and submission permission stay the same.
+Configured environment tokens and OAuth clients cannot receive this grant.
+
 Revocation takes effect on the next authorization check. Active streams
-verify the credential before sending data. A single process-wide check runs
-every 100 milliseconds for idle local streams and closes revoked connections. Bytes already sent can still
-arrive. The same rules apply to losing an OAuth access token after refresh.
+verify the credential and its grants before sending data. A single process-wide
+check runs every 100 milliseconds for idle local streams and closes connections
+when their credential or grants change. Bytes already sent can still arrive.
+The same rules apply to losing an OAuth access token after refresh.
 
 A non-loopback listener requires authentication and a separate loopback API
 port. A public browser uses OpenID Connect (OIDC). Its advertised origin must use
@@ -1036,6 +1049,10 @@ Browser exceptions are explicit method/path pairs:
   state of the release check. An authenticated same-origin browser can save the
   server-wide preference with `PUT`. The server starts a background check on
   demand when enabled and shares the result across browsers for an hour.
+- `GET /v1/settings/client-access` for the browser operator. This reports the
+  authentication mode, issued token IDs and permissions, the active configured
+  token ID if present, and OAuth clients with an active grant when remote OAuth
+  is enabled. It never returns stored bearer tokens or OAuth secrets.
 - `GET` and `PUT` for `/v1/settings/capabilities`, `POST /v1/settings/capabilities/apply`,
   `POST /v1/settings/coding-agents`, `POST /v1/settings/agent-check` and
   `PUT /v1/settings/agent-target`. These also require the local operator:
@@ -1054,6 +1071,16 @@ operations return 404. The public browser requires an OIDC session for operator
 actions. Local agent tokens and OAuth clients can use their own messages and
 jobs. Configured HTTP tools are available through voice and through MCP on a
 shared loopback server in the explicit unauthenticated mode.
+
+In Settings, open **Access to this server** to review client access. In the
+local operator view you can create, renew or revoke local tokens. To change
+only transcript verification, post
+`{"action":"set-transcript-verify","id":"<issued-token-id>","transcriptVerify":true}`
+to `/v1/settings/coding-agents`. Use `false` to remove the grant. Creation can also
+enable it by including `"transcriptVerify":true`. Only creation and renewal
+return a bearer. If browser editing is unavailable, use `ovh token` on the server
+for local bearer tokens. OAuth clients authorize through sign-in and consent
+and revoke grants through `POST /revoke` using their OAuth client credentials.
 
 Agent settings report the actions the active voice catalog and adapter support.
 Task status remains authoritative for a particular task. The connection check
@@ -2322,12 +2349,36 @@ by the first exchange. The authorization-code exchange uses the sign-in flow's
 five-minute deadline.
 Logout removes local access. Provider-side revocation is separate.
 
-Open **Settings → MCP servers** to check configured servers and sign in or out
-from the browser. The page shows the same connection checks as the command line,
-including servers outside the current profile. It also shows access token expiry
-when the provider supplies it. Older grants show an expiry after their next
-token exchange if the provider supplies one. Sign-out removes the shared local
-grant. It affects all operators using this OVH home.
+Open **Settings → MCP servers** to manage outgoing connections from Open Voice
+Harness. A direct loopback browser operator can add a Streamable HTTP
+connection for the working folder. Enter an HTTPS address or an HTTP loopback
+address. Use OAuth or refer to a bearer token by the name of its server
+environment variable. The browser form excludes URL credentials, queries and
+fragments so it can store and display the address without embedding tokens.
+Use the configuration files for endpoints that require query parameters or
+local commands. The page shows each source, including entries excluded by
+the active server selection. Opening it never starts a local command.
+
+Connection settings and enablement are saved under the OVH home for the
+working folder. The source files stay intact. A new connection can be checked
+with **Reload Tools** as soon as it is saved. The active server selection
+still applies. Editing an existing connection saves the new target for the
+next server restart. **Check saved address** contacts the displayed saved
+target without switching the running connection or publishing tools. You can
+reload the current connection's tools until the restart. Disabling a server
+immediately blocks new calls through OVH's existing routes for that server.
+Already dispatched calls retain their original connection and outcome.
+If the voice provider cannot withdraw declarations mid-call, the old tool
+names can remain visible until the next call.
+
+If the saved configuration changes after the browser displays it, the check
+returns a conflict without contacting either endpoint. Refresh the settings
+and check the newly displayed address.
+
+Authenticated browser operators can still check loaded servers, reload tools
+and manage OAuth sign-in. The page shows access token expiry when the provider
+supplies it. Sign-out removes the shared local grant for this OVH home.
+Programs connecting to Open Voice Harness use their own client permissions.
 
 **Reload Tools** reads every tool page for one enabled server in the selected
 conversation. It replaces that server’s catalog after all pages succeed. The

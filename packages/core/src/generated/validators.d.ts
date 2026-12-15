@@ -216,6 +216,8 @@ export function CapabilityChange(data: unknown): data is import('../contracts/ge
 export function CapabilityAgent(data: unknown): data is import('../contracts/generated').CapabilityAgent;
 export function CapabilitySearch(data: unknown): data is import('../contracts/generated').CapabilitySearch;
 export function CodingAgentToken(data: unknown): data is import('../contracts/generated').CodingAgentToken;
+export function OAuthClientAccess(data: unknown): data is import('../contracts/generated').OAuthClientAccess;
+export function ClientAccessSettings(data: unknown): data is import('../contracts/generated').ClientAccessSettings;
 export function AgentCheckInput(data: unknown): data is import('../contracts/generated').AgentCheckInput;
 export function AgentSelection(data: unknown): data is import('../contracts/generated').AgentSelection;
 export function AgentCheck(data: unknown): data is import('../contracts/generated').AgentCheck;
@@ -260,6 +262,12 @@ export function AdapterSettingValue(data: unknown): data is import('../contracts
 export function AdapterProfile(data: unknown): data is import('../contracts/generated').AdapterProfile;
 export function LiveProfile(data: unknown): data is import('../contracts/generated').LiveProfile;
 export function EffectiveSetting(data: unknown): data is import('../contracts/generated').EffectiveSetting;
+export function McpConnectionInput(data: unknown): data is import('../contracts/generated').McpConnectionInput;
+export function McpEnabledInput(data: unknown): data is import('../contracts/generated').McpEnabledInput;
+export function McpConnectionPreferences(data: unknown): data is import('../contracts/generated').McpConnectionPreferences;
+export function McpConnectionChange(data: unknown): data is import('../contracts/generated').McpConnectionChange;
+export function McpConnectionCheck(data: unknown): data is import('../contracts/generated').McpConnectionCheck;
+export function McpConnectionCheckInput(data: unknown): data is import('../contracts/generated').McpConnectionCheckInput;
 export function McpServerStatus(data: unknown): data is import('../contracts/generated').McpServerStatus;
 export function McpSettings(data: unknown): data is import('../contracts/generated').McpSettings;
 export function McpSignIn(data: unknown): data is import('../contracts/generated').McpSignIn;

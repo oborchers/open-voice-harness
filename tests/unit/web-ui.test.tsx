@@ -1319,9 +1319,8 @@ test('export retries the requested history and downloads once after a successful
   const waiting = Promise.withResolvers<never>();
   const outcomes = [() => waiting.promise, () => view(conversationId(1)), () => view(id)];
   app.ports.api.view = (requested, options) => {
-    if (!options) return view(requested);
-    expect(requested).toBe(id);
-    expect(options.includeAttachmentStatus).toBe(true);
+    if (requested !== id) return view(requested);
+    expect(options?.includeAttachmentStatus).toBe(true);
     return outcomes.shift()!();
   };
   await render(app);
@@ -1351,6 +1350,177 @@ test('export retries the requested history and downloads once after a successful
   expect(await file.text()).toContain('Grüße aus dem gespeicherten Gespräch');
   expect(name).toBe(`Release notes-${id}.md`);
   expect(get('Import test').getAttribute('aria-current')).toBe('page');
+});
+
+test('conversation files group exact references, keep their sources, and recover after an interrupted check', async () => {
+  const app = fakes();
+  const id = conversationId(2);
+  const attachment = (owner: string, digit: string) => ({
+    kind: 'file' as const,
+    reference: `/v1/conversations/${owner}/attachments/upl_${digit.repeat(26)}`,
+    name: 'Proposal.pdf',
+    availability: 'available' as const,
+  });
+  const first = attachment(id, '1');
+  const second = attachment(id, '2');
+  const foreign = attachment(conversationId(1), '3');
+  const result = entry(2, 102, 'assistant', 'A structured tool result');
+  const callId = parseId('call', `call_${'1'.repeat(26)}`);
+  app.histories[id] = [
+    { ...entry(2, 1, 'user', 'First proposal'), origin: 'typed', attachments: [first] },
+    ...Array.from({ length: 99 }, (_, index) => ({
+      ...entry(2, index + 2, 'user', 'Filler'),
+      origin: 'typed' as const,
+    })),
+    {
+      ...entry(2, 101, 'user', 'Compare both proposals'),
+      origin: 'typed',
+      attachments: [first, second, foreign],
+    },
+    {
+      ...result,
+      attachments: [second],
+      toolEvent: {
+        kind: 'tool_result',
+        state: 'completed',
+        tool: 'read_proposal',
+        callId,
+      },
+    },
+    {
+      ...entry(2, 103, 'assistant', `File path in plain text: ${foreign.reference}`),
+      origin: 'typed',
+    },
+  ];
+  const downloads: string[] = [];
+  app.env.download = (_, name) => downloads.push(name);
+  const view = app.ports.api.view.bind(app.ports.api);
+  app.ports.api.view = (requested, options) => {
+    expect(options?.includeAttachmentStatus).toBe(true);
+    return view(requested).then((value) => structuredClone(value));
+  };
+  await render(app);
+  await click('Import test');
+  expect(named('Files (3)')).toBeUndefined();
+  await click('Release notes');
+  await click('Files (3)');
+  const list = document.querySelector('[aria-label="Conversation files"]')!;
+  expect(list.querySelectorAll('li')).toHaveLength(3);
+  expect(list.textContent).toContain('Reference only');
+  expect(document.querySelector(`a[href="${foreign.reference}"]`)).toBeNull();
+  expect(downloads).toEqual([]);
+  await click('Go to message 1 for Proposal.pdf');
+  expect(document.activeElement?.textContent).toContain('First proposal');
+  await click('Files (3)');
+  await click('Go to message 102 for Proposal.pdf');
+  expect(document.activeElement?.closest('details')?.id).toBe(`tool-${callId}`);
+  await click('Files (3)');
+  app.ports.api.downloadAttachment = (owner, upload) => {
+    expect(owner).toBe(id);
+    return upload.endsWith('1')
+      ? Promise.reject(new ApiError(404))
+      : Promise.resolve(new Blob(['second']));
+  };
+  await click('Download Proposal.pdf from message 1');
+  expect(list.firstElementChild?.textContent).toContain('Missing');
+  expect(downloads).toEqual([]);
+  await click('Download Proposal.pdf from message 101');
+  expect(downloads).toEqual(['Proposal.pdf']);
+
+  app.fail.add('view');
+  await click('Refresh file status');
+  expect(page()).toContain('Showing the last known status.');
+  expect(list.querySelectorAll('li')).toHaveLength(3);
+  expect(list.firstElementChild?.textContent).toContain('Missing');
+  app.fail.delete('view');
+  await click('Refresh file status');
+  expect(page()).not.toContain('Showing the last known status.');
+  expect(list.firstElementChild?.textContent).toContain('Available');
+  expect(app.log.filter((line) => /^(resume|start|finish)/u.test(line))).toEqual([]);
+});
+
+test('file status refreshes on return and an interrupted download can retry the same file', async () => {
+  const app = fakes();
+  const id = conversationId(2);
+  const file: import('@ovh/core/contracts').TranscriptAttachment = {
+    kind: 'file',
+    name: 'Receipt.pdf',
+    reference: `/v1/conversations/${id}/attachments/upl_${'4'.repeat(26)}`,
+    availability: 'available',
+  };
+  app.histories[id] = [
+    {
+      ...entry(2, 1, 'user', 'Recorded files'),
+      origin: 'typed',
+      attachments: [
+        file,
+        {
+          kind: 'file',
+          name: 'New file',
+          reference: `/v1/conversations/${id}/attachments/upl_${'5'.repeat(26)}`,
+        },
+      ],
+    },
+  ];
+  const pageWatchers = new Set<() => void>();
+  const pageChanged = () => pageWatchers.forEach((work) => work());
+  let visible = false;
+  app.env.pageVisible = () => visible;
+  app.env.watchPage = (work) => {
+    pageWatchers.add(work);
+    return () => {
+      pageWatchers.delete(work);
+    };
+  };
+  const view = app.ports.api.view.bind(app.ports.api);
+  let reads = 0;
+  app.ports.api.view = (requested, options) => {
+    if (requested === id) reads++;
+    return view(requested, options).then((value) => structuredClone(value));
+  };
+  const waiting = Promise.withResolvers<Blob>();
+  let downloads = 0;
+  app.ports.api.downloadAttachment = (conversation, upload) => {
+    expect(conversation).toBe(id);
+    expect(file.reference.endsWith(upload)).toBe(true);
+    return ++downloads === 1 ? waiting.promise : Promise.reject(new ApiError(403));
+  };
+
+  await render(app);
+  await click('Release notes');
+  expect(page()).toContain('Status not checked');
+  const details = get('Files (2)').closest('details')!;
+  await push(() => {
+    details.open = true;
+    details.dispatchEvent(new Event('toggle'));
+  });
+  const before = reads;
+  await push(pageChanged);
+  expect(reads).toBe(before);
+  visible = true;
+  await push(pageChanged);
+  expect(reads).toBeGreaterThan(before);
+
+  const download = 'Download Receipt.pdf from message 1';
+  await click(download);
+  expect(page()).toContain('Downloading…');
+  expect(get(download).getAttribute('aria-disabled')).toBe('true');
+  await click(download);
+  expect(downloads).toBe(1);
+  await push(() => waiting.reject(new TypeError('Connection lost')));
+  expect(page()).toContain('Temporarily unavailable');
+  expect(get(download).getAttribute('aria-disabled')).toBe('false');
+  await click(download);
+  expect(downloads).toBe(2);
+  expect(page()).toContain('Access denied');
+  expect(get(download).getAttribute('aria-disabled')).toBe('true');
+  await push(() => {
+    details.open = false;
+    details.dispatchEvent(new Event('toggle'));
+  });
+  const closed = reads;
+  await push(pageChanged);
+  expect(reads).toBe(closed);
 });
 
 test('loading failures are shown instead of an empty success', async () => {
@@ -3264,7 +3434,7 @@ test('MCP settings show profile membership, authorize and remove a shared grant'
   app.ports.env.route.navigate = (url) => void app.log.push(url);
   app.ports.env.route.go('/settings/mcp?signin=failed');
   await render(app);
-  expect(page()).toContain('Inactive in this profile');
+  expect(page()).toContain('Excluded by the active server selection');
   expect(page()).toContain('Some server settings could not be loaded');
   expect(page()).toContain('Sign-in did not complete');
   expect(page()).not.toContain('Access token expires');
@@ -3302,12 +3472,13 @@ test('MCP reload shows a server’s complete catalog, retries and keeps the prev
     oauth: false,
     signedIn: false,
   };
+  const other = { ...server, name: 'other', selected: false };
   app.ports.api.mcpSettings = () =>
     Promise.resolve({
       configFiles: [server.sourcePath],
       profileFile: '~/.ovh/profile.toml',
       configError: false,
-      servers: [server, { ...server, name: 'other', selected: false }],
+      servers: [server, other],
     });
   const pending = Promise.withResolvers<McpToolReload>();
   const reload = 'Reload Tools for fixture';
@@ -3345,7 +3516,10 @@ test('MCP reload shows a server’s complete catalog, retries and keeps the prev
       },
     ],
   };
-  app.ports.api.mcpReloadTools = () => Promise.resolve(ready);
+  app.ports.api.mcpReloadTools = () => {
+    server.tools = ready.tools;
+    return Promise.resolve(ready);
+  };
   await click(reload);
   expect(page()).toContain('Added files, notes');
   expect(page()).toContain('Removed old');
@@ -3353,15 +3527,15 @@ test('MCP reload shows a server’s complete catalog, retries and keeps the prev
   expect(page()).toContain('The provider has not confirmed the update');
   expect(page()).toContain('Direct update sent to this call · Via mcp_call in this call');
   expect(page()).toContain('Unavailable to voice');
-  expect(get('2 tools at last reload')).toBeDefined();
+  expect(get('2 tools discovered')).toBeDefined();
 
   app.ports.api.mcpReloadTools = () => Promise.resolve({ status: 'failed' });
   await click(reload);
   expect(page()).toContain('Showing tools from the last successful reload');
-  expect(get('2 tools at last reload')).toBeDefined();
+  expect(get('2 tools discovered')).toBeDefined();
   app.ports.api.mcpReloadTools = () => Promise.reject(new ApiError(404));
   await click(reload);
-  expect(page()).toContain('This server is unavailable in the active profile.');
+  expect(page()).toContain('This connection is unavailable to this call.');
   app.ports.api.mcpReloadTools = () => Promise.reject(new Error('Offline'));
   await click(reload);
   expect(page()).toContain('Could not reload tools. Try again.');
@@ -3373,18 +3547,140 @@ test('MCP reload shows a server’s complete catalog, retries and keeps the prev
     removed: [],
     updated: [],
   };
-  app.ports.api.mcpReloadTools = () =>
-    Promise.resolve({
-      ...unchanged,
-      tools: [{ ...ready.tools[0]!, direct: 'next-call', generic: 'next-call' }],
-    });
+  app.ports.api.mcpReloadTools = () => {
+    server.tools = [{ ...ready.tools[0]!, direct: 'next-call', generic: 'next-call' }];
+    return Promise.resolve({ ...unchanged, tools: server.tools });
+  };
   await click(reload);
   expect(page()).toContain('No changes to the tool list.');
   expect(page()).toContain('Some tools are available starting with the next call.');
-  expect(get('1 tool at last reload')).toBeDefined();
-  app.ports.api.mcpReloadTools = () => Promise.resolve({ ...unchanged, tools: [] });
+  expect(get('1 tool discovered')).toBeDefined();
+  app.ports.api.mcpReloadTools = () => {
+    server.tools = [];
+    return Promise.resolve({ ...unchanged, tools: [] });
+  };
   await click(reload);
   expect(page()).toContain('This server lists no enabled tools.');
+});
+
+function connectionInput(name: string) {
+  return document.querySelector<HTMLInputElement>(`form input[name="${name}"]`)!;
+}
+
+function connectionAuth(value: string) {
+  const select = document.querySelector<HTMLSelectElement>('select[name="authentication"]')!;
+  return push(() => {
+    select.value = value;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+}
+
+test('MCP connection forms preserve input and focus, and verify the displayed revision', async () => {
+  const app = fakes([narrowQuery]);
+  const api = app.ports.api;
+  let servers: McpServerStatus[] = [];
+  api.mcpSettings = () =>
+    Promise.resolve({
+      servers,
+      canManage: true,
+      configError: false,
+      configFiles: [],
+      profileFile: 'profile.toml',
+    });
+  const target = 'https://example.test/mcp';
+  const next = 'https://another.example.test/mcp';
+  const saved = spyOn(api, 'mcpSaveConnection');
+  saved.mockRejectedValueOnce(new ApiError(400, 'Enter a valid server address.'));
+  saved.mockImplementation((input) => {
+    const existing = servers[0];
+    servers = [
+      {
+        name: input.server,
+        source: 'settings',
+        transport: 'http',
+        status: 'ok',
+        checked: false,
+        enabled: true,
+        selected: true,
+        oauth: false,
+        signedIn: false,
+        sourcePath: 'settings.toml',
+        activeTarget: existing?.activeTarget ?? input.url,
+        savedTarget: input.url,
+        savedRevision: 'b'.repeat(64),
+        restartRequired: Boolean(existing),
+        editable: input,
+      },
+    ];
+    return Promise.resolve({ saved: true, restartRequired: Boolean(existing) });
+  });
+  app.ports.env.route.go('/settings/mcp');
+  await render(app);
+  await click('Add connection');
+  expect(document.activeElement).toBe(connectionInput('server'));
+  connectionInput('server').value = 'fixture';
+  connectionInput('url').value = target;
+  await connectionAuth('bearer');
+  connectionInput('environment').value = 'MCP_TOKEN';
+  await click('Save connection');
+  expect(page()).toContain('Enter a valid server address.');
+  expect(connectionInput('environment').value).toBe('MCP_TOKEN');
+  await click('Save connection');
+  expect(saved).toHaveBeenLastCalledWith({
+    server: 'fixture',
+    url: target,
+    bearerEnvironment: 'MCP_TOKEN',
+  });
+  expect(document.activeElement).toBe(get('Add connection'));
+  await click('Edit fixture');
+  expect(document.activeElement).toBe(connectionInput('url'));
+  await click('Cancel');
+  expect(document.activeElement).toBe(get('Edit fixture'));
+  await click('Edit fixture');
+  connectionInput('url').value = next;
+  await connectionAuth('oauth');
+  await click('Save connection');
+  expect(saved).toHaveBeenLastCalledWith({ server: 'fixture', url: next, oauth: true });
+  expect(page()).toContain(`Loaded target ${target}`);
+  expect(page()).toContain(`Saved target ${next}`);
+  expect(page()).toContain('Reload Tools uses the loaded target.');
+
+  const check = spyOn(api, 'mcpCheckSaved');
+  check.mockRejectedValueOnce(new ApiError(409, 'The saved connection changed.'));
+  check.mockResolvedValueOnce({ status: 'needs auth', target: next });
+  await click('Check saved address for fixture');
+  expect(page()).toContain('The saved connection changed.');
+  await click('Check saved address for fixture');
+  expect(check).toHaveBeenLastCalledWith({ server: 'fixture', revision: 'b'.repeat(64) });
+  expect(page()).toContain('Sign-in required');
+
+  const change = Promise.withResolvers<Awaited<ReturnType<typeof api.mcpSetEnabled>>>();
+  api.mcpSetEnabled = (input) => {
+    expect(input.server).toBe('fixture');
+    servers = servers.map((row) => ({ ...row, enabled: input.enabled }));
+    return input.enabled ? Promise.resolve({ saved: true, restartRequired: true }) : change.promise;
+  };
+  await click('Disable fixture');
+  expect(page()).toContain('Working…');
+  await push(() =>
+    change.resolve({
+      saved: true,
+      restartRequired: true,
+      tools: {
+        status: 'ready',
+        directUpdate: 'next-call',
+        added: [],
+        updated: [],
+        removed: ['echo'],
+        tools: [],
+      },
+    }),
+  );
+  expect(page()).toContain('Calls already sent can finish.');
+  expect(page()).toContain('This call may still show the old tool names.');
+  expect(named('Reload Tools for fixture')).toBeUndefined();
+  await click('Enable fixture');
+  expect(named('Reload Tools for fixture')).toBeDefined();
 });
 
 test('a separate voice key names its text and reasoning uses before entry', async () => {
@@ -3797,6 +4093,8 @@ test('Updates shows the running build during checks and saves the opt-out', asyn
       : Promise.resolve({ enabled, runningVersion: '0.9.0', status: 'disabled' });
   };
   await settings(app);
+  await click('Access to this server');
+  await click('MCP servers');
   expect(checks).toBe(0);
   await click('Updates');
   expect(page()).toContain('Running version 0.9.0');

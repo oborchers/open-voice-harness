@@ -160,6 +160,19 @@ test('public OAuth requires the same signed-in browser session, independent of s
   const first = await oidcSession(app);
   const second = await oidcSession(app);
   expect(first).not.toBe(second);
+  expect((await data(app, first)).canManage).toBe(false);
+  for (const [action, body] of [
+    ['connection', { server: 'fixture', url: app.peer.url }],
+    ['enabled', { server: 'linear', enabled: false }],
+  ] as const) {
+    const reply = await app.request(`${path}/${action}`, {
+      method: 'PUT',
+      headers: { Cookie: first, Origin: app.origin, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    expect(await reply.json()).toEqual({ error: 'Local operator required' });
+    expect(reply.status).toBe(403);
+  }
   expect((await write(app, 'sign-in', 'linear', first, 'https://foreign.example')).status).toBe(
     403,
   );

@@ -80,6 +80,18 @@ export class OAuthStore {
       ? this.encryption.open<OAuthClientInformationFull>(`clients:${id}`, row.sealed)
       : undefined;
   }
+
+  activeGrants(): Grant[] {
+    const now = this.now();
+    const rows = this.db
+      .query(
+        `SELECT id,sealed FROM oauth_families AS grant WHERE expires>? AND EXISTS (
+          SELECT 1 FROM oauth_tokens WHERE family=grant.id AND used=0 AND expires>?
+        )`,
+      )
+      .all(now, now) as { id: string; sealed: string }[];
+    return rows.map(({ id, sealed }) => this.encryption.open<Grant>(`families:${id}`, sealed));
+  }
   register(client: OAuthClientInformationFull): OAuthClientInformationFull {
     return this.db.transaction(() => {
       this.prune();

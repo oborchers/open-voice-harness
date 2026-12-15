@@ -5,6 +5,7 @@ import { ChevronRight, FileText, Info, Scissors } from 'lucide-react';
 import { Popover } from 'radix-ui';
 import { createContext, useContext, useState } from 'react';
 import type { ComponentProps } from 'react';
+import { localAttachmentId } from '@ovh/core/contracts';
 import type { BrowserEnv } from '../platform/browser';
 import { executionRouteLabel } from '../state/agent-execution';
 import type { Playback, ThreadItem } from '../state/thread';
@@ -15,6 +16,7 @@ import { fadeWords, useReveal, words } from './reveal';
 
 export interface MessageMeta {
   id: string;
+  conversation?: string;
   time: string;
   playback?: Playback;
   /** This answer's audio is playing right now. */
@@ -120,11 +122,17 @@ function Interrupted() {
 }
 
 /** Only the server's own addresses are loaded; anything else is just named. */
-function Attachments({ items }: { items: Attachment[] }) {
+function Attachments({
+  items,
+  conversation,
+}: {
+  items: Attachment[];
+  conversation: string | undefined;
+}) {
   return (
     <ul aria-label="Attached" className="flex max-w-[85%] flex-wrap justify-end gap-2">
       {items.map(({ kind, reference, name }) => {
-        const own = reference.startsWith('/v1/conversations/');
+        const own = !!conversation && !!localAttachmentId(reference, conversation);
         const image = own && kind === 'image';
         return (
           <li key={reference} className="min-w-0">
@@ -174,7 +182,9 @@ export function UserMessage() {
         )}
         {meta.live ? 'You now' : `You ${clock(meta.time)}`}
       </span>
-      {meta.attachments && <Attachments items={meta.attachments} />}
+      {meta.attachments && (
+        <Attachments items={meta.attachments} conversation={meta.conversation} />
+      )}
       {meta.text && (
         <div
           className={cn(

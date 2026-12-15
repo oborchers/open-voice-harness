@@ -41,6 +41,7 @@ import { installHttp } from './http';
 import { builtinApproval } from './builtin-approval';
 import { scheduler } from '../platform/provider';
 import { RemoteMcpTasks } from './remote-mcp-tasks';
+import type { McpConnections } from './mcp-connections';
 
 function hookLayers(loaded: { cwd: string; home: string; config: EffectiveConfig }): SourceLayer[] {
   const { config, cwd, home } = loaded;
@@ -155,6 +156,17 @@ function mcpReload(
 function withFolderPreview(enabled: string[] | undefined): string[] | undefined {
   return enabled?.includes('agent_submit') ? [...enabled, 'agent_working_folder'] : enabled;
 }
+
+function contextEnvelope(boundary: ToolBoundary, text: string) {
+  return boundary.envelope({
+    id: boundary.next(),
+    source: 'builtin:context',
+    kind: 'tool_result',
+    time: boundary.now(),
+    text,
+  });
+}
+
 export function toolServices(
   store: Store,
   sessionId: SessionId,
@@ -165,13 +177,21 @@ export function toolServices(
     searchHttp?: SearchHttp;
     rules?: ReturnType<typeof workspaceRules>;
     skills?: ReturnType<typeof workspaceSkills>;
+    mcpConnections?: McpConnections;
   } = {},
 ) {
   const { config, cwd } = loaded;
   const profile = config.values.profile;
   const rules = ports.rules ?? workspaceRules(loaded);
   const skills = ports.skills ?? workspaceSkills(loaded);
-  const local = loadSources(loaded, hookLayers(loaded), rules.current(), skills.current());
+  const connections = ports.mcpConnections;
+  const local = loadSources(
+    loaded,
+    hookLayers(loaded),
+    rules.current(),
+    skills.current(),
+    connections?.sources(loaded),
+  );
   const { sources } = local;
   const diagnostic = (message: string) =>
     store.recordEvent(sessionId, 'sources.diagnostic', { message });
@@ -182,7 +202,7 @@ export function toolServices(
   const tools = new Tools(boundary, withFolderPreview(profile.tools?.enabled));
   const { mcp, closeMcp, remoteTasks } = diagnosedMcp(loaded, sources, store, sessionId);
   let gate: EffectGate;
-  if (sources.mcpServers.length) installMcpTools(mcp, tools, () => gate);
+  const stopWatching = installMcpTools(mcp, tools, () => gate, { sources, loaded, connections });
   config.mcp = { ...sources, instructions: [], skills: [], hooks: [] };
   builtins(
     tools,
@@ -195,14 +215,7 @@ export function toolServices(
   const hostedTools = searchCatalog(profile, tools, backends);
   return {
     reloadMcpTools: mcpReload(mcp, boundary, approval, profile.tools?.enabled),
-    envelope: (text: string) =>
-      boundary.envelope({
-        id: boundary.next(),
-        source: 'builtin:context',
-        kind: 'tool_result',
-        time: boundary.now(),
-        text,
-      }),
+    envelope: (text: string) => contextEnvelope(boundary, text),
     tools,
     beforePermission: permissionBoundary(boundary),
     beforeAgentOperation: (name: string, input: JsonValue) =>
@@ -214,6 +227,7 @@ export function toolServices(
     bind(effectGate: EffectGate) {
       gate = effectGate;
       return bindTools(tools, gate, () => {
+        stopWatching?.();
         closeMcp();
         gate.close();
         runtime.close();
@@ -230,14 +244,49 @@ export function toolServices(
   };
 }
 
-function installMcpTools(mcp: McpTools, tools: Tools, gate: () => EffectGate): void {
-  mcp.install(
-    tools,
-    { invoke: (...args) => gate().invoke(...args) },
-    {
-      invoke: (name, input, _id, _background, signal) => gate().invokeModel(name, input, signal),
-    },
-  );
+function installMcpTools(
+  mcp: McpTools,
+  tools: Tools,
+  gate: () => EffectGate,
+  {
+    sources,
+    loaded,
+    connections,
+  }: {
+    sources: ResolvedSources;
+    loaded: Parameters<typeof workspaceSkills>[0];
+    connections: McpConnections | undefined;
+  },
+) {
+  let installed = false;
+  function install() {
+    if (installed || !sources.mcpServers.length) return;
+    mcp.install(
+      tools,
+      { invoke: (...args) => gate().invoke(...args) },
+      {
+        invoke: (name, input, _id, _background, signal) => gate().invokeModel(name, input, signal),
+      },
+    );
+    installed = true;
+  }
+  if (!connections) {
+    install();
+    return;
+  }
+  const sync = () => {
+    const { servers } = connections.sources(loaded);
+    mcp.syncSources(servers, connections.enabled);
+    sources.mcpServers.splice(
+      0,
+      sources.mcpServers.length,
+      ...servers.filter(({ name }) => connections.enabled(name)),
+    );
+    for (const { name, source } of servers) sources.origins[`mcpServers.${name}`] = source;
+    install();
+  };
+  sync();
+  return connections.watch(sync);
 }
 
 function bindTools(tools: Tools, gate: EffectGate, close: () => void) {

@@ -151,6 +151,9 @@ test('the browser endpoint aborts a pending check and saves opt-out across serve
   const first = start();
   const origin = new URL(first.app.url).origin;
   expect((await fetch(new URL('/', origin))).status).toBe(200);
+  for (const page of ['client-access', 'mcp']) {
+    expect((await fetch(new URL(`/v1/settings/${page}`, origin))).status).toBe(200);
+  }
   expect(peer.outbound).toHaveLength(0);
   expect((await first.put({ enabled: false })).status).toBe(403);
   expect((await first.put({ enabled: 'false' }, origin)).status).toBe(400);
