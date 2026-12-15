@@ -512,10 +512,12 @@ native settings, optional model selection and other harnesses. Tasks and questio
 have no fixed deadline in these examples. Startup remains bounded, and prolonged
 silence produces a notice without cancelling the task.
 
-Create `~/.ovh/AGENTS.md` with the rules you want OVH to use globally. OVH reads
-only that entry point for global rules. Voice and built-in task models receive
-those rules. ACP harnesses discover their own native rules and skills; source
-translation into Codex is an explicit opt-in, described in the ACP guide.
+Create `~/.ovh/AGENTS.md` with the rules you want OVH to use globally. The OVH
+home and each trusted project folder select the first existing file in this
+order: `AGENTS.override.md`, `AGENTS.md`, `CLAUDE.md`, `.claude/CLAUDE.md`.
+Voice and built-in task models receive the global rule followed by the selected
+project rules in folder order. ACP harnesses discover their own native rules
+and skills. The ACP guide describes how to opt into source translation for Codex.
 
 Start in a disposable project folder containing a short `probe.txt`:
 
