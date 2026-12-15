@@ -28,6 +28,7 @@
 
 - Process long, unbroken text in diagnostic messages without repeatedly scanning the same word for URL credentials.
 - Start GPT-Live calls with large local rules by measuring the full setup and using the instruction reader when continuations would exceed the context budget. If the reader is unavailable and the rules cannot fit, report the cause without retrying.
+- Starting OVH during an update now tolerates a brief database lock when another command opens the same history.
 - Open Voice Harness loads one rule file per directory in its home and trusted project tree. The rule files view shows the selected files and whether they loaded.
 - Tasks and reply controls follow the conversation being read. Activity in the selected conversation is labeled separately, and background work links to its transcript or result.
 - Adjacent tool calls share an expandable transcript group even when they run in separate rounds. Speech and late replies keep their place between groups.

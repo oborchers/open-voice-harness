@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite';
-import { afterEach, expect, test } from 'bun:test';
+import { afterEach, expect, spyOn, test } from 'bun:test';
 import {
   chmodSync,
   copyFileSync,
@@ -101,6 +101,44 @@ test('parallel opens publish one backup even across several migration steps', as
     }),
   );
   expect(results).toEqual(Array.from({ length: 3 }, () => ({ status: 0, stderr: '' })));
+  expect(version(path)).toEqual({ user_version: runtimeSchemaVersion });
+  const backups = migrationBackups(path);
+  expect(backups).toHaveLength(1);
+  expect(version(backups[0]!)).toEqual({ user_version: 1 });
+});
+
+test('a concurrent writer at the journal switch does not restart the upgrade', () => {
+  const { path } = fixture();
+  createRuntimeDatabase(path, 1).close();
+  using writer = new Database(path);
+  const observed = spyOn(Database.prototype, 'exec');
+  const exec = observed.getMockImplementation()!;
+  let switches = 0;
+  observed.mockImplementation(function (this: Database, sql, ...params) {
+    if (this.filename !== path || sql !== 'PRAGMA journal_mode=WAL')
+      return exec.call(this, sql, ...params);
+    switches++;
+    if (switches > 1) return exec.call(this, sql);
+    // Let another opener reserve the database just as the first one switches journals.
+    exec.call(writer, 'BEGIN IMMEDIATE');
+    try {
+      return exec.call(this, sql);
+    } finally {
+      exec.call(writer, 'COMMIT');
+    }
+  });
+  try {
+    const { db, store } = openState(path);
+    try {
+      expect(switches).toBe(2);
+      expect(db.query('PRAGMA journal_mode').get()).toEqual({ journal_mode: 'wal' });
+      expect(db.query('PRAGMA busy_timeout').get()).toEqual({ timeout: 5000 });
+    } finally {
+      store.close();
+    }
+  } finally {
+    observed.mockRestore();
+  }
   expect(version(path)).toEqual({ user_version: runtimeSchemaVersion });
   const backups = migrationBackups(path);
   expect(backups).toHaveLength(1);
