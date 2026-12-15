@@ -50,6 +50,12 @@ const row =
   'flex min-h-10 w-full cursor-pointer items-center gap-3 rounded-lg px-3 text-left text-sm text-ink hover:bg-soft';
 const entry =
   'flex min-h-10 cursor-pointer items-center gap-3 rounded-lg px-3 text-sm outline-none data-highlighted:bg-soft';
+const organizationSaved = {
+  pin: 'Conversation pinned.',
+  unpin: 'Conversation unpinned.',
+  archive: 'Conversation moved to Archive.',
+  restore: 'Conversation restored.',
+};
 /** One place for settings; further entries join this menu. */
 function Footer({
   signedIn,
@@ -126,22 +132,34 @@ function ListHeader({ props }: { props: ConversationListProps }) {
 function useListActions(props: ConversationListProps) {
   const [changes, setChanges] = useState(0);
   const [organizing, setOrganizing] = useState(false);
-  const [organizationFailed, setOrganizationFailed] = useState(false);
+  const [notice, setNotice] = useState<{ text: string; failed?: true }>();
   const move = async (id: string, destination: number | null) => {
     const updated = await props.api.moveConversation(id, destination);
     props.updateFolder(updated);
     setChanges((count) => count + 1);
   };
   const organize = async (id: string, input: ConversationOrganization) => {
+    const action =
+      input.archived === undefined
+        ? input.pinned
+          ? 'pin'
+          : 'unpin'
+        : input.archived
+          ? 'archive'
+          : 'restore';
     setOrganizing(true);
-    setOrganizationFailed(false);
+    setNotice({ text: 'Saving conversation changes…' });
     try {
       await props.api.organizeConversation(id, input);
       props.reload();
       setChanges((count) => count + 1);
+      setNotice({ text: organizationSaved[action] });
       return true;
     } catch {
-      setOrganizationFailed(true);
+      setNotice({
+        text: `Could not ${action} this conversation. Open its options to try again.`,
+        failed: true,
+      });
       return false;
     } finally {
       setOrganizing(false);
@@ -156,13 +174,31 @@ function useListActions(props: ConversationListProps) {
     organize,
     move,
   };
-  return { actions, changes, organizationFailed };
+  return { actions, changes, notice };
+}
+
+function OrganizationNotice({ notice }: { notice: ReturnType<typeof useListActions>['notice'] }) {
+  return (
+    <>
+      <p
+        role="status"
+        className={notice && !notice.failed ? 'px-3 py-2 text-sm text-muted' : 'sr-only'}
+      >
+        {notice?.failed ? '' : notice?.text}
+      </p>
+      {notice?.failed && (
+        <p role="alert" className="px-3 py-2 text-sm text-bad">
+          {notice.text}
+        </p>
+      )}
+    </>
+  );
 }
 
 export function ConversationList(props: ConversationListProps) {
   const [folderId, setFolderId] = useState<number>();
   const [archived, setArchived] = useState(false);
-  const { actions, changes, organizationFailed } = useListActions(props);
+  const { actions, changes, notice } = useListActions(props);
   const archiveButton = useRef<HTMLButtonElement>(null);
   const returningFromArchive = useRef(false);
   const lastOpened = useRef<number>(undefined);
@@ -186,11 +222,7 @@ export function ConversationList(props: ConversationListProps) {
     <nav aria-label="Conversations" className="flex min-h-0 flex-1 flex-col">
       <ListHeader props={props} />
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pt-1 pb-2">
-        {organizationFailed && (
-          <p role="alert" className="px-3 py-2 text-sm text-bad">
-            Could not update the conversation. Try again.
-          </p>
-        )}
+        <OrganizationNotice notice={notice} />
         {props.search.active ? (
           <ConversationSearchResults
             search={props.search}
