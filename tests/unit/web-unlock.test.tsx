@@ -2,7 +2,7 @@ import { unregisterDom, registerDom } from './web-dom';
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
 import { fakes, type Fakes } from './web-fakes';
 import { ApiError } from '../../apps/web/platform/api';
-import type { AgentCheck, AgentSettingsTarget } from '@ovh/core/contracts';
+import type { AgentCheck, AgentSettingsTarget, CodingAgentTokenResult } from '@ovh/core/contracts';
 
 beforeAll(registerDom);
 afterAll(unregisterDom);
@@ -316,7 +316,7 @@ test('a new token is shown once with commands that keep it out of the files', as
   expect(page()).toContain('Copying was blocked');
   await click('Close token details');
   expect(page()).not.toContain('fixture-token');
-  expect(document.activeElement).toBe(document.querySelector('input[name=sender]'));
+  expect(document.activeElement === document.querySelector('input[name=sender]')).toBe(true);
   await click('Create token');
   await click('Agents');
   expect(page()).not.toContain('fixture-token');
@@ -346,11 +346,11 @@ test('permission and revoke actions identify the correct same-name token before 
   await click('Confirm replace token for laptop (tok_1)');
   expect(app.log).toContain('token {"action":"rotate","id":"tok_1"}');
   await click('Close token details');
-  expect(document.activeElement).toBe(control('Replace token for laptop (tok_1)'));
+  expect(document.activeElement === control('Replace token for laptop (tok_1)')).toBe(true);
   await click('Revoke token for laptop (tok_1)');
   expect(page()).toContain('its open question answers or job results');
   await click('Cancel');
-  expect(document.activeElement).toBe(control('Revoke token for laptop (tok_1)'));
+  expect(document.activeElement === control('Revoke token for laptop (tok_1)')).toBe(true);
   await click('Revoke token for laptop (tok_2)');
   await click('Confirm revocation for laptop (tok_2)');
   expect(app.log).toContain('token {"action":"revoke","id":"tok_2"}');
@@ -367,22 +367,44 @@ test('revoking a configured bearer reports a refusal and a retry moves focus out
       configuredId: 'tok_configured',
       issued: [],
     });
-  const change = app.ports.api.codingAgentToken.bind(app.ports.api);
   app.ports.api.codingAgentToken = () =>
     Promise.reject(new ApiError(409, 'Retry from the server.'));
   await render(app, 'Access to this server');
   await click('Revoke token for configured token (tok_configured)');
   await click('Confirm revocation for configured token (tok_configured)');
   expect(page()).toContain('Retry from the server.');
-  expect(document.activeElement).toBe(
-    control('Revoke token for configured token (tok_configured)'),
-  );
+  expect(
+    document.activeElement === control('Revoke token for configured token (tok_configured)'),
+  ).toBe(true);
   app.capabilities.tokens = [];
-  app.ports.api.codingAgentToken = change;
+  app.ports.api.codingAgentToken = () => Promise.resolve({ settings: app.capabilities });
   await click('Revoke token for configured token (tok_configured)');
   await click('Confirm revocation for configured token (tok_configured)');
   expect(page()).toContain('No active bearer tokens');
-  expect(document.activeElement).toBe(document.querySelector('input[name=sender]'));
+  expect(document.activeElement === document.querySelector('input[name=sender]')).toBe(true);
+});
+
+test.each([
+  ['returns focus to the client name', false],
+  ['keeps focus on another control', true],
+] as const)('revoking with a held response %s', async (_title, moved) => {
+  const app = fakes();
+  app.capabilities.tokens = [{ id: 'tok_laptop', sender: 'laptop', submit: false }];
+  const pending = Promise.withResolvers<CodingAgentTokenResult>();
+  app.ports.api.codingAgentToken = () => pending.promise;
+  await render(app, 'Access to this server');
+  await click('Revoke token for laptop (tok_laptop)');
+  await click('Confirm revocation for laptop (tok_laptop)');
+  expect(page()).toContain('Saving…');
+  expect(control('Create token').closest('fieldset')?.disabled).toBe(true);
+  const destination = moved ? control('Agents') : document.querySelector('input[name=sender]');
+  if (moved && destination instanceof HTMLElement) destination.focus();
+  await act(async () => {
+    pending.resolve({ settings: { ...app.capabilities, tokens: [] } });
+    await pending.promise;
+  });
+  expect(page()).toContain('Token revoked');
+  expect(document.activeElement === destination).toBe(true);
 });
 
 test('the signed-in browser lists access without local write controls', async () => {

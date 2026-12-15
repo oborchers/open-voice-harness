@@ -1,5 +1,5 @@
 import type { ClientAccessSettings, CodingAgentTokenChange } from '@ovh/core/contracts';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ApiError, type Api } from '../../platform/api';
 import type { BrowserEnv } from '../../platform/browser';
 import { ClientTokenCommands } from '../client-token-commands';
@@ -148,63 +148,59 @@ function Authentication({ authMode, oauth }: ClientAccessSettings) {
 }
 
 function useTokenChanges(api: Api, replace: (settings: ClientAccessSettings) => void) {
-  const [busy, setBusy] = useState(false);
   const [secret, setSecret] = useState<{
     token: string;
     url: string;
     trigger: HTMLButtonElement | undefined;
   }>();
-  const [notice, setNotice] = useState<{ text: string; failed?: true }>();
+  const [notice, setNotice] = useState<{ text: string; state: 'saving' | 'saved' | 'failed' }>();
   const nameRef = useRef<HTMLInputElement>(null);
-  const focusName = useRef(false);
-  useEffect(() => {
-    if (busy || !focusName.current) return;
-    focusName.current = false;
-    nameRef.current?.focus();
-  }, [busy]);
+  const revokedTrigger = useRef<HTMLButtonElement>(undefined);
+  useLayoutEffect(() => {
+    const trigger = revokedTrigger.current;
+    if (notice?.state !== 'saved' || !trigger) return;
+    revokedTrigger.current = undefined;
+    const { activeElement, body } = trigger.ownerDocument;
+    if (activeElement === body || activeElement === trigger) nameRef.current?.focus();
+  }, [notice]);
   const change = (
     settings: ClientAccessSettings,
     input: CodingAgentTokenChange,
     trigger?: HTMLButtonElement,
   ) => {
-    setBusy(true);
-    setNotice({ text: 'Saving…' });
-    void api
-      .codingAgentToken(input)
-      .then(
-        ({ token, settings: { tokens, mcpUrl } }) => {
-          focusName.current =
-            input.action === 'revoke' &&
-            Boolean(trigger && trigger.ownerDocument.activeElement === trigger);
-          const { configuredId, ...other } = settings;
-          replace({
-            ...other,
-            issued: tokens.filter(({ id }) => id !== 'configured'),
-            ...(configuredId && tokens.some(({ id }) => id === 'configured')
-              ? { configuredId }
-              : {}),
-          });
-          if (token) setSecret({ token, url: mcpUrl, trigger });
-          if (input.action === 'revoke') setSecret(undefined);
-          setNotice({ text: resultFor(input) });
-        },
-        (error: unknown) =>
-          setNotice({
-            text:
-              error instanceof ApiError && error.reason
-                ? error.reason
-                : 'Could not save access settings. Try again.',
-            failed: true,
-          }),
-      )
-      .finally(() => setBusy(false));
+    setNotice({ text: 'Saving…', state: 'saving' });
+    void api.codingAgentToken(input).then(
+      ({ token, settings: { tokens, mcpUrl } }) => {
+        revokedTrigger.current =
+          input.action === 'revoke' && trigger?.ownerDocument.activeElement === trigger
+            ? trigger
+            : undefined;
+        const { configuredId, ...other } = settings;
+        replace({
+          ...other,
+          issued: tokens.filter(({ id }) => id !== 'configured'),
+          ...(configuredId && tokens.some(({ id }) => id === 'configured') ? { configuredId } : {}),
+        });
+        if (token) setSecret({ token, url: mcpUrl, trigger });
+        if (input.action === 'revoke') setSecret(undefined);
+        setNotice({ text: resultFor(input), state: 'saved' });
+      },
+      (error: unknown) =>
+        setNotice({
+          text:
+            error instanceof ApiError && error.reason
+              ? error.reason
+              : 'Could not save access settings. Try again.',
+          state: 'failed',
+        }),
+    );
   };
   const closeSecret = () => {
     const trigger = secret?.trigger;
     (trigger?.isConnected ? trigger : nameRef.current)?.focus();
     setSecret(undefined);
   };
-  return { busy, secret, notice, nameRef, change, closeSecret };
+  return { busy: notice?.state === 'saving', secret, notice, nameRef, change, closeSecret };
 }
 
 export function ClientAccess({ api, env, signIn }: { api: Api; env: BrowserEnv; signIn: string }) {
@@ -239,8 +235,8 @@ export function ClientAccess({ api, env, signIn }: { api: Api; env: BrowserEnv; 
               </p>
             )}
             <p
-              role={notice?.failed ? 'alert' : 'status'}
-              className={`mt-3 text-sm ${notice?.failed ? 'text-bad' : 'text-muted'}`}
+              role={notice?.state === 'failed' ? 'alert' : 'status'}
+              className={`mt-3 text-sm ${notice?.state === 'failed' ? 'text-bad' : 'text-muted'}`}
             >
               {notice?.text}
             </p>
