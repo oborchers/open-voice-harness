@@ -17,6 +17,8 @@ import type {
   ResolvedSources,
   SkillSettingsInput,
   PendingInput,
+  Clock,
+  Scheduler,
 } from '@ovh/core/contracts';
 import {
   Tools,
@@ -155,6 +157,12 @@ function mcpReload(
 function withFolderPreview(enabled: string[] | undefined): string[] | undefined {
   return enabled?.includes('agent_submit') ? [...enabled, 'agent_working_folder'] : enabled;
 }
+
+export interface RemoteTaskTiming {
+  clock: Clock;
+  scheduler: Scheduler;
+}
+
 export function toolServices(
   store: Store,
   sessionId: SessionId,
@@ -165,6 +173,7 @@ export function toolServices(
     searchHttp?: SearchHttp;
     rules?: ReturnType<typeof workspaceRules>;
     skills?: ReturnType<typeof workspaceSkills>;
+    remoteTaskTiming?: RemoteTaskTiming;
   } = {},
 ) {
   const { config, cwd } = loaded;
@@ -180,7 +189,13 @@ export function toolServices(
   const boundary = toolBoundary(store, sessionId, runtime, sources, cwd);
   const approval = builtinApproval({ store, sessionId, loaded });
   const tools = new Tools(boundary, withFolderPreview(profile.tools?.enabled));
-  const { mcp, closeMcp, remoteTasks } = diagnosedMcp(loaded, sources, store, sessionId);
+  const { mcp, closeMcp, remoteTasks } = diagnosedMcp(
+    loaded,
+    sources,
+    store,
+    sessionId,
+    ports.remoteTaskTiming,
+  );
   let gate: EffectGate;
   if (sources.mcpServers.length) installMcpTools(mcp, tools, () => gate);
   config.mcp = { ...sources, instructions: [], skills: [], hooks: [] };
@@ -323,13 +338,13 @@ function diagnosedMcp(
   sources: ResolvedSources,
   store: Store,
   sessionId: SessionId,
+  timing: RemoteTaskTiming = { clock, scheduler },
 ) {
   let closed = false;
   const remoteTasks = new RemoteMcpTasks({
     store,
     sessionId,
-    clock,
-    scheduler,
+    ...timing,
     client: (name) => mcp.taskClient(name),
   });
   const mcp: McpTools = new McpTools(

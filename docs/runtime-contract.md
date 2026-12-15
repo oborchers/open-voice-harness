@@ -2274,13 +2274,21 @@ model gets the receipt as its function result, including the acknowledgement
 from `_meta.ansage` when supplied.
 
 The tool journal records the task ID, server, account and original conversation.
-Background polling honors `pollIntervalMs` with a 250 ms minimum. It checks the server's task status and
-resumes pending work on startup, including in an unselected conversation.
-Hanging up leaves an acknowledged task open. An aborted call without a receipt
-is never replayed. Network loss and missing credentials pause polling. The
-retry starts at five seconds, doubles up to one minute, and ends 24 hours
-after task creation. A known handle can resume after sign-in when the original
-server confirms access. An expired or missing handle closes the task as expired.
+Hanging up leaves an acknowledged task open. On startup, a due poll checks
+`tasks/get` on the original endpoint, including for an unselected conversation.
+Background polling honors `pollIntervalMs` with a 250 ms minimum during the
+first 24 hours. Transport failures and missing credentials use a retry delay
+that starts at five seconds and doubles up to one minute. After 24 hours,
+successful polls and retries use a minimum delay of 15 minutes, for up to
+96 poll attempts per task in a day. Each confirmed task status check has
+a one-minute deadline. Missing credentials pause requests and appear as
+`waitingForAuth`. A known handle can resume after sign-in when the original
+server confirms access. A changed endpoint receives no request.
+
+An acknowledged task stays open through a network or authentication failure.
+The server controls retention. Its reported retention time can pass while the
+result is still available. A server response reporting a missing or expired
+handle closes the task as expired. Deleting its conversation ends local polling.
 A successful `tasks/cancel` closes it as cancelled. Ask first requires explicit
 approval for cancellation. The final state and back-channel message commit together.
 The message arrives once as external content from the server. Completed tasks
@@ -2296,8 +2304,11 @@ the task closes. Use `mcp_task_cancel` with that ID to request cancellation. Add
 explicit profile tool allowlist to make them available to voice. For
 `ask_session` and `ask_chief` tools that declare `request_id`, Open Voice Harness
 uses a stable key and saves the exact arguments before sending. If the receipt
-is lost, it recovers the handle by repeating those same arguments with the original account. Other tool
-calls keep the existing unknown-outcome behavior after an ambiguous dispatch.
+is lost, it can recover the handle during the first 24 hours by repeating those
+same arguments with the original account. When that window ends without a
+receipt, the outcome is unknown. An aborted call without a receipt is never
+replayed. Other tool calls keep the existing unknown-outcome behavior after
+an ambiguous dispatch.
 
 Voice provider calls enter the reusable core `EffectGate`, which owns the existing
 durable `ToolCalls` journal, validation, hooks and execution. The tool dispatch code
