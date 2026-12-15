@@ -157,12 +157,15 @@ test('embedded results remain distinct by task, survive the journal index upgrad
   await verify(f.app);
   f.app.close();
 
-  // The recorded frames are unchanged. Remove the tables and triggers added
-  // after schema 7 from this disposable database before testing the upgrade.
+  // Keep the recorded frames and restore the structure of schema 7 in this
+  // disposable database before testing the upgrade.
   const path = join(f.options.home, 'state', 'runtime.sqlite');
   const previous = new Database(path, { create: false });
   try {
     previous.exec(`
+      DROP INDEX conversations_conversation_folder;
+      ALTER TABLE conversations DROP COLUMN conversation_folder_id;
+      DROP TABLE conversation_folders;
       DROP TRIGGER standalone_messages_delete_token;
       DROP TRIGGER standalone_messages_delete_oauth;
       DROP TABLE standalone_message_grants;
