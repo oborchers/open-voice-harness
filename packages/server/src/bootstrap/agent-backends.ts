@@ -52,10 +52,10 @@ function builtinBackend(
   const backend = new BuiltinAgent({
     ...ports,
     agentId: id,
-    instructions:
+    instructions: () =>
       config.prompt === undefined
-        ? ports.instructions
-        : profileText([config.prompt, ports.instructions].join('\n')),
+        ? ports.instructions()
+        : profileText([config.prompt, ports.instructions()].join('\n')),
     model: ports.model(model),
     ...(modelForTask ? { taskModel: (input: AgentSubmission) => modelForTask(model, input) } : {}),
     scheduler,

@@ -47,7 +47,8 @@ test('responsesModel selects the hosted model through voice bootstrap', async ()
     },
   });
   const relay = voiceRelay(store, sessionId, { config, cwd: '/test', home: '/test/.ovh' }, live, {
-    instructions: [],
+    instructions: () => [],
+    startCall() {},
     resolved: resolvedLive(runtime.profile),
     definitions: () => [],
     hostedTools: [],

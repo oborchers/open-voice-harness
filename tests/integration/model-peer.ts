@@ -4,6 +4,7 @@ export function modelPeer(
   adapter: string,
   mode = 'tools',
   tool: { name: string; input: JsonValue } = { name: 'effect', input: { value: 'ok' } },
+  beforeReply?: (requestNumber: number) => Promise<void>,
 ) {
   const requests: { body: { [key: string]: JsonValue }; headers: Headers; path: string }[] = [];
   let received!: () => void;
@@ -18,7 +19,9 @@ export function modelPeer(
       const body = (await request.json()) as { [key: string]: JsonValue };
       requests.push({ body, headers: request.headers, path: new URL(request.url).pathname });
       received();
-      const replyMode = mode === 'sequence' ? (requests.length === 1 ? 'tools' : 'stop') : mode;
+      const requestNumber = requests.length;
+      await beforeReply?.(requestNumber);
+      const replyMode = mode === 'sequence' ? (requestNumber === 1 ? 'tools' : 'stop') : mode;
       if (replyMode === 'unavailable')
         return Response.json(
           { error: { message: 'Fixture received the request, then lost the result' } },

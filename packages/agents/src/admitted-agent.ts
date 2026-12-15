@@ -15,6 +15,7 @@ import type { AcpAdmission } from './acp-admission';
 
 type Entry = {
   input: AgentSubmission;
+  submit: AgentBackend['submit'] | undefined;
   generation: number;
   result: AgentResult;
   remove: () => void;
@@ -77,6 +78,7 @@ class AdmittedAgent implements AgentBackend {
   private settle(entry: Entry, result: AgentResult): AgentResult {
     entry.result = { ...result, taskGeneration: entry.generation };
     if (['completed', 'failed', 'cancelled', 'unknown'].includes(result.state)) {
+      entry.submit = undefined;
       entry.remove();
       const release = entry.release;
       delete entry.release;
@@ -103,7 +105,11 @@ class AdmittedAgent implements AgentBackend {
     entry.result.state = 'starting';
     this.emit(entry, { type: 'starting' });
     try {
-      const accepted = await this.ports.backend.submit(entry.input);
+      const { submit } = entry;
+      entry.submit = undefined;
+      const accepted = await (submit
+        ? submit(entry.input)
+        : this.ports.backend.submit(entry.input));
       if (!entry.release) return;
       entry.result = {
         ...entry.result,
@@ -136,9 +142,20 @@ class AdmittedAgent implements AgentBackend {
     return entry.release ? this.ports.backend.status(id) : entry.result.state;
   }
   submit(input: AgentSubmission): AgentAcceptance {
+    return this.prepareSubmission()(input);
+  }
+  prepareSubmission(): (input: AgentSubmission) => AgentAcceptance {
+    const submit = this.ports.backend.prepareSubmission?.();
+    return (input) => this.accept(input, submit);
+  }
+  private accept(
+    input: AgentSubmission,
+    submit: AgentBackend['submit'] | undefined,
+  ): AgentAcceptance {
     if (this.closed) throw new Error('Agent closed');
     const entry: Entry = {
       input,
+      submit,
       generation: ++this.generation,
       result: { taskId: input.taskId, state: 'queued', output: '' },
       remove: () => {},

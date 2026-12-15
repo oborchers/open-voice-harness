@@ -36,7 +36,7 @@ export const groups = [
         label: 'Personalization',
         icon: SlidersHorizontal,
         description: 'Rule and skill files for this workspace.',
-        chips: ['Read-only'],
+        chips: ['This folder'],
       },
     ],
   },
