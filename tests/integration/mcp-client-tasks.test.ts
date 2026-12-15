@@ -1,8 +1,10 @@
 import { afterEach, expect, test } from 'bun:test';
 import { join, resolve } from 'node:path';
 import { Database } from 'bun:sqlite';
+import { conversationId } from '@ovh/core';
 import type {
   ConversationSelection,
+  ConversationView,
   JsonValue,
   SessionId,
   TranscriptEntry,
@@ -21,7 +23,13 @@ afterEach(() => {
 
 const askInput = { name: 'research', text: 'Which build?' };
 
-function setup(serverOptions?: ServerOptions, useStdio = false) {
+const hour = 60 * 60 * 1000;
+
+function setup(
+  serverOptions?: ServerOptions,
+  connection: 'http' | 'stdio' | 'managed' = 'http',
+  remoteTime?: ReturnType<typeof virtualTime>,
+) {
   const options = workspace(`[profile.approvals]
 mode="auto"
 [profile.live]
@@ -36,8 +44,11 @@ adapter="openai"
 model="test"
 api_key="env:OPENAI_API_KEY"
 `);
-  const server = taskServer(serverOptions);
-  if (useStdio)
+  const server = taskServer({
+    ...serverOptions,
+    ...(remoteTime ? { now: remoteTime.clock.now } : {}),
+  });
+  if (connection === 'stdio')
     put(
       join(options.home, 'mcp.toml'),
       `config_version=1
@@ -46,10 +57,13 @@ transport="stdio"
 command=${JSON.stringify(process.execPath)}
 args=${JSON.stringify([resolve('tests/fixtures/mcp/tasks-stdio.mjs')])}`,
     );
-  else configure(options.home, server.url);
+  else if (connection === 'http') configure(options.home, server.url);
   const launch = () => {
     const peer = provider();
-    const runtime = start(options, { liveSockets: peer.factory });
+    const runtime = start(options, {
+      liveSockets: peer.factory,
+      ...(remoteTime ? { remoteTaskTiming: remoteTime } : {}),
+    });
     let open = true;
     const close = () => {
       if (open) runtime.close();
@@ -186,6 +200,137 @@ for (const restart of [false, true]) {
     expect((app.server.calls[0] as { request_id: string }).request_id).toMatch(/^call_/);
   });
 }
+
+function conversationRequest(runtime: App['runtime'], suffix = '', method = 'GET', body?: object) {
+  return fetch(runtime.url + 'v1/conversations' + suffix, {
+    method,
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+}
+
+async function viewConversation(runtime: App['runtime'], id: SessionId) {
+  const response = await conversationRequest(runtime, '/' + conversationId(id));
+  expect(response.status).toBe(200);
+  return (await response.json()) as ConversationView;
+}
+
+test.each([
+  { retention: 'without a server retention time' },
+  { retention: 'with a four-day server retention time', ttlMs: 96 * hour },
+])('recovers a 72-hour result in its original conversation $retention', async ({ ttlMs }) => {
+  const time = virtualTime();
+  const app = setup(ttlMs === undefined ? {} : { ttlMs }, 'http', time);
+  const original = app.runtime.messages.ports.sessionId;
+  const {
+    connection: { ws, closed },
+    receipt,
+  } = await ask(app);
+  expect(receipt).toMatchObject({ status: 'succeeded', result: { taskId, acknowledgement } });
+  const callId = receiptId(receipt);
+  ws.send(JSON.stringify({ type: 'finish' }));
+  await closed;
+  const created = await conversationRequest(app.runtime, '', 'POST');
+  expect(created.status).toBe(200);
+  const other = ((await created.json()) as ConversationSelection).conversation.sessionId;
+  for (const id of [original, other]) {
+    const renamed = await conversationRequest(app.runtime, '/' + conversationId(id), 'PATCH', {
+      title: 'Build status',
+    });
+    expect(renamed.status).toBe(200);
+  }
+  app.close();
+  time.advance(72 * hour);
+  app.server.set('completed');
+  const monday = app.launch();
+  expect(monday.runtime.messages.ports.sessionId).toBe(other);
+  const otherCall = await client(monday.runtime.url, cleanup);
+  const done = delivered(monday.runtime, original);
+  time.advance(0);
+  await done;
+  expect(app.server.requests.filter(({ method }) => method === 'tasks/get')).toHaveLength(1);
+  expect(notices(monday.runtime, original).map(({ data }) => data.text)).toEqual([answer]);
+  expect(notices(monday.runtime, other)).toHaveLength(0);
+  const providerFrames = JSON.stringify(monday.peer.requests);
+  expect(providerFrames).not.toContain(answer);
+  expect(providerFrames).not.toContain(callId);
+  const otherView = await viewConversation(monday.runtime, other);
+  expect(otherView.entries.some(({ toolEvent, text }) => toolEvent || text.includes(answer))).toBe(
+    false,
+  );
+  const originalView = await viewConversation(monday.runtime, original);
+  expect(originalView.conversation.title).toBe(otherView.conversation.title);
+  expect(
+    threadItems(originalView.entries, {}, conversationId(original)).filter(
+      ({ toolEvent }) => toolEvent,
+    ),
+  ).toMatchObject([
+    { id: callId, toolEvent: { kind: 'tool_result', state: 'completed' } },
+    { replyTo: callId, text: answer, toolEvent: { kind: 'task_reply', state: 'completed' } },
+  ]);
+  otherCall.ws.send(JSON.stringify({ type: 'finish' }));
+  await otherCall.closed;
+  monday.close();
+
+  const { runtime } = app.launch();
+  time.advance(24 * hour);
+  expect((await viewConversation(runtime, original)).entries).toEqual(originalView.entries);
+  expect(
+    (await conversationRequest(runtime, '/' + conversationId(original) + '/resume', 'POST')).status,
+  ).toBe(200);
+  const lookup = outcome(await runtime.tools.invoke('mcp_tasks', { call_id: callId, offset: 0 }))
+    .result as { task: { state: string }; result: { output: string; nextOffset: number | null } };
+  expect(lookup.task.state).toBe('completed');
+  expect(lookup.result.nextOffset).toBeNull();
+  expect(JSON.parse(lookup.result.output)).toMatchObject({ content: [{ text: answer }] });
+  expect(notices(runtime, original)).toHaveLength(1);
+  expect(notices(runtime, other)).toHaveLength(0);
+  expect(app.server.requests.filter(({ method }) => method === 'tasks/get')).toHaveLength(1);
+  expect(app.server.calls).toHaveLength(1);
+});
+
+test.each([
+  { retention: 'past the retention time', ttlMs: 0 },
+  { retention: 'within the longer retention time', ttlMs: 96 * hour },
+])('a running server recovers after an outage with sparse polls $retention', async ({ ttlMs }) => {
+  const time = virtualTime();
+  const app = setup({ ttlMs }, 'http', time);
+  const {
+    connection: { ws, closed },
+    receipt,
+  } = await ask(app);
+  ws.send(JSON.stringify({ type: 'finish' }));
+  await closed;
+  const { runtime } = app;
+  const id = runtime.messages.ports.sessionId;
+  const callId = receiptId(receipt);
+  const task = () => runtime.store.remoteMcp.read(id, callId)?.data.remoteTask;
+  const pollCount = () => app.server.requests.filter(({ method }) => method === 'tasks/get').length;
+  app.server.set('lost');
+  time.advance(24 * hour - 5000);
+  await waitFor(runtime, () => task()?.retries === 1);
+  time.advance(5000);
+  await waitFor(runtime, () => task()?.retries === 2 || task()?.state === 'expired');
+  expect(task()?.state).toBe('working');
+  expect(pollCount()).toBe(2);
+  expect(notices(runtime, id)).toHaveLength(0);
+  const interval = 15 * 60 * 1000;
+  time.advance(interval - 1);
+  expect(pollCount()).toBe(2);
+  app.server.set('working');
+  time.advance(1);
+  await waitFor(runtime, () => task()?.retries === undefined);
+  expect(task()?.state).toBe('working');
+  expect(pollCount()).toBe(3);
+  time.advance(interval - 1);
+  expect(pollCount()).toBe(3);
+  app.server.set('completed');
+  time.advance(1);
+  await waitFor(runtime, () => task()?.state === 'completed');
+  expect(pollCount()).toBe(4);
+  expect(app.server.calls).toHaveLength(1);
+  expect(notices(runtime, id).map(({ data }) => data.text)).toEqual([answer]);
+});
 
 test.each([
   {
@@ -437,15 +582,18 @@ test('duplicate receipts share one journal result and large output stays pageabl
 });
 
 test.each([
-  ['failed', 'failed', undefined],
-  ['invalid', 'unknown', undefined],
-  ['lost', 'expired', 0],
-] as const)('MCP poll status %s closes as %s', async (remote, final, ttlMs) => {
-  const app = setup(ttlMs === undefined ? undefined : { ttlMs });
+  ['failed', 'failed'],
+  ['invalid', 'unknown'],
+  ['expired', 'expired'],
+  ['cancelled', 'cancelled'],
+] as const)('MCP poll status %s stays %s after restart', async (remote, final) => {
+  const time = virtualTime();
+  const app = setup(undefined, 'http', time);
   const { receipt } = await ask(app);
   const id = app.runtime.messages.ports.sessionId;
   const done = delivered(app.runtime, id);
   app.server.set(remote);
+  time.advance(250);
   await done;
   expect(app.runtime.store.remoteMcp.read(id, receiptId(receipt))?.data.remoteTask?.state).toBe(
     final,
@@ -454,9 +602,18 @@ test.each([
     expect(notices(app.runtime, id)[0]?.data.text).toBe(
       'Task failed: The other session is offline.',
     );
+  app.close();
+  time.advance(72 * hour);
+  app.server.set('completed');
+  const { runtime } = app.launch();
+  time.advance(0);
+  expect(runtime.store.remoteMcp.read(id, receiptId(receipt))?.data.remoteTask?.state).toBe(final);
+  expect(time.pending).toBe(0);
+  expect(notices(runtime, id)).toHaveLength(1);
+  expect(app.server.requests.filter(({ method }) => method === 'tasks/get')).toHaveLength(1);
 });
 
-test('a different server cannot poll a saved task', async () => {
+test('a different server configured under the same name cannot poll a saved task', async () => {
   const app = setup();
   const { receipt } = await ask(app);
   const id = app.runtime.messages.ports.sessionId;
@@ -469,6 +626,88 @@ test('a different server cannot poll a saved task', async () => {
     'unknown',
   );
   expect(replacement.requests).toEqual([]);
+});
+
+async function saveTaskServer(runtime: App['runtime'], url: URL): Promise<unknown> {
+  const response = await fetch(runtime.url + 'v1/settings/mcp/connection', {
+    method: 'PUT',
+    headers: { Origin: new URL(runtime.url).origin, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ server: 'sessions', url: new URL('mcp', url).href, oauth: false }),
+  });
+  expect(response.status).toBe(200);
+  return response.json();
+}
+
+test('a saved address change under the same name never sends the old handle to the new server', async () => {
+  const time = virtualTime();
+  const app = setup(undefined, 'managed', time);
+  const replacement = taskServer({ now: time.clock.now });
+  expect(await saveTaskServer(app.runtime, app.server.url)).toEqual({
+    saved: true,
+    restartRequired: false,
+  });
+  const {
+    connection: { ws, closed },
+    receipt,
+  } = await ask(app);
+  expect(receipt).toMatchObject({ status: 'succeeded', result: { taskId, acknowledgement } });
+  const id = app.runtime.messages.ports.sessionId;
+  const callId = receiptId(receipt);
+  expect(await saveTaskServer(app.runtime, replacement.url)).toEqual({
+    saved: true,
+    restartRequired: true,
+  });
+  ws.send(JSON.stringify({ type: 'finish' }));
+  await closed;
+  const task = () => app.runtime.store.remoteMcp.read(id, callId)?.data.remoteTask;
+  const firstPoll = task()?.nextPollAt;
+  time.advance(250);
+  await waitFor(app.runtime, () => task()?.nextPollAt !== firstPoll);
+  expect(task()?.state).toBe('working');
+  expect(app.server.requests.filter(({ method }) => method === 'tasks/get')).toHaveLength(1);
+  expect(replacement.requests).toEqual([]);
+  app.close();
+
+  time.advance(72 * hour);
+  replacement.set('completed');
+  const { runtime } = app.launch();
+  const done = delivered(runtime, id);
+  time.advance(0);
+  await done;
+  expect(runtime.store.remoteMcp.read(id, callId)?.data.remoteTask?.state).toBe('unknown');
+  expect(time.pending).toBe(0);
+  expect(app.server.requests.filter(({ method }) => method === 'tasks/get')).toHaveLength(1);
+  expect(app.server.calls).toHaveLength(1);
+  expect(replacement.requests).toEqual([]);
+  expect(await runtime.mcp.discover('sessions')).toMatchObject({ status: 'ready' });
+  expect(replacement.requests.map(({ method }) => method)).toContain('tools/list');
+  expect(replacement.requests.filter(({ method }) => method.startsWith('tasks/'))).toEqual([]);
+  expect(replacement.calls).toEqual([]);
+});
+
+test('deleting the original conversation stops watching a confirmed task', async () => {
+  const time = virtualTime();
+  const app = setup(undefined, 'http', time);
+  const {
+    connection: { ws, closed },
+    receipt,
+  } = await ask(app);
+  expect(receipt).toMatchObject({ status: 'succeeded', result: { taskId } });
+  ws.send(JSON.stringify({ type: 'finish' }));
+  await closed;
+  const original = app.runtime.messages.ports.sessionId;
+  const path = '/' + conversationId(original);
+  expect((await conversationRequest(app.runtime, path, 'DELETE')).status).toBe(200);
+  expect(time.pending).toBe(0);
+  app.close();
+  app.server.set('completed');
+  time.advance(72 * hour);
+  const { runtime } = app.launch();
+  time.advance(0);
+  expect(time.pending).toBe(0);
+  expect((await conversationRequest(runtime, path)).status).toBe(404);
+  expect(app.server.requests.filter(({ method }) => method.startsWith('tasks/'))).toEqual([]);
+  expect(app.server.calls).toHaveLength(1);
 });
 
 test('a rejected replay records an unknown outcome without fabricating a task receipt', async () => {
@@ -520,7 +759,7 @@ test('a Tasks server can still return a normal tool result', async () => {
 });
 
 test('a July stdio peer accepts the negotiated request and delivers its final result', async () => {
-  const app = setup(undefined, true);
+  const app = setup(undefined, 'stdio');
   const { receipt } = await ask(app);
   expect(receipt).toMatchObject({ status: 'succeeded', result: { taskId, acknowledgement } });
   const id = app.runtime.messages.ports.sessionId;
