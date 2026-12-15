@@ -17,6 +17,7 @@ Conversations from another project folder are not accessible through these route
 | `GET /v1/conversations`              | `ConversationPage`, newest created first, plus `selectedId`                                |
 | `POST /v1/conversations`             | Create and select an empty conversation, return `ConversationSelection`                    |
 | `GET /v1/conversations/{id}`         | `ConversationView`, metadata and transcript oldest first                                   |
+| `PATCH /v1/conversations/{id}`       | Change the title and return the updated `Conversation`                                     |
 | `POST /v1/conversations/{id}/resume` | Select this conversation and prepare its voice entry point, return `ConversationSelection` |
 | `DELETE /v1/conversations/{id}`      | Permanently remove this conversation, return deleted and selected IDs                      |
 
@@ -26,14 +27,42 @@ is complete. List cursors use creation order, so new activity does not move a
 conversation across pages. Transcript cursors use a stable increasing entry
 sequence. Creation and last activity timestamps use UTC. Titles use the first
 nonempty user transcript text, normalized and capped at 120 characters, with
-`New conversation` as the empty fallback. Title creation makes no model call.
+`New conversation` as the empty fallback. Stored titles include a
+`titleSource` of `manual` or `model`. A `PATCH` body contains a `title`
+string of up to 120 characters. Blank titles return 400. Renaming applies
+only to the specified conversation and leaves selection and the call in place.
+A name can be changed again at any time.
 
-All mutations require `Idempotency-Key`. Retrying the same operation returns its
+When starting from a blank workspace, the browser sends
+`POST /v1/conversations?reuseEmpty=true`. The server reuses the selected
+conversation only if it has no call, stored title, transcript, messages or
+tasks. A conversation named `New conversation` can still contain history.
+
+Create, resume and delete require `Idempotency-Key`. Retrying the same operation returns its
 original result without repeating selection or creation. Changing the operation
 under the same scope/key returns 409. As with other idempotent routes, an old
 successful response describes that operation, not a fresh snapshot of later
 selection. Deletion invalidates older cached responses containing the deleted
 conversation. A retry of the delete itself still succeeds.
+
+## Optional topic titles
+
+Set `profile.conversation_title_model = "text"` to use the configured
+`profile.dispatcher`, or `"summary"` to use the configured Responses summary
+connection. Omit the setting or use `"off"` to use the local title. Text
+models need configured input and output token prices and a context window
+before the harness can use them for titles. The title request uses the
+profile language and follows the selected connection's context and output
+limits and the summary connection's hourly budget when configured.
+
+After a substantive user exchange, the harness can send one background
+request with a bounded sample of that exchange. Greeting and audio checks
+keep the local title. Opening a conversation does not generate a title.
+An unknown or failed request leaves the local title and is not retried.
+A manual title takes precedence over a pending model response and survives
+restart. The voice connection is independent of title requests.
+`ovh usage` reports title requests under the `title` source, including
+measured token use, estimated prices where available and unknown outcomes.
 
 ## One action from a voice button
 
@@ -107,7 +136,9 @@ publish agent status. Cookie streams follow the selected conversation, remain
 scoped to it, and preserve authentication expiry and bounded replay. Bearer
 streams retain their existing global event behavior. Every event carries its
 own session ID, so a client can route events already queued before selection.
-Selection emits `conversation.selected`; a fresh snapshot and conversation read
+Title changes emit `conversation.title` with updated conversation metadata,
+including for a different conversation in the same folder. Selection emits
+`conversation.selected`; a fresh snapshot and conversation read
 recover state after an expired event cursor.
 
 Transcript storage is independent of summary journal compaction and event

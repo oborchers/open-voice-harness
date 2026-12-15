@@ -200,7 +200,11 @@ export function api(options: ApiOptions): (request: Request, peer?: string) => P
     (await inputs?.(request, {
       principal: identity.sender,
       valid: () => validIdentity(identity),
-    })) ?? state.conversations(request, identity.sender);
+    })) ??
+    state.conversations(request, {
+      principal: identity.sender,
+      valid: () => validIdentity(identity),
+    });
   async function route(request: Request, identity: RequestIdentity): Promise<Response> {
     const conversation = await conversations(request, identity);
     if (conversation) return conversation;

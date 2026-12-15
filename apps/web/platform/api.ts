@@ -66,7 +66,8 @@ export interface Api {
     id: string,
     options?: { includeAttachmentStatus: boolean },
   ): Promise<{ conversation: Conversation; entries: TranscriptEntry[] }>;
-  create(): Promise<ConversationSelection>;
+  create(reuseEmpty?: boolean): Promise<ConversationSelection>;
+  rename(id: string, title: string): Promise<Conversation>;
   resume(id: string): Promise<ConversationSelection>;
   /** Unfinished tasks block deletion and are returned instead. */
   remove(id: string): Promise<{ busy?: Task[] }>;
@@ -248,7 +249,8 @@ export function httpApi(
     },
     conversations: (cursor) => json(cursor === undefined ? base : `${base}?cursor=${cursor}`),
     view: (id, options) => readConversation(json, id, options?.includeAttachmentStatus),
-    create: () => json(base, 'POST'),
+    create: (reuseEmpty) => json(reuseEmpty ? `${base}?reuseEmpty=true` : base, 'POST'),
+    rename: (id, title) => json(`${base}/${id}`, 'PATCH', { title }),
     resume: (id) => json(`${base}/${id}/resume`, 'POST'),
     async remove(id) {
       const response = await request(`${base}/${id}`, 'DELETE');

@@ -50,7 +50,8 @@ export function connectEvents(
         if (!Number.isSafeInteger(event.seq) || event.seq <= cursor!) return;
         // A selection made elsewhere is announced under the newly selected session.
         const elsewhere = event.sessionId !== session;
-        if (elsewhere && event.type !== 'conversation.selected') return;
+        if (elsewhere && !['conversation.selected', 'conversation.title'].includes(event.type))
+          return;
         consumer.event(event);
         cursor = event.seq;
         retryMs = 1000;

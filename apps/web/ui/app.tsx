@@ -249,6 +249,7 @@ function Navigation({ ws, panels, signedIn, settings, settingsButton }: Navigati
       home={then(ws.home)}
       loadMore={ws.conversations.loadMore}
       download={download}
+      rename={ws.rename}
       remove={(conversation) => then(() => ws.askDelete(conversation))()}
       {...(panels.narrow ? { close: panels.close } : { collapse: panels.hideNav })}
     />

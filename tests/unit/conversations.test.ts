@@ -15,7 +15,9 @@ import type {
 import { api } from '../../packages/server/src/ingress/api';
 import { Tokens, effectiveConfig } from '@ovh/core';
 import { resolvedLive } from '../live/configured-adapter';
-import { harness, clock } from './helpers';
+import { harness, clock, database } from './helpers';
+import { migrations } from '../../packages/core/src/migrations';
+import { initializeVersionedSchema } from '../../packages/core/src/sqlite-schema';
 
 function fixture(live?: RuntimeConfig['profile']['live']) {
   const h = harness();
@@ -198,7 +200,7 @@ test('conversation pages are stable, folder-scoped and preserve transcript beyon
   expect((await f.request('/' + conversationId(f.store.resume('/foreign').id))).status).toBe(404);
   expect((await f.request(`/${id}/bad`)).status).toBe(404);
   expect((await f.request(`/${id}/resume/extra`)).status).toBe(404);
-  expect((await f.request(`/${id}`, 'PATCH')).status).toBe(404);
+  expect((await f.request(`/${id}`, 'PATCH')).status).toBe(400);
   expect((await f.request('', 'POST', '')).status).toBe(400);
   f.store.close();
 });
@@ -401,4 +403,32 @@ test('open backend requests keep their task principal bound after a task complet
   f.store.putRecord({ ...request, state: 'resolved' });
   expect(f.store.conversations.taskOwners('/project', 'worker')).toEqual([]);
   f.store.close();
+});
+
+test('a legacy automatically cached title does not become a manual name on upgrade', () => {
+  const db = database();
+  try {
+    initializeVersionedSchema(
+      db,
+      migrations.filter(({ version }) => version <= 5),
+    );
+    const id = parseId('ses', 'ses_00000000000000000000000001');
+    db.query('INSERT INTO sessions VALUES (?,?,?)').run(id, '/project', '{}');
+    db.query(
+      'INSERT INTO conversations(session_id,title,title_open,created_at,activity_at) VALUES (?,?,?,?,?)',
+    ).run(id, 'Legacy cached title', 0, clock.now(), clock.now());
+    db.query('INSERT INTO transcript(session_id,value,model_value) VALUES (?,?,?)').run(
+      id,
+      JSON.stringify({ role: 'user', origin: 'typed', text: 'Saved opening sentence' }),
+      '{}',
+    );
+    const { store } = harness(db);
+    const conversation = store.conversations.get('/project', conversationId(id));
+    expect(conversation.title).toBe('Saved opening sentence');
+    expect(conversation.titleSource).toBeUndefined();
+    expect(store.conversations.titles.claim(id)).toBe(true);
+    expect(store.conversations.titles.claim(id)).toBe(false);
+  } finally {
+    db.close();
+  }
 });

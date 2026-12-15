@@ -22,6 +22,7 @@ export {
   parseHooks,
   parseMcp,
   parseConnection,
+  parseConversationRename,
   parseEvent,
   parseSession,
   parseRecord,

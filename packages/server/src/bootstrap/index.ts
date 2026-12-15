@@ -1,3 +1,5 @@
+import { configuredTitles } from './title-model';
+import { createOwnedRuntime } from './owned-runtime';
 import { liveSelectionChanges } from './live-selection-changes';
 import { approvalSettings, auditConfig, auditedSettings } from './config-audit';
 import { version } from '../version';
@@ -13,7 +15,7 @@ import { InputError } from '@ovh/core/contracts';
 import { messageRouting } from './message-routing';
 import { AttachmentFiles } from '../platform/attachments';
 import type { BrowserAuth } from '../ingress/browser-auth';
-import { bindVoicePorts, prepareVoice } from './conversation-runtime';
+import { bindVoicePorts } from './conversation-runtime';
 import type { RuntimePorts, VoiceRuntimePorts } from './conversation-runtime';
 import { conversationRuntimes } from './conversation-runtimes';
 import { serverLock } from '../platform/server-lock';
@@ -30,8 +32,7 @@ import {
   startListeners,
 } from './listeners';
 import type { ApiOptions } from '../ingress/api';
-import { handleMcp, MessageMcp } from '../ingress/mcp';
-import { mcpTransport } from '../platform/mcp-transport';
+import { handleMcp } from '../ingress/mcp';
 import { type RequestIdentity } from '../ingress/credentials';
 import { remoteOAuth } from './oauth';
 import { discardHearingCapture, startHearingCapture } from '../platform/hearing-capture';
@@ -364,55 +365,18 @@ function assembleRuntime(
   });
   for (const id of store.remoteMcp.owners(loaded.cwd)) runtimes.load(id);
   const access = { browserAuth, attachments, earcons, settings };
+  const stopTitles = configuredTitles(loaded, ports, store);
+  cleanup.unshift(stopTitles);
   const apiOptions = runtimeApi(loaded, voicePorts, runtimes, { base, jobs }, access);
   return {
     apiOptions,
     runtimes,
     close() {
+      stopTitles();
       admission.close();
       runtimes.close();
     },
   };
-}
-
-function createOwnedRuntime(
-  loaded: ReturnType<typeof configuration>,
-  ports: VoiceRuntimePorts,
-  store: Store,
-  id: import('@ovh/core/contracts').SessionId,
-  context: {
-    attachments: AttachmentFiles;
-    routing: ReturnType<typeof messageRouting>;
-    jobs: AgentJobs;
-  },
-) {
-  const { attachments, routing, jobs } = context;
-  const voice = prepareVoice(loaded, ports, store, id, {
-    files: attachments,
-    messageRouting: routing,
-  });
-  try {
-    const mcp = agentMcp(
-      voice.agentControl,
-      voice.services.httpBridge(voice.gate),
-      routing.status,
-      jobs,
-    );
-    return {
-      ...voice,
-      get audio() {
-        return voice.audio;
-      },
-      mcp,
-      close(deleted = false) {
-        mcp.close();
-        voice.close(deleted);
-      },
-    };
-  } catch (error) {
-    voice.close();
-    throw error;
-  }
 }
 
 function runtimeApi(
@@ -538,15 +502,6 @@ function secureConfiguration(options: LaunchOptions) {
   const loaded = configuration(options);
   bindPolicy(loaded.config.values);
   return loaded;
-}
-
-function agentMcp(
-  control: ReturnType<typeof prepareVoice>['agentControl'],
-  http: import('@ovh/core/contracts').HttpMcpBridge,
-  status: ReturnType<typeof messageRouting>['status'],
-  jobs: AgentJobs,
-): MessageMcp {
-  return new MessageMcp(control.messages, mcpTransport, status, http, jobs);
 }
 
 function runtimeView(options: {

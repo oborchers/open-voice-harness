@@ -137,6 +137,7 @@ export function ConversationId(data: unknown): data is import('../contracts/gene
 export function TaskText(data: unknown): data is import('../contracts/generated').TaskText;
 export function EffectGuarantee(data: unknown): data is import('../contracts/generated').EffectGuarantee;
 export function Conversation(data: unknown): data is import('../contracts/generated').Conversation;
+export function ConversationRename(data: unknown): data is import('../contracts/generated').ConversationRename;
 export function SecretReference(data: unknown): data is import('../contracts/generated').SecretReference;
 export function ModelToolCall(data: unknown): data is import('../contracts/generated').ModelToolCall;
 export function ModelStep(data: unknown): data is import('../contracts/generated').ModelStep;

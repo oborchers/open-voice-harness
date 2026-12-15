@@ -9,7 +9,12 @@ import type { connectEvents, EventConsumer } from '../platform/events';
 
 import type { CallState } from '../state/call';
 import { emptySession, sessionReducer } from '../state/session';
-import type { Conversation, ConversationPage, TranscriptEntry } from '@ovh/core/contracts';
+import type {
+  Conversation,
+  ConversationPage,
+  JsonValue,
+  TranscriptEntry,
+} from '@ovh/core/contracts';
 
 /** Everything with a browser effect, injected so the interface runs on fakes. */
 export interface Ports {
@@ -47,7 +52,12 @@ const callStatusEvents = new Set([
 ]);
 
 /** `generation` restarts the stream after the selected conversation changed. */
-export function useSession(ports: Ports, generation: number, switched: () => void) {
+export function useSession(
+  ports: Ports,
+  generation: number,
+  switched: () => void,
+  titled: (conversation: Conversation) => void,
+) {
   const [session, dispatch] = useReducer(sessionReducer, emptySession);
   const [notice, setNotice] = useState<string>();
   const [callRevision, setCallRevision] = useState(0);
@@ -70,6 +80,11 @@ export function useSession(ports: Ports, generation: number, switched: () => voi
         if (!active) return;
         if (callStatusEvents.has(event.type) || event.type.startsWith('idle.'))
           setCallRevision(event.seq);
+        if (event.type === 'conversation.title') {
+          const conversation = titledConversation(event.data);
+          if (conversation) titled(conversation);
+          return;
+        }
         if (event.type !== 'conversation.selected') dispatch({ type: 'event', event });
         else if (event.sessionId !== sessionId) {
           active = false;
@@ -86,8 +101,20 @@ export function useSession(ports: Ports, generation: number, switched: () => voi
       unlisten();
       disconnect();
     };
-  }, [ports, generation, switched]);
+  }, [ports, generation, switched, titled]);
   return { session, notice, callRevision, signInRequired: notice === signInNotice };
+}
+
+function titledConversation(value: JsonValue): Conversation | undefined {
+  if (
+    value &&
+    typeof value === 'object' &&
+    !Array.isArray(value) &&
+    typeof value['id'] === 'string' &&
+    typeof value['title'] === 'string' &&
+    (value['titleSource'] === 'manual' || value['titleSource'] === 'model')
+  )
+    return value as unknown as Conversation;
 }
 
 export function useConversations({ api }: Ports, revision: string) {

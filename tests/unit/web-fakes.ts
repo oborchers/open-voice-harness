@@ -463,6 +463,13 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
       await value.slow;
       return created;
     },
+    rename: (id, title) =>
+      run('rename', () => {
+        const item = list.find((entry) => entry.id === id)!;
+        item.title = title;
+        item.titleSource = 'manual';
+        return { ...item };
+      }),
     resume: (id) => run(`resume ${id.at(-1)}`, () => selection(Number(id.at(-1)))),
     remove: (id) =>
       run('remove', () => {
