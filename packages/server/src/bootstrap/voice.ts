@@ -177,3 +177,38 @@ export function voiceToolCatalog(
     hostedTools: hosted,
   };
 }
+
+interface ReasoningProvider {
+  resolved(): ResolvedLive;
+  profile(): RuntimeConfig['profile'];
+  adapterId(): string;
+}
+
+export function activeCallReasoning(
+  active: () => boolean,
+  provider: ReasoningProvider,
+  selected: () => string | undefined,
+  dispatcherOverride: boolean,
+) {
+  return () => (active() ? callReasoning(provider, selected(), dispatcherOverride) : undefined);
+}
+
+function callReasoning(
+  provider: ReasoningProvider,
+  selected: string | undefined,
+  dispatcherOverride: boolean,
+): import('@ovh/core/contracts').LiveSettings['callReasoning'] {
+  const { connection, delegationSelection, needsDispatcher } = provider.resolved();
+  if (needsDispatcher && dispatcherOverride) return undefined;
+  const usesVoiceModel = !needsDispatcher && !delegationSelection;
+  const model = needsDispatcher
+    ? provider.profile().dispatcher?.model
+    : (delegationSelection?.model ?? connection.model);
+  return model
+    ? {
+        model,
+        ...(usesVoiceModel ? { usesVoiceModel: true } : {}),
+        ...(delegationSelection && provider.adapterId() === selected ? { selectable: true } : {}),
+      }
+    : undefined;
+}

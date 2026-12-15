@@ -177,7 +177,7 @@ function current(options: CapabilityOptions): CapabilitySettings {
     allTools: !enabled,
     agents: agents(config, has),
     agentTargets: options.agentTargets(),
-    preferredAgent: options.preferredAgent.name,
+    preferredAgent: options.agentRuntime()?.preferredAgent() ?? null,
     otherAgents: Object.keys(profile.agents ?? {}).filter(
       (name) => !Object.hasOwn(codingAgents, name),
     ),

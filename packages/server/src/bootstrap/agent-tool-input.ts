@@ -1,17 +1,13 @@
 import type { AgentAcceptance, JsonValue, SessionId } from '@ovh/core/contracts';
 import type { Store } from '@ovh/core';
 
-export function agentToolInput(
-  store: Store,
-  session: SessionId,
-  preferred: { name: string | null } | undefined,
-) {
+export function agentToolInput(store: Store, session: SessionId, preferred: () => string | null) {
   return (name: string, input: JsonValue): JsonValue => {
     if (name !== 'agent_submit' && name !== 'agent_working_folder') return input;
     if (!input || typeof input !== 'object' || Array.isArray(input) || input['agent'] !== null)
       return input;
     if (typeof input['resume_task_id'] === 'string') return input;
-    const agent = acceptedAgent(store, session, input['idempotency_key']) ?? preferred?.name;
+    const agent = acceptedAgent(store, session, input['idempotency_key']) ?? preferred();
     return agent == null ? input : { ...input, agent };
   };
 }

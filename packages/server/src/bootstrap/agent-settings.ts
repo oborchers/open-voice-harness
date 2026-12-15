@@ -5,6 +5,10 @@ import { voiceAgentTargetAllowed } from './client-policy';
 import { voiceToolCatalog } from './voice';
 
 type Loaded = ReturnType<typeof configuration>;
+type Route = {
+  profile: Loaded['config']['values']['profile'];
+  catalog: Parameters<typeof voiceToolCatalog>[1];
+};
 export type AgentSettingsRuntime = ReturnType<ReturnType<typeof prepareVoice>['agentSettings']>;
 
 function source(loaded: Loaded, key: string, fallback: string): string {
@@ -21,7 +25,7 @@ function source(loaded: Loaded, key: string, fallback: string): string {
   return origin;
 }
 
-function voiceAccess({ profile, catalog }: AgentSettingsRuntime) {
+function voiceAccess({ profile, catalog }: Route) {
   const { needsDispatcher, offerTools, readOnlyTools } = catalog.resolved;
   const submit = catalog.definitions().find(({ name }) => name === 'agent_submit');
   const canEnable = Boolean(
@@ -37,8 +41,19 @@ function voiceAccess({ profile, catalog }: AgentSettingsRuntime) {
     dispatcher: canEnable,
     has,
     canSubmit: (name: string) =>
-      has('agent_submit') && (!needsDispatcher || voiceAgentTargetAllowed(profile, name)),
+      Object.hasOwn(profile.agents ?? {}, name) &&
+      has('agent_submit') &&
+      (!needsDispatcher || voiceAgentTargetAllowed(profile, name)),
   };
+}
+
+export function activePreferredAgent(
+  preference: { name: string | null } | undefined,
+  route: Route,
+) {
+  if (!preference?.name) return null;
+  if (!voiceAccess(route).canSubmit(preference.name)) preference.name = null;
+  return preference.name;
 }
 
 type Inspected = NonNullable<ReturnType<AgentSettingsRuntime['agents']['inspect']>>;

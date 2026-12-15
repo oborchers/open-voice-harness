@@ -120,7 +120,7 @@ export class AgentTasks {
     this.targets.set(name, target);
   }
   list(): JsonValue {
-    const preferred = this.ports.preferredAgent?.();
+    const preferred = this.preferredAgent();
     return [...this.targets].map(([name, target]) => ({
       name,
       agentId: target.id,
@@ -129,6 +129,9 @@ export class AgentTasks {
       ...(target.workingFolders ? { supportsWorkingFolder: true } : {}),
       ...(name === preferred ? { preferred: true } : {}),
     }));
+  }
+  preferredAgent(): string | null {
+    return this.ports.preferredAgent?.() ?? null;
   }
   inspect(name: string) {
     const target = this.targets.get(name);

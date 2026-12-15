@@ -105,6 +105,7 @@ function localPeers() {
 function voicePeer() {
   const transport = provider();
   let modelCalls = 0;
+  let delegation = 0;
   let nextCall: { name: string; input: JsonValue };
   let resolve: (value: string) => void;
   const turn: ModelProvider['turn'] = ({ exchanges }) => {
@@ -116,16 +117,8 @@ function voicePeer() {
     }
     return Promise.resolve({ text: '', finish: 'tools', toolCalls: [nextCall] });
   };
-  const submit = (offset: number, agent: string | null, workingFolder?: string) => {
-    nextCall = {
-      name: 'agent_submit',
-      input: {
-        agent,
-        prompt: 'Report the folder',
-        idempotency_key: 'fixture',
-        working_folder: workingFolder ?? null,
-      },
-    };
+  const run = (offset: number, call: typeof nextCall) => {
+    nextCall = call;
     const output = Promise.withResolvers<string>();
     resolve = output.resolve;
     transport.receive({
@@ -136,7 +129,7 @@ function voicePeer() {
     });
     transport.receive({
       type: 'session.delegation.created',
-      delegation: { id: `agent-${offset}`, target: 'client' },
+      delegation: { id: `agent-${++delegation}`, target: 'client' },
       offset_ms: offset + 1000,
     });
     return output.promise.then(
@@ -147,8 +140,22 @@ function voicePeer() {
     liveSockets: transport.factory,
     dispatcherModel: { turn },
     modelCalls: () => modelCalls,
-    submit,
+    submit: (offset: number, agent: string | null, workingFolder?: string) =>
+      run(offset, {
+        name: 'agent_submit',
+        input: {
+          agent,
+          prompt: 'Report the folder',
+          idempotency_key: 'fixture',
+          working_folder: workingFolder ?? null,
+        },
+      }),
   };
+}
+
+async function listed(runtime: ReturnType<typeof startTestRuntime>) {
+  const output = await runtime.tools.invoke('agent_list', {});
+  return (JSON.parse(output.text) as { result: JsonValue }).result;
 }
 
 type Request = ReturnType<typeof requests>;
@@ -296,6 +303,58 @@ test('a chosen default and an explicit override reach their intended targets onc
     expect(local.external.filter((name) => name === 'fixture__submit')).toEqual([
       'fixture__submit',
     ]);
+  } finally {
+    cleanup.forEach((close) => close());
+    runtime.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a default is cleared when its revocation takes effect and stays clear after re-enabling', async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'ovh-agent-settings-')));
+  const { options } = fixture(root);
+  const local = localPeers();
+  const voice = voicePeer();
+  const runtime = startTestRuntime(options, { ...voice, agents: local.agents });
+  const request = requests(runtime.url);
+  const cleanup: (() => void)[] = [];
+  try {
+    expect((await request(capabilities, 'PUT', { voiceWork: { worker: true } })).status).toBe(200);
+    expect((await request(selection, 'PUT', { agent: 'relay' })).status).toBe(200);
+    const first = await client(runtime.url, cleanup);
+    expect((await request(capabilities, 'PUT', { voiceWork: { relay: false } })).status).toBe(200);
+    const pending = await settings(request);
+    expect(pending).toMatchObject({ pending: true, preferredAgent: 'relay' });
+    expect(await listed(runtime)).toMatchObject([
+      { name: 'worker' },
+      { name: 'relay', preferred: true },
+    ]);
+    first.ws.send(JSON.stringify({ type: 'finish' }));
+    await first.closed;
+
+    const applied = await request(capabilities + '/apply', 'POST');
+    expect(applied.status).toBe(200);
+    expect(await applied.json()).toMatchObject({
+      pending: false,
+      preferredAgent: null,
+      agentTargets: [
+        { name: 'worker', voice: 'allowed' },
+        { name: 'relay', voice: 'ask-to-enable', handWork: true },
+      ],
+    });
+    const second = await client(runtime.url, cleanup);
+    expect(JSON.stringify(await listed(runtime))).not.toContain('preferred');
+    expect((await voice.submit(3000, null)).status).not.toBe('succeeded');
+    expect((await runtime.agents.tasks()).tasks).toEqual([]);
+    expect(local.methods).toEqual([]);
+    expect(local.external).toEqual([]);
+    second.ws.send(JSON.stringify({ type: 'finish' }));
+    await second.closed;
+
+    expect((await request(capabilities, 'PUT', { voiceWork: { relay: true } })).status).toBe(200);
+    expect((await settings(request)).preferredAgent).toBeNull();
+    await client(runtime.url, cleanup);
+    expect(JSON.stringify(await listed(runtime))).not.toContain('preferred');
   } finally {
     cleanup.forEach((close) => close());
     runtime.close();

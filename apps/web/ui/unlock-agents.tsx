@@ -114,9 +114,7 @@ function Agent({
 function AgentPreference({ settings, unlock }: { settings: CapabilitySettings; unlock: Unlock }) {
   const id = useId();
   const targets = settings.agentTargets?.filter(({ voice }) => voice === 'allowed') ?? [];
-  const selected = settings.preferredAgent ?? '';
-  if (!targets.length && !selected) return null;
-  const unavailable = selected && !targets.some(({ name }) => name === selected);
+  if (!targets.length) return null;
   return (
     <div className="max-w-md space-y-2">
       <label htmlFor={id} className="block text-sm font-medium">
@@ -127,13 +125,12 @@ function AgentPreference({ settings, unlock }: { settings: CapabilitySettings; u
         aria-describedby={`${id}-detail`}
         className={field}
         aria-disabled={unlock.busy}
-        value={selected}
+        value={settings.preferredAgent ?? ''}
         onChange={(event) => {
           if (!unlock.busy) unlock.selectAgent(event.currentTarget.value || null);
         }}
       >
         <option value="">Ask which agent to use</option>
-        {unavailable && <option value={selected}>{agentLabel(selected)} (unavailable)</option>}
         {targets.map(({ name }) => (
           <option key={name} value={name}>
             {agentLabel(name)}
