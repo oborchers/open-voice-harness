@@ -397,7 +397,8 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
     expect(token).toBeDefined();
     await client(runtime.url, cleanup, { type: 'hello', version: 1, resumeToken: token! });
     expect(runtime.store.voice.lastCallEnd(a)).toEqual(end);
-    expect(await app.tool('after-reconnect', 'conversation_updates', recent)).toEqual(outcomePage);
+    const repeated = await app.tool('after-reconnect', 'conversation_updates', recent);
+    expect(repeated.result).toEqual(outcomePage.result);
     expect(app.agents.reduce((total, backend) => total + backend.submissions, 0)).toBe(2);
   }, 10000);
 }

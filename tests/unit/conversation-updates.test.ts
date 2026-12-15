@@ -1,0 +1,160 @@
+import { expect, test } from 'bun:test';
+import { conversationId, conversationUpdates } from '@ovh/core';
+import { parseId } from '@ovh/core/contracts';
+import type { MessageView, TaskId } from '@ovh/core/contracts';
+import { messagesFixture } from './messages-fixture';
+
+const overview = { view: 'overview', offset: null, id: null } as const;
+
+test('unclassified outcomes and unknown execution remain readable in history', () => {
+  const f = messagesFixture();
+  try {
+    const read = conversationUpdates(f.messages, f.inputs);
+    const id = parseId('task', f.ids.next('task'));
+    const task = {
+      id,
+      sessionId: f.sessionId,
+      conversationId: conversationId(f.sessionId),
+      data: { agent: 'worker', title: 'Review the report' },
+    };
+    f.store.putRecord({ ...task, state: 'unknown' });
+    expect(read(overview)).toEqual({
+      since: null,
+      results: { sinceCallEnd: {}, earlier: {}, unclassified: { unknown: 1 } },
+      openQuestions: 0,
+    });
+    expect(read({ ...overview, view: 'results' })).toMatchObject({ items: [] });
+    expect(read({ ...overview, view: 'history' })).toMatchObject({
+      items: [{ taskId: id, state: 'unknown', period: 'unclassified' }],
+    });
+    f.store.voice.endCall(f.sessionId);
+    f.store.putRecord({
+      ...task,
+      state: 'completed',
+      data: { ...task.data, output: 'Reviewed.', finishedAt: f.clock.now() },
+    });
+    expect(read(overview)).toMatchObject({
+      results: { sinceCallEnd: { completed: 1 }, earlier: {}, unclassified: {} },
+    });
+    expect(() => read({ ...overview, view: 'results', id })).toThrow('linked result tool');
+    expect(() => read({ ...overview, id })).toThrow('Select questions or notices');
+  } finally {
+    f.close();
+  }
+});
+
+test('open questions use their stored ID, source and answer route across pages', async () => {
+  const f = messagesFixture();
+  try {
+    const read = conversationUpdates(f.messages, f.inputs);
+    const question = 'Which branch?';
+    const first = f.messages.ask({ sender: 'Worker', question, idempotency_key: 'first' });
+    const principal = `token:${f.ids.next('tok')}`;
+    const second = f.messages.ask(
+      { sender: 'Worker', question, idempotency_key: 'second' },
+      principal,
+    );
+    const questions = { ...overview, view: 'questions' } as const;
+    expect(read(questions)).toMatchObject({
+      items: [
+        { id: first.message.id, preview: question, sourceRef: null, answerTool: 'ask_answer' },
+        { id: second.message.id, preview: question, sourceRef: expect.stringMatching(/^source_/) },
+      ],
+    });
+    const backend = parseId('req', f.ids.next('req'));
+    const permission = {
+      action: 'read',
+      target: 'report.txt',
+      context: 'Review the report',
+    } as const;
+    f.inputs.add(
+      {
+        requestId: backend,
+        source: 'backend',
+        correlationId: 'report',
+        kind: 'permission',
+        question: 'Read '.repeat(1000),
+        details: {},
+        options: [{ id: 'later', label: 'Later' }],
+        taskId: parseId('task', f.ids.next('task')),
+        workingFolder: '/test',
+        approval: permission,
+      },
+      () => Promise.resolve(),
+    );
+    expect(read({ ...questions, id: backend })).toMatchObject({
+      answerTool: 'request_answer',
+      approval: permission,
+      workingFolder: '/test',
+      options: [{ id: 'later', label: 'Later' }],
+      nextOffset: 4000,
+    });
+    expect(read({ ...questions, id: backend, offset: 4000 })).toMatchObject({ nextOffset: null });
+    await f.messages.answerHere(first.message.id, 'Use main.');
+    expect(f.messages.get(second.message.id).message.state).toBe('queued');
+    expect(() => read({ ...questions, id: first.message.id })).toThrow('Question is not open');
+    const beforeExpiry = f.messages.ask({
+      sender: 'Worker',
+      question,
+      idempotency_key: 'expire',
+      expires_in: 1,
+    });
+    f.time.advance(1000);
+    expect(() => read({ ...questions, id: beforeExpiry.message.id })).toThrow(
+      'Question is not open',
+    );
+    const foreign = f.store.create('/test').id;
+    const foreignId = parseId('msg', f.ids.next('msg'));
+    f.store.putRecord({ ...second.message, id: foreignId, sessionId: foreign });
+    expect(() => f.messages.answerHere(foreignId, 'Use main.')).toThrow('not found');
+  } finally {
+    f.close();
+  }
+});
+
+function link(f: ReturnType<typeof messagesFixture>, view: MessageView, taskId: TaskId) {
+  f.store.putRecord({ ...view.message, data: { ...view.details, taskId } });
+}
+
+test('notice pages keep current context and prefer the latest progress on a known task', () => {
+  const f = messagesFixture();
+  try {
+    const read = conversationUpdates(f.messages, f.inputs);
+    const notices = { ...overview, view: 'notices' } as const;
+    const input = { sender: 'Worker', priority: 'silent' };
+    const taskId = parseId('task', f.ids.next('task'));
+    const task = {
+      id: taskId,
+      sessionId: f.sessionId,
+      conversationId: conversationId(f.sessionId),
+      data: { agent: 'worker', title: 'Review the report' },
+    };
+    f.store.putRecord({ ...task, state: 'running' });
+    link(f, f.messages.notify({ ...input, text: 'First update' }), taskId);
+    const latest = f.messages.notify({ ...input, text: 'Current update' });
+    link(f, latest, taskId);
+    for (let n = 0; n < 5; n++) f.messages.notify({ ...input, text: `Unlinked ${n}` });
+    expect(read(notices)).toMatchObject({ nextOffset: 5 });
+    expect(read({ ...notices, offset: 5 })).toMatchObject({
+      nextOffset: null,
+      items: [{ id: latest.message.id, preview: 'Current update' }],
+    });
+    expect(read({ ...notices, id: latest.message.id })).toMatchObject({ text: 'Current update' });
+    f.store.putRecord({
+      ...task,
+      state: 'completed',
+      data: { ...task.data, finishedAt: f.clock.now() },
+    });
+    expect(read({ ...notices, offset: 5 })).toMatchObject({ items: [], nextOffset: null });
+    expect(() => read({ ...notices, id: latest.message.id })).toThrow('Notice is unavailable');
+    const runtimeReply = f.messages.notify({ ...input, text: 'Internal result' }, 'runtime');
+    const expired = f.messages.notify({ ...input, text: 'Withdrawn' });
+    f.messages.cancel(expired.message.id, 'local');
+    expect(() => read({ ...notices, id: runtimeReply.message.id })).toThrow(
+      'Notice is unavailable',
+    );
+    expect(() => read({ ...notices, id: expired.message.id })).toThrow('Notice is unavailable');
+  } finally {
+    f.close();
+  }
+});

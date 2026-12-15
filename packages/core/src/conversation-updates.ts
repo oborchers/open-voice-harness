@@ -23,29 +23,28 @@ export function conversationUpdates(messages: Messages, inputs: PendingInputs) {
       return { since: end?.time ?? null, ...page(outcomes, start) };
     }
     if (view === 'notices') return notices(messages, start, id);
+    const now = Date.parse(clock.now());
     const pending = inputs
       .list()
-      .filter(
-        (input) =>
-          input.expiresAt === undefined || Date.parse(input.expiresAt) > Date.parse(clock.now()),
-      );
+      .filter((input) => input.expiresAt === undefined || Date.parse(input.expiresAt) > now);
     if (view === 'overview') {
       if (id) throw new InputError('Select questions or notices to read an item');
       const end = store.voice.lastCallEnd(sessionId);
       const results = store.outcomes.counts(sessionId, end?.sequence ?? null);
       return { since: end?.time ?? null, results, openQuestions: pending.length };
     }
-    const questions = pending.map((input) => question(messages, input));
     if (!id) {
       return page(
-        questions.slice(start, start + pageSize + 1).map(({ target, input }) => ({
-          ...target,
+        pending.slice(start, start + pageSize + 1).map((input) => ({
+          ...questionTarget(messages, input),
           preview: textPage(input.question, 0, 160).text,
         })),
         start,
       );
     }
-    const found = questions.find((item) => item.target.id === id);
+    const found = pending
+      .map((input) => ({ target: questionTarget(messages, input), input }))
+      .find((item) => item.target.id === id);
     if (!found) throw new InputError('Question is not open in this conversation');
     const { target, input } = found;
     return {
@@ -58,21 +57,18 @@ export function conversationUpdates(messages: Messages, inputs: PendingInputs) {
   };
 }
 
-function question(messages: Messages, input: PendingInput) {
+function questionTarget(messages: Messages, input: PendingInput) {
   const { store } = messages.ports;
   const record = store.record(input.requestId);
   const messageId = record && askMessageForRequest(store, record);
   const details = messageId ? messages.get(messageId).details : undefined;
   return {
-    target: {
-      id: messageId ?? input.requestId,
-      source: textPage(input.source, 0, 160).text,
-      sourceRef: details?.sourceRef ?? null,
-      taskId: input.taskId ?? input.relatedTaskId ?? details?.taskId ?? null,
-      kind: input.kind,
-      answerTool: messageId ? 'ask_answer' : 'request_answer',
-    },
-    input,
+    id: messageId ?? input.requestId,
+    source: textPage(input.source, 0, 160).text,
+    sourceRef: details?.sourceRef ?? null,
+    taskId: input.taskId ?? input.relatedTaskId ?? null,
+    kind: input.kind,
+    answerTool: messageId ? 'ask_answer' : 'request_answer',
   };
 }
 
