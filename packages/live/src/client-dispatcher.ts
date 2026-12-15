@@ -175,7 +175,7 @@ export class ClientDispatcher {
     const { ports, input } = this.options;
     const folderChoice = pending.folderChoice ?? this.matchFolderChoice(order.text);
     if (folderChoice === '') {
-      this.formation.reserve(order);
+      this.formation.reserve(order, pending.offset);
       this.askFolderChoice(pending.id, this.folderChoice!.candidates, []);
       return;
     }
@@ -337,6 +337,7 @@ export class ClientDispatcher {
         );
     }
     if (!choices.length || !pending.order) return false;
+    this.formation.reserve(pending.order, pending.offset);
     const candidates = [...new Set(choices)];
     this.folderChoice = { order: pending.folderChoice?.order ?? pending.order, candidates };
     this.askFolderChoice(pending.id, candidates, [
