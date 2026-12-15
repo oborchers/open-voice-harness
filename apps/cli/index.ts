@@ -227,6 +227,10 @@ export function main(args = process.argv.slice(2)): void | Promise<void> {
     console.log(help);
     return;
   }
+  return runCommand(args);
+}
+
+function runCommand(args: string[]): void | Promise<void> {
   const command = args[0];
   switch (command) {
     case '--version':
@@ -256,6 +260,7 @@ export function main(args = process.argv.slice(2)): void | Promise<void> {
         for (const { status, message } of checks) console.log(`${status} ${message}`);
         if (checks.some(({ status }) => status === 'FAIL')) process.exitCode = 1;
       });
+    case undefined:
     default:
       return serve(args);
   }
