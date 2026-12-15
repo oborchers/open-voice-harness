@@ -349,11 +349,9 @@ test('doctor matches GPT-Live startup delivery with or without Responses and the
     const opts = gptWorkspace(mode, allowReader ? '' : '[profile.tools]\nenabled=[]');
     const path = join(opts.cwd, 'AGENTS.md');
     put(path, workspaceRules(6500));
-    const checks = await doctor(opts);
-    expect(checks.find((check) => check.message.includes(path))).toMatchObject({
-      status,
-      message: expect.stringContaining(guidance),
-    });
+    const check = (await doctor(opts)).find(({ message }) => message.includes(path));
+    expect(check?.status).toBe(status);
+    expect(check?.message).toContain(guidance);
   }
 });
 
