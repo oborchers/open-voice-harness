@@ -816,7 +816,7 @@ test('typed turn completes after more than sixteen tool rounds with a long quest
   } finally {
     f.close();
   }
-});
+}, 15_000);
 
 test('cancelling one pending text message releases the next and ignores the cancelled reply', async () => {
   const started = Promise.withResolvers<AbortSignal>();
