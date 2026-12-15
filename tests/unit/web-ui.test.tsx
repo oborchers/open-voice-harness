@@ -3,6 +3,8 @@ import { parseId } from '@ovh/core/contracts';
 import type {
   AdapterSettingsValues,
   CallStatus,
+  ConversationUsage,
+  ConversationUsageGroup,
   InstructionSettings,
   LiveAdapterDescriptor,
   LiveSettings,
@@ -182,6 +184,131 @@ test('conversation usage preserves the amount and billing route of a new source'
     currencyDisplay: 'code',
   }).format(1.25);
   expect(breakdown?.textContent).toContain(amount);
+});
+
+const usageReading: ConversationUsage = {
+  time: { durationMs: 12000, complete: true, active: false },
+  costs: {
+    currency: 'USD',
+    coverageSince: '2026-12-15T12:00:00.000Z',
+    knownUsd: 0.25,
+    complete: true,
+    totals: [],
+  },
+};
+
+test('usage refresh waits for visibility, preserves the last reading on network failure, and clears it on denial', async () => {
+  const app = fakes();
+  let visible = false;
+  let requests = 0;
+  let resolve!: (value: ConversationUsage) => void;
+  let next = () =>
+    new Promise<ConversationUsage>((done) => {
+      resolve = done;
+    });
+  app.env.pageVisible = () => visible;
+  app.ports.api.conversationUsage = () => {
+    requests++;
+    return next();
+  };
+  await render(app);
+  await click('Start conversation');
+  expect(page()).toContain('Loading conversation usage');
+  expect(requests).toBe(0);
+  visible = true;
+  await push(app.env.tick);
+  await push(app.env.tick);
+  expect(requests).toBe(1);
+  await push(() => resolve(usageReading));
+  expect(page()).toContain('Total call time 0:12');
+  expect(page()).toContain('Estimated direct cost');
+
+  next = () => Promise.reject(new Error('Network failed'));
+  await push(app.env.tick);
+  expect(page()).toContain('Last available reading');
+  expect(page()).toContain('Estimated direct cost');
+
+  next = () => Promise.reject(new ApiError(403));
+  await push(app.env.tick);
+  expect(page()).toContain('Conversation usage is unavailable');
+  expect(page()).not.toContain('Estimated direct cost');
+
+  next = () => Promise.resolve(usageReading);
+  await push(app.env.tick);
+  expect(page()).toContain('Estimated direct cost');
+  expect(page()).not.toContain('Last available reading');
+});
+
+const knownUsageGroup: ConversationUsageGroup = {
+  source: 'voice',
+  payer: 'operator',
+  executionRoute: 'direct_model_api',
+  model: 'test-model',
+  transport: 'websocket',
+  measured: ['requests', 'inputTokens'],
+  requests: 2,
+  credits: 0,
+  seconds: 0,
+  inputTokens: 0,
+  outputTokens: 0,
+  totalTokens: 0,
+  reportedUsd: 0,
+  estimatedUsd: 0.0000001,
+  pricedSamples: 1,
+  missing: {},
+  priceVersion: '2026-12-15',
+};
+
+test('partial usage keeps recorded time, tiny amounts, measured zero and gaps distinguishable', async () => {
+  const app = fakes();
+  const external: ConversationUsageGroup = {
+    ...knownUsageGroup,
+    source: 'agent',
+    payer: 'external',
+    executionRoute: 'agent_managed',
+  };
+  const unpriced: ConversationUsageGroup = {
+    ...knownUsageGroup,
+    source: 'tool',
+    pricedSamples: 0,
+    missing: { amount_unavailable: 2, other_gap: 1 },
+  };
+  app.ports.api.conversationUsage = () =>
+    Promise.resolve({
+      time: { durationMs: 42000, complete: false, active: true },
+      costs: {
+        ...usageReading.costs,
+        knownUsd: knownUsageGroup.estimatedUsd,
+        complete: false,
+        totals: [external, unpriced, knownUsageGroup],
+      },
+    });
+  await render(app);
+  await click('Start conversation');
+  expect(page()).toContain('Total call time 0:42 recorded');
+  expect(page()).toContain('Estimated direct cost <');
+  expect(page()).toContain('(partial)');
+  expect(page()).toContain('Some call time could not be recovered');
+  expect(page()).toContain('Some direct costs are missing');
+  const rows = [...document.querySelectorAll('[aria-label="Usage breakdown"] li')].map(
+    (row) => row.textContent,
+  );
+  expect(rows[0]).toContain('Voice · Direct API billing');
+  expect(rows[0]).toContain('2 requests');
+  expect(rows[0]).toContain('0 input tokens');
+  expect(rows[0]).toContain('Adapter pricing');
+  expect(rows[1]).toContain('Price unavailable (2)');
+  expect(rows[1]).toContain('Cost evidence missing');
+  expect(rows[2]).toContain('Billed separately by agent');
+
+  app.ports.api.conversationUsage = () =>
+    Promise.resolve({
+      time: { durationMs: 0, complete: false, active: false },
+      costs: { ...usageReading.costs, knownUsd: null, complete: false },
+    });
+  await push(app.env.tick);
+  expect(page()).toContain('Total call time Unavailable');
+  expect(page()).toContain('Direct cost unavailable');
 });
 
 test('the local call view keeps microphone, output, warnings and input with their owner', async () => {

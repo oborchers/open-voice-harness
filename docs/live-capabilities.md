@@ -69,7 +69,7 @@ commentary before the next tool round.
 | Responses startup instructions | [Separate backend instructions][openai-create] | No separate field limit documented | Checked on 2026-12-13. The 16,384-token cap is documented for the voice field. The selected Responses model still has a context window, for example [1,050,000 tokens for GPT-6 Luna][openai-luna]. That window is shared with the rest of the model input and output. |
 | Keep the same provider session | [Attach controls to an active session][openai-sideband] | Unsupported | WebRTC reattaches to the active media session after losing its control connection. Only the control channel reconnects. |
 | Fork a stored provider session | [Fork a finalized recording][openai-fork] | Supported | GPT-Live 1 and 1.1 use the [WebSocket][openai-fork-ws] or [WebRTC][openai-fork-rtc] fork endpoint when storage is enabled and settings can be inherited or overridden. |
-| Usage | [Cumulative voice duration][openai-context] | Cumulative seconds | Delegated Responses usage is separate from Live session time. |
+| Usage | [Cumulative voice duration][openai-context] | Cumulative seconds | Delegated Responses usage is separate from Live session time. Conversation estimates use reported active seconds and a recorded rate for GPT-Live 1.1 on WebSocket or WebRTC. Missing final or standby usage stays visible. |
 
 ### Responses models
 
@@ -187,7 +187,7 @@ end of that answer.
 | Startup instructions | [Text parts in systemInstruction][gemini-wire] | Gemini 4 Live context budget | Google publishes a [131072-token input limit][gemini-4-context] with no separate instruction field limit. On WebSocket, OVH estimates Google tokens using o200k_base plus 5%. The startup budget uses the context bridge ratio (85% by default) minus tool declarations. Overflow uses paged references. Custom model IDs with unknown limits have no startup estimate. |
 | Keep the same provider session | [Provider resumption handle][gemini-resume] | Supported | Resumption can lose data during generation or tool calls. OVH resumes at an idle turn boundary with a current handle and otherwise restores context in a fresh session. Google documentation checked 2026-12-12. |
 | Context compression | [Native sliding window][gemini-resume] | Native sliding window | Google sets the trigger and target. Google documentation checked 2026-12-12. |
-| Usage | [Per-message token metadata][gemini-wire] | Delta tokens | OVH derives its cost estimate from the reported token counts. |
+| Usage | [Per-message token metadata][gemini-wire] | Delta tokens | The conversation estimate uses classified tokens and the recorded Gemini 4 Live tariff. OVH keeps unavailable prices and unclassified usage visible. |
 
 ### Long instruction sources
 
