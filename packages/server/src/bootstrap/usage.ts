@@ -45,7 +45,9 @@ export function toolUsage(
   return (usage) =>
     store.usage.resolve(id, {
       ...usage,
-      ...(usage?.usd === undefined ? { gap: 'tool_amount_unavailable' } : {}),
+      ...(usage?.usd === undefined
+        ? { gap: 'tool_amount_unavailable' }
+        : { priceSource: 'Provider response' }),
     });
 }
 

@@ -56,6 +56,7 @@ export interface ResolvedLive {
   billing?: {
     adapter: string;
     priceVersion?: string;
+    priceSource?: string;
     unit?: LiveAdapterDescriptor['usage']['unit'];
     usdPerMinute: number | null;
     /** Historical rate estimate for the exact configured model, when known. */

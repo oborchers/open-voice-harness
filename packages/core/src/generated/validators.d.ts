@@ -190,6 +190,8 @@ export function TranscriptCallVerification(data: unknown): data is import('../co
 export function TranscriptVerificationResponse(data: unknown): data is import('../contracts/generated').TranscriptVerificationResponse;
 export function ConversationPage(data: unknown): data is import('../contracts/generated').ConversationPage;
 export function ConversationView(data: unknown): data is import('../contracts/generated').ConversationView;
+export function ConversationUsageGroup(data: unknown): data is import('../contracts/generated').ConversationUsageGroup;
+export function ConversationUsage(data: unknown): data is import('../contracts/generated').ConversationUsage;
 export function ConversationSelection(data: unknown): data is import('../contracts/generated').ConversationSelection;
 export function ConversationDeleted(data: unknown): data is import('../contracts/generated').ConversationDeleted;
 export function ConversationBusy(data: unknown): data is import('../contracts/generated').ConversationBusy;

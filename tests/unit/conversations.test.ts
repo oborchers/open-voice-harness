@@ -410,7 +410,7 @@ test('a legacy automatically cached title does not become a manual name on upgra
   try {
     initializeVersionedSchema(
       db,
-      migrations.filter(({ version }) => version <= 5),
+      migrations.filter(({ version }) => version <= 6),
     );
     const id = parseId('ses', 'ses_00000000000000000000000001');
     db.query('INSERT INTO sessions VALUES (?,?,?)').run(id, '/project', '{}');

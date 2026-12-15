@@ -82,23 +82,39 @@ function openVoiceUsage(
   callId: string | undefined,
 ) {
   const { billing } = resolved;
-  if (billing && billing.unit !== 'none')
-    store.usage.openVoice(
-      {
-        source: 'voice',
-        payer: billing.credentialed ? 'operator' : 'unknown',
-        executionRoute: billing.credentialed ? 'direct_model_api' : 'unknown',
-        sessionId,
-        providerGen: input.providerGen,
-        provider: billing.adapter,
-        ...(input.model ? { model: input.model } : {}),
-        ...(callId ? { reference: callId } : {}),
-        ...(billing.priceVersion && billing.usageEstimateKnown
-          ? { priceVersion: billing.priceVersion }
-          : {}),
-      },
-      profile.report?.liveUsdPerMinute ?? billing.usageUsdPerMinute ?? null,
-    );
+  const profileRate =
+    billing?.usageUsdPerMinute === undefined ? undefined : profile.report?.liveUsdPerMinute;
+  if (!billing || billing.unit === 'none') return;
+  const route = billing.credentialed
+    ? ({ payer: 'operator', executionRoute: 'direct_model_api' } as const)
+    : ({ payer: 'unknown', executionRoute: 'unknown' } as const);
+  store.usage.openVoice(
+    {
+      source: 'voice',
+      ...route,
+      sessionId,
+      providerGen: input.providerGen,
+      provider: billing.adapter,
+      transport: resolved.transport,
+      ...(input.model ? { model: input.model } : {}),
+      ...(callId ? { reference: callId } : {}),
+      ...recordedPrice(billing, profileRate),
+    },
+    profileRate === null ? null : (profileRate ?? billing.usageUsdPerMinute ?? null),
+  );
+}
+
+function recordedPrice(
+  billing: NonNullable<ResolvedLive['billing']>,
+  profileRate: number | null | undefined,
+) {
+  if (typeof profileRate === 'number')
+    return { priceSource: `Configured rate (${profileRate} USD per active minute)` };
+  if (!billing.priceVersion || profileRate === null) return {};
+  return {
+    priceVersion: billing.priceVersion,
+    priceSource: billing.priceSource ?? 'Adapter pricing',
+  };
 }
 
 function recordingConnection(

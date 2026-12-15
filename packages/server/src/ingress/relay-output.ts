@@ -131,8 +131,9 @@ export function recordProviderOpened(
     modalities: providerModalities(live.capabilities),
     transport: resolved.transport,
     ...(live.capabilities.contextCompression ? { contextCompression: true } : {}),
-    usdPerMinute:
-      billing?.usdPerMinute ?? live.capabilities.idleCapabilities?.activeBilling.perMinute ?? null,
+    usdPerMinute: billing
+      ? (billing.usageUsdPerMinute ?? (billing.unit === 'none' ? 0 : null))
+      : (live.capabilities.idleCapabilities?.activeBilling.perMinute ?? null),
   });
 }
 
@@ -212,7 +213,7 @@ export function connectionSignal(session: Session, reason: string, message?: str
 export function recordInactiveProviderEvent(store: Store, id: SessionId, event: LiveEvent): void {
   if (event.type === 'error') recordLiveError(store, id, event);
   else if (['usage', 'closed', 'rtc.close_requested', 'transportRenewed'].includes(event.type))
-    store.recordEvent(id, `live.${event.type}`, event);
+    store.recordEvent(id, `live.${event.type}`, reportedLiveEvent(event));
 }
 
 export function powerSignal(power: string, providerGen: number): string {
@@ -324,10 +325,25 @@ export function recordReplayGap(
   return connectionNotice(options.profile, gapMs);
 }
 
+/** A safety allowance can stop a call but is not billing evidence. */
+export function reportedLiveEvent(event: LiveEvent): LiveEvent {
+  if (event.type !== 'usage' || event.limitEstimateUsd === undefined) return event;
+  const observation = { ...event };
+  delete observation.limitEstimateUsd;
+  return observation;
+}
+
 /** Returns whether the event also belongs in the browser's live stream. */
-export function recordLiveEvent(store: Store, id: SessionId, event: LiveEvent): boolean {
+export function recordLiveEvent(
+  store: Store,
+  id: SessionId,
+  event: LiveEvent,
+  transport: ResolvedLive['transport'],
+): boolean {
   if (event.type === 'error') recordLiveError(store, id, event);
-  else store.recordEvent(id, `live.${event.type}`, event);
+  else store.recordEvent(id, `live.${event.type}`, reportedLiveEvent(event));
+  if (event.type === 'paused' && transport === 'webrtc')
+    store.usage.voiceGap(id, event.providerGen, 'standby_usage_unavailable');
   return event.type !== 'rtc.startup';
 }
 

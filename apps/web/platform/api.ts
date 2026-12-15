@@ -23,6 +23,7 @@ import type {
   ConversationPage,
   ConversationSelection,
   ConversationView,
+  ConversationUsage,
   SetupInput,
   SetupResult,
   SecretSlotList,
@@ -69,6 +70,7 @@ export interface Api {
     id: string,
     options?: { includeAttachmentStatus: boolean },
   ): Promise<{ conversation: Conversation; entries: TranscriptEntry[] }>;
+  conversationUsage(id: string, signal?: AbortSignal): Promise<ConversationUsage>;
   create(reuseEmpty?: boolean): Promise<ConversationSelection>;
   rename(id: string, title: string): Promise<Conversation>;
   resume(id: string): Promise<ConversationSelection>;
@@ -254,6 +256,11 @@ export function httpApi(
     },
     conversations: (cursor) => json(cursor === undefined ? base : `${base}?cursor=${cursor}`),
     view: (id, options) => readConversation(json, id, options?.includeAttachmentStatus),
+    conversationUsage: (id, signal) =>
+      fetch(`${base}/${encodeURIComponent(id)}/usage`, {
+        credentials: 'same-origin',
+        ...(signal ? { signal } : {}),
+      }).then(jsonResponse<ConversationUsage>),
     create: (reuseEmpty) => json(reuseEmpty ? `${base}?reuseEmpty=true` : base, 'POST'),
     rename: (id, title) => json(`${base}/${id}`, 'PATCH', { title }),
     resume: (id) => json(`${base}/${id}/resume`, 'POST'),

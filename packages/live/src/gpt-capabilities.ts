@@ -1,6 +1,7 @@
 import type { LiveCapabilities } from '@ovh/core/contracts';
 import { gptStartupInstructionBudget } from './instruction-budget';
 
+export const pricedGptModel = 'gpt-live-1.1';
 export const gptPriceVersion = '2026-12-11';
 export const gptActiveUsdPerMinute = 0.05;
 export const gptLiveCapabilities: LiveCapabilities = {

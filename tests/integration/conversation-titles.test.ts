@@ -5,6 +5,7 @@ import type {
   Conversation,
   ConversationPage,
   ConversationSelection,
+  ConversationUsage,
   ConversationView,
   ModelHttp,
   TypedMessage,
@@ -242,6 +243,20 @@ ${textRoute}`);
         estimated: true,
       });
       expect(usage[0]?.usd).toBeCloseTo(0.00005, 10);
+      const report = await request(app, '/' + id + '/usage');
+      expect(report.status).toBe(200);
+      const measured = (await report.json()) as ConversationUsage;
+      const titleCost = measured.costs.totals.find(({ source }) => source === 'title');
+      expect(titleCost).toMatchObject({
+        source: 'title',
+        executionRoute: 'direct_model_api',
+        payer: 'operator',
+        requests: 1,
+        inputTokens: 40,
+        outputTokens: 5,
+        reportedUsd: 0,
+      });
+      expect(titleCost?.estimatedUsd).toBeCloseTo(0.00005, 10);
       if (!manual) {
         voice.ws.send(JSON.stringify({ type: 'finish' }));
         await voice.closed;
@@ -254,6 +269,10 @@ ${textRoute}`);
       peer.answer('Wir nehmen Karton.');
       const b = await create(app);
       const untouched = await view(app, b.id);
+      const unrelatedUsage = (await (
+        await request(app, '/' + b.id + '/usage')
+      ).json()) as ConversationUsage;
+      expect(unrelatedUsage.costs.totals.some(({ source }) => source === 'title')).toBe(false);
       expect(untouched.conversation.title).toBe('New conversation');
       expect((await view(app, id)).conversation.title).toBe(expected);
       await Bun.sleep(25);

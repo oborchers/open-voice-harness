@@ -97,6 +97,7 @@ const patterns: readonly [RegExp, Operation][] = [
   [/^(GET|PATCH|DELETE) \/v1\/conversations\/[^/]+$/, 'operator'],
   [/^POST \/v1\/conversations\/[^/]+\/(resume|messages|attachments)$/, 'operator'],
   [/^GET \/v1\/conversations\/[^/]+\/(messages|attachments)\/[^/]+$/, 'operator'],
+  [/^GET \/v1\/conversations\/[^/]+\/usage$/, 'operator'],
   [/^POST \/v1\/conversations\/[^/]+\/messages\/[^/]+\/cancel$/, 'operator'],
   [/^GET \/(?:index\.html|client\.(?:js|css)|worklet\.js|ASSET-LICENSES\.txt)?$/, 'assets'],
   [/^GET \/manifest\.webmanifest$/, 'assets'],

@@ -14,7 +14,7 @@ import type {
   SessionId,
 } from '@ovh/core/contracts';
 
-import { connectionSignal, playbackPacket } from './relay-output';
+import { reportedLiveEvent, connectionSignal, playbackPacket } from './relay-output';
 
 export class AudioFrameError extends Error {}
 
@@ -139,7 +139,7 @@ export class AudioChannel {
   }
 
   sendLive(event: LiveEvent): void {
-    this.send(JSON.stringify(event));
+    this.send(JSON.stringify(reportedLiveEvent(event)));
     if (event.type !== 'usage' || !event.contextReading) return;
     const { resolved, store } = this.options;
     const model = resolved.connection.model;

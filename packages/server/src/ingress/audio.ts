@@ -209,6 +209,7 @@ export class VoiceRelay implements AudioRelay {
   }
   private clientAway(reason: 'transport_lost' | 'invalid_audio_control'): void {
     if (this.stopped) return;
+    this.guard.away();
     this.options.store.voice.detached(this.session.id);
     this.started = false;
     this.idle.away();
@@ -469,7 +470,8 @@ export class VoiceRelay implements AudioRelay {
       return;
     }
     this.idle.deliveryEvent(event);
-    if (!recordLiveEvent(this.options.store, this.session.id, event)) return;
+    const { store, resolved } = this.options;
+    if (!recordLiveEvent(store, this.session.id, event, resolved.transport)) return;
     if (event.type === 'transportRenewed') {
       if (event.phase === 'started' && !this.recovery.allowTransportRenewal(event.reason)) return;
       this.renewingTransport = event.phase === 'started';

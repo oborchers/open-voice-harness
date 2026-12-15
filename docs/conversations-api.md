@@ -18,6 +18,7 @@ Conversations from another project folder are not accessible through these route
 | `POST /v1/conversations`             | Create and select an empty conversation, return `ConversationSelection`                    |
 | `GET /v1/conversations/{id}`         | `ConversationView`, metadata and transcript oldest first                                   |
 | `PATCH /v1/conversations/{id}`       | Change the title and return the updated `Conversation`                                     |
+| `GET /v1/conversations/{id}/usage`   | `ConversationUsage`, the viewed conversation’s call time and recorded direct costs         |
 | `POST /v1/conversations/{id}/resume` | Select this conversation and prepare its voice entry point, return `ConversationSelection` |
 | `DELETE /v1/conversations/{id}`      | Permanently remove this conversation, return deleted and selected IDs                      |
 
@@ -61,8 +62,47 @@ keep the local title. Opening a conversation does not generate a title.
 An unknown or failed request leaves the local title and is not retried.
 A manual title takes precedence over a pending model response and survives
 restart. The voice connection is independent of title requests.
-`ovh usage` reports title requests under the `title` source, including
-measured token use, estimated prices where available and unknown outcomes.
+The conversation usage view and `ovh usage` report title requests under the
+`title` source, including measured tokens, estimated amounts and unknown outcomes.
+
+## Conversation usage
+
+The operator can read usage for a conversation in the current working folder
+without selecting it or making a provider request. The response includes
+totals across all its journal receipts. It contains no receipt details or
+usage from another conversation. The installation-wide `ovh usage` command
+reports a separate total for its requested period.
+
+`time.durationMs` sums recorded calls, including the current call through the
+latest observation. `time.active` tells the client when it can advance the
+display between reads. The total excludes time between calls. A valid reconnect keeps
+the same call and confirms the intervening elapsed time. A takeover without
+a valid resume starts a new call. When a call loses its client or the process
+exits without confirming the end, the report keeps the recorded time and
+sets `time.complete` to false. Old conversations can also have incomplete
+time when earlier boundaries were pruned. A valid resume after process loss
+keeps the call identity and continues from its last known duration. The
+unobserved interval stays marked as incomplete. These measurements are independent
+of provider sessions, provider usage seconds and safety-limit timers.
+
+`costs.knownUsd` is the sum of available operator-paid amounts in US dollars.
+A recorded zero is valid. A null value means no direct amount is available.
+`costs.complete` is false when usage collection started after the
+conversation was created or any recorded direct or unknown billing route
+has a gap. Each group identifies its provider, model and transport where
+known, source, payer, execution route, and available pricing basis. The
+source is an open string so clients can retain amounts and billing routes
+when a new kind of usage is recorded.
+`measured` identifies the observed counters so absent measurements can be
+distinguished from zero. Usage billed separately by an agent is shown under
+its own route and excluded from the direct estimate. Reported usage is
+separate from a price estimate. Provider usage can arrive after hangup.
+
+GPT-Live active seconds use the recorded rate for the priced model and
+transport. WebRTC standby is flagged when observed without a metered amount.
+Gemini 4 Live applies its standard rates to supported, classified tokens.
+The estimate can omit unclassified, cached or thought tokens, and a final
+usage gap remains when the provider supplies no final reading.
 
 ## One action from a voice button
 

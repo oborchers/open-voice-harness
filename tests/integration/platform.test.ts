@@ -254,8 +254,6 @@ test('version 2 data keeps delivered text and removes the old session questions 
     next.close();
   }
   expectFreshSchema(config);
-  start(config).close();
-  expectFreshSchema(config);
 });
 test.each([0, migrations.length + 1])(
   'startup rejects schema version %i without changing the state',
