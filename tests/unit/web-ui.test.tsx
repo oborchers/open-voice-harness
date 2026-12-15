@@ -2549,12 +2549,13 @@ test('a phone shows the list first, then one page with Back', async () => {
 
 test('Advanced identifies the settings file used for the imported working folder', async () => {
   const app = fakes();
-  const effective = app.ports.api.effectiveConfig;
+  const effective = await app.ports.api.effectiveConfig();
   const profileFile = 'OVH home: state/workspaces/imported.toml';
-  app.ports.api.effectiveConfig = async () => ({
-    ...(await effective()),
-    capabilities: { profileFile, tools: [], agents: [], handWork: [] },
-  });
+  app.ports.api.effectiveConfig = () =>
+    Promise.resolve({
+      ...effective,
+      capabilities: { profileFile, tools: [], agents: [], handWork: [] },
+    });
   await settings(app);
   await click('Advanced');
   const files = Array.from(activePanel().querySelectorAll('code'), (node) => node.textContent);
