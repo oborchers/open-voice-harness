@@ -5,6 +5,8 @@ import { parseId } from '@ovh/core/contracts';
 import type {
   AgentEvent,
   AgentSubmission,
+  Conversation,
+  ConversationFolder,
   ConversationSelection,
   ConversationView,
   ExternalEnvelope,
@@ -180,6 +182,24 @@ async function change(runtime: Runtime, path: string, key: string) {
   });
   expect(response.status).toBe(200);
   return (await response.json()) as ConversationSelection;
+}
+
+async function archive(runtime: Runtime, id: SessionId) {
+  const request = (path: string, method: 'POST' | 'PUT', body: object) =>
+    fetch(new URL(`v1/conversations${path}`, runtime.url), {
+      method,
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'archive-origin' },
+      body: JSON.stringify(body),
+    });
+  const created = await request('/folders', 'POST', { name: 'Archive' });
+  expect(created.status).toBe(200);
+  const folder = (await created.json()) as ConversationFolder;
+  const moved = await request(`/${conversationId(id)}/folder`, 'PUT', { folderId: folder.id });
+  expect(moved.status).toBe(200);
+  expect((await moved.json()) as Conversation).toMatchObject({
+    sessionId: id,
+    conversationFolder: folder,
+  });
 }
 
 async function history(runtime: Runtime, id: SessionId) {
@@ -650,6 +670,9 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
     expect(JSON.stringify(app.frames().slice(before))).not.toContain(answer);
     expect(JSON.stringify(app.frames().slice(before))).not.toContain(question);
     expect(runtime.store.conversations.history(b)).toEqual([]);
+    await archive(runtime, a);
+    expect(runtime.store.conversations.selected(app.options.cwd)).toBe(b);
+    expect(call.ws.readyState).toBe(WebSocket.OPEN);
 
     app.user('What happened while I was away?');
     const recap = await app.tool('recap', 'inbox_read', inbox);

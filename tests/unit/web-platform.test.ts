@@ -59,6 +59,49 @@ test('conversation routes follow every transcript page and key each mutation', a
   expect(sent.at(-1)!.body).toBe('{"requestId":"req_1","outcome":"declined"}');
 });
 
+test('folder navigation pages independently and sends only organization metadata on writes', async () => {
+  const { sent, api } = server(() => Response.json({}));
+  await api.conversationFolders();
+  await api.conversationFolders(7);
+  await api.conversations(3, 5);
+  await api.createConversationFolder('Website');
+  await api.renameConversationFolder(5, 'Website planning');
+  await api.moveConversation('conv_1', 5);
+  await api.moveConversation('conv_1', null);
+  await api.deleteConversationFolder(5);
+
+  expect(sent).toEqual([
+    { path: '/v1/conversations/folders', method: 'GET', key: undefined, body: undefined },
+    { path: '/v1/conversations/folders?cursor=7', method: 'GET', key: undefined, body: undefined },
+    {
+      path: '/v1/conversations?cursor=3&folderId=5',
+      method: 'GET',
+      key: undefined,
+      body: undefined,
+    },
+    { path: '/v1/conversations/folders', method: 'POST', key: 'key-1', body: '{"name":"Website"}' },
+    {
+      path: '/v1/conversations/folders/5',
+      method: 'PATCH',
+      key: 'key-1',
+      body: '{"name":"Website planning"}',
+    },
+    {
+      path: '/v1/conversations/conv_1/folder',
+      method: 'PUT',
+      key: 'key-1',
+      body: '{"folderId":5}',
+    },
+    {
+      path: '/v1/conversations/conv_1/folder',
+      method: 'PUT',
+      key: 'key-1',
+      body: '{"folderId":null}',
+    },
+    { path: '/v1/conversations/folders/5', method: 'DELETE', key: 'key-1', body: undefined },
+  ]);
+});
+
 test('an export asks for attachment status on every page and rejects a failed later page', async () => {
   let broken = true;
   const { sent, api } = server((path) => {
@@ -380,9 +423,11 @@ test('MCP settings send a saved revision for probes and a server name for existi
   const connection = { server: 'fixture', url: 'https://example.test/mcp', oauth: true };
   const enable = { server: 'fixture', enabled: false };
   const check = { server: 'fixture', revision: 'a'.repeat(64) };
+  const selection = { ...check, selected: true };
   await api.mcpSettings();
   await api.mcpSaveConnection(connection);
   await api.mcpSetEnabled(enable);
+  await api.mcpSetSelected(selection);
   await api.mcpCheckSaved(check);
   await api.mcpSignIn('linear');
   await api.mcpSignOut('linear');
@@ -391,6 +436,7 @@ test('MCP settings send a saved revision for probes and a server name for existi
     ['/v1/settings/mcp', 'GET', undefined],
     ['/v1/settings/mcp/connection', 'PUT', JSON.stringify(connection)],
     ['/v1/settings/mcp/enabled', 'PUT', JSON.stringify(enable)],
+    ['/v1/settings/mcp/selection', 'PUT', JSON.stringify(selection)],
     ['/v1/settings/mcp/check-saved', 'POST', JSON.stringify(check)],
     ['/v1/settings/mcp/sign-in', 'POST', JSON.stringify({ server: 'linear' })],
     ['/v1/settings/mcp/sign-out', 'POST', JSON.stringify({ server: 'linear' })],

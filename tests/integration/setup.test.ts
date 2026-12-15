@@ -16,14 +16,19 @@ import { createToken, report, start } from '@ovh/server';
 import { FakeLive } from '@ovh/live';
 import type {
   AudioWelcome,
+  JsonValue,
   LiveAuthorization,
   LiveSocketFactory,
+  McpResultPage,
+  McpSettings,
   SetupInput,
   WebRtcProvider,
 } from '@ovh/core/contracts';
 import { LinuxKeychainUnavailable } from '../../packages/server/src/platform/secrets';
 import { LiveCatalogError } from '../../packages/server/src/platform/provider';
-import { client } from './live-tool-helper';
+import { client, geminiPeer as toolGeminiPeer, provider as toolGptPeer } from './live-tool-helper';
+import { cleanup as mcpCleanup, httpPeer, put } from './mcp-helpers';
+import { answer, taskServer, taskId } from './mcp-task-peer';
 import { settingsPath } from '../../packages/server/src/bootstrap/live-settings';
 
 const cleanup: Array<() => void> = [];
@@ -31,6 +36,7 @@ const key = 'fixture-setup-key-sentinel';
 afterEach(() => {
   cleanup.reverse().forEach((close) => close());
   cleanup.length = 0;
+  for (const close of mcpCleanup.splice(0).reverse()) close();
 });
 
 function home() {
@@ -115,7 +121,7 @@ function geminiPeer() {
   return { sockets, payloads };
 }
 
-function webRtcPeer() {
+function webRtcPeer(toolPeer?: ReturnType<typeof toolGptPeer>) {
   const sessions: object[] = [];
   const webRtc: WebRtcProvider = {
     create(session) {
@@ -124,6 +130,7 @@ function webRtcPeer() {
         id: 'fixture-call',
         answer: 'fixture-sdp-answer',
         attach: (events) => {
+          if (toolPeer) return Promise.resolve(toolPeer.factory.open(events));
           queueMicrotask(() => events.open());
           return Promise.resolve({ send: () => true, close() {} });
         },
@@ -134,10 +141,13 @@ function webRtcPeer() {
   return { webRtc, sessions };
 }
 
-function gptCall(base: string): Promise<void> {
+function gptCall(base: string) {
   const socket = new WebSocket(new URL('/v1/audio', base.replace('http:', 'ws:')), 'ovh.audio.v1');
   cleanup.push(() => socket.close());
-  return new Promise((resolve, reject) => {
+  const closed = new Promise<void>((resolve) => {
+    socket.onclose = () => resolve();
+  });
+  return new Promise<{ ws: WebSocket; closed: Promise<void> }>((resolve, reject) => {
     let welcome: AudioWelcome;
     socket.onopen = () =>
       socket.send(
@@ -157,8 +167,292 @@ function gptCall(base: string): Promise<void> {
             sdp: 'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n',
           }),
         );
-      if (message.type === 'ready') resolve();
+      if (message.type === 'ready') resolve({ ws: socket, closed });
     };
+  });
+}
+
+function mcpVoiceFixture(adapter: SetupInput['provider']) {
+  const gpt = toolGptPeer();
+  const rtc = webRtcPeer(gpt);
+  const gemini = toolGeminiPeer();
+  const fixtureOptions = fixture(home(), {
+    webRtc: rtc.webRtc,
+    liveSockets: gemini.factory,
+    hasProgram: (name) => name === 'pi' || name === 'npx',
+  });
+  const isGpt = adapter === 'gpt-live';
+  return {
+    ...fixtureOptions,
+    connect: (url: string) => (isGpt ? gptCall(url) : client(url, cleanup)),
+    payloads: () =>
+      isGpt ? rtc.sessions : gemini.frames.filter(({ setup }) => setup).map(({ setup }) => setup),
+    async invoke(id: string, name: string, input: JsonValue) {
+      if (!isGpt) {
+        const reply = gemini.result(id);
+        gemini.call({ id, name, args: input });
+        return (await reply).response.output;
+      }
+      const reply = gpt.result(id);
+      gpt.call(id, name, input);
+      const { external } = JSON.parse((await reply).item.output) as { external: { text: string } };
+      return JSON.parse(external.text) as { status: string; result: JsonValue };
+    },
+  };
+}
+
+function mcpSettingsApi(url: () => string) {
+  const request = (route: string, method: string, body?: object) => {
+    const target = new URL(`/v1/settings/${route}`, url());
+    return fetch(target, {
+      method,
+      headers: { Origin: target.origin, 'Content-Type': 'application/json' },
+      ...(body && { body: JSON.stringify(body) }),
+    });
+  };
+  const list = async () => (await (await request('mcp', 'GET')).json()) as McpSettings;
+  return {
+    request,
+    list,
+    async select(server: string) {
+      const displayed = (await list()).servers.find(({ name }) => name === server)!;
+      return request('mcp/selection', 'PUT', {
+        server,
+        revision: displayed.selectionRevision,
+        selected: true,
+      });
+    },
+    reload: (server: string) => request('mcp/reload-tools', 'POST', { server }),
+    save: (server: string, address: string) =>
+      request('mcp/connection', 'PUT', { server, url: address }),
+    grant: (tools: { mcp_discover?: true; mcp_call?: true; mcp_result?: true; mcp_tasks?: true }) =>
+      request('capabilities', 'PUT', { tools }),
+  };
+}
+
+async function finishCall(link: { ws: WebSocket; closed: Promise<void> }) {
+  link.ws.send(JSON.stringify({ type: 'finish' }));
+  await link.closed;
+}
+
+async function longResult(
+  voice: ReturnType<typeof mcpVoiceFixture>,
+  result: JsonValue,
+): Promise<JsonValue> {
+  let page = result as unknown as McpResultPage;
+  const pages = [page.output];
+  for (let index = 0; index < 10 && page.nextOffset !== null; index++) {
+    const reply = await voice.invoke(`page-${index}`, 'mcp_result', {
+      result_id: page.resultId,
+      offset: page.nextOffset,
+    });
+    expect(reply.status).toBe('succeeded');
+    page = reply.result as unknown as McpResultPage;
+    pages.push(page.output);
+  }
+  expect(pages.length).toBeGreaterThan(2);
+  expect(page.nextOffset).toBeNull();
+  return JSON.parse(pages.join('')) as JsonValue;
+}
+
+for (const adapter of ['gpt-live', 'gemini-live'] as const) {
+  test(`fresh ${adapter} setup selects one server and uses its tools, pages and tasks in the next call`, async () => {
+    const f = mcpVoiceFixture(adapter);
+    let app = f.runtime;
+    const api = mcpSettingsApi(() => app.url);
+    const text = 'Complete tool output.\n'.repeat(3100) + 'Final line.';
+    let expanded = false;
+    const peer = taskServer({
+      syncTool: () => (expanded ? { name: 'long_reply', text } : undefined),
+    });
+    const excluded = httpPeer();
+    expect((await f.post(adapter)).status).toBe(200);
+    const starter = readFileSync(f.profile, 'utf8');
+    const original = app.messages.ports.sessionId;
+    const first = await f.connect(app.url);
+    expect(JSON.stringify(f.payloads()[0])).toContain('"name":"skills_list"');
+    expect(JSON.stringify(f.payloads()[0])).not.toContain('"name":"mcp_call"');
+    expect((await api.save('chosen', new URL('/mcp', peer.url).href)).status).toBe(200);
+    expect((await api.save('excluded', excluded.url)).status).toBe(200);
+    expect((await api.list()).servers.map(({ selected }) => selected)).toEqual([false, false]);
+    expect((await api.reload('chosen')).status).toBe(404);
+    expect((await api.select('chosen')).status).toBe(200);
+    expect(await (await api.reload('chosen')).json()).toEqual({ status: 'denied' });
+    expect(await (await api.grant({ mcp_discover: true })).json()).toMatchObject({ pending: true });
+    expect((await api.list()).permissions).toMatchObject({ discover: 'pending', call: 'missing' });
+    expect(f.payloads()).toHaveLength(1);
+    await finishCall(first);
+    expect(await (await api.request('capabilities/apply', 'POST', {})).json()).toMatchObject({
+      pending: false,
+    });
+    if (adapter === 'gpt-live') {
+      expect((await api.request('capabilities', 'PUT', { agents: { pi: true } })).status).toBe(200);
+      expect((await api.request('agent-target', 'PUT', { agent: 'pi' })).status).toBe(200);
+    }
+    expect(await (await api.grant({ mcp_call: true })).json()).toMatchObject({
+      pending: false,
+      preferredAgent: adapter === 'gpt-live' ? 'pi' : null,
+    });
+    expect((await api.list()).permissions).toMatchObject({ discover: 'allowed', call: 'allowed' });
+    expect(await (await api.reload('chosen')).json()).toMatchObject({
+      status: 'ready',
+      tools: [{ name: 'ask_session', generic: 'next-call' }],
+    });
+    expanded = true;
+    expect(await (await api.reload('chosen')).json()).toMatchObject({
+      status: 'ready',
+      added: ['long_reply'],
+    });
+    expect(f.payloads()).toHaveLength(1);
+
+    const second = await f.connect(app.url);
+    const offer = JSON.stringify(f.payloads()[1]);
+    for (const name of ['skills_list', 'mcp_discover', 'mcp_call', 'mcp_result', 'mcp_tasks'])
+      expect(offer).toContain(`"name":"${name}"`);
+    for (const name of ['mcp_auth', 'mcp_task_cancel', 'mcp_context'])
+      expect(offer).not.toContain(`"name":"${name}"`);
+    const reply = await f.invoke('long', 'mcp_call', {
+      name: 'chosen__long_reply',
+      arguments: '{}',
+    });
+    expect(reply.status).toBe('succeeded');
+    expect(await longResult(f, reply.result)).toMatchObject({ content: [{ type: 'text', text }] });
+    expect(peer.calls).toHaveLength(1);
+    const task = await f.invoke('task', 'mcp_call', {
+      name: 'chosen__ask_session',
+      arguments: JSON.stringify({ name: 'fixture', text: 'Which build?' }),
+    });
+    expect(task).toMatchObject({ status: 'succeeded', result: { taskId } });
+    const { callId } = task.result as { callId: string };
+    expect(await f.invoke('tasks', 'mcp_tasks', { offset: 0 })).toMatchObject({
+      status: 'succeeded',
+      result: { tasks: [{ server: 'chosen', taskId, state: 'working' }] },
+    });
+    expect((await api.reload('excluded')).status).toBe(404);
+    expect(excluded.counts.requests).toBe(0);
+    await finishCall(second);
+    app = f.restart();
+    expect(app.messages.ports.sessionId).toBe(original);
+    expect(app.config.values.profile.mcp_servers).toEqual([]);
+    expect(app.sources.mcpServers.map(({ name }) => name)).toEqual(['chosen']);
+    expect(readFileSync(f.profile, 'utf8')).toBe(starter);
+    expect((await api.reload('chosen')).status).toBe(200);
+    expect(
+      (await api.request('mcp/enabled', 'PUT', { server: 'chosen', enabled: false })).status,
+    ).toBe(200);
+    expect((await api.reload('chosen')).status).toBe(404);
+    await f.connect(app.url);
+    const denied = await f.invoke('disabled', 'mcp_call', {
+      name: 'chosen__long_reply',
+      arguments: '{}',
+    });
+    expect(denied.status).not.toBe('succeeded');
+    const completed = Promise.withResolvers<void>();
+    cleanup.push(
+      app.store.subscribe(() => {
+        if (app.store.remoteMcp.read(original, callId)?.data.remoteTask?.state === 'completed')
+          completed.resolve();
+      }),
+    );
+    peer.set('completed');
+    await completed.promise;
+    const detail = await f.invoke('outcome', 'mcp_tasks', { call_id: callId, offset: 0 });
+    expect(detail).toMatchObject({
+      status: 'succeeded',
+      result: { task: { state: 'completed', taskId } },
+    });
+    expect(JSON.stringify(detail.result)).toContain(answer);
+    expect(peer.calls).toHaveLength(2);
+    expect(excluded.counts.requests).toBe(0);
+    expect(f.calls).toHaveLength(1);
+  });
+
+  test(`older ${adapter} profiles can add a missing reader and finish reading the original result`, async () => {
+    const f = mcpVoiceFixture(adapter);
+    let app = f.runtime;
+    const api = mcpSettingsApi(() => app.url);
+    const text = 'Käse • 世界\n'.repeat(5500) + 'End of result.';
+    const peer = httpPeer({
+      result: {
+        structuredContent: { text },
+        content: [],
+      },
+    });
+    expect((await f.post(adapter)).status).toBe(200);
+    const unlock = join(dirname(f.profile), 'unlock.toml');
+    const previous =
+      'config_version=1\n[profile.tools]\nenabled=["skills_list","mcp_discover","mcp_call"]\n';
+    put(unlock, previous);
+    app = f.restart();
+    expect((await api.save('legacy', peer.url)).status).toBe(200);
+    expect((await api.select('legacy')).status).toBe(200);
+    expect((await api.list()).permissions).toMatchObject({
+      discover: 'allowed',
+      call: 'allowed',
+      result: 'missing',
+      tasks: 'missing',
+    });
+    expect(readFileSync(unlock, 'utf8')).toBe(previous);
+    expect((await api.reload('legacy')).status).toBe(200);
+    const owner = app.messages.ports.sessionId;
+    const first = await f.connect(app.url);
+    const reply = await f.invoke('legacy', 'mcp_call', {
+      name: 'legacy__echo',
+      arguments: JSON.stringify({ text: 'Read the whole result.' }),
+    });
+    expect(reply.status).toBe('succeeded');
+    const page = reply.result as unknown as McpResultPage;
+    expect(page.nextOffset).toBeGreaterThan(0);
+    const continuation = { result_id: page.resultId, offset: page.nextOffset };
+    expect((await f.invoke('no-reader', 'mcp_result', continuation)).status).not.toBe('succeeded');
+    expect(await (await api.grant({ mcp_result: true, mcp_tasks: true })).json()).toMatchObject({
+      pending: true,
+    });
+    expect((await api.list()).permissions).toMatchObject({ result: 'pending', tasks: 'pending' });
+    await finishCall(first);
+    expect(await (await api.request('capabilities/apply', 'POST', {})).json()).toMatchObject({
+      pending: false,
+    });
+    expect((await api.list()).permissions).toMatchObject({ result: 'allowed', tasks: 'allowed' });
+    expect(app.messages.ports.sessionId).toBe(owner);
+    expect(app.config.values.profile.tools?.enabled).toEqual([
+      'skills_list',
+      'mcp_discover',
+      'mcp_call',
+      'mcp_tasks',
+      'mcp_result',
+    ]);
+    const link = await f.connect(app.url);
+    expect(await longResult(f, reply.result)).toMatchObject({ structuredContent: { text } });
+    expect(peer.counts.call).toBe(1);
+    await finishCall(link);
+
+    const other = await fetch(new URL('/v1/conversations', app.url), {
+      method: 'POST',
+      headers: { 'Idempotency-Key': 'another-test-conversation' },
+    });
+    expect(other.status).toBe(200);
+    expect(app.messages.ports.sessionId).not.toBe(owner);
+    const separate = await f.connect(app.url);
+    expect((await f.invoke('wrong-owner', 'mcp_result', continuation)).status).not.toBe(
+      'succeeded',
+    );
+    await finishCall(separate);
+    expect(peer.counts.call).toBe(1);
+
+    put(
+      join(f.options.home, 'config.toml'),
+      `config_version=1\ntrusted_folders=[${JSON.stringify(realpathSync(f.options.cwd))}]\n`,
+    );
+    put(join(f.options.cwd, '.ovh/config.toml'), previous);
+    app = f.restart();
+    expect((await api.list()).permissions).toMatchObject({
+      call: 'allowed',
+      result: 'missing',
+      tasks: 'missing',
+      locked: true,
+    });
+    expect((await api.grant({ mcp_result: true, mcp_tasks: true })).status).toBe(409);
   });
 }
 

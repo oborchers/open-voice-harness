@@ -2,6 +2,7 @@ import { afterEach, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { McpSettings, McpSignIn } from '@ovh/core/contracts';
+import { applyTransition, previewTransition } from '@ovh/server';
 import { cleanup, httpPeer, launch, put, workspace } from './mcp-helpers';
 import { client, provider } from './live-tool-helper';
 import { startTestRuntime as start } from '../fixtures/runtime';
@@ -44,6 +45,12 @@ function settings(url: string) {
     save: (server: string, target: string, oauth = false) =>
       request('connection', 'PUT', { server, url: target, oauth }),
     enable: (server: string, enabled: boolean) => request('enabled', 'PUT', { server, enabled }),
+    async select(server: string, selected = true) {
+      const { selectionRevision } = (await this.list()).servers.find(
+        ({ name }) => name === server,
+      )!;
+      return request('selection', 'PUT', { server, selected, revision: selectionRevision });
+    },
     check: (server: string, revision: string) =>
       request('check-saved', 'POST', { server, revision }),
     reload: (server: string) => request('reload-tools', 'POST', { server }),
@@ -110,8 +117,11 @@ async function connectA(
     source: 'settings',
     enabled: true,
     checked: false,
+    selected: false,
   });
   expect(f.a.counts.requests).toBe(0);
+  expect((await api.reload('a')).status).toBe(404);
+  expect((await api.select('a')).status).toBe(200);
   expect(await (await api.reload('a')).json()).toEqual({ status: 'needs-auth' });
   expect((await api.list()).servers.find(({ name }) => name === 'a')).toMatchObject({
     status: 'needs auth',
@@ -162,6 +172,8 @@ test('enable, authenticate, and disable one server while its original voice call
     activeTarget: f.a.url,
     savedTarget: f.b.url,
     restartRequired: true,
+    selected: true,
+    selectedAfterRestart: false,
   });
   const bInitialized = f.b.counts.initialize;
   expect(await (await api.check('a', changed!.savedRevision!)).json()).toEqual({
@@ -200,6 +212,7 @@ test('enable, authenticate, and disable one server while its original voice call
   const restarted = f.open();
   expect((await restarted.api.list()).servers.find(({ name }) => name === 'a')).toMatchObject({
     enabled: false,
+    selected: false,
     activeTarget: f.b.url,
     savedTarget: f.b.url,
     restartRequired: false,
@@ -209,6 +222,17 @@ test('enable, authenticate, and disable one server while its original voice call
     saved: true,
     restartRequired: false,
   });
+  expect((await restarted.api.reload('a')).status).toBe(404);
+  expect(
+    (
+      await restarted.api.request('selection', 'PUT', {
+        server: 'a',
+        selected: true,
+        revision: changed!.selectionRevision,
+      })
+    ).status,
+  ).toBe(409);
+  expect((await restarted.api.select('a')).status).toBe(200);
   await restarted.api.reload('a');
   await restarted.api.reload('b');
   await client(restarted.app.url, cleanup);
@@ -278,4 +302,52 @@ test('operator writes require same origin, keep imported files intact, and prese
   expect((await api.reload('new')).status).toBe(404);
   expect((await api.reload('configured')).status).toBe(200);
   expect(readFileSync(file, 'utf8')).toBe(config);
+});
+
+test('one selection on a migrated workspace keeps the source and other folder selections intact', async () => {
+  const peer = httpPeer({ tools: [echo] });
+  const options = workspace();
+  const source = join(options.home, 'profiles', 'example', 'profile.toml');
+  const original =
+    'config_version=1\n[profile]\nmcp_servers=["existing"]\n[profile.live]\nadapter="fake"\n';
+  put(source, original);
+  put(
+    join(options.home, 'mcp.toml'),
+    'config_version=1\n' +
+      ['existing', 'chosen', 'excluded']
+        .map((name) => `[servers.${name}]\ntransport="http"\nurl="${peer.url}"\n`)
+        .join(''),
+  );
+  const plan = /ovh migrate apply ([a-z0-9_-]+\.[0-9a-f]{64})/i.exec(
+    previewTransition({ ...options, profile: 'example' }),
+  )![1]!;
+  expect(applyTransition(options, plan)).toContain('imported');
+  const app = launch(options);
+  const api = settings(app.url);
+  expect(
+    (
+      await api.request('selection', 'PUT', {
+        server: 'chosen',
+        selected: true,
+        revision: '0'.repeat(64),
+      })
+    ).status,
+  ).toBe(409);
+  expect((await api.list()).servers.find(({ name }) => name === 'chosen')).toMatchObject({
+    selected: false,
+  });
+  expect((await api.select('chosen')).status).toBe(200);
+  expect(
+    (await api.list()).servers.filter(({ selected }) => selected).map(({ name }) => name),
+  ).toEqual(['existing', 'chosen']);
+  expect((await api.reload('excluded')).status).toBe(404);
+  const other = workspace(original);
+  app.close();
+  const otherOptions = { ...options, cwd: other.cwd, profile: 'example' };
+  const otherApp = launch(otherOptions);
+  const otherServers = (await settings(otherApp.url).list()).servers;
+  expect(otherServers.filter(({ selected }) => selected).map(({ name }) => name)).toEqual([
+    'existing',
+  ]);
+  expect(readFileSync(source, 'utf8')).toBe(original);
 });

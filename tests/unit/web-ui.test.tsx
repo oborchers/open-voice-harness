@@ -3,6 +3,7 @@ import { parseId } from '@ovh/core/contracts';
 import type {
   AdapterSettingsValues,
   CallStatus,
+  ConversationFolder,
   ConversationUsage,
   ConversationUsageGroup,
   CostWarningPreferences,
@@ -15,6 +16,7 @@ import type {
   ModelConnectionSettings,
   ModelRoleSettings,
   McpServerStatus,
+  McpToolPermissions,
   McpToolReload,
   SkillSettings,
   SkillSourceSelection,
@@ -1275,13 +1277,152 @@ test('rename validates the title and keeps the editor open for a retry', async (
   expect(app.log.filter((line) => line === 'rename')).toHaveLength(2);
 });
 
+function folderName(value: string) {
+  return push(() => {
+    const input = document.querySelector<HTMLInputElement>('#folder-name')!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+test('folder names, loading, conflicts and empty deletion are handled in the sidebar', async () => {
+  const app = fakes();
+  const api = app.ports.api;
+  const folders: ConversationFolder[] = [{ id: 2, name: 'Archive' }];
+  const first = Promise.withResolvers<never>();
+  api.conversationFolders = () => first.promise;
+  await render(app);
+  expect(page()).toContain('Loading folders…');
+  await push(() => first.reject(new Error('Offline')));
+  expect(page()).toContain('Folders could not be loaded.');
+  api.conversationFolders = (cursor) =>
+    Promise.resolve(
+      cursor ? { folders: folders.slice(1) } : { folders: folders.slice(0, 1), nextCursor: 2 },
+    );
+  await click('Try again');
+
+  await click('New folder');
+  expect(get('Create folder').hasAttribute('disabled')).toBe(true);
+  await folderName('x'.repeat(121));
+  expect(page()).toContain('Use up to 120 characters.');
+  await folderName(' Working notes ');
+  const saving = Promise.withResolvers<ConversationFolder>();
+  api.createConversationFolder = () => saving.promise;
+  await click('Create folder');
+  expect(get('Saving…').hasAttribute('disabled')).toBe(true);
+  await push(() => saving.reject(new Error('Offline')));
+  expect(page()).toContain('Could not save. Try again.');
+  api.createConversationFolder = (name) => {
+    const item = { id: 1, name };
+    folders.push(item);
+    return Promise.resolve(item);
+  };
+  await click('Create folder');
+  expect(get('Working notes')).toBeDefined();
+
+  await openMenu(get('Options for folder Working notes'));
+  await click('Rename folder');
+  expect(document.querySelector<HTMLInputElement>('#folder-name')?.value).toBe('Working notes');
+  await click('Cancel');
+  await openMenu(get('Options for folder Working notes'));
+  await click('Rename folder');
+  await folderName('Archive');
+  api.renameConversationFolder = () =>
+    Promise.reject(new ApiError(409, 'A folder already has that name'));
+  await click('Save');
+  expect(page()).toContain('A folder already has that name');
+  await folderName('Release folder');
+  api.renameConversationFolder = (id, name) => {
+    const item = folders.find((item) => item.id === id)!;
+    item.name = name;
+    return Promise.resolve(item);
+  };
+  await click('Save');
+  expect(get('Release folder')).toBeDefined();
+
+  await openMenu(get('Options for folder Release folder'));
+  api.deleteConversationFolder = () =>
+    Promise.reject(new ApiError(409, 'Move conversations out before deleting this folder'));
+  await click('Delete folder');
+  expect(page()).toContain('Move conversations out before deleting this folder');
+  await openMenu(get('Options for folder Release folder'));
+  const deleting = Promise.withResolvers<ConversationFolder>();
+  api.deleteConversationFolder = () => deleting.promise;
+  await click('Delete folder');
+  expect(page()).toContain('Deleting folder…');
+  await push(() => deleting.resolve(folders.pop()));
+  expect(named('Release folder')).toBeUndefined();
+});
+
+test('moving from the recent list and out of a folder preserves the opened conversation', async () => {
+  const app = fakes();
+  const api = app.ports.api;
+  const folder = { id: 1, name: 'Website' };
+  const id = conversationId(2);
+  const recent = await api.conversations();
+  let current = recent.conversations.find((entry) => entry.id === id)!;
+  let loadFailed = true;
+  api.conversationFolders = () => Promise.resolve({ folders: [folder] });
+  api.conversations = (_cursor, folderId) => {
+    if (folderId && loadFailed) return Promise.reject(new Error('Offline'));
+    return Promise.resolve(
+      folderId
+        ? {
+            conversations: current.conversationFolder ? [current] : [],
+            selectedId: recent.selectedId,
+          }
+        : recent,
+    );
+  };
+  api.moveConversation = (target, folderId) => {
+    expect(target).toBe(id);
+    if (folderId === folder.id) current = { ...current, conversationFolder: folder };
+    else {
+      current = { ...current };
+      delete current.conversationFolder;
+    }
+    return Promise.resolve(current);
+  };
+  const destination = () => document.querySelector<HTMLSelectElement>('#conversation-folder')!;
+  await render(app);
+  await click('Release notes');
+  await openOptions('Release notes');
+  await click('Move to folder');
+  expect(get('Move').hasAttribute('disabled')).toBe(true);
+  await click('Cancel');
+  await openOptions('Release notes');
+  await click('Move to folder');
+  await push(() => {
+    destination().value = '1';
+    destination().dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await click('Move');
+  await click('Website');
+  expect(page()).toContain('Conversations could not be loaded.');
+  loadFailed = false;
+  await click('Try again');
+  expect(get('Release notes').getAttribute('aria-current')).toBe('page');
+  await openOptions('Release notes');
+  await click('Move to folder');
+  expect(destination().value).toBe('1');
+  await push(() => {
+    destination().value = '';
+    destination().dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await click('Remove from folder');
+  expect(page()).toContain('This folder is empty.');
+  await click('All conversations');
+  expect(get('Release notes').getAttribute('aria-current')).toBe('page');
+  expect(app.log).not.toContain('resume');
+});
+
 test('a saved title updates a viewed live conversation and takes precedence over fresh fragments', async () => {
   const app = fakes();
   await render(app);
   await click('Start conversation');
   const id = conversationId(1);
   const original = (await app.ports.api.view(id)).conversation;
-  const conversation = { ...original, title: 'Paper order', titleSource: 'model' };
+  const conversation = { id: original.id, title: 'Paper order', titleSource: 'model' };
   const publishTitle = (data: typeof conversation, seq: number) =>
     app.events().event({
       ...record(null),
@@ -3766,7 +3907,7 @@ test('MCP settings show profile membership, authorize and remove a shared grant'
   app.ports.env.route.navigate = (url) => void app.log.push(url);
   app.ports.env.route.go('/settings/mcp?signin=failed');
   await render(app);
-  expect(page()).toContain('Excluded by the active server selection');
+  expect(page()).toContain('Excluded from calls');
   expect(page()).toContain('Some server settings could not be loaded');
   expect(page()).toContain('Sign-in did not complete');
   expect(page()).not.toContain('Access token expires');
@@ -3791,6 +3932,163 @@ test('MCP settings show profile membership, authorize and remove a shared grant'
   await click('Sign out of linear');
   expect(page()).toContain('Signed out.');
   expect(named('Sign in to linear')).toBeDefined();
+});
+
+test('MCP settings preview a specific selection and offer only the missing legacy permissions', async () => {
+  const app = fakes([narrowQuery]);
+  const api = app.ports.api;
+  const server: McpServerStatus = {
+    name: 'notes',
+    sourcePath: 'settings.toml',
+    activeTarget: 'https://example.test/mcp',
+    transport: 'http',
+    status: 'ok',
+    enabled: true,
+    selected: false,
+    oauth: false,
+    signedIn: false,
+    selectionRevision: 'b'.repeat(64),
+  };
+  const select = spyOn(api, 'mcpSetSelected').mockImplementation((input) => {
+    server.selected = input.selected;
+    return Promise.resolve({ saved: true, restartRequired: false });
+  });
+  const grant = spyOn(api, 'changeCapabilities');
+  let locked = false;
+  api.mcpSettings = () =>
+    Promise.resolve({
+      configFiles: [],
+      profileFile: 'profile.toml',
+      configError: false,
+      canManage: true,
+      servers: [server],
+      permissions: {
+        discover: 'allowed',
+        call: 'allowed',
+        result: 'missing',
+        tasks: 'missing',
+        scope: 'profile',
+        locked,
+      },
+    });
+  app.ports.env.route.go('/settings/mcp');
+  await render(app);
+  expect(named('Reload Tools for notes')).toBeUndefined();
+  await click('Select notes for calls');
+  expect(document.activeElement?.textContent).toContain('https://example.test/mcp');
+  expect(select).not.toHaveBeenCalled();
+  await click('Select server');
+  expect(select).toHaveBeenCalledWith({
+    server: 'notes',
+    revision: 'b'.repeat(64),
+    selected: true,
+  });
+  expect(named('Reload Tools for notes')).toBeDefined();
+  await click('Review tool permissions');
+  expect(page()).toContain('other working folders using this profile');
+  expect(page()).toContain('Allow reading further pages of long catalogs and tool results.');
+  expect(page()).toContain('Allow reading tool task status and outcomes.');
+  expect(grant).not.toHaveBeenCalled();
+  await click('Save permissions');
+  expect(grant).toHaveBeenCalledWith({ tools: { mcp_result: true, mcp_tasks: true } });
+  expect(document.activeElement?.textContent).toBe('Tool permissions');
+  locked = true;
+  await click('Refresh status');
+  expect(named('Review tool permissions')).toBeUndefined();
+  expect(page()).toContain(
+    'Add mcp_result, mcp_tasks to the effective profile.tools.enabled list.',
+  );
+});
+
+test('MCP settings can save only discovery, apply it after a call and remove the server', async () => {
+  const app = fakes([narrowQuery]);
+  const api = app.ports.api;
+  const server: McpServerStatus = {
+    name: 'notes',
+    sourcePath: 'profile.toml',
+    transport: 'http',
+    status: 'ok',
+    enabled: true,
+    selected: true,
+    oauth: false,
+    signedIn: false,
+    selectionRevision: 'b'.repeat(64),
+  };
+  const permissions: McpToolPermissions = {
+    discover: 'missing',
+    call: 'missing',
+    result: 'missing',
+    tasks: 'missing',
+    scope: 'working-folder',
+    locked: false,
+    busy: 'A voice call is running.',
+  };
+  api.mcpSettings = () =>
+    Promise.resolve({
+      configFiles: [],
+      profileFile: 'profile.toml',
+      configError: false,
+      canManage: true,
+      servers: [server],
+      permissions,
+    });
+  const grant = spyOn(api, 'changeCapabilities')
+    .mockRejectedValueOnce(new ApiError(409, 'Another setting controls these permissions.'))
+    .mockImplementation((change) => {
+      if (change.tools?.mcp_call) Object.assign(permissions, { call: 'allowed', tasks: 'allowed' });
+      else Object.assign(permissions, { discover: 'pending', result: 'pending' });
+      return api.capabilities();
+    });
+  const apply = spyOn(api, 'applyCapabilities').mockImplementation(() => {
+    Object.assign(permissions, { discover: 'allowed', result: 'allowed' });
+    return api.capabilities();
+  });
+  const select = spyOn(api, 'mcpSetSelected')
+    .mockRejectedValueOnce(new ApiError(409, 'The saved connection changed.'))
+    .mockImplementation((input) => {
+      server.selected = input.selected;
+      return Promise.resolve({ saved: true, restartRequired: false });
+    });
+
+  app.ports.env.route.go('/settings/mcp');
+  await render(app);
+  expect(named('Reload Tools for notes')).toBeUndefined();
+  await click('Review tool permissions');
+  expect(page()).toContain('Save now, then apply when the current work finishes.');
+  expect(page()).not.toContain('other working folders using this profile');
+  const box = document.querySelector<HTMLInputElement>(
+    '#mcp-tool-permissions input[type=checkbox]',
+  )!;
+  await push(() => box.click());
+  expect(box.checked).toBe(false);
+  await click('Save permissions');
+  expect(page()).toContain('Another setting controls these permissions.');
+  await click('Save permissions');
+  expect(grant).toHaveBeenLastCalledWith({ tools: { mcp_discover: true } });
+  expect(get('Apply saved permissions')).toHaveProperty('disabled', true);
+  delete permissions.busy;
+  await click('Refresh status');
+  await click('Apply saved permissions');
+  expect(apply).toHaveBeenCalledTimes(1);
+  expect(named('Reload Tools for notes')).toBeDefined();
+  await click('Review tool permissions');
+  expect(page()).toContain('Allow calling discovered tools.');
+  await click('Save permissions');
+  expect(grant).toHaveBeenLastCalledWith({ tools: { mcp_call: true } });
+
+  await click('Remove notes from calls');
+  expect(page()).toContain('Tool calls already sent can finish.');
+  await click('Remove server');
+  expect(page()).toContain('The saved connection changed.');
+  await click('Cancel');
+  await click('Remove notes from calls');
+  await click('Remove server');
+  expect(select).toHaveBeenLastCalledWith({
+    server: 'notes',
+    revision: 'b'.repeat(64),
+    selected: false,
+  });
+  expect(named('Reload Tools for notes')).toBeUndefined();
 });
 
 test('MCP reload shows a server’s complete catalog, retries and keeps the previous result on failure', async () => {
@@ -4216,7 +4514,7 @@ test('search retries, pages with keyboard focus and opens a saved contribution w
     lastActivityAt: items[1]!.time,
   };
   const first = {
-    conversation,
+    conversation: { ...conversation, conversationFolder: { id: 1, name: 'Website' } },
     kind: 'title' as const,
     time: items[0]!.time,
     preview: 'Write the notes · Done',
@@ -4250,6 +4548,7 @@ test('search retries, pages with keyboard focus and opens a saved contribution w
   await enter('notes');
   expect(page()).toContain(first.preview);
   expect(page()).toContain('In inventory');
+  expect(page()).toContain('Folder: Website');
 
   fail = true;
   get('Show more results').focus();

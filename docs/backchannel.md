@@ -415,7 +415,8 @@ back-channel questions. Its recap lists recent outcomes and open questions
 in separate pages of up to five. Recent means after the last confirmed call
 end at each origin when that boundary is available. If no boundary exists,
 the result is marked unclassified. `history` includes earlier outcomes.
-The current conversation keeps using `conversation_updates`.
+The current conversation keeps using `conversation_updates`. Moving an origin
+to a display folder such as Archive preserves its inbox items and reply path.
 
 An inbox item identifies its origin conversation and its saved execution or
 message ID. Questions also identify the display sender and authenticated

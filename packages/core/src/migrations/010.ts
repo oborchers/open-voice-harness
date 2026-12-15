@@ -1,17 +1,16 @@
 export const migration10 = {
   version: 10,
   sql: `
-    CREATE INDEX sessions_folder ON sessions(folder);
-    CREATE INDEX transcript_inbox_outcomes ON transcript(session_id,sequence)
-      WHERE json_extract(value,'$.toolEvent.kind')='agent_result'
-         OR (json_extract(value,'$.toolEvent.kind')='task_reply'
-             AND json_extract(value,'$.toolEvent.state') IN ('completed','failed','cancelled','unknown'));
-    CREATE INDEX records_inbox_questions ON records(session_id,json_extract(value,'$.data.createdAt') DESC)
-      WHERE kind='msg' AND json_extract(value,'$.data.type')='ask'
-        AND state NOT IN ('answered','expired','withdrawn','superseded');
-    CREATE INDEX records_inbox_notices ON records(lower(json_extract(value,'$.data.sharedTopic')),
-      json_extract(value,'$.data.createdAt') DESC,id DESC)
-      WHERE kind='msg' AND json_extract(value,'$.data.type')='notify'
-        AND json_type(value,'$.data.sharedTopic')='text';
+    CREATE TABLE conversation_folders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      working_folder TEXT NOT NULL,
+      name TEXT NOT NULL,
+      UNIQUE (working_folder, name)
+    );
+    CREATE INDEX conversation_folders_scope ON conversation_folders(working_folder,id);
+
+    ALTER TABLE conversations ADD COLUMN conversation_folder_id INTEGER REFERENCES conversation_folders(id);
+    CREATE INDEX conversations_conversation_folder
+      ON conversations(conversation_folder_id,ordinal) WHERE conversation_folder_id IS NOT NULL;
   `,
 };

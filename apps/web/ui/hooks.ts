@@ -119,12 +119,12 @@ function titledConversation(value: JsonValue): Conversation | undefined {
     return value as unknown as Conversation;
 }
 
-export function useConversations({ api }: Ports, revision: string) {
+export function useConversations({ api }: Pick<Ports, 'api'>, revision: string, folderId?: number) {
   const [page, setPage] = useState<ConversationPage>();
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let current = true;
-    api.conversations().then(
+    api.conversations(undefined, folderId).then(
       (next) => {
         if (!current) return;
         setPage(next);
@@ -135,10 +135,10 @@ export function useConversations({ api }: Ports, revision: string) {
     return () => {
       current = false;
     };
-  }, [api, revision]);
+  }, [api, revision, folderId]);
   const loadMore = useCallback(() => {
     if (page?.nextCursor === undefined) return;
-    api.conversations(page.nextCursor).then(
+    api.conversations(page.nextCursor, folderId).then(
       (next) =>
         // A list reloaded in the meantime wins over this older page.
         setPage((current) =>
@@ -148,8 +148,23 @@ export function useConversations({ api }: Ports, revision: string) {
         ),
       () => setFailed(true),
     );
-  }, [api, page]);
-  return { page, failed, loadMore };
+  }, [api, page, folderId]);
+  const updateFolder = (updated: Conversation) => {
+    setPage(
+      (current) =>
+        current && {
+          ...current,
+          conversations: current.conversations.map((entry) => {
+            if (entry.id !== updated.id) return entry;
+            const next = { ...entry };
+            if (updated.conversationFolder) next.conversationFolder = updated.conversationFolder;
+            else delete next.conversationFolder;
+            return next;
+          }),
+        },
+    );
+  };
+  return { page, failed, loadMore, updateFolder, revision };
 }
 
 export interface History {

@@ -13,6 +13,7 @@ import type {
   McpConnectionCheck,
   McpConnectionCheckInput,
   McpEnabledInput,
+  McpSelectionInput,
   McpSignIn,
   McpToolReload,
 } from '@ovh/core/contracts';
@@ -33,6 +34,8 @@ import type {
   RuleFiles,
   Conversation,
   ConversationAttachment,
+  ConversationFolder,
+  ConversationFolderPage,
   TypedMessage,
   TypedMessageInput,
   ConversationPage,
@@ -74,6 +77,7 @@ export interface Api {
   mcpSettings(): Promise<McpSettings>;
   mcpSaveConnection(input: McpConnectionInput): Promise<McpConnectionChange>;
   mcpSetEnabled(input: McpEnabledInput): Promise<McpConnectionChange>;
+  mcpSetSelected(input: McpSelectionInput): Promise<McpConnectionChange>;
   mcpCheckSaved(input: McpConnectionCheckInput): Promise<McpConnectionCheck>;
   mcpSignIn(server: string): Promise<McpSignIn>;
   mcpSignOut(server: string): Promise<void>;
@@ -97,7 +101,12 @@ export interface Api {
   setApprovalMode(mode: 'ask' | 'auto'): Promise<void>;
   callStatus(signal?: AbortSignal): Promise<CallStatus>;
   endDisplayedCall(id: string): Promise<CallEnd>;
-  conversations(cursor?: number): Promise<ConversationPage>;
+  conversations(cursor?: number, folderId?: number): Promise<ConversationPage>;
+  conversationFolders(cursor?: number): Promise<ConversationFolderPage>;
+  createConversationFolder(name: string): Promise<ConversationFolder>;
+  renameConversationFolder(id: number, name: string): Promise<ConversationFolder>;
+  deleteConversationFolder(id: number): Promise<ConversationFolder>;
+  moveConversation(id: string, folderId: number | null): Promise<Conversation>;
   searchConversations(
     query: string,
     cursor?: string,
@@ -141,6 +150,7 @@ export class ApiError extends Error {
   }
 }
 const base = '/v1/conversations';
+const folders = `${base}/folders`;
 const mcpSettings = '/v1/settings/mcp';
 
 async function failure(response: Response): Promise<ApiError> {
@@ -268,6 +278,7 @@ function mcpSettingsApi(
   | 'mcpSettings'
   | 'mcpSaveConnection'
   | 'mcpSetEnabled'
+  | 'mcpSetSelected'
   | 'mcpCheckSaved'
   | 'mcpSignIn'
   | 'mcpSignOut'
@@ -277,6 +288,7 @@ function mcpSettingsApi(
     mcpSettings: () => json(mcpSettings),
     mcpSaveConnection: (input) => json(`${mcpSettings}/connection`, 'PUT', input),
     mcpSetEnabled: (input) => json(`${mcpSettings}/enabled`, 'PUT', input),
+    mcpSetSelected: (input) => json(`${mcpSettings}/selection`, 'PUT', input),
     mcpCheckSaved: (input) => json(`${mcpSettings}/check-saved`, 'POST', input),
     mcpSignIn: (server) => json(`${mcpSettings}/sign-in`, 'POST', { server }),
     mcpReloadTools: (server) => json(`${mcpSettings}/reload-tools`, 'POST', { server }),
@@ -319,9 +331,16 @@ function conversationReads(
 ): Pick<
   Api,
   'conversations' | 'searchConversations' | 'view' | 'conversationUsage' | 'downloadAttachment'
-> {
+> &
+  ReturnType<typeof conversationFolderApi> {
   return {
-    conversations: (cursor) => json(cursor === undefined ? base : `${base}?cursor=${cursor}`),
+    ...conversationFolderApi(json),
+    conversations: (cursor, folderId) => {
+      const params = new URLSearchParams();
+      if (cursor !== undefined) params.set('cursor', String(cursor));
+      if (folderId !== undefined) params.set('folderId', String(folderId));
+      return json(params.size ? `${base}?${params}` : base);
+    },
     searchConversations: (query, cursor, signal) => {
       const params = new URLSearchParams({ q: query });
       if (cursor) params.set('cursor', cursor);
@@ -342,6 +361,26 @@ function conversationReads(
         credentials: 'same-origin',
         ...(signal ? { signal } : {}),
       }).then(jsonResponse<ConversationUsage>),
+  };
+}
+
+function conversationFolderApi(
+  json: Json,
+): Pick<
+  Api,
+  | 'conversationFolders'
+  | 'createConversationFolder'
+  | 'renameConversationFolder'
+  | 'deleteConversationFolder'
+  | 'moveConversation'
+> {
+  return {
+    conversationFolders: (cursor) =>
+      json(cursor === undefined ? folders : `${folders}?cursor=${cursor}`),
+    createConversationFolder: (name) => json(folders, 'POST', { name }),
+    renameConversationFolder: (id, name) => json(`${folders}/${id}`, 'PATCH', { name }),
+    deleteConversationFolder: (id) => json(`${folders}/${id}`, 'DELETE'),
+    moveConversation: (id, folderId) => json(`${base}/${id}/folder`, 'PUT', { folderId }),
   };
 }
 

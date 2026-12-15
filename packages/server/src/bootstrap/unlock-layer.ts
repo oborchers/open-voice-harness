@@ -192,6 +192,15 @@ function layerOf(draft: Draft, previous: ConfigLayer): ConfigLayer {
   };
 }
 
+export function mcpToolGrants(tools: NonNullable<CapabilityChange['tools']>): string[] {
+  return [
+    ...(tools.mcp_discover ? ['mcp_discover', 'mcp_list'] : []),
+    ...(tools.mcp_call ? ['mcp_call'] : []),
+    ...(tools.mcp_call || tools.mcp_tasks ? ['mcp_tasks'] : []),
+    ...(tools.mcp_discover || tools.mcp_call || tools.mcp_result ? ['mcp_result'] : []),
+  ];
+}
+
 function setTools(
   draft: Draft,
   state: UnlockState,
@@ -202,6 +211,7 @@ function setTools(
     if (on !== undefined) toggle(draft, state, name, on);
     if (on && interactiveBuiltins.has(name)) toggle(draft, state, 'request_answer', true);
   }
+  for (const name of mcpToolGrants(tools)) toggle(draft, state, name, true);
 }
 
 function setVoiceWork(draft: Draft, voiceWork: NonNullable<CapabilityChange['voiceWork']>) {

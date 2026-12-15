@@ -139,6 +139,11 @@ export function ProviderCloseReason(data: unknown): data is import('../contracts
 export function ConversationId(data: unknown): data is import('../contracts/generated').ConversationId;
 export function TaskText(data: unknown): data is import('../contracts/generated').TaskText;
 export function EffectGuarantee(data: unknown): data is import('../contracts/generated').EffectGuarantee;
+export function ConversationFolderKey(data: unknown): data is import('../contracts/generated').ConversationFolderKey;
+export function ConversationFolderName(data: unknown): data is import('../contracts/generated').ConversationFolderName;
+export function ConversationFolder(data: unknown): data is import('../contracts/generated').ConversationFolder;
+export function ConversationFolderPage(data: unknown): data is import('../contracts/generated').ConversationFolderPage;
+export function ConversationFolderMove(data: unknown): data is import('../contracts/generated').ConversationFolderMove;
 export function Conversation(data: unknown): data is import('../contracts/generated').Conversation;
 export function ConversationRename(data: unknown): data is import('../contracts/generated').ConversationRename;
 export function SecretReference(data: unknown): data is import('../contracts/generated').SecretReference;
@@ -279,8 +284,11 @@ export function McpConnectionPreferences(data: unknown): data is import('../cont
 export function McpConnectionChange(data: unknown): data is import('../contracts/generated').McpConnectionChange;
 export function McpConnectionCheck(data: unknown): data is import('../contracts/generated').McpConnectionCheck;
 export function McpConnectionCheckInput(data: unknown): data is import('../contracts/generated').McpConnectionCheckInput;
+export function McpConnectionRevision(data: unknown): data is import('../contracts/generated').McpConnectionRevision;
+export function McpSelectionInput(data: unknown): data is import('../contracts/generated').McpSelectionInput;
 export function McpServerStatus(data: unknown): data is import('../contracts/generated').McpServerStatus;
 export function McpSettings(data: unknown): data is import('../contracts/generated').McpSettings;
+export function McpToolPermissions(data: unknown): data is import('../contracts/generated').McpToolPermissions;
 export function McpSignIn(data: unknown): data is import('../contracts/generated').McpSignIn;
 export function McpReloadedTool(data: unknown): data is import('../contracts/generated').McpReloadedTool;
 export function McpToolReload(data: unknown): data is import('../contracts/generated').McpToolReload;

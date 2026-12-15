@@ -1,4 +1,5 @@
 import { searchEntryPages, searchHistories, type SearchQuery } from './conversation-search';
+import { ConversationFolders } from './conversation-folders';
 import { ConversationTitles } from './conversation-titles';
 import { ModelHistory, voiceModelVisible } from './model-history';
 import { conversationId } from './backend-contracts';
@@ -42,6 +43,8 @@ interface Metadata {
   created_at: string;
   activity_at: string;
   title: string;
+  folder_id: number | null;
+  folder_name: string | null;
   title_state: Conversation['titleSource'] | 'attempted' | null;
 }
 type OrderedConversation = Metadata & { ordinal: number };
@@ -49,6 +52,9 @@ interface Row {
   sequence: number;
   value: string;
 }
+const conversationRows = `SELECT c.*,f.id AS folder_id,f.name AS folder_name
+  FROM conversations c JOIN sessions s ON s.id=c.session_id
+  LEFT JOIN conversation_folders f ON f.id=c.conversation_folder_id AND f.working_folder=s.folder`;
 const transcriptReference = `CAST(sequence AS TEXT) AS id,sequence,json_extract(value,'$.time') AS time`;
 const modelTranscript = "json_extract(value,'$.role')='assistant'";
 const inlineTextBytes = 4096;
@@ -78,6 +84,7 @@ interface PendingRecording {
 }
 /** One durable session is one conversation, independent of call/provider generations. */
 export class Conversations {
+  readonly folders: ConversationFolders;
   readonly titles: ConversationTitles;
   readonly modelHistory: ModelHistory;
   readonly inbox: InboxRows;
@@ -87,6 +94,7 @@ export class Conversations {
     private readonly clock: Clock,
     digest: Digest,
   ) {
+    this.folders = new ConversationFolders(db);
     this.titles = new ConversationTitles(db);
     this.modelHistory = new ModelHistory(db, digest, clock);
     this.inbox = new InboxRows(db);
@@ -115,9 +123,7 @@ export class Conversations {
   get(folder: string, id: ConversationId): Conversation {
     const sessionId = parseId('ses', id.replace(/^conv_/, 'ses_'));
     const row = this.db
-      .query(
-        'SELECT c.* FROM conversations c JOIN sessions s ON s.id=c.session_id WHERE c.session_id=? AND s.folder=?',
-      )
+      .query(`${conversationRows} WHERE c.session_id=? AND s.folder=?`)
       .get(sessionId, folder) as Metadata | null;
     if (!row) throw new ConversationMissing('Conversation not found');
     return this.metadata(row);
@@ -130,6 +136,9 @@ export class Conversations {
       sessionId: row.session_id,
       title: source ? row.title : this.openingTitle(row.session_id) || 'New conversation',
       ...(source ? { titleSource: source } : {}),
+      ...(row.folder_id !== null && row.folder_name !== null
+        ? { conversationFolder: { id: row.folder_id, name: row.folder_name } }
+        : {}),
       createdAt: row.created_at,
       lastActivityAt: row.activity_at,
     };
@@ -140,6 +149,7 @@ export class Conversations {
         .query(
           `SELECT 1 FROM conversations WHERE session_id=?1
       AND title_state IS NULL
+      AND conversation_folder_id IS NULL
       AND (SELECT json_extract(value,'$.clientGen') FROM sessions WHERE id=?1)=0
       AND NOT EXISTS (SELECT 1 FROM transcript WHERE session_id=?1)
       AND NOT EXISTS (SELECT 1 FROM records WHERE session_id=?1)
@@ -209,8 +219,14 @@ export class Conversations {
     }
     return transcriptTitle(text);
   }
-  list(folder: string, limit: number, cursor = Number.MAX_SAFE_INTEGER): ConversationPage {
-    const rows = this.ordered(folder, cursor, limit + 1);
+  list(
+    folder: string,
+    limit: number,
+    cursor = Number.MAX_SAFE_INTEGER,
+    folderId?: number,
+  ): ConversationPage {
+    if (folderId !== undefined) this.folders.get(folder, folderId);
+    const rows = this.ordered(folder, cursor, limit + 1, folderId);
     return {
       conversations: rows.slice(0, limit).map((row) => this.metadata(row)),
       selectedId: conversationId(this.selected(folder)!),
@@ -220,12 +236,24 @@ export class Conversations {
   search(folder: string, query: SearchQuery, continueSearch?: () => Promise<boolean>) {
     return searchHistories(this.searchHistory(folder, query.after?.ordinal), query, continueSearch);
   }
-  private ordered(folder: string, before: number, limit: number): OrderedConversation[] {
+  private ordered(
+    folder: string,
+    before: number,
+    limit: number,
+    folderId?: number,
+  ): OrderedConversation[] {
+    const filter = folderId === undefined ? '' : 'AND c.conversation_folder_id=?4';
     return this.db
       .query(
-        'SELECT c.* FROM conversations c JOIN sessions s ON s.id=c.session_id WHERE s.folder=? AND c.ordinal<? ORDER BY c.ordinal DESC LIMIT ?',
+        `${conversationRows}
+        WHERE s.folder=?1 AND c.ordinal<?2 ${filter} ORDER BY c.ordinal DESC LIMIT ?3`,
       )
-      .all(folder, before, limit) as OrderedConversation[];
+      .all(
+        folder,
+        before,
+        limit,
+        ...(folderId === undefined ? [] : [folderId]),
+      ) as OrderedConversation[];
   }
   private *searchHistory(folder: string, ordinal?: number) {
     let before = ordinal === undefined ? Number.MAX_SAFE_INTEGER : ordinal + 1;

@@ -164,6 +164,7 @@ test('public OAuth requires the same signed-in browser session, independent of s
   for (const [action, body] of [
     ['connection', { server: 'fixture', url: app.peer.url }],
     ['enabled', { server: 'linear', enabled: false }],
+    ['selection', { server: 'linear', selected: true, revision: '0'.repeat(64) }],
   ] as const) {
     const reply = await app.request(`${path}/${action}`, {
       method: 'PUT',
@@ -173,6 +174,12 @@ test('public OAuth requires the same signed-in browser session, independent of s
     expect(await reply.json()).toEqual({ error: 'Local operator required' });
     expect(reply.status).toBe(403);
   }
+  const grant = await app.request('/v1/settings/capabilities', {
+    method: 'PUT',
+    headers: { Cookie: first, Origin: app.origin, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ tools: { mcp_discover: true, mcp_call: true } }),
+  });
+  expect(grant.status).toBe(403);
   expect((await write(app, 'sign-in', 'linear', first, 'https://foreign.example')).status).toBe(
     403,
   );
