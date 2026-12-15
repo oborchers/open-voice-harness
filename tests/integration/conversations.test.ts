@@ -21,6 +21,7 @@ import type {
   MessageView,
   SessionId,
   Snapshot,
+  Task,
   TaskId,
 } from '@ovh/core/contracts';
 import type { AgentBackendFactory } from '../../packages/server/src/bootstrap/agent-backends';
@@ -145,10 +146,10 @@ function call(url: string, selection?: ConversationSelection) {
 }
 
 async function runningTask(store: ReturnType<typeof fixture>['runtime']['store'], id: TaskId) {
-  const started = Promise.withResolvers<NonNullable<ReturnType<typeof store.record>>>();
+  const started = Promise.withResolvers<Task>();
   const check = () => {
     const task = store.record(id);
-    if (task?.state === 'running') started.resolve(task);
+    if (task && 'conversationId' in task && task.state === 'running') started.resolve(task);
   };
   const unsubscribe = store.subscribe(check);
   const timeout = setTimeout(() => started.reject(new Error('Agent did not start')), 3000);
@@ -1059,6 +1060,8 @@ test('deleting a completed external job keeps retries from starting another back
     expect((await client.mcp('agent_submit', input)).error).toMatchObject({
       message: deletedRetry,
     });
+    expect(submissions()).toEqual([taskId]);
+    expect(f.runtime.store.snapshot(b).tasks).toEqual([]);
 
     f.restart();
     const retried = await client.rest('agents/submit', input);
