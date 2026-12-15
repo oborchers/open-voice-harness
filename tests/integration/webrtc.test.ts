@@ -187,6 +187,100 @@ function peer() {
 }
 const events: LiveSocketEvents = { open() {}, message() {}, error() {}, closed() {} };
 
+test('GPT-Live WebRTC uses sideband captions for one title through the text connection', async () => {
+  const rtc = peer();
+  const config = options(
+    '',
+    `config_version=1
+[profile]
+prompt="Fixture voice profile"
+language="de"
+conversation_title_model="text"
+[profile.live]
+adapter="gpt-live"
+[profile.live.adapters.gpt-live]
+model="gpt-live-1.1"
+responsesModel="test-backend"
+transport="webrtc"
+[profile.dispatcher]
+adapter="openai-compatible"
+api="chat-completions"
+base_url="http://127.0.0.1:1/v1"
+model="fixture-title"
+context_window_tokens=4096
+input_cost_per_token=0
+output_cost_per_token=0
+`,
+  );
+  const bodies: string[] = [];
+  const app = start(config, {
+    webRtc: rtc.provider,
+    textModelHttp: (_url, init) => {
+      if (typeof init?.body !== 'string') throw new Error('Expected model JSON');
+      bodies.push(init.body);
+      return Promise.resolve(
+        Response.json({
+          id: 'title-fixture',
+          model: 'fixture-title',
+          created: 1,
+          choices: [
+            {
+              index: 0,
+              message: { role: 'assistant', content: 'Papier für die Druckerei' },
+              finish_reason: 'stop',
+            },
+          ],
+          usage: { prompt_tokens: 40, completion_tokens: 5, total_tokens: 45 },
+        }),
+      );
+    },
+  });
+  const title = Promise.withResolvers<string>();
+  const off = app.store.subscribe((event) => {
+    if (event.type === 'conversation.title') title.resolve(event.sessionId);
+  });
+  try {
+    const b = browser(app.url);
+    await b.opened;
+    b.send({ type: 'hello', version: 1, capabilities: ['rtc'], newStart: true });
+    const { clientGen, providerGen, playbackEpoch } = (await b.until(
+      'welcome',
+    )) as unknown as AudioWelcome;
+    await b.until('rtc.offer_requested');
+    b.send({ type: 'webrtc_offer', clientGen, providerGen, playbackEpoch, sdp: offer });
+    await b.until('ready');
+    rtc.sockets[0]!.send(
+      JSON.stringify({
+        type: 'session.input_transcript.delta',
+        event_id: 'text',
+        delta: 'Die Druckerei sucht neues Papier.',
+      }),
+    );
+    rtc.sockets[0]!.send(
+      JSON.stringify({
+        type: 'session.output_transcript.delta',
+        event_id: 'answer',
+        delta: 'Ich empfehle Recyclingpapier.',
+      }),
+    );
+    const owningSession = parseId('ses', await title.promise);
+    expect(
+      app.store.conversations.get(
+        app.store.session(owningSession).folder,
+        conversationId(owningSession),
+      ).title,
+    ).toBe('Papier für die Druckerei');
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]).toContain('Die Druckerei sucht neues Papier.');
+    expect(rtc.requests).toHaveLength(1);
+    b.send({ type: 'finish' });
+    await b.closed;
+  } finally {
+    off();
+    app.close();
+  }
+});
+
 for (const language of ['de-DE', null]) {
   test(`WebRTC startup sends only the configured language instruction (${language ?? 'provider default'})`, async () => {
     const rtc = peer();
