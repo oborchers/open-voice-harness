@@ -110,17 +110,19 @@ function CallControls({
         </Button>
       )}
       {active && <Mute muted={muted === true} toggle={toggleMute} />}
-      <Button
-        variant={starting ? 'outline' : 'danger'}
-        size={starting || reconnecting ? 'md' : 'icon'}
-        aria-label={starting ? 'Cancel' : reconnecting ? 'Cancel reconnecting' : 'End conversation'}
-        disabled={state.phase === 'ending'}
-        onClick={finish}
-      >
-        <PhoneOff className="size-4" aria-hidden="true" />
-        {starting && 'Cancel'}
-        {reconnecting && 'Cancel reconnecting'}
-      </Button>
+      {finish && (
+        <Button
+          variant={starting ? 'outline' : 'danger'}
+          size={starting || reconnecting ? 'md' : 'icon'}
+          aria-label={starting ? 'Cancel' : 'End call'}
+          disabled={state.phase === 'ending'}
+          onClick={finish}
+        >
+          <PhoneOff className="size-4" aria-hidden="true" />
+          {starting && 'Cancel'}
+          {reconnecting && 'End call'}
+        </Button>
+      )}
     </>
   );
 }

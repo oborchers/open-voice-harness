@@ -129,6 +129,43 @@
   }
 }
 
+.call-view {
+  position: fixed;
+  inset: var(--visible-top, 0) 0 auto;
+  margin: 0;
+  width: 100%;
+  max-width: none;
+  height: var(--visible-height, 100dvh);
+  max-height: none;
+  overflow: hidden;
+}
+
+.call-view-insets {
+  padding-inline: max(0.75rem, env(safe-area-inset-left)) max(0.75rem, env(safe-area-inset-right));
+}
+
+.call-workspace {
+  container: call-workspace / size;
+  padding-top: env(safe-area-inset-top);
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+}
+
+.workspace-current-call {
+  flex-shrink: 0;
+}
+
+@container call-workspace (height < 24rem) {
+  .call-workspace > main {
+    overflow-y: auto;
+  }
+  .workspace-current-call {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    order: -1;
+  }
+}
+
 /* Arriving speech: each new word fades in once. */
 @media (prefers-reduced-motion: no-preference) {
   .word {

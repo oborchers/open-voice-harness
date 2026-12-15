@@ -31,6 +31,7 @@ afterAll(unregisterDom);
 const { act } = await import('react');
 const { mountApp, browserPorts } = await import('../../apps/web/ui/mount');
 const { narrowQuery } = await import('../../apps/web/platform/browser');
+const { fitVisualViewport } = await import('../../apps/web/platform/visual-viewport');
 const { refuse } = await import('../../apps/web/ui/thread');
 
 let unmount = () => {};
@@ -93,6 +94,140 @@ async function openMenu(trigger: HTMLElement) {
   await settle();
 }
 const openOptions = (title: string) => openMenu(get(`Options for ${title}`));
+
+const phoneCallView = () =>
+  document.querySelector<HTMLDialogElement>('dialog[aria-label="Call view"]')!;
+const phoneAction = (name: string) =>
+  [...phoneCallView().querySelectorAll('button')].find(
+    (button) => (button.getAttribute('aria-label') ?? button.textContent.trim()) === name,
+  )!;
+
+test('the call layout fits the visual viewport with a keyboard and respects pinch zoom', () => {
+  const element = document.createElement('div');
+  const descriptor = Object.getOwnPropertyDescriptor(window, 'visualViewport');
+  const viewport = Object.assign(new EventTarget(), { height: 300, offsetTop: 40, scale: 1 });
+  Object.defineProperty(window, 'visualViewport', { configurable: true, value: viewport });
+  try {
+    const stop = fitVisualViewport(element);
+    expect(element.style.getPropertyValue('--visible-height')).toBe('300px');
+    expect(element.style.getPropertyValue('--visible-top')).toBe('40px');
+    viewport.offsetTop = 80;
+    viewport.dispatchEvent(new Event('scroll'));
+    expect(element.style.getPropertyValue('--visible-top')).toBe('80px');
+    viewport.scale = 2;
+    viewport.dispatchEvent(new Event('resize'));
+    expect(element.style.getPropertyValue('--visible-height')).toBe('100dvh');
+    stop();
+    viewport.dispatchEvent(new Event('scroll'));
+    expect(element.style.getPropertyValue('--visible-height')).toBe('');
+  } finally {
+    if (descriptor) Object.defineProperty(window, 'visualViewport', descriptor);
+    else Reflect.deleteProperty(window, 'visualViewport');
+  }
+});
+
+test('the local call view keeps microphone, output, warnings and input with their owner', async () => {
+  const app = fakes([narrowQuery]);
+  let call: CallStatus['call'] = null;
+  app.ports.api.callStatus = () => Promise.resolve({ call });
+  await render(app);
+  await click('Start conversation');
+  call = {
+    id: 'local',
+    conversationId: conversationId(1),
+    title: 'Release notes',
+    state: 'ready',
+    durationSeconds: 10,
+  };
+  await push(app.env.tick);
+  await click('Open call view');
+  expect(phoneCallView().open).toBe(true);
+  await push(() => {
+    app.playing(true);
+    app.events().event(record(task()));
+    app.events().event(record(permission()));
+    app.events().event(
+      record({
+        ...permission(),
+        id: 'req_00000000000000000000000002',
+        kind: 'input',
+        data: { input: { question: 'Which day?' } },
+      }),
+    );
+  });
+  expect(phoneCallView().textContent).toContain('Speaking');
+  expect(phoneCallView().textContent).toContain('From an agent');
+  expect(phoneCallView().textContent).toContain('For Fix the import test');
+  await push(() => phoneAction('Mute microphone').click());
+  expect(phoneCallView().textContent).toContain('Microphone muted');
+  await push(() => phoneAction('Interrupt').click());
+  await push(() => phoneAction('Unmute microphone').click());
+  await push(() => app.status('provider_expiring'));
+  expect(phoneCallView().textContent).toContain('The voice provider is about to disconnect.');
+  await push(() => app.status('idle_warning', 'active', 'Quiet call ending soon.'));
+  expect(phoneCallView().textContent).toContain('Quiet call ending soon.');
+  await push(() => phoneAction('Continue').click());
+  await push(() => phoneCallView().dispatchEvent(new Event('cancel', { cancelable: true })));
+  expect(phoneCallView().open).toBe(false);
+  expect(app.log.filter((line) => /^(mute|stop|finish|continue call)/.test(line))).toEqual([
+    'mute true',
+    'stop',
+    'mute false',
+    'continue call',
+  ]);
+  await click('Open call view');
+  await push(() => phoneAction('End call').click());
+  call = null;
+  await push(app.env.tick);
+  expect(phoneCallView().textContent).toContain('Call ended');
+  expect(app.log.filter((line) => line === 'finish')).toHaveLength(1);
+});
+
+test('the observed call view keeps its target while an end request is uncertain', async () => {
+  const app = fakes();
+  app.auth = 'signed-in';
+  let offline = false;
+  let call: CallStatus['call'] = {
+    id: 'original',
+    conversationId: conversationId(2),
+    title: 'Sample call',
+    device: 'iPhone',
+    state: 'disconnected',
+    durationSeconds: 15,
+  };
+  app.ports.api.callStatus = () =>
+    offline ? Promise.reject(new Error('Offline')) : Promise.resolve({ call });
+  const end = Promise.withResolvers<{ ended: boolean }>();
+  const targets: string[] = [];
+  app.ports.api.endDisplayedCall = (id) => {
+    targets.push(id);
+    return end.promise;
+  };
+  await render(app);
+  await click('Open call view');
+  expect(phoneCallView().textContent).toContain('Call connection lost');
+  expect(phoneAction('Mute microphone')).toBeUndefined();
+  offline = true;
+  await push(app.env.tick);
+  expect(phoneCallView().textContent).toContain('Call status unavailable');
+  expect(phoneAction('End call').disabled).toBe(true);
+  offline = false;
+  await push(app.env.tick);
+  await push(() => phoneAction('End call').click());
+  expect(phoneCallView().textContent).toContain('Ending call');
+  await push(() => end.reject(new Error('Lost response')));
+  expect(phoneCallView().textContent).toContain('Could not confirm that the call ended.');
+  expect(phoneAction('End call').disabled).toBe(false);
+  call = { ...call, id: 'successor', title: 'Successor call' };
+  await push(app.env.tick);
+  expect(phoneCallView().textContent).toContain('Call ended');
+  expect(phoneCallView().textContent).not.toContain('Successor call');
+  expect(phoneAction('End call')).toBeUndefined();
+  expect(targets).toEqual(['original']);
+  await push(() => phoneAction('History').click());
+  expect(phoneCallView().open).toBe(false);
+  expect(app.log).not.toContain('finish');
+});
 
 test('a hidden workspace refreshes on return and keeps an uncertain hangup visible', async () => {
   const app = fakes();
@@ -203,7 +338,7 @@ test('start, interrupt and end run one call and failures are explained', async (
   expect(page()).toContain('Speak after the tone.');
   expect(named('Resume conversation')).toBeUndefined();
   await click('Interrupt');
-  await click('End conversation');
+  await click('End call');
   expect(app.log.filter((line) => line === 'stop' || line === 'finish')).toEqual([
     'stop',
     'finish',
@@ -220,7 +355,7 @@ test('start, interrupt and end run one call and failures are explained', async (
   app.fail.delete('start');
   app.fail.add('finish');
   await click('Start conversation');
-  await click('End conversation');
+  await click('End call');
   expect(page()).toContain('Audio could not be closed');
 });
 test('the call header discloses context provenance and clears the value on hangup', async () => {
@@ -248,7 +383,7 @@ test('the call header discloses context provenance and clears the value on hangu
   }
   expect(page()).toContain('fixture-model');
   expect(page()).toContain('Estimated (fixture-adapter)');
-  await click('End conversation');
+  await click('End call');
   expect(named('Context window. 0% used, estimated')).toBeUndefined();
   await click('Resume conversation');
   expect(named('Context window. Context value missing')).toBeDefined();
@@ -272,7 +407,7 @@ test('the idle warning can be dismissed by continuing, and the provider warning 
   expect(page()).not.toContain('The voice provider is about to disconnect.');
   await push(() => app.status('idle_warning'));
   expect(page()).toContain('The call is about to end.');
-  await click('End conversation');
+  await click('End call');
   expect(named('Continue')).toBeUndefined();
 });
 
@@ -292,7 +427,7 @@ test('opening a conversation only reads it; Resume selects it and starts the cal
   expect(page()).toContain('Write the notes');
   await click('Import test');
   expect(page()).toContain('Call in progress');
-  await click('End');
+  await click('End call');
   expect(app.log).toContain('finish');
   await click('Show older');
   expect(named('Older')).toBeDefined();
@@ -354,7 +489,7 @@ test('copy uses the original text of just the selected answer as it grows', asyn
   expect(app.env.values.get('clipboard')).toBe(first.text + continuation);
   await push(() => buttons[1]!.click());
   expect(app.env.values.get('clipboard')).toBe(second.text);
-  expect(get('End conversation')).toBeDefined();
+  expect(get('End call')).toBeDefined();
 });
 
 test('clipboard denial keeps the growing raw answer available for manual selection and retry', async () => {
@@ -1993,9 +2128,9 @@ test('setup validates the chosen source and optional limit then starts the regul
   expect(page()).toContain('The connection took too long');
   app.gate = Promise.resolve();
   await click('Start conversation');
-  expect(get('End conversation')).toBeDefined();
+  expect(get('End call')).toBeDefined();
   expect(app.env.readSetupProgress()).toBeUndefined();
-  await click('End conversation');
+  await click('End call');
   expect(page()).not.toContain('Start your first conversation');
   await push(() => pending.resolve());
 });
@@ -2129,7 +2264,7 @@ test('a provider failure before the first audio keeps Home available for retry',
   app.fail.delete('provider');
   await click('Start conversation');
   expect(named('Interrupt')).toBeDefined();
-  await click('End conversation');
+  await click('End call');
   await click('New conversation');
   expect(get('Start conversation').closest('[role=group]')).toBeNull();
   expect(page()).toContain('Ready to start');
@@ -2148,7 +2283,7 @@ test('a running call and the address survive the settings page', async () => {
   expect(app.log).not.toContain('finish');
   await click('Back to call');
   expect(app.ports.env.route.path()).toBe('/');
-  expect(get('End conversation')).toBeDefined();
+  expect(get('End call')).toBeDefined();
 });
 
 test('API keys replaces a stored key and explains the ones it cannot change', async () => {

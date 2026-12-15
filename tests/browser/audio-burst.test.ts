@@ -91,7 +91,7 @@ async function verifyBurst(browser: Browser, urls: ProbeUrls, trim: boolean): Pr
       .getByRole('button', { name: 'Start conversation', exact: true })
       .click({ timeout: 5_000 });
     await page
-      .getByRole('button', { name: 'End conversation', exact: true })
+      .getByRole('button', { name: 'End call', exact: true })
       .waitFor({ timeout: 5_000 });
     const metrics = await waitForPlayback(urls.playback);
     expect(metrics).toMatchObject({ burstSamples, silenceSamples, trim });
