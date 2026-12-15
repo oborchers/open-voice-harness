@@ -16,6 +16,7 @@
 - See total call time and estimated direct API costs for the conversation you are reading. The usage details show available measurements, pricing sources, billing routes and gaps.
 - Copy the original text of a single spoken or typed answer from its transcript entry. If the clipboard is unavailable, the answer remains available for manual selection.
 - Save a local copy of the runtime database before a schema upgrade, including when a token command opens it first.
+- Run `ovh update` to refresh a verified installer-managed archive or see how to update a Homebrew or source installation. Restart OVH separately to use the update.
 - See how agents run delegated work alongside the call's reasoning model. Tasks keep their original execution route in conversation history.
 - Download a conversation's stored transcript as UTF-8 Markdown from its options menu. The file includes timestamps, speakers, tool activity and attachment references, with notes for interrupted playback and missing files.
 - Rename any conversation from its options menu. A profile can also opt into one short topic title through a configured text or summary model.

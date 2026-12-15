@@ -6,15 +6,20 @@ main() {
   fail() { printf 'ovh installer: %s\n' "$*" >&2; exit 1; }
   version=latest
   archive=
+  update_from=
   prefix=${OVH_INSTALL_PREFIX:-${HOME:?HOME is required}/.local}
   while [ "$#" -gt 0 ]; do
     case "$1" in
-      --version|--prefix|--archive)
+      --version|--prefix|--archive|--update-from)
         [ "$#" -ge 2 ] || fail "$1 needs a value"
         case "$1" in
           --version) version=$2 ;;
           --prefix) prefix=$2 ;;
           --archive) [ -n "$2" ] || fail '--archive needs a path'; archive=$2 ;;
+          --update-from)
+            [ "${#2}" -eq 64 ] || fail 'Invalid installed archive digest'
+            case "$2" in *[!0-9a-f]*) fail 'Invalid installed archive digest' ;; esac
+            update_from=$2 ;;
         esac
         shift 2 ;;
       --help|-h)
@@ -23,6 +28,9 @@ main() {
       *) fail "Unknown argument: $1" ;;
     esac
   done
+  if [ -n "$update_from" ]; then
+    [ "$version" = latest ] && [ -z "$archive" ] || fail 'Update requires the latest release'
+  fi
   case "$prefix" in /*) ;; *) fail 'Prefix must be absolute' ;; esac
   case "$version" in
     latest) download=latest/download ;;
@@ -85,13 +93,26 @@ main() {
     fail 'Required command missing: sha256sum or shasum'
   fi
   [ "$actual" = "$expected" ] || fail 'SHA-256 mismatch; nothing installed'
-  mkdir "$work/package"
-  tar -xzf "$work/$asset" -C "$work/package"
-  [ -f "$work/package/ovh" ] && [ -f "$work/package/web/index.html" ] || fail 'Incomplete distribution'
-  chmod 755 "$work/package/ovh"
   installed_root=$prefix/lib/ovh
-  mkdir -p "$installed_root" "$prefix/bin"
   installation=$installed_root/$expected
+  command_path=$prefix/bin/ovh
+  receipt=.ovh-installer-receipt
+
+  has_receipt() {
+    [ -f "$1/$receipt" ] && [ ! -L "$1/$receipt" ] &&
+      [ "$(cat "$1/$receipt")" = "ovh-installer-v1 ${1##*/}" ]
+  }
+  confirm_update_target() {
+    [ -L "$command_path" ] &&
+      [ "$command_path" -ef "$installed_root/$update_from/ovh" ] &&
+      has_receipt "$installed_root/$update_from" ||
+      fail 'The active archive changed; invoke ovh update from the active command'
+  }
+  if [ -n "$update_from" ]; then
+    confirm_update_target
+  else
+    mkdir -p "$installed_root" "$prefix/bin"
+  fi
 
   # Creating our stage before looking for another owner serializes the link switch
   # and pruning. A competing installer leaves the active installation alone.
@@ -107,6 +128,7 @@ main() {
     fi
     rm -rf "$other"
   done
+  if [ -n "$update_from" ]; then confirm_update_target; fi
 
   is_installation() {
     [ -d "$1" ] && [ ! -L "$1" ] || return 1
@@ -122,7 +144,7 @@ main() {
       ! is_installation "$previous"; then
       previous=
       for candidate in "$installed_root"/*; do
-        [ "$candidate" != "$1" ] && is_installation "$candidate" || continue
+        [ "$candidate" != "$1" ] && is_installation "$candidate" && has_receipt "$candidate" || continue
         if [ -z "$previous" ] || [ "$candidate" -nt "$previous" ]; then
           previous=$candidate
         fi
@@ -130,18 +152,44 @@ main() {
     fi
     for candidate in "$installed_root"/*; do
       [ "$candidate" != "$1" ] && [ "$candidate" != "$previous" ] &&
-        is_installation "$candidate" || continue
+        is_installation "$candidate" && has_receipt "$candidate" || continue
       rm -rf "$candidate" || printf 'ovh installer: Could not remove %s\n' "$candidate" >&2
     done
   }
 
-  if [ ! -d "$installation" ]; then
+  mkdir "$work/package"
+  tar -xzf "$work/$asset" -C "$work/package"
+  [ -f "$work/package/ovh" ] && [ -s "$work/package/ovh" ] &&
+    [ -f "$work/package/web/index.html" ] && [ -s "$work/package/web/index.html" ] ||
+    fail 'Incomplete distribution'
+  chmod 755 "$work/package/ovh"
+  [ ! -L "$installation" ] || fail "Cannot install into symlink $installation"
+  if [ -d "$installation" ]; then
+    # A receipt proves ownership. Compare the files before reusing the directory.
+    recorded=no
+    if has_receipt "$installation"; then
+      recorded=yes
+      printf 'ovh-installer-v1 %s\n' "$expected" > "$work/package/$receipt"
+    fi
+    [ -x "$installation/ovh" ] && diff -qr "$work/package" "$installation" >/dev/null ||
+      fail "Existing archive directory is incomplete or differs from the verified release: $installation"
+    if [ "$recorded" = no ]; then
+      # An earlier installer may have installed these same bytes without a receipt.
+      printf 'ovh-installer-v1 %s\n' "$expected" > "$staged/receipt"
+      mv -f "$staged/receipt" "$installation/$receipt"
+    fi
+  else
+    printf 'ovh-installer-v1 %s\n' "$expected" > "$work/package/$receipt"
     mv "$work/package" "$staged/package"
     mv "$staged/package" "$installation"
   fi
-  command_path=$prefix/bin/ovh
+  if [ "$expected" = "$update_from" ]; then
+    printf 'The installed archive already matches the latest release.\n'
+    exit 0
+  fi
   [ ! -d "$command_path" ] || fail "Cannot replace directory $command_path"
   old_link=$(readlink "$command_path") || old_link=
+  if [ -n "$update_from" ]; then old_link=$installed_root/$update_from/ovh; fi
   link_stage=$(mktemp -d "$prefix/bin/.ovh.XXXXXX")
   ln -s "$installation/ovh" "$link_stage/ovh"
   # Rename within the same filesystem so the command always resolves to a complete installation.
