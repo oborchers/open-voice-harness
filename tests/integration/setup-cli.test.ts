@@ -454,7 +454,7 @@ test('doctor recommends migration for a version 1 database and leaves it untouch
   const checks = await doctor(options);
   const current = migrations.at(-1)!.version;
   expectFailure(checks, `version 1, expected ${current}`);
-  expectFailure(checks, 'start this version of OVH to apply migrations');
+  expectFailure(checks, 'Start this version of OVH to save a local backup and apply migrations');
   expect(db.query('PRAGMA user_version').get()).toEqual({ user_version: 1 });
   db.exec('PRAGMA user_version=999');
   const newer = await doctor(options);

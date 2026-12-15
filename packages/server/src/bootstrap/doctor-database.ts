@@ -60,7 +60,7 @@ function databaseFix(actual: number, expected: number): string {
   if (actual > expected)
     return 'Upgrade OVH to a version that supports this database, then rerun ovh doctor.';
   if (actual > 0 && actual < expected)
-    return 'Back up the database, then start this version of OVH to apply migrations and rerun ovh doctor.';
+    return 'Start this version of OVH to save a local backup and apply migrations, then rerun ovh doctor.';
   return 'Restore a healthy backup or configure state_path to a new file to start with empty state. Keep the existing database.';
 }
 

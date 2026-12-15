@@ -51,7 +51,7 @@ export { conversationId, taskTitle, requireEffectGuarantee } from './backend-con
 
 export { EffectGate } from './effect-gate';
 export { RuntimeFailure as isRuntimeFailure } from './generated/validators.js';
-export { initializeSchema } from './sqlite-schema';
+export { initializeSchema, runtimeSchemaVersion } from './sqlite-schema';
 
 export { parseSecretWrite } from './validation';
 
