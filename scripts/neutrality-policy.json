@@ -36,7 +36,8 @@
     {
       "path": "^docs/runtime-contract\\.md$",
       "rules": ["personal orchestration"],
-      "reason": "Documents the optional public integration example."
+      "literal": "`examples/herdr/profile.toml`",
+      "reason": "Only the inline path to the optional public example is exempt."
     },
     {
       "path": "^tests/fixtures/neutrality\\.txt$",
