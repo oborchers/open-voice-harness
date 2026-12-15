@@ -112,6 +112,7 @@ test('a voice reply requires all fragments to belong to one identified contribut
     const one = add('Keep the ', 'speech');
     const two = add('sign -4.', 'speech');
     expect(reply([one, two])).toBe('Keep the sign -4.');
+    expect(reply([two])).toBeUndefined();
     const three = add('Separate contribution.', 'other');
     expect(reply([one, two, three])).toBeUndefined();
     expect(reply([one, add('Different connection.', 'speech', 2)])).toBeUndefined();

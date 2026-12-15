@@ -424,7 +424,7 @@ titles match. Reading details shows the question and its options. When more
 than one question matches, the assistant asks the caller which one they mean.
 After reading the selected question, `inbox_answer` can return a subsequent
 spoken reply to that exact source. The tool verifies one complete new
-transcribed contribution, preserving corrections and punctuation. Separate
+transcribed contribution, preserving corrections and punctuation. A contribution that started before selection is rejected. Separate
 contributions are not joined. If the provider cannot identify which fragments
 belong together, the caller can repeat the answer. The tool checks the open
 question and its authorization again before answering.

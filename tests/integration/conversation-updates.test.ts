@@ -682,7 +682,10 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
     await until(() => runtime.store.eventCount(b, 'playback.interrupted') === interrupts + 1);
     app.confirmStop();
 
-    app.user('Which question?');
+    app.user('Do not ', 'overlapping-selection');
+    await until(() =>
+      runtime.store.conversations.history(b).some(({ text }) => text === 'Do not '),
+    );
     const details = await app.tool('read-question', 'inbox_read', {
       ...inbox,
       id: fresh.message.id,
@@ -712,6 +715,20 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
     expect(await app.tool('answer-from-quote', 'inbox_answer', reply)).toMatchObject({
       status: 'failed',
     });
+    app.user('Use main.', 'overlapping-selection');
+    await until(() =>
+      runtime.store.conversations.history(b).some(({ text }) => text === 'Use main.'),
+    );
+    expect(await app.tool('answer-overlapping-selection', 'inbox_answer', reply)).toMatchObject({
+      status: 'failed',
+    });
+    expect(runtime.store.record(fresh.message.id)?.state).toBe('queued');
+
+    const readback =
+      'Worker asked which branch should receive the report in the earlier conversation.';
+    app.playRecap(readback);
+    await until(() => runtime.store.conversations.history(b).some(({ text }) => text === readback));
+    app.nextUserContribution();
     const corrected = 'Do not use main. Use release.';
     app.user('Do not use main. ', 'correction');
     app.user('Use release.', 'correction');
@@ -870,6 +887,7 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
         answer_ref: (selected.result as { answerRef: string }).answerRef,
         answer,
       });
+      app.nextUserContribution();
       app.user('Use -4.', 'signed');
       await until(() =>
         runtime.store.conversations.history(b).some(({ text }) => text === 'Use -4.'),

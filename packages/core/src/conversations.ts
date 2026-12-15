@@ -294,9 +294,20 @@ export class Conversations {
       ...(JSON.parse(value) as TranscriptEntry),
       sequence,
     }));
-    if (fragments.length === 1) return fragments[0]!.text;
     const first = fragments[0]!;
-    if (voiceContributionId(first) === undefined) return;
+    const contribution = voiceContributionId(first);
+    if (contribution === undefined) return fragments.length === 1 ? first.text : undefined;
+    // The proof window can start at question selection or at an assistant turn.
+    // In either case it must not cut off the start of the caller's contribution.
+    if (
+      this.db
+        .query(
+          `SELECT 1 FROM transcript WHERE session_id=? AND ${transcriptUserVoice}
+        AND ${transcriptProviderGen} IS ? AND ${transcriptInputId}=? AND sequence<? LIMIT 1`,
+        )
+        .get(id, first.providerGen ?? null, contribution, first.sequence)
+    )
+      return;
     const block = voiceBlocks(fragments).get(first.sequence);
     if (block?.length === fragments.length) return voiceBlockText(block);
   }
