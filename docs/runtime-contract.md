@@ -2003,13 +2003,14 @@ call journal and external envelopes. Skill origin trust never bypasses the gate.
 Resources always carry `trusted: false`. When a call with a catalog exceeds its
 startup budget, OVH prefers references to `read_live_instructions`. With
 GPT-Live Responses delegation, the voice model delegates catalog questions and
-tasks to the backend when the catalog exceeds the voice budget. The backend
-receives the complete catalog metadata in its startup instructions. GPT-Live can also send
-extra sources as trusted appends when its context budget has room.
+tasks to the backend when the catalog exceeds the voice budget and fits in the
+backend's startup instructions. Otherwise the reader can supply the catalog as
+well. GPT-Live can also send extra sources as trusted appends when its context
+budget has room for the serialized setup and the continuation packets.
 Follow `nextOffset` from zero until it is null to retrieve the resolved source.
-The tool follows the profile tool selection and normal effect gate. If the tool
-is unavailable or the core instructions are too large, the call stops locally
-with file paths and sizes. `ovh doctor` reports both cases. See the
+The tool follows the profile tool selection and normal effect gate. If OVH cannot
+fit the setup using the available delivery methods, the call stops locally
+with file paths and sizes. `ovh doctor` reports the same decision. See the
 [Live capability matrix](live-capabilities.md#long-instruction-sources) for
 provider limits and how OVH estimates them.
 

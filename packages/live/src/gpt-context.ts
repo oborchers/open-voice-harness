@@ -1,45 +1,74 @@
-import { contextBridgeRatio } from '@ovh/core/contracts';
+import { contextBridgeRatio, LiveConnectionRejected } from '@ovh/core/contracts';
 import type { LiveConnect, LiveRecordingHistory } from '@ovh/core/contracts';
-import { appendTokenCount, countAppendTokens } from './gpt-injection';
+import {
+  appendTokenCount,
+  countAppendTokens,
+  preloadTokenizer,
+  splitForAppend,
+} from './gpt-injection';
 import { gptStartupInstructionBudget, assertLiveInstructionLimit } from './instruction-budget';
 import { startup } from './protocol';
 
 type Startup = ReturnType<typeof startup>;
 type Message = Startup['session']['input'][number];
 
+const omissionNotice: Message = {
+  type: 'message',
+  role: 'developer',
+  content: [
+    {
+      type: 'input_text',
+      text: 'Some saved context did not fit the model context window. Do not assume what was omitted.',
+    },
+  ],
+};
+
+function messageTokens(message: Message): number {
+  return countAppendTokens(JSON.stringify(message) + ',');
+}
+
+export function startupAppends(input: LiveConnect): string[] {
+  return input.instructionOverflow ? splitForAppend(input.instructionOverflow, (part) => part) : [];
+}
+
+function countStartup(event: Startup) {
+  const messages = event.session.input;
+  event.session.input = [];
+  const overhead = countAppendTokens(JSON.stringify(event));
+  event.session.input = messages;
+  return overhead;
+}
+
+export function gptStartupSize(input: LiveConnect, window: number) {
+  preloadTokenizer();
+  // The relay can trim restored context. Keep room for its omission notice.
+  const used =
+    countStartup(startup(input)) +
+    appendTokenCount(startupAppends(input)) +
+    messageTokens(omissionNotice);
+  return { used, limit: contextBudget(input, window) };
+}
+
 export function startupContext(
   input: LiveConnect,
   window: number,
   overflow: readonly string[] = [],
 ): { event: Startup; used: number; omitted: number; admitted?: LiveRecordingHistory } {
-  const limit = startupBudget(input, window, overflow);
+  assertLiveInstructionLimit('gpt-live', input.instructions, gptStartupInstructionBudget);
+  const limit = contextBudget(input, window) - appendTokenCount(overflow);
   const event = startup(input);
   const messages = event.session.input;
-  event.session.input = [];
-  const tokens = (message: Message) => countAppendTokens(JSON.stringify(message) + ',');
-  const overhead = countAppendTokens(JSON.stringify(event));
-  const used = overhead + messages.reduce((total, message) => total + tokens(message), 0);
-  if (used <= limit) {
-    event.session.input = messages;
-    return { event, used, omitted: 0 };
-  }
+  const overhead = countStartup(event);
+  const used = overhead + messages.reduce((total, message) => total + messageTokens(message), 0);
+  if (used <= limit) return { event, used, omitted: 0 };
 
-  const notice: Message = {
-    type: 'message',
-    role: 'developer',
-    content: [
-      {
-        type: 'input_text',
-        text: 'Some saved context did not fit the model context window. Do not assume what was omitted.',
-      },
-    ],
-  };
-  if (overhead + tokens(notice) > limit)
-    throw new Error('GPT-Live setup exceeds the model context window');
-  let remaining = limit - overhead - tokens(notice);
+  const minimum = overhead + messageTokens(omissionNotice);
+  if (minimum > limit)
+    throw new LiveConnectionRejected('GPT-Live setup exceeds the model context window');
+  let remaining = limit - minimum;
   const selected = new Set<Message>();
   const include = (message: Message) => {
-    const size = tokens(message);
+    const size = messageTokens(message);
     if (size > remaining) return false;
     remaining -= size;
     selected.add(message);
@@ -58,16 +87,16 @@ export function startupContext(
   const history = messages.slice(briefs, briefs + input.history.length);
   for (const message of history.slice().reverse()) {
     if (include(message)) continue;
-    const suffix = fitSuffix(message, (candidate) => tokens(candidate) <= remaining);
+    const suffix = fitSuffix(message, (candidate) => messageTokens(candidate) <= remaining);
     if (suffix) {
-      remaining -= tokens(suffix);
+      remaining -= messageTokens(suffix);
       partial = { original: message, message: suffix };
     }
     break;
   }
   for (const message of messages.slice(stateAndSummary, briefs)) include(message);
   event.session.input = [
-    notice,
+    omissionNotice,
     ...messages.flatMap((message) =>
       selected.has(message) ? [message] : partial?.original === message ? [partial.message] : [],
     ),
@@ -90,12 +119,8 @@ export function startupContext(
   };
 }
 
-function startupBudget(input: LiveConnect, window: number, overflow: readonly string[]): number {
-  assertLiveInstructionLimit('gpt-live', input.instructions, gptStartupInstructionBudget);
-  // Reserve room for the trusted continuation within the normal startup budget.
-  return (
-    Math.floor(window * contextBridgeRatio(input.contextRenewalRatio)) - appendTokenCount(overflow)
-  );
+function contextBudget(input: LiveConnect, window: number): number {
+  return Math.floor(window * contextBridgeRatio(input.contextRenewalRatio));
 }
 
 function fitSuffix(message: Message, fits: (message: Message) => boolean): Message | undefined {
