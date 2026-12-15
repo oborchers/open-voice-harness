@@ -3123,6 +3123,31 @@ export interface RequestAnswerToolInput {
   scope: "once" | "task" | "session" | null;
 }
 /**
+ * The current operator's call, including an audio client that can still reconnect.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CallStatus".
+ */
+export interface CallStatus {
+  call: {
+    /**
+     * Opaque identifier for this call. Stays the same across reconnects.
+     */
+    id: string;
+    conversationId: ConversationId;
+    title: string;
+    state: "connecting" | "ready" | "idle" | "disconnected";
+    /**
+     * Seconds since the first audio handshake, including time spent reconnecting.
+     */
+    durationSeconds: number;
+    /**
+     * Device family when explicitly identified by the browser.
+     */
+    device?: "iPhone" | "iPad" | "Android";
+  } | null;
+}
+/**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "CallEnd".
  */

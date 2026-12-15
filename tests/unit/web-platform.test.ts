@@ -106,6 +106,37 @@ test('file previews are released again and identifiers are unique', () => {
   preview.release();
   expect(env.uuid()).not.toBe(env.uuid());
 });
+test('call status stays read-only and hangup addresses the displayed call', async () => {
+  const { sent, api } = server((path) =>
+    Response.json(path.endsWith('/end') ? { ended: false } : { call: null }),
+  );
+  expect(await api.callStatus(new AbortController().signal)).toEqual({ call: null });
+  expect(await api.callStatus()).toEqual({ call: null });
+  expect(await api.endDisplayedCall('shown-call')).toEqual({ ended: false });
+  expect(sent.map((request) => request.path)).toEqual([
+    '/v1/call',
+    '/v1/call',
+    '/v1/call/shown-call/end',
+  ]);
+});
+
+test('page visibility watchers release all visibility and connection listeners', () => {
+  const document = Object.assign(new EventTarget(), { visibilityState: 'hidden' });
+  const view = Object.assign(new EventTarget(), { document });
+  const env = browserEnv(view as unknown as Window);
+  const visible: boolean[] = [];
+  const stop = env.watchPage(() => visible.push(env.pageVisible()));
+  expect(env.pageVisible()).toBe(false);
+  document.visibilityState = 'visible';
+  document.dispatchEvent(new Event('visibilitychange'));
+  for (const event of ['pageshow', 'online', 'offline']) view.dispatchEvent(new Event(event));
+  stop();
+  document.visibilityState = 'hidden';
+  document.dispatchEvent(new Event('visibilitychange'));
+  for (const event of ['pageshow', 'online', 'offline']) view.dispatchEvent(new Event(event));
+  expect(visible).toEqual([true, true, true, true]);
+});
+
 test('setup sends JSON and preserves the safe error code for user guidance', async () => {
   const sent: RequestInit[] = [];
   const fetch = ((_path: string, init: RequestInit) => {

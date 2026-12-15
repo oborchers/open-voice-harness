@@ -58,7 +58,7 @@ import type { ListenerAccess } from './access';
 import { readEvents } from './events';
 import { setupRequired, setupRoute, type SetupControl } from './setup';
 import { capabilityRoute, type CapabilityControl } from './capabilities';
-import { callEnd } from './call-api';
+import { callControl, callEnd, type DisplayedCallControl } from './call-api';
 import { transcriptApi } from './transcript-api';
 
 export interface ApiOptions {
@@ -71,6 +71,7 @@ export interface ApiOptions {
   conversations?: ConversationControl;
   conversationInputs?: ConversationInputControl;
   endCall?: (owner?: string) => boolean;
+  displayedCall?: DisplayedCallControl;
   tokens: Tokens;
   watchToken?: (valid: () => boolean, expired: () => void) => () => void;
   config: EffectiveConfig;
@@ -307,6 +308,7 @@ function apiHandler(
         return validIdentity(identity) ? response : revoked();
       }
       if (operation === 'call-end') return callEnd(request, options, identity, peer);
+      if (operation === 'call-control') return callControl(request, options, identity, peer);
       if (operation === 'setup-read' || operation === 'setup-write')
         return await authorizedSetup(request, options, identity, operation, peer);
       return await protectedRoute(request, options, identity, operation, { route, peer });

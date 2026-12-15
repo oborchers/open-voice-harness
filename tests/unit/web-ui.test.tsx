@@ -2,6 +2,7 @@ import { gptDescriptor } from '../../packages/live/src/adapter-descriptors';
 import { parseId } from '@ovh/core/contracts';
 import type {
   AdapterSettingsValues,
+  CallStatus,
   LiveAdapterDescriptor,
   LiveSettings,
   LiveSettingsInput,
@@ -10,7 +11,17 @@ import type {
 } from '@ovh/core/contracts';
 import { unregisterDom, registerDom } from './web-dom';
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
-import { entry, fakes, session, snapshot, permission, record, spoken, task } from './web-fakes';
+import {
+  conversationId,
+  entry,
+  fakes,
+  session,
+  snapshot,
+  permission,
+  record,
+  spoken,
+  task,
+} from './web-fakes';
 import type { Fakes } from './web-fakes';
 import { ApiError } from '../../apps/web/platform/api';
 
@@ -81,6 +92,104 @@ async function openMenu(trigger: HTMLElement) {
   await settle();
 }
 const openOptions = (title: string) => openMenu(get(`Options for ${title}`));
+
+test('a hidden workspace refreshes on return and keeps an uncertain hangup visible', async () => {
+  const app = fakes();
+  let visible = false;
+  let online = true;
+  let refuseEnd = true;
+  let watchPage = () => {};
+  let reads = 0;
+  let call: CallStatus['call'] = {
+    id: 'displayed-call',
+    conversationId: conversationId(2),
+    title: 'Release notes',
+    state: 'disconnected',
+    durationSeconds: 54,
+  };
+  app.env.pageVisible = () => visible;
+  app.env.watchPage = (work) => {
+    watchPage = work;
+    return () => {};
+  };
+  app.ports.api.callStatus = () => {
+    reads++;
+    if (!online) return Promise.reject(new Error('Offline'));
+    return Promise.resolve({ call });
+  };
+  const ended: string[] = [];
+  app.ports.api.endDisplayedCall = (id) => {
+    ended.push(id);
+    if (refuseEnd) return Promise.reject(new Error('Could not confirm'));
+    call = null;
+    return Promise.resolve({ ended: true });
+  };
+  await render(app);
+  await push(app.env.tick);
+  expect(reads).toBe(0);
+  visible = true;
+  await push(watchPage);
+  expect(page()).toContain('Call connection lost');
+  expect(page()).toContain('0:54');
+  expect((get('Start conversation') as HTMLButtonElement).disabled).toBe(true);
+  online = false;
+  await push(watchPage);
+  expect(page()).toContain('Call status unavailable');
+  expect((get('End call') as HTMLButtonElement).disabled).toBe(true);
+  online = true;
+  await push(watchPage);
+  await click('End call');
+  expect(page()).toContain('Could not confirm that the call ended.');
+  refuseEnd = false;
+  await click('End call');
+  expect(ended).toEqual(['displayed-call', 'displayed-call']);
+  expect(named('End call')).toBeUndefined();
+  expect(app.log).not.toContain('create');
+  expect(app.log).not.toContain('finish');
+});
+
+test('revoked sign-in clears the call title while a network error retains it', async () => {
+  const app = fakes();
+  app.auth = 'signed-in';
+  let issue: Error | undefined;
+  const title = 'Project handover call';
+  let watchPage = () => {};
+  app.env.watchPage = (work) => {
+    watchPage = work;
+    return () => {};
+  };
+  app.ports.api.callStatus = () =>
+    issue
+      ? Promise.reject(issue)
+      : Promise.resolve({
+          call: {
+            id: 'ongoing',
+            conversationId: conversationId(2),
+            title,
+            state: 'ready',
+            durationSeconds: 30,
+          },
+        });
+  await render(app);
+  expect(page()).toContain(title);
+  issue = new Error('Offline');
+  await push(watchPage);
+  expect(page()).toContain('Call status unavailable');
+  expect(page()).toContain(title);
+
+  for (const status of [401, 403]) {
+    issue = new ApiError(status);
+    await push(watchPage);
+    expect(page()).not.toContain(title);
+    expect(named('End call')).toBeUndefined();
+    issue = undefined;
+    await push(watchPage);
+    expect(page()).toContain(title);
+  }
+  await push(() => app.events().signIn?.());
+  expect(page()).not.toContain(title);
+  expect(named('End call')).toBeUndefined();
+});
 
 test('start, interrupt and end run one call and failures are explained', async () => {
   const app = fakes();

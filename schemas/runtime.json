@@ -5305,6 +5305,42 @@
     "MessagePriority": {
       "enum": ["now", "pause", "silent"]
     },
+    "CallStatus": {
+      "type": "object",
+      "description": "The current operator's call, including an audio client that can still reconnect.",
+      "additionalProperties": false,
+      "properties": {
+        "call": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "Opaque identifier for this call. Stays the same across reconnects."
+                },
+                "conversationId": { "$ref": "#/$defs/ConversationId" },
+                "title": { "type": "string" },
+                "state": { "enum": ["connecting", "ready", "idle", "disconnected"] },
+                "durationSeconds": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Seconds since the first audio handshake, including time spent reconnecting."
+                },
+                "device": {
+                  "enum": ["iPhone", "iPad", "Android"],
+                  "description": "Device family when explicitly identified by the browser."
+                }
+              },
+              "required": ["id", "conversationId", "title", "state", "durationSeconds"]
+            },
+            { "type": "null" }
+          ]
+        }
+      },
+      "required": ["call"]
+    },
     "CallEnd": {
       "type": "object",
       "additionalProperties": false,
@@ -9438,6 +9474,19 @@
             "name": "conversation_id",
             "schema": { "$ref": "#/$defs/ConversationId" }
           }
+        ]
+      }
+    },
+    "/v1/call": {
+      "get": {
+        "response": "CallStatus"
+      }
+    },
+    "/v1/call/{callId}/end": {
+      "post": {
+        "response": "CallEnd",
+        "parameters": [
+          { "in": "path", "name": "callId", "required": true, "schema": { "type": "string" } }
         ]
       }
     },

@@ -1,5 +1,5 @@
 import { InputError } from '@ovh/core/contracts';
-import type { Store } from '@ovh/core';
+import { conversationId, type Store } from '@ovh/core';
 import type { AudioRelay, ClientLink, SessionId } from '@ovh/core/contracts';
 import type { VoiceRelay } from '../ingress/audio';
 
@@ -47,6 +47,23 @@ function ownsWork(store: Store, id: SessionId, runtime: OwnedRuntime): boolean {
     store.typed.pending(id) ||
     store.remoteMcp.pending(id, 1).length,
   );
+}
+
+function displayedCallControl(
+  store: Store,
+  folder: string,
+  current: () => OwnedRuntime,
+  selected: () => SessionId,
+) {
+  return {
+    status(owner: string) {
+      const call = current().audio.describeCall(owner);
+      if (!call) return null;
+      const { id, title } = store.conversations.get(folder, conversationId(selected()));
+      return { ...call, conversationId: id, title };
+    },
+    end: (owner: string, id: string) => current().audio.endByOperator(owner, id),
+  };
 }
 
 /** Background work owns its runtime until the last task and question have finished. */
@@ -100,6 +117,7 @@ export function conversationRuntimes<T extends OwnedRuntime>(options: {
 
   return {
     current,
+    displayedCall: displayedCallControl(options.store, options.folder, current, () => selected),
     /** Why replacing these runtimes now would cut off work. */
     busy: () => busyAcross(options.store, runtimes, reservations.size),
     id: () => selected,

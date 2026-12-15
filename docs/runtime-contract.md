@@ -516,6 +516,25 @@ direct local request. `POST /v1/call/end` returns `{"ended": true}` when it
 hangs up and `{"ended": false}` when there is no call. A signed-in browser
 can end its own call. Local tokens work only through a direct loopback
 connection. Remote OAuth clients cannot use this operation.
+
+The workspace shows the current call on each signed-in browser for the same
+operator. `GET /v1/call` returns `{"call": null}` when that operator has no call.
+Otherwise it returns the conversation ID and title, the call ID, elapsed
+seconds, and one of `connecting`, `ready`, `idle`, or `disconnected`. The
+optional device family comes from the audio client's user agent when it
+explicitly identifies an iPhone, iPad, or Android device.
+
+`POST /v1/call/{callId}/end` ends only that operator's call with the given ID.
+A repeated action returns `{"ended": false}` once that call has ended or been
+replaced, even if a new call is active in the same conversation. A reconnect
+with a valid resume token retains the call ID and elapsed time. A replacement
+without a valid resume token gets a new ID and duration, even when the relay
+can reuse its provider connection. An audio client that has lost its
+connection remains visible as `disconnected` while the call can be recovered
+or ended. Agent work and its results stay with the original conversation.
+Both routes accept a signed-in browser or a direct request to an
+unauthenticated loopback instance. Agent bearer tokens cannot use these routes.
+
 Choose `auto` explicitly to use the shorter cost-saving standby and close policy. `closeAfterSeconds` defaults to 15 and `awayAfterSeconds` to 5.
 `standbyAfterSeconds` defaults to 5 for adapters with an explicit supported
 operation and speech wake. Observed pause/resume events confirm that transition.
