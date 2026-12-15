@@ -1,19 +1,15 @@
-import type { EffectiveConfig, InstructionSnapshot, ResolvedSources } from '@ovh/core/contracts';
+import type { InstructionSnapshot, ResolvedSources } from '@ovh/core/contracts';
 import { resolveSources, sourcePrompt } from '@ovh/tools';
 import type { SourceLayer } from '@ovh/tools';
 import { mcpSources } from './mcp-sources';
 import { agentLayers, loadRules } from '../platform/source-loader';
 import { withSkills, workspaceSkills } from './skill-settings';
 
-type Workspace = {
-  cwd: string;
-  home: string;
-  config: EffectiveConfig;
-  sharedSkillConfig?: EffectiveConfig;
-};
+import type { SkillWorkspace } from './skill-preferences';
+
 type LoadedRules = ReturnType<typeof loadRules>;
 
-export function workspaceRules(loaded: Workspace) {
+export function workspaceRules(loaded: SkillWorkspace) {
   let current = loadRules(loaded);
   return {
     current: () => current,
@@ -40,7 +36,7 @@ export function selectedRuleFiles(snapshot: InstructionSnapshot) {
 }
 
 export function loadSources(
-  loaded: Workspace,
+  loaded: SkillWorkspace,
   hooks: SourceLayer[],
   rules = loadRules(loaded),
   skills = workspaceSkills(loaded).current(),

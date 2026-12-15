@@ -11,7 +11,7 @@ export function agentLabel(name: string): string {
 
 function state({ configured, detected, runner }: CapabilityAgent): string {
   if (configured === 'unlock') return 'Added';
-  if (configured === 'profile') return 'Added in your profile file';
+  if (configured === 'profile') return 'Configured in a settings file';
   if (!detected) return 'Not found on this computer';
   return runner ? 'Found on this computer' : 'Needs Node.js (npx), which was not found';
 }
@@ -89,7 +89,7 @@ export function UnlockAgents({
       </ul>
       {settings.otherAgents.length > 0 && (
         <p className="mt-2 text-sm text-muted">
-          Also configured in your profile: {settings.otherAgents.join(', ')}
+          Also configured: {settings.otherAgents.join(', ')}
         </p>
       )}
     </Section>

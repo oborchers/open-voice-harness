@@ -38,6 +38,11 @@ export function sourceDisplayPath(
   if (contains(user, path)) return `~/${relative(user, path)}`;
   return `…/${relative(root, path)}`;
 }
+/** Editable settings paths are relative to the named OVH home, even with --home. */
+export function settingsDisplayPath({ home, cwd }: SourceWorkspace, path: string): string {
+  const file = resolve(path);
+  return contains(home, file) ? `OVH home: ${relative(home, file)}` : `./${relative(cwd, file)}`;
+}
 function projectFolders({ cwd, home, config }: SourceWorkspace): string[] {
   if (!config.projectTrusted) return [];
   const roots = (config.values.trusted_folders ?? []).filter((root) => contains(root, cwd));

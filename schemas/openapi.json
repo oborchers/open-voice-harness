@@ -17026,7 +17026,8 @@
           "scope": {
             "enum": [
               "global",
-              "project"
+              "project",
+              "folder"
             ]
           },
           "skill_sources": {
@@ -17239,6 +17240,16 @@
           "global": {
             "$ref": "#/components/schemas/SkillSourceSelection"
           },
+          "folder": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SkillSourceSelection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "project": {
             "oneOf": [
               {
@@ -17256,6 +17267,7 @@
           "projectTrusted",
           "selection",
           "global",
+          "folder",
           "project"
         ]
       },
@@ -17274,7 +17286,7 @@
             "properties": {
               "profileFile": {
                 "type": "string",
-                "description": "Display path for profile.toml when browser editing is unavailable on this server."
+                "description": "Display path for the active settings file, relative to the OVH home or working folder."
               },
               "tools": {
                 "type": "array",

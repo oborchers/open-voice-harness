@@ -17,7 +17,12 @@ import { definition, sourceMetadata } from '@ovh/tools';
 import type { Tools } from '@ovh/tools';
 import { LiveInstructionsTooLong } from '../ingress/relay-output';
 
-type Workspace = { config: EffectiveConfig; home: string; cwd: string };
+type Workspace = {
+  config: EffectiveConfig;
+  home: string;
+  cwd: string;
+  workspace?: { path: string } | undefined;
+};
 type Part = { source: string; text: string };
 type Delivery = 'append' | 'reference' | undefined;
 export const instructionReader = 'read_live_instructions';
@@ -31,6 +36,10 @@ function instructionReaderEnabled(profile: RuntimeConfig['profile']): boolean {
 function setting(loaded: Workspace, key: string, text: string): Part {
   const origin = loaded.config.origins[key] ?? 'defaults';
   const [layer, scope, profile] = origin.split(':');
+  if (loaded.workspace && (layer === 'profile' || layer === 'unlock')) {
+    const imported = layer === 'unlock' ? 'unlock' : scope;
+    return { source: `${loaded.workspace.path} (layers.${imported}.${key})`, text };
+  }
   const root = scope === 'project' || layer === 'project' ? `${loaded.cwd}/.ovh` : loaded.home;
   const file =
     layer === 'profile'

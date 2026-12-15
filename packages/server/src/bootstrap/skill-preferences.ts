@@ -13,16 +13,16 @@ import {
   writeLayer,
 } from '../platform/runtime';
 
+import type { configuration } from './configuration';
+import { readWorkspaceSettings, updateWorkspaceSettings } from './workspace-settings';
+
 type Scope = SkillSettingsInput['scope'];
-type Workspace = {
-  cwd: string;
-  home: string;
-  config: EffectiveConfig;
-  sharedSkillConfig?: EffectiveConfig;
-};
+type Loaded = ReturnType<typeof configuration>;
+export type SkillWorkspace = Pick<Loaded, 'cwd' | 'home' | 'config'> &
+  Partial<Pick<Loaded, 'sharedSkillConfig' | 'workspace'>>;
 type Preference = Omit<SkillSettingsInput, 'scope'>;
 
-function originBase({ home, cwd }: Workspace, origin: string): string {
+function originBase({ home, cwd }: SkillWorkspace, origin: string): string {
   const [layer, scope, profile] = origin.split(':');
   if (layer === 'profile') {
     const root = scope === 'project' ? `${cwd}/.ovh` : home;
@@ -31,25 +31,37 @@ function originBase({ home, cwd }: Workspace, origin: string): string {
   return layer === 'project' ? `${cwd}/.ovh` : home;
 }
 
-function configured(loaded: Workspace, config: EffectiveConfig): SkillSourceSelection {
+function configured(
+  loaded: SkillWorkspace,
+  config: EffectiveConfig,
+  imported = false,
+): SkillSourceSelection {
   const options = config.values.profile.sources;
   const nativeOrigin = config.origins['profile.sources.skill_sources'] ?? 'defaults';
   const pathOrigin = config.origins['profile.sources.skill_paths'] ?? 'defaults';
   const base = originBase(loaded, pathOrigin);
+  const origin = (name: string) =>
+    imported && (name.startsWith('profile:') || name.startsWith('unlock:'))
+      ? 'imported-profile'
+      : name;
   return {
-    skill_sources: { value: options?.skill_sources ?? [], origin: nativeOrigin },
+    skill_sources: { value: options?.skill_sources ?? [], origin: origin(nativeOrigin) },
     skill_paths: {
       value: (options?.skill_paths ?? []).map((path) => absolute(path, base)),
-      origin: pathOrigin,
+      origin: origin(pathOrigin),
     },
   };
 }
 
-function readPreference(path: string | undefined, scope: Scope): Preference {
-  if (!path) return {};
+function readPreference(read: () => unknown, scope: Scope): Preference {
   try {
-    const stored = readLayer(path);
-    if (!stored || !Object.keys(stored).length) return {};
+    const stored = read();
+    if (
+      stored === undefined ||
+      (stored && typeof stored === 'object' && !Object.keys(stored).length)
+    )
+      return {};
+    if (!stored || typeof stored !== 'object') throw new Error('Invalid skill preferences');
     return parseSkillSettingsInput({ ...stored, scope });
   } catch {
     console.warn('Ignoring unreadable saved skill source settings.');
@@ -79,38 +91,55 @@ function apply(
   };
 }
 
-function projectValue<T>(shared: { value: T; origin: string }, base: typeof shared) {
-  return base.origin === 'project' || base.origin.startsWith('profile:project:') ? base : shared;
+function inheritedValue<T>(shared: { value: T; origin: string }, base: typeof shared) {
+  return base.origin === 'project' ||
+    base.origin === 'imported-profile' ||
+    base.origin.startsWith('profile:project:')
+    ? base
+    : shared;
 }
 
-export function skillPreferences(loaded: Workspace) {
-  const { config, cwd, home } = loaded;
+export function skillPreferences(loaded: SkillWorkspace) {
+  const { config, cwd, home, workspace } = loaded;
   const root = `${home}/state/preferences`;
   const paths = {
     global: `${root}/skills.toml`,
     project: config.projectTrusted ? `${root}/projects/${digest.hash(cwd)}.skills.toml` : undefined,
+    folder: workspace?.path,
   };
   const shared = configured(loaded, loaded.sharedSkillConfig ?? config);
-  const local = configured(loaded, config);
+  const local = configured(loaded, config, Boolean(workspace));
   const read = () => ({
-    global: readPreference(paths.global, 'global'),
-    project: readPreference(paths.project, 'project'),
+    global: readPreference(() => readLayer(paths.global), 'global'),
+    project: readPreference(() => paths.project && readLayer(paths.project), 'project'),
+    folder: readPreference(
+      () => paths.folder && readWorkspaceSettings(paths.folder)?.browser.skills,
+      'folder',
+    ),
   });
   return {
     read,
     resolve(values: ReturnType<typeof read>) {
       const global = apply(shared, values.global, 'global-settings');
       const inherited = {
-        skill_sources: projectValue(global.skill_sources, local.skill_sources),
-        skill_paths: projectValue(global.skill_paths, local.skill_paths),
+        skill_sources: inheritedValue(global.skill_sources, local.skill_sources),
+        skill_paths: inheritedValue(global.skill_paths, local.skill_paths),
       };
-      const project = paths.project ? apply(inherited, values.project, 'project-settings') : null;
-      return { global, project, selection: project ?? global };
+      const folder = paths.folder ? apply(inherited, values.folder, 'folder-settings') : null;
+      const project = paths.project
+        ? apply(folder ?? inherited, values.project, 'project-settings')
+        : null;
+      return { global, folder, project, selection: project ?? folder ?? inherited };
     },
     change(input: SkillSettingsInput, values: ReturnType<typeof read>) {
       const { scope } = input;
       const path = paths[scope];
-      if (!path) throw new InputError('Project skill settings require a trusted working folder');
+      if (!path)
+        throw new InputError(
+          scope === 'project'
+            ? 'Project skill settings require a trusted working folder'
+            : 'Folder skill settings require imported working folder settings',
+        );
       const native =
         input.skill_sources !== undefined ? input.skill_sources : values[scope].skill_sources;
       const directories =
@@ -123,7 +152,13 @@ export function skillPreferences(loaded: Workspace) {
       };
       return {
         values: { ...values, [scope]: preference },
-        save: () => writeLayer(path, preference),
+        save() {
+          if (scope !== 'folder') writeLayer(path, preference);
+          else
+            updateWorkspaceSettings(path, (settings) => {
+              settings.browser.skills = preference;
+            });
+        },
       };
     },
   };

@@ -21,6 +21,7 @@ import type { RuntimePorts } from './conversation-runtime';
 import { liveModels } from './live-models';
 import type { LiveRegistry } from './live-registry';
 import { languageSettings } from './language-settings';
+import { updateWorkspaceSettings, type BrowserGroups } from './workspace-settings';
 
 type Profile = RuntimeConfig['profile'];
 type AfterSave = (before: Profile, after: Profile) => Promise<LiveSelectionStatus | undefined>;
@@ -50,21 +51,38 @@ export function configuredLiveSettings(
   );
 }
 
+type SettingsLocation = Pick<ReturnType<typeof configuration>, 'home' | 'cwd'> & {
+  workspace?: ReturnType<typeof configuration>['workspace'];
+};
+
+function browserSettingsStorage({ home, cwd, workspace }: SettingsLocation, profile: string) {
+  const path = settingsPath(home, cwd, profile);
+  return {
+    stored: workspace?.settings.browser ?? readBrowserGroups(path),
+    save(this: void, live: LiveSettingsInput, earcons: EarconSettingsInput) {
+      if (workspace)
+        updateWorkspaceSettings(workspace.path, (settings) => {
+          settings.browser = { ...settings.browser, live, earcons };
+        });
+      else writeLayer(path, { live, earcons });
+    },
+  };
+}
+
 export function liveSettings(
   config: EffectiveConfig,
-  { home, cwd }: { home: string; cwd: string },
+  location: SettingsLocation,
   earconPaths: Record<string, string>,
   registry: LiveRegistry,
   listModels: ModelList,
 ) {
   const base = structuredClone(config);
-  const path = settingsPath(home, cwd, base.values.default_profile);
-  const language = languageSettings(home, cwd, base);
+  const { stored, save } = browserSettingsStorage(location, base.values.default_profile);
+  const language = languageSettings(location.home, location.cwd, base);
   const defs = new Map(
     registry.definitions.map((definition) => [definition.descriptor.id, definition]),
   );
   const sounds = earconSettings(base, earconPaths);
-  const stored = readGroups(path);
   const issues = new Map<string, string>();
   let overrides = base.values.profile.live.adapter
     ? loadLive(stored.live, base.values.profile, defs, registry, issues)
@@ -84,11 +102,12 @@ export function liveSettings(
   apply();
   return {
     get,
+    languagePreferences: () => language.preferences(overrides.language),
     earcons: {
       get: () => sounds.get(config, soundOverrides),
       set(value: EarconSettingsInput) {
         sounds.validate(value);
-        writeLayer(path, { live: overrides, earcons: value });
+        save(overrides, value);
         soundOverrides = structuredClone(value);
         apply();
         return sounds.get(config, soundOverrides);
@@ -117,7 +136,7 @@ export function liveSettings(
         if (issue) throw new InputError(`Unavailable Live adapter: ${id}. ${issue}`);
       }
       const before = config.values.profile;
-      writeLayer(path, { live: next, earcons: soundOverrides });
+      save(next, soundOverrides);
       overrides = next;
       for (const [id] of changes) issues.delete(id);
       apply();
@@ -394,12 +413,15 @@ function loadLive(
   return normalized;
 }
 
-function readGroups(path: string): { live?: unknown; earcons?: unknown } {
+export function readBrowserGroups(path: string): BrowserGroups {
   try {
     const value = (readLayer(path) ?? {}) as { [key: string]: unknown };
     if (Object.keys(value).some((key) => key !== 'live' && key !== 'earcons'))
       console.warn('Ignoring unknown saved browser settings fields.');
-    return { live: value.live, earcons: value.earcons };
+    return {
+      ...(value.live === undefined ? {} : { live: value.live }),
+      ...(value.earcons === undefined ? {} : { earcons: value.earcons }),
+    };
   } catch {
     console.warn(
       'Ignoring saved browser settings: file could not be read or parsed. Using profile defaults.',

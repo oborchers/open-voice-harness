@@ -4950,7 +4950,7 @@ export interface InstructionSettings {
  * via the `definition` "SkillSettingsInput".
  */
 export interface SkillSettingsInput {
-  scope: "global" | "project";
+  scope: "global" | "project" | "folder";
   /**
    * Replace the native source selection, or use null to inherit it.
    */
@@ -5008,6 +5008,7 @@ export interface SkillSettings {
   projectTrusted: boolean;
   selection: SkillSourceSelection;
   global: SkillSourceSelection;
+  folder: SkillSourceSelection | null;
   project: SkillSourceSelection | null;
 }
 /**
@@ -5024,7 +5025,7 @@ export interface BrowserEffectiveConfig {
    */
   capabilities?: {
     /**
-     * Display path for profile.toml when browser editing is unavailable on this server.
+     * Display path for the active settings file, relative to the OVH home or working folder.
      */
     profileFile?: string;
     tools: EffectiveSetting[];

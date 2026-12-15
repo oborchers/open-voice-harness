@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, type Page } from 'playwright';
+import { applyTransition, previewTransition } from '@ovh/server';
 import { startTestRuntime } from '../fixtures/runtime';
 
 const narrow = { width: 390, height: 844 };
@@ -322,3 +323,39 @@ test('resizing keeps focus on visible settings and moves it when navigation disa
     });
   });
 });
+
+test('Personalization shows an imported native selection above a different shared choice', async () => {
+  await withSettings(
+    '/settings/personalization',
+    async (page) => {
+      const effective = page.getByText('Native sources in use from the imported configuration');
+      await effective.waitFor();
+      expect(await effective.innerText()).toContain('Pi');
+      const pi = page.getByRole('checkbox', { name: 'Pi', exact: true });
+      expect(await pi.isChecked()).toBe(false);
+      await page.getByLabel('Skill source scope').selectOption('folder');
+      expect(await pi.isChecked()).toBe(true);
+      await pi.press('Space');
+      await page.getByRole('button', { name: 'Save skill sources', exact: true }).press('Enter');
+      await page.getByText('Native sources in use from working folder settings').waitFor();
+      expect(await page.getByText('Native Pi skill description', { exact: true }).count()).toBe(0);
+    },
+    narrow,
+    (home) => {
+      const profile = join(home, 'profiles/imported');
+      mkdirSync(profile, { recursive: true });
+      writeFileSync(join(home, 'config.toml'), 'config_version=1\ndefault_profile="imported"');
+      writeFileSync(
+        join(profile, 'profile.toml'),
+        'config_version=1\n[profile.live]\nadapter="fake"\n[profile.sources]\nskill_sources=["pi"]',
+      );
+      writeSkill(join(home, '../.pi/agent/skills'), 'reference', 'Native Pi skill description');
+      const options = { home, cwd: home };
+      const token = /ovh migrate apply ([a-z0-9_-]+\.[0-9a-f]{64})/i.exec(
+        previewTransition(options),
+      );
+      expect(token?.[1]).toBeDefined();
+      applyTransition(options, token![1]!);
+    },
+  );
+}, 15000);

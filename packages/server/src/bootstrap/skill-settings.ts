@@ -1,23 +1,13 @@
-import type {
-  EffectiveConfig,
-  ResolvedSources,
-  SkillSettingsInput,
-  SkillSnapshot,
-} from '@ovh/core/contracts';
+import type { ResolvedSources, SkillSettingsInput, SkillSnapshot } from '@ovh/core/contracts';
 import { resolveSources } from '@ovh/tools';
 import { skillDiscoveries } from '../platform/source-loader';
 import { clock } from '../platform/runtime';
 import { skillPreferences } from './skill-preferences';
 
-type Workspace = {
-  cwd: string;
-  home: string;
-  config: EffectiveConfig;
-  sharedSkillConfig?: EffectiveConfig;
-};
+import type { SkillWorkspace } from './skill-preferences';
 
 function discover(
-  loaded: Workspace,
+  loaded: SkillWorkspace,
   preferences: ReturnType<ReturnType<typeof skillPreferences>['resolve']>,
 ) {
   const { selection } = preferences;
@@ -79,7 +69,7 @@ function discover(
   };
 }
 
-export function workspaceSkills(loaded: Workspace) {
+export function workspaceSkills(loaded: SkillWorkspace) {
   const preferences = skillPreferences(loaded);
   let current = discover(loaded, preferences.resolve(preferences.read()));
   return {

@@ -9,6 +9,7 @@ import {
   renameSync,
   linkSync,
   unlinkSync,
+  readdirSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
 import { resolve, dirname, isAbsolute } from 'node:path';
@@ -57,6 +58,23 @@ export function createLayer(path: string, value: object): void {
   } finally {
     unlinkSync(temp);
   }
+}
+
+export function archiveLayer(path: string): string {
+  const archive = `${path}.${randomBytes(8).toString('hex')}.saved`;
+  renameSync(path, archive);
+  return archive;
+}
+
+export function profileDirectories(root: string): string[] {
+  if (!existsSync(root)) return [];
+  return readdirSync(root, { withFileTypes: true })
+    .filter(
+      (entry) =>
+        (entry.isDirectory() || entry.isSymbolicLink()) &&
+        existsSync(`${root}/${entry.name}/profile.toml`),
+    )
+    .map(({ name }) => name);
 }
 
 export function environment(name: string): string | undefined {

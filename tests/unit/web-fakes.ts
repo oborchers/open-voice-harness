@@ -380,6 +380,7 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
         projectTrusted: false,
         selection: skillSelection,
         global: skillSelection,
+        folder: null,
         project: null,
       }),
     reloadSkills: () => api.skillSettings(),

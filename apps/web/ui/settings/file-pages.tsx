@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import type { BrowserEffectiveConfig } from '@ovh/core/contracts';
 import { UserRound } from 'lucide-react';
 
 interface Entry {
@@ -12,9 +13,9 @@ function Files({ entries, children }: { entries: Entry[]; children?: ReactNode }
     <div className="space-y-4">
       {children}
       <p className="text-sm text-muted">
-        There is nothing to change here yet. Edit these files, then restart OVH. ~/.ovh is your OVH
-        home, which the <code className="whitespace-nowrap">--home</code> option moves. Project
-        files count only in a folder you trusted with ovh trust.
+        Edit these files, then restart OVH. OVH home means ~/.ovh or the folder you supplied with
+        <code className="whitespace-nowrap"> --home</code>. Project files count only in a folder you
+        trusted with ovh trust.
       </p>
       <ul className="divide-y divide-line rounded-xl border border-line">
         {entries.map(({ title, paths, detail }) => (
@@ -33,12 +34,6 @@ function Files({ entries, children }: { entries: Entry[]; children?: ReactNode }
   );
 }
 
-/** The trusted project file overrides the one in the OVH home. */
-const profileFiles = (profile: string) => [
-  `~/.ovh/profiles/${profile}/profile.toml`,
-  `.ovh/profiles/${profile}/profile.toml in your project`,
-];
-
 export function Account({
   auth,
   calling,
@@ -55,12 +50,12 @@ export function Account({
         {
           title: 'Sign-in and users',
           detail: '[auth] sets the sign-in method, allowed users and session length.',
-          paths: ['~/.ovh/config.toml'],
+          paths: ['OVH home: config.toml'],
         },
         {
           title: 'Server address',
           detail: '[server] sets the host, the port and the public address.',
-          paths: ['~/.ovh/config.toml'],
+          paths: ['OVH home: config.toml'],
         },
       ]}
     >
@@ -88,29 +83,32 @@ export function Account({
   );
 }
 
-export function Advanced({ profile }: { profile: string }) {
+export function Advanced({ configuration }: { configuration: BrowserEffectiveConfig | undefined }) {
+  const file = configuration?.capabilities?.profileFile;
+  const paths = file ? [file] : [];
   return (
     <Files
       entries={[
         {
           title: 'Audio and call behaviour',
-          detail: '[profile.detector], [profile.player], [profile.recovery] and [profile.idle].',
-          paths: profileFiles(profile),
+          detail:
+            '[profile.detector], [profile.player], [profile.recovery] and [profile.idle]. Imported files keep these sections under layers.',
+          paths,
         },
         {
           title: 'Limits',
           detail: 'Attachments, tool time and output limits, budgets and summary limits.',
-          paths: profileFiles(profile),
+          paths,
         },
         {
           title: 'Hooks',
           detail: 'Commands that can block a tool call.',
-          paths: ['~/.ovh/hooks.toml', '.ovh/hooks.toml in your project'],
+          paths: ['OVH home: hooks.toml', '.ovh/hooks.toml in your project'],
         },
         {
           title: 'Trusted folders and state',
           detail: 'trusted_folders, state_path and the server listeners.',
-          paths: ['~/.ovh/config.toml'],
+          paths: ['OVH home: config.toml'],
         },
       ]}
     />

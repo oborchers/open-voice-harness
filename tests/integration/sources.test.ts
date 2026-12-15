@@ -11,7 +11,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { trust, configuration } from '@ovh/server';
+import { applyTransition, previewTransition, trust, configuration } from '@ovh/server';
 import { conversationId, taskText } from '@ovh/core';
 import type {
   InstructionSettings,
@@ -859,16 +859,16 @@ ${gpt ? 'responsesModel="fixture"' : ''}`);
     expect(setups()).toHaveLength(1);
     expect(JSON.stringify(voice.requests)).not.toContain('response.create');
     expect(JSON.stringify(gemini.frames)).not.toContain('realtimeInput');
-    let active = first;
-    if (first.welcome?.resumeToken) {
-      first.ws.close();
-      await first.closed;
-      active = await client(app.url, cleanup, {
-        type: 'hello',
-        version: 1,
-        resumeToken: first.welcome.resumeToken,
-      });
-    }
+    const token = first.welcome?.resumeToken;
+    expect(token).toBeDefined();
+    first.ws.close();
+    await first.closed;
+    const active = await client(app.url, cleanup, {
+      type: 'hello',
+      version: 1,
+      resumeToken: token!,
+    });
+    expect(active.welcome?.resumeToken).not.toBe(token);
     const previous = await getSkill('before');
     expect(previous).toContain(original);
     expect(previous).toContain('ORIGINAL_CONTENT');
@@ -1085,4 +1085,59 @@ test('typed work keeps the accepted skill selection in its separate model', asyn
   }
   expect(turns[5]?.instructions).toContain('DESC_NEW');
   expect(JSON.stringify(turns[5]?.exchanges)).toContain('BODY_NEW');
+});
+
+test('imported skill choices take precedence, retain their paths, and coexist with other browser settings', async () => {
+  const opts = workspace('default_profile="imported"');
+  const profile = join(opts.home, 'profiles/imported/profile.toml');
+  const original =
+    'config_version=1\n[profile.live]\nadapter="fake"\n[profile.sources]\nskill_sources=["pi"]\nskill_paths=["extra"]';
+  put(profile, original);
+  const explicit = skill(join(dirname(profile), 'extra'), 'local', 'Imported relative path');
+  const pi = skill(join(opts.root, '.pi/agent/skills'), 'pi', 'Native Pi');
+  const plan = /ovh migrate apply ([a-z0-9_-]+\.[0-9a-f]{64})/i.exec(previewTransition(opts));
+  expect(plan?.[1]).toBeDefined();
+  applyTransition(opts, plan![1]!);
+
+  const app = launch(opts);
+  const shared = await readSkills(app.url, 'PUT', {
+    scope: 'global',
+    skill_sources: [],
+    skill_paths: [],
+  });
+  expect(shared.projectTrusted).toBe(false);
+  expect(shared.project).toBeNull();
+  expect(shared.global.skill_sources).toEqual({ value: [], origin: 'global-settings' });
+  expect(shared.selection.skill_sources).toEqual({ value: ['pi'], origin: 'imported-profile' });
+  expect(shared.selection.skill_paths).toEqual({
+    value: [dirname(dirname(explicit))],
+    origin: 'imported-profile',
+  });
+  expect(selectedSkills(shared.next).map(({ resolvedPath }) => resolvedPath)).toEqual([
+    pi,
+    explicit,
+  ]);
+
+  const editor = await readSkills(app.url, 'PUT', { scope: 'folder', skill_sources: [] });
+  expect(editor.selection.skill_sources).toEqual({ value: [], origin: 'folder-settings' });
+  expect(selectedSkills(editor.next).map(({ resolvedPath }) => resolvedPath)).toEqual([explicit]);
+  const earcons = new URL('/v1/settings/earcons', app.url);
+  const sound = await fetch(earcons, {
+    method: 'PUT',
+    body: JSON.stringify({ enabled: false }),
+    headers: { Origin: earcons.origin, 'Content-Type': 'application/json' },
+  });
+  expect(sound.status).toBe(200);
+  app.close();
+
+  const reopened = launch(opts);
+  expect((await readSkills(reopened.url)).selection.skill_sources).toEqual({
+    value: [],
+    origin: 'folder-settings',
+  });
+  const reset = await readSkills(reopened.url, 'PUT', { scope: 'folder', skill_sources: null });
+  expect(reset.selection.skill_sources).toEqual({ value: ['pi'], origin: 'imported-profile' });
+  const savedSound = await fetch(new URL('/v1/settings/earcons', reopened.url));
+  expect(await savedSound.json()).toMatchObject({ values: { enabled: false } });
+  expect(readFileSync(profile, 'utf8')).toBe(original);
 });

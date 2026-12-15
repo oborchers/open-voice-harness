@@ -25,6 +25,10 @@ function originLabel(origin: string) {
       return 'defaults';
     case 'global-settings':
       return 'shared settings';
+    case 'folder-settings':
+      return 'working folder settings';
+    case 'imported-profile':
+      return 'the imported configuration';
     case 'project-settings':
       return 'trusted folder settings';
     case 'global':
@@ -205,8 +209,7 @@ function SelectionEditor({
     <div className="space-y-3">
       {hidden && (
         <p className="text-xs text-muted">
-          These shared choices are saved for other folders. A setting from this folder takes
-          priority here.
+          These choices belong to the selected scope. A different setting takes priority here.
         </p>
       )}
       <fieldset disabled={busy} className="min-w-0 space-y-3">
@@ -256,7 +259,7 @@ function SkillSourceView({
   feedback: Feedback;
 }) {
   const [scope, setScope] = useState<Scope>('global');
-  const currentScope = settings.project ? scope : 'global';
+  const currentScope = settings[scope] ? scope : 'global';
   return (
     <>
       <p className="text-sm text-muted">
@@ -279,11 +282,10 @@ function SkillSourceView({
             className={control}
             value={currentScope}
             disabled={busy}
-            onChange={(event) =>
-              setScope(event.currentTarget.value === 'project' ? 'project' : 'global')
-            }
+            onChange={(event) => setScope(event.currentTarget.value as Scope)}
           >
             <option value="global">Shared settings</option>
+            {settings.folder && <option value="folder">This imported folder</option>}
             {settings.project && <option value="project">This trusted folder</option>}
           </select>
         </label>

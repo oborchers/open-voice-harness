@@ -98,6 +98,62 @@ Selectors for extensible components (adapter, detector, transport and idle polic
 are open strings. Their implementation registry validates them at runtime.
 Closed enums must not prevent adding another implementation later.
 
+### Settings migration
+
+A normal start needs only `ovh`, in the intended working folder. Existing
+installations keep resolving their previous configuration until an operator
+imports a choice for that folder. There is no prompt on startup.
+
+1. Run `ovh migrate preview` in the same folder and with the same `--home`
+   setting as the existing start. The preview proposes the previous default
+   for that folder. If the previous start used `--profile <name>`, pass that
+   option to the preview too. Run it again with a different name to choose
+   another configuration. The preview only looks in the installation's
+   profiles and the current trusted project's profiles. It shows the
+   database path, differences and configuration sources. Credential references
+   are described by type without opening the stores or printing names or values.
+2. With the server stopped, run `ovh migrate apply <plan>` with the plan
+   printed by the preview. Use the same folder and `--home`. If the selected
+   configuration changes, run a fresh preview. You can leave the
+   preview without applying it. Applying the same plan again leaves the
+   imported settings as they are.
+3. Start with `ovh` and the same folder and home. OVH uses that folder's
+   imported files without a profile argument. Review and apply separately in
+   each folder you want to migrate.
+
+The import keeps a private file under `state/workspaces/` in the OVH home.
+It copies the chosen global profile, its unlock settings and any trusted
+project profile in their original order. In that file they are under
+`layers.global`, `layers.unlock` and `layers.project`. Origin reports retain the original layer names. Prompt diagnostics point
+to the active file and its section. Relative skill paths still resolve from
+their original source directory. The installation and trusted project
+`config.toml` files, shared and project language preferences, and the existing
+source files stay live. If the imported configuration had project trust
+and the folder loses it, OVH asks the operator to restore the previous start
+or explicitly trust the folder again before starting with the import.
+
+Only the chosen browser overrides are copied into the working folder file.
+Live and sound edits for that start go there, as do edits to the tool and agent
+unlock settings. Resetting a project language still reveals the saved folder
+language underneath it. Clearing the folder language then reveals the
+inherited value. Microphone and other device-local settings stay in the browser.
+
+Conversation databases, running task records, sign-in stores, token grants and
+credential values stay where they were. A different original database remains
+reachable by starting with its original `--profile <name>` and working folder.
+The server applies its usual task recovery when reopening any database.
+
+To restore the previous default, stop the server and run `ovh migrate restore`
+with the same folder and home. The command reports where it saved the imported
+file and any edits made to it. Start OVH with the original options. You can also
+use the original named profile immediately with `--profile <name>`, which
+bypasses the imported settings for that invocation.
+
+The documented `--profile <name>` start and command options, `default_profile`,
+and the named configuration and browser files remain supported through at least
+30 June 2027. Any future removal will be announced in release notes. The
+existing `[profile]` configuration keys still work in configuration files.
+
 ### SQLite schema version
 
 The current development build uses SQLite schema version 5. The last entry in the
@@ -1867,10 +1923,12 @@ skill_paths = ["skills"] # optional additional skill roots
 
 In Settings → Personalization, **Skill sources** shows the standard directories,
 optional native directories and explicit paths. Shared choices apply across
-folders. A trusted working folder can save its own choices. The selection in
-use and its origin appear separately from the scope being edited. **Use inherited
-sources** removes the preferences saved at that scope and reveals the
-underlying configuration. Existing TOML choices and name filters still apply.
+folders. A trusted working folder can save its own choices. An imported folder
+can also save choices alongside its other browser settings. Trusted folder
+choices take priority, followed by imported folder choices, the folder's
+configuration and shared choices. The selection in use and its origin appear
+separately from the scope being edited. **Use inherited sources** clears the
+skill preferences at the selected scope. Existing TOML choices and name filters still apply.
 Relative `skill_paths` resolve from their owning TOML file, including profiles.
 New directories entered in the browser use an absolute path or `~/`. Selecting
 a directory does not grant project trust. To keep previously implicit native
@@ -3231,14 +3289,15 @@ references, endpoints and profile-only fields have no browser write path.
 Writes require a same-origin browser operator. A bearer token alone cannot
 change voice settings. Both methods stay on the browser listener when the API
 listener is separate. Without a scope, the server saves overrides per working
-folder and profile as before.
+folder when using imported settings. Other starts use the existing working
+folder and profile storage.
 
 #### Settings scopes
 
 | Settings                                                                            | Where they apply                                                                                                                                                                                               |
 | ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Conversation language                                                               | Installation default or the exact trusted working folder.                                                                                                                                                      |
-| Provider, models, adapter options, voice, detection, call limits and sound cues     | Browser overrides belong to the working folder and selected profile. TOML configuration still follows the configuration layers.                                                                                |
+| Provider, models, adapter options, voice, detection, call limits and sound cues     | Browser overrides belong to the imported working folder settings, or to the working folder and selected profile during the transition.                                                                         |
 | Microphone and screen wake preference                                               | On this browser and origin. Each browser stores its own choice locally.                                                                                                                                        |
 | Per-task working folder and agent approvals                                         | The delegated task owns its folder. Browser approval mode is stored per working folder.                                                                                                                        |
 | Provider credentials, agent and tool permissions, server binding and authentication | Their existing configuration and authorization paths. The scoped language write has no access to these settings.                                                                                               |

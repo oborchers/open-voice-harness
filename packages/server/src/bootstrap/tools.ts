@@ -298,6 +298,7 @@ function sourceTools(
         projectTrusted,
         selection: current.selection,
         global: current.global,
+        folder: current.folder,
         project: current.project,
       };
     },

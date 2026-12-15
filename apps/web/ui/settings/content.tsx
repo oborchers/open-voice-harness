@@ -25,7 +25,7 @@ export interface ContentProps {
   ports: Ports;
   auth: Awaited<ReturnType<Api['auth']>> | undefined;
   calling: boolean;
-  profile: string | undefined;
+  configuration: Awaited<ReturnType<Api['effectiveConfig']>> | undefined;
 }
 
 export function LiveContent({
@@ -54,7 +54,6 @@ export function LiveContent({
 
 export function PageContent({ page, ...props }: ContentProps & { page: PageId }) {
   const { ports } = props;
-  const profile = props.profile ?? '<name>';
   const { api, env } = ports;
   const signIn = signInPath(env.route.path());
   const openKeys = () => env.route.replace(pathOf('api-keys'));
@@ -116,6 +115,6 @@ export function PageContent({ page, ...props }: ContentProps & { page: PageId })
     case 'account':
       return <Account auth={props.auth} calling={props.calling} signIn={signIn} />;
     case 'advanced':
-      return <Advanced profile={profile} />;
+      return <Advanced configuration={props.configuration} />;
   }
 }

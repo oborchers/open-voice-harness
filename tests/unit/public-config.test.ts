@@ -93,9 +93,15 @@ test('browser configuration keeps layer names private and hides paths within dis
     true,
   );
   const sounds = earconSettings(config, {}).get(config, {});
-  const loaded = { config, cwd: '/fixture/work', home: '/fixture/home' };
+  const loaded = {
+    config,
+    cwd: '/fixture/work',
+    home: '/fixture/ovh',
+    profileFile: '/fixture/ovh/profiles/default/profile.toml',
+  };
   try {
     const browser = browserEffectiveConfig(loaded, registry, sounds);
+    expect(browser.capabilities?.profileFile).toBe('OVH home: profiles/default/profile.toml');
     expect(browser.voice.model).toEqual({
       label: 'Model',
       value: 'Hidden',
