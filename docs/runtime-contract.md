@@ -156,10 +156,9 @@ existing `[profile]` configuration keys still work in configuration files.
 
 ### SQLite schema version
 
-The current development build uses SQLite schema version 8. The last entry in the
-[migration register](../packages/core/src/migrations/index.ts) determines the
-version for a given build. Startup and token commands apply the same migrations
-to a fresh database or upgrade an older one in place.
+The last entry in the [migration register](../packages/core/src/migrations/index.ts)
+determines the SQLite schema version for a given build. Startup and token commands
+apply the same migrations to a fresh database or upgrade an older one in place.
 
 Upgrades preserve conversation history. Version 3 removes the obsolete session
 questions table and legacy reply references from messages. Version 4 adds the
@@ -175,6 +174,10 @@ Version 8 indexes embedded files in the stored answers from Agent Client Protoco
 tasks, including older results. Each index entry points to its original task
 and output record. Downloads read that record's bytes. Deleting the task
 removes its file references with its journal.
+Version 9 records standalone message grants by sender and conversation and
+preserves eligible older senders through a transition policy.
+Version 10 adds display folders for organizing conversations within a working folder.
+Version 11 indexes inbox lookups of saved outcomes, open questions and shared notices.
 
 OVH rejects newer versions and unversioned databases with existing schema objects.
 The error reports the database path and the found and expected versions. The
