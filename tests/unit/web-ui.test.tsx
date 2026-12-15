@@ -2593,7 +2593,8 @@ test('a phone shows the list first, then one page with Back', async () => {
   await click('Show conversations');
   await openMenu(get('Settings'));
   await click('Voice and preferences');
-  expect(activePanel().textContent).toContain('Profile: work');
+  expect(activePanel().textContent).toContain('This working folder');
+  expect(activePanel().textContent).not.toContain('Profile:');
   await click('MCP servers');
   expect(activePanel().textContent).toContain('~/.ovh/mcp.toml');
   expect(activePanel().textContent).toContain('~/.ovh/profiles/work/profile.toml');
@@ -2602,7 +2603,7 @@ test('a phone shows the list first, then one page with Back', async () => {
   for (const [name, text] of [
     ['Personalization', '~/.ovh/AGENTS.md'],
     ['Account & session', 'No sign-in'],
-    ['Advanced', '~/.ovh/hooks.toml'],
+    ['Advanced', 'OVH home: hooks.toml'],
     ['Device', 'System default'],
   ] as const) {
     await click(name);
@@ -2611,6 +2612,22 @@ test('a phone shows the list first, then one page with Back', async () => {
   }
   await click('Back');
   expect(app.ports.env.route.path()).toBe('/');
+});
+
+test('Advanced identifies the settings file used for the imported working folder', async () => {
+  const app = fakes();
+  const effective = await app.ports.api.effectiveConfig();
+  const profileFile = 'OVH home: state/workspaces/imported.toml';
+  app.ports.api.effectiveConfig = () =>
+    Promise.resolve({
+      ...effective,
+      capabilities: { profileFile, tools: [], agents: [], handWork: [] },
+    });
+  await settings(app);
+  await click('Advanced');
+  const files = Array.from(activePanel().querySelectorAll('code'), (node) => node.textContent);
+  expect(files.filter((file) => file === profileFile)).toHaveLength(2);
+  expect(files).not.toContain('~/.ovh/profiles/work/profile.toml');
 });
 
 test('Personalization explains when there are no rule files', async () => {

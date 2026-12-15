@@ -5011,7 +5011,7 @@ export interface BrowserEffectiveConfig {
    */
   capabilities?: {
     /**
-     * Display path for profile.toml when browser editing is unavailable on this server.
+     * Display path for the active settings file, relative to the OVH home or working folder.
      */
     profileFile?: string;
     tools: EffectiveSetting[];

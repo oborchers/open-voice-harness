@@ -1,8 +1,9 @@
 # Direct API usage
 
 Run `ovh usage` on the server host to read usage across conversations in one
-runtime database. Use the same `--home` and, if applicable, `--profile` as the
-server. Both timestamps need a time zone. The range includes its start and
+runtime database. Run it from the server’s working folder with the same
+`--home` and, if applicable, `--profile`. After a settings import, the report
+reads the database selected by the imported settings. Both timestamps need a time zone. The range includes its start and
 excludes its end. For a local calendar day or month, supply the time zone offset
 at each boundary.
 
