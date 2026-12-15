@@ -78,7 +78,7 @@ function simulatedMicrophones() {
     );
   media.getUserMedia = ({ audio } = {}) => {
     const requested = typeof audio === 'object' && audio.deviceId;
-    const exact = typeof requested === 'object' && requested.exact;
+    const exact = typeof requested === 'object' && !Array.isArray(requested) && requested.exact;
     const deviceId = typeof exact === 'string' ? exact : '0';
     const context = new AudioContext();
     const stream = context.createMediaStreamDestination().stream;
@@ -101,7 +101,7 @@ async function changeMicrophoneDuringCall(owner: Page) {
   const microphone = owner.getByRole('combobox', { name: 'Microphone', exact: true });
   await microphone.click();
   await owner.getByRole('option', { name: 'Headset microphone', exact: true }).click();
-  await owner.waitForFunction(() => document.documentElement.dataset['capturedInput'] === '1');
+  await microphone.filter({ hasText: 'Headset microphone' }).waitFor();
   await owner.getByText('End the call before testing the microphone.', { exact: true }).waitFor();
   expect(await owner.getByRole('meter', { name: 'Input level' }).count()).toBe(0);
   expect(await owner.getByText('Microphone off', { exact: true }).count()).toBe(0);
@@ -197,6 +197,7 @@ test('another browser can stage and cancel a voice change without replacing the 
     await observer.getByRole('button', { name: 'End call', exact: true }).click();
     await owner.getByRole('button', { name: 'Resume conversation', exact: true }).click();
     await owner.getByText('Listening', { exact: true }).waitFor();
+    await owner.waitForFunction(() => document.documentElement.dataset['capturedInput'] === '1');
 
     const next = await currentCall(observer);
     expect(next?.id).not.toBe(original.id);
