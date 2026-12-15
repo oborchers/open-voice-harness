@@ -148,9 +148,13 @@ model="fixture"
 base_url="${peer.url}"
 `);
     sourcesFixture(opts);
+    const cwd = join(opts.cwd, 'nested');
+    put(join(cwd, 'CLAUDE.md'), 'CHILD_CLAUDE_RULE');
+    put(join(cwd, '.claude/CLAUDE.md'), 'CHILD_NESTED_CLAUDE_RULE');
     trust(opts);
+    trust({ ...opts, cwd });
     const voice = voicePeer();
-    const app = start(opts, { liveSockets: voice.factory });
+    const app = start({ ...opts, cwd }, { liveSockets: voice.factory });
     close.push(() => app.close());
     await voiceConnect(app.url);
     const terminal = new Promise<void>((done) => {
@@ -168,9 +172,18 @@ base_url="${peer.url}"
     const modelInput = peer.requests[0]!.body;
     const messages = modelInput['messages'] as { role: string; content: string }[];
     const builtin = messages.find((entry) => entry.role === 'system')!.content;
+    for (const prompt of [...prompts, builtin]) {
+      expect(
+        prompt.match(/\b(?:GLOBAL_SHARED_RULE|PROJECT_SHARED_RULE|CHILD_CLAUDE_RULE)\b/g),
+      ).toEqual(['GLOBAL_SHARED_RULE', 'PROJECT_SHARED_RULE', 'CHILD_CLAUDE_RULE']);
+      for (const suppressed of [
+        'CLAUDE_PROJECT_RULE',
+        'NESTED_CLAUDE_RULE',
+        'CHILD_NESTED_CLAUDE_RULE',
+      ])
+        expect(prompt).not.toContain(suppressed);
+    }
     for (const prompt of prompts) {
-      expect(prompt).toContain('GLOBAL_SHARED_RULE');
-      expect(prompt).toContain('PROJECT_SHARED_RULE');
       expect(prompt).toContain('"skill_catalog":');
       expect(prompt).toContain('"agent_catalog":');
       expect(prompt).toContain('"name":"skill-099"');
@@ -340,8 +353,6 @@ test('trust excludes native project sources and permits ancestor discovery only 
   expect(loaded.sources.instructions.map((entry) => entry.text)).toEqual([
     'GLOBAL_SHARED_RULE',
     'PROJECT_SHARED_RULE',
-    'CLAUDE_PROJECT_RULE',
-    'NESTED_CLAUDE_RULE',
     'CHILD_OVERRIDE',
   ]);
   expect(loaded.prompt).not.toContain('OUTSIDE_TRUST');
@@ -411,7 +422,7 @@ test('native default roots and supported path overrides are selected without imp
     expect(global.skills).toContain(join(opts.root, 'codex-config/skills'));
     expect(global.skills).toContain(join(opts.root, 'claude-config/skills'));
     expect(global.skills).toContain(join(opts.root, 'xdg-config/opencode/skills'));
-    expect(global.rules).toEqual([join(globalFolder(), 'AGENTS.md')]);
+    expect(global.ruleRoot).toBe(globalFolder());
   } finally {
     for (const [name, value] of previous) {
       if (value === undefined) delete process.env[name];

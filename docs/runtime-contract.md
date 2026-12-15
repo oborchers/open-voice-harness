@@ -1696,24 +1696,28 @@ Installers write ordinary files, never runtime state or credentials:
 ```text
 ~/.ovh/
   config.toml                       global settings and trusted_folders
-  AGENTS.md                         the only global rule entry point
+  AGENTS.override.md                global rule candidates, in priority order
+  AGENTS.md
+  CLAUDE.md
+  .claude/CLAUDE.md
   hooks.toml                        global pre_tool commands
   skills/<name>/SKILL.md             skill metadata and lazy body
   profiles/<name>/profile.toml       profile settings
   mcp.toml                          MCP configuration
   state/                            runtime-owned state
 <working-folder>/
-  AGENTS.md                         trusted project rules
-  CLAUDE.md                         trusted project rules
-  .claude/CLAUDE.md                  trusted project rules
+  AGENTS.override.md                trusted project rule candidates, in priority order
+  AGENTS.md
+  CLAUDE.md
+  .claude/CLAUDE.md
   .ovh/config.toml                   trusted project settings
   .ovh/hooks.toml                    trusted project hooks
   .ovh/skills/<name>/SKILL.md         OVH project skills
   .ovh/profiles/<name>/profile.toml   trusted project profile
 ```
 
-Global rules come only from `~/.ovh/AGENTS.md`. Foreign harness global rule
-files are not read. To share an existing rule file, link it there, for example:
+Global rule discovery is limited to the OVH home directory. To share an
+existing rule file from another harness, link it into the OVH home:
 
 ```sh
 mkdir -p ~/.ovh
@@ -1725,10 +1729,14 @@ that link without rewriting either file. Profile instruction text remains in
 `profile.prompt`. Rules come from the standard files described here. No external
 installer is bundled.
 
-Project rules concatenate after global rules, from trusted ancestor to working
-folder. Each folder contributes `AGENTS.override.md` instead of `AGENTS.md`
-when present, then `CLAUDE.md`, then `.claude/CLAUDE.md`. This is OVH's shared
-union of formats. Native harnesses retain their own precedence rules. OVH does
+The OVH home and each trusted project folder independently select the first
+existing entry in this order: `AGENTS.override.md`, `AGENTS.md`, `CLAUDE.md`,
+`.claude/CLAUDE.md`. A folder with no match contributes no rule. If the selected
+entry cannot be read, including a broken symlink, startup reports a source
+diagnostic and the rule files view marks it as not loaded. OVH does not try a
+lower-priority file in that folder. The selected global rule comes first,
+followed by project rules from the trusted ancestor to the working folder.
+Native harnesses retain their own precedence rules. OVH does
 not expand Claude `@` imports, load descendants, or interpret remote/plugin
 configuration. Traversal stops at the outermost configured trusted folder
 containing the working folder. The user home directory is never a project rule
@@ -3040,8 +3048,9 @@ language, if set. Send a language tag in `PUT /v1/settings/live` to save it
 for the next call. Omit the field to keep the current choice, or send
 `"language": null` to restore the profile default.
 
-`GET /v1/settings/rule-files` returns the current runtime’s rule and skill
-files and load status to browser operators. Paths are relative to the project
+`GET /v1/settings/rule-files` returns the current runtime’s selected rule
+files and discovered, allowed skills with their load status to browser
+operators. Paths are relative to the project
 (`./`), the home used for source discovery (`~/`), or a configured skill
 directory outside those roots (`…/`). Skill symlinks show the path used for
 discovery. The response contains no rule text or diagnostic details.
