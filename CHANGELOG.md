@@ -6,6 +6,7 @@
 
 - Set a shared conversation language and override it for a trusted working folder. See the language in effect and where it came from. Choose a microphone separately in each browser.
 - Reload a configured MCP server’s tool catalog from Settings. The result shows added and removed tools and when the call can use them.
+- See which local rule files are loaded, when they were read and which files have lower priority. Reload rules from Personalization for the next call and new text requests.
 - Choose Pi, Codex, Claude Code and OpenCode skill roots in `profile.sources.skill_sources`. Shared and OVH skill folders are discovered by default. Existing explicit skill paths and name filters still apply.
 - Choose a working folder for a local ACP task from a voice or typed conversation. Each task keeps its own folder, including when its ACP session is continued.
 - Open a full-screen call view with mute, interrupt, hangup and pending questions within reach. Switch back to the conversation history without leaving the call.

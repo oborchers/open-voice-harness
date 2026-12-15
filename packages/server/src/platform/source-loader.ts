@@ -1,7 +1,7 @@
 import { lstatSync } from 'node:fs';
 import { join } from 'node:path';
-import type { ResolvedSources, RuleFiles, SkillSource } from '@ovh/core/contracts';
-import { absolute } from './runtime';
+import type { InstructionSnapshot, ResolvedSources, SkillSource } from '@ovh/core/contracts';
+import { absolute, clock } from './runtime';
 import { sourceFile } from './source-files';
 import { sourceDisplayPath, sourceLocations } from './source-locations';
 import type { SourceWorkspace } from './source-locations';
@@ -18,9 +18,43 @@ function ruleEntryExists(path: string): boolean {
   }
 }
 
+export function loadRules(loaded: SourceWorkspace) {
+  const diagnostics: string[] = [];
+  const instructions = new Map<string, ResolvedSources['instructions'][number]>();
+  const levels: InstructionSnapshot['levels'] = [];
+  for (const { name, ruleRoot } of sourceLocations(loaded)) {
+    if (!ruleRoot) continue;
+    const [selected, ...alternatives] = ruleNames
+      .map((file) => join(ruleRoot, file))
+      .filter(ruleEntryExists);
+    const display = (path: string) => sourceDisplayPath(loaded, path, name);
+    const file = selected ? { path: display(selected), loaded: false } : null;
+    if (selected && file) {
+      try {
+        const rule = sourceFile(selected);
+        instructions.delete(selected);
+        instructions.set(selected, { path: selected, ...rule, source: name, trusted: true });
+        file.loaded = true;
+      } catch (error) {
+        diagnostics.push(`${selected}: ${String(error)}`);
+      }
+    }
+    levels.push({
+      folder: display(ruleRoot),
+      kind: name === 'global' ? 'global-rule' : 'project-rule',
+      file,
+      shadowed: alternatives.map(display),
+    });
+  }
+  return {
+    snapshot: { loadedAt: clock.now(), levels } satisfies InstructionSnapshot,
+    instructions: [...instructions.values()],
+    diagnostics,
+  };
+}
+
 export function sourceLayers(loaded: SourceWorkspace, skillBase: string) {
   const diagnostics: string[] = [];
-  const ruleFiles: RuleFiles = [];
   const skillPaths = new Map<SkillSource, string>();
   const options = loaded.config.values.profile.sources;
   const locations = sourceLocations(loaded);
@@ -37,23 +71,6 @@ export function sourceLayers(loaded: SourceWorkspace, skillBase: string) {
       mcpServers: [],
       agentDefinitions: [],
     };
-    const root = location.ruleRoot;
-    const file = root ? ruleNames.map((name) => join(root, name)).find(ruleEntryExists) : undefined;
-    if (file) {
-      const status: RuleFiles[number] = {
-        path: sourceDisplayPath(loaded, file, location.name),
-        kind: location.name === 'global' ? 'global-rule' : 'project-rule',
-        loaded: false,
-      };
-      ruleFiles.push(status);
-      try {
-        const rule = sourceFile(file);
-        sources.instructions.push({ path: file, ...rule, source: location.name, trusted: true });
-        status.loaded = true;
-      } catch (error) {
-        diagnostics.push(`${file}: ${String(error)}`);
-      }
-    }
     for (const path of location.skills) {
       for (const { skill, installed } of discoverSkills(path, location.name, diagnostics)) {
         sources.skills.push(skill);
@@ -63,5 +80,5 @@ export function sourceLayers(loaded: SourceWorkspace, skillBase: string) {
     sources.agentDefinitions = discoverAgents(location, diagnostics);
     return { name: location.name, trusted: true, sources };
   });
-  return { layers, diagnostics, ruleFiles, skillPaths };
+  return { layers, diagnostics, skillPaths };
 }

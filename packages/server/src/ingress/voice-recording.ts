@@ -19,7 +19,7 @@ interface ConnectionContext {
   store: Store;
   sessionId: SessionId;
   digest: Digest;
-  recordingProfile?: string | undefined;
+  recordingProfile?: () => string;
   resolved: ResolvedLive;
   profile: RuntimeConfig['profile'];
   live: LiveAdapter;
@@ -75,7 +75,7 @@ function recordingConnection(
   const { inherited: settings, overrides } = policy.configuration(input);
   const signature = context.digest.hash(
     JSON.stringify({
-      profile: context.recordingProfile ?? input.instructions,
+      profile: context.recordingProfile?.() ?? input.instructions,
       settings,
     }),
   );

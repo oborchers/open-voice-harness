@@ -1254,6 +1254,26 @@ test('hosted browser operators see rule file locations relative to home or proje
     { path: '~/home/AGENTS.md', kind: 'global-rule', loaded: true },
     { path: './CLAUDE.md', kind: 'project-rule', loaded: true },
   ]);
+
+  const instructions = '/v1/settings/instructions';
+  writeFileSync(join(s.options.cwd, 'AGENTS.md'), 'New private rule text');
+  expect((await app.request(instructions, { method: 'POST' })).status).toBe(401);
+  expect(
+    (
+      await app.request(instructions, {
+        method: 'POST',
+        headers: { Cookie: cookie, Origin: 'https://foreign.example' },
+      })
+    ).status,
+  ).toBe(403);
+  const headers = { Cookie: cookie, Origin: origin };
+  const before = await app.request(instructions, { headers });
+  expect(await before.text()).not.toContain('./AGENTS.md');
+  const after = await app.request(instructions, { method: 'POST', headers });
+  expect(after.status).toBe(200);
+  const payload = await after.text();
+  expect(payload).toContain('./AGENTS.md');
+  expect(payload).not.toMatch(/Private (?:global|project)|New private/);
 });
 
 test('only the browser call owner or a direct local bearer can end a hosted call', async () => {

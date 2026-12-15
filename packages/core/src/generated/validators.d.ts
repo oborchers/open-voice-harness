@@ -247,6 +247,8 @@ export function McpReloadedTool(data: unknown): data is import('../contracts/gen
 export function McpToolReload(data: unknown): data is import('../contracts/generated').McpToolReload;
 export function McpSignOut(data: unknown): data is import('../contracts/generated').McpSignOut;
 export function RuleFiles(data: unknown): data is import('../contracts/generated').RuleFiles;
+export function InstructionSnapshot(data: unknown): data is import('../contracts/generated').InstructionSnapshot;
+export function InstructionSettings(data: unknown): data is import('../contracts/generated').InstructionSettings;
 export function BrowserEffectiveConfig(data: unknown): data is import('../contracts/generated').BrowserEffectiveConfig;
 export function PublicConfig(data: unknown): data is import('../contracts/generated').PublicConfig;
 export function AdapterSettingsValues(data: unknown): data is import('../contracts/generated').AdapterSettingsValues;

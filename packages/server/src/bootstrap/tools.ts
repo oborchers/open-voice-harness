@@ -1,4 +1,8 @@
-import { instructionSources, registerInstructionReader } from './live-instructions';
+import {
+  instructionReader,
+  instructionSources,
+  registerInstructionReader,
+} from './live-instructions';
 import { searchBackends } from '@ovh/live';
 import { externalEnvelope, taskToolResults, parseHooks, EffectGate } from '@ovh/core';
 import type { Store } from '@ovh/core';
@@ -13,11 +17,18 @@ import type {
   ResolvedSources,
   PendingInput,
 } from '@ovh/core/contracts';
-import { Tools, builtins, skillTools, McpTools, registerTaskResult } from '@ovh/tools';
+import {
+  Tools,
+  builtins,
+  skillTools,
+  McpTools,
+  registerTaskResult,
+  sourcePrompt,
+} from '@ovh/tools';
 import type { SourceLayer } from '@ovh/tools';
 import { clock, identity, readLayer } from '../platform/runtime';
 import { ToolRuntime } from '../platform/tool-runtime';
-import { loadSources } from './sources';
+import { loadSources, selectedRuleFiles, withRules, workspaceRules } from './sources';
 import { sourceFile, skillResource } from '../platform/source-files';
 import { mcpRuntime } from '../platform/mcp-runtime';
 import { builtinExecutor } from './search';
@@ -146,11 +157,16 @@ export function toolServices(
   sessionId: SessionId,
   loaded: { cwd: string; home: string; config: EffectiveConfig },
   backends: ReadonlyMap<string, SearchBackend> = searchBackends,
-  ports: { secrets?: Omit<SecretOptions, 'home'>; searchHttp?: SearchHttp } = {},
+  ports: {
+    secrets?: Omit<SecretOptions, 'home'>;
+    searchHttp?: SearchHttp;
+    rules?: ReturnType<typeof workspaceRules>;
+  } = {},
 ) {
   const { config, cwd } = loaded;
   const profile = config.values.profile;
-  const { sources, prompt, ruleFiles } = loadSources(loaded, hookLayers(loaded));
+  const rules = ports.rules ?? workspaceRules(loaded);
+  const { sources, catalog, skillFiles } = loadSources(loaded, hookLayers(loaded), rules.current());
   for (const message of sources.diagnostics ?? [])
     store.recordEvent(sessionId, 'sources.diagnostic', { message });
   const runtime = new ToolRuntime(cwd, profile);
@@ -174,7 +190,8 @@ export function toolServices(
     builtinExecutor({ profile, store, sessionId, home: loaded.home, ports, mcp, runtime }),
   );
   const http = installHttp(tools, loaded, { home: loaded.home, ...ports.secrets });
-  const instructions = installSourceTools(tools, store, sessionId, sources, profile);
+  installSourceTools(tools, store, sessionId, sources);
+  const instructionState = callInstructions(tools, rules, catalog, profile);
   const hostedTools = searchCatalog(profile, tools, backends);
   return {
     reloadMcpTools: mcpReload(mcp, boundary, approval, profile.tools?.enabled),
@@ -212,12 +229,49 @@ export function toolServices(
     },
     mcp,
     remoteTasks,
-    sources,
-    ruleFiles,
+    get sources() {
+      return withRules(catalog, rules.current());
+    },
+    ruleFiles: () => [...selectedRuleFiles(rules.current().snapshot), ...skillFiles],
+    instructionSettings: (active: boolean) => ({
+      active: active ? instructionState.snapshot() : null,
+      next: rules.current().snapshot,
+      projectTrusted: config.projectTrusted,
+      skills: skillFiles,
+    }),
+    reloadRules() {
+      for (const message of rules.reload().diagnostics)
+        store.recordEvent(sessionId, 'sources.diagnostic', { message });
+    },
     runtime,
     hostedTools,
-    prompt,
-    voiceTools: { definitions: () => tools.definitions(), hostedTools, instructions },
+    get prompt() {
+      return sourcePrompt(withRules(catalog, rules.current()));
+    },
+    voiceTools: { definitions: () => tools.definitions(), hostedTools, ...instructionState },
+  };
+}
+
+function callInstructions(
+  tools: Tools,
+  rules: ReturnType<typeof workspaceRules>,
+  catalog: ResolvedSources,
+  profile: EffectiveConfig['values']['profile'],
+) {
+  let pinned = rules.current();
+  let parts = instructionSources(withRules(catalog, pinned));
+  registerInstructionReader(tools, parts, profile);
+  return {
+    snapshot: () => pinned.snapshot,
+    instructions: () => parts,
+    startCall() {
+      const next = rules.current();
+      if (pinned === next) return;
+      pinned = next;
+      parts = instructionSources(withRules(catalog, pinned));
+      tools.removeTool(instructionReader, `tool:${instructionReader}`);
+      registerInstructionReader(tools, parts, profile);
+    },
   };
 }
 
@@ -261,7 +315,6 @@ function installSourceTools(
   store: Store,
   sessionId: SessionId,
   sources: ResolvedSources,
-  profile: EffectiveConfig['values']['profile'],
 ) {
   registerTaskResult(tools, (taskId) => taskToolResults(store, sessionId, taskId));
   skillTools(tools, sources, {
@@ -274,9 +327,6 @@ function installSourceTools(
       });
     },
   });
-  const instructions = instructionSources(sources);
-  registerInstructionReader(tools, instructions, profile);
-  return instructions;
 }
 
 function searchCatalog(

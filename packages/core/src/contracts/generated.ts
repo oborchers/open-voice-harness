@@ -4908,6 +4908,32 @@ export interface McpSignOut {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "InstructionSnapshot".
+ */
+export interface InstructionSnapshot {
+  loadedAt: string;
+  levels: {
+    folder: string;
+    kind: "global-rule" | "project-rule";
+    file: {
+      path: string;
+      loaded: boolean;
+    } | null;
+    shadowed: string[];
+  }[];
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "InstructionSettings".
+ */
+export interface InstructionSettings {
+  active: InstructionSnapshot | null;
+  next: InstructionSnapshot;
+  projectTrusted: boolean;
+  skills: RuleFiles;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "BrowserEffectiveConfig".
  */
 export interface BrowserEffectiveConfig {

@@ -12,11 +12,14 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { trust, configuration } from '@ovh/server';
+import { conversationId } from '@ovh/core';
+import type { InstructionSettings, ModelTurn, TypedMessage } from '@ovh/core/contracts';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { skillCatalog, sourcePrompt } from '@ovh/tools';
 import type { JsonValue } from '@ovh/core/contracts';
 import { loadSources } from '../../packages/server/src/bootstrap/sources';
 import { sourceFile, skillResource } from '../../packages/server/src/platform/source-files';
+import { client, geminiPeer, provider } from './live-tool-helper';
 
 const cleanup: (() => void)[] = [];
 afterEach(() => {
@@ -55,6 +58,109 @@ function launch(opts: ReturnType<typeof workspace>) {
   cleanup.push(() => runtime.close());
   return runtime;
 }
+
+test.each(['gpt-live', 'gemini-live'] as const)(
+  'reloading rules preserves the active %s call and updates the next call and text model',
+  async (adapter) => {
+    const gpt = adapter === 'gpt-live';
+    const opts = workspace(
+      `[profile]
+prompt="Test assistant"
+[profile.live]
+adapter="${adapter}"
+[profile.live.adapters.${adapter}]
+model="${gpt ? 'gpt-live-1.1' : 'gemini-4-live'}"
+transport="websocket"
+${gpt ? 'responsesModel="fixture"' : ''}`,
+    );
+    const oldRule = join(opts.cwd, 'CLAUDE.md');
+    const newRule = join(opts.cwd, 'AGENTS.md');
+    put(oldRule, 'PROJECT_BEFORE_RELOAD');
+    skill(join(opts.cwd, '.agents/skills'), 'existing', 'EXISTING_SKILL');
+    trust(opts);
+    const peer = provider();
+    const gemini = geminiPeer();
+    const setups = () =>
+      gpt
+        ? peer.requests.filter((frame) => frame['type'] === 'session.start')
+        : gemini.frames.filter(({ setup }) => setup);
+    const turns: ModelTurn[] = [];
+    const runtime = start(opts, {
+      liveSockets: gpt ? peer.factory : gemini.factory,
+      textModel: {
+        turn(input) {
+          turns.push(input);
+          return Promise.resolve({ text: 'Finished', toolCalls: [], finish: 'stop' });
+        },
+      },
+    });
+    cleanup.push(() => runtime.close());
+    const endpoint = new URL('/v1/settings/instructions', runtime.url);
+    const read = async (method = 'GET') => {
+      const response = await fetch(endpoint, { method });
+      expect(response.status).toBe(200);
+      expect(response.headers.get('Cache-Control')).toBe('no-store');
+      return (await response.json()) as InstructionSettings;
+    };
+    const selected = runtime.store.events(0)[0]!.sessionId;
+    const first = await client(runtime.url, cleanup);
+    expect(JSON.stringify(setups())).toContain('PROJECT_BEFORE_RELOAD');
+    put(newRule, 'PROJECT_AFTER_RELOAD');
+    skill(join(opts.cwd, '.agents/skills'), 'new', 'NEW_SKILL');
+    const before = await read();
+    expect(before).toMatchObject({
+      next: {
+        levels: expect.arrayContaining([
+          expect.objectContaining({ file: { path: './CLAUDE.md', loaded: true } }),
+        ]),
+      },
+    });
+    const after = await read('POST');
+    expect(after).toMatchObject({
+      active: before['next'],
+      next: {
+        loadedAt: expect.any(String),
+        levels: expect.arrayContaining([
+          expect.objectContaining({
+            kind: 'project-rule',
+            file: { path: './AGENTS.md', loaded: true },
+            shadowed: ['./CLAUDE.md'],
+          }),
+        ]),
+      },
+    });
+    expect(JSON.stringify(after)).not.toMatch(/PROJECT_(?:BEFORE|AFTER)_RELOAD|NEW_SKILL/);
+    expect(first.ws.readyState).toBe(WebSocket.OPEN);
+    expect(setups()).toHaveLength(1);
+    expect(turns).toHaveLength(0);
+    first.ws.send(JSON.stringify({ type: 'finish' }));
+    await first.closed;
+    expect(await read()).toMatchObject({ active: null, next: after['next'] });
+    const second = await client(runtime.url, cleanup);
+    const last = JSON.stringify(setups().at(-1));
+    expect(setups()).toHaveLength(2);
+    expect(last).toContain('PROJECT_AFTER_RELOAD');
+    expect(last).toContain('EXISTING_SKILL');
+    expect(last).not.toMatch(/PROJECT_BEFORE_RELOAD|NEW_SKILL/);
+    second.ws.send(JSON.stringify({ type: 'finish' }));
+    await second.closed;
+    const message = await fetch(
+      new URL(`/v1/conversations/${conversationId(selected)}/messages`, runtime.url),
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'after-rule-reload' },
+        body: JSON.stringify({ text: 'Use the current rules' }),
+      },
+    );
+    expect(message.status).toBe(200);
+    expect(((await message.json()) as TypedMessage).conversationId).toBe(conversationId(selected));
+    expect(turns).toHaveLength(1);
+    expect(turns[0]?.instructions).toContain('PROJECT_AFTER_RELOAD');
+    expect(turns[0]?.instructions).not.toContain('PROJECT_BEFORE_RELOAD');
+    expect(readFileSync(oldRule, 'utf8')).toBe('PROJECT_BEFORE_RELOAD');
+    expect(readFileSync(newRule, 'utf8')).toBe('PROJECT_AFTER_RELOAD');
+  },
+);
 
 test('rules use OVH global and trusted project conventions, excluding foreign globals', () => {
   const opts = workspace();
@@ -132,6 +238,33 @@ test('selected rule links are read in place and broken links do not fall back', 
   expect(readlinkSync(global)).toBe(missing);
   expect(readlinkSync(project)).toBe(shared);
   expect(readFileSync(shared, 'utf8')).toBe('Shared rule');
+});
+
+test('the folder snapshot explains unreadable winners and excludes untrusted rules on reload', async () => {
+  const opts = workspace();
+  const broken = join(opts.home, 'AGENTS.override.md');
+  symlinkSync(join(opts.root, 'missing.md'), broken);
+  put(join(opts.home, 'CLAUDE.md'), 'GLOBAL_FALLBACK');
+  put(join(opts.cwd, 'AGENTS.md'), 'UNTRUSTED_PROJECT');
+  const runtime = launch(opts);
+  const endpoint = new URL('/v1/settings/instructions', runtime.url);
+  const response = await fetch(endpoint, { method: 'POST' });
+  expect(await response.json()).toMatchObject({
+    active: null,
+    projectTrusted: false,
+    next: {
+      levels: [
+        {
+          kind: 'global-rule',
+          folder: '~/global',
+          file: { path: '~/global/AGENTS.override.md', loaded: false },
+          shadowed: ['~/global/CLAUDE.md'],
+        },
+      ],
+    },
+  });
+  expect(runtime.sources.instructions).toEqual([]);
+  expect(readlinkSync(broken)).toBe(join(opts.root, 'missing.md'));
 });
 test('untrusted project configuration, rules, hooks and skills are ignored; explicit reads stay external', async () => {
   const opts = workspace();
