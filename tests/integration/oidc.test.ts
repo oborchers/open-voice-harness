@@ -1377,7 +1377,7 @@ test('independent sign-ins can end only the displayed call after a reconnect, ta
 
   const successor = await operatorAudio(app, owner.cookie);
   expect(await (await end(displayed.id)).json()).toEqual({ ended: false });
-  await read();
+  const beforeSwitch = await read();
   const switched = (await (
     await app.request('/v1/conversations', {
       method: 'POST',
@@ -1387,6 +1387,6 @@ test('independent sign-ins can end only the displayed call after a reconnect, ta
   await successor.closed;
   expect(await (await get()).json()).toEqual({ call: null });
   await operatorAudio(app, owner.cookie);
-  expect(await (await end(displayed.id)).json()).toEqual({ ended: false });
+  expect(await (await end(beforeSwitch.id)).json()).toEqual({ ended: false });
   expect(await read()).toMatchObject({ conversationId: switched.conversation.id });
 }, 10_000);

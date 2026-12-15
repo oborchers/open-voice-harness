@@ -202,7 +202,7 @@ test('another signed-in browser can see and end exactly the call on the phone', 
     await onDesktop.getByText('iPhone', { exact: true }).waitFor();
     await onDesktop
       .getByLabel('Call duration')
-      .filter({ hasText: /0:0[1-9]/ })
+      .filter({ hasNotText: /^0:00$/ })
       .waitFor();
     const original = (await status(desktop))!;
     const endPath = `/v1/call/${original.id}/end`;

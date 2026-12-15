@@ -522,8 +522,7 @@ operator. `GET /v1/call` returns `{"call": null}` when that operator has no call
 Otherwise it returns the conversation ID and title, the call ID, elapsed
 seconds, and one of `connecting`, `ready`, `idle`, or `disconnected`. The
 optional device family comes from the audio client's user agent when it
-explicitly identifies an iPhone, iPad, or Android device. It is neither a
-device name nor proof of identity.
+explicitly identifies an iPhone, iPad, or Android device.
 
 `POST /v1/call/{callId}/end` ends only that operator's call with the given ID.
 A repeated action returns `{"ended": false}` once that call has ended or been

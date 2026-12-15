@@ -148,6 +148,49 @@ test('a hidden workspace refreshes on return and keeps an uncertain hangup visib
   expect(app.log).not.toContain('finish');
 });
 
+test('revoked sign-in clears the call title while a network error retains it', async () => {
+  const app = fakes();
+  app.auth = 'signed-in';
+  let issue: Error | undefined;
+  const title = 'Project handover call';
+  let watchPage = () => {};
+  app.env.watchPage = (work) => {
+    watchPage = work;
+    return () => {};
+  };
+  app.ports.api.callStatus = () =>
+    issue
+      ? Promise.reject(issue)
+      : Promise.resolve({
+          call: {
+            id: 'ongoing',
+            conversationId: conversationId(2),
+            title,
+            state: 'ready',
+            durationSeconds: 30,
+          },
+        });
+  await render(app);
+  expect(page()).toContain(title);
+  issue = new Error('Offline');
+  await push(watchPage);
+  expect(page()).toContain('Call status unavailable');
+  expect(page()).toContain(title);
+
+  for (const status of [401, 403]) {
+    issue = new ApiError(status);
+    await push(watchPage);
+    expect(page()).not.toContain(title);
+    expect(named('End call')).toBeUndefined();
+    issue = undefined;
+    await push(watchPage);
+    expect(page()).toContain(title);
+  }
+  await push(() => app.events().signIn?.());
+  expect(page()).not.toContain(title);
+  expect(named('End call')).toBeUndefined();
+});
+
 test('start, interrupt and end run one call and failures are explained', async () => {
   const app = fakes();
   await render(app);

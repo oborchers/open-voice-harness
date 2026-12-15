@@ -20,7 +20,10 @@ export function useActiveCall({ api, env }: Ports, enabled: boolean, eventRevisi
   const [ending, setEnding] = useState(false);
   const [failedEnd, setFailedEnd] = useState<string>();
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      setReading({ call: null, stale: false });
+      return;
+    }
     const controller = new AbortController();
     let pending = false;
     const read = async () => {

@@ -433,7 +433,7 @@ function AnswerNotice({ notice, dismiss }: ReturnType<typeof useAnswerFeedback>)
 function useCallStatus(ports: Ports, ws: Workspace, auth: HomeAuth, inSettings: boolean) {
   const activeCall = useActiveCall(
     ports,
-    auth === 'signed-in' || auth === 'none',
+    !ws.signInRequired && (auth === 'signed-in' || auth === 'none'),
     ws.callStatusRevision,
   );
   const callStatus = (

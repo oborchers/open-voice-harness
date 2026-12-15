@@ -59,6 +59,7 @@ export function useSession(ports: Ports, generation: number, switched: () => voi
         if (!active) return;
         sessionId = snapshot.session.id;
         dispatch({ type: 'snapshot', snapshot });
+        setNotice((previous) => (previous === signInNotice ? undefined : previous));
         // Read on every connection; changes arrive as events afterwards.
         ports.api.approvalMode().then(
           (mode) => active && dispatch({ type: 'mode', mode }),
@@ -86,7 +87,7 @@ export function useSession(ports: Ports, generation: number, switched: () => voi
       disconnect();
     };
   }, [ports, generation, switched]);
-  return { session, notice, callRevision };
+  return { session, notice, callRevision, signInRequired: notice === signInNotice };
 }
 
 export function useConversations({ api }: Ports, revision: string) {
