@@ -15,6 +15,7 @@ export { skillCatalog, skillTools, sourceMetadata, sourcePrompt } from './skills
 export { importCodex } from './mcp-import';
 export type { McpLogin } from './mcp-oauth';
 export { McpClient } from './mcp-client';
-export { McpTools, qualifiedMcpName, mcpTaskReceipt } from './mcp';
+export { McpTools, qualifiedMcpName } from './mcp';
+export { mcpTaskReceipt } from './mcp-july';
 export { httpTools } from './http';
 export { registerTaskResult } from './task-result';

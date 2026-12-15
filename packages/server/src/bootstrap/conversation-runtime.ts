@@ -13,7 +13,8 @@ import { builtinPorts } from './builtin';
 import { clientDispatcherPorts } from './client-dispatcher';
 import { clientToolAllowed } from './client-policy';
 import { activeCallReasoning, liveAdapter, voiceRelay, voiceToolCatalog } from './voice';
-import { mcpVoiceTools } from './mcp-voice-tools';
+import { mcpVoiceSettings } from './mcp-voice-tools';
+import type { McpConnections } from './mcp-connections';
 import { liveSecrets, summarySecrets, workspaceSecrets } from './secrets';
 import type { configuration } from './configuration';
 import { externalEnvelope } from '@ovh/core';
@@ -67,6 +68,7 @@ export interface RuntimePorts {
   searchBackends?: ReadonlyMap<string, SearchBackend>;
   agents?: AgentPorts;
   secrets?: Omit<SecretOptions, 'home'>;
+  mcpConnections?: McpConnections;
 }
 
 export type VoiceRuntimePorts = RuntimePorts & {
@@ -98,7 +100,7 @@ function agentAdapters(
   return {
     registry: services.tools,
     sources: services.sources,
-    ...(services.sources.mcpServers.length ? { mcp: services.mcp } : {}),
+    mcp: services.mcp,
     ...overrides,
   };
 }
@@ -220,7 +222,7 @@ function assembleVoice(
     liveProvider: provider.current,
     liveVoice: () => liveVoice(provider.adapterId(), provider.resolved()),
     liveResolved: provider.resolved,
-    reloadMcpTools: voiceMcpReload(provider, services, () => owned.audio.callState.ready),
+    ...voiceMcpReload(provider, services, () => owned.audio.callState.ready),
     callReasoning: activeCallReasoning(
       () => owned.audio.callState.ready,
       provider,
@@ -248,17 +250,14 @@ function voiceMcpReload(
   services: ReturnType<typeof toolServices>,
   ready: () => boolean,
 ) {
-  const describe = mcpVoiceTools(
+  return mcpVoiceSettings(
     provider,
+    services,
     ready,
     () => voiceToolCatalog(provider.profile(), callCatalog(provider.resolved(), services)).tools,
-    (name) => services.mcp.serverFor(name),
   );
-  return async (name: string, signal: AbortSignal) => {
-    const catalog = await services.reloadMcpTools(name, signal);
-    return catalog?.status === 'ready' ? describe(name, catalog) : catalog;
-  };
 }
+
 function callCatalog(resolved: ResolvedLive, services: ReturnType<typeof toolServices>) {
   return {
     ...services.voiceTools,

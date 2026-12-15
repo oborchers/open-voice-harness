@@ -6,7 +6,7 @@ import { rememberDiagnosticSecret } from '../platform/diagnostic-secrets';
 import { browserEffectiveConfig } from './browser-effective-config';
 import { publicConfig } from './public-config';
 import { liveRegistry } from './live-registry';
-import { configuredLiveSettings, type liveSettings } from './live-settings';
+import type { liveSettings } from './live-settings';
 import { agentAdmission } from './agent-admission';
 import { agentJobs } from './agent-jobs';
 import type { AgentJobs } from '../ingress/mcp-jobs';
@@ -46,10 +46,11 @@ import { setupControl } from './setup';
 import { runtimeCapabilities } from './capabilities';
 import { activeRuntime, runtimeRelay } from './active-runtime';
 import { openState } from './tokens';
-import { declaredHttpTools } from './http';
+import { prepareConfiguration } from './prepare-configuration';
 export { createToken, listTokens, revokeToken, rotateToken } from './tokens';
 import { setupApi } from './setup-api';
 import { mcpSettings } from './mcp-settings';
+import { workspaceMcpConnections, type McpConnections } from './mcp-connections';
 
 interface BrowserResources {
   browserAuth: BrowserAuth | undefined;
@@ -89,7 +90,12 @@ function startLocked(
   const resources = [retention, browserAuth, registry, store];
   const hearingCapture = optionalHearingCapture(loaded.home, seconds);
   const preferredAgent: NonNullable<RuntimePorts['preferredAgent']> = { name: null };
-  const voicePorts = { ...ports, hearingCapture, preferredAgent };
+  const voicePorts = {
+    ...ports,
+    hearingCapture,
+    preferredAgent,
+    mcpConnections: workspaceMcpConnections(loaded),
+  };
   const prepare = activation({
     loaded,
     ports,
@@ -146,7 +152,10 @@ function startLocked(
 
 function serverApi(
   options: LaunchOptions,
-  ports: RuntimePorts & { preferredAgent: NonNullable<RuntimePorts['preferredAgent']> },
+  ports: RuntimePorts & {
+    preferredAgent: NonNullable<RuntimePorts['preferredAgent']>;
+    mcpConnections: McpConnections;
+  },
   parts: {
     loaded: ReturnType<typeof configuration>;
     state: ReturnType<typeof runtimeState>;
@@ -194,7 +203,12 @@ function serverApi(
     open: () => !closed,
   });
   const apiOptions = (): ApiOptions => holder.active()?.apiOptions ?? initialApi;
-  const mcp = mcpSettings(holder.current, browserAuth, () => holder.active()?.runtimes);
+  const mcp = mcpSettings(
+    holder.current,
+    browserAuth,
+    () => holder.active()?.runtimes,
+    ports.mcpConnections,
+  );
   const initialApi = setupApi(loaded, state, { registry, origins, browserAuth, setup }, ports);
   initialApi.searchYield = () =>
     new Promise<void>((resume) => (ports.liveScheduler ?? scheduler).after(0, resume));
@@ -259,29 +273,6 @@ function localHearingSeconds(
   if (!Number.isSafeInteger(seconds) || seconds < 0)
     throw new Error('Hearing capture duration must be a nonnegative integer');
   return seconds;
-}
-
-function prepareConfiguration(
-  target: ReturnType<typeof configuration>,
-  loaded: ReturnType<typeof configuration> | undefined,
-  registry: ReturnType<typeof liveRegistry>,
-  ports: RuntimePorts,
-) {
-  if (loaded) inheritListener(target.config, loaded.config);
-  registry.validateProfiles(target.config.values.profile);
-  // A broken tool file must fail here, while the running runtime is still open.
-  declaredHttpTools(target);
-  const earcons = configuredEarcons(target);
-  const settings = configuredLiveSettings(target, registry, ports, earcons.paths);
-  const configured = target.config.values.profile.live.adapter !== undefined;
-  if (configured) registry.resolveLive(target.config.values.profile);
-  return { earcons, settings, configured };
-}
-
-function inheritListener(target: ApiOptions['config'], source: ApiOptions['config']): void {
-  target.values.server = { ...source.values.server };
-  for (const [field, origin] of Object.entries(source.origins))
-    if (field.startsWith('server.')) target.origins[field] = origin;
 }
 
 function activateRuntime(

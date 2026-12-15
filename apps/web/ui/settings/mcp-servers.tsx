@@ -4,18 +4,30 @@ import type { McpServerStatus, McpSettings } from '@ovh/core/contracts';
 import { ApiError, type Api } from '../../platform/api';
 import type { BrowserEnv } from '../../platform/browser';
 import { Button } from '../button';
-import { Loaded } from './loaded';
+import { LoadResult, useLoaded } from './loaded';
+import { McpConnectionForm, useConnectionForm } from './mcp-connection-form';
+import { McpServerControls } from './mcp-server-controls';
 import { ToolReloadFeedback, useToolReload } from './mcp-tool-reload';
 
 type Props = { api: Api; env: BrowserEnv; calling: boolean; signIn: string };
 type Action = 'sign-in' | 'sign-out';
 
-const statusText = { ok: 'OK', 'needs auth': 'Needs auth', error: 'Error' };
+const statusText = {
+  ok: 'Reachable',
+  'needs auth': 'Authentication required',
+  error: 'Connection failed',
+};
 const statusColor = { ok: 'text-accent', 'needs auth': 'text-warn', error: 'text-bad' };
 const transportText = {
   stdio: 'Local command',
-  http: 'HTTP',
+  http: 'HTTP address',
   unsupported: 'Unsupported transport',
+};
+const sourceText = {
+  settings: 'Browser settings · This working folder',
+  global: 'OVH configuration · Global',
+  project: 'OVH configuration · Trusted project',
+  codex: 'Imported from Codex',
 };
 
 function GrantStatus({ expiresAt }: { expiresAt: number | undefined }) {
@@ -33,34 +45,34 @@ function GrantStatus({ expiresAt }: { expiresAt: number | undefined }) {
   );
 }
 
+function showsLoadedConnection({ restartRequired, activeTarget }: McpServerStatus) {
+  return !restartRequired || Boolean(activeTarget);
+}
+
 function ServerRow({
   server,
   api,
   busy,
   act,
+  refresh,
+  canManage,
 }: {
   server: McpServerStatus;
   api: Api;
   busy: boolean;
   act: (action: Action, name: string) => void;
+  refresh: () => void;
+  canManage: boolean;
 }) {
-  const { name, status, selected, sourcePath, transport, oauth, signedIn, expiresAt } = server;
-  const reload = useToolReload(api, name);
-  const canReload = selected && transport !== 'unsupported';
+  const { name, status, selected, transport, oauth, signedIn } = server;
+  const enabled = server.enabled !== false;
+  const reload = useToolReload(api, name, refresh);
+  const canReload = enabled && selected && transport !== 'unsupported';
+  const canSignIn = oauth && showsLoadedConnection(server);
   return (
     <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-4 py-3.5">
-      <div className="min-w-0 flex-1 basis-48 space-y-1">
-        <h3 className="break-all text-sm font-medium">{name}</h3>
-        <p className="text-xs text-muted">
-          <span className={`font-medium ${statusColor[status]}`}>{statusText[status]}</span>
-          {' · '}
-          {transportText[transport]}
-          {!selected && ' · Inactive in this profile'}
-        </p>
-        <code className="block break-all text-xs text-muted">{sourcePath}</code>
-        {signedIn && <GrantStatus expiresAt={expiresAt} />}
-      </div>
-      {(canReload || oauth) && (
+      <ServerDetails server={server} />
+      {(canReload || canSignIn) && (
         <div className="flex flex-wrap gap-2">
           {canReload && (
             <Button
@@ -74,7 +86,7 @@ function ServerRow({
               Reload Tools
             </Button>
           )}
-          {oauth && status === 'needs auth' && (
+          {canSignIn && (!signedIn || status === 'needs auth') && (
             <Button
               variant="primary"
               aria-label={`Sign in to ${name}`}
@@ -84,7 +96,7 @@ function ServerRow({
               Sign in
             </Button>
           )}
-          {signedIn && (
+          {canSignIn && signedIn && (
             <Button
               aria-label={`Sign out of ${name}`}
               disabled={busy}
@@ -95,32 +107,101 @@ function ServerRow({
           )}
         </div>
       )}
-      {canReload && <ToolReloadFeedback {...reload} />}
+      {canManage && (
+        <McpServerControls api={api} server={server} refresh={refresh} busy={busy || reload.busy} />
+      )}
+      <ToolReloadFeedback {...reload} enabled={enabled} oauth={oauth} tools={server.tools} />
     </li>
+  );
+}
+
+function ServerDetails({ server }: { server: McpServerStatus }) {
+  const { name, status, selected, sourcePath, transport, signedIn, expiresAt } = server;
+  const enabled = server.enabled !== false;
+  const checked = server.checked ?? transport === 'http';
+  return (
+    <div className="min-w-0 flex-1 basis-48 space-y-1">
+      <h3 className="break-all text-sm font-medium">{name}</h3>
+      <p className="text-xs text-muted">
+        <span className={`font-medium ${enabled && checked ? statusColor[status] : 'text-muted'}`}>
+          {!enabled
+            ? 'Disabled'
+            : checked || status === 'error'
+              ? statusText[status]
+              : transport === 'stdio'
+                ? 'Configured'
+                : 'Not checked'}
+        </span>
+        {' · '}
+        {transportText[transport]}
+        {!selected && !server.restartRequired && ' · Excluded by the active server selection'}
+      </p>
+      {server.source && <p className="text-xs text-muted">{sourceText[server.source]}</p>}
+      {server.source !== 'settings' && (
+        <code className="block break-all text-xs text-muted">{sourcePath}</code>
+      )}
+      <ConnectionTarget server={server} />
+      {signedIn && showsLoadedConnection(server) && <GrantStatus expiresAt={expiresAt} />}
+    </div>
+  );
+}
+
+function ConnectionTarget({ server }: { server: McpServerStatus }) {
+  if (!server.restartRequired)
+    return (
+      server.activeTarget && <code className="block break-all text-xs">{server.activeTarget}</code>
+    );
+  return (
+    <div className="space-y-1 text-xs text-muted">
+      {server.activeTarget && (
+        <p>
+          Loaded target <code className="break-all">{server.activeTarget}</code>
+        </p>
+      )}
+      {server.savedTarget && (
+        <p>
+          Saved target <code className="break-all">{server.savedTarget}</code>
+        </p>
+      )}
+      {server.activeTarget && (
+        <p>
+          Reload Tools uses the loaded target.{server.oauth && ' Sign-in applies to that target.'}
+        </p>
+      )}
+      <p className="text-warn">
+        {server.savedTarget
+          ? 'The saved connection takes effect after a server restart.'
+          : 'The source was removed. The loaded connection remains until a server restart.'}
+      </p>
+    </div>
   );
 }
 
 function Configuration({ settings }: { settings: McpSettings }) {
   return (
-    <div className="space-y-2 text-sm text-muted">
+    <details className="space-y-2 text-sm text-muted">
+      <summary className="min-h-11 cursor-pointer py-3 hover:text-ink">
+        Configuration sources
+      </summary>
       <p>
-        Edit these files on the server to change the list or select servers for this profile.
-        Restart Open Voice Harness to apply the changes.
+        File changes take effect after a server restart. The active configuration can limit which
+        servers are available.
       </p>
-      <ul className="space-y-1">
+      <ul className="space-y-1 pl-3">
         {[...settings.configFiles, settings.profileFile].map((path) => (
           <li key={path}>
             <code className="break-all text-xs">{path}</code>
           </li>
         ))}
       </ul>
-    </div>
+    </details>
   );
 }
 
 export function McpServers({ api, env, signIn, calling }: Props) {
   const [result, setResult] = useState(() => new URLSearchParams(env.route.search()).get('signin'));
   const [busy, setBusy] = useState(false);
+  const state = useLoaded(() => api.mcpSettings(), true, calling ? 'call' : 'idle');
   async function act(action: Action, server: string, reload: () => void) {
     setBusy(true);
     setResult(null);
@@ -140,43 +221,125 @@ export function McpServers({ api, env, signIn, calling }: Props) {
     }
   }
   return (
-    <Loaded load={() => api.mcpSettings()} signIn={signIn}>
+    <LoadResult state={state} signIn={signIn}>
       {(settings, reload) => (
-        <div className="space-y-4">
-          <McpFeedback
-            result={result}
-            busy={busy}
-            calling={
-              calling &&
-              settings.servers.some((server) => server.oauth && server.status === 'needs auth')
-            }
-            configError={settings.configError}
-          />
-          {settings.servers.length ? (
-            <ul
-              aria-label="Configured servers"
-              className="divide-y divide-line rounded-xl border border-line"
-            >
-              {settings.servers.map((server) => (
-                <ServerRow
-                  key={server.name}
-                  api={api}
-                  server={server}
-                  busy={busy}
-                  act={(action, name) => void act(action, name, reload)}
-                />
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-muted">No MCP servers configured.</p>
-          )}
-          <Button disabled={busy} onClick={reload}>
-            Refresh status
-          </Button>
-          <Configuration settings={settings} />
-        </div>
+        <ConfiguredServers
+          api={api}
+          settings={settings}
+          reload={reload}
+          result={result}
+          busy={busy}
+          calling={calling}
+          act={(action, name) => void act(action, name, reload)}
+        />
       )}
-    </Loaded>
+    </LoadResult>
+  );
+}
+
+function ConfiguredServers({
+  api,
+  settings,
+  reload,
+  result,
+  busy,
+  calling,
+  act,
+}: {
+  api: Api;
+  settings: McpSettings;
+  reload: () => void;
+  result: string | null;
+  busy: boolean;
+  calling: boolean;
+  act: (action: Action, name: string) => void;
+}) {
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-muted">
+        Open Voice Harness connects to these servers to use their tools. Sign-in here gives Open
+        Voice Harness access to a tool server. Programs that connect to Open Voice Harness use
+        separate client permissions.
+      </p>
+      <McpFeedback
+        result={result}
+        busy={busy}
+        calling={
+          calling &&
+          settings.servers.some(
+            (server) => server.oauth && (!server.signedIn || server.status === 'needs auth'),
+          )
+        }
+        configError={settings.configError}
+      />
+      {settings.canManage && <AddConnection api={api} busy={busy} refresh={reload} />}
+      {settings.servers.length ? (
+        <ul
+          aria-label="Configured servers"
+          className="divide-y divide-line rounded-xl border border-line"
+        >
+          {settings.servers.map((server) => (
+            <ServerRow
+              key={server.name}
+              api={api}
+              server={server}
+              busy={busy}
+              act={act}
+              canManage={settings.canManage === true}
+              refresh={reload}
+            />
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-muted">No MCP servers configured.</p>
+      )}
+      <Button disabled={busy} onClick={reload}>
+        Refresh status
+      </Button>
+      {!settings.canManage && (
+        <p className="text-sm text-muted">
+          Adding or editing connection settings requires direct loopback access on the server.
+        </p>
+      )}
+      <Configuration settings={settings} />
+    </div>
+  );
+}
+
+function AddConnection({ api, busy, refresh }: { api: Api; busy: boolean; refresh: () => void }) {
+  const form = useConnectionForm();
+  const [saved, setSaved] = useState(false);
+  return (
+    <>
+      {form.open ? (
+        <McpConnectionForm
+          api={api}
+          close={form.close}
+          saved={() => {
+            setSaved(true);
+            form.close();
+            refresh();
+          }}
+        />
+      ) : (
+        <Button
+          ref={form.trigger}
+          variant="primary"
+          disabled={busy}
+          onClick={() => {
+            setSaved(false);
+            form.show();
+          }}
+        >
+          Add connection
+        </Button>
+      )}
+      {saved && (
+        <p role="status" className="text-sm text-accent">
+          Connection saved. Reload tools on its row to check it.
+        </p>
+      )}
+    </>
   );
 }
 

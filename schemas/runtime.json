@@ -9484,6 +9484,66 @@
       },
       "required": ["label", "value", "source"]
     },
+    "McpConnectionInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "server": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,62}$" },
+        "url": { "type": "string", "format": "uri", "maxLength": 2048 },
+        "oauth": { "type": "boolean" },
+        "bearerEnvironment": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" }
+      },
+      "required": ["server", "url"]
+    },
+    "McpEnabledInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "server": { "type": "string", "minLength": 1 },
+        "enabled": { "type": "boolean" }
+      },
+      "required": ["server", "enabled"]
+    },
+    "McpConnectionPreferences": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "connections": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/McpConnectionInput" }
+        },
+        "disabled": { "type": "array", "items": { "type": "string" } }
+      },
+      "required": ["connections", "disabled"]
+    },
+    "McpConnectionChange": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "saved": { "const": true },
+        "restartRequired": { "type": "boolean" },
+        "tools": { "$ref": "#/$defs/McpToolReload" }
+      },
+      "required": ["saved", "restartRequired"]
+    },
+    "McpConnectionCheck": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "status": { "enum": ["ok", "needs auth", "error"] },
+        "target": { "type": "string" }
+      },
+      "required": ["status", "target"]
+    },
+    "McpConnectionCheckInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "server": { "type": "string" },
+        "revision": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+      },
+      "required": ["server", "revision"]
+    },
     "McpServerStatus": {
       "type": "object",
       "additionalProperties": false,
@@ -9492,6 +9552,22 @@
         "sourcePath": { "type": "string", "description": "Configuration path for display only." },
         "transport": { "enum": ["stdio", "http", "unsupported"] },
         "status": { "enum": ["ok", "needs auth", "error"] },
+        "checked": { "type": "boolean" },
+        "source": { "enum": ["settings", "global", "project", "codex"] },
+        "activeTarget": { "type": "string" },
+        "savedTarget": { "type": "string" },
+        "savedRevision": {
+          "type": "string",
+          "description": "Identifies the saved connection displayed for an explicit check."
+        },
+        "restartRequired": { "type": "boolean" },
+        "enabled": { "type": "boolean" },
+        "editable": { "$ref": "#/$defs/McpConnectionInput" },
+        "tools": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/McpReloadedTool" },
+          "description": "Tools discovered for this conversation and their present call availability."
+        },
         "selected": { "type": "boolean" },
         "oauth": { "type": "boolean" },
         "signedIn": {
@@ -9515,6 +9591,7 @@
         },
         "configFiles": { "type": "array", "items": { "type": "string" } },
         "configError": { "type": "boolean" },
+        "canManage": { "type": "boolean" },
         "profileFile": { "type": "string" }
       },
       "required": ["servers", "configFiles", "configError", "profileFile"]
@@ -10220,6 +10297,15 @@
         "request": "McpServerInput",
         "response": "McpSignIn"
       }
+    },
+    "/v1/settings/mcp/connection": {
+      "put": { "request": "McpConnectionInput", "response": "McpConnectionChange" }
+    },
+    "/v1/settings/mcp/enabled": {
+      "put": { "request": "McpEnabledInput", "response": "McpConnectionChange" }
+    },
+    "/v1/settings/mcp/check-saved": {
+      "post": { "request": "McpConnectionCheckInput", "response": "McpConnectionCheck" }
     },
     "/v1/settings/mcp/sign-out": {
       "post": {
