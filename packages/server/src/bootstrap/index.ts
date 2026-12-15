@@ -192,12 +192,7 @@ function serverApi(
   });
   const apiOptions = (): ApiOptions => holder.active()?.apiOptions ?? initialApi;
   const mcp = mcpSettings(holder.current, browserAuth, () => holder.active()?.runtimes);
-  const initialApi = setupApi(
-    loaded,
-    state,
-    { registry, origins, browserAuth, setup },
-    ports.secrets,
-  );
+  const initialApi = setupApi(loaded, state, { registry, origins, browserAuth, setup }, ports);
   initialApi.capabilities = capabilities;
   initialApi.mcpSettings = mcp.route;
   return {
@@ -432,6 +427,7 @@ function runtimeApi(
       return runtimes.id();
     },
     browserAuth,
+    catalogGet: ports.liveModelGet,
   };
   return {
     ...base,

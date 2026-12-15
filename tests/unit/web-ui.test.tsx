@@ -2493,8 +2493,10 @@ test('API keys replaces a stored key and explains the ones it cannot change', as
   const app = fakes();
   await settings(app);
   await click('API keys');
-  expect(activePanel().textContent).toContain('saved-keyNot set');
-  expect(activePanel().textContent).toContain('Change it where it is stored');
+  expect(activePanel().textContent).toContain('saved-key');
+  expect(activePanel().textContent).toContain('Key missing');
+  expect(activePanel().textContent).toContain('Set or change this variable on the server');
+  await click('Enter key');
   expect(activePanel().querySelectorAll('form')).toHaveLength(1);
   const submit = async () => {
     const form = activePanel().querySelector('form')!;
@@ -2504,14 +2506,15 @@ test('API keys replaces a stored key and explains the ones it cannot change', as
   await submit();
   expect(app.log).toContain('secret key 6');
   expect(activePanel().textContent).toContain('Saved');
+  await click('Enter key');
   expect(activePanel().querySelector('input')!.value).toBe('');
   app.ports.api.saveSecret = () => Promise.reject(new ApiError(429));
   await submit();
-  expect(activePanel().textContent).toContain('Too many writes.');
+  expect(activePanel().textContent).toContain('Too many attempts.');
   app.ports.api.saveSecret = () => Promise.reject(new ApiError(500, 'internal'));
   await submit();
   expect(activePanel().textContent).toContain(
-    'Key could not be saved. Check the configured store.',
+    'The key could not be saved. Check access to its source.',
   );
 });
 
@@ -2834,7 +2837,9 @@ test('a page that may not load says why', async () => {
   expect(activePanel().textContent).toContain('This browser may not view these settings.');
   app.ports.api.secrets = () => Promise.resolve({ keys: [] });
   await click('Try again');
-  expect(activePanel().textContent).toContain('Your profile refers to no keys.');
+  expect(activePanel().textContent).toContain(
+    'Open setup to choose your first voice provider and add its key.',
+  );
 });
 
 test('running voice tools show readable labels, raw names and elapsed time after reconnect', async () => {

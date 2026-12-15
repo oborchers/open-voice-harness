@@ -1,85 +1,304 @@
-import { useState, type FormEvent } from 'react';
-import type { SecretSlotList } from '@ovh/core/contracts';
+import { useId, useState, type FormEvent } from 'react';
+import type { ProviderCredential, ProviderCredentialCheck } from '@ovh/core/contracts';
 import { ApiError, type Api } from '../../platform/api';
 import { Button } from '../button';
 import { Loaded } from './loaded';
 
-type Key = SecretSlotList['keys'][number];
+const statusText: Record<ProviderCredential['status'], string> = {
+  no_reference: 'No key reference',
+  missing: 'Key missing',
+  unreadable: 'Source unreadable',
+  unverified: 'Saved, unchecked',
+  verified: 'Model list verified',
+  rejected: 'Key rejected',
+};
+
+const stores: Record<string, string> = {
+  env: 'Server environment',
+  bun: 'Server keychain',
+  file: 'Private file on the server',
+  op: '1Password',
+};
 
 const refusals: Record<number, string> = {
-  400: 'This value was refused. Use a single line.',
+  400: 'This action was refused. For a key, enter a single line.',
   401: 'Your sign-in expired. Sign in again.',
-  403: 'This browser may not change this key.',
+  403: 'This browser may not perform that action.',
+  409: 'The credential source changed. Reload the page and check which uses will be affected.',
   413: 'This value is too long.',
-  429: 'Too many writes. Try again in one minute.',
+  429: 'Too many attempts. Try again in one minute.',
 };
-const reasonOf = (error: unknown): string =>
-  (error instanceof ApiError && refusals[error.status]) ||
-  'Key could not be saved. Check the configured store.';
+const reasonOf = (error: unknown, fallback: string): string =>
+  (error instanceof ApiError && refusals[error.status]) || fallback;
 
-function readOnly({ store, writable }: Key): string | undefined {
-  if (store === 'env')
-    return 'This key comes from the environment. Change it where it is stored, then restart OVH.';
-  if (!writable) return 'Change this key on the computer that runs OVH, at its local address.';
+const checked: Record<ProviderCredentialCheck['status'], { text: string; failed: boolean }> = {
+  verified: {
+    text: 'The provider returned its model list. Call access was not tested.',
+    failed: false,
+  },
+  rejected: { text: 'The provider rejected the key for its model list.', failed: true },
+  forbidden: {
+    text: 'The provider denied permission to list models. Key validity is unconfirmed.',
+    failed: true,
+  },
+  inconclusive: { text: 'The model list check did not finish. Try again later.', failed: true },
+  missing: { text: 'The key is missing from its source.', failed: true },
+  unreadable: { text: 'The key source could not be read.', failed: true },
+};
+
+function sourceHelp(entry: ProviderCredential): string | undefined {
+  if (entry.status === 'unreadable') {
+    const source = entry.source ? (stores[entry.source] ?? entry.source) : 'the configured source';
+    return `Ask the server operator to restore access to ${source}, then reload this page.`;
+  }
+  if (entry.source === 'env')
+    return 'Set or change this variable on the server, then restart Open Voice Harness.';
+  if (entry.status === 'no_reference')
+    return 'Add a credential reference in the settings for this integration if its endpoint requires a key.';
+  if (!entry.writable) return 'To change this key, open Settings at the server’s local address.';
 }
 
-function KeyRow({ entry, api, saved }: { entry: Key; api: Api; saved: () => void }) {
+function KeyForm({
+  entry,
+  affected,
+  separate,
+  busy,
+  save,
+}: {
+  entry: ProviderCredential;
+  affected: string[];
+  separate: boolean;
+  busy: boolean;
+  save: (event: FormEvent<HTMLFormElement>) => void;
+}) {
+  const hint = useId();
+  return (
+    <form onSubmit={save} className="space-y-2">
+      <p id={hint} className="text-sm text-muted">
+        {separate
+          ? 'Save a key in a private file on the server for this voice provider in this working folder. Other uses keep their current source.'
+          : affected.length
+            ? `Saving here replaces the same key for ${affected.join(', ')}.`
+            : 'Saving here updates this use the next time it reads the key.'}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <input
+          name="value"
+          type="password"
+          required
+          maxLength={4096}
+          autoComplete="new-password"
+          spellCheck={false}
+          autoCapitalize="off"
+          aria-label={`New key for ${entry.provider}, ${entry.use}`}
+          aria-describedby={hint}
+          placeholder="New API key"
+          className="h-11 min-w-0 flex-[1_1_12rem] rounded-lg border border-line bg-bg px-3 text-base text-ink disabled:opacity-50"
+          disabled={busy}
+        />
+        <Button type="submit" disabled={busy} className="whitespace-normal">
+          {separate && affected.length
+            ? 'Save separate key'
+            : !separate && affected.length
+              ? 'Save shared key'
+              : 'Save key'}
+        </Button>
+        {entry.keyUrl && (
+          <a
+            className="inline-flex min-h-11 items-center px-2 text-sm text-accent underline"
+            href={entry.keyUrl}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Get an API key
+          </a>
+        )}
+      </div>
+    </form>
+  );
+}
+
+function CheckAccess({
+  entry,
+  busy,
+  check,
+}: {
+  entry: ProviderCredential;
+  busy: boolean;
+  check: () => void;
+}) {
+  const hint = useId();
+  if (!entry.catalogCheck)
+    return (
+      <p className="text-sm text-muted">
+        A test for this use would require a service request and could incur usage charges.
+      </p>
+    );
+  return (
+    <div className="space-y-2">
+      <p id={hint} className="text-sm text-muted">
+        Only requests the provider’s model list. This does not start a call or use billable
+        inference.
+      </p>
+      <Button
+        onClick={() => {
+          if (!busy) check();
+        }}
+        aria-disabled={busy}
+        className="aria-disabled:opacity-50"
+        aria-describedby={hint}
+      >
+        Check model list access
+      </Button>
+    </div>
+  );
+}
+
+function CredentialDetails({ entry, affected }: { entry: ProviderCredential; affected: string[] }) {
+  const help = sourceHelp(entry);
+  return (
+    <>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <p className="text-sm font-medium">
+          {entry.use} <span className="font-normal text-muted">({entry.slot})</span>
+        </p>
+        <p
+          className={
+            entry.status === 'rejected' || entry.status === 'unreadable'
+              ? 'text-sm text-bad'
+              : 'text-sm text-muted'
+          }
+        >
+          {statusText[entry.status]}
+        </p>
+      </div>
+      {entry.status === 'unreadable' && help && <p className="text-sm text-muted">{help}</p>}
+      {entry.source && (
+        <p className="text-sm text-muted">
+          {stores[entry.source] ?? entry.source}
+          <span className="block font-medium break-words text-ink">{entry.name}</span>
+        </p>
+      )}
+      {affected.length > 0 && (
+        <p className="text-sm text-muted">Also used by {affected.join(', ')}.</p>
+      )}
+      {entry.status !== 'unreadable' && help && <p className="text-sm text-muted">{help}</p>}
+    </>
+  );
+}
+
+type Editor = 'source' | 'separate' | undefined;
+function KeyActions({
+  entry,
+  shared,
+  busy,
+  editor,
+  edit,
+}: {
+  entry: ProviderCredential;
+  shared: boolean;
+  busy: boolean;
+  editor: Editor;
+  edit: (mode: Editor) => void;
+}) {
+  if (!entry.writable && !entry.separateKey) return null;
+  return (
+    <div className="flex flex-wrap gap-2">
+      {entry.writable && (
+        <Button
+          disabled={busy}
+          aria-expanded={editor === 'source'}
+          onClick={() => edit(editor === 'source' ? undefined : 'source')}
+        >
+          {entry.status === 'missing' ? 'Enter key' : 'Change key'}
+        </Button>
+      )}
+      {entry.separateKey && (
+        <Button
+          disabled={busy}
+          aria-expanded={editor === 'separate'}
+          onClick={() => edit(editor === 'separate' ? undefined : 'separate')}
+        >
+          {shared ? 'Use a separate key' : 'Save a key on this server'}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function KeyRow({
+  entry,
+  api,
+  affected,
+  update,
+}: {
+  entry: ProviderCredential;
+  api: Api;
+  affected: string[];
+  update: () => void;
+}) {
   const [notice, setNotice] = useState<{ text: string; failed: boolean }>();
   const [busy, setBusy] = useState(false);
-  const blocked = readOnly(entry);
+  const [editor, edit] = useState<Editor>();
+  const allowed = editor === 'source' ? entry.writable : entry.separateKey;
+  const run = async (
+    label: string,
+    fallback: string,
+    action: () => Promise<NonNullable<typeof notice>>,
+  ) => {
+    setBusy(true);
+    setNotice({ text: label, failed: false });
+    try {
+      setNotice(await action());
+      update();
+    } catch (error) {
+      setNotice({ text: reasonOf(error, fallback), failed: true });
+    } finally {
+      setBusy(false);
+    }
+  };
   const save = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = event.currentTarget;
     const value = new FormData(form).get('value') as string;
-    setBusy(true);
-    setNotice({ text: 'Saving…', failed: false });
-    void api
-      .saveSecret(entry.reference, value)
-      .then(
-        () => {
-          form.reset();
-          setNotice({ text: 'Saved', failed: false });
-          saved();
-        },
-        (error: unknown) => setNotice({ text: reasonOf(error), failed: true }),
-      )
-      .finally(() => setBusy(false));
+    void run('Saving key…', 'The key could not be saved. Check access to its source.', async () => {
+      await api.saveSecret(entry.reference, value, entry.writeTarget, editor === 'separate');
+      form.reset();
+      edit(undefined);
+      return { text: 'Key saved.', failed: false };
+    });
   };
+  const check = () =>
+    void run('Checking model list…', 'The check could not be completed.', async () => {
+      const result = await api.checkSecret(entry.reference, entry.writeTarget);
+      return checked[result.status];
+    });
   return (
-    <li className="space-y-2 px-4 py-3.5">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <p className="text-sm font-medium break-all">{entry.name}</p>
-        <p className={`text-xs font-medium ${entry.set ? 'text-accent' : 'text-warn'}`}>
-          {entry.set ? 'Set' : 'Not set'}
-        </p>
-      </div>
-      <p className="text-xs text-muted">Store: {entry.store}</p>
-      {blocked ? (
-        <p className="text-sm text-muted">{blocked}</p>
-      ) : (
-        <form onSubmit={save} className="flex flex-wrap gap-2">
-          <input
-            name="value"
-            type="password"
-            required
-            maxLength={4096}
-            autoComplete="new-password"
-            spellCheck={false}
-            autoCapitalize="off"
-            aria-label={`New value for ${entry.name}`}
-            placeholder="New value"
-            className="h-11 min-w-48 flex-1 rounded-lg border border-line bg-bg px-3 text-base text-ink disabled:opacity-50"
-            disabled={busy}
-          />
-          <Button type="submit" disabled={busy}>
-            Save key
-          </Button>
-        </form>
+    <li className="space-y-3 px-4 py-4">
+      <CredentialDetails entry={entry} affected={affected} />
+      <KeyActions
+        entry={entry}
+        shared={affected.length > 0}
+        busy={busy}
+        editor={editor}
+        edit={edit}
+      />
+      {editor && allowed && (
+        <KeyForm
+          entry={entry}
+          affected={affected}
+          separate={editor === 'separate'}
+          busy={busy}
+          save={save}
+        />
+      )}
+      {!['no_reference', 'unreadable', 'missing'].includes(entry.status) && (
+        <CheckAccess entry={entry} busy={busy} check={check} />
       )}
       {notice && (
         <p
           role={notice.failed ? 'alert' : 'status'}
-          className={`text-xs ${notice.failed ? 'text-bad' : 'text-muted'}`}
+          className={notice.failed ? 'text-sm text-bad' : 'text-sm text-muted'}
         >
           {notice.text}
         </p>
@@ -88,25 +307,60 @@ function KeyRow({ entry, api, saved }: { entry: Key; api: Api; saved: () => void
   );
 }
 
-function KeyList({ initial, api }: { initial: SecretSlotList; api: Api }) {
-  const [list, setList] = useState(initial);
-  // A failed refresh keeps the list; the save itself has already succeeded.
-  const refresh = () => void api.secrets().then(setList, () => {});
-  if (!list.keys.length)
-    return <p className="text-sm text-muted">Your profile refers to no keys.</p>;
+function KeyList({
+  entries,
+  api,
+  update,
+}: {
+  entries: ProviderCredential[];
+  api: Api;
+  update: () => void;
+}) {
+  if (!entries.length)
+    return (
+      <p className="text-sm text-muted">
+        <a className="text-accent underline" href="/">
+          Open setup
+        </a>{' '}
+        to choose your first voice provider and add its key.
+      </p>
+    );
+  const byReference = new Map(entries.map((entry) => [entry.reference, entry]));
+  const providers = new Map<string, ProviderCredential[]>();
+  for (const entry of entries) {
+    const uses = providers.get(entry.provider);
+    if (uses) uses.push(entry);
+    else providers.set(entry.provider, [entry]);
+  }
   return (
-    <ul className="divide-y divide-line rounded-xl border border-line">
-      {list.keys.map((entry) => (
-        <KeyRow key={entry.reference} entry={entry} api={api} saved={refresh} />
+    <div className="space-y-5">
+      {[...providers].map(([provider, uses]) => (
+        <section key={provider} aria-label={provider} className="space-y-2">
+          <h2 className="text-base font-semibold">{provider}</h2>
+          <ul className="divide-y divide-line rounded-xl border border-line">
+            {uses.map((entry) => (
+              <KeyRow
+                key={entry.reference}
+                entry={entry}
+                api={api}
+                affected={entry.shared.map((reference) => {
+                  const other = byReference.get(reference);
+                  return other ? `${other.provider} (${other.use})` : reference;
+                })}
+                update={update}
+              />
+            ))}
+          </ul>
+        </section>
       ))}
-    </ul>
+    </div>
   );
 }
 
 export function ApiKeys({ api, signIn = '/auth/login' }: { api: Api; signIn?: string }) {
   return (
     <Loaded load={() => api.secrets()} signIn={signIn}>
-      {(list) => <KeyList initial={list} api={api} />}
+      {(list, update) => <KeyList entries={list.providers ?? []} api={api} update={update} />}
     </Loaded>
   );
 }

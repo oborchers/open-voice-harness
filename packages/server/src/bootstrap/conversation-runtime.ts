@@ -11,7 +11,7 @@ import { clientDispatcherPorts } from './client-dispatcher';
 import { clientToolAllowed } from './client-policy';
 import { liveAdapter, voiceRelay, voiceToolCatalog } from './voice';
 import { mcpVoiceTools } from './mcp-voice-tools';
-import { liveSecrets, summarySecrets } from './secrets';
+import { liveSecrets, summarySecrets, workspaceSecrets } from './secrets';
 import type { configuration } from './configuration';
 import { externalEnvelope } from '@ovh/core';
 import type { Store, EffectGate } from '@ovh/core';
@@ -165,7 +165,7 @@ function assembleVoice(
   adapters.builtin ??= builtinPorts(
     { ...services, usageStore: store },
     gate,
-    { home: loaded.home, ...ports.secrets },
+    workspaceSecrets(loaded, ports.secrets),
     () => provider.resolved().readOnlyTools === true,
   );
   const agentControl = agentRuntime({
@@ -368,7 +368,7 @@ function callAudio(
           ? ports.liveRegistry.spend(resolved.billing.adapter)
           : undefined,
       hearingCapture: ports.hearingCapture,
-      summarySecrets: summarySecrets(profile, { home: loaded.home, ...ports.secrets }).resolve,
+      summarySecrets: summarySecrets(profile, workspaceSecrets(loaded, ports.secrets)).resolve,
       attention: agentControl.attention,
       backgroundWork: () => dispatcher.hasDeferred,
       endSession: () => {
@@ -404,7 +404,7 @@ function conversationTextRoute(
     return typedModelRoute(
       profile,
       ports.liveRegistry.resolveLive(profile),
-      { home: loaded.home, ...ports.secrets },
+      workspaceSecrets(loaded, ports.secrets),
       ports.textModelHttp,
       reference
         ? modelUsage(store, {
@@ -550,7 +550,7 @@ function runtimeLive(
 ) {
   return replaceableLive(() => {
     const profile = structuredClone(loaded.config.values.profile);
-    const secrets = { home: loaded.home, ...ports.secrets };
+    const secrets = workspaceSecrets(loaded, ports.secrets);
     const selection = ports.liveRegistry.resolveLive(profile);
     const observeUsage = voiceUsage(store, sessionId, selection.resolved.billing);
     const adapter =

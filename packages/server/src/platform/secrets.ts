@@ -27,6 +27,7 @@ interface NativeSecrets {
 }
 export interface SecretOptions {
   home: string;
+  providerScope?: string;
   service?: string;
   native?: NativeSecrets;
   registry?: ReadonlyMap<string, SecretStore>;
@@ -147,10 +148,12 @@ function guardedStore(adapter: string, store: SecretStore): SecretStore {
     },
   };
 }
+export function secretFilePath(home: string, name: string): string {
+  return resolve(home, 'secrets', `${Buffer.from(name).toString('hex')}.secret`);
+}
 function fileStore(home: string): SecretStore {
   if (process.platform === 'win32') throw new SecretStoreError('file', 'unavailable');
-  const path = (name: string) =>
-    resolve(home, 'secrets', `${Buffer.from(name).toString('hex')}.secret`);
+  const path = (name: string) => secretFilePath(home, name);
   return guardedStore('file', {
     get(name) {
       return Promise.resolve(readRestrictedFile(path(name)));

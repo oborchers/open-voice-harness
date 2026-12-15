@@ -408,13 +408,15 @@ test('keys are listed as JSON and saved through the existing form route', async 
     path === '/settings/secrets' ? new Response('Set.') : Response.json({ keys: [] }),
   );
   expect(await api.secrets()).toEqual({ keys: [] });
-  await api.saveSecret('live.key', 'a value');
+  await api.saveSecret('live.key', 'a value', 'snapshot-target', false);
   expect(sent.map((item) => [item.path, item.method])).toEqual([
     ['/v1/settings/secrets', 'GET'],
     ['/settings/secrets', 'POST'],
   ]);
   const refused = server(() => new Response('Local operator required', { status: 403 }));
-  const failure = await refused.api.saveSecret('live.key', 'x').catch((error: unknown) => error);
+  const failure = await refused.api
+    .saveSecret('live.key', 'x', 'snapshot-target', false)
+    .catch((error: unknown) => error);
   expect(failure).toMatchObject({ status: 403 });
 });
 

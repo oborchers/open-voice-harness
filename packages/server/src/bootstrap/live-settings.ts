@@ -1,3 +1,4 @@
+import { workspaceSecrets } from './secrets';
 import { earconSettings, applyEarcons } from './earcon-settings';
 import { InputError } from '@ovh/core/contracts';
 import type {
@@ -44,8 +45,7 @@ export function configuredLiveSettings(
     earconPaths,
     registry,
     liveModels(loaded.config.values.profile, {
-      home: loaded.home,
-      ...ports.secrets,
+      ...workspaceSecrets(loaded, ports.secrets),
       ...(ports.liveModelGet ? { catalogGet: ports.liveModelGet } : {}),
     }),
   );

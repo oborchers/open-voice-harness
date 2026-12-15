@@ -136,7 +136,7 @@ test('sentinel stays out of responses, console, report log and report after succ
     ];
     failed = true;
     responses.push(await write(), await call('v1/settings/secrets'));
-    expect(responses.map((response) => response.status)).toEqual([200, 200, 200, 200, 500, 500]);
+    expect(responses.map((response) => response.status)).toEqual([200, 200, 200, 200, 500, 200]);
     for (const response of responses) {
       expect(await response.text()).not.toContain(sentinel);
       expect(JSON.stringify([...response.headers])).not.toContain(sentinel);

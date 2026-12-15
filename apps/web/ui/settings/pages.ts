@@ -75,8 +75,9 @@ export const groups = [
         id: 'api-keys',
         label: 'API keys',
         icon: KeyRound,
-        description: 'Keys your profile refers to. Saved values are never shown.',
-        chips: ['This profile', 'On next use'],
+        description:
+          'See which services use each key, where it comes from, and whether access was checked.',
+        chips: ['On next use'],
       },
     ],
   },

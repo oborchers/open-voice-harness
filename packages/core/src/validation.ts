@@ -96,6 +96,9 @@ export const parseCompactionSummary = (value: unknown) =>
 export const parseSummaryResult = (value: unknown) =>
   assertValid(validators.SummaryResult, value, 'summary result');
 
+export const parseProviderCredentialCheck = (value: unknown) =>
+  assertValid(validators.ProviderCredentialCheckInput, value, 'provider credential check');
+
 export const parseSecretWrite = (value: unknown) =>
   assertValid(validators.SecretWrite, value, 'secret write');
 
