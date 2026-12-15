@@ -21,38 +21,38 @@ function state({ name, configured, detected, runner }: CapabilityAgent): string 
     : 'Program found. Install Node.js for npx, then restart OVH.';
 }
 
+function addable({ configured, detected, runner }: CapabilityAgent): boolean {
+  return !configured && detected && runner;
+}
+
 function SetupAgent({
   agent,
   locked,
   unlock,
+  onboarding,
 }: {
   agent: CapabilityAgent;
   locked: CapabilitySettings['locked'];
   unlock: Unlock;
+  onboarding: boolean;
 }) {
-  const { name, configured, detected, runner } = agent;
+  const { name, configured } = agent;
   const fixed = unlock.busy || locked.includes('agents');
-  if (!configured && detected && runner)
-    return (
-      <Button
-        variant="primary"
-        disabled={fixed}
-        aria-label={`Add agent ${names[name]}`}
-        onClick={() => unlock.change({ agents: { [name]: true } })}
-      >
-        Add agent
-      </Button>
-    );
-  if (configured === 'unlock')
-    return (
-      <Button
-        disabled={fixed}
-        aria-label={`Remove agent ${names[name]}`}
-        onClick={() => unlock.change({ agents: { [name]: false } })}
-      >
-        Remove
-      </Button>
-    );
+  const adding = addable(agent);
+  if (!adding && configured !== 'unlock') return null;
+  return (
+    <Button
+      variant={adding && !onboarding ? 'primary' : 'outline'}
+      aria-disabled={fixed}
+      className="aria-disabled:cursor-default aria-disabled:opacity-50"
+      aria-label={`${adding ? 'Add' : 'Remove'} agent ${names[name]}`}
+      onClick={() => {
+        if (!fixed) unlock.change({ agents: { [name]: adding } });
+      }}
+    >
+      {adding ? 'Add agent' : 'Remove'}
+    </Button>
+  );
 }
 
 function status(
@@ -70,35 +70,39 @@ function Agent({
   target,
   locked,
   unlock,
+  onboarding,
 }: {
   name: string;
   agent?: CapabilityAgent | undefined;
   target?: AgentSettingsTarget | undefined;
   locked: CapabilitySettings['locked'];
   unlock: Unlock;
+  onboarding: boolean;
 }) {
   const label = agentLabel(name);
   return (
     <li className="space-y-3 border-b border-line py-4 last:border-b-0">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <h4 className="text-sm font-semibold [overflow-wrap:anywhere]">{label}</h4>
+          {onboarding ? (
+            <h2 className="font-semibold">{label}</h2>
+          ) : (
+            <h4 className="text-sm font-semibold [overflow-wrap:anywhere]">{label}</h4>
+          )}
           <p className="text-sm text-muted">{status(agent, target)}</p>
         </div>
-        {agent && <SetupAgent agent={agent} locked={locked} unlock={unlock} />}
+        {agent && <SetupAgent {...{ agent, locked, unlock, onboarding }} />}
       </div>
-      {target && <AgentDetails target={target} label={label} unlock={unlock} />}
+      {target && (
+        <AgentDetails target={target} label={label} unlock={unlock} compact={onboarding} />
+      )}
       {agent?.configured && (
-        <SwitchRow
-          label={`Let connected agents hand work to ${label}`}
-          detail={
-            target?.inheritsHandWork
-              ? 'Allows connected programs with submit access to send tasks here. The voice also inherits this setting until you set its own permission above.'
-              : 'Allows connected programs that already have submit access to send tasks here.'
-          }
-          checked={agent.handWork}
-          disabled={unlock.busy || locked.includes('handWork')}
-          change={(on) => unlock.change({ handWork: { [name]: on } })}
+        <IncomingHandoffs
+          agent={agent}
+          inherited={target?.inheritsHandWork === true}
+          locked={locked.includes('handWork')}
+          unlock={unlock}
+          onboarding={onboarding}
         />
       )}
       {!agent && target && (
@@ -108,6 +112,42 @@ function Agent({
         </p>
       )}
     </li>
+  );
+}
+
+function IncomingHandoffs({
+  agent,
+  inherited,
+  locked,
+  unlock,
+  onboarding,
+}: {
+  agent: CapabilityAgent;
+  inherited: boolean;
+  locked: boolean;
+  unlock: Unlock;
+  onboarding: boolean;
+}) {
+  if (onboarding)
+    return (
+      <p className="text-sm text-muted">
+        {agent.handWork
+          ? 'Connected programs with submit access can send work to this agent.'
+          : 'Incoming handoffs from connected programs are off for this agent.'}
+      </p>
+    );
+  return (
+    <SwitchRow
+      label={`Let connected agents hand work to ${agentLabel(agent.name)}`}
+      detail={
+        inherited
+          ? 'Allows connected programs with submit access to send tasks here. The voice also inherits this setting until you set its own permission above.'
+          : 'Allows connected programs that already have submit access to send tasks here.'
+      }
+      checked={agent.handWork}
+      disabled={unlock.busy || locked}
+      change={(on) => unlock.change({ handWork: { [agent.name]: on } })}
+    />
   );
 }
 
@@ -147,13 +187,51 @@ function AgentPreference({ settings, unlock }: { settings: CapabilitySettings; u
 export function UnlockAgents({
   settings,
   unlock,
+  onboarding = false,
 }: {
   settings: CapabilitySettings;
   unlock: Unlock;
+  onboarding?: boolean;
 }) {
   const installed = new Map(settings.agents.map((agent) => [agent.name as string, agent]));
   const targets = new Map(settings.agentTargets?.map((target) => [target.name, target]));
-  const entries = new Set([...installed.keys(), ...targets.keys(), ...settings.otherAgents]);
+  const entries = onboarding
+    ? settings.agents
+        .filter((agent) => addable(agent) || agent.configured === 'unlock')
+        .map(({ name }) => name)
+    : [...new Set([...installed.keys(), ...targets.keys(), ...settings.otherAgents])];
+  const list = (
+    <ul className="mt-2">
+      {entries.map((name) => (
+        <Agent
+          key={name}
+          name={name}
+          agent={installed.get(name)}
+          target={targets.get(name)}
+          locked={settings.locked}
+          unlock={unlock}
+          onboarding={onboarding}
+        />
+      ))}
+    </ul>
+  );
+  if (onboarding)
+    return (
+      <>
+        <p className="text-sm text-muted">
+          {entries.length
+            ? 'Sign in to your agent in a terminal on the computer running Open Voice Harness. Your Approvals setting and the agent’s own permissions apply.'
+            : 'No compatible coding agents with a launcher were found.'}
+        </p>
+        {settings.locked.includes('agents') && (
+          <p className="mt-2 text-sm text-muted">
+            A project setting controls which agents are added.
+          </p>
+        )}
+        {entries.length > 0 && list}
+        <AgentPreference settings={settings} unlock={unlock} />
+      </>
+    );
   return (
     <Section
       title="Coding agents"
@@ -167,18 +245,7 @@ export function UnlockAgents({
           at submission, including a one-time folder choice.
         </p>
       )}
-      <ul className="mt-2">
-        {[...entries].map((name) => (
-          <Agent
-            key={name}
-            name={name}
-            agent={installed.get(name)}
-            target={targets.get(name)}
-            locked={settings.locked}
-            unlock={unlock}
-          />
-        ))}
-      </ul>
+      {list}
     </Section>
   );
 }

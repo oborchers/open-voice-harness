@@ -343,6 +343,8 @@ test('setup progress survives a new tab and can resume progress from an older cl
   expect(reopened.readSetupProgress()).toBe('microphone');
   env.writeSetupProgress('call');
   expect(reopened.readSetupProgress()).toBe('call');
+  env.writeSetupProgress('agents');
+  expect(reopened.readSetupProgress()).toBe('agents');
   env.writeSetupProgress();
   expect(reopened.readSetupProgress()).toBeUndefined();
   sessionStorage.setItem('ovh.setup-progress', 'call');

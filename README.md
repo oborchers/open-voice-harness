@@ -173,10 +173,21 @@ bun run ovh --home "$(mktemp -d)"
 4. Review the provider and billing information, then select **Start conversation**. After the tone, ask “Can you hear me?” Listen for a reply or read it in the conversation.
 
 The call sends microphone audio and conversation context to your chosen provider.
-Your provider may charge your account. A voice reply to your question completes setup
-while the call stays open. You can end a silent call and try again, or select
-**Skip voice test** to finish setup. After a reload, setup returns to the last
-unfinished step in the same browser.
+Your provider may charge your account. A reply to your question completes the
+voice test. The call stays open. You can end a silent call and try again, or
+select **Skip voice test** to finish setup. After a reload, setup returns to the
+last unfinished step in the same browser.
+
+After a successful voice test, select **End call** to open **Add your coding
+agents**. Select **Skip** to finish setup without an agent. To add one, sign in
+to it in a terminal on the computer running OVH, then select **Add agent** for
+that agent. If you see a switch like **Allow voice handoffs to Pi**, turn it on
+to use the agent in calls. Select **Done** to finish setup.
+
+For an optional test, put a small `probe.txt` file with known text in the agent’s
+**Usual working folder**. Resume the same conversation and ask the agent by name
+to read `probe.txt` and tell you what it says. Compare the task result in that
+conversation with the file.
 
 GPT-Live uses WebRTC by default. The default idle policy,
 `active`, keeps the provider connected through short pauses. Calls end after
