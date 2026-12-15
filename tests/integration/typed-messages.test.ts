@@ -1320,6 +1320,8 @@ for (const dispatcher of [false, true]) {
             sourceRef?: string;
             kind?: string;
             sender?: string;
+            createdAt?: string;
+            validity?: string;
             quote: string;
           };
         }[];
