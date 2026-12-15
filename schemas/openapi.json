@@ -1035,6 +1035,210 @@
         }
       }
     },
+    "/v1/call": {
+      "get": {
+        "operationId": "get__v1_call",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/call/{callId}/end": {
+      "post": {
+        "operationId": "post__v1_call_{callId}_end",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "callId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallEnd"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/call/end": {
       "post": {
         "operationId": "post__v1_call_end",
@@ -7269,6 +7473,14 @@
               "$ref": "#/components/schemas/AttachmentContent"
             }
           },
+          "workingFolder": {
+            "type": "string",
+            "description": "The absolute working directory pinned to this local ACP task."
+          },
+          "sessionCwd": {
+            "type": "string",
+            "description": "The original configured ACP session path when it aliases the recorded task working directory."
+          },
           "resumeSessionId": {
             "type": "string",
             "minLength": 1
@@ -7333,6 +7545,10 @@
             "type": "string",
             "minLength": 1,
             "pattern": "\\S"
+          },
+          "workingFolder": {
+            "type": "string",
+            "description": "The working directory recorded at local ACP task acceptance."
           },
           "taskGeneration": {
             "type": "integer",
@@ -10458,6 +10674,14 @@
           "cwd": {
             "type": "string"
           },
+          "sessionCwd": {
+            "type": "string",
+            "description": "The path passed to ACP session setup when the configured default is a verified alias of cwd."
+          },
+          "configuredCwd": {
+            "type": "string",
+            "description": "The original launch directory for configured sources and relative executables when a task pins its own cwd."
+          },
           "command": {
             "type": "string"
           },
@@ -10585,6 +10809,10 @@
           "title": {
             "type": "string"
           },
+          "workingFolder": {
+            "type": "string",
+            "description": "The working directory recorded for this local ACP task."
+          },
           "statusError": {
             "type": "string"
           },
@@ -10654,6 +10882,10 @@
           "backendGen": {
             "type": "integer",
             "minimum": 0
+          },
+          "workingFolder": {
+            "type": "string",
+            "description": "The working directory of the ACP task requesting permission."
           },
           "approval": {
             "$ref": "#/components/schemas/ApprovalTarget"
@@ -10992,6 +11224,14 @@
               "minLength": 1
             }
           },
+          "working_folder": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "description": "A directory name from the known local folders or a specific path. Omit or set null to use the configured ACP folder, or inherit the folder of the task being continued."
+          },
           "resume_task_id": {
             "type": [
               "string",
@@ -11005,6 +11245,74 @@
           "agent",
           "prompt",
           "idempotency_key"
+        ]
+      },
+      "AgentWorkingFolderInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "working_folder": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "description": "A directory name from the known local folders or a specific path. Omit or set null to use the configured ACP folder, or inherit the folder of the task being continued."
+          },
+          "resume_task_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "description": "Continue the ACP session of this settled task, owned by the same caller in the same conversation and agent."
+          }
+        },
+        "required": [
+          "agent"
+        ]
+      },
+      "AgentWorkingFolder": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "selection": {
+                "const": "resolved"
+              },
+              "workingFolder": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "selection",
+              "workingFolder"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "selection": {
+                "const": "ambiguous"
+              },
+              "candidates": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 2
+              }
+            },
+            "required": [
+              "selection",
+              "candidates"
+            ]
+          }
         ]
       },
       "AgentTaskInput": {
@@ -11096,6 +11404,67 @@
           "now",
           "pause",
           "silent"
+        ]
+      },
+      "CallStatus": {
+        "type": "object",
+        "description": "The current operator's call, including an audio client that can still reconnect.",
+        "additionalProperties": false,
+        "properties": {
+          "call": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "Opaque identifier for this call. Stays the same across reconnects."
+                  },
+                  "conversationId": {
+                    "$ref": "#/components/schemas/ConversationId"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "enum": [
+                      "connecting",
+                      "ready",
+                      "idle",
+                      "disconnected"
+                    ]
+                  },
+                  "durationSeconds": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Seconds since the first audio handshake, including time spent reconnecting."
+                  },
+                  "device": {
+                    "enum": [
+                      "iPhone",
+                      "iPad",
+                      "Android"
+                    ],
+                    "description": "Device family when explicitly identified by the browser."
+                  }
+                },
+                "required": [
+                  "id",
+                  "conversationId",
+                  "title",
+                  "state",
+                  "durationSeconds"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "call"
         ]
       },
       "CallEnd": {
@@ -13404,6 +13773,10 @@
           "title": {
             "type": "string"
           },
+          "workingFolder": {
+            "type": "string",
+            "description": "The working directory recorded for this local ACP task."
+          },
           "executionRoute": {
             "$ref": "#/components/schemas/AgentExecutionRoute"
           },
@@ -15527,8 +15900,16 @@
             "minLength": 1,
             "maxLength": 120
           },
+          "sessionCwd": {
+            "type": "string",
+            "description": "The configured ACP session path retained when the default is an alias of the task working directory."
+          },
           "executionRoute": {
             "$ref": "#/components/schemas/AgentExecutionRoute"
+          },
+          "workingFolder": {
+            "type": "string",
+            "description": "The working directory recorded for this local ACP task."
           },
           "finishedAt": {
             "type": "string",

@@ -1,5 +1,9 @@
 import type { ActiveVoiceTool, Call, JsonValue, ToolCallData } from './generated';
 
+export function previewsAgentFolder(calls: readonly { name: string }[]): boolean {
+  return calls.some(({ name }) => name === 'agent_working_folder');
+}
+
 export function voiceToolName(name: string, input: JsonValue): string {
   if (
     name === 'mcp_call' &&

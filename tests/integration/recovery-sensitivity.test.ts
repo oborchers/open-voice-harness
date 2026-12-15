@@ -41,6 +41,10 @@ for (const [mutation, pattern, suite] of controls) {
       expect(output).toContain('error: expect(received)');
       expect(output).toContain('(fail) ' + pattern);
       expect(output).not.toContain('timed out');
+      if (mutation === 'agent-double-start') {
+        expect(output).toContain('Expected length: 1');
+        expect(output).toContain('Received length: 2');
+      }
       expect(output).toContain('0 pass');
       expect(output).toContain('1 fail');
     } finally {

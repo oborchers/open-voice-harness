@@ -1,15 +1,13 @@
 import {
-  asText,
+  closedTaskResult,
   eventState,
   freshness,
   observedState,
   protectedState,
-  silence,
+  storedTaskResult,
   startLoss,
-  taskMetadata,
   taskNotice,
   terminal,
-  usageData,
   usageFields,
   usesStoredResult,
 } from './agent-task-metadata';
@@ -18,15 +16,26 @@ import { forwardFollowUp, steeringBackend } from './agent-follow-up';
 import type { CancellationPresentation } from './agent-cancellation';
 import { conversationId, taskTitle } from './backend-contracts';
 import { askMessageForRequest } from './messages';
-import { InputError, parseId } from './contracts';
+import {
+  requestFingerprint,
+  resumeAgentTask,
+  acceptedFolder,
+  folderFromTask,
+  previewFolder,
+  type TaskSubmissionOptions,
+  type AgentTargetOptions,
+} from './agent-task-folder';
+import { parseId } from './contracts';
 import type {
   AgentAcceptance,
   AgentBackend,
   AgentEvent,
   AgentExecutionRoute,
+  AgentFolderResolver,
   AgentId,
   AgentResult,
   AgentTaskPage,
+  AgentWorkingFolder,
   PendingInput,
   AttentionSignal,
   Clock,
@@ -55,6 +64,7 @@ type Target = {
   ready: boolean;
   principal: string;
   startTimeoutMs: number;
+  workingFolders?: AgentFolderResolver;
   executionRoute: AgentExecutionRoute;
   unsubscribe: () => void;
 };
@@ -103,7 +113,7 @@ export class AgentTasks {
     id: AgentId,
     backend: AgentBackend,
     connect: () => Promise<void>,
-    options?: { startTimeoutMs?: number; executionRoute?: AgentExecutionRoute },
+    options?: AgentTargetOptions,
   ): void {
     if (this.targets.has(name)) throw new Error('Duplicate agent name');
     const target: Target = {
@@ -114,6 +124,7 @@ export class AgentTasks {
       ready: false,
       startTimeoutMs: options?.startTimeoutMs ?? 30_000,
       executionRoute: options?.executionRoute ?? 'unknown',
+      ...(options?.workingFolders ? { workingFolders: options.workingFolders } : {}),
       unsubscribe: backend.subscribe((event) => this.event(target, event)),
     };
     this.targets.set(name, target);
@@ -124,7 +135,11 @@ export class AgentTasks {
       agentId: target.id,
       executionRoute: target.executionRoute,
       capabilities: { ...target.backend.capabilities },
+      ...(target.workingFolders ? { supportsWorkingFolder: true } : {}),
     }));
+  }
+  hasWorkingFolders(): boolean {
+    return [...this.targets.values()].some((target) => target.workingFolders !== undefined);
   }
   executionChoices() {
     return [...this.targets].map(([name, { executionRoute }]) => ({ name, executionRoute }));
@@ -149,26 +164,26 @@ export class AgentTasks {
     prompt: TaskText,
     key: string,
     attachments: import('./contracts').AttachmentId[] = [],
-    options?: { owner?: string; scope?: string; resumeTaskId?: TaskId; voiceCallId?: string },
+    options?: TaskSubmissionOptions,
   ): AgentAcceptance {
     const target = this.target(name);
-    const content = resolveAgentAttachments(attachments, this.ports.attachments);
-    let created = false;
-    let resumeSessionId: string | undefined;
+    let launch: Parameters<AgentTasks['run']>[4] | undefined;
     const accepted = this.ports.store.mutate(
       options?.scope ?? `agent:${this.ports.sessionId}`,
       key,
-      JSON.stringify(
-        options?.resumeTaskId
-          ? [name, prompt, attachments, options.resumeTaskId]
-          : attachments.length
-            ? [name, prompt, attachments]
-            : [name, prompt],
-      ),
+      requestFingerprint(name, prompt, attachments, options),
       () => {
-        if (options?.resumeTaskId)
-          resumeSessionId = this.resumeReference(name, target, options.resumeTaskId, options.owner);
-        created = true;
+        const resume = this.resumeReference(name, target, options);
+        const location = acceptedFolder(
+          target.workingFolders,
+          options?.workingFolder,
+          resume?.folder,
+        );
+        launch = {
+          key,
+          attachments: resolveAgentAttachments(attachments, this.ports.attachments),
+          ...(resume ? { resumeSessionId: resume.reference } : {}),
+        };
         const taskId = parseId('task', this.ports.ids.next('task'));
         const title = taskTitle(prompt, name);
         const { executionRoute } = target;
@@ -183,41 +198,40 @@ export class AgentTasks {
           output: '',
           attachments,
           noticePending: false,
+          ...location,
         });
         this.ports.store.transcript(
           this.ports.sessionId,
           agentCallTranscript(
-            { id: taskId, data: { agent: name, title, executionRoute } },
+            { id: taskId, data: { agent: name, title, executionRoute, ...location } },
             'agent_submit',
             prompt,
             options?.voiceCallId,
           ),
         );
-        return { state: 'accepted', taskId, startState: 'starting', executionRoute } as const;
+        return {
+          state: 'accepted',
+          taskId,
+          startState: 'starting',
+          executionRoute,
+          ...(location.workingFolder ? { workingFolder: location.workingFolder } : {}),
+        } as const;
       },
     );
-    if (created)
-      void this.run(target, name, accepted.taskId, prompt, {
-        key,
-        attachments: content,
-        ...(resumeSessionId ? { resumeSessionId } : {}),
-      });
+    if (launch) void this.run(target, name, accepted.taskId, prompt, launch);
     return { ...accepted, executionRoute: accepted.executionRoute ?? 'unknown' };
   }
-  private resumeReference(name: string, target: Target, taskId: TaskId, owner?: string): string {
-    const task = this.task(taskId);
-    const reference = task.data['backendSessionId'];
-    if (
-      target.backend.capabilities.protocolRevision !== 'acp.v1' ||
-      task.data.agent !== name ||
-      task.data['principal'] !== target.principal ||
-      task.data['requester'] !== owner ||
-      (!terminal(task.state) && task.state !== 'unknown') ||
-      typeof reference !== 'string' ||
-      !reference.trim()
-    )
-      throw new InputError('ACP session cannot be continued from this task');
-    return reference;
+  previewWorkingFolder(
+    name: string,
+    options: Pick<TaskSubmissionOptions, 'workingFolder' | 'resumeTaskId'>,
+  ): AgentWorkingFolder {
+    const target = this.target(name);
+    const resume = this.resumeReference(name, target, options);
+    return previewFolder(target.workingFolders, options.workingFolder, resume?.folder);
+  }
+  private resumeReference(name: string, target: Target, options?: TaskSubmissionOptions) {
+    if (!options?.resumeTaskId) return;
+    return resumeAgentTask(this.task(options.resumeTaskId), { name, target, owner: options.owner });
   }
   acpResult(taskId: TaskId, offset?: number, length?: number) {
     this.task(taskId);
@@ -269,6 +283,7 @@ export class AgentTasks {
         conversationId: task.conversationId,
         idempotencyKey: task.data['requester'] ? taskId : key,
         attachments,
+        ...folderFromTask(task.data),
         ...(input.resumeSessionId ? { resumeSessionId: input.resumeSessionId } : {}),
       });
       if (this.closed || expired) return;
@@ -327,21 +342,9 @@ export class AgentTasks {
   }
 
   result(taskId: TaskId): StoredTaskResult {
-    const task = this.task(taskId);
-    return {
-      taskId,
-      state: task.state,
-      agent: task.data.agent,
-      executionRoute: task.data.executionRoute ?? 'unknown',
-      title: task.data.title,
-      output: asText(task.data['output']),
-      ...taskMetadata(task.data),
-      ...(task.state === 'queued' ? { statusNotice: this.ports.queuedNotice ?? '' } : {}),
-      ...usageData(task.data),
-      ...silence(task.data['silenceMs']),
-      ...activityData({ activity: task.data['activity'] }),
-    };
+    return storedTaskResult(this.task(taskId), this.ports.queuedNotice);
   }
+
   async tasks(offset = 0): Promise<AgentTaskPage> {
     const { tasks, total } = this.ports.store.taskPage(this.ports.sessionId, 10, offset);
     const page = await Promise.all(
@@ -403,19 +406,7 @@ export class AgentTasks {
     return this.refresh(task, { ...result, state: observed });
   }
   private refresh(before: Task, result: AgentResult): StoredTaskResult {
-    if (this.closed) {
-      const finished = terminal(before.state);
-      return {
-        taskId: before.id,
-        state: finished ? before.state : 'unknown',
-        agent: before.data.agent,
-        executionRoute: before.data.executionRoute ?? 'unknown',
-        title: before.data.title,
-        output: asText(before.data['output']),
-        ...usageData(before.data),
-        ...activityData({ activity: before.data['activity'] }, finished ? 'historical' : 'unknown'),
-      };
-    }
+    if (this.closed) return closedTaskResult(before);
     const current = this.task(before.id);
     // Backend reads may finish after a progress/completion/loss event. Keep the newer record.
     if (JSON.stringify(current) !== JSON.stringify(before)) return this.result(before.id);
@@ -520,25 +511,30 @@ export class AgentTasks {
     );
   }
   private request(target: Target, event: AgentEvent, input: PendingInput, source: string): void {
-    this.ports.inputs.addAgent({ ...input, source }, async (answer) => {
-      if (
-        event.backendGen !== target.backend.backendGen ||
-        (event.taskGeneration !== undefined &&
-          this.task(event.taskId).data['taskGeneration'] !== event.taskGeneration)
-      )
-        throw new Conflict('Stale backend generation');
-      await target.backend.answerRequest(answer);
-      const current = this.task(event.taskId);
-      if (
-        current.state === 'waiting_input' &&
-        !this.ports.inputs.list().some((pending) => pending.taskId === event.taskId)
-      )
-        this.write(
-          event.taskId,
-          current.data['backendSessionId'] ? 'running' : 'accepted',
-          current.data,
-        );
-    });
+    const workingFolder =
+      input.kind === 'permission' ? this.task(event.taskId).data.workingFolder : undefined;
+    this.ports.inputs.addAgent(
+      { ...input, source, ...(workingFolder ? { workingFolder } : {}) },
+      async (answer) => {
+        if (
+          event.backendGen !== target.backend.backendGen ||
+          (event.taskGeneration !== undefined &&
+            this.task(event.taskId).data['taskGeneration'] !== event.taskGeneration)
+        )
+          throw new Conflict('Stale backend generation');
+        await target.backend.answerRequest(answer);
+        const current = this.task(event.taskId);
+        if (
+          current.state === 'waiting_input' &&
+          !this.ports.inputs.list().some((pending) => pending.taskId === event.taskId)
+        )
+          this.write(
+            event.taskId,
+            current.data['backendSessionId'] ? 'running' : 'accepted',
+            current.data,
+          );
+      },
+    );
   }
   private cancelLateRequest(target: Target, event: AgentEvent): void {
     if (!event.request) return;

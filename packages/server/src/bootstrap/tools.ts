@@ -115,6 +115,9 @@ function createGate(options: ConstructorParameters<typeof EffectGate>[0], mcp: M
     toolDisplayName: (name) => mcp.displayName(name),
   });
 }
+function withFolderPreview(enabled: string[] | undefined): string[] | undefined {
+  return enabled?.includes('agent_submit') ? [...enabled, 'agent_working_folder'] : enabled;
+}
 export function toolServices(
   store: Store,
   sessionId: SessionId,
@@ -130,7 +133,7 @@ export function toolServices(
   const runtime = new ToolRuntime(cwd, profile);
   const boundary = toolBoundary(store, sessionId, runtime, sources, cwd);
   const approval = builtinApproval({ store, sessionId, loaded });
-  const tools = new Tools(boundary, profile.tools?.enabled);
+  const tools = new Tools(boundary, withFolderPreview(profile.tools?.enabled));
   const { mcp, closeMcp, remoteTasks } = diagnosedMcp(loaded, sources, store, sessionId);
   let gate: EffectGate;
   if (sources.mcpServers.length)

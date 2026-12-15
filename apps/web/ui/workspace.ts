@@ -20,7 +20,7 @@ export function useWorkspace(ports: Ports) {
   const [generation, setGeneration] = useState(0);
   const [sentCount, setSentCount] = useState(0);
   const refresh = useCallback(() => setGeneration((value) => value + 1), []);
-  const { session, notice } = useSession(ports, generation, refresh);
+  const { session, notice, callRevision, signInRequired } = useSession(ports, generation, refresh);
   const [viewed, setViewed] = useState<string>();
   const spoken = Object.values(session.entries).some((entry) => entry.role === 'user');
   const calling = inCall(state.phase);
@@ -66,6 +66,8 @@ export function useWorkspace(ports: Ports) {
     state,
     call,
     calling,
+    signInRequired,
+    callStatusRevision: `${callRevision}:${session.snapshots}:${spoken}`,
     viewed,
     live: selected,
     folder: session.folder,

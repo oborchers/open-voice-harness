@@ -10,12 +10,14 @@ import type {
   AgentProcess,
   AgentProfile,
   AgentSubmission,
+  AgentFolderResolver,
   AcpOutputWriter,
   TaskId,
 } from '@ovh/core/contracts';
 import { clock, identity, absolute } from '../platform/runtime';
 import { scheduler } from '../platform/provider';
 import { sourceServers } from '../platform/agent-sources';
+import { agentWorkingFolders } from '../platform/agent-working-folder';
 import type { AgentSources } from '../platform/agent-sources';
 import type { BuiltinPorts } from './builtin';
 
@@ -25,6 +27,7 @@ export interface AgentBackendInstance {
   executionRoute?: AgentExecutionRoute;
   /** The backend enforces process capacity, queueing and startup deadlines itself. */
   managesLifecycle?: true;
+  workingFolders?: AgentFolderResolver;
   receive?: (event: AgentEvent) => void;
 }
 interface AgentBackendContext {
@@ -32,6 +35,7 @@ interface AgentBackendContext {
   name?: string;
   config: AgentProfile;
   cwd: string;
+  trustedAgentFolders?: ReadonlySet<string> | undefined;
   sources?: AgentSources;
 }
 export type AgentBackendFactory = (context: AgentBackendContext) => AgentBackendInstance;
@@ -147,11 +151,12 @@ function agentTimeouts(config: AgentProfile) {
 }
 
 function acpBackend(
-  { id, name, config, cwd, sources }: AgentBackendContext,
+  { id, name, config, cwd, sources, trustedAgentFolders }: AgentBackendContext,
   ports: Parameters<typeof agentBackends>[0],
   admission: AcpAdmission,
 ): AgentBackendInstance {
   if (!config.command) throw new Error('ACP agent requires command');
+  const configuredCwd = absolute(config.cwd ?? '.', cwd);
   const backend = new AcpPool({
     approvalTarget: (details, folder) => approvalTarget(details, folder, ports.approvalPrograms),
     admission,
@@ -170,10 +175,11 @@ function acpBackend(
     backend,
     executionRoute: 'agent_managed',
     managesLifecycle: true,
+    workingFolders: agentWorkingFolders(configuredCwd, cwd, trustedAgentFolders),
     connect: () =>
       backend.startAgent({
         agentId: id,
-        cwd: absolute(config.cwd ?? '.', cwd),
+        cwd: configuredCwd,
         command: config.command!,
         args: config.args ?? [],
         launcher: config.harness ?? config.backend,

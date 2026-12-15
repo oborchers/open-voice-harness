@@ -174,6 +174,9 @@ function installAgentTools(
     registerAgentTools({
       registry: ports.adapters.registry,
       agents,
+      ...(agents.hasWorkingFolders()
+        ? { workingFolder: (name, selection) => agents.previewWorkingFolder(name, selection) }
+        : {}),
       answer: (value) => inputs.answerVoice(value),
       pending: () => inputs.list(),
       prompt: taskText,
@@ -236,6 +239,7 @@ function registerBackends({
       name,
       config,
       cwd: ports.cwd,
+      trustedAgentFolders: ports.trustedAgentFolders,
       ...(ports.adapters.sources ? { sources: ports.adapters.sources } : {}),
     });
     requireEffectGuarantee(
@@ -245,6 +249,7 @@ function registerBackends({
     if (instance.receive) externals.set(name, instance);
     agents.register(name, id, instance.backend, instance.connect, {
       startTimeoutMs: instance.managesLifecycle ? 0 : (config.startTimeoutMs ?? 30_000),
+      workingFolders: instance.workingFolders,
       executionRoute: instance.executionRoute ?? 'unknown',
     });
   }

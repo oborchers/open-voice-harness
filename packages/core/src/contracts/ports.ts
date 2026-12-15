@@ -12,6 +12,7 @@ import type {
   AgentCapabilities,
   TaskText,
   AgentSubmission,
+  AgentWorkingFolder,
   AgentAcceptance,
   AgentStatus,
   AgentLaunch,
@@ -26,6 +27,9 @@ import type {
   ProfileText,
   ProviderCloseReason,
 } from './generated';
+
+export type AgentFolderResolution = AgentWorkingFolder & { sessionCwd?: string };
+export type AgentFolderResolver = (selection?: string) => AgentFolderResolution;
 
 export type ApprovalTargetResolver = (
   details: { [key: string]: JsonValue },

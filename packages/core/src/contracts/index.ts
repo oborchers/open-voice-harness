@@ -40,4 +40,4 @@ export {
   diagnosticMessage,
 } from './diagnostic-text';
 
-export { activeVoiceTool, voiceToolName } from './voice-tools';
+export { activeVoiceTool, previewsAgentFolder, voiceToolName } from './voice-tools';

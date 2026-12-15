@@ -9,9 +9,10 @@ export function clientToolAllowed(
   readOnly = false,
   input?: JsonValue,
 ): boolean {
-  if (tool.name !== 'agent_submit' && tool.effect === 'read') return true;
-  if (readOnly || !profile.tools?.enabled?.includes(tool.name)) return false;
-  return tool.name !== 'agent_submit' || submissionAllowed(profile, input);
+  const operation = tool.name === 'agent_working_folder' ? 'agent_submit' : tool.name;
+  if (operation !== 'agent_submit' && tool.effect === 'read') return true;
+  if (readOnly || !profile.tools?.enabled?.includes(operation)) return false;
+  return operation !== 'agent_submit' || submissionAllowed(profile, input);
 }
 
 function submissionAllowed(profile: Profile, input: JsonValue | undefined): boolean {

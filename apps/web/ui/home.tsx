@@ -13,12 +13,22 @@ interface HomeProps {
   connecting: boolean;
   /** A call already runs, possibly behind this view. */
   busy: boolean;
+  callReported: boolean;
   start: () => void;
   cancel: () => void;
   input: Pick<ComposerProps, 'draft' | 'asked' | 'touch' | 'livePreferences'>;
 }
 
-export function Home({ auth, notice, connecting, busy, start, cancel, input }: HomeProps) {
+export function Home({
+  auth,
+  notice,
+  connecting,
+  busy,
+  callReported,
+  start,
+  cancel,
+  input,
+}: HomeProps) {
   const status = connecting ? 'Connecting' : busy ? 'Conversation in progress' : 'Ready to start';
   return (
     <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-5">
@@ -41,7 +51,7 @@ export function Home({ auth, notice, connecting, busy, start, cancel, input }: H
               <Phone className="size-4" aria-hidden="true" /> Start conversation
             </Button>
           )}
-          {(!notice || connecting || busy) && (
+          {!callReported && (!notice || connecting || busy) && (
             <p role="status" className="mt-2 inline-flex items-center gap-2 text-sm text-muted">
               <span
                 aria-hidden="true"

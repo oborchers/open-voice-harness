@@ -321,11 +321,17 @@ for (const adapter of ['ACP', 'external-mcp', 'MCP Tasks'] as const) {
       ? { kind: 'task_reply', source: 'sessions', callId: await submitRemote(child) }
       : { kind: 'agent_result', source: 'worker' };
     const accepted = remote ? undefined : await submitAgent(child);
-    if (accepted)
-      expect((await state(child)).snapshot.tasks.map(({ id }) => id)).toEqual([accepted.taskId]);
     if (local) await local.started;
     const identity = accepted && (await confirmedAgent(child, accepted.taskId));
     const before = await state(child);
+    if (local) {
+      const processes = await waitFor('accepted ACP processes', () => {
+        const starts = f.wire().filter(({ type }) => type === 'process');
+        return Promise.resolve(starts.length >= before.snapshot.tasks.length ? starts : undefined);
+      });
+      expect(processes).toHaveLength(1);
+    }
+    if (accepted) expect(before.snapshot.tasks.map(({ id }) => id)).toEqual([accepted.taskId]);
     await hangup(first);
     const b = (await select(child)).conversation.id;
     expect(b).not.toBe(a);

@@ -21,6 +21,7 @@ const unfinished = /(?:\b(?:nicht|not)\b(?![\s\S]*\b(?:sondern|but)\b)|[,;:]\s*$
 export class ClientFormation {
   readonly fragments: ClientFragment[] = [];
   private readonly reserved = new Set<number>();
+  private readonly clarificationBoundaries = new Map<number, number>();
   private pending: ClientOrder | undefined;
   private pendingExpiresAt = 0;
   revision = 0;
@@ -29,8 +30,10 @@ export class ClientFormation {
     this.fragments.push(fragment);
     if (fragment.role === 'user') this.revision++;
   }
-  reserve(order: ClientOrder): void {
+  reserve(order: ClientOrder, clarifiedThrough?: number): void {
     this.reserved.add(order.anchor);
+    if (clarifiedThrough !== undefined)
+      this.clarificationBoundaries.set(order.anchor, clarifiedThrough);
     if (this.pending?.anchor === order.anchor) this.pending = undefined;
   }
   inspect(
@@ -81,10 +84,12 @@ export class ClientFormation {
     for (const fragment of fragments) {
       // A new fragment after sentence punctuation starts a separate explicit request.
       // Corrections remain attached to the preceding request.
+      const boundary = current && this.clarificationBoundaries.get(current.anchor);
       if (
         !current ||
         fragment.typed ||
         previousTyped ||
+        (boundary !== undefined && fragment.start > boundary) ||
         (/[.!?]\s*$/.test(current.text) &&
           !/^\s*(?:[,;]|sondern\b|but\b|nein\b|no\b)/i.test(fragment.text))
       ) {
