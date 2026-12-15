@@ -4,6 +4,8 @@
 
 ### Added
 
+- Give a back-channel notice an optional validity period. Corrections and expiry update the current model context while the original notice remains in the conversation.
+
 - Configure API keys by provider and use. See which uses share a key before changing it, save an independent voice key locally, and explicitly check Live model list access without starting a call.
 
 - Read direct API usage across conversations and restarts with `ovh usage`. The report identifies the payer and shows which amounts are estimates or have missing evidence.

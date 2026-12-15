@@ -82,7 +82,7 @@ export class Conversations {
     digest: Digest,
   ) {
     this.titles = new ConversationTitles(db);
-    this.modelHistory = new ModelHistory(db, digest);
+    this.modelHistory = new ModelHistory(db, digest, clock);
   }
   create(id: SessionId): void {
     const time = this.clock.now();

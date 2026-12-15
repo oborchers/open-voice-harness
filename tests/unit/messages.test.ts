@@ -123,21 +123,49 @@ test('notify is durable before signalling, idempotent and conflicts rather than 
   expect(() => f.messages.get(unowned)).toThrow('not found');
   f.close();
 });
-test('replacement affects only waiting messages of the authenticated sender, never in-flight or delivered messages', () => {
+test('replacement preserves delivery evidence and scopes notice validity to the authenticated sender', () => {
   const f = messagesFixture();
   const send = (key: string, principal = 'a') =>
     f.messages.notify({ ...notification, key, idempotency_key: f.ids.next('msg') }, principal);
   const first = send('progress');
   const foreign = send('progress', 'b');
   const second = send('progress');
-  expect(f.messages.get(first.message.id).message.state).toBe('superseded');
-  expect(f.messages.get(foreign.message.id).message.state).toBe('queued');
+  expect(f.messages.get(first.message.id)).toMatchObject({
+    message: { state: 'superseded' },
+    validity: 'superseded',
+  });
+  expect(f.messages.get(foreign.message.id)).toMatchObject({
+    message: { state: 'queued' },
+    validity: 'current',
+  });
   const item = f.delivery.take('pause')!;
   const pendingId = f.store.record(item.attemptId)!.data as { messageId: string };
   const third = send('progress', pendingId.messageId === foreign.message.id ? 'b' : 'a');
-  expect(f.messages.get(pendingId.messageId).message.state).toBe('queued');
+  expect(f.messages.get(pendingId.messageId)).toMatchObject({
+    message: { state: 'queued' },
+    validity: 'superseded',
+    attempts: [{ state: 'pending' }],
+  });
   expect(third.message.id).not.toBe(pendingId.messageId);
   expect(second.message.id).not.toBe(first.message.id);
+  f.close();
+});
+test('notice validity ends at the original deadline without scheduling delivery or expiring an ask', () => {
+  const f = messagesFixture();
+  const input = { ...notification, expires_in: 1 };
+  const old = f.messages.notify(input);
+  const ask = f.messages.ask({ ...question, expires_in: 30 });
+  expect(old.details.expiresAt).toBe('2026-12-10T12:00:01.000Z');
+  f.time.advance(999);
+  expect(f.messages.get(old.message.id).validity).toBe('current');
+  f.time.advance(1);
+  const retry = f.messages.notify(input);
+  expect(retry).toEqual({ ...old, validity: 'expired' });
+  expect(f.store.snapshot(f.sessionId).messages.map(({ id }) => id)).toEqual([ask.message.id]);
+  expect(f.store.attentionRecords(f.sessionId).some(({ id }) => id === old.message.id)).toBe(false);
+  expect(f.delivery.take('pause')?.envelope.kind).toBe('ask');
+  expect(f.messages.get(ask.message.id).details.answer).toBeUndefined();
+  expect(f.store.conversations.history(f.sessionId)[0]?.text).toBe(notification.text);
   f.close();
 });
 test('now priority remains unchanged across multiple calls and service reconstruction', () => {

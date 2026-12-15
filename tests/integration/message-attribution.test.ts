@@ -22,6 +22,8 @@ type Quote = {
   taskId?: TaskId;
   kind: string;
   quote: string;
+  createdAt: string;
+  validity: string;
 };
 
 function envelope(value: string) {
@@ -155,6 +157,8 @@ sender="registered-bridge"`);
         sender,
         kind: 'notify',
         quote: text,
+        createdAt: view.details.createdAt,
+        validity: 'current',
       });
       expect(body.sourceRef).toMatch(/^source_/);
       expect(body.taskId).toBe(token === first ? taskId : undefined);
@@ -260,12 +264,14 @@ sender="registered-bridge"`);
     expect(restored.externalMessages).toEqual(
       received
         .filter((item) => !google || item !== guarded)
-        .map(({ messageId, kind, sender, sourceRef, quote, taskId }) => ({
+        .map(({ messageId, kind, sender, sourceRef, quote, taskId, createdAt, validity }) => ({
           messageId,
           kind,
           sender,
           sourceRef,
           quote,
+          createdAt,
+          validity,
           ...(taskId ? { taskId } : {}),
         })),
     );

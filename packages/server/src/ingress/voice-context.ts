@@ -1,16 +1,21 @@
-import { externalEnvelope, profileText, deliverySuppressed } from '@ovh/core';
+import { externalEnvelope, profileText, deliverySuppressed, noticeIsCurrent } from '@ovh/core';
 import type { Store } from '@ovh/core';
 import type { ExternalEnvelope, SessionId, RuntimeConfig } from '@ovh/core/contracts';
 
 export function voiceSnapshot(store: Store, id: SessionId) {
   const snapshot = store.snapshot(id);
   const callGeneration = store.voice.callGeneration(id);
-  const deferred = store
-    .messages(id, 'open')
-    .filter(
-      ({ data }) =>
-        data && typeof data === 'object' && 'deferred' in data && data.deferred === true,
+  const now = store.voice.now();
+  const deferred = store.messages(id, 'open').filter((message) => {
+    const { data } = message;
+    return (
+      data &&
+      typeof data === 'object' &&
+      'deferred' in data &&
+      data.deferred === true &&
+      noticeIsCurrent(message, now)
     );
+  });
   return {
     tasks: snapshot.tasks,
     requests: snapshot.requests.map(({ id, kind }) => ({ id, kind })),

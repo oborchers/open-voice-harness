@@ -108,7 +108,7 @@ Send JSON to these routes on the running harness:
 
 | Route                      | Request                                                                                   | Result                                                   |
 | -------------------------- | ----------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| `POST /v1/messages/notify` | `text`, `priority`, `sender`, optional `key`, `idempotency_key`            | `MessageView`                                            |
+| `POST /v1/messages/notify` | `text`, `priority`, `sender`, optional `key`, `idempotency_key`, `expires_in` | `MessageView`                                            |
 | `POST /v1/messages/ask`    | `question`, `sender`, `idempotency_key`, optional `options`, `wait_seconds`, `expires_in` | `MessageView`                                            |
 | `POST /v1/messages/get`    | `message_id`                                                                              | The current `MessageView`, including attempts and answer |
 | `POST /v1/messages/cancel` | `message_id`                                                                              | The current `MessageView` after withdrawal               |
@@ -119,6 +119,19 @@ disconnection and runtime restart. Polling is available without MCP Tasks.
 An optional `Idempotency-Key` header supplies the same key as the body. If both
 are present, they must agree. Changing the content under an existing key
 returns HTTP 409. Changing only `wait_seconds` does not create another question.
+
+For `notify` over REST or MCP, `expires_in` is a positive duration of up to
+2592000 seconds. The server records `createdAt` and calculates `expiresAt` once
+at acceptance. A retry or restart keeps that deadline. The notice expires
+exactly at `expiresAt`, including offline. Without a deadline, the server
+does not infer one from words such as “today”.
+
+Replacement keys are scoped to the conversation, authenticated sender and
+task association. A correction or withdrawal stops the old notice being
+current even after delivery. `MessageView.validity` reports `current`,
+`superseded`, `withdrawn` or `expired`. Delivery attempts and the original
+transcript remain accessible. Time expiry alone does not write a delivery
+event, make a summary, start a model request or reconnect voice.
 
 To receive the answer, set `wait_seconds` on `ask` or pass the returned ID
 to `POST /v1/messages/get`. On the shared loopback listener, a local agent

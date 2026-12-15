@@ -13,7 +13,7 @@ import type {
 const cacheCharacters = 512 * 1024;
 
 export class TypedContext {
-  private cached: { before: number; text: string } | undefined;
+  private cached: { before: number; text: string; until: number } | undefined;
   constructor(
     private readonly options: {
       store: Store;
@@ -22,19 +22,38 @@ export class TypedContext {
       now(): string;
     },
   ) {}
+  invalidate(): void {
+    this.cached = undefined;
+  }
   private history(before: number): string {
     const {
       session,
       store: { conversations },
     } = this.options;
-    const prefix = this.cached && this.cached.before <= before ? this.cached : undefined;
+    const at = this.options.now();
+    const prefix =
+      this.cached && this.cached.before <= before && Date.parse(at) < this.cached.until
+        ? this.cached
+        : undefined;
     const history = [
       prefix?.text,
-      ...conversations.modelHistory.before(session, (prefix?.before ?? 1) - 1, before),
+      ...conversations.modelHistory.before(
+        session,
+        (prefix?.before ?? 1) - 1,
+        before,
+        Date.parse(at),
+      ),
     ]
       .filter(Boolean)
       .join(',');
-    this.cached = history.length <= cacheCharacters ? { before, text: history } : undefined;
+    this.cached =
+      history.length <= cacheCharacters
+        ? {
+            before,
+            text: history,
+            until: prefix?.until ?? conversations.modelHistory.nextNoticeExpiry(session, at),
+          }
+        : undefined;
     return [history, ...conversations.modelHistory.lateReplies(session, before)]
       .filter(Boolean)
       .join(',');
@@ -74,13 +93,16 @@ export class TypedContext {
     const { store, session } = this.options;
     const before = store.conversations.typedSequence(session, message.id);
     const sources = this.sources(message, before);
-    const summary = this.summary(message, before);
     const lazy = model.turnWithAttachments?.bind(model);
     const attachments = lazy
       ? undefined
       : sources.map(({ load, ...source }) => ({ ...source, data: load() }));
     return (input: ModelTurn, signal: AbortSignal, onText: (delta: string) => void) => {
-      const turn = { ...input, summary, ...(attachments && { attachments }) };
+      const turn = {
+        ...input,
+        summary: this.summary(message, before),
+        ...(attachments && { attachments }),
+      };
       return lazy ? lazy(turn, signal, onText, sources) : model.turn(turn, signal, onText);
     };
   }

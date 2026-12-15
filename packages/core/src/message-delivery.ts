@@ -27,6 +27,7 @@ export class MessageDelivery implements AttentionDelivery {
     const claimed = store.transaction(() => this.claim(priority));
     if (!claimed) return;
     const { view, batch, attempts } = claimed;
+    const time = clock.now();
     const envelope = externalEnvelope(store, sessionId, {
       id: attempts[0]!,
       source: view.details.sender,
@@ -34,7 +35,7 @@ export class MessageDelivery implements AttentionDelivery {
         batch.length > 1 || view.details.originId?.startsWith('task_')
           ? 'task_notice'
           : view.details.type,
-      time: clock.now(),
+      time,
       text: view.details.originId?.startsWith('task_')
         ? JSON.stringify(
             batch.length === 1
@@ -55,6 +56,7 @@ export class MessageDelivery implements AttentionDelivery {
               view.message.id,
               view.details.text,
               view.details,
+              view.validity,
             ),
             options: view.details.options ?? [],
             requestId: requestId(view) ?? null,
@@ -95,6 +97,7 @@ export class MessageDelivery implements AttentionDelivery {
       const open = views.filter(
         (view) =>
           view.details.priority !== 'silent' &&
+          (view.validity ?? 'current') === 'current' &&
           this.requestStillOpen(view) &&
           !this.messages.terminal(view.message),
       );
@@ -114,6 +117,7 @@ export class MessageDelivery implements AttentionDelivery {
       const deferred = this.messages.list('open').filter((view) => view.details.deferred);
       let count = 0;
       for (const view of deferred) {
+        if ((view.validity ?? 'current') !== 'current') continue;
         if (!this.requestStillOpen(view)) {
           this.messages.save(view, 'withdrawn');
           continue;
@@ -166,6 +170,7 @@ export class MessageDelivery implements AttentionDelivery {
     return attemptId;
   }
   private eligible(view: MessageView, priority: string): boolean {
+    if ((view.validity ?? 'current') !== 'current') return false;
     if (!this.requestStillOpen(view)) {
       if (!this.messages.terminal(view.message)) this.messages.save(view, 'withdrawn');
       return false;

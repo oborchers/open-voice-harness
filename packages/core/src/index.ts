@@ -44,6 +44,7 @@ export { Messages, VoiceInactive, askMessageForRequest } from './messages';
 export { MessageAccessDenied, messageAccessPreview } from './message-access';
 export { terminal as isTerminalTask } from './agent-task-metadata';
 export { MessageDelivery, deliverySuppressed } from './message-delivery';
+export { noticeIsCurrent, noticeValidity } from './notice-validity';
 export { parseNotify, parseAsk, parseMessageLookup, parseVoiceStatusInput } from './validation';
 
 export { parseCompactionSummary, parseSummaryResult } from './validation';

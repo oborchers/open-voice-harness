@@ -26,6 +26,7 @@ import { ApprovalModes } from './approval-mode';
 import { TypedInputs } from './typed-inputs';
 import { Conversations } from './conversations';
 import { ConversationMemory } from './conversation-memory';
+import { noticeIsCurrent } from './notice-validity';
 import { VoiceState } from './voice-state';
 import {
   actionableCalls,
@@ -315,7 +316,10 @@ export class Store {
         ORDER BY rowid`,
       )
       .all(id, id, id, id) as Row[];
-    return rows.map(({ value }) => parseRecord(JSON.parse(value)));
+    const now = this.voice.now();
+    return rows
+      .map(({ value }) => parseRecord(JSON.parse(value)))
+      .filter((record) => !record.id.startsWith('msg_') || noticeIsCurrent(record as Message, now));
   }
   taskPage(id: SessionId, limit: number, offset: number): { tasks: Task[]; total: number } {
     return this.db.transaction(() => {
@@ -388,8 +392,15 @@ export class Store {
   messages(id: SessionId, selection: 'all' | 'open' | 'queued' = 'all'): Message[] {
     if (selection === 'open')
       return this.matchRecords(id, openMessages, [], 'records_open_messages');
-    if (selection === 'queued')
-      return this.matchRecords(id, deliverableMessages, [], 'records_queued_messages');
+    if (selection === 'queued') {
+      const now = this.voice.now();
+      return this.matchRecords<Message>(
+        id,
+        deliverableMessages,
+        [],
+        'records_queued_messages',
+      ).filter((message) => noticeIsCurrent(message, now));
+    }
     return this.matchRecords(id, "kind='msg'");
   }
   hasAnnouncement(id: SessionId, origin: string, text: string): boolean {
