@@ -2,6 +2,7 @@ import { runToolBatch } from '@ovh/agents';
 import type { agentAdmission } from './agent-admission';
 import type { LiveRegistry } from './live-registry';
 import { replaceableLive } from './replaceable-live';
+import { liveVoice, matchesVoice } from './live-selection-changes';
 import { toolServices } from './tools';
 import { ToolDispatcher } from './tool-dispatcher';
 import { agentRuntime } from './agents';
@@ -213,15 +214,12 @@ function assembleVoice(
       return owned.audio;
     },
     liveProvider: provider.current,
-    liveAdapterId: provider.adapterId,
+    liveVoice: () => liveVoice(provider.adapterId(), provider.resolved()),
+    liveResolved: provider.resolved,
     reloadMcpTools: voiceMcpReload(provider, services, () => owned.audio.callState.ready),
     callReasoning: () =>
       owned.audio.callActive
-        ? callReasoning(
-            provider,
-            loaded.config.values.profile.live.adapter,
-            !!ports.dispatcherModel,
-          )
+        ? callReasoning(provider, loaded.config.values.profile, ports)
         : undefined,
   };
 }
@@ -250,22 +248,38 @@ function callCatalog(resolved: ResolvedLive, services: ReturnType<typeof toolSer
 }
 function callReasoning(
   provider: ReturnType<typeof runtimeLive>,
-  selected: string | undefined,
-  dispatcherOverride: boolean,
+  profile: RuntimeConfig['profile'],
+  ports: VoiceRuntimePorts,
 ): import('@ovh/core/contracts').LiveSettings['callReasoning'] {
-  const { connection, delegationSelection, needsDispatcher } = provider.resolved();
-  if (needsDispatcher && dispatcherOverride) return undefined;
+  const active = provider.resolved();
+  const { connection, delegationSelection, needsDispatcher } = active;
+  if (needsDispatcher && ports.dispatcherModel) return undefined;
   const usesVoiceModel = !needsDispatcher && !delegationSelection;
+  const accepted = provider.current().delegationModel?.();
   const model = needsDispatcher
     ? provider.profile().dispatcher?.model
-    : (delegationSelection?.model ?? connection.model);
+    : accepted === null
+      ? undefined
+      : (accepted ?? delegationSelection?.model ?? connection.model);
+  const selectable = supportsReasoningChange(provider, ports.liveRegistry, profile);
   return model
     ? {
         model,
         ...(usesVoiceModel ? { usesVoiceModel: true } : {}),
-        ...(delegationSelection && provider.adapterId() === selected ? { selectable: true } : {}),
+        ...(selectable ? { selectable: true } : {}),
       }
     : undefined;
+}
+
+function supportsReasoningChange(
+  provider: ReturnType<typeof runtimeLive>,
+  registry: LiveRegistry,
+  profile: RuntimeConfig['profile'],
+) {
+  const active = provider.resolved();
+  if (!active.delegationUpdate || !provider.current().updateDelegation) return false;
+  const { descriptor, resolved } = registry.resolveLive(profile);
+  return matchesVoice(liveVoice(provider.adapterId(), active), liveVoice(descriptor.id, resolved));
 }
 
 function voiceDispatcher(

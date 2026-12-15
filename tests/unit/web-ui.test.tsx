@@ -1587,10 +1587,10 @@ test('Settings saves only changed values immediately, shows friendly labels and 
   );
   await click('Setting sources');
   expect(activePanel().textContent).toContain('Saved in Settings');
+  await click('Models');
   expect(combo('Transport').textContent).toContain('WebRTC');
   await choose('Transport', 'websocket');
   expect(saves.at(-1)).toEqual(changed({ voice: 'juni', transport: 'websocket' }));
-  await click('Models');
   await choose('Voice provider', 'fake');
   expect(saves.at(-1)).toEqual({ adapter: 'fake' });
   await choose('Voice provider', 'gpt-live');
@@ -1598,7 +1598,7 @@ test('Settings saves only changed values immediately, shows friendly labels and 
   await click('Voice & audio');
   expect(combo('Voice').dataset['value']).toBe('juni');
   await click('Reset voice');
-  expect(saves.at(-1)).toEqual(changed({}));
+  expect(saves.at(-1)).toEqual(changed({ transport: 'websocket' }));
   expect(combo('Voice').dataset['value']).toBe('nuri');
 });
 

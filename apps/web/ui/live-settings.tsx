@@ -4,9 +4,9 @@ import type { AdapterSettingValue, AdapterSettingsValues, LiveSettings } from '@
 import type { LivePreferences } from './live-preferences';
 import { ReasoningControls, reasoningSettings, ReasoningStatus } from './reasoning-controls';
 import { AdapterSetting } from './adapter-setting';
-import { SettingSelect } from './setting-select';
 import { SettingsFooter } from './settings-status';
 import { LanguageSetting, ScopedLanguageSetting } from './language-setting';
+import { VoiceModel, VoiceProvider } from './voice-selection';
 
 type Part = 'models' | 'voice';
 type Field = LiveSettings['adapters'][number]['descriptor']['settings'][number];
@@ -14,19 +14,27 @@ type Field = LiveSettings['adapters'][number]['descriptor']['settings'][number];
 const isReasoning = ({ applies }: Field) => applies === 'next-response';
 
 const partOf = (field: Field): Part =>
-  field.key === 'model' || field.group === 'limits' || isReasoning(field) ? 'models' : 'voice';
+  field.key === 'model' ||
+  field.key === 'transport' ||
+  field.group === 'limits' ||
+  isReasoning(field)
+    ? 'models'
+    : 'voice';
 
 export function LiveOptions({
   part,
   settings,
-  changes: { status, save },
+  changes,
   folder,
+  navigate,
 }: {
   part: Part;
   settings: LiveSettings;
   changes: LivePreferences;
   folder: string | undefined;
+  navigate: (path: string) => void;
 }) {
+  const { status, save } = changes;
   const current = settings.adapters.find(({ descriptor }) => descriptor.id === settings.selected)!;
   const saveFields = (values: AdapterSettingsValues, resetLanguage = false) => {
     save({
@@ -58,11 +66,10 @@ export function LiveOptions({
       <h3 id="live-settings-heading" className="sr-only">
         {part === 'models' ? 'Provider and model' : 'Voice and turn detection'}
       </h3>
-      {part === 'models' && (
-        <ProviderSelect settings={settings} save={save} disabled={status.busy} />
-      )}
+      {part === 'models' && status.failed && <VoiceSaveError notice={status.notice} />}
+      {part === 'models' && <VoiceProvider {...{ settings, current, changes, navigate }} />}
       <AdapterFields
-        key={part}
+        key={`${part}:${settings.selected}`}
         part={part}
         settings={current}
         disabled={status.busy}
@@ -81,6 +88,7 @@ export function LiveOptions({
       />
       <SettingsFooter
         status={status}
+        showStatus={part !== 'models' || !status.failed}
         reset={reset}
         resetLabel={
           part === 'voice'
@@ -95,12 +103,25 @@ export function LiveOptions({
   );
 }
 
+function VoiceSaveError({ notice }: { notice: string }) {
+  return (
+    <p role="alert" className="sticky top-0 z-10 bg-bg py-2 text-sm text-bad">
+      {notice}
+    </p>
+  );
+}
+
 function renderReasoning(settings: LiveSettings, save: LivePreferences['save'], disabled: boolean) {
   const selection = reasoningSettings(settings);
   if (!selection) return null;
   return (
     <section className="space-y-3">
       <h4 className="text-xs font-medium text-muted">Reasoning model</h4>
+      <p className="text-xs text-muted">
+        {settings.callReasoning?.selectable
+          ? 'Changes apply to the next answer after the provider confirms.'
+          : 'Changes apply when you start the next call.'}
+      </p>
       <ReasoningControls settings={selection} save={save} disabled={disabled} />
       <ReasoningStatus result={settings.call} settings={selection} />
     </section>
@@ -134,30 +155,6 @@ function LanguageOptions({
       settings={settings}
       disabled={disabled}
       save={(language) => save({ language })}
-    />
-  );
-}
-
-function ProviderSelect({
-  settings,
-  save,
-  disabled,
-}: {
-  settings: LiveSettings;
-  save: LivePreferences['save'];
-  disabled: boolean;
-}) {
-  return (
-    <SettingSelect
-      label="Voice provider"
-      value={settings.selected}
-      options={settings.adapters.map(({ descriptor, selectable }) => ({
-        value: descriptor.id,
-        label: selectable ? descriptor.label : `${descriptor.label} (configure in profile)`,
-        disabled: !selectable,
-      }))}
-      change={(adapter) => save({ adapter })}
-      disabled={disabled}
     />
   );
 }
@@ -206,36 +203,50 @@ function AdapterFields({
               <section className="space-y-3">
                 <h4 className="text-xs font-medium text-muted">{heading}</h4>
                 {id === 'voice' && language}
-                {fields.map((field) => (
-                  <AdapterSetting
-                    key={field.key}
-                    field={field}
-                    value={settings.values[field.key]}
-                    disabled={disabled}
-                    change={(value) => change(field.key, value)}
-                  />
-                ))}
+                {fields.map((field) =>
+                  field.key === 'model' && field.customChoice ? (
+                    <VoiceModel
+                      key={`model:${settings.values['model'] ?? ''}`}
+                      field={field}
+                      value={String(settings.values['model'] ?? '')}
+                      disabled={disabled}
+                      change={(value) => change('model', value)}
+                    />
+                  ) : (
+                    <AdapterSetting
+                      key={field.key}
+                      field={field}
+                      value={settings.values[field.key]}
+                      disabled={disabled}
+                      change={(value) => change(field.key, value)}
+                    />
+                  ),
+                )}
               </section>
             )}
             {id === 'voice' && reasoning}
           </Fragment>
         );
       })}
-      <details className="text-sm">
-        <summary className="min-h-11 cursor-pointer py-3 font-medium">Setting sources</summary>
-        <dl className="grid grid-cols-2 gap-3 text-xs text-muted">
-          {visible.map(({ key, label }) => (
-            <div key={key}>
-              <dt>{label}</dt>
-              <dd className="break-words">
-                {settings.origins[key] === 'browser-settings'
-                  ? 'Saved in Settings'
-                  : settings.origins[key]}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </details>
+      <SettingSources fields={visible} origins={settings.origins} />
     </>
+  );
+}
+
+function SettingSources({ fields, origins }: { fields: Field[]; origins: Record<string, string> }) {
+  return (
+    <details className="text-sm">
+      <summary className="min-h-11 cursor-pointer py-3 font-medium">Setting sources</summary>
+      <dl className="grid grid-cols-2 gap-3 text-xs text-muted">
+        {fields.map(({ key, label }) => (
+          <div key={key}>
+            <dt>{label}</dt>
+            <dd className="break-words">
+              {origins[key] === 'browser-settings' ? 'Saved in Settings' : origins[key]}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </details>
   );
 }

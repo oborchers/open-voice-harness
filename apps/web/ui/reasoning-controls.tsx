@@ -86,7 +86,7 @@ function saveReasoning(
   });
 }
 
-function CustomModel({
+export function CustomModel({
   initial,
   disabled,
   save,

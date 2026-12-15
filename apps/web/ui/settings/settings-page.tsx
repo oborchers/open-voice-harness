@@ -5,7 +5,6 @@ import { Button } from '../button';
 import { cn } from '../cn';
 import { useMedia } from '../hooks';
 import type { LivePreferences } from '../live-preferences';
-import { reasoningSettings } from '../reasoning-controls';
 import { LiveContent, PageContent, type ContentProps } from './content';
 import { groups, pageOf, pathOf, root, type PageId } from './pages';
 
@@ -230,7 +229,7 @@ export function SettingsPage({ page, folder, status, livePreferences, ...content
                 title={!phone}
                 heading={phone ? null : heading}
                 reasoning={
-                  shown === 'models' && Boolean(reasoningSettings(livePreferences.settings))
+                  shown === 'models' && livePreferences.settings?.callReasoning?.selectable === true
                 }
               />
               <LiveContent preferences={livePreferences} env={env} page={shown} folder={folder} />

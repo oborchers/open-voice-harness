@@ -45,7 +45,13 @@ export function LiveContent({
     <div className={part === 'voice' ? 'mb-8' : undefined}>
       <LoadResult state={preferences.loaded} signIn={signInPath(env.route.path())}>
         {(settings) => (
-          <LiveOptions part={part} settings={settings} changes={preferences} folder={folder} />
+          <LiveOptions
+            part={part}
+            settings={settings}
+            changes={preferences}
+            folder={folder}
+            navigate={env.route.go}
+          />
         )}
       </LoadResult>
     </div>

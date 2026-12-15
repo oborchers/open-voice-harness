@@ -1,7 +1,18 @@
-import type { LiveCapabilities } from '@ovh/core/contracts';
+import type { LiveCapabilities, LiveTransport } from '@ovh/core/contracts';
 import { gptStartupInstructionBudget } from './instruction-budget';
 
 export const pricedGptModel = 'gpt-live-1.1';
+export const gptLiveTransports = ['webrtc', 'websocket'] as const;
+// Models documented for the Live Sessions endpoint, including its sideband.
+// Both transports support Responses session.update on these models.
+export const gptLiveModels = [
+  { value: pricedGptModel, label: 'GPT-Live 1.1', transports: gptLiveTransports },
+  { value: 'gpt-live-1', label: 'GPT-Live 1', transports: gptLiveTransports },
+] as const;
+
+export function gptDelegationUpdateSupported(model: string | undefined, transport: LiveTransport) {
+  return gptLiveModels.some((row) => row.value === model && row.transports.includes(transport));
+}
 export const gptPriceVersion = '2026-12-11';
 export const gptActiveUsdPerMinute = 0.05;
 export const gptLiveCapabilities: LiveCapabilities = {

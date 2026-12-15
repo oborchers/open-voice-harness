@@ -217,6 +217,12 @@ async function publicSettings(
           config: snapshot,
           block: saved.adapters?.[id],
           selectable: available === undefined,
+          supported: (key, value) =>
+            !selectionIssue(
+              registry,
+              profileWithChoice(snapshot.values.profile, id, key, value),
+              id,
+            ),
           models: available || !includeCatalog ? [] : await listModels(definition),
           issues: [available, issues.get(id)].filter(
             (issue): issue is string => issue !== undefined,
@@ -236,11 +242,12 @@ function publicAdapter(
     block: AdapterSettingsBlock | undefined;
     models: string[];
     selectable: boolean;
+    supported(this: void, key: string, value: string): boolean;
     issues: string[];
   },
 ): LiveSettings['adapters'][number] {
   const { id, label, status, configVersion } = descriptor;
-  const { base, config, models, block, issues, selectable } = options;
+  const { base, config, models, block, issues, selectable, supported } = options;
   const rawDefaults = adapterValues(
     descriptor,
     publicProfileValues(base.values.profile.live.adapters?.[id], descriptor.settings),
@@ -260,19 +267,7 @@ function publicAdapter(
       label,
       status,
       configVersion,
-      settings: published.map((field) => {
-        const [first, ...rest] = models;
-        if (field.key !== 'model' || first === undefined) return field;
-        const label = (value: string) =>
-          field.options?.find((option) => option.value === value)?.label ?? value;
-        return {
-          ...field,
-          options: [
-            { value: first, label: label(first) },
-            ...rest.map((value) => ({ value, label: label(value) })),
-          ],
-        };
-      }),
+      settings: published.map((field) => publicChoice(field, models, supported)),
     },
     values: publicValues(rawValues),
     defaults: publicValues(rawDefaults),
@@ -282,6 +277,34 @@ function publicAdapter(
     ),
     issues,
     selectable,
+  };
+}
+
+type Field = RegisteredLiveAdapter['descriptor']['settings'][number];
+
+function publicChoice(
+  field: Field,
+  models: string[],
+  supported: (key: string, value: string) => boolean,
+): Field {
+  const { key, options, ...setting } = field;
+  if (key !== 'model' && key !== 'transport') return field;
+  const suggestions =
+    key === 'model' && models.length
+      ? models.map((value) => ({
+          value,
+          label: options?.find((option) => option.value === value)?.label ?? value,
+        }))
+      : options;
+  const [first, ...rest] = suggestions?.filter(({ value }) => supported(key, value)) ?? [];
+  return { ...setting, key, ...(first ? { options: [first, ...rest] } : {}) };
+}
+
+function profileWithChoice(profile: Profile, id: string, key: string, value: string): Profile {
+  const { adapters } = profile.live;
+  return {
+    ...profile,
+    live: { adapter: id, adapters: { ...adapters, [id]: { ...adapters?.[id], [key]: value } } },
   };
 }
 
@@ -369,10 +392,10 @@ function selectionIssue(registry: LiveRegistry, profile: Profile, id: string): s
         ({ slot, required, defaultEnv }) => required && !defaultEnv && !Object.hasOwn(refs, slot),
       )
     )
-      return 'Configure the required credentials in the profile.';
+      return `Set the required credential references in [profile.live.adapters.${id}.secrets].`;
   } catch (error) {
     if (error instanceof InputError) return error.message;
-    return 'Complete this adapter’s configuration in the profile.';
+    return `Review [profile.live.adapters.${id}] in the profile.`;
   }
 }
 

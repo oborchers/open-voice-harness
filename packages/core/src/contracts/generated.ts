@@ -3250,6 +3250,15 @@ export interface RequestAnswerToolInput {
   scope: "once" | "task" | "session" | null;
 }
 /**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "LiveVoiceSelection".
+ */
+export interface LiveVoiceSelection {
+  adapter: AdapterName;
+  model?: string;
+  transport: "websocket" | "webrtc";
+}
+/**
  * The current operator's call, including an audio client that can still reconnect.
  *
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -3265,6 +3274,7 @@ export interface CallStatus {
     title: string;
     titleSource?: "manual" | "model";
     state: "connecting" | "ready" | "idle" | "disconnected";
+    voice?: LiveVoiceSelection1;
     /**
      * Seconds since the first audio handshake, including time spent reconnecting.
      */
@@ -3274,6 +3284,14 @@ export interface CallStatus {
      */
     device?: "iPhone" | "iPad" | "Android";
   } | null;
+}
+/**
+ * Connection selected for this call. The call state indicates whether it is ready.
+ */
+export interface LiveVoiceSelection1 {
+  adapter: AdapterName;
+  model?: string;
+  transport: "websocket" | "webrtc";
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -4873,7 +4891,7 @@ export interface LiveSettings {
     options: string[];
   };
   adapters: LiveAdapterSettings[];
-  call?: LiveSelectionStatus;
+  call?: LiveSelectionStatus1;
   /**
    * Reasoning model for the active call, independent of typed input and agent execution.
    */
@@ -4919,6 +4937,17 @@ export interface LiveSettingsDescriptor {
   status: "stable" | "experimental";
   configVersion: number;
   settings: LiveSettingField[];
+}
+/**
+ * Status of the reasoning model or effort change.
+ */
+export interface LiveSelectionStatus1 {
+  changeId: string;
+  status: "applied" | "pending" | "rejected" | "next-call";
+  model: string;
+  reasoningEffort?: "none" | "low" | "medium" | "high" | "xhigh" | "max";
+  message?: string;
+  previousModel?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
