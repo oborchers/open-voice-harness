@@ -6,6 +6,8 @@ import { parseId } from '@ovh/core/contracts';
 import type { ConversationUsage } from '@ovh/core/contracts';
 import { conversationApi } from '../../packages/server/src/ingress/conversation-api';
 import { sessionReport } from '../../packages/server/src/ingress/report';
+import { geminiUsage } from '../../packages/live/src/gemini-usage';
+import { voiceUsage } from '../../packages/server/src/bootstrap/live-usage';
 import { CallGuard } from '../../packages/server/src/ingress/call-guard';
 import { digest, fixture } from './relay-fixture';
 import { virtualTime } from './time';
@@ -264,3 +266,80 @@ test('schema 5 upgrades retained call intervals and marks an interrupted call', 
     db.close();
   }
 });
+
+test.each([
+  {
+    name: 'input only',
+    value: { promptTokenCount: 12, promptTokensDetails: [{ modality: 'AUDIO', tokenCount: 12 }] },
+    measured: ['inputTokens'],
+    inputTokens: 12,
+    outputTokens: 0,
+  },
+  {
+    name: 'output only',
+    value: {
+      responseTokenCount: 12,
+      responseTokensDetails: [{ modality: 'AUDIO', tokenCount: 12 }],
+    },
+    measured: ['outputTokens'],
+    inputTokens: 0,
+    outputTokens: 12,
+  },
+  {
+    name: 'explicit zero input',
+    value: {
+      promptTokenCount: 0,
+      responseTokenCount: 12,
+      responseTokensDetails: [{ modality: 'AUDIO', tokenCount: 12 }],
+    },
+    measured: ['inputTokens', 'outputTokens'],
+    inputTokens: 0,
+    outputTokens: 12,
+  },
+  {
+    name: 'explicit zero output detail',
+    value: {
+      promptTokenCount: 12,
+      promptTokensDetails: [{ modality: 'AUDIO', tokenCount: 12 }],
+      responseTokensDetails: [{ modality: 'AUDIO', tokenCount: 0 }],
+    },
+    measured: ['inputTokens', 'outputTokens'],
+    inputTokens: 12,
+    outputTokens: 0,
+  },
+])(
+  'conversation usage distinguishes reportable token directions: $name',
+  ({ value, ...expected }) => {
+    const { store } = harness();
+    try {
+      const sessionId = store.create('/workspace').id;
+      const model = 'gemini-4-live';
+      const owner = {
+        sessionId,
+        providerGen: 1,
+        source: 'voice',
+        provider: 'gemini-live',
+        model,
+        payer: 'operator',
+        executionRoute: 'direct_model_api',
+      } as const;
+      store.usage.openVoice(owner, null);
+      const observe = voiceUsage(store, sessionId, {
+        adapter: owner.provider,
+        usdPerMinute: null,
+        usageEstimateKnown: true,
+      });
+      observe({ type: 'usage', providerGen: 1, ...geminiUsage(value, model) });
+      const usage = store.usage.conversation(sessionId, clock.now());
+      expect(usage.totals).toMatchObject([
+        {
+          measured: expected.measured,
+          inputTokens: expected.inputTokens,
+          outputTokens: expected.outputTokens,
+        },
+      ]);
+    } finally {
+      store.close();
+    }
+  },
+);

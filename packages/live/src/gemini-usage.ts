@@ -14,15 +14,18 @@ export const geminiPricing = {
   },
 };
 
-function counts(details: unknown): LiveUsageModality {
-  const tokens = { text: 0, audio: 0 };
+function counts(details: unknown) {
+  const tokens: LiveUsageModality = { text: 0, audio: 0 };
+  let total: number | undefined;
   for (const value of Array.isArray(details) ? details : []) {
     const item = object(value);
-    const count = number(item['tokenCount']) ?? 0;
+    const count = number(item['tokenCount']);
+    if (count === undefined) continue;
+    total = (total ?? 0) + count;
     if (item['modality'] === 'TEXT') tokens.text += count;
     if (item['modality'] === 'AUDIO') tokens.audio += count;
   }
-  return tokens;
+  return { tokens, total };
 }
 
 type Usage = Omit<Extract<LiveEvent, { type: 'usage' }>, 'type' | 'providerGen'>;
@@ -65,10 +68,14 @@ function measuredPricing(
   };
 }
 
-function readings(usage: Record<string, unknown>) {
+function readings(
+  usage: Record<string, unknown>,
+  input: number | undefined,
+  output: number | undefined,
+) {
   return {
-    prompt: number(usage['promptTokenCount']),
-    response: number(usage['responseTokenCount']),
+    prompt: number(usage['promptTokenCount']) ?? input,
+    response: number(usage['responseTokenCount']) ?? output,
     thinking: number(usage['thoughtsTokenCount']),
     total: number(usage['totalTokenCount']),
   };
@@ -104,18 +111,16 @@ function limitEstimate(tokens: LiveUsageTokens, usage: ReturnType<typeof reading
 
 export function geminiUsage(value: unknown, model: string, contextLimit?: number): Usage {
   const usage = object(value);
-  const reported = readings(usage);
-  const { prompt, response, thinking, total } = reported;
   const input = counts(usage['promptTokensDetails']);
   const output = counts(usage['responseTokensDetails']);
-  const tokens = { input, output, thoughts: thinking ?? 0 };
+  const reported = readings(usage, input.total, output.total);
+  const { prompt, response, thinking, total } = reported;
+  const tokens = { input: input.tokens, output: output.tokens, thoughts: thinking ?? 0 };
   const report = { reporting: 'delta' as const, estimate: true };
-  if (
-    [prompt, response, thinking, total].every((count) => count === undefined) &&
-    classified(input) + classified(output) === 0
-  )
-    return report;
-  const ratio = prompt !== undefined && contextLimit ? prompt / contextLimit : undefined;
+  if ([prompt, response, thinking, total].every((count) => count === undefined)) return report;
+  const contextPrompt = number(usage['promptTokenCount']);
+  const ratio =
+    contextPrompt !== undefined && contextLimit ? contextPrompt / contextLimit : undefined;
   const cached = number(usage['cachedContentTokenCount']) ?? 0;
   const pricedTokens = cached > 0 ? { ...tokens, input: { text: 0, audio: 0 } } : tokens;
   return {

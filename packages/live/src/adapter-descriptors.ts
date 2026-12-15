@@ -5,7 +5,7 @@ import type { LiveAdapterDescriptor } from '@ovh/core/contracts';
 import { gptActiveUsdPerMinute, gptLiveCapabilities, gptPriceVersion } from './gpt-live';
 import { geminiLiveCapabilities } from './gemini-live';
 import { fakeLiveCapabilities } from './fake-live';
-import { geminiPricing } from './gemini-usage';
+import { geminiPricing, pricedGeminiModel } from './gemini-usage';
 import { webRtcStandbyUsdPerMinute } from './webrtc';
 
 type Field = LiveAdapterDescriptor['settings'][number];
@@ -339,7 +339,7 @@ export const geminiDescriptor: LiveAdapterDescriptor & { id: 'gemini-live' } = {
   audio: { input: { ...pcm24, sampleRate: 16000 }, output: pcm24, conversion: 'input-resample' },
   interruption: { sources: geminiLiveCapabilities.interruptionSources!, manualStop: 'unsupported' },
   settings: [
-    { ...choice('model', 'Live model', ['gemini-4-live']), customChoice: true },
+    { ...choice('model', 'Live model', [pricedGeminiModel]), customChoice: true },
     {
       ...voiceChoice(
         geminiVoices,

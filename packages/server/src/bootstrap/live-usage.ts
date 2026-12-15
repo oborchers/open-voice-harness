@@ -36,11 +36,11 @@ function tokenReading({
   totalTokens,
   ...usage
 }: NonNullable<ReturnType<typeof readLiveUsage>>) {
-  const inputTokens =
-    usage.inputTokens ?? (tokens ? tokens.input.text + tokens.input.audio : undefined);
-  const outputTokens =
-    usage.outputTokens ??
-    (tokens ? tokens.output.text + tokens.output.audio + tokens.thoughts : undefined);
+  // Zero-filled modalities carry no observation on their own. An explicit total can report zero.
+  const input = tokens && tokens.input.text + tokens.input.audio;
+  const output = tokens && tokens.output.text + tokens.output.audio + tokens.thoughts;
+  const inputTokens = usage.inputTokens ?? (input || undefined);
+  const outputTokens = usage.outputTokens ?? (output || undefined);
   return {
     ...(inputTokens === undefined ? {} : { inputTokens }),
     ...(outputTokens === undefined ? {} : { outputTokens }),
