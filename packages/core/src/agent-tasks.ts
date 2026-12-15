@@ -23,7 +23,6 @@ import type {
   AgentAcceptance,
   AgentBackend,
   AgentEvent,
-  AgentExecutionChoice,
   AgentExecutionRoute,
   AgentId,
   AgentResult,
@@ -127,7 +126,7 @@ export class AgentTasks {
       capabilities: { ...target.backend.capabilities },
     }));
   }
-  executionChoices(): AgentExecutionChoice[] {
+  executionChoices() {
     return [...this.targets].map(([name, { executionRoute }]) => ({ name, executionRoute }));
   }
   async start(name: string): Promise<JsonValue> {
@@ -172,10 +171,11 @@ export class AgentTasks {
         created = true;
         const taskId = parseId('task', this.ports.ids.next('task'));
         const title = taskTitle(prompt, name);
+        const { executionRoute } = target;
         this.write(taskId, 'starting', {
           agentId: target.id,
           agent: name,
-          executionRoute: target.executionRoute,
+          executionRoute,
           principal: target.principal,
           ...(options?.owner ? { requester: options.owner } : {}),
           createdAt: this.ports.clock.now(),
@@ -187,18 +187,13 @@ export class AgentTasks {
         this.ports.store.transcript(
           this.ports.sessionId,
           agentCallTranscript(
-            { id: taskId, data: { agent: name, title, executionRoute: target.executionRoute } },
+            { id: taskId, data: { agent: name, title, executionRoute } },
             'agent_submit',
             prompt,
             options?.voiceCallId,
           ),
         );
-        return {
-          state: 'accepted',
-          taskId,
-          startState: 'starting',
-          executionRoute: target.executionRoute,
-        } as const;
+        return { state: 'accepted', taskId, startState: 'starting', executionRoute } as const;
       },
     );
     if (created)
