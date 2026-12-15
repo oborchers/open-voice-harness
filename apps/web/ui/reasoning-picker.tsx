@@ -8,6 +8,7 @@ import {
   reasoningLabel,
   reasoningSettings,
   ReasoningStatus,
+  ReasoningTiming,
 } from './reasoning-controls';
 import type { ReasoningSettings } from './reasoning-controls';
 
@@ -16,13 +17,14 @@ function pickerLabel(
   settings: LiveSettings | undefined,
   live: boolean,
 ) {
-  const change = live ? settings?.call : undefined;
-  if (change?.status === 'rejected' && !change.previousModel) return 'Unconfirmed';
-  const current = change?.status === 'applied' ? change.model : change?.previousModel;
-  const model = current ?? (live ? settings?.callReasoning?.model : undefined);
-  return model && model !== reasoning.adapter.values[reasoning.model.key]
-    ? modelLabel(reasoning, model)
-    : reasoningLabel(reasoning);
+  if (!live) return reasoningLabel(reasoning);
+  const model = settings?.callReasoning?.model;
+  if (!model) return 'Unconfirmed';
+  const label = modelLabel(reasoning, model);
+  const result = settings?.call;
+  if (result?.status !== 'applied' || result.model !== model) return label;
+  const effort = reasoning.effort.options?.find(({ value }) => value === result.reasoningEffort);
+  return effort ? `${label} · ${effort.label}` : label;
 }
 
 export function ReasoningPicker({
@@ -41,6 +43,7 @@ export function ReasoningPicker({
   if (!reasoning) return null;
   const live = inCall && !textOnly;
   const result = live ? settings?.call : undefined;
+  const nextAnswer = textOnly || (live && settings?.callReasoningApplies === 'next-response');
   const switching = status.busy || result?.status === 'pending';
   const label = switching ? 'Switching…' : pickerLabel(reasoning, settings, live);
   return (
@@ -68,7 +71,7 @@ export function ReasoningPicker({
             className="z-[60] w-[min(21rem,calc(100vw-2rem))] space-y-3 rounded-2xl border border-line bg-raise p-4 text-ink shadow-lg"
           >
             <ReasoningControls settings={reasoning} save={save} disabled={status.busy} />
-            <ReasoningTiming nextAnswer={inCall || textOnly} />
+            <ReasoningTiming nextAnswer={nextAnswer} deferred={result?.status === 'next-call'} />
           </Popover.Content>
         </Popover.Portal>
       </Popover.Root>
@@ -78,15 +81,6 @@ export function ReasoningPicker({
         </p>
       )}
       <ReasoningStatus result={result} settings={reasoning} />
-    </div>
-  );
-}
-
-function ReasoningTiming({ nextAnswer }: { nextAnswer: boolean }) {
-  return (
-    <div className="space-y-1 border-t border-line pt-3 text-xs text-muted">
-      <p>{nextAnswer ? 'Applies from the next answer' : 'Applies to the next call'}</p>
-      {nextAnswer && <p>A running answer may finish with the previous model.</p>}
     </div>
   );
 }

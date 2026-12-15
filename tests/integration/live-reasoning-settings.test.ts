@@ -205,12 +205,24 @@ test('a late backend rejection keeps the next reasoning change available on the 
     expect(rejected.callReasoning).toBeUndefined();
     expect(rejected.callReasoningApplies).toBe('next-response');
 
+    const resetEffort = { responsesModel: 'gpt-6.3-astra', responsesEffort: 'provider-default' };
+    const staged = await f.read(resetEffort);
+    expect(staged.call).toMatchObject({ model: 'gpt-6.3-astra', status: 'next-call' });
+    expect(staged.callReasoning).toBeUndefined();
+    expect(staged.callReasoningApplies).toBe('next-response');
+
     const next = f.read({ responsesModel: 'gpt-6.3-astra', responsesEffort: 'high' });
     const secondEvent = await nextCommand(f.peer, 2);
     f.peer.receive({ type: 'session.updated', client_event_id: secondEvent['event_id'] });
     const confirmed = await next;
     expect(confirmed.call?.status).toBe('applied');
     expect(confirmed.callReasoning?.model).toBe('gpt-6.3-astra');
+    expect(confirmed.call?.reasoningEffort).toBe('high');
+    const deferredEffort = await f.read(resetEffort);
+    expect(deferredEffort.call).toMatchObject({ model: 'gpt-6.3-astra', status: 'next-call' });
+    expect(deferredEffort.call?.reasoningEffort).toBeUndefined();
+    expect(deferredEffort.callReasoning?.model).toBe('gpt-6.3-astra');
+    expect(f.peer.requests.filter(({ type }) => type === 'session.update')).toHaveLength(2);
     expect((await f.currentCall()).call?.id).toBe(original.id);
     expect(f.peer.requests.filter(({ type }) => type === 'session.start')).toHaveLength(1);
   } finally {

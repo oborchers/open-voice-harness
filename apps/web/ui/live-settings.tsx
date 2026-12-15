@@ -2,7 +2,12 @@ import { Fragment } from 'react';
 import type { ReactNode } from 'react';
 import type { AdapterSettingValue, AdapterSettingsValues, LiveSettings } from '@ovh/core/contracts';
 import type { LivePreferences } from './live-preferences';
-import { ReasoningControls, reasoningSettings, ReasoningStatus } from './reasoning-controls';
+import {
+  ReasoningControls,
+  reasoningSettings,
+  ReasoningStatus,
+  ReasoningTiming,
+} from './reasoning-controls';
 import { AdapterSetting } from './adapter-setting';
 import { SettingsFooter } from './settings-status';
 import { LanguageSetting, ScopedLanguageSetting } from './language-setting';
@@ -114,16 +119,16 @@ function VoiceSaveError({ notice }: { notice: string }) {
 function renderReasoning(settings: LiveSettings, save: LivePreferences['save'], disabled: boolean) {
   const selection = reasoningSettings(settings);
   if (!selection) return null;
+  const deferred = settings.call?.status === 'next-call';
   return (
     <section className="space-y-3">
       <h4 className="text-xs font-medium text-muted">Reasoning model</h4>
-      <p className="text-xs text-muted">
-        {settings.callReasoningApplies === 'next-response'
-          ? 'Changes apply to the next answer after the provider confirms.'
-          : 'Changes apply when you start the next call.'}
-      </p>
+      <ReasoningTiming
+        nextAnswer={settings.callReasoningApplies === 'next-response'}
+        deferred={deferred}
+      />
       <ReasoningControls settings={selection} save={save} disabled={disabled} />
-      <ReasoningStatus result={settings.call} settings={selection} />
+      {!deferred && <ReasoningStatus result={settings.call} settings={selection} />}
     </section>
   );
 }
