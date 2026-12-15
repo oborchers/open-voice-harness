@@ -1,4 +1,6 @@
 import { expect, test } from 'bun:test';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { readUsage } from '@ovh/server';
 import { client, geminiPeer } from './live-tool-helper';
 import { startTestRuntime as start } from '../fixtures/runtime';
@@ -209,6 +211,53 @@ transport="websocket"
   } finally {
     callbacks.forEach((close) => close());
     runtime.close();
+    cleanup
+      .splice(0)
+      .reverse()
+      .forEach((close) => close());
+  }
+});
+
+test('the usage command validates its range and does not create untracked state', () => {
+  const options = workspace('');
+  const range = {
+    from: '2027-01-01T00:00:00+01:00',
+    until: '2027-02-01T00:00:00+01:00',
+    offset: 0,
+  };
+  try {
+    expect(() => readUsage(options, { ...range, from: range.until })).toThrow('must precede');
+    expect(() => readUsage(options, { ...range, offset: -1 })).toThrow('nonnegative integer');
+    expect(() => readUsage(options, { ...range, from: '2027-01-01T00:00:00' })).toThrow(
+      'time zone',
+    );
+    expect(() => readUsage(options, { ...range, until: '2027-17-01T00:00:00Z' })).toThrow(
+      'time zone',
+    );
+    const result = Bun.spawnSync(
+      [
+        process.execPath,
+        'apps/cli/index.ts',
+        'usage',
+        '--home',
+        options.home,
+        '--from',
+        range.from,
+        '--until',
+        range.until,
+      ],
+      { stdout: 'pipe', stderr: 'pipe' },
+    );
+    expect(result.exitCode).toBe(0);
+    expect(JSON.parse(result.stdout.toString())).toMatchObject({
+      from: '2026-12-31T23:00:00.000Z',
+      until: '2027-01-31T23:00:00.000Z',
+      coverageSince: null,
+      complete: false,
+      evidence: [],
+    });
+    expect(existsSync(join(options.home, 'state/runtime.sqlite'))).toBe(false);
+  } finally {
     cleanup
       .splice(0)
       .reverse()

@@ -346,7 +346,7 @@ test('summary HTTP aborts a stalled stream and lets a progressing response outli
   }
 });
 
-test('a summary response that cannot be applied still records the providers measured usage', async () => {
+test('a summary response that cannot be applied still records the measured usage', async () => {
   const { conversationSummary } = await import('../../packages/server/src/bootstrap/summary');
   const { effectiveConfig, usageReport } = await import('@ovh/core');
   const { harness } = await import('../unit/helpers');

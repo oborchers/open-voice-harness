@@ -231,3 +231,38 @@ test.each([false, true])(
     expect(calls).toContainEqual({ usd: 0.006, inputTokens: 7, outputTokens: 9, totalTokens: 16 });
   },
 );
+
+test('usage can report a zero charge independently of the provider token breakdown', async () => {
+  const { trackModelUsage } = await import('../../packages/live/src/model-usage');
+  const receipts: unknown[] = [];
+  const observed = trackModelUsage(
+    {
+      adapter: 'openai-compatible',
+      model: 'fixture',
+      base_url: 'https://openrouter.ai/api/v1',
+    },
+    () => Promise.resolve(new Response('{}')),
+    true,
+    () => (usage) => {
+      receipts.push(usage);
+    },
+    false,
+  );
+  const none = {
+    inputTokens: undefined,
+    outputTokens: undefined,
+    totalTokens: undefined,
+    inputTokenDetails: {
+      noCacheTokens: undefined,
+      cacheReadTokens: undefined,
+      cacheWriteTokens: undefined,
+    },
+    outputTokenDetails: { textTokens: undefined, reasoningTokens: undefined },
+  };
+  observed.finish({ usage: none });
+  await observed.http('https://openrouter.ai/api/v1/chat/completions');
+  observed.reportedAmount?.({ usage: { cost: -1 } });
+  observed.reportedAmount?.({ usage: { cost: 0 } });
+  observed.finish({ usage: none });
+  expect(receipts).toEqual([{ usd: 0 }, {}]);
+});

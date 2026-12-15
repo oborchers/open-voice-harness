@@ -69,7 +69,7 @@ function responseReceipt(
   };
 }
 
-export function lateGptUsage(
+function lateGptUsage(
   packet: Record<string, unknown>,
   providerGen: number,
 ): Extract<LiveEvent, { type: 'usage' }> | undefined {
