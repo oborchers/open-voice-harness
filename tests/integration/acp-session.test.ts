@@ -182,6 +182,29 @@ test('embedded results remain distinct by task, survive the journal index upgrad
   const reopened = start(f.options);
   cleanup.push(() => reopened.close());
   expect(await verify(reopened)).toEqual(references);
+  // Delete just one task's stored output. The other task shares the file names
+  // and some of the stored chunks, but owns separate result references.
+  const taskStore = new Database(path, { create: false });
+  try {
+    taskStore.exec('PRAGMA foreign_keys=ON');
+    expect(
+      taskStore
+        .query('SELECT id FROM records WHERE id=? AND session_id=?')
+        .get(first.taskId, session),
+    ).toEqual({ id: first.taskId });
+    taskStore.query('DELETE FROM records WHERE id=? AND session_id=?').run(first.taskId, session);
+  } finally {
+    taskStore.close();
+  }
+  const remaining = await files(reopened);
+  expect(remaining.map(({ taskId }) => taskId)).toEqual([second.taskId]);
+  expect(remaining[0]!.attachments!.map(({ reference }) => reference)).toEqual(references.slice(4));
+  expect((await fetch(reopened.url + references[2]!)).status).toBe(404);
+  expect(await (await fetch(reopened.url + references[6]!)).text()).toBe(
+    'yellow' + 'ö🔊'.repeat(6500),
+  );
+  expect(await (await fetch(reopened.url + references[7]!)).text()).toBe('blob');
+
   expect(
     (
       await fetch(reopened.url + prefix, {
