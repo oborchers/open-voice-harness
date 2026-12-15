@@ -72,7 +72,7 @@ export function McpPermissions({
   const change = usePermissionSave(api, refresh);
   const { discover, call, result, tasks, locked, busy } = permissions;
   const pending = [discover, call, result, tasks].includes('pending');
-  const missing = Object.keys(additions(permissions, true)).length > 0;
+  const missing = Object.keys(additions(permissions, true));
   return (
     <section
       id="mcp-tool-permissions"
@@ -90,13 +90,14 @@ export function McpPermissions({
           </div>
         ))}
       </dl>
-      {canManage && locked && missing && (
+      {canManage && locked && missing.length > 0 && (
         <p className="text-muted">
-          The tool allowlist is controlled by configuration files. Add the missing permissions in
-          the file that sets the effective allowlist.
+          The tool allowlist is controlled by configuration files. Add{' '}
+          <code>{missing.join(', ')}</code> to the effective <code>profile.tools.enabled</code>{' '}
+          list.
         </p>
       )}
-      {canManage && missing && !locked && selected.length > 0 && (
+      {canManage && missing.length > 0 && !locked && selected.length > 0 && (
         <GrantControls
           permissions={permissions}
           selected={selected}

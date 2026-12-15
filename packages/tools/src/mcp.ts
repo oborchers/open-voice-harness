@@ -67,7 +67,7 @@ export class McpTools implements McpCall {
   private readonly servers = new Map<string, McpClient>();
   private readonly disabled = new Set<string>();
   private readonly disabledCatalogs = new Map<McpClient, CatalogTool[]>();
-  private readonly results: McpResults;
+  private results: McpResults;
   private readonly routes = new Map<string, Route>();
   private readonly directBytes = new Map<McpClient, number>();
   private readonly completeCatalogs = new Set<McpClient>();
@@ -577,6 +577,12 @@ export class McpTools implements McpCall {
       server.close();
     });
     this.results.close();
+  }
+  retainResults(): (replacement: McpTools) => void {
+    const results = this.results.copy();
+    return (replacement) => {
+      replacement.results = results;
+    };
   }
 }
 

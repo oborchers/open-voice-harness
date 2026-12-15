@@ -9,8 +9,10 @@ import type {
   EffectiveConfig,
   McpToolPermissions,
   RuntimeConfig,
+  SessionId,
 } from '@ovh/core/contracts';
 import { hostedSearch, searchChoices } from '@ovh/live';
+import type { McpTools } from '@ovh/tools';
 import { requireEffectGuarantee } from '@ovh/core';
 import { codingAgents } from './coding-agents';
 import { RuntimeLost } from './active-runtime';
@@ -343,23 +345,39 @@ function capabilityControl(options: CapabilityOptions): CapabilityControl {
   };
 }
 
+interface CapabilityHolder {
+  current(): ReturnType<typeof configuration>;
+  active():
+    | {
+        runtimes: {
+          id(): SessionId;
+          busy(): string | undefined;
+          current(): {
+            services: { tools: { modelDefinitions(): OfferedTool[] }; mcp: McpTools };
+            agentSettings(): AgentSettingsRuntime;
+          };
+        };
+      }
+    | undefined;
+  reload(): void;
+}
+
+function reloadRetainingResults(holder: CapabilityHolder): void {
+  const previous = holder.active()?.runtimes;
+  const owner = previous?.id();
+  const transfer = previous?.current().services.mcp.retainResults();
+  try {
+    holder.reload();
+  } finally {
+    const current = holder.active()?.runtimes;
+    if (current && current !== previous && current.id() === owner)
+      transfer?.(current.current().services.mcp);
+  }
+}
+
 /** Binds the settings to the running server. */
 export function runtimeCapabilities(
-  holder: {
-    current(): ReturnType<typeof configuration>;
-    active():
-      | {
-          runtimes: {
-            busy(): string | undefined;
-            current(): {
-              services: { tools: { modelDefinitions(): OfferedTool[] } };
-              agentSettings(): AgentSettingsRuntime;
-            };
-          };
-        }
-      | undefined;
-    reload(): void;
-  },
+  holder: CapabilityHolder,
   options: Pick<
     CapabilityOptions,
     'launch' | 'registry' | 'tokens' | 'mcpUrl' | 'hasProgram' | 'preferredAgent'
@@ -382,7 +400,7 @@ export function runtimeCapabilities(
     reload: () => {
       try {
         const before = holder.current().config.values;
-        holder.reload();
+        reloadRetainingResults(holder);
         options.audit?.(before, holder.current().config.values);
       } catch (error) {
         const reason = error instanceof Error ? error.message : 'unknown error';

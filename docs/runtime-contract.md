@@ -2391,6 +2391,9 @@ An imported workspace profile shares them only within that working folder.
 Existing permissions stay in place. Tool authorization, hooks and the
 selected and enabled server checks still apply. If work is running, the
 permissions are saved and can be applied when that work finishes.
+Applying permissions in the same conversation keeps its buffered tool result
+pages available to the newly allowed reader. Reading them does not repeat the
+tool call.
 
 Editing a connection saves its new target for the next server restart.
 **Check saved address** contacts that target without switching the running

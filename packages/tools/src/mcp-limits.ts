@@ -18,6 +18,13 @@ export class McpResults {
   private bytes = 0;
   constructor(private readonly nonce: McpRuntime['nonce']) {}
 
+  copy(): McpResults {
+    const copy = new McpResults(this.nonce);
+    for (const [id, entry] of this.entries) copy.entries.set(id, entry);
+    copy.bytes = this.bytes;
+    return copy;
+  }
+
   pack(result: JsonValue, source: string): JsonValue {
     const text = JSON.stringify(result);
     const bytes = new TextEncoder().encode(text).byteLength;

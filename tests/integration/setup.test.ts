@@ -367,13 +367,14 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
     expect(f.calls).toHaveLength(1);
   });
 
-  test(`older ${adapter} profiles can explicitly add missing result readers`, async () => {
+  test(`older ${adapter} profiles can add a missing reader and finish reading the original result`, async () => {
     const f = mcpVoiceFixture(adapter);
     let app = f.runtime;
     const api = mcpSettingsApi(() => app.url);
+    const text = 'Käse • 世界\n'.repeat(5500) + 'End of result.';
     const peer = httpPeer({
       result: {
-        structuredContent: { text: 'page data\n'.repeat(7000) + 'End of result.' },
+        structuredContent: { text },
         content: [],
       },
     });
@@ -392,8 +393,28 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
       tasks: 'missing',
     });
     expect(readFileSync(unlock, 'utf8')).toBe(previous);
-    expect((await api.grant({ mcp_result: true, mcp_tasks: true })).status).toBe(200);
+    expect((await api.reload('legacy')).status).toBe(200);
+    const owner = app.messages.ports.sessionId;
+    const first = await f.connect(app.url);
+    const reply = await f.invoke('legacy', 'mcp_call', {
+      name: 'legacy__echo',
+      arguments: JSON.stringify({ text: 'Read the whole result.' }),
+    });
+    expect(reply.status).toBe('succeeded');
+    const page = reply.result as unknown as McpResultPage;
+    expect(page.nextOffset).toBeGreaterThan(0);
+    const continuation = { result_id: page.resultId, offset: page.nextOffset };
+    expect((await f.invoke('no-reader', 'mcp_result', continuation)).status).not.toBe('succeeded');
+    expect(await (await api.grant({ mcp_result: true, mcp_tasks: true })).json()).toMatchObject({
+      pending: true,
+    });
+    expect((await api.list()).permissions).toMatchObject({ result: 'pending', tasks: 'pending' });
+    await finishCall(first);
+    expect(await (await api.request('capabilities/apply', 'POST', {})).json()).toMatchObject({
+      pending: false,
+    });
     expect((await api.list()).permissions).toMatchObject({ result: 'allowed', tasks: 'allowed' });
+    expect(app.messages.ports.sessionId).toBe(owner);
     expect(app.config.values.profile.tools?.enabled).toEqual([
       'skills_list',
       'mcp_discover',
@@ -401,16 +422,23 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
       'mcp_tasks',
       'mcp_result',
     ]);
-    expect((await api.reload('legacy')).status).toBe(200);
     const link = await f.connect(app.url);
-    const reply = await f.invoke('legacy', 'mcp_call', {
-      name: 'legacy__echo',
-      arguments: JSON.stringify({ text: 'Read the whole result.' }),
-    });
-    expect(reply.status).toBe('succeeded');
-    expect(JSON.stringify(await longResult(f, reply.result))).toContain('End of result.');
+    expect(await longResult(f, reply.result)).toMatchObject({ structuredContent: { text } });
     expect(peer.counts.call).toBe(1);
     await finishCall(link);
+
+    const other = await fetch(new URL('/v1/conversations', app.url), {
+      method: 'POST',
+      headers: { 'Idempotency-Key': 'another-test-conversation' },
+    });
+    expect(other.status).toBe(200);
+    expect(app.messages.ports.sessionId).not.toBe(owner);
+    const separate = await f.connect(app.url);
+    expect((await f.invoke('wrong-owner', 'mcp_result', continuation)).status).not.toBe(
+      'succeeded',
+    );
+    await finishCall(separate);
+    expect(peer.counts.call).toBe(1);
 
     put(
       join(f.options.home, 'config.toml'),

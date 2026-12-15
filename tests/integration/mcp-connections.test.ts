@@ -223,6 +223,15 @@ test('enable, authenticate, and disable one server while its original voice call
     restartRequired: false,
   });
   expect((await restarted.api.reload('a')).status).toBe(404);
+  expect(
+    (
+      await restarted.api.request('selection', 'PUT', {
+        server: 'a',
+        selected: true,
+        revision: changed!.selectionRevision,
+      })
+    ).status,
+  ).toBe(409);
   expect((await restarted.api.select('a')).status).toBe(200);
   await restarted.api.reload('a');
   await restarted.api.reload('b');
