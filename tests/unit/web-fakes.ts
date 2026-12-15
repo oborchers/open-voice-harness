@@ -367,6 +367,11 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
     skill_paths: { value: [], origin: 'defaults' },
   };
   const api: Api = {
+    conversationFolders: () => Promise.resolve({ folders: [] }),
+    createConversationFolder: (name) => Promise.resolve({ id: 1, name }),
+    renameConversationFolder: (id, name) => Promise.resolve({ id, name }),
+    deleteConversationFolder: (id) => Promise.resolve({ id, name: 'Folder' }),
+    moveConversation: () => Promise.reject(new Error('No folder fixture configured')),
     callStatus: () => Promise.resolve({ call: null }),
     endDisplayedCall: () => Promise.resolve({ ended: false }),
     ruleFiles: () => Promise.resolve([]),

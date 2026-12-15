@@ -139,6 +139,11 @@ function SearchResult({
         <span className="mt-0.5 block text-xs text-muted">
           {label[hit.kind]} · <time dateTime={hit.time}>{dateTime.format(new Date(hit.time))}</time>
         </span>
+        {hit.conversation.conversationFolder && (
+          <span className="mt-0.5 block text-xs text-muted [overflow-wrap:anywhere]">
+            Folder: {hit.conversation.conversationFolder.name}
+          </span>
+        )}
         {(hit.preview || hit.kind !== 'title') && (
           <span className="mt-1 block [overflow-wrap:anywhere]">{hit.preview ?? excerpt}</span>
         )}

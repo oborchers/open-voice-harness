@@ -7,6 +7,7 @@ import { migration6 } from './006';
 import { migration7 } from './007';
 import { migration8 } from './008';
 import { migration9 } from './009';
+import { migration10 } from './010';
 import type { DatabasePort } from '../contracts';
 
 export interface Migration {
@@ -26,4 +27,5 @@ export const migrations: readonly Migration[] = [
   migration7,
   migration8,
   migration9,
+  migration10,
 ];

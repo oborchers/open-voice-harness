@@ -1,8 +1,9 @@
-import { useRef, useState, type Ref } from 'react';
+import { useEffect, useRef, useState, type Ref } from 'react';
 import { DropdownMenu } from 'radix-ui';
 import {
+  ArrowLeft,
   Download,
-  Ellipsis,
+  FolderInput,
   PanelLeftClose,
   Pencil,
   Plus,
@@ -11,7 +12,7 @@ import {
   UserRound,
   X,
 } from 'lucide-react';
-import type { Conversation, ConversationSearchHit } from '@ovh/core/contracts';
+import type { Conversation, ConversationFolder, ConversationSearchHit } from '@ovh/core/contracts';
 import {
   ConversationSearchField,
   ConversationSearchResults,
@@ -21,11 +22,20 @@ import { IconButton } from './button';
 import { cn } from './cn';
 import { Brand } from './logo';
 import { displayTitle } from './title';
+import { ConversationOptions, optionItem } from './conversation-options';
 import { RenameDialog } from './rename-dialog';
+import { FolderIndex, type FolderCatalog } from './conversation-folders';
+import { MoveConversationDialog } from './conversation-folder-dialog';
+import { useConversations, type Ports } from './hooks';
 
 export interface ConversationListProps {
   items: Conversation[];
   folder: string | undefined;
+  api: Ports['api'];
+  catalog: FolderCatalog;
+  revision: string;
+  updateFolder: (conversation: Conversation) => void;
+  titleOf: (id: string) => Conversation | undefined;
   search: ConversationSearch;
   openResult: (hit: ConversationSearchHit) => void;
   current: string | undefined;
@@ -75,65 +85,82 @@ export function useConversationDownload(download: (id: string) => Promise<void>)
 
 type RowAction = Pick<ConversationListProps, 'download' | 'remove' | 'rename'> & {
   conversation: Conversation;
+  folders: ConversationFolder[] | undefined;
+  move: (id: string, folderId: number | null) => Promise<void>;
+  restoreAfterMove?: () => void;
 };
 
-function ConversationMenu({ conversation, download, remove, rename }: RowAction) {
-  const status = download.statuses[conversation.id] ?? 'idle';
+function ConversationMenu({
+  conversation,
+  download,
+  remove,
+  rename,
+  folders,
+  move,
+  restoreAfterMove,
+}: RowAction) {
+  const downloading = download.statuses[conversation.id] === 'busy';
   const trigger = useRef<HTMLButtonElement>(null);
-  const openingRename = useRef(false);
-  const [renaming, setRenaming] = useState(false);
+  const openingDialog = useRef(false);
+  const moved = useRef(false);
+  const [editing, setEditing] = useState<'move' | 'rename'>();
+  const edit = (action: 'move' | 'rename') => {
+    openingDialog.current = true;
+    moved.current = false;
+    setEditing(action);
+  };
   return (
     <>
-      <DropdownMenu.Root>
-        <DropdownMenu.Trigger
-          ref={trigger}
-          aria-label={`Options for ${displayTitle(conversation.title, conversation.titleSource)}`}
-          className="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted hover:text-ink pointer-coarse:size-11 md:pointer-fine:opacity-0 md:group-focus-within:opacity-100 md:group-hover:opacity-100 md:data-[state=open]:opacity-100"
+      <ConversationOptions
+        label={`Options for ${displayTitle(conversation.title, conversation.titleSource)}`}
+        trigger={trigger}
+        openingDialog={openingDialog}
+        quiet
+      >
+        <DropdownMenu.Item
+          className={cn(optionItem, 'data-disabled:cursor-default data-disabled:text-muted')}
+          disabled={downloading}
+          onSelect={() => void download.start(conversation.id)}
         >
-          <Ellipsis className="size-4" />
-        </DropdownMenu.Trigger>
-        <DropdownMenu.Portal>
-          <DropdownMenu.Content
-            align="end"
-            onCloseAutoFocus={(event) => {
-              if (openingRename.current) event.preventDefault();
-              openingRename.current = false;
-            }}
-            className="z-50 min-w-40 rounded-xl border border-line bg-raise p-1 shadow-lg"
-          >
-            <DropdownMenu.Item
-              className={cn(
-                entry,
-                'pointer-coarse:min-h-11 data-disabled:cursor-default data-disabled:text-muted',
-              )}
-              disabled={status === 'busy'}
-              onSelect={() => void download.start(conversation.id)}
-            >
-              <Download aria-hidden="true" className="size-4 shrink-0" /> Download Markdown
-            </DropdownMenu.Item>
-            <DropdownMenu.Item
-              className={cn(entry, 'pointer-coarse:min-h-11')}
-              onSelect={() => {
-                openingRename.current = true;
-                setRenaming(true);
-              }}
-            >
-              <Pencil aria-hidden="true" className="size-4 shrink-0" /> Rename
-            </DropdownMenu.Item>
-            <DropdownMenu.Item
-              className={cn(entry, 'text-bad pointer-coarse:min-h-11')}
-              onSelect={() => remove(conversation)}
-            >
-              <Trash2 className="size-4" /> Delete
-            </DropdownMenu.Item>
-          </DropdownMenu.Content>
-        </DropdownMenu.Portal>
-      </DropdownMenu.Root>
-      {renaming && (
+          <Download aria-hidden="true" className="size-4 shrink-0" /> Download Markdown
+        </DropdownMenu.Item>
+        <DropdownMenu.Item className={optionItem} onSelect={() => edit('rename')}>
+          <Pencil aria-hidden="true" className="size-4 shrink-0" /> Rename
+        </DropdownMenu.Item>
+        {(!!folders?.length || conversation.conversationFolder) && (
+          <DropdownMenu.Item className={optionItem} onSelect={() => edit('move')}>
+            <FolderInput aria-hidden="true" className="size-4 shrink-0" /> Move to folder
+          </DropdownMenu.Item>
+        )}
+        <DropdownMenu.Item
+          className={cn(optionItem, 'text-bad')}
+          onSelect={() => remove(conversation)}
+        >
+          <Trash2 className="size-4" /> Delete
+        </DropdownMenu.Item>
+      </ConversationOptions>
+      {editing === 'move' && (
+        <MoveConversationDialog
+          action={{
+            close: () => setEditing(undefined),
+            restoreFocus: () => {
+              if (moved.current && restoreAfterMove) restoreAfterMove();
+              else trigger.current?.focus();
+            },
+          }}
+          conversation={conversation}
+          folders={folders ?? []}
+          move={async (id, folderId) => {
+            await move(id, folderId);
+            moved.current = true;
+          }}
+        />
+      )}
+      {editing === 'rename' && (
         <RenameDialog
           initial={displayTitle(conversation.title, conversation.titleSource)}
           save={(title) => rename(conversation.id, title)}
-          close={() => setRenaming(false)}
+          close={() => setEditing(undefined)}
           trigger={trigger}
         />
       )}
@@ -145,14 +172,12 @@ function Item({
   conversation,
   current,
   open,
-  download,
-  remove,
-  rename,
+  ...actions
 }: Pick<ConversationListProps, 'open'> &
   RowAction & {
     current: boolean;
   }) {
-  const status = download.statuses[conversation.id] ?? 'idle';
+  const status = actions.download.statuses[conversation.id] ?? 'idle';
   return (
     <li>
       <div className={cn('group flex items-center rounded-lg hover:bg-soft', current && 'bg-soft')}>
@@ -164,7 +189,7 @@ function Item({
         >
           {displayTitle(conversation.title, conversation.titleSource)}
         </button>
-        <ConversationMenu {...{ conversation, download, remove, rename }} />
+        <ConversationMenu conversation={conversation} {...actions} />
       </div>
       <p
         role="status"
@@ -219,6 +244,15 @@ function Footer({
 }
 
 export function ConversationList(props: ConversationListProps) {
+  const [folderId, setFolderId] = useState<number>();
+  const [moves, setMoves] = useState(0);
+  const lastOpened = useRef<number>(undefined);
+  const currentFolder = props.catalog.folders?.find(({ id }) => id === folderId);
+  const move = async (id: string, destination: number | null) => {
+    const updated = await props.api.moveConversation(id, destination);
+    props.updateFolder(updated);
+    setMoves((count) => count + 1);
+  };
   return (
     <nav aria-label="Conversations" className="flex min-h-0 flex-1 flex-col">
       <div className="grid h-14 grid-cols-[1fr_auto_1fr] items-center px-2">
@@ -248,15 +282,31 @@ export function ConversationList(props: ConversationListProps) {
         </button>
         <ConversationSearchField search={props.search} />
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+      <div className="min-h-0 flex-1 overflow-y-auto px-2 pt-1 pb-2">
         {props.search.active ? (
           <ConversationSearchResults
             search={props.search}
             folder={props.folder}
             open={props.openResult}
           />
+        ) : currentFolder ? (
+          <FolderContents
+            key={currentFolder.id}
+            props={props}
+            folder={currentFolder}
+            move={move}
+            revision={`${props.revision}:${moves}`}
+            back={() => {
+              lastOpened.current = currentFolder.id;
+              setFolderId(undefined);
+            }}
+          />
         ) : (
-          <RecentConversations {...props} />
+          <>
+            <FolderIndex catalog={props.catalog} open={setFolderId} lastOpened={lastOpened} />
+            <h2 className="px-3 pt-4 pb-1 text-xs font-semibold text-muted">Recent</h2>
+            <ConversationItems props={props} move={move} page={props} />
+          </>
         )}
       </div>
       <Footer
@@ -268,15 +318,100 @@ export function ConversationList(props: ConversationListProps) {
   );
 }
 
-function RecentConversations(props: ConversationListProps) {
+interface ListPage {
+  items: Conversation[];
+  failed: boolean;
+  more: boolean;
+  loadMore: () => void;
+}
+
+type Move = RowAction['move'];
+
+function FolderContents({
+  props,
+  folder,
+  move,
+  revision,
+  back,
+}: {
+  props: ConversationListProps;
+  folder: ConversationFolder;
+  move: Move;
+  revision: string;
+  back: () => void;
+}) {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [retry, setRetry] = useState(0);
+  const listing = useConversations({ api: props.api }, `${revision}:${retry}`, folder.id);
+  useEffect(() => trigger.current?.focus(), []);
+  const page = {
+    items:
+      listing.page?.conversations.map((conversation) => {
+        const title = props.titleOf(conversation.id);
+        return title
+          ? { ...conversation, title: title.title, titleSource: title.titleSource! }
+          : conversation;
+      }) ?? [],
+    more: listing.page?.nextCursor !== undefined,
+    failed: listing.failed,
+    loadMore: listing.loadMore,
+  };
+  return (
+    <section aria-label={`Folder ${folder.name}`}>
+      <button
+        ref={trigger}
+        type="button"
+        className={cn(row, 'text-muted pointer-coarse:min-h-11')}
+        onClick={back}
+      >
+        <ArrowLeft aria-hidden="true" className="size-4" /> All conversations
+      </button>
+      <h2 className="px-3 pt-4 pb-1 text-sm font-semibold [overflow-wrap:anywhere]">
+        {folder.name}
+      </h2>
+      {!listing.page && !listing.failed && (
+        <p role="status" className="px-3 py-2 text-xs text-muted">
+          Loading conversations…
+        </p>
+      )}
+      {listing.page && !page.items.length && (
+        <p className="px-3 py-2 text-sm text-muted">This folder is empty.</p>
+      )}
+      <ConversationItems
+        props={props}
+        move={move}
+        page={page}
+        restoreAfterMove={() => trigger.current?.focus()}
+      />
+      {listing.failed && (
+        <button type="button" className={row} onClick={() => setRetry((count) => count + 1)}>
+          Try again
+        </button>
+      )}
+    </section>
+  );
+}
+
+function ConversationItems({
+  props,
+  move,
+  page,
+  restoreAfterMove,
+}: {
+  props: ConversationListProps;
+  move: Move;
+  page: ListPage;
+  restoreAfterMove?: () => void;
+}) {
   return (
     <>
-      <h2 className="px-3 pt-4 pb-1 text-xs font-semibold text-muted">Recent</h2>
-      {props.failed && (
-        <p className="px-3 py-2 text-sm text-muted">Conversations could not be loaded.</p>
+      {page.failed && (
+        <p role="alert" className="px-3 py-2 text-sm text-bad">
+          Conversations could not be loaded.
+        </p>
       )}
       <ul>
-        {props.items.map((conversation) => (
+        {page.items.map((conversation) => (
           <Item
             key={conversation.id}
             conversation={conversation}
@@ -285,11 +420,18 @@ function RecentConversations(props: ConversationListProps) {
             download={props.download}
             remove={props.remove}
             rename={props.rename}
+            folders={props.catalog.folders}
+            move={move}
+            {...(restoreAfterMove ? { restoreAfterMove } : {})}
           />
         ))}
       </ul>
-      {props.more && (
-        <button type="button" className={cn(row, 'text-muted')} onClick={props.loadMore}>
+      {page.more && (
+        <button
+          type="button"
+          className={cn(row, 'text-muted pointer-coarse:min-h-11')}
+          onClick={page.loadMore}
+        >
           Show older
         </button>
       )}

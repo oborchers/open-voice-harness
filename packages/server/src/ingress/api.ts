@@ -17,6 +17,8 @@ import {
   RequestAnswerConflict,
   CursorExpired,
   ConversationMissing,
+  ConversationFolderConflict,
+  ConversationFolderMissing,
   ownsResource,
   parseConnection,
   parseAgentEvent,
@@ -440,11 +442,11 @@ function apiError(error: unknown, options: ApiOptions): Response {
   if (error instanceof RequestAnswerConflict)
     return json({ error: `Bereits beantwortet: ${error.choice}` }, 409);
   const status =
-    error instanceof Conflict
+    error instanceof Conflict || error instanceof ConversationFolderConflict
       ? 409
       : error instanceof CursorExpired
         ? 410
-        : error instanceof ConversationMissing
+        : error instanceof ConversationMissing || error instanceof ConversationFolderMissing
           ? 404
           : error instanceof ServiceUnavailable
             ? 503
