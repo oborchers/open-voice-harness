@@ -537,6 +537,10 @@ export type LiveEvent =
       reporting: "delta" | "cumulative";
       seconds?: number;
       /**
+       * Stable provider event identifier when supplied.
+       */
+      evidenceId?: string;
+      /**
        * Remaining provider session time reported by the provider.
        */
       remainingSeconds?: number;

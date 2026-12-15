@@ -38,6 +38,9 @@ import type { AttachmentFiles } from '../platform/attachments';
 import { TypedConversation } from '../ingress/typed-conversation';
 import { noTextModel, requireTextModel, typedModelRoute } from './typed-model';
 import type { workspaceRules } from './sources';
+import { modelUsage } from './usage';
+import { delegatedUsage, voiceUsage } from './live-usage';
+import type { TypedMessageId } from '@ovh/core/contracts';
 export interface RuntimePorts {
   hearingCapture?: HearingCapture | undefined;
   liveDefinitions?: readonly RegisteredLiveAdapter[];
@@ -159,7 +162,7 @@ function assembleVoice(
   const callToolPolicy = () => callPolicy(provider, services);
   const adapters = agentAdapters(services, ports.agents);
   adapters.builtin ??= builtinPorts(
-    services,
+    { ...services, usageStore: store },
     gate,
     { home: loaded.home, ...ports.secrets },
     () => provider.resolved().readOnlyTools === true,
@@ -386,19 +389,18 @@ function callAudio(
   );
 }
 
-function attachTyped(
+type TypedRuntimeOptions = {
+  loaded: ReturnType<typeof configuration>;
+  ports: VoiceRuntimePorts;
+  store: Store;
+  sessionId: SessionId;
+  files: AttachmentFiles;
+};
+function conversationTextRoute(
   owned: ReturnType<typeof ownedVoice>,
-  options: {
-    loaded: ReturnType<typeof configuration>;
-    ports: VoiceRuntimePorts;
-    store: Store;
-    sessionId: SessionId;
-    files: AttachmentFiles;
-  },
+  { loaded, ports, store, sessionId }: TypedRuntimeOptions,
 ) {
-  const { loaded, ports, store, sessionId, files } = options;
-  const { services, gate, live, agentControl, callToolPolicy } = owned;
-  const route = () => {
+  return (reference?: TypedMessageId) => {
     const configured = loaded.config.values.profile;
     const call = owned.callProfile();
     const profile =
@@ -408,8 +410,22 @@ function attachTyped(
       ports.liveRegistry.resolveLive(profile),
       { home: loaded.home, ...ports.secrets },
       ports.textModelHttp,
+      reference
+        ? modelUsage(store, {
+            source: 'text',
+            sessionId,
+            reference,
+            executionRoute: 'direct_model_api',
+          })
+        : undefined,
     );
   };
+}
+
+function attachTyped(owned: ReturnType<typeof ownedVoice>, options: TypedRuntimeOptions) {
+  const { loaded, ports, store, sessionId, files } = options;
+  const { services, gate, live, agentControl, callToolPolicy } = owned;
+  const route = conversationTextRoute(owned, options);
   const override = ports.textModel ?? ports.dispatcherModel;
   const { backend_prompt, prompt, strings } = loaded.config.values.profile;
   const typed = new TypedConversation({
@@ -418,7 +434,7 @@ function attachTyped(
     files,
     next: () => identity.next('txt'),
     now: () => clock.now(),
-    model: () => override ?? requireTextModel(route()),
+    model: (id) => override ?? requireTextModel(route(id)),
     tools: () =>
       services.tools
         .modelDefinitions()
@@ -537,6 +553,7 @@ function runtimeLive(
     const profile = structuredClone(loaded.config.values.profile);
     const secrets = { home: loaded.home, ...ports.secrets };
     const selection = ports.liveRegistry.resolveLive(profile);
+    const observeUsage = voiceUsage(store, sessionId, selection.resolved.billing);
     const adapter =
       ports.live?.(sessionId) ??
       liveAdapter(selection, {
@@ -544,6 +561,8 @@ function runtimeLive(
         webRtc: ports.webRtc,
         timers: ports.liveScheduler,
         secret: liveSecrets(profile, selection.descriptor, secrets).resolve,
+        delegatedUsage: delegatedUsage(store, sessionId, selection.descriptor.id),
+        lateVoiceUsage: observeUsage,
         dispatcher: clientDispatcherPorts({
           enabled: selection.resolved.needsDispatcher,
           profile,
@@ -554,6 +573,12 @@ function runtimeLive(
           ...(ports.dispatcherModel ? { model: ports.dispatcherModel } : {}),
         }),
       });
-    return { adapter, adapterId: selection.descriptor.id, resolved: selection.resolved, profile };
+    return {
+      adapter,
+      adapterId: selection.descriptor.id,
+      resolved: selection.resolved,
+      profile,
+      observeUsage,
+    };
   });
 }

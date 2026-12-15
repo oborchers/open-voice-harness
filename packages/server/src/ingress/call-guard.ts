@@ -83,6 +83,10 @@ export class CallGuard {
     if (this.maxMs) this.scheduleMax();
   }
 
+  get id(): string | undefined {
+    return this.displayed?.id;
+  }
+
   ownedBy(owner: string): boolean {
     return this.caller === owner;
   }

@@ -66,6 +66,7 @@ type Target = {
   startTimeoutMs: number;
   workingFolders?: AgentFolderResolver;
   executionRoute: AgentExecutionRoute;
+  model?: string | undefined;
   unsubscribe: () => void;
 };
 export class AgentTasks {
@@ -124,6 +125,7 @@ export class AgentTasks {
       ready: false,
       startTimeoutMs: options?.startTimeoutMs ?? 30_000,
       executionRoute: options?.executionRoute ?? 'unknown',
+      model: options?.model,
       ...(options?.workingFolders ? { workingFolders: options.workingFolders } : {}),
       unsubscribe: backend.subscribe((event) => this.event(target, event)),
     };
@@ -198,6 +200,10 @@ export class AgentTasks {
           output: '',
           attachments,
           noticePending: false,
+          ...location,
+        });
+        this.ports.store.usage.acceptAgent(taskId, this.ports.sessionId, {
+          ...target,
           ...location,
         });
         this.ports.store.transcript(

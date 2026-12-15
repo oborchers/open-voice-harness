@@ -1,3 +1,5 @@
+import type { VoiceUsageObserver } from '@ovh/core/contracts';
+import { accountLateVoice, lateAccounting, type ObserveDelegation } from './gpt-accounting';
 import { GptDelegationUpdate } from './gpt-delegation-update';
 import { GptToolUpdate } from './gpt-tool-update';
 import { providerDiagnostic, type ProviderDiagnostic } from './provider-diagnostic';
@@ -34,8 +36,8 @@ import {
   startupInstructionEvent,
 } from './gpt-injection';
 import { startupContext } from './gpt-context';
-import { gptLiveCapabilities, gptPriceVersion } from './gpt-capabilities';
-import { gptUsage } from './gpt-usage';
+import { gptLiveCapabilities } from './gpt-capabilities';
+import { gptFinalUsage, gptUsage } from './gpt-usage';
 import { ClientDispatcher } from './client-dispatcher';
 import { GptAudio } from './gpt-audio';
 import { GptRecording, socketForkStart } from './gpt-recording';
@@ -80,6 +82,11 @@ export class GptLive implements LiveAdapter {
   protected startupInstructions: string[] = [];
   private readonly delegationUpdate: GptDelegationUpdate;
   private readonly toolUpdate: GptToolUpdate;
+  delegatedUsage?: ObserveDelegation;
+  lateVoiceUsage?: VoiceUsageObserver;
+  protected lateAccounting() {
+    return lateAccounting(this.generation, this.delegatedUsage, this.lateVoiceUsage);
+  }
   constructor(
     private readonly factory: LiveSocketFactory,
     private readonly scheduler?: Scheduler,
@@ -206,13 +213,17 @@ export class GptLive implements LiveAdapter {
   }
   private openSocket(factory: LiveSocketFactory, startup: object, token: number): void {
     const recording = this.recording;
+    const late = this.lateAccounting();
     this.socket = factory.open({
       open: () => {
         if (token === this.token && this.active) this.send(startup, true);
       },
       message: (data) => {
         if (token === this.token) this.receive(data);
-        else recording?.receive(data);
+        else {
+          recording?.receive(data);
+          late(data);
+        }
       },
       error: (failure, detail) => {
         if (token === this.token)
@@ -270,6 +281,7 @@ export class GptLive implements LiveAdapter {
   }
   private event(event: { [key: string]: unknown }): void {
     const type = text(event['type']);
+    this.delegatedUsage?.(event, this.generation);
     if (type === gptProviderEvents.sessionClosed) {
       this.recording?.event(event);
       if (this.active && this.forked) {
@@ -279,12 +291,13 @@ export class GptLive implements LiveAdapter {
       this.closedEvent(event);
       return;
     }
-    if (!this.active) return;
+    if (!this.active) return accountLateVoice(event, this.generation, this.lateVoiceUsage);
     if (type === gptProviderEvents.sessionStarted) {
       this.started(event);
       return;
     }
-    if (this.delegationUpdate.event(type, event) || this.toolUpdate.event(type, event)) return;
+    if ([this.delegationUpdate, this.toolUpdate].some((update) => update.event(type, event)))
+      return;
     this.client?.event(event);
     if (type === gptProviderEvents.usageUpdated) this.usage(event);
     else if (this.powerEvent(type)) return;
@@ -410,19 +423,10 @@ export class GptLive implements LiveAdapter {
     this.emit(usage);
   }
   private closedEvent(event: { [key: string]: unknown }): void {
-    const seconds = number(object(event['usage'])['seconds']);
-    if (seconds !== undefined)
-      this.emit({
-        type: 'usage',
-        providerGen: this.generation,
-        reporting: 'cumulative',
-        seconds,
-        estimate: false,
-        priceVersion: gptPriceVersion,
-        final: true,
-      });
-    const reason = text(event['reason']);
-    this.ended(reason || 'provider_closed');
+    accountLateVoice(event, this.generation, this.lateVoiceUsage);
+    const usage = gptFinalUsage(event, this.generation);
+    if (usage) this.emit(usage);
+    this.ended(text(event['reason']) || 'provider_closed');
     this.socket?.close();
   }
   private audio(audio: string): void {
@@ -595,12 +599,7 @@ export class GptLive implements LiveAdapter {
     this.client?.suspend();
   }
   close(reason = 'close_requested'): void {
-    if (
-      !['replacing', 'renewal', 'error', 'idle_policy', 'client_away', 'client_replaced'].includes(
-        reason,
-      )
-    )
-      this.delegationUpdate.reset();
+    this.delegationUpdate.closed(reason);
     this.responses?.close();
     this.client?.close();
     if (!this.active) return;

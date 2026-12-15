@@ -189,7 +189,7 @@ export function toolServices(
     profile,
     builtinExecutor({ profile, store, sessionId, home: loaded.home, ports, mcp, runtime }),
   );
-  const http = installHttp(tools, loaded, { home: loaded.home, ...ports.secrets });
+  const http = installHttp(tools, loaded, ports.secrets, { store, sessionId });
   installSourceTools(tools, store, sessionId, sources);
   const instructionState = callInstructions(tools, rules, catalog, profile);
   const hostedTools = searchCatalog(profile, tools, backends);

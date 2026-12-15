@@ -220,6 +220,7 @@ test('version 2 data keeps delivered text and removes the old session questions 
   const db = openDatabase(statePath(config));
   try {
     db.exec(`PRAGMA user_version=2; DROP INDEX records_open_mcp_tasks;
+      DROP TABLE usage_evidence; DROP TABLE usage_connections; DROP TABLE usage_coverage;
       ALTER TABLE issued_tokens DROP COLUMN transcript_verify;
       CREATE TABLE session_questions (reference TEXT PRIMARY KEY);`);
     db.query(

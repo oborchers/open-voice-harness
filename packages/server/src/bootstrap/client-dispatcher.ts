@@ -11,6 +11,7 @@ import type {
 import { clock, identity } from '../platform/runtime';
 import { dispatcherAccess } from '../platform/model';
 import { dispatcherSecrets } from './secrets';
+import { modelUsage } from './usage';
 import type { SecretOptions } from '../platform/secrets';
 
 export function clientDispatcherPorts(options: {
@@ -33,6 +34,11 @@ export function clientDispatcherPorts(options: {
       options.model ??
       sdkModelProvider({
         config,
+        usage: modelUsage(store, {
+          source: 'reasoning',
+          sessionId,
+          executionRoute: 'direct_model_api',
+        })(config),
         ...dispatcherAccess(config, dispatcherSecrets(profile, options.secrets).resolve),
       }),
     instructions: profileText(

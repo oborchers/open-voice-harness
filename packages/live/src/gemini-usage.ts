@@ -1,4 +1,4 @@
-import type { LiveUsageModality, LiveUsageTokens } from '@ovh/core/contracts';
+import type { LiveEvent, LiveUsageModality, LiveUsageTokens } from '@ovh/core/contracts';
 import { number, object } from './protocol';
 
 // USD per million tokens, Gemini 4 Live standard pricing, checked 2026-12-12.
@@ -37,13 +37,25 @@ function estimatedUsd(tokens: LiveUsageTokens, extra: number): number {
   );
 }
 
-export function geminiUsage(value: unknown, contextLimit?: number) {
+export function geminiUsage(
+  value: unknown,
+  contextLimit?: number,
+): Omit<Extract<LiveEvent, { type: 'usage' }>, 'type' | 'providerGen'> {
   const usage = object(value);
   const prompt = number(usage['promptTokenCount']);
+  const response = number(usage['responseTokenCount']);
+  const thinking = number(usage['thoughtsTokenCount']);
+  const total = number(usage['totalTokenCount']);
+  const report = {
+    reporting: 'delta' as const,
+    estimate: true,
+    priceVersion: geminiPricing.version,
+  };
+  if ([prompt, response, thinking, total].every((count) => count === undefined)) return report;
   const input = prompt ?? 0;
-  const output = number(usage['responseTokenCount']) ?? 0;
-  const thoughts = number(usage['thoughtsTokenCount']) ?? 0;
-  const extra = Math.max(0, (number(usage['totalTokenCount']) ?? 0) - input - output - thoughts);
+  const output = response ?? 0;
+  const thoughts = thinking ?? 0;
+  const extra = Math.max(0, (total ?? 0) - input - output - thoughts);
   const tokens = {
     input: modalityTokens(usage['promptTokensDetails'], input),
     output: modalityTokens(usage['responseTokensDetails'], output),
@@ -51,7 +63,7 @@ export function geminiUsage(value: unknown, contextLimit?: number) {
   };
   const ratio = prompt !== undefined && contextLimit ? prompt / contextLimit : undefined;
   return {
-    reporting: 'delta' as const,
+    ...report,
     tokens,
     ...(ratio !== undefined && contextLimit
       ? {
@@ -60,7 +72,5 @@ export function geminiUsage(value: unknown, contextLimit?: number) {
         }
       : {}),
     estimatedUsd: estimatedUsd(tokens, extra),
-    estimate: true,
-    priceVersion: geminiPricing.version,
   };
 }

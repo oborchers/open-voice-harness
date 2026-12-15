@@ -7,6 +7,7 @@ import type {
   LiveAdapterDescriptor,
   LiveCapabilities,
   LiveConnect,
+  LiveEvent,
   ModelConfig,
   ProfileText,
   TaskText,
@@ -57,6 +58,10 @@ export interface ResolvedLive {
     priceVersion?: string;
     unit?: LiveAdapterDescriptor['usage']['unit'];
     usdPerMinute: number | null;
+    /** Historical rate estimate for the exact configured model, when known. */
+    usageUsdPerMinute?: number;
+    usageEstimateKnown?: boolean;
+    credentialed?: boolean;
   };
   transport: LiveTransport;
   interruptionSource: NonNullable<LiveDetection['interruptionSource']>;
@@ -111,6 +116,23 @@ export interface LiveHttpRequest {
   authorized?(): void;
 }
 
+export interface DelegatedUsage {
+  providerGen: number;
+  id: string;
+  final?: true;
+  source: 'reasoning' | 'tool';
+  model?: string;
+  time?: string;
+  inputTokens?: number;
+  outputTokens?: number;
+  totalTokens?: number;
+  /** A provider response confirms the preceding delegation, if reported. */
+  delegationId?: string;
+}
+
+/** Accounting receipts from a fenced provider connection never reenter its live event stream. */
+export type VoiceUsageObserver = (event: Extract<LiveEvent, { type: 'usage' }>) => void;
+
 export interface LiveAdapterPorts {
   scheduler: Scheduler;
   digest: Digest;
@@ -121,6 +143,8 @@ export interface LiveAdapterPorts {
   ): Promise<{ status: number; json(): Promise<unknown>; text?(): Promise<string> }>;
   webRtc?: WebRtcProvider;
   dispatcher?: ClientDispatcherPorts;
+  delegatedUsage?(this: void, event: DelegatedUsage): void;
+  lateVoiceUsage?: VoiceUsageObserver;
 }
 
 export interface LiveModelCatalogPorts {

@@ -46,6 +46,8 @@ function builtinBackend(
   config: AgentProfile,
 ): AgentBackendInstance {
   if (!ports || !config.model) throw new Error('Builtin requires model and effect gate');
+  const model = config.model;
+  const { modelForTask } = ports;
   const maxConcurrentTasks = config.limits?.maxConcurrentTasks ?? config.maxConcurrentTasks;
   const backend = new BuiltinAgent({
     ...ports,
@@ -54,7 +56,8 @@ function builtinBackend(
       config.prompt === undefined
         ? ports.instructions
         : profileText([config.prompt, ports.instructions].join('\n')),
-    model: ports.model(config.model),
+    model: ports.model(model),
+    ...(modelForTask ? { taskModel: (input: AgentSubmission) => modelForTask(model, input) } : {}),
     scheduler,
     limits: {
       ...config.limits,

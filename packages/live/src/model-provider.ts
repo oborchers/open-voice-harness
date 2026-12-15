@@ -9,6 +9,7 @@ import {
 import type { LanguageModel, ToolSet } from 'ai';
 import { InputError } from '@ovh/core/contracts';
 import { modelCapabilities } from './model-capabilities';
+import { trackModelUsage } from './model-usage';
 import {
   captureMessages,
   dialectReasoning,
@@ -25,6 +26,7 @@ import type {
   ModelConfig,
   ModelHttp,
   ModelProvider,
+  ModelUsageObserver,
   ModelStep,
   ModelTurn,
 } from '@ovh/core/contracts';
@@ -51,6 +53,7 @@ export function sdkModelProvider(options: {
   http: ModelHttp;
   key: () => Promise<string | undefined>;
   maxRetries?: number;
+  usage?: ModelUsageObserver;
 }): ModelProvider {
   const { config } = options;
   if (!['anthropic', 'openai', externalAdapter].includes(config.adapter))
@@ -69,9 +72,10 @@ export function sdkModelProvider(options: {
     const key = await options.key();
     if (!key && config.adapter !== externalAdapter)
       throw new Error('Model credential reference required');
-    const model = languageModel(options, key);
-    signal.throwIfAborted();
     const responses = usesResponses(config);
+    const usage = trackModelUsage(config, options.http, Boolean(key), options.usage, responses);
+    const model = languageModel({ config, http: usage.http }, key);
+    signal.throwIfAborted();
     const externalChat = config.adapter === externalAdapter && !responses;
     const maxOutputTokens =
       input.maxOutputTokens === undefined || config.max_output_tokens === undefined
@@ -87,12 +91,18 @@ export function sdkModelProvider(options: {
       providerOptions: providerOptions(config),
       ...(options.maxRetries === undefined ? {} : { maxRetries: options.maxRetries }),
       stopWhen: isStepCount(1),
+      ...(options.usage ? { onLanguageModelCallEnd: usage.finish } : {}),
       abortSignal: signal,
     };
     const result =
       config.stream === false
-        ? singleResponse(request, externalChat, responses)
-        : streamedResponse(request, { externalChat, responses, ...(onText ? { onText } : {}) });
+        ? singleResponse(request, externalChat, responses, usage.reportedAmount)
+        : streamedResponse(request, {
+            externalChat,
+            responses,
+            ...(usage.reportedAmount ? { reportedAmount: usage.reportedAmount } : {}),
+            ...(onText ? { onText } : {}),
+          });
     return result.catch((error: unknown) => {
       if (rejectsImages(error) && hasImages(input, sources))
         throw new InputError(
@@ -134,11 +144,13 @@ async function singleResponse(
   request: Request,
   externalChat: boolean,
   responses: boolean,
+  reportedAmount?: (body: unknown) => void,
 ): Promise<ModelStep> {
   const result = await generateText({
     ...request,
-    include: { responseBody: externalChat || responses },
+    include: { responseBody: externalChat || responses || Boolean(reportedAmount) },
   });
+  reportedAmount?.(result.response.body);
   request.abortSignal?.throwIfAborted();
   const body = result.response.body as ResponseStatus | undefined;
   if (responses && body?.status !== 'incomplete') assertCompleteItems(body?.output);
@@ -151,11 +163,18 @@ async function singleResponse(
 
 async function streamedResponse(
   request: Request,
-  options: { externalChat: boolean; responses: boolean; onText?: (text: string) => void },
+  options: {
+    externalChat: boolean;
+    responses: boolean;
+    onText?: (text: string) => void;
+    reportedAmount?: (body: unknown) => void;
+  },
 ): Promise<ModelStep> {
   const result = streamText({
     ...request,
-    include: { rawChunks: options.externalChat || options.responses },
+    include: {
+      rawChunks: options.externalChat || options.responses || Boolean(options.reportedAmount),
+    },
     onError() {},
   });
   const reasoning = streamReasoning();
@@ -165,6 +184,7 @@ async function streamedResponse(
     if (part.type === 'error') throw part.error;
     if (part.type === 'text-delta') options.onText?.(part.text);
     if (part.type === 'raw') {
+      options.reportedAmount?.(part.rawValue);
       if (options.externalChat) reasoning.add(part.rawValue);
       if (options.responses) protocol.record(part.rawValue);
     }
@@ -262,7 +282,7 @@ function generationSettings(config: ModelConfig) {
 }
 
 function languageModel(
-  options: Parameters<typeof sdkModelProvider>[0],
+  options: { config: ModelConfig; http: ModelHttp },
   key: string | undefined,
 ): LanguageModel {
   const { config, http } = options;

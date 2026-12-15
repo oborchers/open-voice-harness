@@ -1,12 +1,13 @@
 import { parseConfig } from '@ovh/core';
-import type { EffectGate } from '@ovh/core';
+import type { EffectGate, Store } from '@ovh/core';
 import { httpTools } from '@ovh/tools';
 import type { Tools } from '@ovh/tools';
-import type { EffectiveConfig, HttpMcpBridge, JsonValue } from '@ovh/core/contracts';
+import type { EffectiveConfig, HttpMcpBridge, JsonValue, SessionId } from '@ovh/core/contracts';
 import { httpDeclarations } from '../platform/http-declarations';
 import { DeclarativeHttp } from '../platform/http-runtime';
 import { secretStore } from '../platform/secrets';
 import type { SecretOptions } from '../platform/secrets';
+import { toolUsage } from './usage';
 
 /** Reads and checks every declared HTTP tool, including the files in the tool folders. */
 export function declaredHttpTools(loaded: { cwd: string; home: string; config: EffectiveConfig }) {
@@ -21,7 +22,8 @@ export function declaredHttpTools(loaded: { cwd: string; home: string; config: E
 export function installHttp(
   tools: Tools,
   loaded: { cwd: string; home: string; config: EffectiveConfig },
-  secrets?: SecretOptions,
+  secrets?: Omit<SecretOptions, 'home'>,
+  usage?: { store: Store; sessionId: SessionId },
 ) {
   const declarations = declaredHttpTools(loaded);
   // Avoid opening a keychain adapter when no HTTP tool was configured.
@@ -29,6 +31,9 @@ export function installHttp(
     ? new DeclarativeHttp({
         root: `${loaded.home}/state`,
         config: loaded.config.values.profile.tools ?? {},
+        ...(usage
+          ? { credentialed: (name: string) => toolUsage(usage, 'declared_http', name) }
+          : {}),
         secrets: {
           get: (name) =>
             secretStore(loaded.config.values.profile.secret_store ?? 'bun', {

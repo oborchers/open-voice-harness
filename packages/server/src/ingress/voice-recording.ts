@@ -32,7 +32,12 @@ export function connectVoiceProvider(
   context: ConnectionContext,
   providerGen: number,
   allowFork: boolean,
-  callbacks: { current(): boolean; waiting(): void; failed(error: unknown): void },
+  callbacks: {
+    current(): boolean;
+    waiting(): void;
+    failed(error: unknown): void;
+    callId?: string | undefined;
+  },
 ): void {
   const { store, resolved, profile, live, sessionId } = context;
   const policy = resolved.recording;
@@ -53,6 +58,7 @@ export function connectVoiceProvider(
       const recording = policy ? recordingConnection(context, input, policy, fork) : undefined;
       if (live.negotiate)
         store.recordEvent(sessionId, 'call.startup', { phase: 'context_prepared' });
+      openVoiceUsage(context, input, callbacks.callId);
       live.connect(input, recording);
     } catch (error) {
       callbacks.failed(error);
@@ -63,6 +69,31 @@ export function connectVoiceProvider(
     callbacks.waiting();
     void source.then(start);
   } else start(source);
+}
+
+function openVoiceUsage(
+  { store, sessionId, resolved, profile }: ConnectionContext,
+  input: LiveConnect,
+  callId: string | undefined,
+) {
+  const { billing } = resolved;
+  if (billing && billing.unit !== 'none')
+    store.usage.openVoice(
+      {
+        source: 'voice',
+        payer: billing.credentialed ? 'operator' : 'unknown',
+        executionRoute: billing.credentialed ? 'direct_model_api' : 'unknown',
+        sessionId,
+        providerGen: input.providerGen,
+        provider: billing.adapter,
+        ...(input.model ? { model: input.model } : {}),
+        ...(callId ? { reference: callId } : {}),
+        ...(billing.priceVersion && billing.usageEstimateKnown
+          ? { priceVersion: billing.priceVersion }
+          : {}),
+      },
+      profile.report?.liveUsdPerMinute ?? billing.usageUsdPerMinute ?? null,
+    );
 }
 
 function recordingConnection(

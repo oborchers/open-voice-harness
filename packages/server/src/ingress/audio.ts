@@ -26,6 +26,7 @@ import {
   audiblePacket,
   rememberTranscript,
   recordProviderOpened,
+  recordProviderClose,
   recordOutput,
   recordReplayGap,
   canReplay,
@@ -400,12 +401,7 @@ export class VoiceRelay implements AudioRelay {
     this.guard.providerOpening();
     this.session = this.options.store.connect(this.session.id, 'provider', 'audio');
     this.active = true;
-    recordProviderOpened(
-      this.options.store,
-      this.session.id,
-      this.options.live,
-      this.options.resolved,
-    );
+    recordProviderOpened(this.options, this.session.id);
     this.limits.open(remaining);
     if (update) {
       this.signal('reconnecting');
@@ -417,6 +413,7 @@ export class VoiceRelay implements AudioRelay {
     connectVoiceProvider(this.options, providerGen, !update && !idleWake, {
       current: () => this.active && this.session.providerGen === providerGen,
       waiting: () => this.signal('restoring_conversation'),
+      callId: this.guard.id,
       failed: (error) => {
         const [failure, details] = providerStartFailure(this.options, this.session, error);
         this.handleFailure(failure, 'provider.connect', details);
@@ -444,8 +441,7 @@ export class VoiceRelay implements AudioRelay {
     this.idle.providerClosed();
     if (active) {
       this.options.live.activity?.(false);
-      this.options.store.voice.budget(this.session.id, false);
-      this.options.store.recordEvent(this.session.id, 'provider.close_requested', { reason });
+      recordProviderClose(this.options.store, this.session, reason);
       this.options.live.close(reason);
     }
   }

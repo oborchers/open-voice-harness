@@ -84,6 +84,7 @@ function startLocked(
   const registry = liveRegistry(ports.liveDefinitions);
   const state = runtimeState(loaded, options.fresh);
   const { store, browserSessions, retention } = state;
+  store.usage.restart();
   const browserAuth = browserLogin(loaded.config.values)(browserSessions);
   const origins = new Set<string>();
   const resources = [retention, browserAuth, registry, store];

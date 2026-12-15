@@ -12,6 +12,8 @@ import type {
   HostedTool,
   WebRtcProvider,
   ClientDispatcherPorts,
+  DelegatedUsage,
+  VoiceUsageObserver,
   SlotResolver,
   Scheduler,
   ResolvedLive,
@@ -34,6 +36,8 @@ export function liveAdapter(
     secret: SlotResolver;
     timers?: Scheduler | undefined;
     dispatcher?: ClientDispatcherPorts | undefined;
+    delegatedUsage?: ((event: DelegatedUsage) => void) | undefined;
+    lateVoiceUsage?: VoiceUsageObserver | undefined;
   },
 ): LiveAdapter {
   return selection.create({
@@ -44,6 +48,8 @@ export function liveAdapter(
     secret: overrides.secret,
     ...(overrides.webRtc ? { webRtc: overrides.webRtc } : {}),
     ...(overrides.dispatcher ? { dispatcher: overrides.dispatcher } : {}),
+    ...(overrides.delegatedUsage ? { delegatedUsage: overrides.delegatedUsage } : {}),
+    ...(overrides.lateVoiceUsage ? { lateVoiceUsage: overrides.lateVoiceUsage } : {}),
   });
 }
 

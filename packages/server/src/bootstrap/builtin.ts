@@ -1,15 +1,18 @@
 import { profileText } from '@ovh/core';
-import type { EffectGate } from '@ovh/core';
+import type { EffectGate, Store } from '@ovh/core';
 import { sdkModelProvider } from '@ovh/live';
 import type {
+  AgentSubmission,
   ExternalEnvelope,
   LiveTool,
   ModelConfig,
   ModelProvider,
+  ModelUsageObserver,
   ProfileText,
   TaskEffectGate,
 } from '@ovh/core/contracts';
 import { modelAccess } from '../platform/model';
+import { modelUsage } from './usage';
 import type { SecretOptions } from '../platform/secrets';
 
 export interface BuiltinPorts {
@@ -18,23 +21,34 @@ export interface BuiltinPorts {
   tools: () => LiveTool[];
   instructions: ProfileText;
   model: (config: ModelConfig) => ModelProvider;
+  modelForTask?: (config: ModelConfig, input: AgentSubmission) => ModelProvider;
 }
 export function builtinPorts(
   services: {
     tools: { modelDefinitions(task?: boolean): LiveTool[] };
     prompt: string;
     envelope: (text: string) => ExternalEnvelope;
+    usageStore?: Store;
   },
   gate: EffectGate,
   secrets: SecretOptions,
   readOnly = () => false,
 ): BuiltinPorts {
+  const { usageStore } = services;
   const catalog = () =>
     services.tools
       .modelDefinitions(true)
       .filter(
         (tool) => tool.name !== 'agent_working_folder' && (!readOnly() || tool.effect === 'read'),
       );
+  // A provider can receive and bill for an inference even when its response is lost.
+  const model = (config: ModelConfig, usage?: ModelUsageObserver) =>
+    sdkModelProvider({
+      config,
+      ...modelAccess(config, secrets),
+      maxRetries: 0,
+      ...(usage ? { usage } : {}),
+    });
   return {
     envelope: services.envelope,
     effects: {
@@ -58,7 +72,27 @@ export function builtinPorts(
     },
     tools: catalog,
     instructions: profileText(services.prompt),
-    // A provider can receive and bill for an inference even when its response is lost.
-    model: (config) => sdkModelProvider({ config, ...modelAccess(config, secrets), maxRetries: 0 }),
+    model,
+    ...(usageStore
+      ? {
+          modelForTask: (config, input) => model(config, builtinUsage(usageStore, input)(config)),
+        }
+      : {}),
   };
+}
+
+function builtinUsage(store: Store, input: AgentSubmission) {
+  const { taskId, sessionId, workingFolder } = input;
+  const accepted = store.record(taskId);
+  const executionRoute =
+    accepted && 'conversationId' in accepted
+      ? (accepted.data.executionRoute ?? 'unknown')
+      : 'unknown';
+  return modelUsage(store, {
+    source: 'builtin',
+    sessionId,
+    taskId,
+    executionRoute,
+    ...(workingFolder ? { workingFolder } : {}),
+  });
 }
