@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { ApiError, type Api } from '../platform/api';
 import { Button } from './button';
+import { SetupSignIn } from './setup-frame';
 import { ProviderKeyLink, type SetupProvider } from './setup-provider';
 
 const errors: Partial<Record<SetupError['code'], string>> = {
@@ -18,21 +19,22 @@ const errors: Partial<Record<SetupError['code'], string>> = {
   body_too_large: 'The key is too long. Copy just the API key from your provider and try again.',
   key_save_failed: 'The key could not be saved. Unlock your system keychain and try again.',
   profile_save_failed:
-    'The profile could not be saved. Check that the server can write to its home directory, then try again.',
+    'The voice settings could not be saved. Check that the server can write to its home directory, then try again.',
   key_already_saved: 'A key is already stored for this setup. Retry with the same key.',
   key_saved_profile_failed:
-    'The key was saved. Check that the server can write to its home directory, then retry with the same key.',
+    'The key was saved, but the voice settings were not. Check that the server can write to its home directory, then retry with the same key.',
   profile_saved_restart_required:
-    'The profile was saved. Restart the server, then reload this page.',
+    'The voice settings were saved. Restart the server, then reload this page to continue.',
   setup_in_progress:
     'Setup is running in another tab. Wait for it to finish, then reload this page.',
   profile_exists:
-    'A profile already exists. Reload the page or open Settings > API keys to repair it.',
-  profile_conflict: 'The setup target changed. Reload this page and check the active profile.',
+    'Voice settings already exist. Reload this page or check the key in Settings > API keys.',
+  profile_conflict: 'The voice settings changed. Reload this page to check the current setup.',
 };
 
 function setupError(error: unknown): string {
   if (error instanceof ApiError) {
+    if (error.status === 401) return 'Sign in again to continue setup.';
     if (error.status === 403) return 'Open the server’s local address to check and save a key.';
     const message = errors[error.code as SetupError['code']];
     if (message) return message;
@@ -124,10 +126,10 @@ export function SetupKey({
   api: Api;
   provider: SetupProvider;
   back: () => void;
-  next: (result: SetupResult) => void;
+  next: (result?: SetupResult) => void;
 }) {
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState<{ message: string; signIn: boolean }>();
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (pending) return;
@@ -145,13 +147,19 @@ export function SetupKey({
       });
       next(result);
     } catch (failure) {
-      setError(setupError(failure));
+      if (failure instanceof ApiError && failure.code === 'profile_saved_restart_required') next();
+      setError({
+        message: setupError(failure),
+        signIn: failure instanceof ApiError && failure.status === 401,
+      });
       setPending(false);
     }
   };
   return (
     <form onSubmit={(event) => void save(event)}>
-      <p className="text-muted">{provider.label} uses this key to connect to your account.</p>
+      <p className="text-muted">
+        Check that your key can access {provider.label}, then save your voice settings.
+      </p>
       <ProviderKeyLink provider={provider} />
       <fieldset disabled={pending} className="mt-3 space-y-5">
         <KeySource variable={provider.environmentVariable} />
@@ -159,9 +167,10 @@ export function SetupKey({
       </fieldset>
       {error && (
         <p role="alert" className="mt-4 text-sm text-bad">
-          {error}
+          {error.message}
         </p>
       )}
+      {error?.signIn && <SetupSignIn />}
       <div className="mt-6 flex justify-between gap-3">
         <Button variant="ghost" onClick={back} disabled={pending}>
           Back

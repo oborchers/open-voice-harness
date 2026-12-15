@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import type { SetupResult, SetupStatus } from '@ovh/core/contracts';
 import { ApiError } from '../platform/api';
 import type { SetupProgress } from '../platform/browser';
 import { Button } from './button';
-import { useTheme, type Ports } from './hooks';
-import { SetupFrame } from './setup-frame';
+import { useAuth, useTheme, type Ports } from './hooks';
+import { SetupFrame, SetupSignIn } from './setup-frame';
 import { SetupKey } from './setup-key';
 import { SetupMicrophone } from './setup-microphone';
 import { SetupProviders, type SetupProvider } from './setup-provider';
@@ -22,7 +22,7 @@ function ProviderSteps({
 }: {
   providers: SetupProvider[];
   api: Ports['api'];
-  saved: (result: SetupResult) => void;
+  saved: (result?: SetupResult) => void;
   theme: Theme;
 }) {
   const [selected, select] = useState(providers[0]!.id);
@@ -31,7 +31,7 @@ function ProviderSteps({
 
   if (keyStep)
     return (
-      <SetupFrame title="Connect your API key" step={1} theme={theme}>
+      <SetupFrame title="Connect to your voice provider" step={1} theme={theme}>
         <SetupKey api={api} provider={provider} back={() => setKeyStep(false)} next={saved} />
       </SetupFrame>
     );
@@ -49,7 +49,7 @@ function ProviderSteps({
 
 function useSetupStatus(api: Ports['api']) {
   const [status, setStatus] = useState<SetupStatus>();
-  const [error, setError] = useState(false);
+  const [failure, setFailure] = useState<number>();
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let current = true;
@@ -57,12 +57,8 @@ function useSetupStatus(api: Ports['api']) {
       (next) => {
         if (current) setStatus(next);
       },
-      (failure: unknown) => {
-        if (!current) return;
-        // The workspace already owns sign-in and access feedback for restricted sessions.
-        if (failure instanceof ApiError && [401, 403, 404].includes(failure.status))
-          setStatus({ status: 'ready' });
-        else setError(true);
+      (error: unknown) => {
+        if (current) setFailure(error instanceof ApiError ? error.status : 0);
       },
     );
     return () => {
@@ -72,9 +68,9 @@ function useSetupStatus(api: Ports['api']) {
   return {
     status,
     setStatus,
-    error,
+    failure,
     retry: () => {
-      setError(false);
+      setFailure(undefined);
       setAttempt(attempt + 1);
     },
   };
@@ -82,21 +78,23 @@ function useSetupStatus(api: Ports['api']) {
 
 function SetupStatusScreen({
   required,
-  error,
+  failure,
   retry,
   theme,
+  ports,
 }: {
   required: boolean;
-  error: boolean;
+  failure: number | undefined;
   retry: () => void;
   theme: Theme;
+  ports: Ports;
 }) {
   if (required)
     return (
       <SetupFrame title="Setup required" theme={theme}>
         <p className="text-muted">
-          Open the server’s local address to set up a new profile. For an existing profile, check
-          its configured key.
+          Open the server’s local address to set up a voice connection. If you already set one up,
+          check its API key.
         </p>
         <a
           href="/settings/api-keys"
@@ -106,19 +104,43 @@ function SetupStatusScreen({
         </a>
       </SetupFrame>
     );
+  if (failure !== undefined) return <SetupUnavailable {...{ failure, retry, theme, ports }} />;
   return (
     <SetupFrame title="Set up Open Voice Harness" theme={theme}>
       <p role="status" className="text-muted">
-        {error ? '' : 'Checking setup…'}
+        Checking setup…
       </p>
-      {error && (
-        <>
-          <p role="alert" className="mb-4 text-bad">
-            Setup status is unavailable. Check that the server is running, then try again.
-          </p>
-          <Button onClick={retry}>Try again</Button>
-        </>
-      )}
+    </SetupFrame>
+  );
+}
+
+function SetupUnavailable({
+  failure,
+  retry,
+  theme,
+  ports,
+}: {
+  failure: number;
+  retry: () => void;
+  theme: Theme;
+  ports: Ports;
+}) {
+  const auth = useAuth(ports);
+  const signIn = auth === 'signed-out' || failure === 401;
+  const message = signIn
+    ? 'Sign in again to continue setup.'
+    : failure === 403
+      ? 'This address does not allow access to setup. Open the server’s local address and try again.'
+      : 'Setup status is unavailable. Check that the server is running, then try again.';
+  return (
+    <SetupFrame title="Set up Open Voice Harness" theme={theme}>
+      <p role="alert" className="mb-4 text-bad">
+        {message}
+      </p>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button onClick={retry}>Try again</Button>
+        {signIn && <SetupSignIn path={ports.env.route.path()} />}
+      </div>
     </SetupFrame>
   );
 }
@@ -132,7 +154,7 @@ export function SetupGate({
 }) {
   const theme = useTheme(ports);
   const { api, env } = ports;
-  const { status, setStatus, error, retry } = useSetupStatus(api);
+  const { status, setStatus, failure, retry } = useSetupStatus(api);
   useEffect(() => {
     if (status?.preloadVoiceDetector && env.route.path() === '/') ports.warmVoiceDetector?.();
   }, [status, env, ports]);
@@ -146,9 +168,10 @@ export function SetupGate({
     [env],
   );
   const finish = useCallback(() => update(), [update]);
+  const path = useSyncExternalStore(env.route.watch, env.route.path);
 
   // A missing key must stay repairable while the profile is not ready to talk.
-  if (status && status.status !== 'ready' && ports.env.route.path() === pathOf('api-keys'))
+  if (status?.status === 'setup_required' && path === pathOf('api-keys'))
     return (
       <SetupFrame title="API keys" theme={theme}>
         <ApiKeys api={api} />
@@ -157,7 +180,10 @@ export function SetupGate({
         </a>
       </SetupFrame>
     );
+  // An older server may lack the setup route. An unfinished setup still needs a current status.
+  if (failure === 404 && !progress) return workspace(false, theme, finish);
   if (status?.status === 'ready') {
+    if (path !== '/') return workspace(false, theme, finish);
     if (progress === 'microphone')
       return (
         <SetupFrame title="Test your microphone" step={2} theme={theme}>
@@ -172,9 +198,11 @@ export function SetupGate({
         providers={status.providers}
         api={api}
         saved={(saved) => {
-          setResult(saved);
           update('microphone');
-          setStatus({ status: 'ready' });
+          if (saved) {
+            setResult(saved);
+            setStatus({ status: 'ready' });
+          }
         }}
         theme={theme}
       />
@@ -182,9 +210,10 @@ export function SetupGate({
   return (
     <SetupStatusScreen
       required={status?.status === 'setup_required'}
-      error={error}
+      failure={failure}
       retry={retry}
       theme={theme}
+      ports={ports}
     />
   );
 }
