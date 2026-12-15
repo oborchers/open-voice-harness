@@ -144,7 +144,7 @@ export function Header(props: HeaderProps) {
   const waiting = props.otherActivity?.waiting ?? board.waiting > 0;
   return (
     <header className="shrink-0">
-      <div className="grid min-h-14 grid-cols-[auto_minmax(0,1fr)_auto] items-center px-2 py-1.5 md:flex md:gap-x-2 md:px-4">
+      <div className="grid min-h-14 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center px-2 py-1.5 md:flex md:gap-x-2 md:px-4">
         {props.showConversations && (
           <>
             <div className="flex items-center justify-self-start">
