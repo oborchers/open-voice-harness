@@ -243,13 +243,10 @@ function registerBackends({
       config.minimum_effect_guarantee ?? ports.config.profile.minimum_effect_guarantee,
     );
     if (instance.receive) externals.set(name, instance);
-    agents.register(
-      name,
-      id,
-      instance.backend,
-      instance.connect,
-      instance.managesLifecycle ? 0 : config.startTimeoutMs,
-    );
+    agents.register(name, id, instance.backend, instance.connect, {
+      startTimeoutMs: instance.managesLifecycle ? 0 : (config.startTimeoutMs ?? 30_000),
+      executionRoute: instance.executionRoute ?? 'unknown',
+    });
   }
 }
 

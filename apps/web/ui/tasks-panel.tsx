@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { Board, Step, TaskView, Tone, VoiceToolView } from '../state/tasks';
+import { executionRouteLabel } from '../state/agent-execution';
 import type { RecordedActivity } from '../state/recorded-activity';
 import { ApprovalCard } from './approval-card';
 import type { Answer } from './approval-card';
@@ -103,7 +104,12 @@ function TaskCard({
       <summary className="flex cursor-pointer list-none items-start gap-2 py-2 [&::-webkit-details-marker]:hidden">
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-semibold break-words">{task.title}</span>
-          <span className="block text-xs text-muted">{progress(task)}</span>
+          <span className="block text-xs text-muted [overflow-wrap:anywhere]">
+            {progress(task)}
+          </span>
+          <span className="block text-xs text-muted">
+            {executionRouteLabel[task.executionRoute]}
+          </span>
         </span>
         <State tone={task.tone} label={task.status} />
         <ChevronDown className="size-4 shrink-0 -rotate-90 text-muted group-open:rotate-0" />
@@ -170,9 +176,12 @@ function RecordedRows({ rows, visit }: { rows: RecordedActivity[]; visit: Visit 
       {rows.map((row) => (
         <li key={row.id} className="border-b border-line pt-3">
           <p className="text-sm font-semibold [overflow-wrap:anywhere]">{row.title}</p>
-          <p className="text-xs text-muted">
+          <p className="text-xs text-muted [overflow-wrap:anywhere]">
             {[row.source, row.status].filter(Boolean).join(' · ')}
           </p>
+          {row.executionRoute && (
+            <p className="text-xs text-muted">{executionRouteLabel[row.executionRoute]}</p>
+          )}
           <ActivityLink row={row} visit={visit} />
         </li>
       ))}

@@ -478,6 +478,13 @@ test('typed Gemini input queues through slow startup and reconnect, and fails on
     const { ws } = await call;
     expect((await delivered).state).toBe('delivered');
     expect(requests.at(-1)).toEqual({ realtimeInput: input });
+    const requestCount = requests.length;
+    expect(
+      await (await fetch(new URL('/v1/settings/live?catalog=false', runtime.url))).json(),
+    ).toMatchObject({
+      callReasoning: { model: 'gemini-4-live', usesVoiceModel: true },
+    });
+    expect(requests).toHaveLength(requestCount);
     const upload = new URL('attachments', new URL('./', messages));
     const image = (await (
       await post(upload.href, 'image', { name: 'photo.png', mediaType: 'image/png', data: 'YWJj' })

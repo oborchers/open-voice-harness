@@ -7283,6 +7283,31 @@
           "conversationId"
         ]
       },
+      "AgentExecutionRoute": {
+        "type": "string",
+        "enum": [
+          "direct_model_api",
+          "agent_managed",
+          "unknown"
+        ],
+        "description": "Where delegated work runs. A direct model API is called by OVH. An agent-managed integration controls its own access and may incur costs. The route makes no claims about accounts, plans or prices."
+      },
+      "AgentExecutionChoice": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "executionRoute": {
+            "$ref": "#/components/schemas/AgentExecutionRoute"
+          }
+        },
+        "required": [
+          "name",
+          "executionRoute"
+        ]
+      },
       "AgentAcceptance": {
         "type": "object",
         "additionalProperties": false,
@@ -7292,6 +7317,9 @@
           },
           "taskId": {
             "$ref": "#/components/schemas/TaskId"
+          },
+          "executionRoute": {
+            "$ref": "#/components/schemas/AgentExecutionRoute"
           },
           "startState": {
             "enum": [
@@ -10538,6 +10566,9 @@
           "agent": {
             "type": "string"
           },
+          "executionRoute": {
+            "$ref": "#/components/schemas/AgentExecutionRoute"
+          },
           "title": {
             "type": "string"
           },
@@ -13360,6 +13391,9 @@
           "title": {
             "type": "string"
           },
+          "executionRoute": {
+            "$ref": "#/components/schemas/AgentExecutionRoute"
+          },
           "displayName": {
             "type": "string"
           },
@@ -14732,6 +14766,9 @@
           "agent": {
             "type": "string"
           },
+          "executionRoute": {
+            "$ref": "#/components/schemas/AgentExecutionRoute"
+          },
           "title": {
             "type": "string"
           },
@@ -15309,6 +15346,32 @@
           "call": {
             "$ref": "#/components/schemas/LiveSelectionStatus"
           },
+          "callReasoning": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "model": {
+                "type": "string"
+              },
+              "selectable": {
+                "const": true
+              },
+              "usesVoiceModel": {
+                "const": true
+              }
+            },
+            "required": [
+              "model"
+            ],
+            "description": "Reasoning model for the active call, independent of typed input and agent execution."
+          },
+          "agents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentExecutionChoice"
+            },
+            "description": "Configured agent execution routes, separate from the call model."
+          },
           "typedInput": {
             "type": "object",
             "additionalProperties": false,
@@ -15450,6 +15513,9 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 120
+          },
+          "executionRoute": {
+            "$ref": "#/components/schemas/AgentExecutionRoute"
           },
           "finishedAt": {
             "type": "string",

@@ -200,9 +200,37 @@ function assembleVoice(
     },
     liveProvider: provider.current,
     liveAdapterId: provider.adapterId,
+    callReasoning: () =>
+      owned.audio.callActive
+        ? callReasoning(
+            provider,
+            loaded.config.values.profile.live.adapter,
+            !!ports.dispatcherModel,
+          )
+        : undefined,
     ruleFiles: services.ruleFiles,
   };
 }
+function callReasoning(
+  provider: ReturnType<typeof runtimeLive>,
+  selected: string | undefined,
+  dispatcherOverride: boolean,
+): import('@ovh/core/contracts').LiveSettings['callReasoning'] {
+  const { connection, delegationSelection, needsDispatcher } = provider.resolved();
+  if (needsDispatcher && dispatcherOverride) return undefined;
+  const usesVoiceModel = !needsDispatcher && !delegationSelection;
+  const model = needsDispatcher
+    ? provider.profile().dispatcher?.model
+    : (delegationSelection?.model ?? connection.model);
+  return model
+    ? {
+        model,
+        ...(usesVoiceModel ? { usesVoiceModel: true } : {}),
+        ...(delegationSelection && provider.adapterId() === selected ? { selectable: true } : {}),
+      }
+    : undefined;
+}
+
 function voiceDispatcher(
   store: Store,
   sessionId: SessionId,

@@ -63,25 +63,35 @@ export function auditedSettings(
   context: {
     selection: LiveSelectionChanges;
     typedInput: (id: SessionId) => LiveSettings['typedInput'];
+    agents: (id: SessionId) => LiveSettings['agents'];
+    callReasoning: (id: SessionId) => LiveSettings['callReasoning'];
   },
 ) {
-  const { selection, typedInput } = context;
+  const { selection } = context;
+  const runtimeSettings = (id: SessionId) => {
+    const typedInput = context.typedInput(id);
+    const agents = context.agents(id);
+    const callReasoning = context.callReasoning(id);
+    return {
+      ...(typedInput ? { typedInput } : {}),
+      ...(agents ? { agents } : {}),
+      ...(callReasoning ? { callReasoning } : {}),
+    };
+  };
   return {
     liveSettings: {
       async get(includeCatalog?: boolean) {
         const id = current();
         const value = await settings.get(includeCatalog);
         const call = selection.get(id);
-        const typing = typedInput(id);
-        return { ...value, ...(call ? { call } : {}), ...(typing ? { typedInput: typing } : {}) };
+        return { ...value, ...(call ? { call } : {}), ...runtimeSettings(id) };
       },
       async set(value: Parameters<typeof settings.set>[0], includeCatalog?: boolean) {
         const before = structuredClone(config.values);
         const id = current();
         const result = await settings.set(value, selection.onSave(id), includeCatalog);
         auditConfig(store, id, before, config.values);
-        const typing = typedInput(id);
-        return { ...result, ...(typing ? { typedInput: typing } : {}) };
+        return { ...result, ...runtimeSettings(id) };
       },
     },
     earconSettings: {

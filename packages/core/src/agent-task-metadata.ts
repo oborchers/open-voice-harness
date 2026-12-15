@@ -46,11 +46,7 @@ export function usesStoredResult(
   state: Task['state'],
   recovery: AgentBackend['capabilities']['recovery'],
 ): boolean {
-  return (
-    ['queued', 'starting'].includes(state) ||
-    terminal(state) ||
-    (state === 'unknown' && recovery === 'lost')
-  );
+  return ['queued', 'starting'].includes(state) || (state === 'unknown' && recovery === 'lost');
 }
 export function protectedState(current: Task['state'], observed: Task['state']): Task['state'] {
   if (terminal(observed) || observed === 'unknown') return observed;
@@ -73,6 +69,27 @@ export function observedState(task: Task, observed: Task['state']): Task['state'
 
 export function startLoss(task: Task, event: AgentEvent): boolean {
   return ['lost', 'failed'].includes(event.type) && task.state === 'starting';
+}
+
+export function taskNotice(
+  event: AgentEvent,
+  source: string,
+  { silenceNotice = '', queuedNotice = '' }: { silenceNotice?: string; queuedNotice?: string },
+) {
+  return {
+    silenceMs: event.silenceMs ?? null,
+    silenceNotice:
+      event.silenceMs === undefined
+        ? ''
+        : silenceNotice
+            .replaceAll('{agent}', source)
+            .replaceAll('{minutes}', String(event.silenceMs / 60_000)),
+    queuedNotice: event.type === 'queued' ? queuedNotice : '',
+    noticePending:
+      event.type === 'queued' ||
+      event.silenceMs !== undefined ||
+      !['progress', 'request', 'starting', 'queued'].includes(event.type),
+  };
 }
 
 export function silence(value: JsonValue | undefined): { silenceMs?: number } {

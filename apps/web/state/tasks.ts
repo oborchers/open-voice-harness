@@ -1,5 +1,5 @@
 import { plainMcpServer } from '@ovh/core/contracts';
-import type { ActiveVoiceTool, Request, Task } from '@ovh/core/contracts';
+import type { ActiveVoiceTool, AgentExecutionRoute, Request, Task } from '@ovh/core/contracts';
 import { approvalView } from './approvals';
 import type { ApprovalView } from './approvals';
 import { fields, list, text } from './json';
@@ -16,6 +16,7 @@ export interface TaskView {
   id: string;
   title: string;
   agent: string;
+  executionRoute: AgentExecutionRoute;
   status: string;
   tone: Tone;
   plan: Step[];
@@ -88,6 +89,7 @@ function taskView(task: Task, approvals: ApprovalView[]): TaskView {
     id: task.id,
     title: task.data.title,
     agent: task.data.agent,
+    executionRoute: task.data.executionRoute ?? 'unknown',
     status,
     tone,
     ...observed(fields(task.data['activity'])),
