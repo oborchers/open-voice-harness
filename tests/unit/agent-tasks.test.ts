@@ -746,13 +746,15 @@ test('recorded ACP activity reaches voice status, REST, MCP and the session repo
         expect.objectContaining({ name: 'agent_status' }) as unknown,
       ]) as unknown,
     });
+    const { canSteer, ...sharedStatus } = voice as { [key: string]: JsonValue };
+    expect(canSteer).toBe(false);
     expect(
       await mcp.call(
         'tools/call',
         { name: 'agent_status', arguments: { task_id: taskId } },
         context,
       ),
-    ).toMatchObject({ structuredContent: voice });
+    ).toMatchObject({ structuredContent: sharedStatus });
     for (const args of [null, [], {}, { task_id: 7 }, { task_id: taskId, extra: true }]) {
       expect(
         mcp.call('tools/call', { name: 'agent_status', arguments: args }, context),
@@ -1420,6 +1422,68 @@ test('builtin context metrics survive progress, status, result and durable compl
     h.close();
   }
 });
+
+for (const [firstTool, remoteStatus, remoteResult, expected] of [
+  ['agent_status', 'running', 'completed', 'completed'],
+  ['agent_steer', 'running', 'completed', 'completed'],
+  ['agent_steer', 'running', 'unknown', 'unknown'],
+  ['agent_steer', 'unknown', 'running', 'unknown'],
+  ['agent_steer', 'completed', 'running', 'completed'],
+] as const) {
+  test(`${firstTool} keeps remote state ${expected} when status reports ${remoteStatus} and result reports ${remoteResult}`, async () => {
+    const { ExternalAgent } = await import('@ovh/agents');
+    const operations: string[] = [];
+    const backend = new ExternalAgent({
+      agentId,
+      scheduler: scriptedAgent().timer.scheduler,
+      operations: { submit: 'submit', status: 'status', result: 'result', steer: 'steer' },
+      call: {
+        invoke: (operation) => {
+          operations.push(operation);
+          switch (operation) {
+            case 'submit':
+              return Promise.resolve({ state: 'accepted', sessionId: 'external' });
+            case 'status':
+              return Promise.resolve({ state: remoteStatus });
+            case 'result':
+              return Promise.resolve({ state: remoteResult, output: 'Observed output' });
+            default:
+              return Promise.resolve({});
+          }
+        },
+      },
+    });
+    const s = setup(backend, () => backend.attach(agentId, 'external'));
+    try {
+      const { taskId } = await running(s);
+      expect(s.agents.result(taskId).state).toBe('running');
+      const handlers = new Map<string, (input: JsonValue) => Promise<JsonValue>>();
+      registerAgentTools({
+        agents: s.agents,
+        registry: { register: ({ name }, handler) => handlers.set(name, handler) },
+        answer: (answer) => Promise.resolve(answer),
+        prompt: taskText,
+      });
+      const status = () => handlers.get('agent_status')!({ task_id: taskId });
+      if (firstTool === 'agent_steer') {
+        const outcome = await handlers.get('agent_steer')!({
+          task_id: taskId,
+          prompt: 'Only run the tests',
+        }).catch((error: unknown) => error);
+        expect(outcome).toBeInstanceOf(Error);
+        expect(outcome).toMatchObject({
+          message: expected === 'unknown' ? 'Task status is unknown' : 'Task is not running',
+        });
+      }
+      expect(await status()).toMatchObject({ taskId, state: expected, canSteer: false });
+      expect(operations.filter((operation) => operation === 'steer')).toEqual([]);
+      expect(operations.filter((operation) => operation === 'submit')).toEqual(['submit']);
+      expect(operations.slice(0, 3)).toEqual(['submit', 'status', 'result']);
+    } finally {
+      s.close();
+    }
+  });
+}
 
 for (const read of ['status', 'fetchResult'] as const) {
   test(`unknown external tasks retain ${read} reconciliation without resubmitting`, async () => {

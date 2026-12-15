@@ -100,10 +100,16 @@ Closed enums must not prevent adding another implementation later.
 
 ### SQLite schema version
 
-OVH creates a fresh runtime database with SQLite schema version 2. Startup and
-token commands upgrade version 1 in place, preserving existing data. The upgrade
-adds the session questions table and missing indexes in one transaction. OVH
-rejects newer versions and unversioned databases with existing schema objects.
+OVH 0.8.1 uses SQLite schema version 4. The last entry in the
+[migration register](../packages/core/src/migrations/index.ts) determines the
+version for a given build. Startup and token commands apply the same migrations
+to a fresh database or upgrade an older one in place.
+
+Upgrades preserve conversation history. Version 3 removes the obsolete session
+questions table and legacy reply references from messages. Version 4 adds the
+transcript verification permission, disabled for all existing tokens.
+
+OVH rejects newer versions and unversioned databases with existing schema objects.
 The error reports the database path and the found and expected versions. The
 schema includes the tables for remote OAuth even when the feature is off.
 
@@ -1178,8 +1184,9 @@ request `refresh_token` in the registration's grant types to receive refresh tok
 
 ## Durability and generations
 
-The core creates or upgrades the SQLite schema in a transaction. Upgrades apply
-migration steps in order and update the database version when they all succeed.
+The core applies migrations in order. Each step commits its schema changes and
+its version number in one transaction. If a step fails, SQLite rolls back that
+step. The next open resumes from the last committed version.
 WAL and foreign keys are enabled. Only the platform implementation imports `bun:sqlite`.
 
 Every state write and its event share one SQLite transaction. Sequence numbers

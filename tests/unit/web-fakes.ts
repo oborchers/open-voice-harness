@@ -64,9 +64,14 @@ export const snapshot = (n: number, tasks: Task[] = []): Snapshot =>
     messages: [],
     watermark: 0,
   }) as unknown as Snapshot;
-export const record = (data: unknown) => ({ type: 'record.changed', data }) as unknown as Event;
+export const record = (data: unknown) =>
+  ({ type: 'record.changed', sessionId: session(1), data }) as unknown as Event;
 export const spoken = (value: TranscriptEntry) =>
-  ({ type: 'conversation.transcript', data: value }) as unknown as Event;
+  ({
+    type: 'conversation.transcript',
+    sessionId: value.conversationId.replace(/^conv_/, 'ses_'),
+    data: value,
+  }) as unknown as Event;
 
 export const task = (state = 'waiting_input') =>
   ({

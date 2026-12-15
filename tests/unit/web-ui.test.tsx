@@ -506,6 +506,7 @@ test('a signed-in browser answers approvals and finds settings in one menu', asy
   app.auth = 'signed-in';
   app.env.values.set('ovh.tasks', 'true');
   await render(app);
+  await click('Import test');
   expect(page()).toContain('No tasks yet');
   await push(() => app.events().event(record(permission())));
   await click('Allow once');
@@ -526,6 +527,7 @@ test('without a sign-in the card leaves the answer to the voice', async () => {
   app.auth = 'signed-out';
   app.env.values.set('ovh.tasks', 'true');
   await render(app);
+  await click('Import test');
   await push(() => app.events().event(record(permission())));
   expect(page()).toContain('Answer by voice');
   expect(named('Allow once')).toBeUndefined();
@@ -537,6 +539,7 @@ test('a late approval conflict reports the accepted choice after the card closes
   const sent = Promise.withResolvers<void>();
   app.ports.api.answer = () => sent.promise;
   await render(app);
+  await click('Import test');
   await push(() => app.events().event(record(permission())));
   await click('Deny');
   await push(() => app.events().event(record(permission('resolved'))));
@@ -588,11 +591,137 @@ test('the line in the transcript steps back while the task panel is open', async
   // The transcript line says it, so the header does not say it a second time.
   expect(named('An agent is waiting for approval')).toBeUndefined();
   await click('New conversation');
-  expect(named('An agent is waiting for approval')).toBeDefined();
+  expect(named('Waiting in selected conversation: Import test')).toBeDefined();
   await click('Back to call');
   await click('Waiting for approval');
   expect(named('Waiting for approval')).toBeUndefined();
 });
+test('equal conversation titles cannot move an open question or a late event to another history', async () => {
+  const app = fakes();
+  const conversations = app.ports.api.conversations.bind(app.ports.api);
+  app.ports.api.conversations = async (cursor) => {
+    const page = await conversations(cursor);
+    return {
+      ...page,
+      conversations: page.conversations.map((item) => ({ ...item, title: 'Same title' })),
+    };
+  };
+  app.env.values.set('ovh.tasks', 'true');
+  await render(app);
+  const open = async (index: number) => {
+    const button = all().filter((node) => node.textContent.trim() === 'Same title')[index]!;
+    await push(() => button.click());
+  };
+  await open(0);
+  await push(() => app.events().event(record(permission())));
+  expect(named('Allow once')).toBeDefined();
+  await open(1);
+  expect(page()).toContain('Write the notes');
+  expect(page()).not.toContain('Run a command?');
+  expect(named('Allow once')).toBeUndefined();
+  await push(() => app.events().event(record(task('running'))));
+  expect(page()).not.toContain('Fix the import test');
+  await click('Open selected conversation');
+  expect(page()).not.toContain('Write the notes');
+  expect(document.activeElement?.textContent).toBe('Tasks');
+  await click('Allow once');
+  expect(app.answers.map(({ requestId }) => requestId)).toEqual([parseId('req', permission().id)]);
+  expect(app.log.filter((line) => line.startsWith('resume'))).toEqual([]);
+});
+
+test('selection clears the old activity before a new snapshot and discards late callbacks', async () => {
+  const app = fakes();
+  app.env.values.set('ovh.tasks', 'true');
+  await render(app);
+  await click('Import test');
+  const old = app.events();
+  await push(() => old.event(record(permission())));
+  expect(named('Allow once')).toBeDefined();
+  const subscribe = app.ports.subscribe;
+  const gate = Promise.withResolvers<void>();
+  app.ports.subscribe = (consumer) => {
+    let disconnect: (() => void) | undefined;
+    void gate.promise.then(() => (disconnect = subscribe(consumer)));
+    return () => disconnect?.();
+  };
+  await push(() =>
+    old.event({ ...record(null), type: 'conversation.selected', sessionId: session(2) } as never),
+  );
+  await push(() => old.snapshot({ ...snapshot(1), tasks: [task()] }));
+  expect(named('Allow once')).toBeUndefined();
+  expect(page()).not.toContain('Fix the import test');
+  await push(gate.resolve);
+  await push(() => app.events().snapshot(snapshot(2)));
+  await click('Release notes');
+  await push(() => app.events().event(record(permission())));
+  expect(named('Allow once')).toBeUndefined();
+  expect(page()).not.toContain('Run a command?');
+});
+test('a remote task links to its transcript until a confirmed result replaces that link', async () => {
+  const app = fakes();
+  app.env.values.set('ovh.tasks', 'true');
+  await render(app);
+  await click('Import test');
+  const callId = parseId('call', 'call_00000000000000000000000001');
+  const update = (
+    sequence: number,
+    kind: 'tool_result' | 'task_reply',
+    state: 'waiting_reply' | 'input_required' | 'unknown' | 'completed',
+  ) =>
+    push(() =>
+      app.events().event(
+        spoken({
+          ...entry(1, sequence, 'agent', state),
+          toolEvent: { callId, kind, state, source: 'fixture', tool: 'check' },
+        }),
+      ),
+    );
+  await update(1, 'tool_result', 'waiting_reply');
+  expect(get('View in transcript').getAttribute('href')).toBe(`#tool-${callId}`);
+  for (const [sequence, state] of [
+    [2, 'input_required'],
+    [3, 'unknown'],
+  ] as const) {
+    await update(sequence, 'task_reply', state);
+    expect(named('View result')).toBeUndefined();
+    expect(get('View in transcript').getAttribute('href')).toBe(`#result-${sequence}`);
+  }
+  await update(4, 'task_reply', 'completed');
+  expect(named('View in transcript')).toBeUndefined();
+  expect(all().filter((node) => node.textContent.trim() === 'View result')).toHaveLength(1);
+  expect(get('View result').getAttribute('href')).toBe('#result-4');
+});
+
+test('recorded agent routes follow the history being read', async () => {
+  const app = fakes();
+  app.env.values.set('ovh.tasks', 'true');
+  for (const index of [1, 2]) {
+    const result = entry(index, index, 'agent', 'Stored task result');
+    app.histories[result.conversationId] = [
+      {
+        ...result,
+        taskId: parseId('task', 'task_' + String(index).repeat(26)),
+        toolEvent: {
+          kind: 'agent_result',
+          tool: 'agent_submit',
+          state: 'completed',
+          source: 'worker',
+          ...(index === 1 ? { executionRoute: 'agent_managed' } : {}),
+        },
+      },
+    ];
+  }
+  await render(app);
+  const tasks = () => document.querySelector('[aria-label="Tasks"]')?.textContent;
+  await click('Import test');
+  expect(tasks()).toContain('Agent-managed access');
+  await click('Release notes');
+  expect(tasks()).toContain('Execution route unknown');
+  expect(tasks()).not.toContain('Agent-managed access');
+  await click('Import test');
+  expect(tasks()).toContain('Agent-managed access');
+});
+
 test('deleting asks first, explains unfinished work and leaves the deleted view', async () => {
   const app = fakes();
   await render(app);
@@ -2015,6 +2144,7 @@ test('a page that may not load says why', async () => {
 test('running voice tools show readable labels, raw names and elapsed time after reconnect', async () => {
   const app = fakes();
   await render(app);
+  await click('Import test');
   const startedAt = new Date(Date.now() - 15000).toISOString();
   const id = 'call_00000000000000000000000001' as import('@ovh/core/contracts').CallId;
   await push(() =>

@@ -1,4 +1,11 @@
-import type { AgentActivity, AgentEvent, BuiltinUsage, JsonValue, Task } from './contracts';
+import type {
+  AgentActivity,
+  AgentBackend,
+  AgentEvent,
+  BuiltinUsage,
+  JsonValue,
+  Task,
+} from './contracts';
 export function taskMetadata(value: Task['data']) {
   return {
     ...(typeof value['taskGeneration'] === 'number'
@@ -34,6 +41,12 @@ export function eventState(event: AgentEvent): Task['state'] {
 
 export function terminal(state: Task['state']): boolean {
   return ['completed', 'failed', 'cancelled'].includes(state);
+}
+export function usesStoredResult(
+  state: Task['state'],
+  recovery: AgentBackend['capabilities']['recovery'],
+): boolean {
+  return ['queued', 'starting'].includes(state) || (state === 'unknown' && recovery === 'lost');
 }
 export function protectedState(current: Task['state'], observed: Task['state']): Task['state'] {
   if (terminal(observed) || observed === 'unknown') return observed;

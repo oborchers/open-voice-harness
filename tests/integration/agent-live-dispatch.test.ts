@@ -481,10 +481,24 @@ async function verifyRemovedAgent(options: ReturnType<typeof config>, id: TaskId
           taskId: id,
           state: 'completed',
           executionRoute: 'direct_model_api',
+          ...(operation === 'agent_status' ? { canSteer: false } : {}),
           output: 'Done',
         },
       });
     }
+    const tasks = await runtime.tools.invoke('agent_tasks', { offset: null });
+    const { result } = JSON.parse(tasks.text) as {
+      result: { tasks: { taskId: string; executionRoute: string; canSteer: boolean }[] };
+    };
+    expect(result.tasks.find(({ taskId }) => taskId === id)).toMatchObject({
+      executionRoute: 'direct_model_api',
+      canSteer: false,
+    });
+    const steer = await runtime.tools.invoke('agent_steer', { task_id: id, prompt: 'More work' });
+    expect(JSON.parse(steer.text)).toMatchObject({
+      status: 'failed',
+      result: { error: 'Task is not running' },
+    });
   } finally {
     runtime.close();
   }

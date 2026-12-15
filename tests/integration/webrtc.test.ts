@@ -6,8 +6,9 @@ import { join } from 'node:path';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { GptLive, GptWebRtc, webRtcSession } from '@ovh/live';
 import { definition } from '@ovh/tools';
-import { effectiveConfig, externalEnvelope, profileText } from '@ovh/core';
-import { LiveConnectionRejected } from '@ovh/core/contracts';
+import { conversationId, effectiveConfig, externalEnvelope, profileText } from '@ovh/core';
+import { LiveConnectionRejected, parseId } from '@ovh/core/contracts';
+import { FakeAgent } from '@ovh/agents';
 import type { AudioWelcome, LiveConnect, LiveSocketEvents } from '@ovh/core/contracts';
 import { gptSignaling } from '../live/transport';
 import { configuredLive } from '../live/configured-adapter';
@@ -395,7 +396,22 @@ test('fresh example profile signals over WebRTC and one profile line selects Web
   expect(config.values.profile.idle?.safetyCloseAfterSeconds).toBe(600);
   expect(config.values.profile.idle?.standbyAfterSeconds).toBe(5);
   const p = peer();
-  const app = start(options('', example), { webRtc: p.provider });
+  const profile =
+    example.replace(
+      'agent_task_instructions = "',
+      'agent_task_instructions = "Read back the project name. ',
+    ) + '\n[profile.agents.worker]\nbackend="scripted"\n';
+  const app = start(options('', profile), {
+    webRtc: p.provider,
+    agents: {
+      backends: new Map([
+        [
+          'scripted',
+          ({ id }) => ({ backend: new FakeAgent(id), connect: () => Promise.resolve() }),
+        ],
+      ]),
+    },
+  });
   cleanup.push(() => app.close());
   const b = browser(app.url);
   await b.opened;
@@ -415,9 +431,48 @@ test('fresh example profile signals over WebRTC and one profile line selects Web
   const { session } = p.requests[0]!.body as { session: { instructions: string } };
   expect(session).not.toHaveProperty('idle_timeout_s');
   expect(session.instructions).toContain('Sprich natürliches Deutsch');
+  expect(session.instructions).toContain('canSteer für genau diese Aufgabe true');
+  expect(session.instructions).toContain('Read back the project name.');
   expect(session.instructions).toContain('Speak in the language "de-DE".');
   expect(session.instructions).not.toContain('„Mhm“ oder „Alles klar“');
   expect(session.instructions).not.toContain('Wait until the caller has finished speaking');
+  const sessionId = app.store.events(0)[0]!.sessionId;
+  const taskId = parseId('task', 'task_' + '1'.repeat(26));
+  app.store.putRecord({
+    id: taskId,
+    sessionId,
+    conversationId: conversationId(sessionId),
+    state: 'completed',
+    data: {
+      agent: 'worker',
+      title: 'Run tests',
+      output: 'Done',
+      finishedAt: '2026-12-10T12:00:00.000Z',
+    },
+  });
+  const reply = p.wait('response.item.create');
+  const event = (value: object) =>
+    p.sockets[0]!.send(
+      JSON.stringify({ type: 'response.event', delegation_id: 'status', event: value }),
+    );
+  event({ type: 'response.created', response: { id: 'status' } });
+  event({
+    type: 'response.output_item.done',
+    response_id: 'status',
+    item: {
+      type: 'function_call',
+      call_id: 'status',
+      name: 'agent_status',
+      arguments: JSON.stringify({ task_id: taskId }),
+    },
+  });
+  event({ type: 'response.completed', response: { id: 'status' } });
+  const item = (await reply)['item'] as { output: string };
+  const { external } = JSON.parse(item.output) as { external: { text: string } };
+  expect(JSON.parse(external.text) as object).toMatchObject({
+    status: 'succeeded',
+    result: { taskId, state: 'completed', canSteer: false },
+  });
   b.send({ type: 'finish' });
   await b.closed;
   await p.finalized;

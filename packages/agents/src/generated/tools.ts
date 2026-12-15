@@ -98,7 +98,7 @@ export const agentDefinitions: LiveTool[] = [
   {
     name: 'agent_steer',
     description:
-      'Send one follow-up to a running agent that supports steering. Use the existing task ID, never submit a duplicate task.',
+      'Request one follow-up on the exact existing task. First read agent_status or agent_tasks and proceed only if canSteer is true for that task. Tool availability does not prove support for any particular task. Requested does not confirm delivery or execution. On refusal or uncertainty, tell the user the follow-up was not confirmed. Do not repeat an uncertain request or use agent_submit as a fallback.',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -172,7 +172,7 @@ export const agentDefinitions: LiveTool[] = [
   {
     name: 'agent_tasks',
     description:
-      'Read up to 10 session tasks with observed status, agent, title and recorded execution route. Active tasks come first, then recent finished tasks. Use offset (null or 0 for the first page) and nextOffset to retrieve further pages; total counts all tasks. Read this for what is running or when no task ID is known. Summarize returned states aloud, never guess or imply the first page is the whole list.',
+      'Read up to 10 session tasks with observed status, agent, title and recorded execution route. Active tasks come first, then recent finished tasks. Use offset (null or 0 for the first page) and nextOffset to retrieve further pages; total counts all tasks. Read this for what is running or when no task ID is known. Summarize returned states aloud, never guess or imply the first page is the whole list. canSteer applies only to the task where it appears.',
     parameters: {
       type: 'object',
       additionalProperties: false,

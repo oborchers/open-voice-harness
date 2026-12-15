@@ -6,8 +6,7 @@ import { useDraft } from './use-draft';
 import type { Workspace } from './workspace';
 
 /** Requests belong to the live conversation, so only there is a question shown. */
-function openQuestion({ viewed, live, board }: Workspace) {
-  if (!viewed || viewed !== live) return undefined;
+function openQuestion({ board }: Workspace) {
   const open = [...board.loose, ...board.tasks.flatMap((task) => task.approvals)];
   return open.find((item) => item.reply);
 }

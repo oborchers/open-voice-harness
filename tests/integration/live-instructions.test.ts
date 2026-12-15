@@ -114,6 +114,21 @@ for (const language of ['English', 'German'] as const) {
   });
 }
 
+test('default GPT-Live voice and delegated model input requires proof for the target task', async () => {
+  const peer = provider();
+  const app = start(options(gpt), { liveSockets: peer.factory });
+  close.push(() => app.close());
+  await client(app.url, close);
+  const session = peer.requests[0]!['session'] as {
+    instructions: string;
+    delegation: { responses: { instructions: string } };
+  };
+  for (const instructions of [session.instructions, session.delegation.responses.instructions]) {
+    expect(instructions).not.toContain('Use agent_steer for follow-ups to the existing task.');
+    expect(instructions).toContain('canSteer is true for that task');
+  }
+});
+
 function geminiPeer() {
   let events!: LiveSocketEvents;
   const sent: Record<string, unknown>[] = [];
@@ -167,6 +182,7 @@ test('Gemini sends core system instructions and returns referenced rule pages th
   const instructions = setup.systemInstruction.parts.map(({ text }) => text).join('');
   expect(liveInstructionSize(gemini, instructions)).toBeLessThan(geminiBudget);
   expect(instructions).toContain(core);
+  expect(instructions).toContain('canSteer is true for that task');
   expect(instructions).toContain('[Instruction source 1:');
   expect(instructions).toContain(reader);
   expect(setup.tools[0]!.functionDeclarations.map(({ name }) => name)).toContain(reader);
