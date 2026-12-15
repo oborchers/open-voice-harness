@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { AdapterSettingsValues, LiveSettings } from '@ovh/core/contracts';
+import type { AdapterSettingsValues, CallStatus, LiveSettings } from '@ovh/core/contracts';
 import { startTestRuntime } from '../fixtures/runtime';
 import { client, provider } from './live-tool-helper';
 
@@ -20,9 +20,9 @@ effort="none"
 summary="concise"
 `;
 
-function fixture() {
+function fixture(profile = config) {
   const home = mkdtempSync(join(tmpdir(), 'ovh-live-reasoning-settings-'));
-  writeFileSync(join(home, 'config.toml'), config);
+  writeFileSync(join(home, 'config.toml'), profile);
   const peer = provider();
   const options = { cwd: home, home, port: 0 };
   let catalogRequests = 0;
@@ -55,6 +55,8 @@ function fixture() {
     request,
     read,
     adapter,
+    currentCall: async (): Promise<CallStatus> =>
+      (await (await fetch(new URL('/v1/call', runtime.url))).json()) as CallStatus,
     async setLanguage(language: string) {
       const url = new URL('/v1/settings/live?catalog=false', runtime.url);
       const response = await fetch(url, {
@@ -76,6 +78,55 @@ function fixture() {
     },
   };
 }
+
+test('a configured voice and reasoning change waits when it targets a different connection', async () => {
+  const f = fixture();
+  const cleanup = [() => f.close()];
+  try {
+    await f.connect(cleanup);
+    const active = await f.currentCall();
+    expect(active.call).toMatchObject({
+      state: 'ready',
+      voice: { adapter: id, model: 'gpt-live-1.1', transport: 'websocket' },
+    });
+    const next = await f.read({
+      model: 'gpt-live-1',
+      transport: 'webrtc',
+      responsesModel: 'gpt-6.1-terra',
+    });
+    expect(next.call).toMatchObject({ status: 'next-call', model: 'gpt-6.1-terra' });
+    expect(next.callReasoning).toEqual({ model: 'gpt-6-luna' });
+    expect(next.callReasoningApplies).toBe('next-call');
+    expect((await f.currentCall()).call).toMatchObject({
+      id: active.call!.id,
+      conversationId: active.call!.conversationId,
+      voice: active.call!.voice,
+    });
+    expect(f.peer.requests.filter((item) => item['type'] === 'session.update')).toEqual([]);
+    expect(f.peer.requests.filter((item) => item['type'] === 'session.start')).toHaveLength(1);
+  } finally {
+    for (const close of cleanup.reverse()) close();
+  }
+});
+
+test('a custom Live model starts a call while its reasoning changes wait for the next call', async () => {
+  const f = fixture(
+    config.replace('transport="websocket"', 'transport="websocket"\nmodel="custom-live"'),
+  );
+  const cleanup = [() => f.close()];
+  try {
+    await f.connect(cleanup);
+    expect(f.peer.requests.find(({ type }) => type === 'session.start')).toMatchObject({
+      session: { model: 'custom-live' },
+    });
+    const saved = await f.read({ responsesModel: 'gpt-6.1-terra' });
+    expect(saved.call).toMatchObject({ status: 'next-call', model: 'gpt-6.1-terra' });
+    expect(saved.callReasoning).toEqual({ model: 'gpt-6-luna' });
+    expect(f.peer.requests.filter(({ type }) => type === 'session.update')).toEqual([]);
+  } finally {
+    for (const close of cleanup.reverse()) close();
+  }
+});
 
 test('picker reads and writes use the static catalog without querying provider accounts', async () => {
   const f = fixture();
@@ -129,6 +180,56 @@ async function nextCommand(peer: ReturnType<typeof provider>, count: number) {
   throw new Error(`Fixture did not receive update ${count}`);
 }
 
+test('a late backend rejection keeps the next reasoning change available on the current call', async () => {
+  const f = fixture();
+  const cleanup = [() => f.close()];
+  try {
+    await f.connect(cleanup);
+    const original = (await f.currentCall()).call!;
+    const first = f.read({ responsesModel: 'gpt-6.1-terra', responsesEffort: 'low' });
+    const firstEvent = await nextCommand(f.peer, 1);
+    f.peer.receive({ type: 'session.updated', client_event_id: firstEvent['event_id'] });
+    expect((await first).call?.status).toBe('applied');
+    f.peer.receive({
+      type: 'error',
+      error: {
+        type: 'invalid_request_error',
+        code: 'responses_validation_failed',
+        message: 'Fixture backend unavailable',
+        client_event_id: firstEvent['event_id'],
+      },
+    });
+    const rejected = await f.read();
+    expect(rejected.call?.status).toBe('rejected');
+    expect(rejected.call?.previousModel).toBeUndefined();
+    expect(rejected.callReasoning).toBeUndefined();
+    expect(rejected.callReasoningApplies).toBe('next-response');
+
+    const resetEffort = { responsesModel: 'gpt-6.3-astra', responsesEffort: 'provider-default' };
+    const staged = await f.read(resetEffort);
+    expect(staged.call).toMatchObject({ model: 'gpt-6.3-astra', status: 'next-call' });
+    expect(staged.callReasoning).toBeUndefined();
+    expect(staged.callReasoningApplies).toBe('next-response');
+
+    const next = f.read({ responsesModel: 'gpt-6.3-astra', responsesEffort: 'high' });
+    const secondEvent = await nextCommand(f.peer, 2);
+    f.peer.receive({ type: 'session.updated', client_event_id: secondEvent['event_id'] });
+    const confirmed = await next;
+    expect(confirmed.call?.status).toBe('applied');
+    expect(confirmed.callReasoning?.model).toBe('gpt-6.3-astra');
+    expect(confirmed.call?.reasoningEffort).toBe('high');
+    const deferredEffort = await f.read(resetEffort);
+    expect(deferredEffort.call).toMatchObject({ model: 'gpt-6.3-astra', status: 'next-call' });
+    expect(deferredEffort.call?.reasoningEffort).toBeUndefined();
+    expect(deferredEffort.callReasoning?.model).toBe('gpt-6.3-astra');
+    expect(f.peer.requests.filter(({ type }) => type === 'session.update')).toHaveLength(2);
+    expect((await f.currentCall()).call?.id).toBe(original.id);
+    expect(f.peer.requests.filter(({ type }) => type === 'session.start')).toHaveLength(1);
+  } finally {
+    for (const close of cleanup.reverse()) close();
+  }
+});
+
 test('overlapping PUTs keep the latest saved pair and ignore stale provider results', async () => {
   const f = fixture();
   const cleanup = [() => f.close()];
@@ -170,6 +271,7 @@ test('overlapping PUTs keep the latest saved pair and ignore stale provider resu
       previousModel: 'gpt-6.1-terra',
       message: 'Fixture rejection',
     });
+    expect(result.callReasoning).toMatchObject({ model: 'gpt-6.1-terra' });
     expect(f.adapter(result).overrides).toEqual({
       responsesModel: 'gpt-6.3-astra',
       responsesEffort: 'high',

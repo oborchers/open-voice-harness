@@ -3,6 +3,7 @@ import { earconSettings, applyEarcons } from './earcon-settings';
 import { InputError } from '@ovh/core/contracts';
 import type {
   AdapterSettingValue,
+  CallLimitsInput,
   AdapterProfile,
   LiveSelectionStatus,
   AdapterSettingsBlock,
@@ -13,7 +14,7 @@ import type {
   RegisteredLiveAdapter,
   RuntimeConfig,
 } from '@ovh/core/contracts';
-import { parseLiveSettingsInput } from '@ovh/core';
+import { parseCallLimitsInput, parseLiveSettingsInput } from '@ovh/core';
 import { liveLanguages } from '@ovh/live';
 import { digest, readLayer, writeLayer } from '../platform/runtime';
 import { adapterValues, profileValues, validField, visibleField } from './adapter-profile';
@@ -22,6 +23,7 @@ import type { RuntimePorts } from './conversation-runtime';
 import { liveModels } from './live-models';
 import type { LiveRegistry } from './live-registry';
 import { languageSettings } from './language-settings';
+import { applyCallLimits, callLimits } from './call-limits';
 import { updateWorkspaceSettings, type BrowserGroups } from './workspace-settings';
 
 type Profile = RuntimeConfig['profile'];
@@ -59,12 +61,12 @@ function browserSettingsStorage({ home, cwd, workspace }: SettingsLocation, prof
   const path = settingsPath(home, cwd, profile);
   return {
     stored: workspace?.settings.browser ?? readBrowserGroups(path),
-    save(this: void, live: LiveSettingsInput, earcons: EarconSettingsInput) {
+    save(this: void, groups: BrowserGroups) {
       if (workspace)
         updateWorkspaceSettings(workspace.path, (settings) => {
-          settings.browser = { ...settings.browser, live, earcons };
+          settings.browser = { ...settings.browser, ...groups };
         });
-      else writeLayer(path, { live, earcons });
+      else writeLayer(path, { ...readBrowserGroups(path), ...groups });
     },
   };
 }
@@ -88,8 +90,9 @@ export function liveSettings(
     ? loadLive(stored.live, base.values.profile, defs, registry, issues)
     : {};
   let soundOverrides = savedGroup('sound', stored.earcons, sounds.validate, {});
-  const apply = () =>
-    applySettings(base, config, overrides, soundOverrides, language.resolve(overrides.language));
+  let limits = savedGroup('call limits', stored.callLimits, parseCallLimitsInput, {});
+  const groups = () => ({ overrides, soundOverrides, limits });
+  const apply = () => applySettings(base, config, groups(), language.resolve(overrides.language));
   const get = (includeCatalog = true) =>
     publicSettings(base, config, {
       saved: overrides,
@@ -103,16 +106,21 @@ export function liveSettings(
   return {
     get,
     languagePreferences: () => language.preferences(overrides.language),
-    earcons: {
-      get: () => sounds.get(config, soundOverrides),
-      set(value: EarconSettingsInput) {
-        sounds.validate(value);
-        save(overrides, value);
+    earcons: soundPreferences(
+      sounds,
+      config,
+      () => soundOverrides,
+      (value) => {
+        save({ earcons: value });
         soundOverrides = structuredClone(value);
         apply();
-        return sounds.get(config, soundOverrides);
       },
-    },
+    ),
+    callLimits: limitPreferences(base, config, (value) => {
+      save({ callLimits: value });
+      limits = value;
+      apply();
+    }),
     async set(
       value: LiveSettingsInput,
       afterSave?: AfterSave,
@@ -130,18 +138,44 @@ export function liveSettings(
         ),
       );
       const next = nextLiveSettings(overrides, value, changes, base.values.profile.live.adapter);
-      const target = mergedProfile(base.values.profile, next);
-      for (const id of new Set([target.live.adapter!, ...changes.map(([id]) => id)])) {
-        const issue = selectionIssue(registry, target, id);
-        if (issue) throw new InputError(`Unavailable Live adapter: ${id}. ${issue}`);
-      }
+      validateSelections(registry, mergedProfile(base.values.profile, next), changes);
       const before = config.values.profile;
-      save(next, soundOverrides);
+      save({ live: next });
       overrides = next;
       for (const [id] of changes) issues.delete(id);
       apply();
       const call = await afterSave?.(before, config.values.profile);
       return { ...(await get(includeCatalog)), ...(call ? { call } : {}) };
+    },
+  };
+}
+
+function soundPreferences(
+  sounds: ReturnType<typeof earconSettings>,
+  config: EffectiveConfig,
+  overrides: () => EarconSettingsInput,
+  save: (value: EarconSettingsInput) => void,
+) {
+  return {
+    get: () => sounds.get(config, overrides()),
+    set(value: EarconSettingsInput) {
+      sounds.validate(value);
+      save(value);
+      return sounds.get(config, overrides());
+    },
+  };
+}
+
+function limitPreferences(
+  base: EffectiveConfig,
+  config: EffectiveConfig,
+  save: (value: CallLimitsInput) => void,
+) {
+  return {
+    get: () => callLimits(base, config),
+    set(value: CallLimitsInput) {
+      save(parseCallLimitsInput(value));
+      return callLimits(base, config);
     },
   };
 }
@@ -164,6 +198,17 @@ function nextLiveSettings(
     ...(language != null ? { language } : {}),
     adapters: Object.fromEntries(versioned),
   };
+}
+
+function validateSelections(
+  registry: LiveRegistry,
+  target: Profile,
+  changes: [string, AdapterSettingsBlock][],
+) {
+  for (const id of new Set([target.live.adapter!, ...changes.map(([id]) => id)])) {
+    const issue = selectionIssue(registry, target, id);
+    if (issue) throw new InputError(`Unavailable Live adapter: ${id}. ${issue}`);
+  }
 }
 
 async function validateChange(
@@ -217,6 +262,12 @@ async function publicSettings(
           config: snapshot,
           block: saved.adapters?.[id],
           selectable: available === undefined,
+          supported: (key, value) =>
+            !selectionIssue(
+              registry,
+              profileWithChoice(snapshot.values.profile, id, key, value),
+              id,
+            ),
           models: available || !includeCatalog ? [] : await listModels(definition),
           issues: [available, issues.get(id)].filter(
             (issue): issue is string => issue !== undefined,
@@ -236,11 +287,12 @@ function publicAdapter(
     block: AdapterSettingsBlock | undefined;
     models: string[];
     selectable: boolean;
+    supported(this: void, key: string, value: string): boolean;
     issues: string[];
   },
 ): LiveSettings['adapters'][number] {
   const { id, label, status, configVersion } = descriptor;
-  const { base, config, models, block, issues, selectable } = options;
+  const { base, config, models, block, issues, selectable, supported } = options;
   const rawDefaults = adapterValues(
     descriptor,
     publicProfileValues(base.values.profile.live.adapters?.[id], descriptor.settings),
@@ -260,19 +312,7 @@ function publicAdapter(
       label,
       status,
       configVersion,
-      settings: published.map((field) => {
-        const [first, ...rest] = models;
-        if (field.key !== 'model' || first === undefined) return field;
-        const label = (value: string) =>
-          field.options?.find((option) => option.value === value)?.label ?? value;
-        return {
-          ...field,
-          options: [
-            { value: first, label: label(first) },
-            ...rest.map((value) => ({ value, label: label(value) })),
-          ],
-        };
-      }),
+      settings: published.map((field) => publicChoice(field, models, supported)),
     },
     values: publicValues(rawValues),
     defaults: publicValues(rawDefaults),
@@ -282,6 +322,34 @@ function publicAdapter(
     ),
     issues,
     selectable,
+  };
+}
+
+type Field = RegisteredLiveAdapter['descriptor']['settings'][number];
+
+function publicChoice(
+  field: Field,
+  models: string[],
+  supported: (key: string, value: string) => boolean,
+): Field {
+  const { key, options, ...setting } = field;
+  if (key !== 'model' && key !== 'transport') return field;
+  const suggestions =
+    key === 'model' && models.length
+      ? models.map((value) => ({
+          value,
+          label: options?.find((option) => option.value === value)?.label ?? value,
+        }))
+      : options;
+  const [first, ...rest] = suggestions?.filter(({ value }) => supported(key, value)) ?? [];
+  return { ...setting, key, ...(first ? { options: [first, ...rest] } : {}) };
+}
+
+function profileWithChoice(profile: Profile, id: string, key: string, value: string): Profile {
+  const { adapters } = profile.live;
+  return {
+    ...profile,
+    live: { adapter: id, adapters: { ...adapters, [id]: { ...adapters?.[id], [key]: value } } },
   };
 }
 
@@ -369,10 +437,10 @@ function selectionIssue(registry: LiveRegistry, profile: Profile, id: string): s
         ({ slot, required, defaultEnv }) => required && !defaultEnv && !Object.hasOwn(refs, slot),
       )
     )
-      return 'Configure the required credentials in the profile.';
+      return `Set the required credential references in [profile.live.adapters.${id}.secrets].`;
   } catch (error) {
     if (error instanceof InputError) return error.message;
-    return 'Complete this adapter’s configuration in the profile.';
+    return `Review [profile.live.adapters.${id}] in the profile.`;
   }
 }
 
@@ -416,11 +484,12 @@ function loadLive(
 export function readBrowserGroups(path: string): BrowserGroups {
   try {
     const value = (readLayer(path) ?? {}) as { [key: string]: unknown };
-    if (Object.keys(value).some((key) => key !== 'live' && key !== 'earcons'))
+    if (Object.keys(value).some((key) => !['live', 'earcons', 'callLimits'].includes(key)))
       console.warn('Ignoring unknown saved browser settings fields.');
     return {
       ...(value.live === undefined ? {} : { live: value.live }),
       ...(value.earcons === undefined ? {} : { earcons: value.earcons }),
+      ...(value.callLimits === undefined ? {} : { callLimits: value.callLimits }),
     };
   } catch {
     console.warn(
@@ -459,10 +528,14 @@ function mergedProfile(base: Profile, overrides: LiveSettingsInput): Profile {
 function applySettings(
   base: EffectiveConfig,
   config: EffectiveConfig,
-  overrides: LiveSettingsInput,
-  soundOverrides: EarconSettingsInput,
+  settings: {
+    overrides: LiveSettingsInput;
+    soundOverrides: EarconSettingsInput;
+    limits: CallLimitsInput;
+  },
   language: ReturnType<ReturnType<typeof languageSettings>['resolve']>,
 ): void {
+  const { overrides, soundOverrides, limits } = settings;
   const profile = mergedProfile(base.values.profile, overrides);
   const origins = {
     ...base.origins,
@@ -477,6 +550,7 @@ function applySettings(
   for (const [id, block] of Object.entries(overrides.adapters ?? {}))
     for (const key of Object.keys(block.values)) origins[originPath(id, key)] = 'browser-settings';
   applyEarcons(profile, origins, soundOverrides);
+  applyCallLimits(profile, origins, limits);
   config.values.profile = profile;
   config.origins = origins;
   if (profile.live.adapter)

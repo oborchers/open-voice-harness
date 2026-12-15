@@ -101,6 +101,7 @@ export function AgentTaskInput(data: unknown): data is import('../contracts/gene
 export function AgentSteerInput(data: unknown): data is import('../contracts/generated').AgentSteerInput;
 export function RequestAnswerToolInput(data: unknown): data is import('../contracts/generated').RequestAnswerToolInput;
 export function MessagePriority(data: unknown): data is import('../contracts/generated').MessagePriority;
+export function LiveVoiceSelection(data: unknown): data is import('../contracts/generated').LiveVoiceSelection;
 export function CallStatus(data: unknown): data is import('../contracts/generated').CallStatus;
 export function CallEnd(data: unknown): data is import('../contracts/generated').CallEnd;
 export function VoiceStatus(data: unknown): data is import('../contracts/generated').VoiceStatus;
@@ -215,6 +216,10 @@ export function CapabilityChange(data: unknown): data is import('../contracts/ge
 export function CapabilityAgent(data: unknown): data is import('../contracts/generated').CapabilityAgent;
 export function CapabilitySearch(data: unknown): data is import('../contracts/generated').CapabilitySearch;
 export function CodingAgentToken(data: unknown): data is import('../contracts/generated').CodingAgentToken;
+export function AgentCheckInput(data: unknown): data is import('../contracts/generated').AgentCheckInput;
+export function AgentSelection(data: unknown): data is import('../contracts/generated').AgentSelection;
+export function AgentCheck(data: unknown): data is import('../contracts/generated').AgentCheck;
+export function AgentSettingsTarget(data: unknown): data is import('../contracts/generated').AgentSettingsTarget;
 export function CapabilitySettings(data: unknown): data is import('../contracts/generated').CapabilitySettings;
 export function CodingAgentTokenChange(data: unknown): data is import('../contracts/generated').CodingAgentTokenChange;
 export function CodingAgentTokenResult(data: unknown): data is import('../contracts/generated').CodingAgentTokenResult;
@@ -240,6 +245,9 @@ export function SetupStatus(data: unknown): data is import('../contracts/generat
 export function SetupResult(data: unknown): data is import('../contracts/generated').SetupResult;
 export function LiveSelectionStatus(data: unknown): data is import('../contracts/generated').LiveSelectionStatus;
 export function LiveSettings(data: unknown): data is import('../contracts/generated').LiveSettings;
+export function CallLimitsInput(data: unknown): data is import('../contracts/generated').CallLimitsInput;
+export function CallLimitValue(data: unknown): data is import('../contracts/generated').CallLimitValue;
+export function CallLimits(data: unknown): data is import('../contracts/generated').CallLimits;
 export function EarconSettingsInput(data: unknown): data is import('../contracts/generated').EarconSettingsInput;
 export function EarconSettings(data: unknown): data is import('../contracts/generated').EarconSettings;
 export function BrowserSettingsInput(data: unknown): data is import('../contracts/generated').BrowserSettingsInput;

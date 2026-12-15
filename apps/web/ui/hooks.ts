@@ -50,6 +50,7 @@ const callStatusEvents = new Set([
   'live.ready',
   'live.transportRenewed',
   'provider.close_requested',
+  'config.changed',
 ]);
 
 /** `generation` restarts the stream after the selected conversation changed. */

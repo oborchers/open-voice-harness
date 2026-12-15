@@ -15,6 +15,7 @@ import type { HearingOutput } from '../audio/hearing-capture';
 import { rtcMeter } from './rtc-meter';
 import type { RtcEnvironment } from './rtc';
 import { captureMicrophone } from './microphones';
+import { routeAudio } from './audio-output';
 
 export interface DeviceEnvironment {
   context(): AudioContext;
@@ -23,6 +24,7 @@ export interface DeviceEnvironment {
   model(): Promise<ProbabilityModel>;
   asset: AudioAsset;
   rtc?: RtcEnvironment;
+  audioOutput?: string;
   devices?(): Promise<MediaDeviceInfo[]>;
   watchDevices?(changed: () => void): () => void;
 }
@@ -69,6 +71,7 @@ export class BrowserDevice implements VoiceDevice {
   private setup: Promise<void> | undefined;
   private ducking: AudioWelcome['player']['ducking'];
   private duckingAllowed = true;
+  private outputSink = '';
   private suspecting = false;
   private duckingActive = false;
   private duckProbability = 0;
@@ -107,7 +110,10 @@ export class BrowserDevice implements VoiceDevice {
       if (!this.closed) await this.openMicrophone();
     }
     if (this.closed) return;
-    await this.context.audioWorklet.addModule('/worklet.js');
+    await Promise.all([
+      this.context.audioWorklet.addModule('/worklet.js'),
+      this.environment.audioOutput ? this.routeContext() : undefined,
+    ]);
     if (this.closed) return;
     this.player = this.environment.node(this.context);
     this.player.port.onmessage = ({ data }: MessageEvent<WorkletEvent>) => this.message(data);
@@ -176,7 +182,7 @@ export class BrowserDevice implements VoiceDevice {
       this.pendingStream = undefined;
       this.attach(next);
       previous?.getTracks().forEach((track) => track.stop());
-      await this.defaultOutput();
+      await Promise.all([this.routeContext(), this.rtc?.routeOutput()]);
       await this.updateDucking();
       if (generation !== this.captureGeneration) return;
       this.events.state({
@@ -218,19 +224,8 @@ export class BrowserDevice implements VoiceDevice {
     }
     await Promise.all(work);
   }
-  private async defaultOutput(): Promise<void> {
-    // Both output paths follow the OS default. Preserve confirmed-speech mute.
-    const context = this.context as AudioContext & { setSinkId?(id: string): Promise<void> };
-    try {
-      await context.setSinkId?.('');
-    } catch {
-      // Output reset is best effort. Capture has already been replaced successfully.
-    }
-    try {
-      await this.rtc?.defaultOutput();
-    } catch {
-      // Keep using the browser's default route without reporting a capture failure.
-    }
+  private async routeContext(): Promise<void> {
+    this.outputSink = await routeAudio(this.context, this.environment.audioOutput ?? '');
   }
   private post(control: WorkletControl): void {
     this.player?.port.postMessage(control);
@@ -252,6 +247,7 @@ export class BrowserDevice implements VoiceDevice {
             ),
         },
         this.tapForCapture,
+        this.environment.audioOutput,
       );
       this.rtc.configure(welcome);
     }
@@ -313,6 +309,7 @@ export class BrowserDevice implements VoiceDevice {
       this.ducking,
       stream?.getAudioTracks()[0]?.getSettings(),
       devices,
+      this.rtc?.outputSink ?? this.outputSink,
     );
     this.duckingAllowed = decision.duckingAllowed;
     this.rtc?.allowDucking(this.duckingAllowed);
@@ -348,7 +345,9 @@ export class BrowserDevice implements VoiceDevice {
     await this.recovering;
     if (!this.stream || !this.rtc) return;
     this.rtcProviderReady(false);
-    return this.rtc.offer(this.stream);
+    const offer = await this.rtc.offer(this.stream);
+    await this.updateDucking();
+    return offer;
   }
   answer(sdp: string): Promise<void> {
     return this.rtc?.answer(sdp) ?? Promise.resolve();

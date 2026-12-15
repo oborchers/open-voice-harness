@@ -168,6 +168,8 @@ function fakeEnv(queries: string[] = []): FakeEnv {
   let setupProgress: SetupProgress | undefined;
   const env: FakeEnv = {
     microphoneMeter: () => Promise.resolve({ level: () => 0.4 }),
+    outputs: { supported: () => false, list: () => Promise.resolve([]) },
+    testOutput: () => Promise.resolve(),
     microphones: {
       list: () => Promise.resolve([]),
       allow: () => Promise.resolve([]),
@@ -450,6 +452,14 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
         ],
       })),
     saveSetup: () => Promise.resolve({ status: 'ready', store: 'env' }),
+    callLimits: () =>
+      Promise.resolve({
+        safetyCloseAfterSeconds: { seconds: 600, inheritedSeconds: 600, origin: 'defaults' },
+        maxCallSeconds: { seconds: 7200, inheritedSeconds: 7200, origin: 'defaults' },
+        scope: 'folder-profile',
+        applies: 'next-call',
+      }),
+    saveCallLimits: () => Promise.reject(new Error('Unexpected call limits save')),
     earconSettings: () => Promise.resolve(sounds),
     saveEarconSettings: (overrides) => {
       const values = {
@@ -566,6 +576,13 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
       run(`change ${JSON.stringify(change)}`, () => value.capabilities),
     applyCapabilities: () =>
       run('apply', () => (value.capabilities = { ...value.capabilities, pending: false })),
+    selectAgent: (preferredAgent) =>
+      run(
+        `select agent ${preferredAgent}`,
+        () => (value.capabilities = { ...value.capabilities, preferredAgent }),
+      ),
+    checkAgent: (agent) =>
+      run(`check agent ${agent}`, () => ({ status: 'passed', detail: 'Fixture handshake' })),
     codingAgentToken: (change) =>
       run(`token ${JSON.stringify(change)}`, () => ({
         settings: value.capabilities,

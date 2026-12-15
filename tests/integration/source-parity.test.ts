@@ -252,7 +252,7 @@ base_url="${peer.url}"
   },
 );
 
-function largeCatalog(backendPrompt?: string) {
+function largeCatalog(backendPrompt?: string, contextLimit?: number) {
   const opts = workspace(`[profile]
 ${backendPrompt ? `backend_prompt=${JSON.stringify(backendPrompt)}` : ''}
 [profile.live]
@@ -261,6 +261,7 @@ adapter="gpt-live"
 model="gpt-live-1.1"
 responsesModel="fixture"
 transport="websocket"
+${contextLimit === undefined ? '' : `contextLimit=${contextLimit}`}
 [profile.tools]
 enabled=["agent_list", "agent_submit", "read_live_instructions"]
 `);
@@ -335,6 +336,31 @@ test('GPT-Live delegates catalog questions and pages only deferred rule files', 
   );
   expect(delegation.responses.instructions).toContain('[Instruction source 1:');
   expect(delegation.responses.instructions).toContain('complete-catalog-reviewer');
+});
+
+test('GPT-Live pages the complete catalog when it cannot fit in Responses startup', async () => {
+  const opts = largeCatalog('Delegation fixture', 20000);
+  const voice = voicePeer();
+  const app = start(opts, { liveSockets: voice.factory });
+  close.push(() => app.close());
+  await voiceConnect(app.url);
+  const { instructions, delegation } = voice.requests.find(({ session }) => session)!.session!;
+  for (const prompt of [instructions, delegation.responses.instructions]) {
+    expect(prompt).toContain('[Instruction source 1: skill and agent catalog]');
+    expect(prompt).not.toContain('fixture-219');
+  }
+  const pages: string[] = [];
+  let offset: number | null = 0;
+  while (offset !== null) {
+    const page = await app.tools.invoke('read_live_instructions', { source: 1, offset });
+    const result = outcome(page).result as { text: string; nextOffset: number | null };
+    pages.push(result.text);
+    offset = result.nextOffset;
+  }
+  const parsed = JSON.parse(pages.join('')) as { skill_catalog: { skills: { name: string }[] } };
+  expect(parsed.skill_catalog.skills.map(({ name }) => name).sort()).toEqual(
+    app.sources.skills.map(({ name }) => name).sort(),
+  );
 });
 
 test('trust excludes native project sources and permits ancestor discovery only inside a trusted boundary', () => {

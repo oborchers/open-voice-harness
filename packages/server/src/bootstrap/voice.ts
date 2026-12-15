@@ -1,5 +1,5 @@
+import { liveVoice, matchesVoice } from './live-selection-changes';
 import { conversationSummary } from './summary';
-import { profileText } from '@ovh/core';
 import type { Store } from '@ovh/core';
 import type {
   LiveAdapter,
@@ -25,7 +25,7 @@ import { LastClient } from '../ingress/lease';
 import { liveHttp, liveSockets, scheduler } from '../platform/provider';
 import { clock, digest, newToken } from '../platform/runtime';
 import { clientToolAllowed } from './client-policy';
-import { instructionCore, instructionReader, planLiveInstructions } from './live-instructions';
+import { instructionCore, planLiveInstructions } from './live-instructions';
 import type { instructionSources } from './live-instructions';
 
 export function liveAdapter(
@@ -107,29 +107,13 @@ export function voiceRelay(
       const timestamp = resolved.summary
         ? `${clock.now()} ${Intl.DateTimeFormat().resolvedOptions().timeZone}`
         : undefined;
-      const plan = planLiveInstructions(
+      const { connection } = planLiveInstructions(
         instructionCore(loaded, timestamp),
         tools.instructions(),
         resolved,
         available,
       );
-      return {
-        instructions: profileText(plan.instructions),
-        providerGen: 0,
-        history: [],
-        ...(tools.language ? { language: tools.language } : {}),
-        ...resolved.connection,
-        ...available,
-        tools: available.tools.filter(
-          ({ name }) => name !== instructionReader || plan.delivery === 'reference',
-        ),
-        ...(plan.instructionOverflow
-          ? { instructionOverflow: profileText(plan.instructionOverflow) }
-          : {}),
-        ...(plan.backendInstructions
-          ? { backendInstructions: profileText(plan.backendInstructions) }
-          : {}),
-      };
+      return { ...connection, ...(tools.language ? { language: tools.language } : {}) };
     },
   });
 }
@@ -176,4 +160,62 @@ export function voiceToolCatalog(
       ),
     hostedTools: hosted,
   };
+}
+
+interface ReasoningProvider {
+  resolved(): ResolvedLive;
+  profile(): RuntimeConfig['profile'];
+  adapterId(): string;
+  current(): LiveAdapter;
+}
+
+export function activeCallReasoning(
+  ready: () => boolean,
+  provider: ReasoningProvider,
+  selected: () => import('@ovh/core/contracts').LiveVoiceSelection,
+  dispatcherOverride: boolean,
+) {
+  return () => {
+    if (!ready()) return {};
+    const selectable = supportsReasoningChange(provider, selected);
+    return {
+      callReasoningApplies: selectable ? ('next-response' as const) : ('next-call' as const),
+      ...callReasoning(provider, dispatcherOverride, selectable),
+    };
+  };
+}
+
+function callReasoning(
+  provider: ReasoningProvider,
+  dispatcherOverride: boolean,
+  selectable: boolean,
+): Pick<import('@ovh/core/contracts').LiveSettings, 'callReasoning'> {
+  const active = provider.resolved();
+  const { connection, delegationSelection, needsDispatcher } = active;
+  if (needsDispatcher && dispatcherOverride) return {};
+  const usesVoiceModel = !needsDispatcher && !delegationSelection;
+  const accepted = provider.current().delegationModel?.();
+  const model = needsDispatcher
+    ? provider.profile().dispatcher?.model
+    : accepted === null
+      ? undefined
+      : (accepted ?? delegationSelection?.model ?? connection.model);
+  return model
+    ? {
+        callReasoning: {
+          model,
+          ...(usesVoiceModel ? { usesVoiceModel: true } : {}),
+          ...(selectable ? { selectable: true } : {}),
+        },
+      }
+    : {};
+}
+
+function supportsReasoningChange(
+  provider: ReasoningProvider,
+  selected: () => import('@ovh/core/contracts').LiveVoiceSelection,
+) {
+  const active = provider.resolved();
+  if (!active.delegationUpdate || !provider.current().updateDelegation) return false;
+  return matchesVoice(liveVoice(provider.adapterId(), active), selected());
 }

@@ -124,6 +124,10 @@ export const parseAttachmentUpload = (value: unknown) =>
 
 export const parseCapabilityChange = (value: unknown) =>
   assertValid(validators.CapabilityChange, value, 'capability change');
+export const parseAgentCheck = (value: unknown) =>
+  assertValid(validators.AgentCheckInput, value, 'agent check');
+export const parseAgentSelection = (value: unknown) =>
+  assertValid(validators.AgentSelection, value, 'agent selection');
 export const parseCodingAgentTokenChange = (value: unknown) =>
   assertValid(validators.CodingAgentTokenChange, value, 'coding agent token change');
 
@@ -136,6 +140,8 @@ export const parseLiveSettingsInput = (value: unknown): import('./contracts').Li
 export const parseSkillSettingsInput = (value: unknown) =>
   assertValid(validators.SkillSettingsInput, value, 'skill settings');
 
+export const parseCallLimitsInput = (value: unknown): import('./contracts').CallLimitsInput =>
+  assertValid(validators.CallLimitsInput, value, 'call limits');
 export const parseEarconSettingsInput = (
   value: unknown,
 ): import('./contracts').EarconSettingsInput =>

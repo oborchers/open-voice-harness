@@ -42,7 +42,7 @@ export function SettingSelect({
           <Select.Content
             position="popper"
             sideOffset={5}
-            className="z-[70] max-h-64 min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-xl border border-line bg-raise shadow-lg"
+            className="z-[70] max-h-64 max-w-[var(--radix-select-content-available-width)] min-w-[min(var(--radix-select-trigger-width),var(--radix-select-content-available-width))] overflow-hidden rounded-xl border border-line bg-raise shadow-lg"
           >
             <Select.Viewport className="p-1">
               {options.map((option) => (
@@ -51,9 +51,11 @@ export function SettingSelect({
                   value={option.value}
                   disabled={option.disabled}
                   data-value={option.value}
-                  className="relative flex min-h-10 cursor-pointer items-center rounded-lg pr-9 pl-3 text-sm text-ink outline-none data-highlighted:bg-soft data-disabled:opacity-50"
+                  className="relative flex min-h-10 cursor-pointer items-center rounded-lg py-2 pr-9 pl-3 text-sm text-ink outline-none data-highlighted:bg-soft data-disabled:opacity-50"
                 >
-                  <Select.ItemText>{option.label}</Select.ItemText>
+                  <Select.ItemText className="min-w-0 wrap-anywhere">
+                    {option.label}
+                  </Select.ItemText>
                   <Select.ItemIndicator className="absolute right-3">
                     <Check className="size-4" />
                   </Select.ItemIndicator>

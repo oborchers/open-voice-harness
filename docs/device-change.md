@@ -1,15 +1,21 @@
-# Default audio device recovery
+# Audio devices and recovery
 
-The browser reacquires the processed default microphone after `devicechange`, an
-ended capture track, or the audio context returning to running. It replaces the
-existing RTC sender track and connects the new capture to the same worklet used
-by Silero. It keeps the peer, remote meter, playback epoch, interruption state
-and provider session. Supported output sinks reset to the OS default.
+Settings > Device saves the microphone and audio output for the next call in this
+browser. The microphone meter uses the same capture request as a call. The test
+sound uses the saved output when the browser supports routing both playback
+paths. Both checks run locally, and leaving Device releases test audio.
+
+After `devicechange`, an ended capture track, or the audio context returning to
+running, the browser reacquires the microphone selected for the call. A missing
+microphone falls back to the system default. A permission refusal stays an error.
+Recovery replaces the existing RTC sender track and connects the new capture to
+the same worklet used by Silero. It keeps the peer, remote meter, playback epoch,
+interruption state and provider session. Recovery reapplies the saved output.
+Ducking uses the output actually routed by the browser.
 
 Recovery requests are serialized and superseded requests release unused capture.
 An already successful sender swap retains its track until a later swap succeeds,
-even if a newer capture request fails. Sink reset failures are best effort and
-do not hide successful capture recovery.
+even if a newer capture request fails. A failed output switch leaves capture recovery intact.
 Ending the conversation also stops a replacement waiting in `replaceTrack`.
 Temporary missing capture leaves the conversation alive. A later device event or
 context resume retries. An incompatible track is reported as
@@ -19,7 +25,7 @@ session. This does not promise automatic renegotiation for incompatible formats.
 A successful replacement emits `deviceChangeReason`, `previousDevice` and
 `nextDevice` in diagnostics and the report timeline. Device identities are
 represented by types only. No private device labels or identifiers are logged.
-Browsers without `setSinkId` follow the OS default output.
+Browsers without sink selection on both playback paths use the system output.
 
 ## Reproduction and evidence
 

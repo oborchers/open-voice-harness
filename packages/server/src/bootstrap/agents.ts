@@ -49,6 +49,7 @@ export function agentRuntime(ports: {
   cwd: string;
   trustedAgentFolders?: ReadonlySet<string>;
   adapters: AgentPorts;
+  preferredAgent?: (() => string | null) | undefined;
   attachments?: (
     ids: import('@ovh/core/contracts').AttachmentId[],
   ) => import('@ovh/core/contracts').AttachmentContent[];
@@ -258,6 +259,7 @@ function registration(
   return {
     startTimeoutMs: instance.managesLifecycle ? 0 : (config.startTimeoutMs ?? 30_000),
     workingFolders: instance.workingFolders,
+    check: instance.check,
     executionRoute: instance.executionRoute ?? 'unknown',
     model: config.model?.model ?? config.acpSession?.model ?? config.harness_model,
   };
@@ -292,6 +294,7 @@ function taskService(
     inputs,
     attention,
     principal: (name) => ports.config.profile.agents?.[name]?.sender ?? name,
+    preferredAgent: ports.preferredAgent,
     scheduler,
     startFailure: ports.config.profile.strings['agent_start_failed'] ?? '',
     cancellation: {

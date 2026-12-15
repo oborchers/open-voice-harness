@@ -5,6 +5,8 @@ import type { CallDiagnostics } from '../platform/call-diagnostics';
 import { keepAwakeKey } from '../platform/mobile-call';
 import type { MobileCall } from '../platform/mobile-call';
 import type { CallState } from '../state/call';
+import { useDeviceList } from './audio-device-setting';
+import { OutputSetting } from './output-setting';
 import { MicrophoneSetting } from './microphone-setting';
 
 export function AudioRecovery({
@@ -66,17 +68,25 @@ function TestLog({ diagnostics }: { diagnostics: CallDiagnostics }) {
 
 export function DeviceOptions({
   env,
+  calling,
   mobile,
   diagnostics,
 }: {
   env: BrowserEnv;
+  calling: boolean;
   mobile?: MobileCall;
   diagnostics?: CallDiagnostics;
 }) {
   const [wake, setWake] = useState(() => mobile?.keepAwake() ?? false);
+  const { devices, refresh } = useDeviceList(env.outputs.list, env.microphones.watch);
   return (
     <div className="space-y-6">
-      <MicrophoneSetting env={env} />
+      <p className="text-sm text-muted">
+        Device choices are saved in this browser. The microphone check and test sound run here
+        without starting a call.
+      </p>
+      <MicrophoneSetting env={env} calling={calling} accessChanged={refresh} />
+      <OutputSetting env={env} devices={devices} calling={calling} />
       {mobile?.canWake && (
         <label className="flex min-h-11 items-center gap-3 text-sm text-ink">
           <input

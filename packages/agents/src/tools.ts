@@ -49,6 +49,14 @@ function folderSelection(args: { [key: string]: JsonValue }): FolderSelection {
     ...(typeof folder === 'string' ? { workingFolder: folder } : {}),
   };
 }
+function target(args: Record<string, JsonValue>): string {
+  const name = args['agent'];
+  if (typeof name !== 'string')
+    throw new InputError(
+      'Name an agent or choose a default in Settings. For an existing task, name its original agent.',
+    );
+  return name;
+}
 export function agentToolCatalog(options: {
   approvalMode: boolean;
   askAnswer: boolean;
@@ -88,12 +96,14 @@ export function registerAgentTools(ports: {
     agent_list: () => Promise.resolve(ports.agents.list()),
     agent_tasks: (args) => listTasks(ports, Number(args['offset'] ?? 0)),
     agent_start: (args) => ports.agents.start(text(args['agent'])),
-    agent_working_folder: (args) =>
-      Promise.resolve({ ...ports.workingFolder!(text(args['agent']), folderSelection(args)) }),
+    agent_working_folder: (args) => {
+      const agent = target(args);
+      return Promise.resolve({ agent, ...ports.workingFolder!(agent, folderSelection(args)) });
+    },
     agent_submit: (args, voiceCallId) =>
       Promise.resolve({
         ...ports.agents.submit(
-          text(args['agent']),
+          target(args),
           ports.prompt(text(args['prompt'])),
           text(args['idempotency_key']),
           attachmentIds(args['attachments']),

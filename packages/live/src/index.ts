@@ -19,7 +19,12 @@ export {
   summaryKeySlot,
 } from './summary';
 export { FakeSummarizer } from './summary';
-export { liveAdapterDefinitions, registerLiveAdapter, geminiSocketUrl } from './registry';
+export {
+  liveAdapterDefinitions,
+  registerLiveAdapter,
+  geminiSocketUrl,
+  liveStartupContextSize,
+} from './registry';
 export { gptAuthorization, gptSocketOptions } from './gpt-transport';
 export { liveProviderHostedTools } from './responses-selection';
 export { gptWebRtcProvider } from './gpt-webrtc-provider';

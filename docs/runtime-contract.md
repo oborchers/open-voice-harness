@@ -156,7 +156,7 @@ existing `[profile]` configuration keys still work in configuration files.
 
 ### SQLite schema version
 
-The current development build uses SQLite schema version 6. The last entry in the
+The current development build uses SQLite schema version 8. The last entry in the
 [migration register](../packages/core/src/migrations/index.ts) determines the
 version for a given build. Startup and token commands apply the same migrations
 to a fresh database or upgrade an older one in place.
@@ -169,6 +169,12 @@ Version 6 records call intervals independently of the diagnostic log, recovers
 intervals from retained call events, and indexes usage by conversation. An
 interval with no confirmed end remains incomplete. Earlier diagnostic events
 stay available in their conversation reports.
+Version 7 records whether title generation was attempted and whether the
+current title came from the user or a model.
+Version 8 indexes embedded files in the stored answers from Agent Client Protocol
+tasks, including older results. Each index entry points to its original task
+and output record. Downloads read that record's bytes. Deleting the task
+removes its file references with its journal.
 
 OVH rejects newer versions and unversioned databases with existing schema objects.
 The error reports the database path and the found and expected versions. The
@@ -570,7 +576,14 @@ settings under `[profile.idle]` control the call:
 | `maxCallSeconds`           |    7200 | End the call after this much wall-clock time, including disconnects, standby and computer sleep.                |
 | `reconnectActivitySeconds` |     300 | Allow a planned handover while work is running or after activity within this many seconds.                      |
 
-Set any of these to zero to disable it. The browser speaks the profile's
+Set any of these to zero to disable it. Settings > Models edits the inactivity
+and total duration limits for the current working folder and profile. The
+server exposes the effective values, their sources and the inherited values
+through `GET /v1/settings/call-limits`. A browser operator can replace the two
+overrides with `PUT /v1/settings/call-limits`; omit a limit to inherit the
+configured value. Changes apply when the next call starts.
+
+The browser speaks the profile's
 `call_idle_warning` before an idle hangup when it can play speech. Select
 **Continue** or resume the conversation to reset the idle deadline.
 Transcript and turn events and typed input count as conversation activity.
@@ -607,7 +620,9 @@ connection. Remote OAuth clients cannot use this operation.
 The workspace shows the current call on each signed-in browser for the same
 operator. `GET /v1/call` returns `{"call": null}` when that operator has no call.
 Otherwise it returns the conversation ID and title, the call ID, elapsed
-seconds, and one of `connecting`, `ready`, `idle`, or `disconnected`. The
+seconds, and one of `connecting`, `ready`, `idle`, or `disconnected`. When
+available, `voice` identifies the call's adapter, transport and model. A
+connecting call reports the combination it is opening. The
 optional device family comes from the audio client's user agent when it
 explicitly identifies an iPhone, iPad, or Android device.
 
@@ -1023,8 +1038,9 @@ Browser exceptions are explicit method/path pairs:
   tokens, command lines and credentials. If this server cannot offer local
   editing, the snapshot includes a relative display path to `profile.toml`.
 - `GET` and `PUT` for `/v1/settings/approvals`, `/v1/settings/earcons` and `/v1/settings/live`.
-- `GET` and `PUT` for `/v1/settings/capabilities`, `POST /v1/settings/capabilities/apply`
-  and `POST /v1/settings/coding-agents`. These also require the local operator:
+- `GET` and `PUT` for `/v1/settings/capabilities`, `POST /v1/settings/capabilities/apply`,
+  `POST /v1/settings/coding-agents`, `POST /v1/settings/agent-check` and
+  `PUT /v1/settings/agent-target`. These also require the local operator:
   a direct loopback request to a loopback server without `public_url`, with no
   bearer or browser sign-in identity.
 - `POST /v1/requests/answer`.
@@ -1040,6 +1056,28 @@ operations return 404. The public browser requires an OIDC session for operator
 actions. Local agent tokens and OAuth clients can use their own messages and
 jobs. Configured HTTP tools are available through voice and through MCP on a
 shared loopback server in the explicit unauthenticated mode.
+
+Agent settings report the actions the active voice catalog and adapter support.
+Task status remains authoritative for a particular task. The connection check
+evaluates the active voice submission policy before contacting an adapter.
+For Agent Client Protocol (ACP), it opens a separate process and sends only
+`initialize`. The launcher may install its adapter package. The reply confirms
+the protocol handshake, while account sign-in, model access and task-specific
+approvals are still unverified. External MCP and direct model agents have no
+configured neutral readiness check. The check never runs submission hooks.
+
+`profile.voice_agent_targets` overrides the local dispatcher's target permission
+per agent. An unset entry inherits `profile.agent_jobs.agents`. The incoming job
+API still requires a client with submit access and a target in that existing list.
+Adding a local agent grants no external submission rights.
+
+The local operator can select a default for new conversation tasks while OVH
+runs. A conversation tool can pass `agent: null` for that default. An explicit
+agent name takes precedence. Retries with the same submission key keep the
+accepted target. OVH clears a default whose handoff permission is no longer
+effective. Pending settings use the current route until applied. Access checks
+and hooks receive the resolved target, and incoming jobs still require an
+explicit name.
 
 `api_port` defaults to 0, selecting an available port. Startup prints the resulting
 address, and `GET /v1/config/effective` on the agent port reports the actual
@@ -2003,13 +2041,14 @@ call journal and external envelopes. Skill origin trust never bypasses the gate.
 Resources always carry `trusted: false`. When a call with a catalog exceeds its
 startup budget, OVH prefers references to `read_live_instructions`. With
 GPT-Live Responses delegation, the voice model delegates catalog questions and
-tasks to the backend when the catalog exceeds the voice budget. The backend
-receives the complete catalog metadata in its startup instructions. GPT-Live can also send
-extra sources as trusted appends when its context budget has room.
+tasks to the backend when the catalog exceeds the voice budget and fits in the
+backend's startup instructions. Otherwise the reader can supply the catalog as
+well. GPT-Live can also send extra sources as trusted appends when its context
+budget has room for the serialized setup and the continuation packets.
 Follow `nextOffset` from zero until it is null to retrieve the resolved source.
-The tool follows the profile tool selection and normal effect gate. If the tool
-is unavailable or the core instructions are too large, the call stops locally
-with file paths and sizes. `ovh doctor` reports both cases. See the
+The tool follows the profile tool selection and normal effect gate. If OVH cannot
+fit the setup using the available delivery methods, the call stops locally
+with file paths and sizes. `ovh doctor` reports the same decision. See the
 [Live capability matrix](live-capabilities.md#long-instruction-sources) for
 provider limits and how OVH estimates them.
 
@@ -2500,16 +2539,18 @@ context returning to running trigger capture recovery. The device serializes
 requests and discards unused captures from superseded requests or a closed session.
 Once a sender swap succeeds, that capture stays live until its successor succeeds,
 even if a newer acquisition fails.
-It reacquires the processed default microphone and uses the existing RTC audio
-sender's `replaceTrack`, then reconnects the same worklet input used by Silero.
+It requests the microphone selected for the call, or the system default when no
+specific device is selected or that device has disappeared. It uses the existing
+RTC sender's `replaceTrack` and reconnects the same worklet input used by Silero.
 It stops the old capture only after replacement. No new offer, provider session,
 conversation, or generation is created. The remote meter, mute state and playback
 epoch stay intact. Offers requested during recovery wait for the capture swap.
 
-Both the device context and RTC audio element reset `setSinkId('')` when that
-API exists. Sink reset failure is best effort and does not hide a successful
-capture replacement. Other browsers follow the operating system's default output.
-There is no device picker or custom output selection. Successful recovery emits
+The device context and RTC audio element use the selected output when the browser
+supports routing both playback paths. If the chosen output cannot be opened, the
+browser tries the system default. Failed output routing leaves successful capture
+replacement intact. Ducking compares the active input with the actual playback
+route. Successful recovery emits
 a `diagnostic` with `deviceChangeReason` (`devicechange`, `track_ended`, or
 `context_resumed`) and `previousDevice`/`nextDevice` device types (`audioinput`,
 or `none` for a missing previous input). These fields appear in the report
@@ -3271,6 +3312,23 @@ language, if set. Send a language tag in `PUT /v1/settings/live` to save it
 for the next call. Omit the field to keep the current choice, or send
 `"language": null` to restore the profile default.
 
+Models displays the current call's voice from `GET /v1/call` alongside the
+saved choices for the next call. Changing the voice adapter, model or
+transport takes effect when the next call starts. Cancel voice change restores
+the current call's combination for the next call. Neither operation ends the
+call or restarts its agent work. If the provider refuses the next call, check
+the key in Settings > API keys or choose an earlier combination in Models,
+then resume the same conversation.
+
+`callReasoning` describes the confirmed reasoning model for the active call when
+it is known. `callReasoningApplies` gives the timing of the next change based
+on the connection, including when a rejection leaves the model unknown. An update to the
+separate GPT-Live Responses model or effort can apply after the provider
+acknowledges the change on a supported voice connection. The `call` member
+reports that update as pending, applied, rejected or saved for the next call.
+Gemini Live handles reasoning with its voice model. See the
+[Live capability matrix](live-capabilities.md) for the applicable combinations.
+
 `GET /v1/settings/rule-files` returns the next selected rule
 files and discovered, allowed skills with their load status to browser
 operators. Paths are relative to the project
@@ -3299,9 +3357,10 @@ The server discovers models using each adapter’s own credential. It caches
 results for five minutes and logs provider lookup failures. Send
 `?catalog=false` on GET or PUT to use the static catalog in the response
 without a provider catalog lookup. The composer uses this option.
-The static catalog
-remains available in the dialog when a lookup fails. A model or voice in the
-profile can be outside the catalog if the provider accepts it.
+The static catalog remains available when a lookup fails. The server filters
+model and transport choices through the same adapter selection checks it uses
+for calls. Where the adapter permits a custom ID, it can be entered directly.
+Custom IDs do not establish support for in-call model updates.
 
 - OpenAI lists models visible to the account without capability metadata. The
   adapter intersects that list with the full-duplex GPT-Live model IDs declared

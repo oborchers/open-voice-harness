@@ -1673,10 +1673,10 @@ test('Settings saves only changed values immediately, shows friendly labels and 
   );
   await click('Setting sources');
   expect(activePanel().textContent).toContain('Saved in Settings');
+  await click('Models');
   expect(combo('Transport').textContent).toContain('WebRTC');
   await choose('Transport', 'websocket');
   expect(saves.at(-1)).toEqual(changed({ voice: 'juni', transport: 'websocket' }));
-  await click('Models');
   await choose('Voice provider', 'fake');
   expect(saves.at(-1)).toEqual({ adapter: 'fake' });
   await choose('Voice provider', 'gpt-live');
@@ -1684,8 +1684,81 @@ test('Settings saves only changed values immediately, shows friendly labels and 
   await click('Voice & audio');
   expect(combo('Voice').dataset['value']).toBe('juni');
   await click('Reset voice');
-  expect(saves.at(-1)).toEqual(changed({}));
+  expect(saves.at(-1)).toEqual(changed({ transport: 'websocket' }));
   expect(combo('Voice').dataset['value']).toBe('nuri');
+});
+
+test('Models restores the active voice combination and explains how to set up an unavailable provider', async () => {
+  const app = fakes();
+  const { initial, saves } = voiceSettings(app);
+  initial.selected = 'fake';
+  initial.adapters[1]!.values.transport = 'websocket';
+  initial.callReasoning = { model: 'confirmed-reasoning' };
+  const call: NonNullable<CallStatus['call']> = {
+    id: 'existing-call',
+    conversationId: conversationId(1),
+    title: 'Release notes',
+    durationSeconds: 30,
+    state: 'connecting',
+    voice: { adapter: 'gpt-live', transport: 'webrtc', model: 'current-custom' },
+  };
+  app.ports.api.callStatus = () => Promise.resolve({ call });
+  await settings(app);
+  expect(activePanel().textContent).toContain(
+    'OpenAI GPT-Live · current-custom · WebRTC · Connecting',
+  );
+  expect(activePanel().textContent).not.toContain('confirmed-reasoning');
+  call.state = 'ready';
+  await push(() => app.env.tick());
+  expect(activePanel().textContent).toContain('Call reasoning · confirmed-reasoning');
+  await click('Cancel voice change');
+  expect(saves.at(-1)).toEqual({ adapter: 'gpt-live', ...changed({ model: 'current-custom' }) });
+  expect(activePanel().textContent).not.toContain('Cancel voice change');
+
+  const unavailable = initial.adapters[1]!;
+  unavailable.selectable = false;
+  unavailable.issues = ['Set the provider key in the profile.'];
+  await push(() => app.status('ready', 'active'));
+  expect(activePanel().textContent).toContain('Set the provider key in the profile.');
+  await click('Manage voice provider API keys');
+  expect(activePanel().textContent).toContain('API keys');
+});
+
+test('Models offers checked voice IDs and deliberately saves a custom ID', async () => {
+  const app = fakes();
+  const { initial, saves } = voiceSettings(app);
+  initial.adapters[0]!.descriptor.settings[0] = {
+    ...field('model', 'Live model', ['gpt-live-1.1', 'gpt-live-1']),
+    customChoice: true,
+    description: 'Provider model ID',
+  };
+  const save = app.ports.api.saveLiveSettings.bind(app.ports.api);
+  app.ports.api.saveLiveSettings = () =>
+    Promise.reject(new ApiError(400, 'Fixture refused the Live model.'));
+  await settings(app);
+  expect(activePanel().textContent).toContain('Provider model ID');
+  await choose('Live model', 'model:gpt-live-1');
+  expect(activePanel().querySelector('[role=alert]')?.textContent).toBe(
+    'Fixture refused the Live model.',
+  );
+  expect(combo('Live model').dataset['value']).toBe('model:gpt-live-1.1');
+  app.ports.api.saveLiveSettings = save;
+  await choose('Live model', 'model:gpt-live-1');
+  expect(saves.at(-1)).toEqual(changed({ model: 'gpt-live-1' }));
+  await choose('Live model', 'custom');
+  const input = activePanel().querySelector<HTMLInputElement>('form input')!;
+  expect(input.value).toBe('');
+  await push(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+      input,
+      'custom-live-id',
+    );
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await click('Use model');
+  expect(saves.at(-1)).toEqual(changed({ model: 'custom-live-id' }));
+  await choose('Live model', 'custom');
+  expect(activePanel().querySelector<HTMLInputElement>('form input')?.value).toBe('custom-live-id');
 });
 
 test('switching between Models and Voice & audio waits for the current save', async () => {
@@ -1917,14 +1990,25 @@ function reasoningFixture(app: Fakes, defaults: AdapterSettingsValues = {}) {
   let fail = false;
   const read = app.ports.api.liveSettings.bind(app.ports.api);
   const save = app.ports.api.saveLiveSettings.bind(app.ports.api);
+  const callStatus = () =>
+    result
+      ? {
+          call: result,
+          callReasoningApplies: 'next-response' as const,
+          ...(result.status === 'applied' ? { callReasoning: { model: result.model } } : {}),
+        }
+      : {};
   app.ports.api.liveSettings = async () => {
     reads++;
     if (fail) throw new Error('Temporary GET failure');
-    return { ...(await read()), ...(result && { call: result }) };
+    return {
+      ...(await read()),
+      ...callStatus(),
+    };
   };
   app.ports.api.saveLiveSettings = async (input) => ({
     ...(await save(input)),
-    ...(result && { call: result }),
+    ...callStatus(),
   });
   return {
     saves,
@@ -2030,7 +2114,9 @@ test('direct GPT-Live text keeps the reasoning picker available during a call', 
   await click('Start conversation');
   expect(page()).toContain('Switching…');
   await click('Choose reasoning model and effort');
-  expect(page()).toContain('Applies from the next answer');
+  expect(page()).toContain(
+    'Supported changes apply to the next answer after the provider confirms.',
+  );
 });
 
 test('Gemini text works at call startup while the settings refresh is pending', async () => {
@@ -2074,7 +2160,7 @@ test('the composer exposes reasoning only for Responses and saves compatible mod
   await render(app);
   expect(page()).toContain('GPT-6 Luna · None');
   await click('Choose reasoning model and effort');
-  expect(page()).toContain('Applies to the next call');
+  expect(page()).toContain('Changes apply when you start the next call.');
   await chooseFrom(reasonSelect('Model'), 'model:gpt-6.3-astra');
   expect(f.saves.at(-1)).toEqual(
     changed({
@@ -2115,6 +2201,67 @@ test('the composer exposes reasoning only for Responses and saves compatible mod
   expect(f.saves.at(-1)).toEqual(changed({ responsesModel: 'custom-responses' }));
 });
 
+test('reasoning settings describe the next answer after a late rejection and the next call for staged voice', async () => {
+  const app = fakes();
+  const f = reasoningFixture(app);
+  f.set({ changeId: 'reasoning-test', model: 'gpt-6.1-terra', status: 'rejected' });
+  let applies: LiveSettings['callReasoningApplies'] = 'next-response';
+  const load = app.ports.api.liveSettings.bind(app.ports.api);
+  app.ports.api.liveSettings = async (catalog) => ({
+    ...(await load(catalog)),
+    callReasoningApplies: applies!,
+  });
+  await settings(app);
+  expect(activePanel().textContent).toContain('The current reasoning model is unconfirmed.');
+  expect(activePanel().textContent).toContain(
+    'Supported changes apply to the next answer after the provider confirms.',
+  );
+  const timingChips = () => activePanel().querySelector('[aria-label="Applies to"]')!.textContent;
+  expect(timingChips()).toContain('Reasoning: next answer');
+  f.set({ changeId: 'staged-test', model: 'gpt-6.3-astra', status: 'next-call' });
+  await click('Voice & audio');
+  await click('Models');
+  expect(activePanel().textContent).toContain('The saved setting applies from the next call.');
+  expect(activePanel().textContent).toContain(
+    'Choose another model or effort to try during this call.',
+  );
+  expect(activePanel().textContent).not.toContain('Supported changes apply to the next answer');
+  expect(timingChips()).not.toContain('Reasoning: next answer');
+  f.set({ changeId: 'applied-test', model: 'gpt-6.1-terra', status: 'applied' });
+  applies = 'next-call';
+  await click('Voice & audio');
+  await click('Models');
+  expect(activePanel().textContent).toContain('Changes apply when you start the next call.');
+});
+
+test.each([false, true])(
+  'the call picker keeps a deferred choice separate from the current model (confirmed=%p)',
+  async (confirmed) => {
+    const app = fakes();
+    const model = 'gpt-6.3-astra';
+    const f = reasoningFixture(app, { responsesModel: model, responsesEffort: 'provider-default' });
+    f.set({ changeId: 'staged-test', model, status: 'next-call' });
+    const load = app.ports.api.liveSettings.bind(app.ports.api);
+    app.ports.api.liveSettings = async (catalog) => ({
+      ...(await load(catalog)),
+      ...(confirmed ? { callReasoning: { model, selectable: true } } : {}),
+    });
+    await render(app);
+    await click('Start conversation');
+    const trigger = get('Choose reasoning model and effort');
+    expect(trigger.textContent?.trim()).toBe(
+      confirmed ? 'Call reasoning · GPT-6.3 Astra' : 'Call reasoning · Unconfirmed',
+    );
+    await click('Choose reasoning model and effort');
+    const popup = reasonSelect('Reasoning effort').closest('[role=dialog]')!;
+    expect(popup.textContent).toContain('The saved setting applies from the next call.');
+    expect(popup.textContent).toContain('Choose another model or effort to try during this call.');
+    expect(popup.textContent).not.toContain('Supported changes apply to the next answer');
+    await chooseFrom(reasonSelect('Reasoning effort'), 'high');
+    expect(f.saves.at(-1)).toEqual(changed({ responsesEffort: 'high' }));
+  },
+);
+
 test('the call picker polls briefly, reads provider status again after reconnect and displays rejection details', async () => {
   const app = fakes();
   const f = reasoningFixture(app);
@@ -2129,7 +2276,9 @@ test('the call picker polls briefly, reads provider status again after reconnect
   await click('Start conversation');
   expect(page()).toContain('Switching…');
   await click('Choose reasoning model and effort');
-  expect(page()).toContain('Applies from the next answer');
+  expect(page()).toContain(
+    'Supported changes apply to the next answer after the provider confirms.',
+  );
   expect(page()).toContain('A running answer may finish with the previous model.');
   f.fail(true);
   await push(() => app.env.tick());
@@ -2137,6 +2286,9 @@ test('the call picker polls briefly, reads provider status again after reconnect
   f.set({ ...change, status: 'applied' });
   await push(() => app.env.tick());
   expect(page()).not.toContain('Switching…');
+  expect(get('Choose reasoning model and effort').textContent).toContain(
+    'Call reasoning · GPT-6.1 Terra · High',
+  );
   f.set({
     ...change,
     status: 'rejected',
@@ -2149,7 +2301,7 @@ test('the call picker polls briefly, reads provider status again after reconnect
   f.set({ ...change, status: 'rejected', message: 'Fixture validation failed.' });
   await push(() => app.status('reconnecting', 'reconnecting'));
   await push(() => app.status('ready', 'active'));
-  expect(page()).toContain('Delegated answers may fail for the rest of this call.');
+  expect(page()).toContain('The current reasoning model is unconfirmed.');
   f.set({ ...change, status: 'next-call' });
   await push(() => app.status('reconnecting', 'reconnecting'));
   await push(() => app.status('ready', 'active'));
@@ -2339,7 +2491,7 @@ test('descriptor renders conditional choices, integers, text and switches and pr
   );
   adapter.descriptor.settings.push({
     key: 'time',
-    label: 'Call time limit',
+    label: 'Voice time budget',
     kind: 'integer',
     writable: 'browser',
     group: 'limits',
@@ -2396,7 +2548,7 @@ test('descriptor renders conditional choices, integers, text and switches and pr
   const count = saves.length;
   await saveInput('Live cost limit', '-0.5');
   expect(saves).toHaveLength(count);
-  await saveInput('Call time limit', '2.5');
+  await saveInput('Voice time budget', '2.5');
   expect(saves.at(-1)?.adapters?.['gpt-live']?.values.time).toBe(150);
   const panel = activePanel().textContent;
   expect(panel.indexOf('Live model')).toBeLessThan(panel.indexOf('Limits'));
@@ -2431,7 +2583,7 @@ test('Device settings keep test recording local and let the user disable the scr
 test('Device settings recover microphone access and keep the selection in this browser', async () => {
   const app = fakes();
   let devices: MediaDeviceInfo[] | undefined;
-  let watch = () => {};
+  const watchers = new Set<() => void>();
   let completePermission: (devices: MediaDeviceInfo[]) => void = () => {};
   let denyPermission: (reason: Error) => void = () => {};
   app.env.store(microphoneKey, 'headset');
@@ -2443,8 +2595,8 @@ test('Device settings recover microphone access and keep the selection in this b
         denyPermission = reject;
       }),
     watch: (changed) => {
-      watch = changed;
-      return () => {};
+      watchers.add(changed);
+      return () => watchers.delete(changed);
     },
   };
   await settings(app);
@@ -2466,7 +2618,7 @@ test('Device settings recover microphone access and keep the selection in this b
   expect(combo('Microphone').textContent).toBe('Microphone 2');
   expect(app.env.stored(microphoneKey)).toBe('usb');
   devices = devices.slice(0, 1);
-  await push(watch);
+  await push(() => watchers.forEach((watch) => watch()));
   expect(combo('Microphone').textContent).toBe('Saved microphone unavailable');
   expect(activePanel().textContent).toContain('The next call uses the system default if');
   await choose('Microphone', 'default');
@@ -3585,3 +3737,147 @@ test('search retries, pages with keyboard focus and opens a saved contribution w
   expect(input.value).toBe('');
   expect(page()).toContain('Recent');
 });
+
+test('Device runs a local microphone check, reports the actual fallback and stops for a call', async () => {
+  const app = fakes();
+  app.env.store(microphoneKey, 'saved');
+  const signals: AbortSignal[] = [];
+  app.env.microphoneMeter = (signal) => {
+    signals.push(signal);
+    if (signals.length === 1) return Promise.reject(new DOMException('Refused', 'NotAllowedError'));
+    return Promise.resolve({ deviceId: 'default-input', level: () => 0.4 });
+  };
+  await settings(app);
+  await click('Device');
+  await click('Test microphone');
+  expect(page()).toContain('Microphone access was blocked');
+  await click('Try microphone again');
+  await push(app.env.tick);
+  expect(page()).toContain('Testing the system default.');
+  expect(document.querySelector('[role=meter]')?.getAttribute('aria-valuenow')).toBe('40');
+  await click('Stop microphone test');
+  expect(signals[1]?.aborted).toBe(true);
+  await click('Test microphone');
+  await push(() => app.status('ready', 'active'));
+  expect(signals[2]?.aborted).toBe(true);
+  expect((get('Test microphone') as HTMLButtonElement).disabled).toBe(true);
+  expect((get('Play test sound') as HTMLButtonElement).disabled).toBe(true);
+  expect(activePanel().querySelector('[role=meter]')).toBeNull();
+  expect(activePanel().textContent).not.toContain('Microphone off');
+  expect(activePanel().textContent).toContain('End the call before testing the microphone.');
+});
+
+test('Device tests or stops the saved output and reports fallback and playback failure', async () => {
+  const app = fakes();
+  const signals: AbortSignal[] = [];
+  const played = Promise.withResolvers<void>();
+  app.env.outputs = {
+    supported: () => true,
+    list: () => Promise.resolve([{ deviceId: 'headset', label: 'Headset' }] as MediaDeviceInfo[]),
+  };
+  app.env.testOutput = (signal, route) => {
+    signals.push(signal);
+    if (signals.length === 1) {
+      route('headset');
+      return played.promise;
+    }
+    if (signals.length === 2) {
+      route('');
+      return played.promise;
+    }
+    if (signals.length === 3) return Promise.reject(new Error('Audio unavailable'));
+    return Promise.resolve();
+  };
+  await settings(app);
+  await click('Device');
+  await choose('Audio output', 'device:headset');
+  await click('Play test sound');
+  expect(page()).not.toContain('could not be opened');
+  await click('Stop test sound');
+  expect(signals[0]?.aborted).toBe(true);
+  await click('Play test sound');
+  expect(page()).toContain('Playing on the system default.');
+  await choose('Audio output', 'default');
+  expect(signals[1]?.aborted).toBe(true);
+  await click('Play test sound');
+  expect(page()).toContain('The test sound could not play.');
+  await click('Play test sound');
+  expect(page()).not.toContain('The test sound could not play.');
+  await push(app.env.hide);
+  expect(get('Play test sound')).toBeDefined();
+});
+
+test('Call time limits save zero, explain their source, retry a failed write and restore inherited limits', async () => {
+  const app = fakes();
+  const initial = await app.ports.api.callLimits();
+  initial.safetyCloseAfterSeconds.origin = 'global';
+  app.ports.api.callLimits = () => Promise.resolve(initial);
+  let failed = false;
+  const saves: import('@ovh/core/contracts').CallLimitsInput[] = [];
+  app.ports.api.saveCallLimits = (value) => {
+    saves.push(value);
+    if (!failed) {
+      failed = true;
+      return Promise.reject(new Error('Offline'));
+    }
+    const result = structuredClone(initial);
+    for (const key of ['maxCallSeconds', 'safetyCloseAfterSeconds'] as const) {
+      if (value[key] !== undefined) {
+        result[key].seconds = value[key];
+        result[key].origin = 'browser-settings';
+      }
+    }
+    return Promise.resolve(result);
+  };
+  await settings(app);
+  const form = activePanel().querySelector<HTMLFormElement>(
+    'form[aria-labelledby=call-time-limits-heading]',
+  )!;
+  const [idle, total] = form.querySelectorAll('input');
+  expect(form.textContent).toContain('Global configuration');
+  expect(form.textContent).toContain('Built-in default');
+  await push(() => {
+    const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!;
+    descriptor.set!.call(idle, '173');
+    idle!.dispatchEvent(new Event('input', { bubbles: true }));
+    descriptor.set!.call(total, '0');
+    total!.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const submit = () => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await push(submit);
+  expect(form.textContent).toContain('Call time limits could not be saved.');
+  await push(submit);
+  expect(saves.at(-1)).toEqual({ safetyCloseAfterSeconds: 173, maxCallSeconds: 0 });
+  expect(form.textContent).toContain('Off · Working folder settings');
+  await click('Use inherited limits');
+  expect(saves.at(-1)).toEqual({});
+  expect(form.textContent).toContain('7200 s · Built-in default');
+});
+
+test.each(['capture', 'denial'] as const)(
+  'Device ignores a late microphone %s after the user stops the check',
+  async (outcome) => {
+    const app = fakes();
+    const pending = Promise.withResolvers<{ level(): number }>();
+    let signal: AbortSignal | undefined;
+    app.env.microphoneMeter = (control) => {
+      signal = control;
+      return pending.promise;
+    };
+    await settings(app);
+    await click('Device');
+    await click('Test microphone');
+    expect(activePanel().textContent).toContain('Allow microphone access in your browser.');
+    await click('Stop microphone test');
+    expect(signal?.aborted).toBe(true);
+    await push(() => {
+      if (outcome === 'capture') pending.resolve({ level: () => 0.9 });
+      else pending.reject(new DOMException('Refused', 'NotAllowedError'));
+    });
+    await push(app.env.tick);
+    expect(document.querySelector('[role=meter]')?.getAttribute('aria-valuenow')).toBe('0');
+    expect(activePanel().textContent).toContain('Microphone off');
+    expect(activePanel().textContent).not.toContain('Microphone access was blocked');
+    expect(get('Test microphone')).toBeDefined();
+  },
+);

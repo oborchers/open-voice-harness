@@ -1,4 +1,5 @@
 import type {
+  AgentCheck,
   CapabilityChange,
   CapabilitySettings,
   CodingAgentTokenChange,
@@ -12,6 +13,8 @@ import type {
 import type {
   AttachmentId,
   CallEnd,
+  CallLimits,
+  CallLimitsInput,
   CallStatus,
   BrowserEffectiveConfig,
   InstructionSettings,
@@ -42,6 +45,8 @@ export interface Api {
   capabilities(): Promise<CapabilitySettings>;
   changeCapabilities(change: CapabilityChange): Promise<CapabilitySettings>;
   applyCapabilities(): Promise<CapabilitySettings>;
+  selectAgent(agent: string | null): Promise<CapabilitySettings>;
+  checkAgent(agent: string): Promise<AgentCheck>;
   codingAgentToken(change: CodingAgentTokenChange): Promise<CodingAgentTokenResult>;
   setupStatus(): Promise<SetupStatus>;
   /** Provider uses and credential sources. Stored values are never returned. */
@@ -60,6 +65,8 @@ export interface Api {
   mcpSignOut(server: string): Promise<void>;
   mcpReloadTools(server: string): Promise<McpToolReload>;
   saveSetup(input: SetupInput): Promise<SetupResult>;
+  callLimits(): Promise<CallLimits>;
+  saveCallLimits(value: CallLimitsInput): Promise<CallLimits>;
   earconSettings(): Promise<import('@ovh/core/contracts').EarconSettings>;
   saveEarconSettings(
     value: import('@ovh/core/contracts').EarconSettingsInput,
@@ -161,11 +168,21 @@ type Json = <T>(path: string, method?: string, body?: unknown) => Promise<T>;
 
 function capabilityApi(
   json: Json,
-): Pick<Api, 'capabilities' | 'changeCapabilities' | 'applyCapabilities' | 'codingAgentToken'> {
+): Pick<
+  Api,
+  | 'capabilities'
+  | 'changeCapabilities'
+  | 'applyCapabilities'
+  | 'codingAgentToken'
+  | 'selectAgent'
+  | 'checkAgent'
+> {
   return {
     capabilities: () => json('/v1/settings/capabilities'),
     changeCapabilities: (change) => json('/v1/settings/capabilities', 'PUT', change),
     applyCapabilities: () => json('/v1/settings/capabilities/apply', 'POST', {}),
+    selectAgent: (agent) => json('/v1/settings/agent-target', 'PUT', { agent }),
+    checkAgent: (agent) => json('/v1/settings/agent-check', 'POST', { agent }),
     codingAgentToken: (change) => json('/v1/settings/coding-agents', 'POST', change),
   };
 }
@@ -200,8 +217,18 @@ function secretApi(
 
 function voiceSettingsApi(
   json: Json,
-): Pick<Api, 'earconSettings' | 'saveEarconSettings' | 'liveSettings' | 'saveLiveSettings'> {
+): Pick<
+  Api,
+  | 'earconSettings'
+  | 'saveEarconSettings'
+  | 'liveSettings'
+  | 'saveLiveSettings'
+  | 'callLimits'
+  | 'saveCallLimits'
+> {
   return {
+    callLimits: () => json('/v1/settings/call-limits'),
+    saveCallLimits: (value) => json('/v1/settings/call-limits', 'PUT', value),
     earconSettings: () => json('/v1/settings/earcons'),
     saveEarconSettings: (value) => json('/v1/settings/earcons', 'PUT', value),
     liveSettings: (includeCatalog) => json(liveSettingsPath(includeCatalog)),

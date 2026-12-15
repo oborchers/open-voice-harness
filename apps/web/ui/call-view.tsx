@@ -76,6 +76,7 @@ export function useCallView({
   );
   return {
     callStatus,
+    displayedCall: activeCall.stale ? null : reported,
     fitted,
     workspace,
     activeConversation: reported?.conversationId,

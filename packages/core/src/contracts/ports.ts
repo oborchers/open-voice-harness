@@ -85,6 +85,8 @@ export interface LiveAdapter {
   power?(state: string): boolean;
   /** Replaces declarations without starting a turn or reconnecting. */
   updateTools?(tools: LiveTool[], rejected: () => void): LiveToolUpdate | Promise<LiveToolUpdate>;
+  /** Last accepted reasoning model, or null when the provider rejected backend validation. */
+  delegationModel?(): string | null | undefined;
   updateDelegation?(
     selection: LiveDelegationSelection,
     changeId: string,

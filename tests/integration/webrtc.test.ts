@@ -9,11 +9,18 @@ import { definition } from '@ovh/tools';
 import { conversationId, effectiveConfig, externalEnvelope, profileText } from '@ovh/core';
 import { LiveConnectionRejected, parseId } from '@ovh/core/contracts';
 import { FakeAgent } from '@ovh/agents';
-import type { AudioWelcome, LiveConnect, LiveSocketEvents } from '@ovh/core/contracts';
+import type {
+  AudioWelcome,
+  CallStatus,
+  LiveConnect,
+  LiveSettings,
+  LiveSocketEvents,
+} from '@ovh/core/contracts';
 import { gptSignaling } from '../live/transport';
 import { configuredLive } from '../live/configured-adapter';
 import { liveInstructionSize } from '../../packages/live/src/instruction-budget';
 import { splitForAppend } from '../../packages/live/src/gpt-injection';
+import { outcome } from './mcp-helpers';
 
 const offer =
   'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\na=ice-pwd:synthetic-offer-password\r\n';
@@ -186,6 +193,57 @@ function peer() {
   };
 }
 const events: LiveSocketEvents = { open() {}, message() {}, error() {}, closed() {} };
+
+test('WebRTC reports its voice and waits for acknowledgment before reporting a reasoning change', async () => {
+  const rtc = peer();
+  const app = start(options(), { webRtc: rtc.provider });
+  cleanup.push(() => app.close());
+  const b = browser(app.url);
+  await b.opened;
+  b.send({ type: 'hello', version: 1, capabilities: ['rtc'], newStart: true });
+  const { clientGen, providerGen, playbackEpoch } = await b.until('welcome');
+  await b.until('rtc.offer_requested');
+  b.send({ type: 'webrtc_offer', clientGen, providerGen, playbackEpoch, sdp: offer });
+  await b.until('ready');
+  const status = (await (await fetch(new URL('/v1/call', app.url))).json()) as CallStatus;
+  expect(status.call?.voice).toEqual({
+    adapter: 'gpt-live',
+    transport: 'webrtc',
+    model: 'gpt-live-1.1',
+  });
+  expect(rtc.requests).toHaveLength(1);
+  const { session } = rtc.requests[0]!.body as { session: Record<string, unknown> };
+  expect(session).toMatchObject({
+    model: 'gpt-live-1.1',
+    delegation: { responses: { model: 'test-backend' } },
+  });
+  expect(session).not.toHaveProperty('delegation.responses.reasoning');
+  expect(session).not.toHaveProperty('wake_policy');
+
+  const settings = new URL('/v1/settings/live?catalog=false', app.url);
+  const update = rtc.wait('session.update');
+  const saved = fetch(settings, {
+    method: 'PUT',
+    headers: { Origin: settings.origin },
+    body: JSON.stringify({
+      adapters: { 'gpt-live': { configVersion: 1, values: { responsesModel: 'gpt-6.2-sol' } } },
+    }),
+  });
+  const request = await update;
+  expect(request['session']).toEqual({
+    delegation: { type: 'responses', responses: { model: 'gpt-6.2-sol' } },
+  });
+  const pending = (await (await fetch(settings)).json()) as LiveSettings;
+  expect(pending.call).toMatchObject({ status: 'pending', model: 'gpt-6.2-sol' });
+  expect(pending.callReasoning?.model).toBe('test-backend');
+  rtc.sockets[0]!.send(
+    JSON.stringify({ type: 'session.updated', client_event_id: request['event_id'] }),
+  );
+  const confirmed = (await (await saved).json()) as LiveSettings;
+  expect(confirmed.call).toMatchObject({ status: 'applied', model: 'gpt-6.2-sol' });
+  expect(confirmed.callReasoning?.model).toBe('gpt-6.2-sol');
+  expect(rtc.requests).toHaveLength(1);
+});
 
 test('GPT-Live WebRTC uses sideband captions for one title through the text connection', async () => {
   const rtc = peer();
@@ -388,6 +446,86 @@ test('WebRTC posts bounded startup instructions when a rule is oversized', async
     { data: { phase: 'instructions_acknowledged' } },
   ]);
 });
+
+for (const delegation of ['responses', 'client'] as const) {
+  for (const lines of [6500, 15500]) {
+    test(`WebRTC starts with ${lines} rule lines and ${delegation} delegation`, async () => {
+      const p = peer();
+      const config = options();
+      if (delegation === 'client') {
+        const path = join(config.home, 'config.toml');
+        const settings = readFileSync(path, 'utf8');
+        writeFileSync(
+          path,
+          settings.replace('responsesModel = "test-backend"', 'delegation = "client"'),
+        );
+      }
+      const rules =
+        'RULE_A\n' +
+        'Use the established workflow for this workspace.\n'.repeat(lines) +
+        '\nENDMARKER';
+      writeFileSync(join(config.home, 'AGENTS.md'), rules);
+      const app = start(config, { webRtc: p.provider });
+      cleanup.push(() => app.close());
+      const b = browser(app.url);
+      await b.opened;
+      b.send({ type: 'hello', version: 1, capabilities: ['rtc'], newStart: true });
+      const { clientGen, providerGen, playbackEpoch } = (await b.until(
+        'welcome',
+      )) as unknown as AudioWelcome;
+      await b.until('rtc.offer_requested');
+      const useReader = delegation === 'responses' || lines === 15500;
+      const continuation = `[Instruction source 1]\n${rules}\n[End of startup instructions]`;
+      const appends = () =>
+        p.commands.filter((frame) => frame['type'] === 'session.instructions.append');
+      const received = useReader
+        ? undefined
+        : p.wait('session.instructions.append', () =>
+            appends()
+              .map((part) => part['content'])
+              .join('')
+              .endsWith('[End of startup instructions]'),
+          );
+      b.send({ type: 'webrtc_offer', clientGen, providerGen, playbackEpoch, sdp: offer });
+      await Promise.all([b.until('ready'), received]);
+      expect(p.requests).toHaveLength(1);
+      const { session } = p.requests[0]!.body as {
+        session: {
+          instructions: string;
+          delegation: { type: string; responses?: { tools: { name: string }[] } };
+        };
+      };
+      const reader = 'read_live_instructions';
+      expect(session.delegation.type).toBe(delegation);
+      expect(session.instructions.includes(reader)).toBe(useReader);
+      if (useReader) {
+        expect(appends()).toEqual([]);
+        if (delegation === 'responses')
+          expect(session.delegation.responses?.tools.map(({ name }) => name)).toContain(reader);
+        let offset: number | null = 0;
+        const chunks: string[] = [];
+        while (offset !== null) {
+          const result = outcome(await app.tools.invoke(reader, { source: 1, offset })).result as {
+            text: string;
+            nextOffset: number | null;
+          };
+          chunks.push(result.text);
+          offset = result.nextOffset;
+        }
+        expect(chunks.join('')).toBe(rules);
+      } else {
+        expect(
+          appends()
+            .map((part) => part['content'])
+            .join(''),
+        ).toBe(continuation);
+      }
+      expect(app.store.events(0).filter((event) => event.type === 'provider.retry')).toEqual([]);
+      b.send({ type: 'finish' });
+      await b.closed;
+    });
+  }
+}
 
 test('real signaling sends the answer before sideband readiness and keeps SDP out of logs', async () => {
   const p = peer();

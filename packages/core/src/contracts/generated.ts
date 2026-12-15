@@ -1441,6 +1441,12 @@ export interface ConfigLayer {
      */
     event_replay_limit?: number;
     approvals?: ApprovalSettings;
+    /**
+     * Per-agent permission for the local voice dispatcher. Unset entries inherit the existing agent_jobs.agents setting.
+     */
+    voice_agent_targets?: {
+      [k: string]: boolean;
+    };
     agent_jobs?: {
       agents?: string[];
       require_idle_voice?: boolean;
@@ -2179,6 +2185,12 @@ export interface RuntimeConfig {
      */
     event_replay_limit?: number;
     approvals?: ApprovalSettings;
+    /**
+     * Per-agent permission for the local voice dispatcher. Unset entries inherit the existing agent_jobs.agents setting.
+     */
+    voice_agent_targets?: {
+      [k: string]: boolean;
+    };
     agent_jobs?: {
       agents?: string[];
       require_idle_voice?: boolean;
@@ -3185,7 +3197,10 @@ export interface AgentStartInput {
  * via the `definition` "AgentSubmitInput".
  */
 export interface AgentSubmitInput {
-  agent: string;
+  /**
+   * Use the named agent, or null for the agent selected in Settings.
+   */
+  agent: string | null;
   prompt: string;
   idempotency_key: string;
   /**
@@ -3206,7 +3221,10 @@ export interface AgentSubmitInput {
  * via the `definition` "AgentWorkingFolderInput".
  */
 export interface AgentWorkingFolderInput {
-  agent: string;
+  /**
+   * Use the named agent, or null for the agent selected in Settings.
+   */
+  agent: string | null;
   /**
    * A directory name from the known local folders or a specific path. Omit or set null to use the configured ACP folder, or inherit the folder of the task being continued.
    */
@@ -3250,6 +3268,15 @@ export interface RequestAnswerToolInput {
   scope: "once" | "task" | "session" | null;
 }
 /**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "LiveVoiceSelection".
+ */
+export interface LiveVoiceSelection {
+  adapter: AdapterName;
+  model?: string;
+  transport: "websocket" | "webrtc";
+}
+/**
  * The current operator's call, including an audio client that can still reconnect.
  *
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -3265,6 +3292,7 @@ export interface CallStatus {
     title: string;
     titleSource?: "manual" | "model";
     state: "connecting" | "ready" | "idle" | "disconnected";
+    voice?: LiveVoiceSelection1;
     /**
      * Seconds since the first audio handshake, including time spent reconnecting.
      */
@@ -3274,6 +3302,14 @@ export interface CallStatus {
      */
     device?: "iPhone" | "iPad" | "Android";
   } | null;
+}
+/**
+ * Connection selected for this call. The call state indicates whether it is ready.
+ */
+export interface LiveVoiceSelection1 {
+  adapter: AdapterName;
+  model?: string;
+  transport: "websocket" | "webrtc";
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -4631,6 +4667,9 @@ export interface CapabilityChange {
     codex?: boolean;
     pi?: boolean;
   };
+  voiceWork?: {
+    [k: string]: boolean;
+  };
   handWork?: {
     claude?: boolean;
     codex?: boolean;
@@ -4673,6 +4712,47 @@ export interface CodingAgentToken {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentCheckInput".
+ */
+export interface AgentCheckInput {
+  agent: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentSelection".
+ */
+export interface AgentSelection {
+  agent: string | null;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentCheck".
+ */
+export interface AgentCheck {
+  status: "passed" | "failed" | "blocked" | "unsupported";
+  detail: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AgentSettingsTarget".
+ */
+export interface AgentSettingsTarget {
+  name: string;
+  source: string;
+  workingFolder?: string;
+  folderSource?: string;
+  executionRoute: AgentExecutionRoute;
+  voice: "allowed" | "ask-to-enable" | "disabled";
+  voiceWork?: boolean;
+  voiceWorkLocked?: boolean;
+  inheritsHandWork?: boolean;
+  handWork: boolean;
+  check: boolean;
+  actions: ("follow-up" | "questions" | "permissions" | "cancel" | "working-folder")[];
+  recovery?: "reattach" | "lost";
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "CapabilitySettings".
  */
 export interface CapabilitySettings {
@@ -4689,6 +4769,8 @@ export interface CapabilitySettings {
   }[];
   allTools: boolean;
   agents: CapabilityAgent[];
+  preferredAgent?: string | null;
+  agentTargets?: AgentSettingsTarget[];
   otherAgents: string[];
   search: CapabilitySearch;
   locked: ("tools" | "agents" | "search" | "handWork")[];
@@ -4910,7 +4992,11 @@ export interface LiveSettings {
     options: string[];
   };
   adapters: LiveAdapterSettings[];
-  call?: LiveSelectionStatus;
+  call?: LiveSelectionStatus1;
+  /**
+   * Where a reasoning change can apply on the current voice connection. Independent of whether its reasoning model is known.
+   */
+  callReasoningApplies?: "next-response" | "next-call";
   /**
    * Reasoning model for the active call, independent of typed input and agent execution.
    */
@@ -4956,6 +5042,52 @@ export interface LiveSettingsDescriptor {
   status: "stable" | "experimental";
   configVersion: number;
   settings: LiveSettingField[];
+}
+/**
+ * Status of the reasoning model or effort change.
+ */
+export interface LiveSelectionStatus1 {
+  changeId: string;
+  status: "applied" | "pending" | "rejected" | "next-call";
+  model: string;
+  reasoningEffort?: "none" | "low" | "medium" | "high" | "xhigh" | "max";
+  message?: string;
+  previousModel?: string;
+}
+/**
+ * Working-folder and profile overrides. Omit a limit to inherit it. Zero disables it.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CallLimitsInput".
+ */
+export interface CallLimitsInput {
+  /**
+   * End a call after this many seconds without speech, typed input or model output. Defaults to 600. Zero disables it.
+   */
+  safetyCloseAfterSeconds?: number;
+  /**
+   * Maximum wall-clock duration of a call, including reconnections. Defaults to 7200. Zero disables it.
+   */
+  maxCallSeconds?: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CallLimitValue".
+ */
+export interface CallLimitValue {
+  seconds: number;
+  origin: string;
+  inheritedSeconds: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "CallLimits".
+ */
+export interface CallLimits {
+  safetyCloseAfterSeconds: CallLimitValue;
+  maxCallSeconds: CallLimitValue;
+  scope: "folder-profile";
+  applies: "next-call";
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

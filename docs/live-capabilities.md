@@ -55,7 +55,7 @@ commentary before the next tool round.
 | Interruption | [Full-duplex speech][openai-live] | Local | A user transcript or 2500 ms of continuous local detector activity triggers the local stop. Profiles can disable the confirmation wait. Browser suspicion ducks on WebRTC and WebSocket. The gain holds for at least 750 ms, with a 300 ms tail and 1000 ms return. Ducking can be disabled. |
 | Stop speech from a button | [Steering instructions][openai-tools] | Unsupported | The [GPT-Live commands][openai-wire] have no speech cancellation command. The button stops local playback. |
 | How tools run | [Responses, Client][openai-tools] | Responses, Client | OVH offers these two modes by design. Decisions delegation has no use case in the voice harness. |
-| Responses backend | [Model-specific effort and live updates][openai-tools] | GPT-6 Luna at setup. On WebRTC and WebSocket, the model and effort can change via `session.update`. | The [Responses model table](#responses-models) gives effort choices and defaults. Client delegation keeps its own backend. |
+| Responses backend | [Model-specific effort and live updates][openai-tools] | GPT-6 Luna at setup. On GPT-Live 1 and 1.1 over WebRTC and WebSocket, the Responses model and effort can change via `session.update`. | The [Responses model table](#responses-models) gives effort choices and defaults. Client delegation keeps its own backend. A custom Live model ID can start a call if accepted by the provider. Its Responses changes apply from the next call because in-call updates are unverified. |
 | Provider-run tools | [Responses tools including web search][openai-tools] | web_search, file_search, code_interpreter, image_generation | Tools run only when the profile enables them. Local shell, computer, patch and remote MCP execution stay behind the local tool gate. |
 | Responses tool rounds | [Multiple calls per response][openai-tools] | Parallel reads and ordered effects | The request passes the provider setting only if set. The server groups calls and finishes the results before continuing. |
 | Responses function rules | [Optional strict mode and tool selection][openai-create] | Optional strict mode and tool selection | Strict mode uses the supported schema projection. All calls still use the local argument validator. |
@@ -196,12 +196,17 @@ The profile prompt, back-channel and agent-task handling stay inline.
 When a call with a skill or agent catalog exceeds the inline budget, OVH
 prefers references when the call can use the reader.
 With Responses delegation, OVH includes the complete catalog metadata in
-`delegation.responses.instructions`. When the catalog exceeds the voice budget,
-the voice prompt tells the model to delegate catalog questions and tasks.
+`delegation.responses.instructions` when it fits the startup context budget.
+When the catalog exceeds the voice budget and fits in Responses, the voice prompt
+tells the model to delegate catalog questions and tasks. A catalog that also
+exceeds the startup context budget is available through the reader.
 Deferred rule files remain available through the reader.
 For other GPT-Live calls with room in the context budget, OVH sends trusted
 continuation packets after `session.started` using
 [`session.instructions.append`][openai-context]. Each packet stays within 500 tokens.
+On both transports, the context estimate counts the serialized setup
+including the Responses instructions and tool declarations, plus the tokens in
+the split continuation packets. OVH uses the same budget when restoring history.
 The provider consumes these packets over time, so the startup prompt tells it to
 wait for the final marker before handling requests. WebRTC media flows independently\nof relay readiness. This prompt instruction is the only control keeping the model\nfrom acting on audio before the continuation arrives. WebRTC sideband reattachment
 keeps the existing continuation. Sessions that need continuation use a fresh

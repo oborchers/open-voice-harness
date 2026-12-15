@@ -382,6 +382,16 @@ test('MCP settings send only the configured server name with each write', async 
   ]);
 });
 
+test('call limits use the working-folder settings endpoint and preserve zero', async () => {
+  const { sent, api } = server(() => Response.json({}));
+  await api.callLimits();
+  await api.saveCallLimits({ safetyCloseAfterSeconds: 0 });
+  expect(sent.map((item) => [item.path, item.method, item.body])).toEqual([
+    ['/v1/settings/call-limits', 'GET', undefined],
+    ['/v1/settings/call-limits', 'PUT', JSON.stringify({ safetyCloseAfterSeconds: 0 })],
+  ]);
+});
+
 test('sound settings stay on the server settings route', async () => {
   const { sent, api } = server(() => Response.json({ values: {} }));
   await api.earconSettings();

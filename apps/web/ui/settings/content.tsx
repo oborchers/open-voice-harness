@@ -13,6 +13,7 @@ import { UnlockAgents } from '../unlock-agents';
 import { UnlockConnect } from '../unlock-connect';
 import { UnlockSearch } from '../unlock-search';
 import { UnlockTools } from '../unlock-tools';
+import { CallLimitOptions } from './call-limits';
 import { ApiKeys } from './api-keys';
 import { Account, Advanced } from './file-pages';
 import { McpServers } from './mcp-servers';
@@ -45,7 +46,13 @@ export function LiveContent({
     <div className={part === 'voice' ? 'mb-8' : undefined}>
       <LoadResult state={preferences.loaded} signIn={signInPath(env.route.path())}>
         {(settings) => (
-          <LiveOptions part={part} settings={settings} changes={preferences} folder={folder} />
+          <LiveOptions
+            part={part}
+            settings={settings}
+            changes={preferences}
+            folder={folder}
+            navigate={env.route.go}
+          />
         )}
       </LoadResult>
     </div>
@@ -59,7 +66,11 @@ export function PageContent({ page, ...props }: ContentProps & { page: PageId })
   const openKeys = () => env.route.replace(pathOf('api-keys'));
   switch (page) {
     case 'models':
-      return null;
+      return (
+        <Loaded load={() => api.callLimits()} signIn={signIn}>
+          {(limits) => <CallLimitOptions initial={limits} api={api} env={env} />}
+        </Loaded>
+      );
     case 'voice':
       return (
         <Loaded load={() => api.earconSettings()} signIn={signIn}>
@@ -105,7 +116,7 @@ export function PageContent({ page, ...props }: ContentProps & { page: PageId })
     case 'api-keys':
       return <ApiKeys api={api} signIn={signIn} />;
     case 'device':
-      return <DeviceOptions {...ports.device} env={env} />;
+      return <DeviceOptions {...ports.device} env={env} calling={props.calling} />;
     case 'diagnostics':
       return <EffectiveConfiguration api={api} signIn={signIn} />;
     case 'personalization':

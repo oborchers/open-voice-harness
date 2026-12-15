@@ -1182,6 +1182,11 @@
             "approvals": {
               "$ref": "#/$defs/ApprovalSettings"
             },
+            "voice_agent_targets": {
+              "type": "object",
+              "additionalProperties": { "type": "boolean" },
+              "description": "Per-agent permission for the local voice dispatcher. Unset entries inherit the existing agent_jobs.agents setting."
+            },
             "agent_jobs": {
               "type": "object",
               "additionalProperties": false,
@@ -1594,6 +1599,11 @@
             },
             "approvals": {
               "$ref": "#/$defs/ApprovalSettings"
+            },
+            "voice_agent_targets": {
+              "type": "object",
+              "additionalProperties": { "type": "boolean" },
+              "description": "Per-agent permission for the local voice dispatcher. Unset entries inherit the existing agent_jobs.agents setting."
             },
             "agent_jobs": {
               "type": "object",
@@ -5312,7 +5322,8 @@
       "additionalProperties": false,
       "properties": {
         "agent": {
-          "type": "string"
+          "type": ["string", "null"],
+          "description": "Use the named agent, or null for the agent selected in Settings."
         },
         "prompt": {
           "type": "string"
@@ -5346,7 +5357,8 @@
       "additionalProperties": false,
       "properties": {
         "agent": {
-          "type": "string"
+          "type": ["string", "null"],
+          "description": "Use the named agent, or null for the agent selected in Settings."
         },
         "working_folder": {
           "type": ["string", "null"],
@@ -5442,6 +5454,16 @@
     "MessagePriority": {
       "enum": ["now", "pause", "silent"]
     },
+    "LiveVoiceSelection": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "adapter": { "$ref": "#/$defs/AdapterName" },
+        "model": { "type": "string" },
+        "transport": { "enum": ["websocket", "webrtc"] }
+      },
+      "required": ["adapter", "transport"]
+    },
     "CallStatus": {
       "type": "object",
       "description": "The current operator's call, including an audio client that can still reconnect.",
@@ -5461,6 +5483,10 @@
                 "title": { "type": "string" },
                 "titleSource": { "enum": ["manual", "model"] },
                 "state": { "enum": ["connecting", "ready", "idle", "disconnected"] },
+                "voice": {
+                  "$ref": "#/$defs/LiveVoiceSelection",
+                  "description": "Connection selected for this call. The call state indicates whether it is ready."
+                },
                 "durationSeconds": {
                   "type": "integer",
                   "minimum": 0,
@@ -8283,6 +8309,10 @@
             }
           }
         },
+        "voiceWork": {
+          "type": "object",
+          "additionalProperties": { "type": "boolean" }
+        },
         "handWork": {
           "type": "object",
           "additionalProperties": false,
@@ -8370,6 +8400,55 @@
       },
       "required": ["id", "sender", "submit"]
     },
+    "AgentCheckInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "agent": { "type": "string", "minLength": 1 }
+      },
+      "required": ["agent"]
+    },
+    "AgentSelection": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "agent": { "type": ["string", "null"], "minLength": 1 }
+      },
+      "required": ["agent"]
+    },
+    "AgentCheck": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "status": { "enum": ["passed", "failed", "blocked", "unsupported"] },
+        "detail": { "type": "string" }
+      },
+      "required": ["status", "detail"]
+    },
+    "AgentSettingsTarget": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "source": { "type": "string" },
+        "workingFolder": { "type": "string" },
+        "folderSource": { "type": "string" },
+        "executionRoute": { "$ref": "#/$defs/AgentExecutionRoute" },
+        "voice": { "enum": ["allowed", "ask-to-enable", "disabled"] },
+        "voiceWork": { "type": "boolean" },
+        "voiceWorkLocked": { "type": "boolean" },
+        "inheritsHandWork": { "type": "boolean" },
+        "handWork": { "type": "boolean" },
+        "check": { "type": "boolean" },
+        "actions": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "enum": ["follow-up", "questions", "permissions", "cancel", "working-folder"] }
+        },
+        "recovery": { "enum": ["reattach", "lost"] }
+      },
+      "required": ["name", "source", "executionRoute", "voice", "handWork", "check", "actions"]
+    },
     "CapabilitySettings": {
       "type": "object",
       "additionalProperties": false,
@@ -8423,6 +8502,11 @@
           "items": {
             "$ref": "#/$defs/CapabilityAgent"
           }
+        },
+        "preferredAgent": { "type": ["string", "null"] },
+        "agentTargets": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/AgentSettingsTarget" }
         },
         "otherAgents": {
           "type": "array",
@@ -9069,7 +9153,12 @@
           }
         },
         "call": {
-          "$ref": "#/$defs/LiveSelectionStatus"
+          "$ref": "#/$defs/LiveSelectionStatus",
+          "description": "Status of the reasoning model or effort change."
+        },
+        "callReasoningApplies": {
+          "enum": ["next-response", "next-call"],
+          "description": "Where a reasoning change can apply on the current voice connection. Independent of whether its reasoning model is known."
         },
         "callReasoning": {
           "type": "object",
@@ -9103,6 +9192,41 @@
         }
       },
       "required": ["selected", "selectedOrigin", "adapters", "applies"]
+    },
+    "CallLimitsInput": {
+      "type": "object",
+      "description": "Working-folder and profile overrides. Omit a limit to inherit it. Zero disables it.",
+      "additionalProperties": false,
+      "properties": {
+        "safetyCloseAfterSeconds": {
+          "$ref": "#/$defs/IdleConfig/properties/safetyCloseAfterSeconds"
+        },
+        "maxCallSeconds": {
+          "$ref": "#/$defs/IdleConfig/properties/maxCallSeconds"
+        }
+      },
+      "required": []
+    },
+    "CallLimitValue": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "seconds": { "type": "number", "minimum": 0, "maximum": 86400 },
+        "origin": { "type": "string" },
+        "inheritedSeconds": { "type": "number", "minimum": 0, "maximum": 86400 }
+      },
+      "required": ["seconds", "origin", "inheritedSeconds"]
+    },
+    "CallLimits": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "safetyCloseAfterSeconds": { "$ref": "#/$defs/CallLimitValue" },
+        "maxCallSeconds": { "$ref": "#/$defs/CallLimitValue" },
+        "scope": { "const": "folder-profile" },
+        "applies": { "const": "next-call" }
+      },
+      "required": ["safetyCloseAfterSeconds", "maxCallSeconds", "scope", "applies"]
     },
     "EarconSettingsInput": {
       "type": "object",
@@ -10513,6 +10637,18 @@
         "response": "CapabilitySettings"
       }
     },
+    "/v1/settings/agent-check": {
+      "post": {
+        "request": "AgentCheckInput",
+        "response": "AgentCheck"
+      }
+    },
+    "/v1/settings/agent-target": {
+      "put": {
+        "request": "AgentSelection",
+        "response": "CapabilitySettings"
+      }
+    },
     "/v1/settings/coding-agents": {
       "post": {
         "request": "CodingAgentTokenChange",
@@ -10560,6 +10696,15 @@
             "schema": { "type": "boolean", "default": true }
           }
         ]
+      }
+    },
+    "/v1/settings/call-limits": {
+      "get": {
+        "response": "CallLimits"
+      },
+      "put": {
+        "request": "CallLimitsInput",
+        "response": "CallLimits"
       }
     },
     "/v1/settings/earcons": {
@@ -10641,12 +10786,12 @@
     "agent_list": {
       "effect": "read",
       "input": "AgentListInput",
-      "description": "List configured agents with actual capabilities and executionRoute. direct_model_api means OVH calls the model API. agent_managed means access is managed outside OVH and may still incur costs. unknown means the route is unverified. Keep these separate from the call reasoning model. Never infer an account, subscription or price."
+      "description": "List configured agents with capabilities and executionRoute. preferred marks the default for new work when the user gives no agent name. direct_model_api means OVH calls the model API. agent_managed means access is managed outside OVH and may still incur costs. unknown means the route is unverified. Keep these separate from the call reasoning model. Never infer an account, subscription or price."
     },
     "agent_working_folder": {
       "effect": "read",
       "input": "AgentWorkingFolderInput",
-      "description": "Preview the directory for one local ACP task without starting anything. Use the user's exact directory name or path. If ambiguous, give the distinguishing parent folders and wait for the user to name one. Do not combine this lookup with agent_submit in the same round. If resolved, tell the user the folder before submitting with the exact returned workingFolder. If the folder is unavailable, ask for a different path."
+      "description": "Preview the directory for one local ACP task without starting anything. Pass null for the selected default, or use the agent the user named. Use the user's exact directory name or path. If ambiguous, give the distinguishing parent folders and wait for the user to name one. Do not combine this lookup with agent_submit in the same round. If resolved, tell the user the folder before submitting with the returned agent and the exact returned workingFolder. If the folder is unavailable, ask for a different path."
     },
     "agent_start": {
       "input": "AgentStartInput",
@@ -10654,7 +10799,7 @@
     },
     "agent_submit": {
       "input": "AgentSubmitInput",
-      "description": "Assign work. The initial startState is starting. A queued task waits for a free slot and starts automatically. Read statusNotice aloud when queued, and do not claim a confirmed start. Say the agent is starting, never running until status confirms it. Acceptance alone is not a confirmed start or completion. First check agent_list for the explicitly requested agent. If absent, name it as unavailable and ask before choosing another. Tell the user the selected agent and its execution route when delegating. For a requested ACP folder, first use agent_working_folder and tell the user the resolved destination. Pass the exact returned workingFolder and never fall back to the default after a folder error. If the route is part of the choice, explain the options before submitting. Use the same idempotency key on replay. If an accepted task fails or its outcome is unknown, report its status. Never automatically resubmit it or substitute another agent or your own model. Do not duplicate delegated research with your own web search; identify separate sources if both occurred."
+      "description": "Assign work. The initial startState is starting. A queued task waits for a free slot and starts automatically. Read statusNotice aloud when queued, and do not claim a confirmed start. Say the agent is starting, never running until status confirms it. Acceptance alone is not a confirmed start or completion. First check agent_list. Use the explicitly requested agent when named. For new work without a named agent, use null if agent_list shows a preferred agent. Ask when no default is selected. When continuing a task, use its original agent. If absent, name it as unavailable and ask before choosing another. Tell the user the selected agent and its execution route when delegating. For a requested ACP folder, first use agent_working_folder and tell the user the resolved destination. Pass the exact returned workingFolder and never fall back to the default after a folder error. If the route is part of the choice, explain the options before submitting. Use the same idempotency key on replay. If an accepted task fails or its outcome is unknown, report its status. Never automatically resubmit it or substitute another agent or your own model. Do not duplicate delegated research with your own web search; identify separate sources if both occurred."
     },
     "agent_status": {
       "input": "AgentTaskInput",
