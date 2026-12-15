@@ -8,7 +8,7 @@ import type {
   TranscriptEntry,
 } from './contracts';
 
-export interface SearchPosition {
+interface SearchPosition {
   ordinal: number;
   sequence: number;
 }
