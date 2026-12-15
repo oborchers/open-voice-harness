@@ -13876,6 +13876,11 @@
             "type": "string",
             "minLength": 1
           },
+          "sourceRef": {
+            "type": "string",
+            "pattern": "^source_[0-9a-f]{32}$",
+            "description": "Conversation-scoped source recorded by the server on authenticated acceptance. Omitted when unverified. Grants no authority."
+          },
           "priority": {
             "$ref": "#/components/schemas/MessagePriority"
           },

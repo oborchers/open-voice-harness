@@ -1,3 +1,4 @@
+import { digest } from '../../packages/server/src/platform/runtime';
 import { expect, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -26,6 +27,7 @@ test('report command selects latest folder session or explicit ID, works offline
       db,
       { now: () => faulty[0]!.time },
       { next: () => `ses_${String(++nextId).padStart(26, '0')}` },
+      { digest },
     );
     const first = store.create(cwd).id;
     const latest = store.create(cwd).id;

@@ -3,7 +3,7 @@ import fc from 'fast-check';
 import { CursorExpired, Store } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
 import type { RuntimeFailure } from '@ovh/core/contracts';
-import { database, harness, clock } from './helpers';
+import { database, digest, harness, clock } from './helpers';
 import { virtualTime } from './time';
 
 test('runtime failures log once and keep a count per category, location, class, session and minute', () => {
@@ -15,8 +15,7 @@ test('runtime failures log once and keep a count per category, location, class, 
     db,
     time.clock,
     { next: (prefix) => `${prefix}_${(++next).toString().padStart(26, '0')}` },
-    undefined,
-    (failure) => log.push(failure),
+    { digest, logFailure: (failure) => log.push(failure) },
   );
   try {
     const first = store.resume('/first').id;

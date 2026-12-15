@@ -1,3 +1,4 @@
+import { digest } from '../../packages/server/src/platform/runtime';
 import { summarySecrets } from '../../packages/server/src/bootstrap/secrets';
 import { start } from '@ovh/server';
 import { expect, test } from 'bun:test';
@@ -15,7 +16,7 @@ test('summary, journal cursor and worst-case reservation survive SQLite reopen',
   const time = virtualTime();
   const ids = { next: () => 'ses_00000000000000000000000001' };
   try {
-    let store = new Store(openDatabase(path), time.clock, ids);
+    let store = new Store(openDatabase(path), time.clock, ids, { digest });
     const id = store.resume('/test').id;
     store.conversation.append(id, 'user', 'Early decision');
     const entry = store.conversation.pending(id)[0]!;
@@ -26,7 +27,7 @@ test('summary, journal cursor and worst-case reservation survive SQLite reopen',
     store.conversation.append(id, 'assistant', 'Unconfirmed output');
     expect(store.conversation.reserve(0.01, 0.01)).toBeDefined();
     store.close();
-    store = new Store(openDatabase(path), time.clock, ids);
+    store = new Store(openDatabase(path), time.clock, ids, { digest });
     expect(store.conversation.read(id).summary?.conversation).toContain('Early decision');
     expect(store.conversation.pending(id)).toMatchObject([
       { role: 'assistant', text: 'Unconfirmed output' },

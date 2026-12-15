@@ -254,14 +254,19 @@ export class Messages {
     ask?: AskInput,
     transcript?: Partial<TranscriptInput>,
   ): MessageId {
+    const { store, sessionId } = this.ports;
     const id = parseId('msg', this.ports.ids.next('msg'));
-    this.ports.store.putRecord({
+    const sourceRef = store.conversations.modelHistory.sourceReference(
+      sessionId,
+      details.principal,
+    );
+    store.putRecord({
       id,
-      sessionId: this.ports.sessionId,
+      sessionId,
       state: 'queued',
-      data: jsonValue(details),
+      data: jsonValue({ ...details, ...(sourceRef && { sourceRef }) }),
     });
-    this.ports.store.transcript(this.ports.sessionId, {
+    store.transcript(sessionId, {
       role: 'agent',
       origin: 'agent',
       text: details.text,
@@ -280,9 +285,9 @@ export class Messages {
         details: { messageId: id },
         ...(details.expiresAt === undefined ? {} : { expiresAt: details.expiresAt }),
       };
-      this.ports.store.putRecord({
+      store.putRecord({
         id: input.requestId,
-        sessionId: this.ports.sessionId,
+        sessionId,
         kind: 'input',
         state: 'open',
         data: jsonValue({ input, answer: null, forward_failed: false }),
