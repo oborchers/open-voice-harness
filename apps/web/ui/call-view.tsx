@@ -1,4 +1,4 @@
-import { History, Mic, MicOff, PhoneOff, Square } from 'lucide-react';
+import { History, Mic, MicOff, PhoneOff, Square, Volume2 } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
 import type { BrowserEnv } from '../platform/browser';
@@ -107,8 +107,8 @@ function callViewState(target: CallViewTarget, status: Reading, ws: Workspace) {
 
 function localLabel(ws: Workspace, connected: boolean) {
   if (ws.state.audioInterrupted) return 'Audio paused';
+  if (connected && ws.state.playing) return 'Assistant speaking';
   if (connected && ws.muted) return 'Microphone muted';
-  if (connected && ws.state.playing) return 'Speaking';
   return callLabel(ws.state);
 }
 
@@ -272,15 +272,42 @@ function CallViewStatus({
   env: BrowserEnv;
 }) {
   const { call, onThisDevice } = view;
+  const label = statusLabel(view, status, ws);
+  const speaking = label === 'Assistant speaking';
+  const Icon = speaking ? Volume2 : ws.muted ? MicOff : Mic;
   return (
-    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
-      <p role="status" className="font-medium">
-        {statusLabel(view, status, ws)}
-      </p>
+    <div className="call-view-status flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
+      <div role="status">
+        {view.connected && (
+          <Icon aria-hidden="true" className="call-view-state-icon mx-auto size-8 hidden" />
+        )}
+        <p className="call-view-state-label font-medium">{label}</p>
+        {speaking && ws.muted && <p className="text-muted">Microphone muted</p>}
+      </div>
       {call && <CallElapsed env={env} reading={status} seconds={call.durationSeconds} />}
       {call && !onThisDevice && <p className="text-muted">{call.device ?? 'Another device'}</p>}
     </div>
   );
+}
+
+function useCallDialog(shown: boolean) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(() => {
+    if (!shown) return;
+    const element = dialog.current!;
+    // Let the browser return focus to the opener and avoid opening the keyboard on entry.
+    heading.current!.setAttribute('autofocus', '');
+    const unfit = fitVisualViewport(element, () => {
+      element.querySelector('textarea:focus')?.scrollIntoView({ block: 'nearest' });
+    });
+    element.showModal();
+    return () => {
+      element.close();
+      unfit();
+    };
+  }, [shown]);
+  return { dialog, heading };
 }
 
 /** A second view of the same workspace and audio client. */
@@ -303,26 +330,20 @@ function CallView({
   shown: boolean;
   answerNotice: ReactNode;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const heading = useRef<HTMLHeadingElement>(null);
-  useLayoutEffect(() => {
-    if (!shown) return;
-    const element = dialog.current!;
-    // Let the browser return focus to the opener and avoid opening the keyboard on entry.
-    heading.current!.setAttribute('autofocus', '');
-    const unfit = fitVisualViewport(element);
-    element.showModal();
-    return () => {
-      element.close();
-      unfit();
-    };
-  }, [shown]);
+  const { dialog, heading } = useCallDialog(shown);
   const view = callViewState(target, status, ws);
   const viewedTitle = ws.viewed === target.call.conversationId ? ws.title : undefined;
   const title = view.call
     ? displayTitle(view.call.title)
     : viewedTitle || displayTitle(target.call.title);
   const belongsHere = target.call.conversationId === ws.live;
+  const spacious =
+    view.connected &&
+    !ws.selectedBoard.waiting &&
+    !ws.state.audioInterrupted &&
+    !ws.state.idleWarning &&
+    !ws.state.providerWarning &&
+    !answerNotice;
   return (
     <dialog
       ref={dialog}
@@ -335,11 +356,13 @@ function CallView({
     >
       <div className="flex h-full flex-col">
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-          <div className="call-view-insets mx-auto max-w-xl space-y-3 pt-[max(1rem,env(safe-area-inset-top))] pb-4">
+          <div
+            className={`call-view-insets mx-auto max-w-xl space-y-3 pt-[max(1rem,env(safe-area-inset-top))] pb-4 ${spacious ? 'call-view-spacious' : ''}`}
+          >
             <h1
               ref={heading}
               tabIndex={-1}
-              className="text-xl font-semibold wrap-anywhere focus:outline-none"
+              className="text-base font-semibold wrap-anywhere focus:outline-none"
             >
               {title}
             </h1>

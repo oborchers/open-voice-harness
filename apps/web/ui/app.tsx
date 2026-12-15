@@ -482,7 +482,7 @@ function useWorkspaceView(ports: Ports, ws: Workspace, panels: Panels) {
     auth,
     inSettings,
     answer,
-    answerNotice: <AnswerNotice {...answerFeedback} />,
+    answerNotice: answerFeedback.notice && <AnswerNotice {...answerFeedback} />,
   });
   return { auth, settings, inSettings, livePreferences, answerFeedback, answer, callView };
 }

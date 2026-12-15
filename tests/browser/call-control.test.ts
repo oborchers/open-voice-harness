@@ -290,7 +290,7 @@ test('phone call view keeps live work and routes each answer to its own request'
     const taskId = runningTask(fixture, original);
 
     fixture.live.play();
-    await view.getByText('Speaking', { exact: true }).waitFor();
+    await view.getByText('Assistant speaking', { exact: true }).waitFor();
     await view.getByRole('button', { name: 'Mute microphone' }).tap();
     await view.getByText('Microphone muted').waitFor();
     const store = fixture.runtime.store;

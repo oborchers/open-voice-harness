@@ -108,12 +108,17 @@ test('the call layout fits the visual viewport with a keyboard and respects pinc
   const viewport = Object.assign(new EventTarget(), { height: 300, offsetTop: 40, scale: 1 });
   Object.defineProperty(window, 'visualViewport', { configurable: true, value: viewport });
   try {
-    const stop = fitVisualViewport(element);
+    let refits = 0;
+    const stop = fitVisualViewport(element, () => refits++);
     expect(element.style.getPropertyValue('--visible-height')).toBe('300px');
     expect(element.style.getPropertyValue('--visible-top')).toBe('40px');
     viewport.offsetTop = 80;
     viewport.dispatchEvent(new Event('scroll'));
     expect(element.style.getPropertyValue('--visible-top')).toBe('80px');
+    viewport.height = 270;
+    viewport.dispatchEvent(new Event('resize'));
+    expect(element.style.getPropertyValue('--visible-height')).toBe('270px');
+    expect(refits).toBe(1);
     viewport.scale = 2;
     viewport.dispatchEvent(new Event('resize'));
     expect(element.style.getPropertyValue('--visible-height')).toBe('100dvh');
@@ -155,10 +160,11 @@ test('the local call view keeps microphone, output, warnings and input with thei
       }),
     );
   });
-  expect(phoneCallView().textContent).toContain('Speaking');
+  expect(phoneCallView().textContent).toContain('Assistant speaking');
   expect(phoneCallView().textContent).toContain('From an agent');
   expect(phoneCallView().textContent).toContain('For Fix the import test');
   await push(() => phoneAction('Mute microphone').click());
+  expect(phoneCallView().textContent).toContain('Assistant speaking');
   expect(phoneCallView().textContent).toContain('Microphone muted');
   await push(() => phoneAction('Interrupt').click());
   await push(() => phoneAction('Unmute microphone').click());

@@ -130,6 +130,7 @@
 }
 
 .call-view {
+  container: call-view / size;
   position: fixed;
   inset: var(--visible-top, 0) 0 auto;
   margin: 0;
@@ -142,6 +143,31 @@
 
 .call-view-insets {
   padding-inline: max(0.75rem, env(safe-area-inset-left)) max(0.75rem, env(safe-area-inset-right));
+}
+
+@container call-view (height >= 30rem) {
+  .call-view-spacious {
+    display: flex;
+    min-height: 100%;
+    flex-direction: column;
+  }
+  .call-view-spacious .call-view-status {
+    flex: 1;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 0.5rem;
+    text-align: center;
+  }
+  .call-view-spacious .call-view-state-icon {
+    display: block;
+    margin-bottom: 0.75rem;
+  }
+  .call-view-spacious .call-view-state-label {
+    font-size: 2rem;
+    line-height: 1.15;
+    font-weight: 650;
+  }
 }
 
 .call-workspace {
