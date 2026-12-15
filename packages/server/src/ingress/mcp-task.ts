@@ -11,6 +11,7 @@ export const toolResult = (view: MessageView | VoiceStatus | VoiceInactiveError,
 /** Voice-owned questions are working, not client-side elicitation (input_required). */
 export function taskState(view: MessageView): Record<string, unknown> {
   const state = view.message.state;
+  const delivered = view.details.type === 'notify' && ['heard', 'context_accepted'].includes(state);
   const base = {
     taskId: view.message.id,
     createdAt: view.details.createdAt,
@@ -18,9 +19,14 @@ export function taskState(view: MessageView): Record<string, unknown> {
     ttlMs: null,
     pollIntervalMs: 1000,
   };
-  if (state === 'expired')
+  const expiredBeforeDelivery =
+    view.validity === 'expired' && !delivered && !view.details.callEnded;
+  if (state === 'expired' || expiredBeforeDelivery)
     return {
       ...base,
+      ...(state !== 'expired' && view.details.expiresAt
+        ? { lastUpdatedAt: view.details.expiresAt }
+        : {}),
       status: 'failed',
       error: {
         code: -32000,
@@ -34,11 +40,10 @@ export function taskState(view: MessageView): Record<string, unknown> {
       error: { code: -32000, message: 'Voice delivery uncertain' },
     };
   if (['withdrawn', 'superseded'].includes(state)) return { ...base, status: 'cancelled' };
-  if (
-    state === 'answered' ||
-    (view.details.type === 'notify' && ['heard', 'context_accepted'].includes(state))
-  )
+  if (state === 'answered' || delivered)
     return { ...base, status: 'completed', result: toolResult(view) };
+  if (view.validity === 'withdrawn' || view.validity === 'superseded')
+    return { ...base, status: 'cancelled' };
   const last = view.attempts.at(-1);
   const interrupted = last?.state === 'interrupted' && !last.data.beforeResume;
   return {
