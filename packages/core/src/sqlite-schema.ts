@@ -25,13 +25,22 @@ export const transcriptInputId =
   "coalesce(json_extract(value,'$.inputId'),json_extract(value,'$.responseId'))";
 export const transcriptProviderGen = "json_extract(value,'$.providerGen')";
 
-export function initializeSchema(db: DatabasePort): void {
-  initializeVersionedSchema(db, migrations);
+export const runtimeSchemaVersion = migrations.length;
+
+export function initializeSchema(
+  db: DatabasePort,
+  beforeUpgrade?: (version: number) => void,
+): void {
+  initializeVersionedSchema(db, migrations, beforeUpgrade);
 }
 
-export function initializeVersionedSchema(db: DatabasePort, steps: readonly Migration[]): void {
+export function initializeVersionedSchema(
+  db: DatabasePort,
+  steps: readonly Migration[],
+  beforeUpgrade?: (version: number) => void,
+): void {
   const schemaVersion = steps.length;
-  let applied: number;
+  let applied: number | undefined;
   do {
     // Read the version under the same write lock that protects the migration.
     applied = db.transaction(() => {
@@ -49,6 +58,7 @@ export function initializeVersionedSchema(db: DatabasePort, steps: readonly Migr
             'Keep the existing database and set state_path to a new file to start with empty state.',
         );
       }
+      if (applied === undefined && version > 0) beforeUpgrade?.(version);
       const step = steps[version]!;
       db.exec(step.sql);
       db.exec(`PRAGMA user_version = ${step.version}`);

@@ -1,12 +1,14 @@
 import { expect, test } from 'bun:test';
-import { mkdtempSync, mkdirSync, realpathSync, writeFileSync, rmSync } from 'node:fs';
+import { Database } from 'bun:sqlite';
+import { copyFileSync, mkdtempSync, mkdirSync, realpathSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startTestRuntime as start } from '../fixtures/runtime';
+import { createRuntimeDatabase, migrationBackups } from '../fixtures/runtime-database';
 import { FakeLive } from '@ovh/live';
 import { FakeAgent } from '@ovh/agents';
-import { conversationId, messageScope } from '@ovh/core';
-import { createToken } from '@ovh/server';
+import { conversationId, messageScope, runtimeSchemaVersion } from '@ovh/core';
+import { createToken, listTokens } from '@ovh/server';
 import { rpc } from './mcp-helper';
 import type {
   AgentEvent,
@@ -109,9 +111,9 @@ maxConcurrentTasks=${maxConcurrentTasks}
     get runtime() {
       return runtime;
     },
-    restart(folder = cwd) {
+    restart(folder = cwd, stateHome = home) {
       runtime.close();
-      runtime = start({ cwd: folder, home, port: 0 }, ports);
+      runtime = start({ cwd: folder, home: stateHome, port: 0 }, ports);
     },
     close() {
       runtime.close();
@@ -934,6 +936,128 @@ function externalRequests(f: ReturnType<typeof fixture>) {
 }
 
 const deletedRetry = 'Idempotency key belongs to a deleted conversation';
+
+function copyIntoPreviousSchema(source: string, destination: string) {
+  using db = createRuntimeDatabase(destination, 4);
+  db.query('ATTACH DATABASE ? AS established').run(source);
+  db.exec(`
+    INSERT INTO sessions SELECT * FROM established.sessions;
+    INSERT INTO conversations SELECT * FROM established.conversations;
+    INSERT INTO selected_conversations SELECT * FROM established.selected_conversations;
+    INSERT INTO records (id, session_id, value) SELECT id, session_id, value FROM established.records;
+    INSERT INTO transcript SELECT * FROM established.transcript;
+    INSERT INTO issued_tokens SELECT * FROM established.issued_tokens;
+    INSERT INTO idempotency SELECT * FROM established.idempotency;
+  `);
+}
+
+function migrationConversation(path: string) {
+  using db = new Database(path, { readonly: true });
+  return {
+    version: db.query('PRAGMA user_version').get(),
+    integrity: db.query('PRAGMA integrity_check').get(),
+    records: db
+      .query("SELECT id, state, session_id FROM records WHERE kind IN ('task','msg') ORDER BY id")
+      .all(),
+    transcript: db
+      .query<{ text: string | null }, []>(
+        "SELECT json_extract(value,'$.text') AS text FROM transcript",
+      )
+      .all(),
+  };
+}
+
+test('restoring the previous schema keeps the question and does not resubmit either job', async () => {
+  const f = fixture(2);
+  const client = externalRequests(f);
+  const submit = async (key: string) => {
+    const response = await client.rest('agents/submit', {
+      agent: 'worker',
+      prompt: 'Check the schedule',
+      idempotency_key: key,
+    });
+    expect(response.status).toBe(200);
+    return ((await response.json()) as { taskId: TaskId }).taskId;
+  };
+  try {
+    const done = await submit('completed-job');
+    const completed = await runningTask(f.runtime.store, done);
+    const backend = f.agents[0]!;
+    backend.observer!({
+      type: 'completed',
+      taskId: done,
+      agentId: backend.submissions[0]!.agentId,
+      backendGen: backend.backendGen,
+      output: 'The schedule is confirmed.',
+    });
+    expect(f.runtime.store.record(done)?.state).toBe('completed');
+    const active = await submit('running-job');
+    const { sessionId } = await runningTask(f.runtime.store, active);
+    const asked = await client.rest('messages/ask', {
+      sender: client.sender,
+      task_id: active,
+      question: 'Which folder?',
+      idempotency_key: 'waiting-question',
+    });
+    expect(asked.status).toBe(200);
+    const { message } = (await asked.json()) as MessageView;
+    f.runtime.store.transcript(sessionId, {
+      role: 'user',
+      text: 'Keep my conversation',
+      origin: 'typed',
+      hearing: 'received',
+    });
+
+    const recorded = join(f.cwd, 'home');
+    const updateHome = join(f.cwd, 'update');
+    const updatePath = join(updateHome, 'state/runtime.sqlite');
+    mkdirSync(join(updateHome, 'state'), { recursive: true });
+    copyFileSync(join(recorded, 'config.toml'), join(updateHome, 'config.toml'));
+    // Capture the running job before shutdown can settle it as unknown.
+    copyIntoPreviousSchema(join(recorded, 'state/runtime.sqlite'), updatePath);
+    const before = migrationConversation(updatePath);
+    expect(before.version).toEqual({ user_version: 4 });
+    expect(before.integrity).toEqual({ integrity_check: 'ok' });
+    expect(before.transcript.filter(({ text }) => text === 'Keep my conversation')).toHaveLength(1);
+    expect(before.records).toContainEqual({ id: active, state: 'running', session_id: sessionId });
+    expect(before.records).toContainEqual({
+      id: done,
+      state: 'completed',
+      session_id: completed.sessionId,
+    });
+    expect(before.records).toContainEqual({
+      id: message.id,
+      state: 'queued',
+      session_id: sessionId,
+    });
+    listTokens({ cwd: f.cwd, home: updateHome });
+    expect(migrationConversation(updatePath)).toMatchObject({
+      ...before,
+      version: { user_version: runtimeSchemaVersion },
+    });
+    const backups = migrationBackups(updatePath);
+    expect(backups).toHaveLength(1);
+
+    const restoreHome = join(f.cwd, 'restored');
+    const restored = join(restoreHome, 'state/runtime.sqlite');
+    mkdirSync(join(restoreHome, 'state'), { recursive: true });
+    copyFileSync(join(updateHome, 'config.toml'), join(restoreHome, 'config.toml'));
+    copyFileSync(backups[0]!, restored);
+    expect(migrationConversation(restored)).toEqual(before);
+    f.restart(f.cwd, restoreHome);
+    expect(f.runtime.store.conversations.selected(f.cwd)).toBe(sessionId);
+    expect(f.runtime.store.record(message.id)?.state).toBe('queued');
+    expect(f.runtime.store.record(done)?.state).toBe('completed');
+    expect(await submit('running-job')).toBe(active);
+    expect(await submit('completed-job')).toBe(done);
+    expect(f.agents.flatMap((agent) => agent.submissions.map(({ taskId }) => taskId))).toEqual([
+      done,
+      active,
+    ]);
+  } finally {
+    f.close();
+  }
+});
 
 for (const kind of ['ask', 'notify']) {
   test(`deleting a conversation blocks ${kind} retries across REST, MCP and restart`, async () => {

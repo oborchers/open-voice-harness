@@ -8,6 +8,7 @@ import {
   rmSync,
   realpathSync,
   statSync,
+  existsSync,
 } from 'node:fs';
 import { tmpdir, homedir } from 'node:os';
 import { join } from 'node:path';
@@ -15,6 +16,7 @@ import { conversationId } from '@ovh/core';
 import { parseId, type Session } from '@ovh/core/contracts';
 import { createToken, start } from '@ovh/server';
 import { useFakeProfile } from '../fixtures/runtime';
+import { migrationBackups } from '../fixtures/runtime-database';
 import { openDatabase } from '../../packages/server/src/platform/database';
 import { absolute, globalFolder, folder } from '../../packages/server/src/platform/runtime';
 import { bindPolicy } from '../../packages/server/src/ingress/security';
@@ -93,6 +95,7 @@ test('startup stamps a new runtime database and reopens the same state', () => {
   const sessionId = first.store.conversations.selected(cwd);
   first.close();
   expect(sessionId).toBeDefined();
+  expect(existsSync(statePath(config) + '.backups')).toBe(false);
   const db = openDatabase(join(config.home, 'state/runtime.sqlite'));
   try {
     expect(db.query('PRAGMA user_version').get()).toEqual({ user_version: migrations.length });
@@ -112,6 +115,7 @@ test('startup stamps a new runtime database and reopens the same state', () => {
   const reopened = start(config);
   try {
     expect(reopened.store.conversations.selected(cwd)).toBe(sessionId);
+    expect(existsSync(statePath(config) + '.backups')).toBe(false);
   } finally {
     reopened.close();
   }
@@ -157,6 +161,11 @@ test('startup upgrades an existing version 1 database and preserves its conversa
   } finally {
     runtime.close();
   }
+  const backups = migrationBackups(statePath(config));
+  expect(backups).toHaveLength(1);
+  using snapshot = new Database(backups[0], { readonly: true });
+  expect(snapshot.query('PRAGMA user_version').get()).toEqual({ user_version: 1 });
+  expect(snapshot.query('SELECT id FROM sessions').all()).toEqual([{ id }]);
   const upgraded = openDatabase(statePath(config));
   try {
     expect(upgraded.query('PRAGMA user_version').get()).toEqual({
@@ -264,6 +273,7 @@ test.each([0, migrations.length + 1])(
       expect(db.query('PRAGMA user_version').get()).toEqual({ user_version: version });
       expect(db.query('SELECT name FROM sqlite_schema').all()).toEqual([{ name: 'probe' }]);
       expect(db.query('SELECT value FROM probe').get()).toEqual({ value: 'keep' });
+      expect(existsSync(path + '.backups')).toBe(false);
     } finally {
       db.close();
     }
