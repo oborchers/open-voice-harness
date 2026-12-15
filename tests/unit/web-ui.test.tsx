@@ -3612,3 +3612,31 @@ test('Call time limits save zero, explain their source, retry a failed write and
   expect(saves.at(-1)).toEqual({});
   expect(form.textContent).toContain('7200 s · Built-in default');
 });
+
+test.each(['capture', 'denial'] as const)(
+  'Device ignores a late microphone %s after the user stops the check',
+  async (outcome) => {
+    const app = fakes();
+    const pending = Promise.withResolvers<{ level(): number }>();
+    let signal: AbortSignal | undefined;
+    app.env.microphoneMeter = (control) => {
+      signal = control;
+      return pending.promise;
+    };
+    await settings(app);
+    await click('Device');
+    await click('Test microphone');
+    expect(activePanel().textContent).toContain('Allow microphone access in your browser.');
+    await click('Stop microphone test');
+    expect(signal?.aborted).toBe(true);
+    await push(() => {
+      if (outcome === 'capture') pending.resolve({ level: () => 0.9 });
+      else pending.reject(new DOMException('Refused', 'NotAllowedError'));
+    });
+    await push(app.env.tick);
+    expect(document.querySelector('[role=meter]')?.getAttribute('aria-valuenow')).toBe('0');
+    expect(activePanel().textContent).toContain('Microphone off');
+    expect(activePanel().textContent).not.toContain('Microphone access was blocked');
+    expect(get('Test microphone')).toBeDefined();
+  },
+);
