@@ -44,6 +44,7 @@ export class BuiltinAgent implements AgentBackend {
   constructor(
     private readonly ports: Omit<LoopPorts, 'instructions'> & {
       instructions: ProfileText | (() => ProfileText);
+      captureContext?(): <T>(work: () => T) => T;
       agentId: AgentId;
       tools: () => LiveTool[];
       taskModel?(input: AgentSubmission): ModelProvider;
@@ -80,8 +81,11 @@ export class BuiltinAgent implements AgentBackend {
   }
   prepareSubmission(): (input: AgentSubmission) => AgentAcceptance {
     const { instructions } = this.ports;
-    const pinned = typeof instructions === 'function' ? instructions() : instructions;
-    return (input) => this.accept(input, pinned);
+    const context = this.ports.captureContext?.() ?? (<T>(work: () => T) => work());
+    const pinned = context(() =>
+      typeof instructions === 'function' ? instructions() : instructions,
+    );
+    return (input) => context(() => this.accept(input, pinned));
   }
   private accept(input: AgentSubmission, instructions: ProfileText): AgentAcceptance {
     if (this.closed || input.agentId !== this.ports.agentId)

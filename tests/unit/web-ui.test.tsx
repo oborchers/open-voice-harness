@@ -12,6 +12,8 @@ import type {
   LiveSelectionStatus,
   McpServerStatus,
   McpToolReload,
+  SkillSettings,
+  SkillSourceSelection,
 } from '@ovh/core/contracts';
 import { unregisterDom, registerDom } from './web-dom';
 import { afterAll, afterEach, beforeAll, expect, spyOn, test } from 'bun:test';
@@ -2880,6 +2882,196 @@ test('Personalization can retry a reload and keeps the active call rules visible
   expect(active?.textContent).toContain('./CLAUDE.md');
   expect(active?.textContent).not.toContain('./AGENTS.md');
   expect(activePanel().textContent).toContain('Rules reloaded');
+});
+
+test('Personalization keeps the current skill catalog visible through a reload and reports its sources', async () => {
+  const app = fakes();
+  const base = await app.ports.api.skillSettings();
+  const next: SkillSettings['next'] = {
+    loadedAt: '2026-12-15T12:00:00.000Z',
+    roots: [
+      { path: '/shared', kind: 'standard', scope: 'global', status: 'ready', diagnostics: [] },
+      { path: '/project', kind: 'standard', scope: 'project', status: 'missing', diagnostics: [] },
+      {
+        path: '/pi',
+        kind: 'native',
+        native: 'pi',
+        scope: 'global',
+        status: 'ready',
+        diagnostics: [],
+      },
+      { path: '/missing', kind: 'explicit', scope: 'profile', status: 'missing', diagnostics: [] },
+      {
+        path: '/manual',
+        kind: 'explicit',
+        scope: 'profile',
+        status: 'error',
+        diagnostics: ['/manual: Directory read failed', '/manual/folder: Folder read failed'],
+      },
+    ],
+    entries: [
+      {
+        name: 'review',
+        description: 'From Pi',
+        installedPath: '/pi/review/SKILL.md',
+        resolvedPath: '/pi/review/SKILL.md',
+        linked: false,
+        root: 2,
+        status: 'shadowed',
+      },
+      {
+        name: 'review',
+        description: 'From shared',
+        installedPath: '/shared/review/SKILL.md',
+        resolvedPath: '/target/review/SKILL.md',
+        linked: true,
+        root: 0,
+        status: 'selected',
+      },
+      {
+        name: 'filtered',
+        description: 'Filtered description',
+        installedPath: '/manual/filtered/SKILL.md',
+        resolvedPath: '/manual/filtered/SKILL.md',
+        linked: false,
+        root: 4,
+        status: 'filtered',
+      },
+    ],
+  };
+  const shared: SkillSourceSelection = {
+    skill_sources: { value: [], origin: 'global-settings' },
+    skill_paths: { value: ['/manual'], origin: 'profile:global:work' },
+  };
+  const folder: SkillSourceSelection = {
+    skill_sources: { value: ['pi'], origin: 'imported-profile' },
+    skill_paths: { value: ['/missing', '/manual'], origin: 'folder-settings' },
+  };
+  app.ports.api.skillSettings = () =>
+    Promise.resolve({
+      ...base,
+      next,
+      active: next,
+      selection: folder,
+      global: shared,
+      folder,
+    });
+  const reply = Promise.withResolvers<SkillSettings>();
+  const load = spyOn(app.ports.api, 'reloadSkills')
+    .mockRejectedValueOnce(new Error('Offline'))
+    .mockImplementation(() => reply.promise);
+  await settings(app);
+  await click('Personalization');
+  for (const label of [
+    'Skills for the active call',
+    'the imported configuration',
+    'working folder settings',
+    'Lower priority',
+    'Excluded by skill filter',
+    '/target/review/SKILL.md',
+    'Directory read failed',
+    '/manual/folder: Folder read failed',
+    'Directory not found',
+    'A different setting takes priority here',
+  ])
+    expect(activePanel().textContent).toContain(label);
+  await click('Reload skills');
+  expect(activePanel().querySelector('[role="alert"]')?.textContent).toContain('Try again.');
+  expect(activePanel().textContent).toContain('From shared');
+  await click('Reload skills');
+  await click('Reload skills');
+  expect(load).toHaveBeenCalledTimes(2);
+  expect(activePanel().textContent).toContain('Reloading skills');
+  await push(() => reply.resolve({ ...base, selection: shared, global: shared }));
+  expect(activePanel().textContent).toContain('Skills reloaded');
+  expect(activePanel().textContent).toContain('No skills found');
+  expect(activePanel().textContent).toContain('shared profile');
+});
+
+test('Personalization edits a trusted scope, retries an invalid directory and resets its preferences', async () => {
+  const app = fakes();
+  const base = await app.ports.api.skillSettings();
+  const shared: SkillSourceSelection = {
+    skill_sources: { value: [], origin: 'global' },
+    skill_paths: { value: [], origin: 'global' },
+  };
+  const project: SkillSourceSelection = {
+    skill_sources: { value: ['codex'], origin: 'project-settings' },
+    skill_paths: { value: ['/configured'], origin: 'profile:project:work' },
+  };
+  const configured: SkillSettings = {
+    ...base,
+    global: shared,
+    project,
+    projectTrusted: true,
+    selection: project,
+  };
+  app.ports.api.skillSettings = () => Promise.resolve(configured);
+  const pending = Promise.withResolvers<SkillSettings>();
+  const save = spyOn(app.ports.api, 'saveSkillSettings')
+    .mockRejectedValueOnce(new ApiError(400, 'Enter an absolute directory path'))
+    .mockImplementationOnce(() => pending.promise)
+    .mockResolvedValue(configured);
+  await settings(app);
+  await click('Personalization');
+  const scope = activePanel().querySelector('select')!;
+  await push(() => {
+    scope.value = 'project';
+    scope.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  expect(activePanel().textContent).toContain('trusted folder profile');
+  const native = (name: string) =>
+    [...activePanel().querySelectorAll<HTMLInputElement>('input[type=checkbox]')].find(
+      (input) => input.closest('label')?.textContent === name,
+    )!;
+  await push(() => native('Codex').click());
+  await push(() => native('Pi').click());
+  await click('Remove /configured');
+  const input = activePanel().querySelector<HTMLInputElement>(
+    '[aria-describedby="skill-directory-format"]',
+  )!;
+  await push(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+      input,
+      '/added',
+    );
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter' }));
+  });
+  await click('Save skill sources');
+  expect(activePanel().querySelector('[role="alert"]')?.textContent).toContain(
+    'Enter an absolute directory path',
+  );
+  await click('Save skill sources');
+  expect(activePanel().textContent).toContain('Saving skill sources');
+  await click('Save skill sources');
+  expect(save).toHaveBeenCalledTimes(2);
+  expect(save).toHaveBeenLastCalledWith({
+    scope: 'project',
+    skill_sources: ['pi'],
+    skill_paths: ['/added'],
+  });
+  await push(() =>
+    pending.resolve({
+      ...configured,
+      project: {
+        skill_sources: { value: ['pi'], origin: 'project-settings' },
+        skill_paths: { value: ['/added'], origin: 'project-settings' },
+      },
+    }),
+  );
+  expect(activePanel().textContent).toContain('Skill sources saved');
+  await click('Use inherited sources');
+  expect(save).toHaveBeenLastCalledWith({
+    scope: 'project',
+    skill_sources: null,
+    skill_paths: null,
+  });
+  await push(() => native('Codex').click());
+  await push(() => native('Codex').click());
+  await click('Remove /configured');
+  await click('Save skill sources');
+  expect(save).toHaveBeenLastCalledWith({ scope: 'project', skill_paths: [] });
 });
 
 test('MCP settings show profile membership, authorize and remove a shared grant', async () => {

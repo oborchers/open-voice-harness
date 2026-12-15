@@ -149,6 +149,7 @@ export function resolveConfiguration(
   validateProfile(config.values.profile);
   return {
     config,
+    sharedSkillConfig: sharedSkillConfiguration(config, layers, Boolean(workspace), warn),
     warnings: [...warnings],
     cwd,
     home,
@@ -175,6 +176,21 @@ export function resolveConfiguration(
     statePath: absolute(config.values.state_path ?? `${home}/state/runtime.sqlite`, home),
   };
 }
+function sharedSkillConfiguration(
+  config: EffectiveConfig,
+  layers: Layer[],
+  imported: boolean,
+  warn: ConfigFiles['warn'],
+) {
+  if (!config.projectTrusted && !imported) return config;
+  const shared = layers.filter(
+    ({ name }) =>
+      name === 'global' ||
+      (!imported && (name.startsWith('profile:global:') || name.startsWith('unlock:'))),
+  );
+  return effectiveConfig(shared, false, warn);
+}
+
 function canonicalTrustEntry(path: string, home: string): string {
   try {
     return folder(absolute(path, home));

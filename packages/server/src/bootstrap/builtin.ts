@@ -21,13 +21,14 @@ export interface BuiltinPorts {
   effects: TaskEffectGate;
   tools: () => LiveTool[];
   instructions: () => ProfileText;
+  captureContext: () => <T>(work: () => T) => T;
   model: (config: ModelConfig) => ModelProvider;
   modelForTask?: (config: ModelConfig, input: AgentSubmission) => ModelProvider;
 }
 export function builtinPorts(
   services: {
     tools: { modelDefinitions(task?: boolean): LiveTool[] };
-    ruleState: { prompt(): string };
+    ruleState: { prompt(): string; captureContext: BuiltinPorts['captureContext'] };
     envelope: (text: string) => ExternalEnvelope;
     usageStore?: Store;
   },
@@ -75,6 +76,7 @@ export function builtinPorts(
     },
     tools: catalog,
     instructions: () => profileText(services.ruleState.prompt()),
+    captureContext: services.ruleState.captureContext,
     model,
     ...(usageStore
       ? {
