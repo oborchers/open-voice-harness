@@ -2127,8 +2127,9 @@ The refreshed routes are available to `mcp_call` if that tool is offered in
 the current call. Integrations that use the conversation’s shared `McpCall`
 port use the same routes. Agents with their own connections retain their own
 discovery and authorization. A catalog change leaves calls already dispatched
-to the server running. See [the provider matrix](live-capabilities.md#refreshing-mcp-tools)
-for direct declarations during calls.
+to the server running and starts no model turn. See the capability matrices
+for [GPT-Live](live-capabilities.md#gpt-live) and
+[Gemini Live](live-capabilities.md#gemini-live) for direct declarations during calls.
 
 The browser uses the same OAuth discovery, PKCE, refresh and grant store as the
 command line. Its callback is `<public_url>/v1/settings/mcp/callback` for an
