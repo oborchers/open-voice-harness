@@ -435,7 +435,9 @@ test('changed configuration invalidates the plan and an unavailable choice stays
   );
   expect(restoreTransition(options)).toContain('Previous start restored');
   put(profilePath(home, 'two'), 'bad-profile-fixture');
-  expect(previewTransition(options)).toContain('Could not resolve this configuration');
+  expect(previewTransition({ ...options, profile: 'one' })).toContain(
+    'Could not resolve this configuration',
+  );
   expect(() => previewTransition(two)).toThrow('Inspect its configuration files locally');
   expect(() => main(['migrate', 'invalid', '--home', home])).toThrow('Usage: ovh migrate');
 });
