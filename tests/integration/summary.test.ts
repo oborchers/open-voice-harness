@@ -345,3 +345,56 @@ test('summary HTTP aborts a stalled stream and lets a progressing response outli
     await server.stop(true);
   }
 });
+
+test('a summary response that cannot be applied still records the measured usage', async () => {
+  const { conversationSummary } = await import('../../packages/server/src/bootstrap/summary');
+  const { effectiveConfig, usageReport } = await import('@ovh/core');
+  const { harness } = await import('../unit/helpers');
+  const { store, db } = harness();
+  const id = store.create('/summary-usage').id;
+  const profile = effectiveConfig([], false).values.profile;
+  profile.summary = { adapter: 'responses', debounceSeconds: 0 };
+  const worker = conversationSummary(
+    store,
+    id,
+    profile,
+    {
+      send: () =>
+        Promise.resolve({ status: 'failed', usage: { input_tokens: 7, output_tokens: 9 } }),
+    },
+    () => () => 'unused-fixture',
+  )!;
+  try {
+    const failed = new Promise<void>((resolve) => {
+      const stop = store.subscribe((event) => {
+        if (event.type === 'summary.failed') {
+          stop();
+          resolve();
+        }
+      });
+    });
+    worker.transcript('user', 'Check the summary receipt');
+    worker.start();
+    await failed;
+    const result = usageReport(db, {
+      from: '2026-12-10T12:00:00.000Z',
+      until: '2026-12-11T00:00:00.000Z',
+      offset: 0,
+    });
+    expect(result.evidence).toMatchObject([
+      {
+        source: 'summary',
+        payer: 'operator',
+        inputTokens: 7,
+        outputTokens: 9,
+        requests: 1,
+        estimated: true,
+      },
+    ]);
+    expect(result.knownUsd).toBeCloseTo(0.0000052, 10);
+    expect(store.conversation.read(id).summary).toBeUndefined();
+  } finally {
+    worker.close();
+    store.close();
+  }
+});

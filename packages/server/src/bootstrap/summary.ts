@@ -6,11 +6,14 @@ import {
   ResponsesSummarizer,
   summaryInstructions,
   summaryDefaults,
+  summaryUsage,
   fakeSummaryAdapter,
   summaryEndpoint,
+  summaryProvider,
 } from '@ovh/live';
 import { ConversationSummaryWorker } from '../ingress/conversation-summary';
 import { scheduler } from '../platform/provider';
+import { identity } from '../platform/runtime';
 import { summaryTransport } from '../platform/summary';
 
 export function validateSummaryProfile(profile: RuntimeConfig['profile']): void {
@@ -49,11 +52,33 @@ export function conversationSummary(
   const config = profile.summary;
   if (!config || config.adapter === 'none') return;
   const model = config.model ?? summaryDefaults.model;
-  const summarizer =
+  const dispatched = (): ((response: unknown) => void) => {
+    const receipt = identity.next('usage');
+    store.usage.record(
+      receipt,
+      {
+        source: 'summary',
+        sessionId: id,
+        provider: summaryProvider,
+        model,
+        payer: 'operator',
+        executionRoute: 'direct_model_api',
+      },
+      { requests: 1, gap: 'summary_usage_unconfirmed' },
+    );
+    return (response) => {
+      const usage = summaryUsage(response);
+      if (usage)
+        store.usage.resolve(receipt, { ...usage, usd: summarizer.cost(usage), estimated: true });
+    };
+  };
+  const summarizer: FakeSummarizer | ResponsesSummarizer =
     config.adapter === fakeSummaryAdapter
       ? new FakeSummarizer()
       : new ResponsesSummarizer({
-          transport: transport ?? summaryTransport(secret, summaryEndpoint, config.networkIdleMs),
+          transport: transport
+            ? observedSummary(transport, dispatched)
+            : summaryTransport(secret, summaryEndpoint, config.networkIdleMs, dispatched),
           instructions: profileText(config.instructions ?? summaryInstructions),
           ...(config.reasoningEffort === undefined
             ? {}
@@ -77,4 +102,19 @@ export function conversationSummary(
     model: summarizer,
     pricing: summarizer,
   });
+}
+
+function observedSummary(
+  transport: SummaryTransport,
+  begin: () => (response: unknown) => void,
+): SummaryTransport {
+  return {
+    async send(body, signal) {
+      signal.throwIfAborted();
+      const observe = begin();
+      const result = await transport.send(body, signal);
+      observe(result);
+      return result;
+    },
+  };
 }

@@ -212,6 +212,7 @@ export class GptWebRtc extends GptLive {
     const epoch = ++this.epoch;
     const callbacks = this.callbacks!;
     const recording = this.recording;
+    const late = this.lateAccounting();
     const pending: string[] = [];
     let attached = false;
     const current = () => revision === this.revision && epoch === this.epoch;
@@ -222,6 +223,7 @@ export class GptWebRtc extends GptLive {
         message: (data) => {
           if (!current()) {
             if (revision !== this.revision) recording?.receive(data);
+            late(data);
             return;
           }
           if (attached) this.receiveSideband(data);
@@ -386,6 +388,7 @@ export class GptWebRtc extends GptLive {
     this.cancelWait = undefined;
     const unattached = this.session && !this.attachment ? this.session : undefined;
     const recording = this.recording;
+    const late = this.lateAccounting();
     const input = this.input;
     this.input = undefined;
     this.session = undefined;
@@ -400,7 +403,10 @@ export class GptWebRtc extends GptLive {
     this.results.clear();
     if (unattached)
       void unattached
-        .close(recording ? (data) => recording.receive(data) : undefined)
+        .close((data) => {
+          recording?.receive(data);
+          late(data);
+        })
         .catch(() => {})
         .finally(() => recording?.finish());
   }

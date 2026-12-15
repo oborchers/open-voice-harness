@@ -6,6 +6,7 @@ import { startTestRuntime as start } from '../fixtures/runtime';
 import { modelPeer } from './model-peer';
 import { waitAgentTask } from './agent-wait';
 import { taskText } from '@ovh/core';
+import { readUsage } from '@ovh/server';
 import { parseId } from '@ovh/core/contracts';
 import type {
   AgentChannelEvents,
@@ -22,7 +23,15 @@ function deferred<T>() {
   });
   return { promise, resolve };
 }
-function config(modelUrl?: string, stream = false) {
+function usageWindow() {
+  const now = Date.now();
+  return {
+    from: new Date(now - 60_000).toISOString(),
+    until: new Date(now + 60_000).toISOString(),
+    offset: 0,
+  };
+}
+function config(modelUrl?: string, stream = false, credentialed = false) {
   const cwd = mkdtempSync(join(tmpdir(), 'ovh-agent-dispatch-'));
   const home = join(cwd, 'home');
   mkdirSync(home);
@@ -41,6 +50,9 @@ adapter="openai-compatible"
 model="gpt-5.4"
 base_url=${JSON.stringify(modelUrl)}
 stream=${stream}
+${credentialed ? 'api_key="env:OPENAI_API_KEY"' : ''}
+input_cost_per_token=0.01
+output_cost_per_token=0.02
 `,
     );
   }
@@ -48,7 +60,7 @@ stream=${stream}
 }
 test('one Live dispatcher exposes agent tools, forwards exact permission choice and leaves accepted work alive after detach', async () => {
   const peer = modelPeer('openai-compatible', 'stop');
-  const options = config(peer.url);
+  const options = config(peer.url, false, true);
   let provider!: LiveSocketEvents,
     agent!: AgentChannelEvents,
     promptId: JsonValue = 0;
@@ -288,6 +300,23 @@ test('one Live dispatcher exposes agent tools, forwards exact permission choice 
     expect(peer.requests).toHaveLength(1);
     expect(liveConnections).toBe(1);
     expect(lateProviderFrames).toBe(0);
+    const usage = readUsage(options, usageWindow());
+    expect(
+      usage.evidence.find(({ source, taskId }) => source === 'agent' && taskId === input.taskId),
+    ).toMatchObject({ payer: 'external', model: 'gpt-5.4' });
+    expect(
+      usage.evidence.find(({ source, taskId }) => source === 'agent' && taskId === directTask),
+    ).toMatchObject({ payer: 'operator', model: 'gpt-5.4' });
+    expect(
+      usage.evidence.find(({ source, taskId }) => source === 'builtin' && taskId === directTask),
+    ).toMatchObject({ payer: 'operator', model: 'gpt-5.4', estimated: true });
+    expect(usage.evidence.filter(({ taskId }) => taskId === input.taskId)).toHaveLength(1);
+    expect(usage.knownUsd).toBe(
+      usage.evidence.find(({ source }) => source === 'builtin')?.usd ?? -1,
+    );
+    expect(usage.totals.find(({ source }) => source === 'reasoning')?.missing).toHaveProperty(
+      'model_usage_unconfirmed',
+    );
   } finally {
     client.close();
     runtime.close();
@@ -335,9 +364,20 @@ test('agent dispatch uses the same pre_tool interception before starting any bac
 for (const stream of [false, true]) {
   test(`a lost direct model response makes one request with stream=${stream}`, async () => {
     const peer = modelPeer('openai-compatible', 'unavailable');
-    const options = config(peer.url, stream);
+    const options = config(peer.url, stream, true);
     let agentStarts = 0;
     const runtime = start(options, {
+      secrets: {
+        registry: new Map([
+          [
+            'env',
+            {
+              get: () => Promise.resolve('fixture-model-key'),
+              set: () => Promise.resolve(),
+            },
+          ],
+        ]),
+      },
       agents: {
         processes: {
           open: () => {
@@ -358,6 +398,11 @@ for (const stream of [false, true]) {
       expect(await submit()).toBe(id);
       expect(peer.requests.map(({ body }) => body['model'])).toEqual(['gpt-5.4']);
       expect(agentStarts).toBe(0);
+      expect(
+        readUsage(options, usageWindow()).evidence.filter(({ source }) => source === 'builtin'),
+      ).toMatchObject([
+        { taskId: id, payer: 'operator', requests: 1, gap: 'model_usage_unconfirmed' },
+      ]);
     } finally {
       runtime.close();
       peer.close();

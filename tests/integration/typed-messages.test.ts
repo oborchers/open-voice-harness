@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createToken } from '@ovh/server';
+import { createToken, readUsage } from '@ovh/server';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { FakeLive } from '@ovh/live';
 import { conversationId } from '@ovh/core';
@@ -928,6 +928,28 @@ for (const dispatcher of [false, true]) {
       const followup = await submit(f, 'What about the earlier image?');
       expect(await f.complete(followup.id)).toMatchObject({ state: 'completed' });
       expect(JSON.stringify(peer.requests[1]?.body['input'])).toContain(imagePart.image_url);
+      const now = Date.now();
+      const tracked = readUsage(f, {
+        from: new Date(now - 60_000).toISOString(),
+        until: new Date(now + 60_000).toISOString(),
+        offset: 0,
+      });
+      expect(tracked.evidence.filter(({ source }) => source === 'text')).toMatchObject([
+        {
+          reference: message.id,
+          model: expectedModel,
+          payer: 'operator',
+          inputTokens: 2,
+          outputTokens: 3,
+        },
+        {
+          reference: followup.id,
+          model: expectedModel,
+          payer: 'operator',
+          inputTokens: 2,
+          outputTokens: 3,
+        },
+      ]);
       expect(f.lives.get(f.initial)!.inputs).toHaveLength(0);
     } finally {
       f.close();

@@ -1,3 +1,4 @@
+import { UsageLedger } from './usage-ledger';
 import { diagnosticPreview, InputError, parseId, type RuntimeFailure } from './contracts';
 import type {
   Call,
@@ -80,6 +81,7 @@ function eventQuery(after: number, sessionId?: SessionId, scope?: EventScope) {
 }
 
 export class Store {
+  readonly usage: UsageLedger;
   readonly typed: TypedInputs;
   readonly approvals: ApprovalModes;
   readonly voice: VoiceState;
@@ -99,6 +101,7 @@ export class Store {
     logFailure?: (failure: RuntimeFailure) => void,
   ) {
     initializeSchema(db);
+    this.usage = new UsageLedger(db, clock);
     this.typed = new TypedInputs(db);
     this.approvals = new ApprovalModes(db);
     this.conversations = new Conversations(db, clock);
@@ -594,6 +597,7 @@ export class Store {
   close(): void {
     this.listeners.clear();
     this.conversations.stopRecordings();
+    this.usage.close();
     this.db.close();
   }
 }

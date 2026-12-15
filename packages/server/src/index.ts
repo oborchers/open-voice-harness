@@ -23,3 +23,5 @@ export {
 } from './platform/process-diagnostics';
 export { exportDiagnosticBundle } from './bootstrap/report-bundle';
 export { version } from './version';
+
+export { readUsage } from './bootstrap/usage';
