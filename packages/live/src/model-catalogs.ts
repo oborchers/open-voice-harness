@@ -7,7 +7,7 @@ import { responsesModel } from './responses-models';
 // The Live create-session reference lists these models for the protocol this adapter uses.
 const documentedGptLive = new Set<string>(gptLiveModels.map(({ value }) => value));
 export const openAiModelsUrl = 'https://api.openai.com/v1/models';
-export const geminiModelsUrl = 'https://generativelanguage.googleapis.com/v1beta/models';
+const geminiModelsUrl = 'https://generativelanguage.googleapis.com/v1beta/models';
 
 // Exact IDs with documented Responses, text, image and function support.
 // The listing provides availability only. Effort metadata has its own matrix.
@@ -67,7 +67,7 @@ export async function listOpenAiModels(ports: LiveModelCatalogPorts): Promise<st
     .filter((id): id is string => typeof id === 'string');
 }
 
-export function gptLiveCatalog(models: readonly string[]): string[] {
+function gptLiveCatalog(models: readonly string[]): string[] {
   return models.filter((id) => documentedGptLive.has(id));
 }
 
