@@ -1,4 +1,5 @@
-import type { DatabasePort, InboxReadState } from './contracts';
+import { readMessageData } from './validation';
+import type { DatabasePort, InboxReadState, Record } from './contracts';
 
 /** A preference follows the single owner, not a browser or model reader. */
 export class InboxPreferences {
@@ -41,4 +42,11 @@ export class InboxPreferences {
       )
       .run(id, revision, state);
   }
+}
+
+export function inboxSourceChanged(record: Record): boolean {
+  return (
+    record.id.startsWith('req_') ||
+    (record.id.startsWith('msg_') && readMessageData(record.data)?.principal !== 'runtime')
+  );
 }

@@ -401,7 +401,7 @@ test('personal read status follows server changes while the detail stays open or
     return Promise.resolve(live);
   };
   const recover = async () => {
-    await act(async () => app.events().reconnected?.());
+    await act(() => app.events().reconnected?.());
     await settle();
   };
   await render(app);
@@ -422,7 +422,7 @@ test('personal read status follows server changes while the detail stays open or
   await recover();
   expect(button('Borken').textContent).toContain('Replaced notice');
   const before = counts;
-  await act(async () => app.env.refreshPage());
+  await act(() => app.env.refreshPage());
   await settle();
   expect(counts).toBe(before + 1);
   await settle();
@@ -492,10 +492,10 @@ test.each([false, true])(
     await press('Read more');
     if (delayed) {
       live = newer;
-      await act(async () => app.events().reconnected?.());
+      await act(() => app.events().reconnected?.());
       await settle();
     }
-    await act(async () => tail.resolve({ item: newer, text: ' published.' }));
+    await act(() => tail.resolve({ item: newer, text: ' published.' }));
     await settle();
     expect(document.body.textContent).not.toContain('Nothing was published.');
     expect(document.body.textContent).not.toContain(' published.');

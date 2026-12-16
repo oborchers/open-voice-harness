@@ -1,3 +1,4 @@
+import { inboxSourceChanged } from './inbox-preferences';
 import { eventQuery, type EventScope } from './event-scope';
 export type { EventScope } from './event-scope';
 import { UsageLedger } from './usage-ledger';
@@ -45,7 +46,7 @@ import {
   workingTasks,
 } from './sqlite-schema';
 import { conversationId } from './backend-contracts';
-import { parseEvent, parseRecord, parseSession, readMessageData } from './validation';
+import { parseEvent, parseRecord, parseSession } from './validation';
 import { AcpOutput } from './acp-output';
 import { RuntimeFailures } from './runtime-failures';
 import { RemoteMcpJournal } from './remote-mcp';
@@ -296,11 +297,7 @@ export class Store {
           ? agentTranscript(value, prior?.state)
           : callTranscript(value, prior?.state);
       if (entry) this.transcript(value.sessionId, entry);
-      if (
-        (value.id.startsWith('msg_') && readMessageData(value.data)?.principal !== 'runtime') ||
-        value.id.startsWith('req_')
-      )
-        this.append(session, 'inbox.changed', 'runtime', [], {});
+      if (inboxSourceChanged(value)) this.append(session, 'inbox.changed', 'runtime', [], {});
     });
   }
   calls(id: SessionId): Call[] {
