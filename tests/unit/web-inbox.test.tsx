@@ -422,3 +422,47 @@ test('equal names and nearby starts remain distinct without technical labels', a
   const starts = [left, right].map((row) => row.querySelectorAll('time')[1]!.textContent);
   expect(starts[0]).not.toBe(starts[1]);
 });
+
+test('only near collisions require additional time digits on later pages', async () => {
+  const app = fakes();
+  const a = { ...current, origin: { ...current.origin, createdAt: '2026-12-10T09:32:11.441Z' } };
+  const b = { ...deleted, origin: { ...deleted.origin, createdAt: '2026-12-10T09:32:42.227Z' } };
+  const c = {
+    ...old,
+    origin: {
+      ...old.origin,
+      conversationId: conversationId(3),
+      createdAt: '2026-12-10T09:32:42.219Z',
+    },
+  };
+  let reads = 0;
+  app.ports.api.inbox.list = (_, cursor) =>
+    Promise.resolve(
+      cursor === 'b'
+        ? { items: [b], nextCursor: 'c' }
+        : cursor === 'c'
+          ? { items: [c] }
+          : { items: [a], nextCursor: 'b' },
+    );
+  app.ports.api.inbox.detail = () => {
+    reads++;
+    throw Error('No details requested');
+  };
+  await render(app);
+  await press('Inbox');
+  const date = (v: InboxNotice) => button(v.preview).querySelectorAll('time')[1]!.textContent!;
+  const display = (v: InboxNotice, style: 'short' | 'medium') =>
+    new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: style }).format(
+      new Date(v.origin.createdAt),
+    );
+  expect(date(a)).toBe(display(a, 'short'));
+  await press('Load more');
+  expect(date(a)).toBe(display(a, 'medium'));
+  expect(date(b)).toBe(display(b, 'medium'));
+  await press('Load more');
+  expect(date(a)).toBe(display(a, 'medium'));
+  expect(date(b)).not.toBe(date(c));
+  expect(date(c)).toContain('219');
+  expect(date(b)).toContain('227');
+  expect(reads).toBe(0);
+});
