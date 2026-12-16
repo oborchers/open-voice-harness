@@ -1,5 +1,4 @@
 import { ArrowUp, Mic, MicOff, Phone, PhoneOff, Square, X } from 'lucide-react';
-import { Popover } from 'radix-ui';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { callLabel } from '../state/call';
 import type { CallState } from '../state/call';
@@ -201,26 +200,24 @@ export function Composer(props: ComposerProps) {
   const direct = props.inCall && typed?.direct === true && !props.draft.files.length;
   const problem = props.asked || direct ? undefined : typed?.problem;
   return (
-    <Popover.Root>
-      <Popover.Anchor
-        className={cn(
-          'space-y-2 text-left',
-          props.bare ? 'w-full' : 'shrink-0 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]',
-        )}
-      >
-        <Status {...props} />
-        {problem && (
-          <p role="status" className="mx-auto max-w-3xl px-2 text-sm text-muted">
-            {problem}
-          </p>
-        )}
-        <ConversationControls {...props} />
-        <div className="mx-auto w-full max-w-3xl rounded-[1.75rem] border border-line bg-raise p-1.5 shadow-sm focus-within:border-muted">
-          <MessageEntry composer={props} blocked={!!problem} noAttachments={!!typed?.problem} />
-          <TextModelChoice composer={props} direct={direct} />
-        </div>
-      </Popover.Anchor>
-    </Popover.Root>
+    <div
+      className={cn(
+        'space-y-2 text-left',
+        props.bare ? 'w-full' : 'shrink-0 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]',
+      )}
+    >
+      <Status {...props} />
+      {problem && (
+        <p role="status" className="mx-auto max-w-3xl px-2 text-sm text-muted">
+          {problem}
+        </p>
+      )}
+      <ConversationControls {...props} />
+      <div className="mx-auto w-full max-w-3xl rounded-[1.75rem] border border-line bg-raise p-1.5 shadow-sm focus-within:border-muted">
+        <MessageEntry composer={props} blocked={!!problem} noAttachments={!!typed?.problem} />
+        <TextModelChoice composer={props} direct={direct} />
+      </div>
+    </div>
   );
 }
 
