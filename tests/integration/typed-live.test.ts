@@ -245,3 +245,111 @@ base_url="http://127.0.0.1:1"
     }
   });
 }
+
+test('conversation text choice leaves direct call text on Live and routes attachments to the chosen Responses model', async () => {
+  const { responsesPeer } = await import('./responses-peer');
+  const root = mkdtempSync(join(tmpdir(), 'ovh-call-text-choice-'));
+  const home = join(root, 'home');
+  mkdirSync(home);
+  writeFileSync(
+    join(home, 'config.toml'),
+    `config_version=1
+[profile]
+prompt="Fixture"
+[profile.strings]
+typed_live_reply="Reply aloud to the caller's typed request."
+[profile.live]
+adapter="gpt-live"
+[profile.live.adapters.gpt-live]
+model="gpt-live-1.1"
+voice="nuri"
+responsesModel="gpt-6-luna"
+responsesEffort="high"
+transport="websocket"
+delegation="responses"
+[profile.dispatcher]
+adapter="openai"
+model="gpt-6-luna"
+api_key="env:OPENAI_API_KEY"
+reasoning_effort="high"
+`,
+  );
+  const voice = provider();
+  const text = responsesPeer();
+  text.release();
+  const runtime = start(
+    { cwd: root, home, port: 0 },
+    {
+      liveSockets: voice.factory,
+      textModelHttp: (_url, init) => fetch(`${text.url}/responses`, init),
+    },
+  );
+  const cleanup: (() => void)[] = [];
+  const request = (path: string, method: string, body?: unknown) =>
+    fetch(new URL(path, runtime.url), {
+      method,
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+  try {
+    await client(runtime.url, cleanup);
+    const session = runtime.store.events(0)[0]!.sessionId;
+    const base = `/v1/conversations/${conversationId(session)}`;
+    const before = voice.requests.length;
+    expect((await request(`${base}/text-model`, 'PUT', { model: 'gpt-6.1-terra' })).status).toBe(
+      200,
+    );
+    expect(voice.requests).toHaveLength(before);
+    const direct = (await (
+      await request(`${base}/messages`, 'POST', { text: 'Speak this typed question' })
+    ).json()) as TypedMessage;
+    expect(runtime.store.typed.get(direct.id)?.state).toBe('sent');
+    expect(text.requests).toHaveLength(0);
+    const directFrames = voice.requests.slice(before);
+    for (const [sent, received] of [
+      ['session.thinking.append', 'session.thinking.appended'],
+      ['session.instructions.append', 'session.instructions.appended'],
+    ]) {
+      const frame = directFrames.find((event) => event['type'] === sent)!;
+      expect(frame).toBeDefined();
+      voice.receive({ type: received, client_event_id: frame['event_id'], end_ms: 650 });
+    }
+    expect(runtime.store.typed.get(direct.id)?.state).toBe('delivered');
+    const image = (await (
+      await request(`${base}/attachments`, 'POST', {
+        name: 'image.png',
+        mediaType: 'image/png',
+        data: 'YWJj',
+      })
+    ).json()) as ConversationAttachment;
+    const attached = (await (
+      await request(`${base}/messages`, 'POST', {
+        text: 'Read this image',
+        attachments: [image.id],
+      })
+    ).json()) as TypedMessage;
+    if (runtime.store.typed.get(attached.id)?.state !== 'completed')
+      await new Promise<void>((resolve) => {
+        const stop = runtime.store.subscribe((event) => {
+          if (
+            event.type === 'conversation.message' &&
+            runtime.store.typed.get(attached.id)?.state === 'completed'
+          ) {
+            stop();
+            resolve();
+          }
+        });
+      });
+    expect(text.requests).toHaveLength(1);
+    expect(text.requests[0]!.body['model']).toBe('gpt-6.1-terra');
+    expect(text.requests[0]!.body['reasoning']).toEqual({ effort: 'high' });
+    expect(JSON.stringify(text.requests[0]!.body['input'])).toContain('data:image/png;base64,YWJj');
+    expect(runtime.store.voice.calls.total(session).active).toBe(true);
+    expect(voice.requests.filter((event) => event['type'] === 'session.start')).toHaveLength(1);
+  } finally {
+    for (const close of cleanup) close();
+    runtime.close();
+    text.close();
+    rmSync(root, { force: true, recursive: true });
+  }
+});
