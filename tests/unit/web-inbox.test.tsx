@@ -1,3 +1,4 @@
+import { httpApi } from '../../apps/web/platform/api';
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
 import { parseId } from '@ovh/core/contracts';
 import type {
@@ -641,4 +642,109 @@ test('pagination never reopens a displaced detail and overrides another device u
   expect(writes).toEqual(['read']);
   expect(button('Borken').getAttribute('aria-expanded')).toBe('false');
   expect(button('Borken').textContent).toContain('Unread');
+});
+
+test('owner actions use the HTTP adapter and recover failed bulk changes without duplicate writes', async () => {
+  const app = fakes();
+  let live: InboxNotice = { ...current, readState: 'unread', readRevision: 0 };
+  const firstWrite = Promise.withResolvers<Response>();
+  const firstBulk = Promise.withResolvers<Response>();
+  const writes: { state: string; revision: number }[] = [];
+  let bulk = 0;
+  const fetcher = ((path: string, init: RequestInit) => {
+    expect(init.credentials).toBe('same-origin');
+    if (path === '/v1/inbox/status')
+      return Promise.resolve(Response.json({ unreadCount: live.readState === 'unread' ? 1 : 0 }));
+    if (path === '/v1/inbox/read-all') {
+      expect(init.method).toBe('POST');
+      if (++bulk === 1) return firstBulk.promise;
+      live = { ...live, readState: 'read' };
+      return Promise.resolve(Response.json({ unreadCount: 0 }));
+    }
+    if (path.endsWith('/read-state')) {
+      expect(path).toBe(`/v1/inbox/${live.id}/read-state`);
+      expect(init.method).toBe('PUT');
+      const input = JSON.parse(String(init.body)) as {
+        readState: 'read' | 'unread';
+        readRevision: number;
+      };
+      writes.push({ state: input.readState, revision: input.readRevision });
+      if (writes.length === 1) return firstWrite.promise;
+      live = { ...live, readState: input.readState };
+      return Promise.resolve(Response.json(live));
+    }
+    return Promise.resolve(
+      Response.json(
+        path.includes('?kind=')
+          ? { items: [{ ...live }] }
+          : { item: { ...live }, text: live.preview },
+      ),
+    );
+  }) as unknown as typeof globalThis.fetch;
+  app.ports.api.inbox = httpApi(fetcher, () => 'synthetic-request').inbox;
+  await render(app);
+  await press('Inbox');
+  expect(writes).toEqual([]);
+  await press('Borken');
+  await press('Saving read status…');
+  expect(writes).toEqual([{ state: 'read', revision: 0 }]);
+  live = { ...live, readState: 'read' };
+  await push(() => firstWrite.resolve(Response.json(live)));
+  await press('Mark as unread');
+  expect(button('Borken').textContent).toContain('Unread');
+  await press('Mark as read');
+  expect(writes).toEqual([
+    { state: 'read', revision: 0 },
+    { state: 'unread', revision: 0 },
+    { state: 'read', revision: 0 },
+  ]);
+  live = { ...live, readState: 'unread' };
+  await push(() => app.events().reconnected?.());
+  await press('Mark all as read');
+  await press('Marking…');
+  expect(bulk).toBe(1);
+  await push(() => firstBulk.resolve(Response.json({ error: 'Offline' }, { status: 503 })));
+  expect(document.body.textContent).toContain('Could not mark all as read.');
+  expect(button('Borken').textContent).toContain('Unread');
+  await press('Mark all as read');
+  expect(bulk).toBe(2);
+  expect(button('Borken').textContent).not.toContain('Unread');
+  expect(document.body.textContent).not.toContain('Could not mark all as read.');
+  expect(button('Inbox').getAttribute('aria-label')).toBe('Inbox, 0 unread');
+});
+
+test('unread count recovers on demand and visibility return while ignoring late replies', async () => {
+  const app = fakes();
+  const pending = Array.from({ length: 4 }, () => Promise.withResolvers<{ unreadCount: number }>());
+  const signals: AbortSignal[] = [];
+  app.ports.api.inbox.status = (signal) => {
+    signals.push(signal);
+    return pending[signals.length - 1]?.promise ?? Promise.resolve({ unreadCount: 1 });
+  };
+  let visible = false;
+  app.env.pageVisible = () => visible;
+  await render(app);
+  await press('Inbox');
+  expect(document.body.textContent).toContain('Loading unread count…');
+  await push(() => app.env.refreshPage());
+  expect(signals).toHaveLength(1);
+  visible = true;
+  await push(() => app.env.refreshPage());
+  expect(signals[0]?.aborted).toBe(true);
+  await push(() => pending[0]!.resolve({ unreadCount: 999 }));
+  expect(document.body.textContent).not.toContain('999');
+  await push(() => pending[1]!.reject(Error('Offline')));
+  expect(document.body.textContent).toContain('Unread count unavailable.');
+  await press('Refresh unread count');
+  await push(() => app.env.refreshPage());
+  expect(signals[2]?.aborted).toBe(true);
+  await push(() => pending[3]!.resolve({ unreadCount: 7 }));
+  expect(document.body.textContent).toContain('7 unread');
+  await push(() => pending[2]!.reject(Error('Late failed request')));
+  expect(document.body.textContent).not.toContain('Unread count unavailable.');
+  expect(button('Inbox').getAttribute('aria-label')).toBe('Inbox, 7 unread');
+  await push(() => app.events().reconnected?.());
+  expect(button('Inbox').getAttribute('aria-label')).toBe('Inbox, 1 unread');
+  await settle();
+  expect(signals).toHaveLength(5);
 });
