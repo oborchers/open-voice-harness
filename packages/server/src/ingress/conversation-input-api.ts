@@ -1,4 +1,9 @@
-import { Conflict, parseAttachmentUpload, parseTypedMessageInput } from '@ovh/core';
+import {
+  Conflict,
+  parseAttachmentUpload,
+  parseTypedMessageInput,
+  parseConversationTextModelInput,
+} from '@ovh/core';
 import type { Store } from '@ovh/core';
 import { InputError, parseId } from '@ovh/core/contracts';
 import type {
@@ -10,6 +15,10 @@ import type {
 import type { ConversationAttachments } from '@ovh/core/contracts';
 
 export interface ConversationInputControl {
+  textModel?(
+    id: SessionId,
+    model?: string | null,
+  ): import('@ovh/core/contracts').ConversationTextModelSettings;
   attachments: ConversationAttachments;
   digest: import('@ovh/core/contracts').Digest;
   cancel(id: SessionId, message: TypedMessageId): TypedMessage;
@@ -56,6 +65,15 @@ export function conversationInputApi(
     identity: { principal: string; valid(): boolean },
   ): Promise<Response | undefined> => {
     const path = new URL(request.url).pathname;
+    const modelPath = /^\/v1\/conversations\/([^/]+)\/text-model$/.exec(path);
+    if (modelPath && control.textModel) {
+      const { sessionId } = store.conversations.get(folder, parseId('conv', modelPath[1]!));
+      if (request.method === 'GET') return Response.json(control.textModel(sessionId));
+      if (request.method !== 'PUT') return;
+      const { model } = parseConversationTextModelInput(await boundedJson(request, 4096));
+      if (!identity.valid()) return revoked();
+      return Response.json(control.textModel(sessionId, model));
+    }
     const match =
       /^\/v1\/conversations\/([^/]+)\/(messages|attachments)(?:\/([^/]+))?(\/cancel)?$/.exec(path);
     if (!match) return;

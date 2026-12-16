@@ -448,6 +448,10 @@ function runtimeApi(
       },
     },
     conversationInputs: {
+      textModel: (id: import('@ovh/core/contracts').SessionId, model?: string | null) =>
+        model === undefined
+          ? runtimes.load(id).textChoice.settings()
+          : runtimes.load(id).textChoice.save(model),
       attachments,
       digest,
       cancel: (

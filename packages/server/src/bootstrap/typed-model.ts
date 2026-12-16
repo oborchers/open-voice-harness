@@ -7,7 +7,7 @@ import type {
   RuntimeConfig,
   SelectedLive,
 } from '@ovh/core/contracts';
-import { sdkModelProvider } from '@ovh/live';
+import { configuredTextEffort, sdkModelProvider, textReasoningModels } from '@ovh/live';
 import { dispatcherAccess, modelHttp } from '../platform/model';
 import { dispatcherSecrets, liveSecrets } from './secrets';
 import type { SecretOptions } from '../platform/secrets';
@@ -32,11 +32,13 @@ export function typedModelRoute(
   live: SelectedLive | undefined,
   secrets: SecretOptions,
   http?: ModelHttp,
-  track?: (config: ModelConfig) => ModelUsageObserver,
+  options: { track?: (config: ModelConfig) => ModelUsageObserver; model?: string } = {},
 ) {
   const connection = textModelConnection(profile, live);
   if (!connection) return;
-  const { config, source } = connection;
+  const { source } = connection;
+  const config = selectedTextConfig(connection.config, options.model);
+  const { track } = options;
   if (connection.source === 'dispatcher')
     return {
       model: config.model,
@@ -70,6 +72,24 @@ export function typedModelRoute(
         },
       }),
   };
+}
+
+export function selectedTextConfig(base: ModelConfig, selected?: string): ModelConfig {
+  const config = structuredClone(base);
+  if (!selected || selected === config.model) return config;
+  const choice = textReasoningModels(config).find(({ id }) => id === selected);
+  if (!choice) throw new InputError('This text connection does not support that model choice.');
+  const effort = configuredTextEffort(config)?.value;
+  if (effort && !choice.efforts.some((value) => value === effort))
+    throw new InputError(
+      'This model does not support the configured reasoning effort. Choose another model or change the text settings.',
+    );
+  config.model = selected;
+  // These values describe the configured model, not an arbitrary replacement.
+  delete config.context_window_tokens;
+  delete config.input_cost_per_token;
+  delete config.output_cost_per_token;
+  return config;
 }
 
 export function requireTextModel(route: ReturnType<typeof typedModelRoute>): ModelProvider {

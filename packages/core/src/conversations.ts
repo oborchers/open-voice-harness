@@ -1,4 +1,5 @@
 import { searchEntryPages, searchHistories, type SearchQuery } from './conversation-search';
+import { ConversationTextModels } from './conversation-text-models';
 import { ConversationFolders } from './conversation-folders';
 import { InboxRows } from './inbox-rows';
 import {
@@ -74,6 +75,7 @@ interface PendingRecording {
 }
 /** One durable session is one conversation, independent of call/provider generations. */
 export class Conversations {
+  readonly textModels: ConversationTextModels;
   readonly folders: ConversationFolders;
   readonly titles: ConversationTitles;
   readonly modelHistory: ModelHistory;
@@ -84,6 +86,7 @@ export class Conversations {
     private readonly clock: Clock,
     digest: Digest,
   ) {
+    this.textModels = new ConversationTextModels(db);
     this.folders = new ConversationFolders(db);
     this.titles = new ConversationTitles(db);
     this.modelHistory = new ModelHistory(db, digest, clock);
@@ -141,6 +144,7 @@ export class Conversations {
         .query(
           `SELECT 1 FROM conversations WHERE session_id=?1
       AND title_state IS NULL
+      AND NOT EXISTS (SELECT 1 FROM conversation_text_models WHERE session_id=?1)
       AND conversation_folder_id IS NULL
       AND pinned=0 AND archived=0
       AND (SELECT json_extract(value,'$.clientGen') FROM sessions WHERE id=?1)=0

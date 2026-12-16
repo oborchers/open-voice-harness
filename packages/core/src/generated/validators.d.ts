@@ -322,3 +322,5 @@ export function LiveSettingField(data: unknown): data is import('../contracts/ge
 export function AgentRejectionCode(data: unknown): data is import('../contracts/generated').AgentRejectionCode;
 export function AcpSessionSettings(data: unknown): data is import('../contracts/generated').AcpSessionSettings;
 export function AcpOutputEntry(data: unknown): data is import('../contracts/generated').AcpOutputEntry;
+export function ConversationTextModelInput(data: unknown): data is import('../contracts/generated').ConversationTextModelInput;
+export function ConversationTextModelSettings(data: unknown): data is import('../contracts/generated').ConversationTextModelSettings;

@@ -41,6 +41,7 @@ import { identity } from '../platform/runtime';
 import { scheduler } from '../platform/provider';
 import type { AttachmentFiles } from '../platform/attachments';
 import { TypedConversation } from '../ingress/typed-conversation';
+import { conversationTextChoice } from './conversation-text-choice';
 import { noTextModel, requireTextModel, typedModelRoute } from './typed-model';
 import { workspaceRules } from './sources';
 import { workspaceSkills } from './skill-settings';
@@ -410,7 +411,10 @@ function conversationTextRoute(
   owned: ReturnType<typeof ownedVoice>,
   { loaded, ports, store, sessionId }: TypedRuntimeOptions,
 ) {
-  return (reference?: TypedMessageId) => {
+  return (
+    reference?: TypedMessageId,
+    model: string | null = store.conversations.textModels.get(sessionId) ?? null,
+  ) => {
     const configured = loaded.config.values.profile;
     const call = owned.callProfile();
     const profile =
@@ -424,14 +428,19 @@ function conversationTextRoute(
       ports.liveRegistry.resolveLive(profile),
       workspaceSecrets(loaded, ports.secrets),
       ports.textModelHttp,
-      reference
-        ? modelUsage(store, {
-            source: 'text',
-            sessionId,
-            reference,
-            executionRoute: 'direct_model_api',
-          })
-        : undefined,
+      {
+        ...(model === null ? {} : { model }),
+        ...(reference
+          ? {
+              track: modelUsage(store, {
+                source: 'text',
+                sessionId,
+                reference,
+                executionRoute: 'direct_model_api',
+              }),
+            }
+          : {}),
+      },
     );
   };
 }
@@ -481,9 +490,10 @@ function attachTyped(owned: ReturnType<typeof ownedVoice>, options: TypedRuntime
       return owned.audio;
     },
     typed,
+    textChoice: conversationTextChoice(store, sessionId, route, !!override),
     typedInput: (): NonNullable<import('@ovh/core/contracts').LiveSettings['typedInput']> => {
       const direct = typed.supportsLiveText();
-      const selected = route();
+      const selected = route(undefined, null);
       if (override) return { direct };
       return selected
         ? {

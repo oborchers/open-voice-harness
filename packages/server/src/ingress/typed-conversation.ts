@@ -155,9 +155,17 @@ export class TypedConversation {
       const start = audio.callState.active ? store.voice.transcriptStart(session) : undefined;
       const context = this.options.captureContext();
       const instructions = context(() => profileText(this.options.instructions()));
-      this.tail = this.tail.then(() => context(() => this.run(id, start, instructions)));
+      const model = this.captureModel(id);
+      this.tail = this.tail.then(() => context(() => this.run(id, start, instructions, model)));
     }
     return store.typed.get(id)!;
+  }
+  private captureModel(id: TypedMessageId): ModelProvider {
+    try {
+      return this.options.model(id);
+    } catch (error) {
+      return { turn: () => Promise.reject(error) };
+    }
   }
   cancel(id: TypedMessageId): TypedMessage {
     const { store, session } = this.options;
@@ -251,6 +259,7 @@ export class TypedConversation {
     id: TypedMessageId,
     start: TranscriptStart,
     instructions: ReturnType<typeof profileText>,
+    model: ModelProvider,
   ): Promise<void> {
     const { store, session } = this.options;
     const message = store.typed.get(id)!;
@@ -264,7 +273,10 @@ export class TypedConversation {
       signal.throwIfAborted();
       active.inject = true;
       this.voiceContext(message);
-      const answer = await cancellable(this.answer(message, signal, start, instructions), signal);
+      const answer = await cancellable(
+        this.answer(message, signal, start, instructions, model),
+        signal,
+      );
       signal.throwIfAborted();
       if (answer.trim()) this.options.audio().typedActivity(false);
       store.transaction(() => {
@@ -296,8 +308,9 @@ export class TypedConversation {
     signal: AbortSignal,
     start: TranscriptStart,
     instructions: ReturnType<typeof profileText>,
+    model: ModelProvider,
   ): Promise<string> {
-    const turn = this.context.turn(this.options.model(message.id), message);
+    const turn = this.context.turn(model, message);
     const { store, session } = this.options;
     const through = store.conversations.typedSequence(session, message.id);
     const exchanges: ModelExchange[] = [];
