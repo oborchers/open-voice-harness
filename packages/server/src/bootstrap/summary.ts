@@ -15,7 +15,11 @@ import { ConversationSummaryWorker } from '../ingress/conversation-summary';
 import { scheduler } from '../platform/provider';
 import { identity } from '../platform/runtime';
 import { summaryTransport } from '../platform/summary';
-import { compatibleSummaryCredential, summariesEnabled } from './summary-connection';
+import {
+  compatibleSummaryCredential,
+  summariesEnabled,
+  summaryModelReady,
+} from './summary-connection';
 
 export function summaryModelId(profile: RuntimeConfig['profile']) {
   if (!summaryRuntimeEnabled(profile)) return;
@@ -56,7 +60,7 @@ function unavailableSummarySource(profile: RuntimeConfig['profile']) {
 }
 
 function summaryRuntimeEnabled(profile: RuntimeConfig['profile']) {
-  return summariesEnabled(profile) && !unavailableSummarySource(profile);
+  return summariesEnabled(profile) && summaryModelReady(profile);
 }
 
 export function conversationSummary(
@@ -66,9 +70,9 @@ export function conversationSummary(
   transport: SummaryTransport | undefined,
   secret: SlotResolver,
 ): ConversationSummaryWorker | undefined {
-  validateSummaryProfile(profile);
   const config = profile.summary;
   if (!config || !summaryRuntimeEnabled(profile)) return;
+  validateSummaryProfile(profile);
   const model = config.model ?? summaryDefaults.model;
   const priceSource =
     config.inputUsdPerMillion !== undefined || config.outputUsdPerMillion !== undefined

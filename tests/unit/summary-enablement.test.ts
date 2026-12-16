@@ -239,3 +239,31 @@ test('opting into summaries or summary titles pins the current source without lo
   const local = configured(native, { adapter: 'fake' }).values.profile;
   expect(updateModelRoles(local, undefined, { summaries: true }).summary).toBeUndefined();
 });
+
+test('lost native summary model evidence retains the saved model and billing source instead of inheriting another', () => {
+  const original = configured({
+    ...native,
+    model: 'gpt-6.1-terra',
+    context_window_tokens: 4096,
+    input_cost_per_token: 0.000002,
+    output_cost_per_token: 0.000008,
+  }).values.profile;
+  const saved = updateModelRoles(original, undefined, {
+    summary: { model: 'gpt-6.1-terra' },
+    summaries: true,
+    titles: 'summary',
+  });
+  const next = configured(native).values.profile;
+  const restored = loadModelRoles(next, saved);
+  expect(restored.summary).toEqual({ model: 'gpt-6.1-terra', credentialSource: 'dispatcher' });
+  applyModelRoles(next, restored);
+  expect(next.summary).toMatchObject({
+    model: 'gpt-6.1-terra',
+    credentialSource: 'dispatcher',
+    enabled: true,
+  });
+  expect(titleCredentialReference(next)).toBeUndefined();
+  const stopped = updateModelRoles(original, saved, { summaries: false });
+  expect(stopped.summary?.credentialSource).toBe('dispatcher');
+  expect(stopped.titles).toBe('summary');
+});

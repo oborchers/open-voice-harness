@@ -1,5 +1,5 @@
 import { rememberDiagnosticSecret } from '../platform/diagnostic-secrets';
-import { liveAdapterDefinitions, searchNeedsKey, summaryKeySlot } from '@ovh/live';
+import { summaryCredentialAdapter, searchNeedsKey, summaryKeySlot } from '@ovh/live';
 import { compatibleSummaryCredential, summaryConnection } from './summary-connection';
 import type { LiveAdapterDescriptor, RuntimeConfig, SlotResolver } from '@ovh/core/contracts';
 import type { SecretSlot } from '../ingress/provider-credentials';
@@ -131,12 +131,7 @@ export function summarySecrets(profile: Profile, options: SecretOptions): BoundS
     const bound =
       source === 'dispatcher'
         ? dispatcherSecrets(profile, options)
-        : liveSecrets(
-            profile,
-            liveAdapterDefinitions().find(({ descriptor }) => descriptor.id === 'gpt-live')!
-              .descriptor,
-            options,
-          );
+        : liveSecrets(profile, summaryCredentialAdapter(profile)!, options);
     const entry = [...bound.entries.values()][0];
     return {
       resolve: bound.resolve,

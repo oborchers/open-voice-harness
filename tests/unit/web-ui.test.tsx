@@ -2232,12 +2232,12 @@ test('models preserve an unverified endpoint and make provider discovery explici
   );
   expect(activePanel().textContent).toContain('Future model titles');
   expect(named('Save text model settings')).toBeUndefined();
-  await click('Check available voice models');
-  expect(activePanel().textContent).toContain('Could not refresh voice models');
+  await click('Refresh available models');
+  expect(activePanel().textContent).toContain('Some model lists could not be refreshed');
   failed = false;
-  await click('Check available voice models');
+  await click('Refresh available models');
   expect(reads.filter(Boolean)).toHaveLength(2);
-  expect(activePanel().textContent).not.toContain('Could not refresh voice models');
+  expect(activePanel().textContent).not.toContain('Some model lists could not be refreshed');
   expect(saves).toHaveLength(0);
 });
 
@@ -5307,25 +5307,25 @@ test('shared background access is named once and separate access changes only af
     available: true,
     credentialSource: 'dispatcher',
     credentialChoices: [
-      { source: 'dispatcher', available: true, sharedWith: ['live-gpt', 'summary'] },
+      { source: 'dispatcher', available: true, sharedWith: ['voice', 'summary'] },
     ],
   };
   initial.modelRoles = roles;
   await settings(app);
   expect(activePanel().querySelector('[aria-label="Summary and title connection"]')).toBeNull();
-  expect(activePanel().textContent).toContain('Shared connection (text + OpenAI voice)');
+  expect(activePanel().textContent).toContain('Shared connection (text + voice)');
   expect(saves).toHaveLength(0);
   roles.summaryEnablement = {
     ...roles.summaryEnablement,
     available: false,
     credentialChoices: [
       { source: 'dispatcher', available: false },
-      { source: 'live-gpt', available: true },
+      { source: 'voice', available: true },
     ],
   };
   await click('Voice & audio');
   await click('Models');
-  await choose('Summary and title connection', 'live-gpt');
+  await choose('Summary and title connection', 'voice');
   expect(saves).toHaveLength(0);
   await click('Save background connection');
   expect(saves.at(-1)).toEqual({
@@ -5333,7 +5333,7 @@ test('shared background access is named once and separate access changes only af
       summary: {
         model: 'summary-next',
         reasoningEffort: 'high',
-        credentialSource: 'live-gpt',
+        credentialSource: 'voice',
       },
     },
   });
@@ -5343,21 +5343,21 @@ test('summary model effort saves and model reset preserve an explicitly chosen b
   const app = fakes();
   const { initial, saves } = voiceSettings(app);
   const roles = roleSettings();
-  roles.summary!.overrides = { ...roles.summary!.overrides, credentialSource: 'live-gpt' };
+  roles.summary!.overrides = { ...roles.summary!.overrides, credentialSource: 'voice' };
   roles.summaryEnablement = {
     enabled: true,
     inherited: false,
     overridden: true,
     available: true,
-    credentialSource: 'live-gpt',
+    credentialSource: 'voice',
     credentialChoices: [
       { source: 'dispatcher', available: true },
-      { source: 'live-gpt', available: true },
+      { source: 'voice', available: true },
     ],
   };
   initial.modelRoles = roles;
   await settings(app);
-  expect(combo('Summary and title connection').dataset['value']).toBe('live-gpt');
+  expect(combo('Summary and title connection').dataset['value']).toBe('voice');
   await choose('Summary model reasoning effort', 'low');
   await click('Save summary model settings');
   expect(saves.at(-1)).toEqual({
@@ -5365,11 +5365,25 @@ test('summary model effort saves and model reset preserve an explicitly chosen b
       summary: {
         model: 'summary-next',
         reasoningEffort: 'low',
-        credentialSource: 'live-gpt',
+        credentialSource: 'voice',
       },
     },
   });
   await click('Reset summary model settings');
-  expect(saves.at(-1)).toEqual({ modelRoles: { summary: { credentialSource: 'live-gpt' } } });
-  expect(combo('Summary and title connection').dataset['value']).toBe('live-gpt');
+  expect(saves.at(-1)).toEqual({ modelRoles: { summary: { credentialSource: 'voice' } } });
+  expect(combo('Summary and title connection').dataset['value']).toBe('voice');
+});
+
+test('model catalog retains an unavailable saved ID visibly without offering it as a menu choice', async () => {
+  const app = fakes();
+  const { initial } = voiceSettings(app);
+  const roles = roleSettings();
+  roles.titles.selected = 'off';
+  Object.assign(roles.dispatcher!.choices[0]!, { available: false });
+  initial.modelRoles = roles;
+  await settings(app);
+  expect(combo('Text model selection').textContent).toContain('Text default (configured default)');
+  await openMenu(combo('Text model selection'));
+  expect(document.querySelector('[role="option"][data-value="text-default"]')).toBeNull();
+  expect(document.querySelector('[role="option"][data-value="text-other"]')).not.toBeNull();
 });

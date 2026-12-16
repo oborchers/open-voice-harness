@@ -162,6 +162,9 @@ test('inspection leaves summaries off and model titles reuse shared credentials 
   expect(f.catalogs).toBe(0);
   const changed = await f.read({ modelRoles: { titles: 'summary' } });
   expect(changed.modelRoles?.summaries).toBe('off');
+  const disabled = await f.read({ modelRoles: { summaries: false } });
+  expect(disabled.modelRoles?.summaryEnablement?.credentialSource).toBe('dispatcher');
+  expect(disabled.modelRoles?.titles.selected).toBe('summary');
   const response = await fetch(new URL('/v1/settings/secrets', f.app.url));
   const keys = (await response.json()) as SecretSlotList;
   const shared = keys.providers!.find((p) => p.reference === 'summary.api_key')!;
@@ -252,7 +255,12 @@ test('shared references offer one source and changing a source with opt-in uses 
   const shared = fixture();
   const initial = await shared.read();
   expect(initial.modelRoles?.summaryEnablement?.credentialChoices).toEqual([
-    { source: 'dispatcher', available: true, sharedWith: ['live-gpt'] },
+    {
+      source: 'dispatcher',
+      label: 'Shared OpenAI connection (text + voice)',
+      available: true,
+      sharedWith: ['voice'],
+    },
   ]);
   const mixed = fixture(
     native.replace(
@@ -266,25 +274,25 @@ test('shared references offer one source and changing a source with opt-in uses 
     credentialSource: 'dispatcher',
   });
   expect(before.modelRoles?.summaryEnablement?.credentialChoices).toEqual([
-    { source: 'dispatcher', available: false },
-    { source: 'live-gpt', available: true },
+    { source: 'dispatcher', label: 'Existing OpenAI text connection', available: false },
+    { source: 'voice', label: 'Existing OpenAI GPT-Live voice connection', available: true },
   ]);
   expect(before.modelRoles?.titles.available).not.toContain('summary');
   const switched = await mixed.read({
-    modelRoles: { summary: { credentialSource: 'live-gpt' }, summaries: true, titles: 'summary' },
+    modelRoles: { summary: { credentialSource: 'voice' }, summaries: true, titles: 'summary' },
   });
   expect(switched.modelRoles?.summaryEnablement).toMatchObject({
     available: true,
     enabled: true,
-    credentialSource: 'live-gpt',
+    credentialSource: 'voice',
   });
   mixed.restart();
   expect((await mixed.read()).modelRoles?.summaryEnablement).toMatchObject({
     available: true,
     enabled: true,
-    credentialSource: 'live-gpt',
+    credentialSource: 'voice',
   });
-  expect(mixed.app.config.values.profile.summary?.credentialSource).toBe('live-gpt');
+  expect(mixed.app.config.values.profile.summary?.credentialSource).toBe('voice');
   expect(mixed.summaries).toHaveLength(0);
   expect(mixed.titles).toHaveLength(0);
   expect(mixed.writes).toEqual([]);
@@ -305,10 +313,10 @@ test('a missing separate summary key never falls back until its source is explic
   expect(initial.modelRoles?.titles.available).not.toContain('summary');
   expect((await f.settings({ modelRoles: { titles: 'summary' } })).status).toBe(400);
   const alternate = await f.read({
-    modelRoles: { summary: { credentialSource: 'live-gpt' }, titles: 'summary', summaries: false },
+    modelRoles: { summary: { credentialSource: 'voice' }, titles: 'summary', summaries: false },
   });
   expect(alternate.modelRoles?.summaryEnablement).toMatchObject({
-    credentialSource: 'live-gpt',
+    credentialSource: 'voice',
     available: true,
     enabled: false,
   });
@@ -316,10 +324,10 @@ test('a missing separate summary key never falls back until its source is explic
     api_key: 'env:ABSENT',
     instructions: 'Keep the separate summary instructions',
     model: 'gpt-6-luna',
-    credentialSource: 'live-gpt',
+    credentialSource: 'voice',
   });
   f.restart();
-  expect((await f.read()).modelRoles?.summaryEnablement?.credentialSource).toBe('live-gpt');
+  expect((await f.read()).modelRoles?.summaryEnablement?.credentialSource).toBe('voice');
   await f.read({ modelRoles: { summary: { credentialSource: 'summary' }, titles: 'off' } });
   expect(f.app.config.values.profile.summary?.credentialSource).toBe('summary');
   expect((await f.read()).modelRoles?.summaryEnablement?.available).toBe(false);
@@ -445,3 +453,88 @@ for (const optIn of [{ summaries: true }, { titles: 'summary' }] as const)
     expect(f.summaries).toHaveLength(0);
     expect(f.writes).toEqual([]);
   });
+
+test('lost model prices retain the exact chosen model and voice source across restarts without inference', async () => {
+  const priced = native.replace(
+    'model="gpt-6-luna"\napi_key="env:SHARED"',
+    'model="gpt-6.1-terra"\napi_key="env:SHARED"\ncontext_window_tokens=4096\ninput_cost_per_token=0.000002\noutput_cost_per_token=0.000008',
+  );
+  const f = fixture(priced);
+  await f.read({
+    modelRoles: {
+      summary: { model: 'gpt-6.1-terra', credentialSource: 'voice' },
+      summaries: true,
+      titles: 'summary',
+    },
+  });
+  f.restart();
+  expect((await f.read()).modelRoles?.summaryEnablement).toMatchObject({
+    available: true,
+    credentialSource: 'voice',
+  });
+  put(`${f.options.home}/config.toml`, `config_version=1\n${native}`);
+  f.restart();
+  for (let restart = 0; restart < 2; restart++) {
+    const settings = await f.read();
+    expect(settings.modelRoles).toMatchObject({
+      summaries: 'off',
+      summary: { model: 'gpt-6.1-terra' },
+      summaryEnablement: { enabled: true, available: false, credentialSource: 'voice' },
+    });
+    expect(settings.modelRoles?.summaryEnablement?.problem).toContain('context and token prices');
+    expect(
+      settings.modelRoles?.summary?.choices.some(
+        (choice) => choice.model === 'gpt-6.1-terra' && !choice.titleEligible,
+      ),
+    ).toBe(true);
+    expect(
+      settings.modelRoles?.summaryEnablement?.credentialChoices?.find(
+        (choice) => choice.source === 'voice',
+      )?.available,
+    ).toBe(true);
+    expect(settings.modelRoles?.titles.available).not.toContain('summary');
+    const session = f.app.store.conversations.selected(f.folder)!;
+    expect(
+      conversationSummary(
+        f.app.store,
+        session,
+        f.app.config.values.profile,
+        {
+          send() {
+            throw Error('Must not dispatch an unpriced summary');
+          },
+        },
+        () => () => Promise.reject(Error('Must not open a replacement credential')),
+      ),
+    ).toBeUndefined();
+    if (restart === 0) f.restart();
+  }
+  await client(f.app.url, cleanup);
+  f.voice.receive({ type: 'session.input_transcript.delta', delta: 'Compare printer prices' });
+  f.voice.receive({ type: 'session.output_transcript.delta', delta: 'Compare their ink costs.' });
+  await Bun.sleep(30);
+  expect(f.titles).toHaveLength(0);
+  expect(f.summaries).toHaveLength(0);
+  expect(f.writes).toEqual([]);
+});
+
+test('a configured compatible voice credential keeps its actual provider label when another voice adapter is selected', async () => {
+  const f = fixture(
+    native
+      .replace('adapter="gpt-live"', 'adapter="gemini-live"')
+      .replace(
+        'model="gpt-6-luna"\napi_key="env:SHARED"',
+        'model="gpt-6-luna"\napi_key="env:ABSENT"',
+      ),
+  );
+  const settings = await f.read();
+  expect(settings.selected).toBe('gemini-live');
+  expect(
+    settings.modelRoles?.summaryEnablement?.credentialChoices?.find(
+      (choice) => choice.source === 'voice',
+    ),
+  ).toMatchObject({ available: true, label: 'Existing OpenAI GPT-Live voice connection' });
+  expect(f.titles).toHaveLength(0);
+  expect(f.summaries).toHaveLength(0);
+  expect(f.voice.requests).toHaveLength(0);
+});

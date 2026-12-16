@@ -16006,7 +16006,7 @@
             "enum": [
               "summary",
               "dispatcher",
-              "live-gpt"
+              "voice"
             ],
             "description": "Reuse the existing native OpenAI connection credential binding without copying its value. Omit for a separate summary credential."
           },
@@ -20541,7 +20541,7 @@
         "enum": [
           "summary",
           "dispatcher",
-          "live-gpt"
+          "voice"
         ]
       },
       "ModelConnectionOverride": {
@@ -20658,6 +20658,9 @@
                   "type": "object",
                   "additionalProperties": false,
                   "properties": {
+                    "label": {
+                      "type": "string"
+                    },
                     "source": {
                       "$ref": "#/components/schemas/SummaryCredentialSource"
                     },
@@ -20681,7 +20684,7 @@
                 "enum": [
                   "summary",
                   "dispatcher",
-                  "live-gpt"
+                  "voice"
                 ]
               },
               "enabled": {

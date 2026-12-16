@@ -217,14 +217,22 @@ function Connection({
           </p>
         )}
       </div>
+      <ConnectionCatalog config={config} />
       {config.choices.length > 1 && (
         <SettingSelect
           label={`${label} selection`}
           value={draft.model}
-          options={config.choices.map(({ model, label }) => ({
-            value: model,
-            label: model === config.inheritedModel ? `${label} (configured default)` : label,
-          }))}
+          valueLabel={
+            draft.model === config.inheritedModel
+              ? `${choice.label} (configured default)`
+              : choice.label
+          }
+          options={config.choices
+            .filter((choice) => !('available' in choice) || choice.available !== false)
+            .map(({ model, label }) => ({
+              value: model,
+              label: model === config.inheritedModel ? `${label} (configured default)` : label,
+            }))}
           change={(model) => setDraft({ model, effort: inherit })}
           disabled={disabled}
         />
@@ -240,6 +248,27 @@ function Connection({
       <ConnectionActions {...{ role, config, saved, draft, disabled, blocked, titles, save }} />
     </section>
   );
+}
+
+function ConnectionCatalog({ config }: { config: ModelConnectionSettings }) {
+  const catalog = 'catalog' in config ? config.catalog : undefined;
+  if (catalog === 'unavailable')
+    return (
+      <p role="status" className="text-xs text-muted">
+        Could not check models for this connection. The saved model still applies. Use Refresh
+        available models to try again.
+      </p>
+    );
+  if (
+    catalog === 'ready' &&
+    !config.choices.some((choice) => !('available' in choice) || choice.available !== false)
+  )
+    return (
+      <p className="text-xs text-muted">
+        No compatible models were returned. The saved model still applies.
+      </p>
+    );
+  return null;
 }
 
 function ConnectionActions({

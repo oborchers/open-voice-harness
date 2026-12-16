@@ -34,6 +34,7 @@ export { sdkModelProvider, modelTools } from './model-provider';
 export { validateResponsesEffort } from './responses-models';
 export {
   configuredTextEffort,
+  hasResponsesChoices,
   modelProviderLabel,
   replaceTextEffort,
   textReasoningModels,
@@ -52,3 +53,5 @@ export {
   liveInstructionMeasurement,
   startupInstructionBudget,
 } from './instruction-budget';
+
+export { summaryCredentialAdapter, nativeSummaryModelConfig } from './summary-connections';

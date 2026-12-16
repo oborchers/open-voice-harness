@@ -10,9 +10,10 @@ import { SettingSelect } from './setting-select';
 type Control = NonNullable<ModelRoleSettings['summaryEnablement']>;
 type Source = NonNullable<Control['credentialSource']>;
 type Choice = NonNullable<Control['credentialChoices']>[number];
-const names = { summary: 'configured summary', dispatcher: 'text', 'live-gpt': 'OpenAI voice' };
+const names = { summary: 'configured summary', dispatcher: 'text', voice: 'voice' };
 
 function sourceLabel(choice: Choice) {
+  if (choice.label) return choice.label;
   const sources = [...new Set([choice.source, ...(choice.sharedWith ?? [])])];
   const uses = sources.filter((source) => source !== 'summary' || sources.length === 1);
   const label = uses.map((source) => names[source]).join(' + ');

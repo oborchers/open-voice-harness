@@ -1,5 +1,12 @@
 import type { RuntimeConfig, SummaryConfig, SummaryCredentialSource } from '@ovh/core/contracts';
-import { summaryDefaults, textReasoningModels } from '@ovh/live';
+import {
+  hasResponsesChoices,
+  summaryCredentialAdapter,
+  summaryDefaults,
+  summaryKeySlot,
+  summaryTextConfig,
+  textReasoningModels,
+} from '@ovh/live';
 
 type Profile = RuntimeConfig['profile'];
 
@@ -14,12 +21,12 @@ export function summaryConnection(profile: Profile): SummaryConfig | undefined {
       enabled: false,
       credentialSource: 'dispatcher',
     };
-  if (compatibleSummaryCredential(profile, 'live-gpt'))
+  if (compatibleSummaryCredential(profile, 'voice'))
     return {
       adapter: 'responses',
       model: summaryDefaults.model,
       enabled: false,
-      credentialSource: 'live-gpt',
+      credentialSource: 'voice',
     };
 }
 
@@ -28,15 +35,9 @@ export function compatibleSummaryCredential(
   source: NonNullable<SummaryConfig['credentialSource']>,
 ): boolean {
   if (source === 'summary') return Boolean(profile.summary?.api_key);
-  if (source === 'live-gpt')
-    return Boolean(profile.live.adapter === 'gpt-live' || profile.live.adapters?.['gpt-live']);
+  if (source === 'voice') return Boolean(summaryCredentialAdapter(profile));
   const dispatcher = profile.dispatcher;
-  return Boolean(
-    dispatcher?.adapter === 'openai' &&
-    dispatcher.api !== 'chat-completions' &&
-    (!dispatcher.base_url || /^https:\/\/api\.openai\.com\/v1\/?$/.test(dispatcher.base_url)) &&
-    dispatcher.api_key,
-  );
+  return Boolean(dispatcher && hasResponsesChoices(dispatcher) && dispatcher.api_key);
 }
 
 /** Reuse evidence only for the same provider, endpoint and exact model ID. */
@@ -66,7 +67,7 @@ export function summaryCredentialSources(profile: Profile): SummaryCredentialSou
   )
     sources.push('summary');
   if (compatibleSummaryCredential(profile, 'dispatcher')) sources.push('dispatcher');
-  if (compatibleSummaryCredential(profile, 'live-gpt')) sources.push('live-gpt');
+  if (compatibleSummaryCredential(profile, 'voice')) sources.push('voice');
   return sources;
 }
 
@@ -82,7 +83,8 @@ export function summaryWithSource(
       original?.adapter === 'responses' &&
       (!original.credentialSource || original.credentialSource === 'summary');
     const reference = separate
-      ? (original.api_key ?? (original.credentialSource ? undefined : 'env:OPENAI_API_KEY'))
+      ? (original.api_key ??
+        (original.credentialSource ? undefined : `env:${summaryKeySlot.defaultEnv}`))
       : undefined;
     if (reference) summary.api_key = reference;
     else delete summary.api_key;
@@ -93,4 +95,12 @@ export function summaryWithSource(
 export function summariesEnabled(profile: Profile): boolean {
   const config = profile.summary;
   return Boolean(config && config.adapter !== 'none' && config.enabled !== false);
+}
+
+export function summaryModelReady(profile: Profile): boolean {
+  const config = summaryConnection(profile);
+  if (!config || config.adapter === 'none') return false;
+  if (config.credentialSource && !compatibleSummaryCredential(profile, config.credentialSource))
+    return false;
+  return config.adapter !== 'responses' || Boolean(summaryTextConfig(config));
 }

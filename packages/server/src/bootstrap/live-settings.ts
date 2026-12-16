@@ -71,14 +71,14 @@ async function validateModelAccess(
     value.modelRoles?.titles === 'summary' ||
     (value.modelRoles?.summary?.credentialSource &&
       (summariesEnabled(profile) || profile.conversation_title_model === 'summary'));
-  if (
-    requiresAccess &&
-    listModels.summaryAccess &&
-    !(await listModels.summaryAccess(base, profile)).available
-  )
-    throw new InputError(
-      'The summary API key is unavailable. Set up an existing compatible connection first.',
-    );
+  if (requiresAccess && listModels.summaryAccess) {
+    const access = await listModels.summaryAccess(base, profile);
+    if (!access.available)
+      throw new InputError(
+        access.problem ??
+          'The summary API key is unavailable. Set up an existing compatible connection first.',
+      );
+  }
 }
 
 type SettingsLocation = Pick<ReturnType<typeof configuration>, 'home' | 'cwd'> & {

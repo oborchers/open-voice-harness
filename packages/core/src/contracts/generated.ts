@@ -811,7 +811,7 @@ export type CodingAgentTokenChange =
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "SummaryCredentialSource".
  */
-export type SummaryCredentialSource = "summary" | "dispatcher" | "live-gpt";
+export type SummaryCredentialSource = "summary" | "dispatcher" | "voice";
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "SetupInput".
@@ -2026,7 +2026,7 @@ export interface SummaryConfig {
   /**
    * Reuse the existing native OpenAI connection credential binding without copying its value. Omit for a separate summary credential.
    */
-  credentialSource?: "summary" | "dispatcher" | "live-gpt";
+  credentialSource?: "summary" | "dispatcher" | "voice";
   adapter: string;
   model?: string;
   instructions?: string;
@@ -5253,11 +5253,12 @@ export interface ModelConnectionSettings {
 export interface ModelRoleSettings {
   summaryEnablement?: {
     credentialChoices?: {
+      label?: string;
       source: SummaryCredentialSource;
       available: boolean;
       sharedWith?: SummaryCredentialSource[];
     }[];
-    credentialSource?: "summary" | "dispatcher" | "live-gpt";
+    credentialSource?: "summary" | "dispatcher" | "voice";
     enabled: boolean;
     inherited: boolean;
     overridden: boolean;

@@ -8,7 +8,7 @@ import { fakeSummaryAdapter } from '@ovh/live';
 import { modelConnectionSettings } from './model-role-connections';
 import { titleCredentialReference } from './title-model';
 import { textModelConnection } from './typed-model';
-import { summaryConnection, summariesEnabled } from './summary-connection';
+import { summaryConnection, summariesEnabled, summaryModelReady } from './summary-connection';
 import type { SummaryAccess } from './summary-access';
 
 function typedConnection(
@@ -49,7 +49,7 @@ export function modelRoles(
   return {
     ...(dispatcher ? { dispatcher } : {}),
     ...(summary ? { summary } : {}),
-    summaries: summaryMode(live, profile),
+    summaries: summaryMode(live, profile, access.available),
     summaryEnablement: summaryEnablement(base.values.profile, profile, saved, access),
     typed: typedConnection(profile, live),
     callControl: callControl(dispatcher, live),
@@ -85,20 +85,29 @@ function summaryEnablement(
     available: Boolean(summaryConnection(profile)) && summaryAvailable,
     ...(!summaryConnection(profile)
       ? { problem: 'Set up a compatible OpenAI connection to use model summaries.' }
-      : !summaryAvailable
-        ? {
-            problem:
-              'The summary API key is unavailable. Check the existing connection in API keys.',
-          }
-        : {}),
+      : access.problem
+        ? { problem: access.problem }
+        : !summaryAvailable
+          ? {
+              problem:
+                'The summary API key is unavailable. Check the existing connection in API keys.',
+            }
+          : {}),
   };
 }
 
 function summaryMode(
   live: SelectedLive,
   profile: EffectiveConfig['values']['profile'],
+  available: boolean,
 ): ModelRoleSettings['summaries'] {
-  if (!live.resolved.summary || !summariesEnabled(profile)) return 'off';
+  if (
+    !live.resolved.summary ||
+    !summariesEnabled(profile) ||
+    !available ||
+    !summaryModelReady(profile)
+  )
+    return 'off';
   if (profile.summary?.adapter === fakeSummaryAdapter) return 'local';
   return profile.summary?.adapter === 'responses' ? 'model' : 'off';
 }

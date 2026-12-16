@@ -196,13 +196,12 @@ function preservedConnection(
   role: Connection,
   change: ModelConnectionOverride | null | undefined,
 ) {
-  if (
-    role === 'summary' &&
-    change?.credentialSource &&
-    !summaryCredentialSources(base).includes(change.credentialSource)
-  )
-    return { ...change };
-  return normalizeConnection(base, role, change);
+  try {
+    return normalizeConnection(base, role, change);
+  } catch (error) {
+    if (role === 'summary' && change?.credentialSource) return { ...change };
+    throw error;
+  }
 }
 
 export function loadModelRoles(base: Profile, saved: ModelRoleOverrides | undefined) {
@@ -288,6 +287,7 @@ export function modelConnectionSettings(
   const inheritedModel = models[0];
   if (inheritedModel === undefined) return;
   const model = overrides?.model ?? inheritedModel;
+  const choices = [...new Set([model, ...models])];
   const parts = connectionEffort(base, effective, role);
   const inheritedEffort = parts.read(profile);
   const reasoningEffort = parts.read(effective.values.profile);
@@ -302,7 +302,7 @@ export function modelConnectionSettings(
     ...(inheritedEffort === undefined ? {} : { inheritedEffort }),
     ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
     overrides: overrides ?? {},
-    choices: models.map((value) => {
+    choices: choices.map((value) => {
       const known = reasoningChoice(profile, role, value);
       return {
         model: value,

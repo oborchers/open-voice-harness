@@ -3,6 +3,12 @@ import type {
   RuntimeConfig,
   SummaryCredentialSource,
 } from '@ovh/core/contracts';
+import {
+  modelProviderLabel,
+  summaryCredentialAdapter,
+  summaryProvider,
+  summaryTextConfig,
+} from '@ovh/live';
 import type { SecretSlot } from '../ingress/provider-credentials';
 import { sharedUses } from '../ingress/provider-credentials';
 import type { SecretOptions } from '../platform/secrets';
@@ -16,7 +22,7 @@ import {
 type Profile = RuntimeConfig['profile'];
 export type SummaryAccess = Pick<
   NonNullable<ModelRoleSettings['summaryEnablement']>,
-  'available' | 'credentialChoices'
+  'available' | 'credentialChoices' | 'problem'
 >;
 
 /** Read credential availability only. This never lists models or runs inference. */
@@ -52,13 +58,43 @@ export function summaryAccess(options: SecretOptions) {
       }
       credentialChoices.push({
         source,
+        label: credentialLabel(profile, source, shared),
         available,
         ...(shared.length > 1 ? { sharedWith: shared.filter((other) => other !== source) } : {}),
       });
     }
+    const credentialReady = credentialChoices.find(
+      (choice) => choice.source === current,
+    )!.available;
+    const modelReady = Boolean(summaryTextConfig(connection));
     return {
-      available: credentialChoices.find((choice) => choice.source === current)!.available,
+      available: credentialReady && modelReady,
+      ...(credentialReady && !modelReady
+        ? {
+            problem:
+              'The saved summary model needs verified context and token prices. Choose a supported summary model or restore its configured evidence.',
+          }
+        : {}),
       credentialChoices,
     };
   };
+}
+
+function credentialLabel(
+  profile: Profile,
+  source: SummaryCredentialSource,
+  shared: SummaryCredentialSource[],
+): string {
+  const provider = modelProviderLabel(summaryProvider);
+  const names = { summary: 'configured summary', dispatcher: 'text', voice: 'voice' };
+  if (shared.length > 1)
+    return `Shared ${provider} connection (${shared
+      .filter((value) => value !== 'summary')
+      .map((value) => names[value])
+      .join(' + ')})`;
+  if (source === 'voice')
+    return `Existing ${summaryCredentialAdapter(profile)?.label ?? provider} voice connection`;
+  return source === 'summary'
+    ? `Configured ${provider} summary connection`
+    : `Existing ${provider} text connection`;
 }

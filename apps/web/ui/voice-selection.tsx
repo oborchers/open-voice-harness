@@ -132,12 +132,12 @@ export function VoiceProvider({ settings, current, changes, navigate }: Props) {
             onClick={() => void changes.refreshCatalog()}
           >
             {changes.catalog === 'loading'
-              ? 'Checking voice models…'
-              : 'Check available voice models'}
+              ? 'Checking available models…'
+              : 'Refresh available models'}
           </Button>
           {changes.catalog === 'failed' && (
             <p role="status" className="text-xs text-muted">
-              Could not refresh voice models.
+              Some model lists could not be refreshed. Your saved settings still apply. Try again.
             </p>
           )}
         </div>

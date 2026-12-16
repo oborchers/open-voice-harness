@@ -6183,7 +6183,7 @@
           "description": "Enable conversation summaries. Existing explicitly configured summarizers remain enabled when omitted."
         },
         "credentialSource": {
-          "enum": ["summary", "dispatcher", "live-gpt"],
+          "enum": ["summary", "dispatcher", "voice"],
           "description": "Reuse the existing native OpenAI connection credential binding without copying its value. Omit for a separate summary credential."
         },
         "adapter": {
@@ -9439,7 +9439,7 @@
         "titles": { "enum": ["off", "text", "summary", null] }
       }
     },
-    "SummaryCredentialSource": { "enum": ["summary", "dispatcher", "live-gpt"] },
+    "SummaryCredentialSource": { "enum": ["summary", "dispatcher", "voice"] },
     "ModelConnectionOverride": {
       "type": "object",
       "additionalProperties": false,
@@ -9506,6 +9506,7 @@
                 "type": "object",
                 "additionalProperties": false,
                 "properties": {
+                  "label": { "type": "string" },
                   "source": { "$ref": "#/$defs/SummaryCredentialSource" },
                   "available": { "type": "boolean" },
                   "sharedWith": {
@@ -9516,7 +9517,7 @@
                 "required": ["source", "available"]
               }
             },
-            "credentialSource": { "enum": ["summary", "dispatcher", "live-gpt"] },
+            "credentialSource": { "enum": ["summary", "dispatcher", "voice"] },
             "enabled": {
               "type": "boolean"
             },

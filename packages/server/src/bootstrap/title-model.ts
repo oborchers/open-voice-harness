@@ -1,4 +1,4 @@
-import { sdkModelProvider, summaryDefaults, summaryTextConfig } from '@ovh/live';
+import { sdkModelProvider, nativeSummaryModelConfig, summaryTextConfig } from '@ovh/live';
 import type { Store } from '@ovh/core';
 import type { ModelHttp, RuntimeConfig } from '@ovh/core/contracts';
 import { conversationTitles, type TitleModel } from '../ingress/conversation-titles';
@@ -48,18 +48,11 @@ function titleConnection(profile: Profile) {
 
 export function titleModelEvidence(config: NonNullable<Profile['dispatcher']> | undefined) {
   if (!config) return;
-  const verified =
-    config.adapter === 'openai' &&
-    config.api !== 'chat-completions' &&
-    (!config.base_url || /^https:\/\/api\.openai\.com\/v1\/?$/.test(config.base_url)) &&
-    config.model === summaryDefaults.model
-      ? summaryTextConfig({ adapter: 'responses', model: config.model })
-      : undefined;
   const {
     context_window_tokens: window,
     input_cost_per_token: input,
     output_cost_per_token: output,
-  } = { ...verified, ...config };
+  } = nativeSummaryModelConfig(config);
   if (window === undefined || input === undefined || output === undefined) return;
   return { window, input, output };
 }
