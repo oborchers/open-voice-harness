@@ -173,18 +173,26 @@ function Connection({
           </p>
         )}
       </div>
-      {config.choices.length > 1 && (
+      {config.choices.some(({ available }) => available !== false) && (
         <SettingSelect
           label={`${label} selection`}
           value={draft.model}
-          options={config.choices.map(({ model, label }) => ({
-            value: model,
-            label: model === config.inheritedModel ? `${label} (configured default)` : label,
-          }))}
+          options={config.choices
+            .filter(({ available }) => available !== false)
+            .map(({ model, label }) => ({
+              value: model,
+              label: model === config.inheritedModel ? `${label} (configured default)` : label,
+            }))}
           change={(model) => setDraft({ model, effort: inherit })}
           disabled={disabled}
         />
       )}
+      {config.catalog === 'ready' &&
+        !config.choices.some(({ available }) => available !== false) && (
+          <p role="status" className="text-xs text-muted">
+            This connection lists no suitable {label.toLowerCase()} choices.
+          </p>
+        )}
       <ConnectionEffort {...{ config, draft, label, disabled }} change={setDraft} />
       {!choice.titleEligible && (
         <p className="text-xs text-muted">

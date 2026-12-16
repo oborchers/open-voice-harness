@@ -32,7 +32,9 @@ export function SettingSelect({
           className="flex h-11 w-full min-w-0 items-center justify-between gap-2 rounded-xl border border-line bg-raise px-3 text-left text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset disabled:opacity-50"
         >
           <span className="truncate">
-            <Select.Value>{selected?.label ?? 'Not configured'}</Select.Value>
+            <Select.Value>
+              {selected?.label ?? (value ? value.replace(/^model:/, '') : 'Not configured')}
+            </Select.Value>
           </span>
           <Select.Icon>
             <ChevronDown className="size-4 shrink-0 text-muted" />

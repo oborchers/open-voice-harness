@@ -97,7 +97,10 @@ export interface ApiOptions extends BrowserPreferences {
   agentEvents?: (event: AgentEvent, sender: string) => void;
   requestAnswer?: (answer: RequestAnswer) => Promise<RequestAnswer>;
   liveSettings?: {
-    get(includeCatalog?: boolean): Promise<import('@ovh/core/contracts').LiveSettings>;
+    get(
+      includeCatalog?: boolean,
+      refresh?: boolean,
+    ): Promise<import('@ovh/core/contracts').LiveSettings>;
     set(
       value: import('@ovh/core/contracts').LiveSettingsInput,
       includeCatalog?: boolean,
@@ -593,7 +596,10 @@ async function liveSettingsRoute(
   if (pathname !== '/v1/settings/live' || !['GET', 'PUT'].includes(request.method)) return;
   const includeCatalog = searchParams.get('catalog') !== 'false';
   if (!options.liveSettings) throw new ServiceUnavailable('Live settings unavailable');
-  if (request.method === 'GET') return json(await options.liveSettings.get(includeCatalog));
+  if (request.method === 'GET')
+    return json(
+      await options.liveSettings.get(includeCatalog, searchParams.get('refresh') === 'true'),
+    );
   if (!operatorRequest(request, options))
     return json({ error: 'Browser confirmation required for Live settings' }, 403);
   const input = parseLiveSettingsInput(await readJson(request));

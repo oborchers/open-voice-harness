@@ -808,6 +808,13 @@ export type CodingAgentTokenChange =
       transcriptVerify: boolean;
     };
 /**
+ * A ready catalog can contain zero suitable models. Availability does not establish inference access, capabilities or prices.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ModelCatalogStatus".
+ */
+export type ModelCatalogStatus = "ready" | "unavailable" | "unchecked";
+/**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "SetupInput".
  */
@@ -5211,6 +5218,7 @@ export interface ModelConnectionOverride {
  * via the `definition` "ModelConnectionSettings".
  */
 export interface ModelConnectionSettings {
+  catalog?: ModelCatalogStatus;
   provider: string;
   model: string;
   modelOrigin: string;
@@ -5226,6 +5234,10 @@ export interface ModelConnectionSettings {
     efforts?: string[];
     defaultEffort?: string;
     titleEligible: boolean;
+    /**
+     * False retains metadata for a configured model without recommending it in a menu.
+     */
+    available?: boolean;
   }[];
 }
 /**
@@ -5406,6 +5418,7 @@ export interface LiveSettings {
  * via the `definition` "LiveAdapterSettings".
  */
 export interface LiveAdapterSettings {
+  catalog?: ModelCatalogStatus;
   descriptor: LiveSettingsDescriptor;
   values: AdapterSettingsValues;
   defaults: AdapterSettingsValues;
