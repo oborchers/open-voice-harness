@@ -5440,6 +5440,7 @@ for (const explicit of [false, true]) {
     const app = fakes();
     const f = conversationPickerFixture(app);
     const roles = f.initial.modelRoles!;
+    roles.titles.selected = 'off';
     if (explicit) f.choices.set(conversationId(1), 'conversation-fixed');
     app.ports.api.conversationTextModel = () =>
       Promise.resolve({
@@ -5464,6 +5465,7 @@ for (const explicit of [false, true]) {
     await choose('Text model selection', 'text-other');
     await choose('Text model reasoning effort', 'max');
     await click('Save text model settings');
+    expect(roles.dispatcher!.model).toBe('text-other');
     await click('Back to app');
     expect(get('Choose text model for this conversation').textContent).toContain(
       explicit ? 'conversation-fixed' : 'text-other',
