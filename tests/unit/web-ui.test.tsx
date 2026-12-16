@@ -5332,7 +5332,7 @@ test('starting without a text choice never writes text preferences even when tha
   };
   await render(app);
   await click('Start conversation');
-  expect(app.log).toContain('start');
+  expect(named('End call')).toBeDefined();
   expect(writes).toBe(0);
   await click('End call');
   await click('New conversation');

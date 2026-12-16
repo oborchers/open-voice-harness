@@ -344,7 +344,7 @@ reasoning_effort="high"
     expect(text.requests[0]!.body['model']).toBe('gpt-6.1-terra');
     expect(text.requests[0]!.body['reasoning']).toEqual({ effort: 'high' });
     expect(JSON.stringify(text.requests[0]!.body['input'])).toContain('data:image/png;base64,YWJj');
-    expect(runtime.audio.callActive).toBe(true);
+    expect(runtime.store.voice.calls.total(session).active).toBe(true);
     expect(voice.requests.filter((event) => event['type'] === 'session.start')).toHaveLength(1);
   } finally {
     for (const close of cleanup) close();
