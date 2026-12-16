@@ -28,19 +28,15 @@ const partOf = (field: Field): Part =>
     ? 'models'
     : 'voice';
 
-export function LiveOptions({
-  part,
-  settings,
-  changes,
-  folder,
-  navigate,
-}: {
+type LiveOptionsProps = {
   part: Part;
   settings: LiveSettings;
   changes: LivePreferences;
   folder: string | undefined;
   navigate: (path: string) => void;
-}) {
+};
+
+export function LiveOptions({ part, settings, changes, folder, navigate }: LiveOptionsProps) {
   const { status, save } = changes;
   const current = settings.adapters.find(({ descriptor }) => descriptor.id === settings.selected)!;
   const saveFields = (values: AdapterSettingsValues, resetLanguage = false) => {
