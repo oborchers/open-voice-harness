@@ -134,17 +134,7 @@ export function liveSettings(
         return get(includeCatalog);
       }
       const changes = Object.entries(value.adapters ?? {});
-      await Promise.all(
-        changes.map(([id, block]) =>
-          validateChange(
-            block,
-            lookup(defs, id),
-            listModels,
-            config.values.profile,
-            includeCatalog,
-          ),
-        ),
-      );
+      await validateChanges(changes, defs, listModels, config.values.profile, includeCatalog);
       const next = nextLiveSettings(overrides, value, changes, base.values.profile);
       validateSelections(registry, mergedProfile(base.values.profile, next), changes);
       const before = config.values.profile;
@@ -156,6 +146,20 @@ export function liveSettings(
       return { ...(await get(includeCatalog)), ...(call ? { call } : {}) };
     },
   };
+}
+
+async function validateChanges(
+  changes: [string, AdapterSettingsBlock][],
+  definitions: DefinitionMap,
+  listModels: ModelList,
+  profile: Profile,
+  includeCatalog: boolean,
+) {
+  await Promise.all(
+    changes.map(([id, block]) =>
+      validateChange(block, lookup(definitions, id), listModels, profile, includeCatalog),
+    ),
+  );
 }
 
 function soundPreferences(

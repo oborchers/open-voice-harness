@@ -15,6 +15,7 @@ export function useModelCatalog(api: Api, replace: (value: LiveSettings) => void
   useEffect(
     () => () => {
       generation.current++;
+      pending.current = undefined;
     },
     [api, context],
   );

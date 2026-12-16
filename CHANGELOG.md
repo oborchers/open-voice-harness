@@ -4,6 +4,8 @@
 
 ### Added
 
+- Load available models when opening Models settings or a model picker. Recommend the newest suitable major generation, keep saved older IDs effective, and distinguish an empty catalog from a failed lookup. Refresh explicitly to retry without starting a call or inference.
+
 - Open Inbox in the browser to inspect notices, open questions and recorded results. Remove outdated notices from the overview while retaining the original conversation and its delivery evidence.
 - Receive a silent notice from an authenticated webhook with a grant for one conversation. Retry the same event without creating another notice, then ask what the source reported in that conversation.
 - Ask about missed results and open questions from a new conversation in the same project. An explicit shared notice can inform a relevant request, such as a plan for today.

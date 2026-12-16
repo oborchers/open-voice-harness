@@ -2201,7 +2201,7 @@ test('model settings explain the default routes without a separate dispatcher or
   expect(activePanel().textContent).toContain('Uses a local summarizer');
 });
 
-test('models preserve an unverified endpoint and make provider discovery explicit', async () => {
+test('models preserve an unverified endpoint and automatically discover models on opening', async () => {
   const app = fakes();
   const { initial, saves } = voiceSettings(app);
   const roles = roleSettings();
@@ -2223,19 +2223,18 @@ test('models preserve an unverified endpoint and make provider discovery explici
     return read(catalog);
   };
   await settings(app);
-  expect(reads.every((catalog) => catalog === false)).toBe(true);
+  expect(reads.filter(Boolean)).toHaveLength(1);
   expect(activePanel().textContent).toContain('OpenAI-compatible endpoint');
   expect(activePanel().textContent).toContain(
     'Settings has no verified choices for this model and endpoint',
   );
   expect(activePanel().textContent).toContain('Future model titles');
   expect(named('Save text model settings')).toBeUndefined();
-  await click('Check available voice models');
-  expect(activePanel().textContent).toContain('Could not refresh voice models');
+  expect(activePanel().textContent).toContain('Some model lists are unavailable');
   failed = false;
-  await click('Check available voice models');
+  await click('Refresh available models');
   expect(reads.filter(Boolean)).toHaveLength(2);
-  expect(activePanel().textContent).not.toContain('Could not refresh voice models');
+  expect(activePanel().textContent).not.toContain('Some model lists are unavailable');
   expect(saves).toHaveLength(0);
 });
 

@@ -53,8 +53,43 @@ export function useLivePreferences(
   const result = settings?.call;
   const watchId =
     result?.status === 'applied' || result?.status === 'pending' ? result.changeId : undefined;
+  useReasoningStatus(api, env, {
+    calling,
+    blocked: status.busy || catalog === 'loading',
+    watchId,
+    replace,
+  });
+  return {
+    loaded,
+    settings,
+    status: { ...status, busy: status.busy || catalog === 'loading' },
+    save,
+    displayedCall,
+    catalog,
+    refreshCatalog,
+    loadCatalog,
+  };
+}
+
+export type LivePreferences = ReturnType<typeof useLivePreferences>;
+
+function useReasoningStatus(
+  api: Api,
+  env: BrowserEnv,
+  {
+    calling,
+    blocked,
+    watchId,
+    replace,
+  }: {
+    calling: boolean;
+    blocked: boolean;
+    watchId: string | undefined;
+    replace: (value: Awaited<ReturnType<Api['liveSettings']>>) => void;
+  },
+) {
   useEffect(() => {
-    if (!calling || status.busy || catalog === 'loading' || !watchId) return;
+    if (!calling || blocked || !watchId) return;
     let current = true;
     let reading = false;
     let ticks = 0;
@@ -79,17 +114,5 @@ export function useLivePreferences(
       current = false;
       stop();
     };
-  }, [api, env, calling, status.busy, watchId, replace, catalog]);
-  return {
-    loaded,
-    settings,
-    status: { ...status, busy: status.busy || catalog === 'loading' },
-    save,
-    displayedCall,
-    catalog,
-    refreshCatalog,
-    loadCatalog,
-  };
+  }, [api, env, calling, blocked, watchId, replace]);
 }
-
-export type LivePreferences = ReturnType<typeof useLivePreferences>;

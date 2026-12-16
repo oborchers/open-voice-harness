@@ -3524,25 +3524,59 @@ had when accepted, including while queued.
 Reloading rules does not change installed skills, start tools or providers,
 edit files or switch conversations.
 
-The server discovers models using each adapter’s own credential. It caches
-results for five minutes and logs provider lookup failures. Send
-`?catalog=false` on GET or PUT to use local choices and any cached results
-without a provider catalog lookup. The composer and Models use this option.
-Check available voice models explicitly in Models to request a catalog.
-The static catalog remains available when a lookup fails. The server filters
-model and transport choices through the same adapter selection checks it uses
-for calls. Where the adapter permits a custom ID, it can be entered directly.
-Custom IDs do not establish support for in-call model updates.
+Opening Models settings or an existing model picker requests the model catalog
+for the configured connection. Status refreshes and application launch use
+`?catalog=false` on GET or PUT and do not request a provider catalog.
+`GET /v1/settings/live?refresh=true` explicitly retries discovery.
+Concurrent lookups share their request. The server caches successful results
+for five minutes and unavailable results for fifteen seconds, with at most
+32 entries per configured runtime. Cache identity includes the endpoint and
+actual credentials. Rotating a credential invalidates its result, including
+an in-flight result. Credentials remain on the server.
 
-- OpenAI lists models visible to the account without capability metadata. The
-  adapter intersects that list with the full-duplex GPT-Live model IDs declared
-  by the Live session reference. Realtime, transcription and translation
-  endpoints use different protocols. [OpenAI model list](https://developers.openai.com/api/reference/resources/models/methods/list)
+The optional `catalog` field on an adapter or model-role connection reports
+`ready`, `unavailable` or `unchecked`. A successful empty catalog is ready
+and offers no suitable suggestions. An unavailable catalog uses documented
+fallback suggestions. Discovery does not change configured model IDs, prices,
+capabilities or inferred access, and does not start a conversation or inference.
+Custom text endpoints retain their configured model without a native catalog
+request. The Responses summary adapter uses its own credential and fixed native
+endpoint. Local summaries perform no discovery. Extension adapters retain their
+own catalog method, receiver and declared secret slots, including zero or multiple
+slots.
+
+The server checks endpoint, transport and task suitability before choosing the
+highest numeric major generation. GPT-6 Luna, GPT-6.1 Terra, GPT-6.2 Sol and
+GPT-6.3 Astra belong to the same major generation. GPT-Live voice models form
+a separate purpose. Saved older IDs remain effective. Model-role `choices`
+retain current and inherited metadata with `available: false` when excluded
+from menus. Selection validation remains independent of recommendation filtering.
+Where the adapter permits a custom ID, it can be entered directly. Custom IDs
+do not establish support for in-call model updates.
+
+- OpenAI lists account-visible identifiers without capability or price metadata.
+  GPT-Live intersects these with its checked full-duplex model matrix.
+  Responses text and reasoning choices use exact documented models with text,
+  image and function support. Effort choices retain their independently checked
+  model matrix. New identifiers alone add no effort or price claims.
+  [OpenAI model list](https://developers.openai.com/api/reference/typescript/resources/models/methods/list)
+  [Responses reference](https://developers.openai.com/api/reference/resources/responses/methods/create)
   [GPT-Live session reference](https://developers.openai.com/api/reference/resources/live/methods/create)
-- Gemini paginates `models.list` and includes models whose
-  `supportedGenerationMethods` contains `bidiGenerateContent`, the method used
-  by its Live WebSocket. [Gemini models](https://ai.google.dev/api/models)
-  [Gemini Live reference](https://ai.google.dev/api/live)
+- The Responses matrix checked on 16 December 2026 includes GPT-6 Astra,
+  GPT-6.2 Astra, GPT-6.3 Astra, GPT-6 Sol, GPT-6.1 Sol, GPT-6.2 Sol,
+  GPT-6.1 Terra and GPT-6 Luna. Its legacy candidates include GPT-5.6 Sol,
+  Terra and Luna, GPT-5.5, GPT-5.4, GPT-4.1, GPT-4.1 Mini and GPT-4o.
+  Specialized or undocumented suffixes receive no inferred support.
+  [OpenAI model cards](https://developers.openai.com/api/docs/models/all)
+- Gemini follows every `models.list` page and requires
+  `bidiGenerateContent`. Normal calling excludes specialized translation,
+  transcription and robotics models before grouping by numeric major.
+  Gemini 4 Live supersedes older suitable generations when present.
+  [Gemini models](https://aistudio.google.com/api-reference/models/list-models)
+  [Gemini 4 Live](https://aistudio.google.com/docs/models/gemini-4-live)
+  [Live translation](https://aistudio.google.com/api-reference/live#TranslationConfig)
+  [Live transcription](https://aistudio.google.com/docs/models/gemini-transcribe-live-1)
+  [Live robotics](https://docs.cloud.google.com/gemini/platform/models/gemini/gemini-robotics-er/live)
 
 `PUT /v1/settings/live` sets the selected adapter and replaces the override values
 in any adapter blocks included in the request. Each block contains
