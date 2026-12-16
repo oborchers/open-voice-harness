@@ -1,3 +1,4 @@
+import { ConversationTextModels } from './conversation-text-models';
 import { eventQuery, type EventScope } from './event-scope';
 export type { EventScope } from './event-scope';
 import { UsageLedger } from './usage-ledger';
@@ -77,6 +78,7 @@ export class Store {
   readonly voice: VoiceState;
   readonly conversation: ConversationMemory;
   readonly conversations: Conversations;
+  readonly textModels: ConversationTextModels;
   readonly messageAccess: MessageAccess;
   readonly acpOutput: AcpOutput;
   readonly remoteMcp: RemoteMcpJournal;
@@ -96,6 +98,7 @@ export class Store {
     this.typed = new TypedInputs(db);
     this.approvals = new ApprovalModes(db);
     this.conversations = new Conversations(db, clock, options.digest);
+    this.textModels = new ConversationTextModels(db);
     this.messageAccess = new MessageAccess(db);
     this.conversation = new ConversationMemory(db, clock);
     this.voice = new VoiceState(db, clock);

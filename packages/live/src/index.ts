@@ -60,3 +60,5 @@ export {
   liveInstructionMeasurement,
   startupInstructionBudget,
 } from './instruction-budget';
+
+export { summaryCredentialAdapter, nativeSummaryModelConfig } from './summary-connections';

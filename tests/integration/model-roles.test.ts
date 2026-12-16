@@ -399,7 +399,7 @@ test('a configured client dispatcher is shared and Gemini starts without any add
   expect((await shared.read()).modelRoles).toMatchObject({
     typed: { source: 'dispatcher', model: 'gpt-6.1-terra' },
     callControl: { source: 'dispatcher', model: 'gpt-6.1-terra' },
-    titles: { selected: 'text', available: ['text'] },
+    titles: { selected: 'text', available: ['text', 'summary'] },
   });
   const voice = geminiPeer();
   const alone = fixture(gemini, { liveSockets: voice.factory });

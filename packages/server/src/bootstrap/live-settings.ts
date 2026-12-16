@@ -1,4 +1,5 @@
 import { workspaceSecrets } from './secrets';
+import { summaryAccess, type SummaryAccess } from './summary-access';
 import { earconSettings, applyEarcons } from './earcon-settings';
 import { InputError } from '@ovh/core/contracts';
 import type {
@@ -27,10 +28,13 @@ import { applyCallLimits, callLimits } from './call-limits';
 import { updateWorkspaceSettings, type BrowserGroups } from './workspace-settings';
 import { applyModelRoles, loadModelRoles, updateModelRoles } from './model-role-connections';
 import { modelRoles } from './model-roles';
+import { mergedProfile, validateModelAccess } from './live-settings-profile';
 
 type Profile = RuntimeConfig['profile'];
 type AfterSave = (before: Profile, after: Profile) => Promise<LiveSelectionStatus | undefined>;
-type ModelList = ReturnType<typeof liveModels>;
+type ModelList = ReturnType<typeof liveModels> & {
+  summaryAccess?: (base: Profile, profile: Profile) => Promise<SummaryAccess>;
+};
 type DefinitionMap = ReadonlyMap<string, RegisteredLiveAdapter>;
 
 export function settingsPath(home: string, cwd: string, profile: string): string {
@@ -43,16 +47,15 @@ export function configuredLiveSettings(
   ports: RuntimePorts = {},
   earconPaths: Record<string, string> = {},
 ) {
-  return liveSettings(
-    loaded.config,
-    loaded,
-    earconPaths,
-    registry,
+  const secrets = workspaceSecrets(loaded, ports.secrets);
+  const listModels = Object.assign(
     liveModels(loaded.config.values.profile, {
-      ...workspaceSecrets(loaded, ports.secrets),
+      ...secrets,
       ...(ports.liveModelGet ? { catalogGet: ports.liveModelGet } : {}),
     }),
+    { summaryAccess: summaryAccess(secrets) },
   );
+  return liveSettings(loaded.config, loaded, earconPaths, registry, listModels);
 }
 
 type SettingsLocation = Pick<ReturnType<typeof configuration>, 'home' | 'cwd'> & {
@@ -136,6 +139,7 @@ export function liveSettings(
       const changes = Object.entries(value.adapters ?? {});
       await validateChanges(changes, defs, listModels, config.values.profile, includeCatalog);
       const next = nextLiveSettings(overrides, value, changes, base.values.profile);
+      await validateModelAccess(value, listModels, base.values.profile, next);
       validateSelections(registry, mergedProfile(base.values.profile, next), changes);
       const before = config.values.profile;
       save({ live: next });
@@ -272,8 +276,8 @@ async function publicSettings(
   const inherited = language.resolve();
   const [adapters, dispatcherCatalog, summaryCatalog] = await Promise.all([
     publicAdapters(base, snapshot, context),
-    listModels.forRole('dispatcher', includeCatalog),
-    listModels.forRole('summary', includeCatalog),
+    listModels.forRole('dispatcher', includeCatalog, snapshot.values.profile),
+    listModels.forRole('summary', includeCatalog, snapshot.values.profile),
   ]);
   return {
     selected,
@@ -292,7 +296,14 @@ async function publicSettings(
       snapshot,
       saved.modelRoles,
       registry.resolveLive(snapshot.values.profile),
-      { dispatcher: dispatcherCatalog, summary: summaryCatalog },
+      {
+        dispatcher: dispatcherCatalog,
+        summary: summaryCatalog,
+        access: (await listModels.summaryAccess?.(
+          base.values.profile,
+          snapshot.values.profile,
+        )) ?? { available: true },
+      },
     ),
     applies: 'next-call',
   };
@@ -575,16 +586,6 @@ function adapterSettingOrigin(config: EffectiveConfig, id: string, key: string) 
       ? config.origins[originPath(id, 'options.responses.reasoning.effort')]
       : undefined;
   return config.origins[originPath(id, key)] ?? nestedOrigin ?? 'defaults';
-}
-
-function mergedProfile(base: Profile, overrides: LiveSettingsInput): Profile {
-  const profile = structuredClone(base);
-  if (overrides.adapter) profile.live.adapter = overrides.adapter;
-  const adapters = new Map(Object.entries(profile.live.adapters ?? {}));
-  for (const [id, block] of Object.entries(overrides.adapters ?? {}))
-    adapters.set(id, { ...adapters.get(id), ...block.values });
-  profile.live.adapters = Object.fromEntries(adapters);
-  return profile;
 }
 
 function applySettings(

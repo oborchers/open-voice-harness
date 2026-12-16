@@ -1,3 +1,4 @@
+import { conversationInputs } from './conversation-inputs';
 import { configuredTitles } from './title-model';
 import { liveSelectionChanges } from './live-selection-changes';
 import { approvalSettings, auditConfig, auditedSettings } from './config-audit';
@@ -447,20 +448,7 @@ function runtimeApi(
         attachments.remove(id);
       },
     },
-    conversationInputs: {
-      attachments,
-      digest,
-      cancel: (
-        id: import('@ovh/core/contracts').SessionId,
-        message: import('@ovh/core/contracts').TypedMessageId,
-      ) => runtimes.load(id).typed.cancel(message),
-      submit: (
-        id: import('@ovh/core/contracts').SessionId,
-        input: import('@ovh/core/contracts').TypedMessageInput,
-        principal: string,
-        key: string,
-      ) => runtimes.load(id).typed.submit(input, principal, key),
-    },
+    conversationInputs: conversationInputs(runtimes.load, attachments, digest),
     jobs,
     config: loaded.config,
     publicConfig: () => publicConfig(loaded.config, ports.liveRegistry),

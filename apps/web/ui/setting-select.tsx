@@ -9,6 +9,7 @@ export function SettingSelect({
   change,
   disabled,
   hideLabel = false,
+  valueLabel,
 }: {
   label: string;
   value: string;
@@ -16,6 +17,7 @@ export function SettingSelect({
   change: (value: string) => void;
   disabled?: boolean;
   hideLabel?: boolean;
+  valueLabel?: string;
 }) {
   const id = useId();
   const selected = options.find((option) => option.value === value);
@@ -33,7 +35,9 @@ export function SettingSelect({
         >
           <span className="truncate">
             <Select.Value>
-              {selected?.label ?? (value ? value.replace(/^model:/, '') : 'Not configured')}
+              {valueLabel ??
+                selected?.label ??
+                (value ? value.replace(/^model:/, '') : 'Not configured')}
             </Select.Value>
           </span>
           <Select.Icon>

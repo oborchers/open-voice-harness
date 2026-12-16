@@ -808,6 +808,11 @@ export type CodingAgentTokenChange =
       transcriptVerify: boolean;
     };
 /**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "SummaryCredentialSource".
+ */
+export type SummaryCredentialSource = "summary" | "dispatcher" | "voice";
+/**
  * A ready catalog can contain zero suitable models. Availability does not establish inference access, capabilities or prices.
  *
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -2021,6 +2026,14 @@ export interface AcpSessionSettings {
  * via the `definition` "SummaryConfig".
  */
 export interface SummaryConfig {
+  /**
+   * Enable conversation summaries. Existing explicitly configured summarizers remain enabled when omitted.
+   */
+  enabled?: boolean;
+  /**
+   * Reuse the existing native OpenAI connection credential binding without copying its value. Omit for a separate summary credential.
+   */
+  credentialSource?: "summary" | "dispatcher" | "voice";
   adapter: string;
   model?: string;
   instructions?: string;
@@ -3961,6 +3974,27 @@ export interface ConversationOrganization {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ConversationTextModelInput".
+ */
+export interface ConversationTextModelInput {
+  /**
+   * Conversation-only text model. Null restores the current profile default.
+   */
+  model: string | null;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ConversationTextModelSettings".
+ */
+export interface ConversationTextModelSettings {
+  model?: string;
+  defaultModel?: string;
+  override?: string;
+  selectable: boolean;
+  problem?: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "ConversationRename".
  */
 export interface ConversationRename {
@@ -5202,6 +5236,10 @@ export interface TypedMessageDelta {
  * via the `definition` "ModelRoleOverrides".
  */
 export interface ModelRoleOverrides {
+  /**
+   * Enable or disable conversation summaries. Null restores the profile choice.
+   */
+  summaries?: boolean | null;
   dispatcher?: ModelConnectionOverride | null;
   summary?: ModelConnectionOverride | null;
   titles?: "off" | "text" | "summary" | null;
@@ -5211,6 +5249,7 @@ export interface ModelRoleOverrides {
  * via the `definition` "ModelConnectionOverride".
  */
 export interface ModelConnectionOverride {
+  credentialSource?: SummaryCredentialSource;
   model?: string;
   /**
    * Use provider-default to omit the effort from requests. Omit the override to inherit it for the configured model.
@@ -5249,6 +5288,20 @@ export interface ModelConnectionSettings {
  * via the `definition` "ModelRoleSettings".
  */
 export interface ModelRoleSettings {
+  summaryEnablement?: {
+    credentialChoices?: {
+      label?: string;
+      source: SummaryCredentialSource;
+      available: boolean;
+      sharedWith?: SummaryCredentialSource[];
+    }[];
+    credentialSource?: "summary" | "dispatcher" | "voice";
+    enabled: boolean;
+    inherited: boolean;
+    overridden: boolean;
+    available: boolean;
+    problem?: string;
+  };
   dispatcher?: ModelConnectionSettings;
   summary?: ModelConnectionSettings;
   summaries: "model" | "local" | "off";

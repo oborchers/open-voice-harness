@@ -137,7 +137,7 @@ export function VoiceProvider({ settings, current, changes, navigate }: Props) {
           </Button>
           {changes.catalog === 'failed' && (
             <p role="status" className="text-xs text-muted">
-              Some model lists are unavailable. Try refreshing.
+              Some model lists could not be refreshed. Your saved settings still apply. Try again.
             </p>
           )}
         </div>

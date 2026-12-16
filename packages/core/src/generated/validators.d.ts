@@ -148,6 +148,8 @@ export function ConversationFolderPage(data: unknown): data is import('../contra
 export function ConversationFolderMove(data: unknown): data is import('../contracts/generated').ConversationFolderMove;
 export function Conversation(data: unknown): data is import('../contracts/generated').Conversation;
 export function ConversationOrganization(data: unknown): data is import('../contracts/generated').ConversationOrganization;
+export function ConversationTextModelInput(data: unknown): data is import('../contracts/generated').ConversationTextModelInput;
+export function ConversationTextModelSettings(data: unknown): data is import('../contracts/generated').ConversationTextModelSettings;
 export function ConversationRename(data: unknown): data is import('../contracts/generated').ConversationRename;
 export function SecretReference(data: unknown): data is import('../contracts/generated').SecretReference;
 export function ModelToolCall(data: unknown): data is import('../contracts/generated').ModelToolCall;
@@ -261,6 +263,7 @@ export function TypedMessageInput(data: unknown): data is import('../contracts/g
 export function TypedMessageDelta(data: unknown): data is import('../contracts/generated').TypedMessageDelta;
 export function TypedMessage(data: unknown): data is import('../contracts/generated').TypedMessage;
 export function ModelRoleOverrides(data: unknown): data is import('../contracts/generated').ModelRoleOverrides;
+export function SummaryCredentialSource(data: unknown): data is import('../contracts/generated').SummaryCredentialSource;
 export function ModelConnectionOverride(data: unknown): data is import('../contracts/generated').ModelConnectionOverride;
 export function ModelConnectionSettings(data: unknown): data is import('../contracts/generated').ModelConnectionSettings;
 export function ModelRoleSettings(data: unknown): data is import('../contracts/generated').ModelRoleSettings;

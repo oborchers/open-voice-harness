@@ -1450,7 +1450,7 @@ for (const dispatcher of [false, true]) {
         await f.request('/v1/settings/live?catalog=false')
       ).json()) as LiveSettings;
       expect(settings).toMatchObject({ typedInput: { direct: false, model: expectedModel } });
-      expect(settings.typedInput?.selectable).toBe(dispatcher ? undefined : true);
+      expect(settings.typedInput?.selectable).toBe(true);
       expect(settings.modelRoles?.typed.sharedReasoning).toBe(dispatcher ? undefined : true);
       const message = await submit(f, 'What is in this image?', 'image', [image]);
       expect(await f.complete(message.id)).toMatchObject({
@@ -1880,5 +1880,236 @@ test('two active conversations assemble and cache their own model history', asyn
   } finally {
     release.resolve();
     f.close();
+  }
+});
+
+for (const dispatcher of [false, true]) {
+  test(`conversation text choice snapshots queued ${dispatcher ? 'dispatcher' : 'adapter'} payloads and survives restart`, async () => {
+    const peer = responsesPeer();
+    peer.release();
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    let first = true;
+    const f = fixture({
+      modelSource: 'profile',
+      limits: [gptTextProfile, dispatcher ? dispatcherTextProfile : ''].join('\n'),
+      async textModelHttp(_url, init) {
+        if (first) {
+          first = false;
+          entered.resolve();
+          await release.promise;
+        }
+        return fetch(`${peer.url}/responses`, init);
+      },
+    });
+    const choose = async (model: string | null) => {
+      const response = await f.request(`${f.base}/text-model`, 'PUT', { model });
+      expect(response.status).toBe(200);
+      return response.json() as Promise<
+        import('@ovh/core/contracts').ConversationTextModelSettings
+      >;
+    };
+    try {
+      expect(await choose('gpt-6.1-terra')).toMatchObject({
+        model: 'gpt-6.1-terra',
+        override: 'gpt-6.1-terra',
+      });
+      const active = await submit(f, 'First accepted request');
+      await entered.promise;
+      const queued = await submit(f, 'Queued request', 'stable-retry');
+      await choose('gpt-6.2-sol');
+      expect((await submit(f, 'Queued request', 'stable-retry')).id).toBe(queued.id);
+      release.resolve();
+      expect((await f.complete(active.id)).state).toBe('completed');
+      expect((await f.complete(queued.id)).state).toBe('completed');
+      expect(peer.requests.map(({ body }) => body['model'])).toEqual([
+        'gpt-6.1-terra',
+        'gpt-6.1-terra',
+      ]);
+      expect((await submit(f, 'Queued request', 'stable-retry')).id).toBe(queued.id);
+      expect((await f.complete((await submit(f, 'Next independent request')).id)).state).toBe(
+        'completed',
+      );
+      expect(peer.requests[2]!.body['model']).toBe('gpt-6.2-sol');
+      if (!dispatcher) expect(peer.requests[2]!.body['reasoning']).toEqual({ effort: 'high' });
+      const other = (await (
+        await f.request('/v1/conversations', 'POST')
+      ).json()) as ConversationSelection;
+      // Names cannot establish identity: both conversations deliberately have the same title.
+      await f.request(f.base, 'PATCH', { title: 'Same title' });
+      const otherBase = `/v1/conversations/${other.conversation.id}`;
+      await f.request(otherBase, 'PATCH', { title: 'Same title' });
+      const otherMessage = (await (
+        await f.request(`${otherBase}/messages`, 'POST', { text: 'Independent conversation' })
+      ).json()) as TypedMessage;
+      await f.complete(otherMessage.id);
+      const inherited = dispatcher ? 'gpt-5.1' : 'gpt-6-luna';
+      expect(peer.requests[3]!.body['model']).toBe(inherited);
+      expect(await (await f.request(`${otherBase}/text-model`)).json()).not.toHaveProperty(
+        'override',
+      );
+      f.restart();
+      expect(await (await f.request(`${f.base}/text-model`)).json()).toMatchObject({
+        model: 'gpt-6.2-sol',
+        override: 'gpt-6.2-sol',
+      });
+      const beforeRetry = peer.requests.length;
+      expect((await submit(f, 'Queued request', 'stable-retry')).id).toBe(queued.id);
+      expect(peer.requests).toHaveLength(beforeRetry);
+      const image = (await (
+        await f.request(`${f.base}/attachments`, 'POST', {
+          name: 'image.png',
+          mediaType: 'image/png',
+          data: 'YWJj',
+        })
+      ).json()) as ConversationAttachment;
+      await f.complete(
+        (await submit(f, 'With attachment after restart', 'image-after-restart', [image])).id,
+      );
+      expect(peer.requests.at(-1)!.body['model']).toBe('gpt-6.2-sol');
+      expect(JSON.stringify(peer.requests.at(-1)!.body['input'])).toContain(
+        'data:image/png;base64,YWJj',
+      );
+      expect(await choose(null)).toMatchObject({ model: inherited, defaultModel: inherited });
+      expect(await (await f.request(`${f.base}/text-model`)).json()).not.toHaveProperty('override');
+      await f.complete((await submit(f, 'Restored default')).id);
+      expect(peer.requests.at(-1)!.body['model']).toBe(inherited);
+      expect(
+        (await f.request(`${f.base}/text-model`, 'PUT', { model: 'unverified-model' })).status,
+      ).toBe(400);
+      expect(await (await f.request(`${f.base}/text-model`)).json()).toMatchObject({
+        model: inherited,
+      });
+      expect(f.runtime.config.values.profile.dispatcher?.model).toBe(
+        dispatcher ? 'gpt-5.1' : undefined,
+      );
+      expect(f.lives.get(f.initial)!.inputs).toHaveLength(0);
+    } finally {
+      release.resolve();
+      f.close();
+      peer.close();
+    }
+  });
+}
+
+test('a removed text connection retains its conversation choice and allows resetting it', async () => {
+  const peer = responsesPeer();
+  const f = fixture({
+    modelSource: 'profile',
+    limits: gptTextProfile,
+    textModelHttp: (_url, init) => fetch(`${peer.url}/responses`, init),
+  });
+  try {
+    expect(
+      (await f.request(`${f.base}/text-model`, 'PUT', { model: 'gpt-6.1-terra' })).status,
+    ).toBe(200);
+    writeFileSync(
+      join(f.home, 'config.toml'),
+      'config_version=1\n[profile.live]\nadapter="fake"\n',
+    );
+    f.restart();
+    expect(await (await f.request(`${f.base}/text-model`)).json()).toEqual({
+      model: 'gpt-6.1-terra',
+      override: 'gpt-6.1-terra',
+      selectable: false,
+      problem: 'No text connection is available.',
+    });
+    expect((await f.request(`${f.base}/text-model`, 'PUT', { model: null })).status).toBe(200);
+    expect(await (await f.request(`${f.base}/text-model`)).json()).not.toHaveProperty('override');
+    expect(peer.requests).toHaveLength(0);
+  } finally {
+    f.close();
+    peer.close();
+  }
+});
+
+test('conversation model selection rejects incompatible effort without changing text settings', async () => {
+  const peer = responsesPeer();
+  peer.release();
+  const f = fixture({
+    modelSource: 'profile',
+    limits: `${gptTextProfile}\n${dispatcherTextProfile}\nreasoning_effort="none"`,
+    textModelHttp: (_url, init) => fetch(`${peer.url}/responses`, init),
+  });
+  try {
+    const rejected = await f.request(`${f.base}/text-model`, 'PUT', { model: 'gpt-6.2-sol' });
+    expect(rejected.status).toBe(400);
+    expect(await rejected.text()).toContain('configured reasoning effort');
+    expect(await (await f.request(`${f.base}/text-model`)).json()).toMatchObject({
+      model: 'gpt-5.1',
+      defaultModel: 'gpt-5.1',
+    });
+    expect(f.runtime.config.values.profile.dispatcher?.reasoning_effort).toBe('none');
+    expect(peer.requests).toHaveLength(0);
+  } finally {
+    f.close();
+    peer.close();
+  }
+});
+
+test('a conversation keeps an incompatible saved choice visible after its connection becomes fixed', async () => {
+  const peer = responsesPeer();
+  const f = fixture({
+    modelSource: 'profile',
+    limits: gptTextProfile,
+    textModelHttp: (_url, init) => fetch(`${peer.url}/responses`, init),
+  });
+  try {
+    expect(
+      (await f.request(`${f.base}/text-model`, 'PUT', { model: 'gpt-6.1-terra' })).status,
+    ).toBe(200);
+    writeFileSync(
+      join(f.home, 'config.toml'),
+      `config_version=1
+${gptTextProfile}
+[profile.dispatcher]
+adapter="openai-compatible"
+model="custom-model"
+base_url="http://127.0.0.1:1"
+`,
+    );
+    f.restart();
+    const settings = (await (
+      await f.request(`${f.base}/text-model`)
+    ).json()) as import('@ovh/core/contracts').ConversationTextModelSettings;
+    expect(settings).toMatchObject({
+      model: 'gpt-6.1-terra',
+      override: 'gpt-6.1-terra',
+      defaultModel: 'custom-model',
+      selectable: false,
+    });
+    expect(settings.problem).toContain('does not support that model choice');
+    expect(
+      await (await f.request(`${f.base}/text-model`, 'PUT', { model: null })).json(),
+    ).toMatchObject({ model: 'custom-model', defaultModel: 'custom-model', selectable: false });
+    expect(peer.requests).toHaveLength(0);
+  } finally {
+    f.close();
+    peer.close();
+  }
+});
+
+test('a fixed injected text connection rejects a model change and a missing connection rejects new choices', async () => {
+  const fixed = fixture({ limits: gptTextProfile });
+  const missing = fixture({ modelSource: 'profile' });
+  try {
+    const refused = await fixed.request(`${fixed.base}/text-model`, 'PUT', {
+      model: 'gpt-6.1-terra',
+    });
+    expect(refused.status).toBe(400);
+    expect(await refused.text()).toContain('fixed model');
+    expect((await fixed.request(`${fixed.base}/text-model`, 'PUT', { model: null })).status).toBe(
+      200,
+    );
+    expect(
+      (await missing.request(`${missing.base}/text-model`, 'PUT', { model: 'gpt-6.1-terra' }))
+        .status,
+    ).toBe(400);
+    expect(await (await missing.request(`${missing.base}/text-model`)).json()).not.toHaveProperty(
+      'override',
+    );
+  } finally {
+    fixed.close();
+    missing.close();
   }
 });

@@ -15,8 +15,14 @@ import { ConversationSummaryWorker } from '../ingress/conversation-summary';
 import { scheduler } from '../platform/provider';
 import { identity } from '../platform/runtime';
 import { summaryTransport } from '../platform/summary';
+import {
+  compatibleSummaryCredential,
+  summariesEnabled,
+  summaryModelReady,
+} from './summary-connection';
 
 export function summaryModelId(profile: RuntimeConfig['profile']) {
+  if (!summaryRuntimeEnabled(profile)) return;
   if (profile.summary?.adapter === 'responses')
     return profile.summary.model ?? summaryDefaults.model;
   if (profile.summary?.adapter === fakeSummaryAdapter) return fakeSummaryAdapter;
@@ -25,6 +31,7 @@ export function summaryModelId(profile: RuntimeConfig['profile']) {
 export function validateSummaryProfile(profile: RuntimeConfig['profile']): void {
   const config = profile.summary;
   if (!config || config.adapter === 'none') return;
+  if (unavailableSummarySource(profile)) return;
   if (!['responses', fakeSummaryAdapter].includes(config.adapter))
     throw new Error('Unknown conversation summarizer');
   const model = config.model ?? summaryDefaults.model;
@@ -47,6 +54,21 @@ export function validateSummaryProfile(profile: RuntimeConfig['profile']): void 
     throw new Error('Custom summary model requires its context window in tokens');
 }
 
+function unavailableSummarySource(profile: RuntimeConfig['profile']) {
+  const source = profile.summary?.credentialSource;
+  return Boolean(source && !compatibleSummaryCredential(profile, source));
+}
+
+function summaryRuntimeEnabled(profile: RuntimeConfig['profile']) {
+  return summariesEnabled(profile) && summaryModelReady(profile);
+}
+
+function validateRuntimeSummary(profile: RuntimeConfig['profile']) {
+  // Invalid profile configuration still fails; a saved bound model can remain unavailable.
+  if (!profile.summary?.credentialSource || summaryModelReady(profile))
+    validateSummaryProfile(profile);
+}
+
 export function conversationSummary(
   store: Store,
   id: SessionId,
@@ -54,9 +76,9 @@ export function conversationSummary(
   transport: SummaryTransport | undefined,
   secret: SlotResolver,
 ): ConversationSummaryWorker | undefined {
-  validateSummaryProfile(profile);
   const config = profile.summary;
-  if (!config || config.adapter === 'none') return;
+  validateRuntimeSummary(profile);
+  if (!config || !summaryRuntimeEnabled(profile)) return;
   const model = config.model ?? summaryDefaults.model;
   const priceSource =
     config.inputUsdPerMillion !== undefined || config.outputUsdPerMillion !== undefined

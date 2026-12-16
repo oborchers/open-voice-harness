@@ -1,4 +1,4 @@
-import { sdkModelProvider, summaryTextConfig } from '@ovh/live';
+import { sdkModelProvider, nativeSummaryModelConfig, summaryTextConfig } from '@ovh/live';
 import type { Store } from '@ovh/core';
 import type { ModelHttp, RuntimeConfig } from '@ovh/core/contracts';
 import { conversationTitles, type TitleModel } from '../ingress/conversation-titles';
@@ -6,19 +6,23 @@ import type { configuration } from './configuration';
 import type { RuntimePorts } from './conversation-runtime';
 import { dispatcherAccess, modelHttp } from '../platform/model';
 import type { SecretOptions } from '../platform/secrets';
-import { dispatcherSecrets, summarySecrets } from './secrets';
+import { dispatcherSecrets, summarySecrets, workspaceSecrets } from './secrets';
 import { modelUsage } from './usage';
+import { compatibleSummaryCredential, summaryConnection } from './summary-connection';
 
 type Profile = RuntimeConfig['profile'];
 function selectedModel(profile: Profile) {
-  if (profile.conversation_title_model === 'summary' && profile.summary) {
-    const config = summaryTextConfig(profile.summary);
+  const summary = summaryConnection(profile);
+  if (profile.conversation_title_model === 'summary' && summary) {
+    if (summary.credentialSource && !compatibleSummaryCredential(profile, summary.credentialSource))
+      return;
+    const config = summaryTextConfig(summary);
     if (!config) return;
     return {
       config,
       reference: 'summary.api_key' as const,
-      idle: profile.summary.networkIdleMs,
-      hourly: profile.summary.maxUsdPerHour,
+      idle: summary.networkIdleMs,
+      hourly: summary.maxUsdPerHour,
     };
   }
   if (profile.conversation_title_model === 'text' && profile.dispatcher)
@@ -29,7 +33,17 @@ function titleConnection(profile: Profile) {
   const selected = selectedModel(profile);
   if (!selected) return;
   const evidence = titleModelEvidence(selected.config);
-  if (evidence) return { ...selected, ...evidence };
+  if (evidence)
+    return {
+      ...selected,
+      ...evidence,
+      config: {
+        ...selected.config,
+        context_window_tokens: evidence.window,
+        input_cost_per_token: evidence.input,
+        output_cost_per_token: evidence.output,
+      },
+    };
 }
 
 export function titleModelEvidence(config: NonNullable<Profile['dispatcher']> | undefined) {
@@ -38,7 +52,7 @@ export function titleModelEvidence(config: NonNullable<Profile['dispatcher']> | 
     context_window_tokens: window,
     input_cost_per_token: input,
     output_cost_per_token: output,
-  } = config;
+  } = nativeSummaryModelConfig(config);
   if (window === undefined || input === undefined || output === undefined) return;
   return { window, input, output };
 }
@@ -112,6 +126,6 @@ export function configuredTitles(
     loaded.cwd,
     () => loaded.config.values.profile,
     (profile) =>
-      titleModel(store, profile, { home: loaded.home, ...ports.secrets }, ports.textModelHttp),
+      titleModel(store, profile, workspaceSecrets(loaded, ports.secrets), ports.textModelHttp),
   );
 }

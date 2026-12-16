@@ -49,6 +49,33 @@ successful response describes that operation, not a fresh snapshot of later
 selection. Deletion invalidates older cached responses containing the deleted
 conversation. A retry of the delete itself still succeeds.
 
+## Choose a text model for one conversation
+
+`GET /v1/conversations/{id}/text-model` returns the effective `model`, the
+`defaultModel`, any conversation `override`, and whether the connection is
+`selectable`. A missing or incompatible connection includes a `problem` and
+retains the saved override so it can still be inspected and cleared.
+
+`PUT /v1/conversations/{id}/text-model` accepts `{ "model": "gpt-6.1-terra" }`.
+`{ "model": null }` restores the current profile default. Both routes require
+operator access and leave conversation selection unchanged. Model choices use
+the existing connection and its credentials. Unsupported connections expose
+no alternative choices. A choice incompatible with the configured reasoning
+effort is rejected rather than silently changing the effort.
+
+The browser keeps a Home choice local until it prepares the new conversation.
+Without a choice, starting a call or sending the first message adds no preference
+write. Each newly accepted text message captures its model connection before
+entering the queue. An idempotent retry keeps that original message even after
+the choice changes or the server restarts. A new independent message uses the
+latest choice. Interrupted work is not automatically repeated after restart.
+
+The choice survives reopening and restart, applies to attachments, and changes
+no shared profile, call reasoning, agent task, summary or title model. During a
+call, plain text configured for direct Live delivery still uses the active voice
+connection. Attachments use the conversation's independent text model. The
+composer identifies these paths separately.
+
 ## Organize conversations in folders
 
 Conversation folders are saved display labels scoped to the current working
@@ -118,9 +145,10 @@ is opened, reading its ID returns 404.
 ## Optional topic titles
 
 Set `profile.conversation_title_model = "text"` to use the configured
-`profile.dispatcher`, or `"summary"` to use the configured Responses summary
-connection. Omit the setting or use `"off"` to use the local title. Text
-models need configured input and output token prices and a context window
+`profile.dispatcher`, or `"summary"` to use the Responses summary connection.
+Models settings can reuse an existing native OpenAI credential for this connection,
+including when automatic summaries are off. Omit the setting or use `"off"` to use the local title. Text
+models need verified input and output token prices and a context window
 before the harness can use them for titles. The title request uses the
 profile language and follows the selected connection's context and output
 limits and the summary connection's hourly budget when configured.

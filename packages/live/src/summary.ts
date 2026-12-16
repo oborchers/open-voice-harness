@@ -61,7 +61,13 @@ const lunaContextTokens = 1_050_000;
 const lunaOutputTokens = 128_000;
 const lunaLongContextTokens = 272_000;
 
-export function summaryTextConfig(summary: SummaryConfig): ModelConfig | undefined {
+type PricedTextConfig = ModelConfig & {
+  context_window_tokens: number;
+  input_cost_per_token: number;
+  output_cost_per_token: number;
+};
+
+export function summaryTextConfig(summary: SummaryConfig): PricedTextConfig | undefined {
   if (summary.adapter !== 'responses') return;
   const model = summary.model ?? summaryDefaults.model;
   const luna = model === summaryDefaults.model;
