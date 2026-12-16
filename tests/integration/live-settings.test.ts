@@ -434,12 +434,12 @@ for (const fixture of invalidSavedSettings) {
   });
 }
 
-test('a profile change invalidates a saved provider switch without discarding sound settings', async () => {
+test('removing the dispatcher invalidates saved client delegation without discarding sound settings', async () => {
   const f = fixtureRuntime();
   const warning = spyOn(console, 'warn').mockImplementation(() => {});
   try {
-    await f.request(patch({ voice: 'juni' }));
-    await f.request({ adapter: 'gemini-live' });
+    expect((await f.request(patch({ voice: 'juni', delegation: 'client' }))).status).toBe(200);
+    expect((await f.request({ adapter: 'gpt-live' })).status).toBe(200);
     await f.sound({ enabled: false });
     writeFileSync(join(f.home, 'config.toml'), 'config_version=1\n');
     f.restart();
