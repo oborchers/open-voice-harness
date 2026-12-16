@@ -575,3 +575,36 @@ test('an unavailable separate summary key leaves native text model titles usable
   expect(f.voice.requests).toHaveLength(0);
   expect(f.catalogs).toBe(0);
 });
+
+test('inactive summary aliases and title-only use have distinct key impact before and after restart', async () => {
+  const f = fixture(native.slice(0, native.indexOf('[profile.dispatcher]')));
+  const keys = async () => {
+    const response = await fetch(new URL('/v1/settings/secrets', f.app.url));
+    expect(response.status).toBe(200);
+    const providers = ((await response.json()) as SecretSlotList).providers!;
+    const voice = providers.find((provider) => provider.reference === 'live.gpt-live.api_key')!;
+    const summary = providers.find((provider) => provider.reference === 'summary.api_key');
+    return { shared: voice.shared, snapshot: voice.writeTarget, summary: summary?.use };
+  };
+  const off = await keys();
+  await f.read({ modelRoles: { titles: 'summary' } });
+  const titleOnly = await keys();
+  await f.read({ modelRoles: { summaries: true } });
+  const both = await keys();
+  await f.read({ modelRoles: { summaries: false } });
+  f.restart();
+  const restored = await keys();
+  await f.read({ modelRoles: { titles: 'off' } });
+  const disabled = await keys();
+  expect(titleOnly.shared).toContain('summary.api_key');
+  expect(restored).toEqual(titleOnly);
+  expect(both.summary).toContain('conversation titles');
+  expect(off.shared).not.toContain('summary.api_key');
+  expect(off.snapshot).not.toBe(titleOnly.snapshot);
+  expect(disabled.shared).not.toContain('summary.api_key');
+  expect(disabled.snapshot).toBe(off.snapshot);
+  expect(f.titles).toHaveLength(0);
+  expect(f.summaries).toHaveLength(0);
+  expect(f.writes).toEqual([]);
+  expect(f.catalogs).toBe(0);
+});
