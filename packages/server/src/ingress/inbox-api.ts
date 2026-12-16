@@ -1,5 +1,6 @@
-import type { OperatorInbox } from '@ovh/core';
+import { parseInboxReadChange, type OperatorInbox } from '@ovh/core';
 import { InputError, parseId } from '@ovh/core/contracts';
+import { readJson } from './request-json';
 
 const path = '/v1/inbox';
 export function isInboxPath(value: string) {
@@ -19,21 +20,28 @@ function detailOffset(url: URL) {
   return offset;
 }
 const headers = { 'Cache-Control': 'no-store' };
+const unauthorized = () =>
+  Response.json({ error: 'Credential expired or revoked' }, { status: 401, headers });
 
 export function inboxApi(inbox: OperatorInbox) {
-  return (request: Request, valid: () => boolean): Response | undefined => {
+  return async (request: Request, valid: () => boolean): Promise<Response | undefined> => {
     const url = new URL(request.url);
     if (!isInboxPath(url.pathname)) return;
     if (request.method === 'GET' && url.pathname === path)
       return Response.json(inbox.page(kindOf(url), url.searchParams.get('cursor')), { headers });
-    const match = /^\/v1\/inbox\/([^/]+)(\/hide)?$/.exec(url.pathname);
+    if (request.method === 'GET' && url.pathname === `${path}/status`)
+      return Response.json(inbox.status(), { headers });
+    if (request.method === 'POST' && url.pathname === `${path}/read-all`)
+      return valid() ? Response.json(inbox.readAll(), { headers }) : unauthorized();
+    const match = /^\/v1\/inbox\/([^/]+)(\/(?:hide|read-state))?$/.exec(url.pathname);
     if (request.method === 'GET' && match && !match[2])
       return itemResponse(inbox.detail(match[1]!, detailOffset(url)));
-    if (request.method === 'PUT' && match?.[2]) {
-      if (!valid())
-        return Response.json({ error: 'Credential expired or revoked' }, { status: 401, headers });
-      return itemResponse(inbox.hide(parseId('msg', match[1]!)));
+    if (request.method !== 'PUT' || !match?.[2]) return;
+    if (match[2] === '/read-state') {
+      const input = parseInboxReadChange(await readJson(request));
+      return valid() ? itemResponse(inbox.setRead(match[1]!, input)) : unauthorized();
     }
+    return valid() ? itemResponse(inbox.hide(parseId('msg', match[1]!))) : unauthorized();
   };
 }
 

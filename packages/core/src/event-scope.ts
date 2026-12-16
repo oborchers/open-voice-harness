@@ -3,6 +3,7 @@ import type { SessionId } from './contracts';
 export interface EventScope {
   folder: string;
   conversationTitles?: boolean;
+  inbox?: boolean;
   own?: { owner: string; principal: string };
 }
 
@@ -10,9 +11,13 @@ export function eventQuery(after: number, sessionId?: SessionId, scope?: EventSc
   const conditions = ['events.seq>?'];
   const values: (string | number)[] = [after];
   if (sessionId) {
+    const types = [
+      ...(scope?.conversationTitles ? ["'conversation.title'"] : []),
+      ...(scope?.inbox ? ["'inbox.changed'"] : []),
+    ];
     conditions.push(
-      scope?.conversationTitles
-        ? "(events.session_id=? OR json_extract(events.value,'$.type')='conversation.title')"
+      types.length
+        ? `(events.session_id=? OR json_extract(events.value,'$.type') IN (${types.join(',')}))`
         : 'events.session_id=?',
     );
     values.push(sessionId);

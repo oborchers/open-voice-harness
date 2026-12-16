@@ -749,6 +749,13 @@ export type TranscriptVerificationResponse = TranscriptVerification | Transcript
  */
 export type InboxKind = "notice" | "question" | "result";
 /**
+ * Personal owner preference, independent of delivery, validity, model access and replies. Unknown means the item predates read tracking.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "InboxReadState".
+ */
+export type InboxReadState = "unknown" | "unread" | "read";
+/**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "InboxItem".
  */
@@ -4426,6 +4433,8 @@ export interface InboxOrigin {
  * via the `definition` "InboxNotice".
  */
 export interface InboxNotice {
+  readState?: InboxReadState;
+  readRevision?: number;
   kind: "notice";
   id: MessageId;
   origin: InboxOrigin;
@@ -4446,6 +4455,8 @@ export interface InboxNotice {
  * via the `definition` "InboxQuestion".
  */
 export interface InboxQuestion {
+  readState?: InboxReadState;
+  readRevision?: number;
   kind: "question";
   id: MessageId;
   origin: InboxOrigin;
@@ -4464,6 +4475,8 @@ export interface InboxQuestion {
  * via the `definition` "InboxResult".
  */
 export interface InboxResult {
+  readState?: InboxReadState;
+  readRevision?: number;
   kind: "result";
   id: TaskId | CallId;
   origin: InboxOrigin;
@@ -4490,6 +4503,27 @@ export interface InboxDetail {
   text: string;
   optionLabels?: string[];
   nextOffset?: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "InboxReadChange".
+ */
+export interface InboxReadChange {
+  readState: "read" | "unread";
+  /**
+   * Content revision. Zero for messages, the exact outcome transcript sequence for results.
+   */
+  readRevision: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "InboxStatus".
+ */
+export interface InboxStatus {
+  /**
+   * New unread visible entries across all categories and pages of this working folder. Unknown pre-upgrade entries are excluded.
+   */
+  unreadCount: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

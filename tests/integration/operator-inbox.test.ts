@@ -375,3 +375,108 @@ test('reading task notices distinguishes model acceptance from playback and reta
   expect(store.record(id)?.state).toBe('running');
   expect(f.modelCalls).toBe(0);
 });
+
+test('personal preferences synchronize across devices and restart without changing source work', async () => {
+  const f = fixture();
+  const origin = f.runtime.messages.ports.sessionId;
+  const folder = f.runtime.store.session(origin).folder;
+  const sender = f.sender(origin);
+  f.runtime.store.create(folder);
+  f.restart();
+  const notice = await sender.notice('Mainz');
+  const question = await sender.question('personal-read-question');
+  const id = notice.message.id;
+  const count = async () => body<{ unreadCount: number }>(await f.request('/v1/inbox/status'));
+  const change = (itemId: string, readState: 'read' | 'unread', readRevision = 0) =>
+    f.request(`/v1/inbox/${itemId}/read-state`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ readState, readRevision }),
+    });
+  const original = await sender.get(id);
+  expect(await count()).toEqual({ unreadCount: 2 });
+  expect((await f.page('notice', undefined, 'Phone fixture')).items[0]).toMatchObject({
+    readState: 'unread',
+    readRevision: 0,
+  });
+  await f.recall('shared_notices');
+  expect((await body<InboxDetail>(await f.lookup(id))).item.readState).toBe('unread');
+  expect(await count()).toEqual({ unreadCount: 2 });
+  expect((await body<InboxItem>(await change(id, 'read'))).readState).toBe('read');
+  expect((await f.page('notice', undefined, 'Desktop fixture')).items[0]?.readState).toBe('read');
+  f.restart();
+  expect((await body<InboxDetail>(await f.lookup(id))).item.readState).toBe('read');
+  await change(id, 'unread');
+  expect((await f.page('notice')).items[0]?.readState).toBe('unread');
+  await change(question.message.id, 'read');
+  expect((await sender.get(question.message.id)).message.state).not.toBe('answered');
+  expect(await sender.get(id)).toEqual(original);
+  expect(await count()).toEqual({ unreadCount: 1 });
+  expect(
+    (
+      await f.request(`/v1/inbox/${id}/read-state`, {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${sender.token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ readState: 'read', readRevision: 0 }),
+      })
+    ).status,
+  ).toBe(403);
+  expect((await change(id, 'read', 1)).status).toBe(409);
+  expect(
+    (await f.request(`/v1/inbox/${id}/read-state`, { method: 'PUT', body: '{}' })).status,
+  ).toBe(400);
+  expect(f.modelCalls).toBe(0);
+});
+
+test('mark all covers old pages atomically while later arrivals and updated results remain unread', async () => {
+  const f = fixture();
+  const { store, messages } = f.runtime;
+  const origin = messages.ports.sessionId;
+  const folder = store.session(origin).folder;
+  const sender = f.sender(origin);
+  for (let n = 0; n < 13; n++) await sender.notice(`Earlier ${n}`);
+  const task = parseId('task', messages.ports.ids.next('task'));
+  store.putRecord({
+    id: task,
+    sessionId: origin,
+    conversationId: conversationId(origin),
+    state: 'unknown',
+    data: { agent: 'Worker', title: 'Checks', output: 'Unconfirmed' },
+  });
+  const result = (await allItems(f, 'result'))[0]!;
+  expect(result.readState).toBe('unread');
+  expect(await body(await f.request('/v1/inbox/read-all', { method: 'POST' }))).toEqual({
+    unreadCount: 0,
+  });
+  const later = await sender.notice('Arrived after mark all');
+  f.restart();
+  const items = await allItems(f, 'notice', 'Second device');
+  expect(items.filter((item) => item.readState === 'unread').map((item) => item.id)).toEqual([
+    later.message.id,
+  ]);
+  expect((await allItems(f, 'result'))[0]?.readState).toBe('read');
+  f.runtime.store.putRecord({
+    id: task,
+    sessionId: origin,
+    conversationId: conversationId(origin),
+    state: 'completed',
+    data: { agent: 'Worker', title: 'Checks', output: 'Completed', finishedAt: clock.now() },
+  });
+  const updated = (await allItems(f, 'result'))[0]!;
+  expect(updated.readState).toBe('unread');
+  expect(updated.readRevision).toBeGreaterThan(result.readRevision!);
+  expect(
+    (
+      await f.request(`/v1/inbox/${task}/read-state`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ readState: 'read', readRevision: result.readRevision }),
+      })
+    ).status,
+  ).toBe(409);
+  expect((await allItems(f, 'result'))[0]?.readState).toBe('unread');
+  expect(await body(await f.request('/v1/inbox/status'))).toEqual({ unreadCount: 2 });
+  expect(f.runtime.store.record(task)?.state).toBe('completed');
+  expect(f.runtime.store.conversations.selected(folder)).toBe(origin);
+  expect(f.modelCalls).toBe(0);
+});

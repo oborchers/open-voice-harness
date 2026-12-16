@@ -265,6 +265,7 @@ function mutateConversation(
         if (control.current() === conversation.sessionId) replacement = store.create(folder).id;
         removed = conversation.sessionId;
         store.conversations.remove(conversation.sessionId);
+        store.recordEvent(replacement ?? control.current(), 'inbox.changed', {});
         return { deletedId: id!, selectedId: conversationId(replacement ?? control.current()) };
       },
     );

@@ -256,7 +256,7 @@ export function api(options: ApiOptions): (request: Request, peer?: string) => P
   const handle = apiHandler(
     options,
     async (request, identity) =>
-      inbox?.(request, () => validIdentity(identity)) ?? route(request, identity),
+      (await inbox?.(request, () => validIdentity(identity))) ?? route(request, identity),
   );
   return async (request, peer) => {
     const response = await handle(request, peer);

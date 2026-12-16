@@ -7,6 +7,8 @@ import type {
   InboxHidden,
   InboxItem,
   InboxKind,
+  InboxReadChange,
+  InboxStatus,
   InboxNotice,
   InboxPage,
   MessageId,
@@ -66,7 +68,7 @@ function delivery(
   };
 }
 
-/** The owner's optional view. Its only write is an inbox preference keyed by the original notice. */
+/** The owner's optional view. Writes only owner preferences keyed by the original source and revision. */
 export class OperatorInbox {
   constructor(
     private readonly store: Store,
@@ -131,15 +133,61 @@ export class OperatorInbox {
       if (row.validity === 'current')
         throw new Conflict('Only outdated notices can be removed from the inbox');
       this.rows.hideNotice(id);
+      this.store.recordEvent(row.sessionId, 'inbox.changed', {});
       return { id, hidden: true };
     });
+  }
+
+  private find(id: string) {
+    const lookup = this.lookup(itemId(id));
+    return id.startsWith('msg_')
+      ? (this.rows.notices(lookup)[0] ?? this.rows.questions(lookup)[0])
+      : this.rows.outcomes(lookup)[0];
+  }
+
+  setRead(id: string, change: InboxReadChange): InboxItem | undefined {
+    return this.store.transaction(() => {
+      const item = this.find(id);
+      if (!item) return;
+      if (change.readRevision !== this.revision(item))
+        throw new Conflict('Inbox content changed; open the current detail before marking it');
+      if (this.rows.preferences.state(id, change.readRevision) !== change.readState) {
+        this.rows.preferences.set(id, change.readRevision, change.readState);
+        this.store.recordEvent(item.sessionId, 'inbox.changed', {});
+      }
+      return this.describe(item);
+    });
+  }
+
+  status(): InboxStatus {
+    return this.store.transaction(() => ({ unreadCount: this.rows.summarize(this.lookup(null)) }));
+  }
+
+  readAll(): InboxStatus {
+    return this.store.transaction(() => {
+      const changed = this.rows.summarize(this.lookup(null), true);
+      const session = this.store.conversations.selected(this.folder);
+      if (changed && session) this.store.recordEvent(session, 'inbox.changed', {});
+      return { unreadCount: 0 };
+    });
+  }
+
+  private revision(item: Item) {
+    return 'sequence' in item ? item.sequence : 0;
   }
 
   private describe(item: Item, detail = false): InboxItem {
     const { sessionId, title, originCreatedAt, time, source } = item;
     const origin = { conversationId: conversationId(sessionId), title, createdAt: originCreatedAt };
     const preview = textPage(item.text, 0, 160).text;
-    const description = { time, source: source ?? 'Unknown source', preview };
+    const readRevision = this.revision(item);
+    const description = {
+      time,
+      source: source ?? 'Unknown source',
+      preview,
+      readRevision,
+      readState: this.rows.preferences.state(item.id, readRevision),
+    };
     if ('period' in item)
       return {
         ...description,
