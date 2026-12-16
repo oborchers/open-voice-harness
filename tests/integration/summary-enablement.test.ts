@@ -416,3 +416,32 @@ for (const source of ['dispatcher', 'summary'] as const)
       available: false,
     });
   });
+
+for (const optIn of [{ summaries: true }, { titles: 'summary' }] as const)
+  test(`implicit ${'summaries' in optIn ? 'summary' : 'title'} opt-in pins its source before a later source removal`, async () => {
+    const f = fixture();
+    expect((await f.read()).modelRoles?.summaryEnablement?.credentialChoices).toHaveLength(1);
+    await f.read({ modelRoles: optIn });
+    expect(f.app.config.values.profile.summary?.credentialSource).toBe('dispatcher');
+    f.restart();
+    const saved = await f.read();
+    expect(saved.modelRoles?.summary?.overrides.credentialSource).toBe('dispatcher');
+    put(
+      `${f.options.home}/config.toml`,
+      `config_version=1\n${native.slice(0, native.indexOf('[profile.dispatcher]'))}`,
+    );
+    f.restart();
+    const after = await f.read();
+    expect(after.modelRoles?.summaryEnablement).toMatchObject({
+      credentialSource: 'dispatcher',
+      available: false,
+    });
+    expect(after.modelRoles?.summary?.overrides.credentialSource).toBe('dispatcher');
+    await client(f.app.url, cleanup);
+    f.voice.receive({ type: 'session.input_transcript.delta', delta: 'Compare printer prices' });
+    f.voice.receive({ type: 'session.output_transcript.delta', delta: 'Compare their ink costs.' });
+    await Bun.sleep(30);
+    expect(f.titles).toHaveLength(0);
+    expect(f.summaries).toHaveLength(0);
+    expect(f.writes).toEqual([]);
+  });

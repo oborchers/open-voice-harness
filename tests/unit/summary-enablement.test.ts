@@ -212,3 +212,30 @@ test('a separate summary model keeps its own rates when the dispatcher shares it
     outputUsdPerMillion: 3,
   });
 });
+
+test('opting into summaries or summary titles pins the current source without losing model options', () => {
+  const base = configured(native).values.profile;
+  for (const optIn of [{ summaries: true }, { titles: 'summary' }] as const) {
+    const saved = updateModelRoles(base, undefined, {
+      summary: { model: 'gpt-6-luna', reasoningEffort: 'high' },
+      ...optIn,
+    });
+    expect(saved.summary).toEqual({ credentialSource: 'dispatcher', reasoningEffort: 'high' });
+    const removed = { ...base };
+    delete removed.dispatcher;
+    expect(loadModelRoles(removed, saved).summary?.credentialSource).toBe('dispatcher');
+  }
+  const separate = configured(native, { adapter: 'responses', api_key: 'env:SEPARATE' }).values
+    .profile;
+  expect(
+    updateModelRoles(separate, undefined, { titles: 'summary' }).summary?.credentialSource,
+  ).toBe('summary');
+  const explicit = updateModelRoles(
+    base,
+    { summary: { credentialSource: 'dispatcher', reasoningEffort: 'low' } },
+    { summaries: true },
+  );
+  expect(explicit.summary).toEqual({ credentialSource: 'dispatcher', reasoningEffort: 'low' });
+  const local = configured(native, { adapter: 'fake' }).values.profile;
+  expect(updateModelRoles(local, undefined, { summaries: true }).summary).toBeUndefined();
+});

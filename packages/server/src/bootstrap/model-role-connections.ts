@@ -242,8 +242,19 @@ export function updateModelRoles(
       throw new InputError('Set up a compatible OpenAI connection before enabling summaries.');
     next.summaries = input.summaries;
   }
+  pinSummaryCredential(base, next, input);
   validateTitleChange(base, saved, next, input);
   return next;
+}
+
+function pinSummaryCredential(base: Profile, next: ModelRoleOverrides, input: ModelRoleOverrides) {
+  if ((input.summaries !== true && input.titles !== 'summary') || next.summary?.credentialSource)
+    return;
+  const proposed = { ...base };
+  applyModelRoles(proposed, next);
+  const connection = summaryConnection(proposed);
+  if (connection?.adapter !== 'responses') return;
+  next.summary = { ...next.summary, credentialSource: connection.credentialSource ?? 'summary' };
 }
 
 function validateTitleChange(
