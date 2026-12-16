@@ -47,6 +47,36 @@ export const responsesModels: readonly [ResponsesModel, ...ResponsesModel[]] = [
     source: 'https://developers.openai.com/api/docs/models/gpt-6.3-astra',
     checked: '2026-12-13',
   },
+  {
+    id: 'gpt-6-astra',
+    label: 'GPT-6 Astra',
+    efforts: thinkingEfforts,
+    source: 'https://developers.openai.com/api/docs/models/gpt-6-astra',
+    checked: '2026-12-16',
+  },
+  {
+    id: 'gpt-6.2-astra',
+    label: 'GPT-6.2 Astra',
+    efforts: thinkingEfforts,
+    source: 'https://developers.openai.com/api/docs/guides/deployment-checklist',
+    checked: '2026-12-16',
+  },
+  {
+    id: 'gpt-6.1-sol',
+    label: 'GPT-6.1 Sol',
+    efforts: thinkingEfforts,
+    default: 'medium',
+    source: 'https://developers.openai.com/api/docs/models/gpt-6.1-sol',
+    checked: '2026-12-16',
+  },
+  {
+    id: 'gpt-6-sol',
+    label: 'GPT-6 Sol',
+    efforts: responsesEfforts,
+    default: 'medium',
+    source: 'https://developers.openai.com/api/docs/models/gpt-6-sol',
+    checked: '2026-12-16',
+  },
 ];
 
 export const responsesModel = (id: string) => responsesModels.find((model) => model.id === id);

@@ -10,6 +10,7 @@ import { titleCredentialReference } from './title-model';
 import { textModelConnection } from './typed-model';
 import { summaryConnection, summariesEnabled, summaryModelReady } from './summary-connection';
 import type { SummaryAccess } from './summary-access';
+import type { CatalogResult } from './live-models';
 
 function typedConnection(
   profile: EffectiveConfig['values']['profile'],
@@ -41,11 +42,24 @@ export function modelRoles(
   effective: EffectiveConfig,
   saved: ModelRoleOverrides | undefined,
   live: SelectedLive,
-  access: SummaryAccess = { available: true },
+  catalogs: { dispatcher: CatalogResult; summary: CatalogResult; access: SummaryAccess },
 ): ModelRoleSettings {
   const { profile } = effective.values;
-  const dispatcher = modelConnectionSettings(base, effective, 'dispatcher', saved?.dispatcher);
-  const summary = modelConnectionSettings(base, effective, 'summary', saved?.summary);
+  const { access } = catalogs;
+  const dispatcher = modelConnectionSettings(
+    base,
+    effective,
+    'dispatcher',
+    saved?.dispatcher,
+    catalogs.dispatcher,
+  );
+  const summary = modelConnectionSettings(
+    base,
+    effective,
+    'summary',
+    saved?.summary,
+    catalogs.summary,
+  );
   return {
     ...(dispatcher ? { dispatcher } : {}),
     ...(summary ? { summary } : {}),

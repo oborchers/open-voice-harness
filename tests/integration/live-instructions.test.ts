@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { liveInstructionSize } from '../../packages/live/src/instruction-budget';
 import { doctor, trust } from '@ovh/server';
-import type { LiveSocketEvents } from '@ovh/core/contracts';
+import type { LiveSettings, LiveSocketEvents } from '@ovh/core/contracts';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { cleanup, outcome, put, workspace } from './mcp-helpers';
 import { client, provider } from './live-tool-helper';
@@ -251,6 +251,77 @@ function geminiPeer() {
     },
   };
 }
+
+test('Gemini is selectable with existing conversation rules and no profile prompt', async () => {
+  const peer = geminiPeer();
+  const opts = workspace(`[profile]
+language="de-DE"
+[profile.live]
+adapter="fake"
+[profile.tools]
+enabled=["agent_status"]`);
+  const trustedRule = 'Confirm the delivery address before ordering supplies.';
+  put(join(opts.home, 'AGENTS.md'), trustedRule);
+  const app = start(opts, {
+    liveSockets: peer.factory,
+    liveModelGet: (url) =>
+      Promise.resolve(
+        url.includes('googleapis')
+          ? {
+              models: [
+                {
+                  name: 'models/gemini-4-live',
+                  supportedGenerationMethods: ['bidiGenerateContent'],
+                },
+              ],
+            }
+          : { data: [] },
+      ),
+  });
+  close.push(() => app.close());
+  const settings = new URL('/v1/settings/live', app.url);
+  const available = (await (await fetch(settings)).json()) as LiveSettings;
+  expect(available.adapters.find(({ descriptor }) => descriptor.id === gemini)).toMatchObject({
+    selectable: true,
+    issues: [],
+  });
+  const selected = await fetch(settings, {
+    method: 'PUT',
+    headers: { Origin: settings.origin },
+    body: JSON.stringify({ adapter: gemini }),
+  });
+  expect(selected.status).toBe(200);
+  expect(((await selected.json()) as LiveSettings).selected).toBe(gemini);
+  expect(peer.sent).toEqual([]);
+  await client(app.url, close);
+  const setup = peer.sent[0]!['setup'] as {
+    model: string;
+    systemInstruction: { parts: { text: string }[] };
+    generationConfig: { speechConfig: { languageCode: string } };
+    tools: { functionDeclarations: { name: string }[] }[];
+  };
+  expect(setup.model).toBe('models/gemini-4-live');
+  expect(setup.generationConfig.speechConfig.languageCode).toBe('de-DE');
+  const instructions = setup.systemInstruction.parts.map(({ text }) => text).join('\n');
+  expect(instructions).toContain(trustedRule);
+  expect(instructions).toContain('Speak in the language "de-DE".');
+  expect(setup.tools[0]!.functionDeclarations.map(({ name }) => name)).toContain('agent_status');
+});
+
+test('Gemini starts with default instructions and no custom profile text or rule files', async () => {
+  const peer = geminiPeer();
+  const app = start(workspace('[profile.live]\nadapter="gemini-live"'), {
+    liveSockets: peer.factory,
+  });
+  close.push(() => app.close());
+  await client(app.url, close);
+  const setup = peer.sent[0]!['setup'] as {
+    systemInstruction: { parts: { text: string }[] };
+  };
+  const instructions = setup.systemInstruction.parts.map(({ text }) => text).join('\n');
+  expect(instructions).toContain('canSteer is true for that task');
+  expect(instructions).not.toContain('Speak in the language');
+});
 
 test('Gemini sends core system instructions and returns referenced rule pages through native tools', async () => {
   const p = geminiPeer();

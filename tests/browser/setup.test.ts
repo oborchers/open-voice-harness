@@ -776,7 +776,9 @@ for (const { name, scenario, ...layout } of layouts) {
       await testAgentStep(page, name, scenario, app, conversation);
       expect(pageErrors).toEqual([]);
       expect(app.agent.errors).toEqual([]);
-      expect(app.modelChecks()).toBe(2);
+      // These scenarios open the default Models page after completing setup.
+      const opensModels = scenario === 'skip' || scenario === 'runnerless';
+      expect(app.modelChecks()).toBe(opensModels ? 3 : 2);
       const profile = readFileSync(join(app.home, 'profiles/default/profile.toml'), 'utf8');
       expect(profile).not.toContain(key);
       if (useEnvironment) {

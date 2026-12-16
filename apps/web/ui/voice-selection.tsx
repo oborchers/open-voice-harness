@@ -141,6 +141,13 @@ export function VoiceProvider({ settings, current, changes, navigate }: Props) {
             </p>
           )}
         </div>
+        {current.catalog === 'ready' &&
+          !current.descriptor.settings.find(({ key }) => key === 'model')?.options?.length && (
+            <p role="status" className="text-xs text-muted">
+              This connection lists no suitable voice models. The configured model is{' '}
+              {String(current.values['model'] ?? 'unset')}.
+            </p>
+          )}
       </section>
     </div>
   );
@@ -160,7 +167,7 @@ export function VoiceModel({
   const [editing, setEditing] = useState(false);
   const listed = field.options ?? [];
   const custom = !!value && !listed.some((option) => option.value === value);
-  const options = (custom ? [{ value, label: value }, ...listed] : listed).map((option) => ({
+  const options = listed.map((option) => ({
     value: `model:${option.value}`,
     label: option.label,
   }));

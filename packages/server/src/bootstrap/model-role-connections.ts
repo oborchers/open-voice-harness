@@ -9,6 +9,8 @@ import type {
 } from '@ovh/core/contracts';
 import {
   configuredTextEffort,
+  hasResponsesChoices,
+  latestModelGeneration,
   modelProviderLabel,
   replaceTextEffort,
   textReasoningModels,
@@ -16,7 +18,9 @@ import {
   summaryProvider,
   summaryTextConfig,
   validateResponsesEffort,
+  supportedResponsesModel,
 } from '@ovh/live';
+import type { CatalogResult } from './live-models';
 import { validateSummaryProfile } from './summary';
 import {
   summaryConnection,
@@ -112,7 +116,13 @@ function validateConnection(profile: Profile, role: Connection, change: ModelCon
     throw new InputError('Choose an existing compatible summary credential source.');
   const models = selectableModels(profile, role);
   const model = change.model ?? models[0];
-  if (!model || !models.includes(model))
+  const supported =
+    role === 'dispatcher' &&
+    profile.dispatcher &&
+    hasResponsesChoices(profile.dispatcher) &&
+    model &&
+    supportedResponsesModel(model);
+  if (!model || (!models.includes(model) && !supported))
     throw new InputError('Choose a supported model on an existing connection.');
   if (change.reasoningEffort !== undefined) {
     if (!reasoningChoice(profile, role, model))
@@ -279,6 +289,7 @@ export function modelConnectionSettings(
   effective: EffectiveConfig,
   role: Connection,
   overrides: ModelConnectionOverride | null = null,
+  catalog: CatalogResult = { status: 'unchecked' },
 ): ModelConnectionSettings | undefined {
   const profile = { ...base.values.profile };
   const fallback = effective.values.profile.summary;
@@ -287,11 +298,23 @@ export function modelConnectionSettings(
   const inheritedModel = models[0];
   if (inheritedModel === undefined) return;
   const model = overrides?.model ?? inheritedModel;
-  const choices = [...new Set([model, ...models])];
+
+  const candidates =
+    catalog.status === 'ready'
+      ? catalog.models.filter((value) => eligibleModel(profile, role, value))
+      : models.filter(
+          (value) =>
+            (role === 'dispatcher' && !hasResponsesChoices(profile.dispatcher!)) ||
+            eligibleModel(profile, role, value),
+        );
+  const recommended = latestModelGeneration(candidates);
+  const choices = [...new Set([model, inheritedModel, ...recommended])];
+
   const parts = connectionEffort(base, effective, role);
   const inheritedEffort = parts.read(profile);
   const reasoningEffort = parts.read(effective.values.profile);
   return {
+    catalog: catalog.status,
     provider: modelProviderLabel(
       role === 'dispatcher' ? profile.dispatcher!.adapter : summaryProvider,
     ),
@@ -310,9 +333,23 @@ export function modelConnectionSettings(
         ...(known ? { efforts: [...known.efforts] } : {}),
         ...(known?.default ? { defaultEffort: known.default } : {}),
         titleEligible: Boolean(titleModelEvidence(connectionConfig(profile, role, value))),
+        available: recommended.includes(value),
       };
     }),
   };
+}
+
+function eligibleModel(profile: Profile, role: Connection, model: string) {
+  if (!supportedResponsesModel(model)) return false;
+  if (role === 'dispatcher') return hasResponsesChoices(profile.dispatcher!);
+  try {
+    const summary = adjustSummary(summaryConnection(profile)!, { model }, profile);
+    if (!summaryTextConfig(summary)) return false;
+    validateSummaryProfile({ ...profile, summary });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function connectionEffort(base: EffectiveConfig, effective: EffectiveConfig, role: Connection) {

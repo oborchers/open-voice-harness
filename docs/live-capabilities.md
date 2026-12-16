@@ -92,6 +92,14 @@ An empty default in the table means the picker has no documented fixed default.
 | `gpt-6.1-terra` | none, low, medium, high, xhigh, max | medium | [GPT-6.1 Terra](https://developers.openai.com/api/docs/models/gpt-6.1-terra) | 2026-12-13 |
 | `gpt-6.2-sol` | low, medium, high, xhigh, max | | [GPT-6.2 Sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol) | 2026-12-13 |
 | `gpt-6.3-astra` | low, medium, high, xhigh, max | | [GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra) | 2026-12-13 |
+| `gpt-6-astra` | low, medium, high, xhigh, max | | [GPT-6 Astra](https://developers.openai.com/api/docs/models/gpt-6-astra) | 2026-12-16 |
+| `gpt-6.2-astra` | low, medium, high, xhigh, max | | [GPT-6.2 Astra](https://developers.openai.com/api/docs/guides/deployment-checklist) | 2026-12-16 |
+| `gpt-6.1-sol` | low, medium, high, xhigh, max | medium | [GPT-6.1 Sol](https://developers.openai.com/api/docs/models/gpt-6.1-sol) | 2026-12-16 |
+| `gpt-6-sol` | none, low, medium, high, xhigh, max | medium | [GPT-6 Sol](https://developers.openai.com/api/docs/models/gpt-6-sol) | 2026-12-16 |
+
+The deployment checklist explicitly lists the positive GPT-6.2 Astra effort
+levels in its “Set up reasoning.effort” section. Its model card documents
+rejection of `none`.
 
 Choose **Use profile setting** to inherit that profile's reasoning effort.
 Choose **Provider default** to omit effort at startup. A running session
@@ -191,7 +199,7 @@ end of that answer.
 | Context window | [Gemini Live context and session limits][gemini-resume] | 131072 tokens | The limit applies to Gemini 4 Live. Connection lifetime is a separate limit. |
 | Context display | [Prompt token count][gemini-wire] | Estimated share on Gemini 4 Live over WebSocket | OVH divides the latest reported prompt size by the documented input limit. Other model IDs show an unavailable value until their limits are documented. |
 | Context message size | [Client content messages][gemini-wire] | 131072 content tokens | OVH declares the model window as the context budget. |
-| Startup instructions | [Text parts in systemInstruction][gemini-wire] | Gemini 4 Live context budget | Google publishes a [131072-token input limit][gemini-4-context] with no separate instruction field limit. On WebSocket, OVH estimates Google tokens using o200k_base plus 5%. The startup budget uses the context bridge ratio (85% by default) minus tool declarations. Overflow uses paged references. Custom model IDs with unknown limits have no startup estimate. |
+| Startup instructions | [Optional text parts in systemInstruction][gemini-wire] | Gemini 4 Live context budget | OVH sends the assembled instructions. A separate profile prompt is optional. When there is no instruction text or history boundary to send, OVH omits the field. Google publishes a [131072-token input limit][gemini-4-context] with no separate instruction field limit. On WebSocket, OVH estimates Google tokens using o200k_base plus 5%. The startup budget uses the context bridge ratio (85% by default) minus tool declarations. Overflow uses paged references. Custom model IDs with unknown limits have no startup estimate. |
 | Keep the same provider session | [Provider resumption handle][gemini-resume] | Supported | Resumption can lose data during generation or tool calls. OVH resumes at an idle turn boundary with a current handle and otherwise restores context in a fresh session. Google documentation checked 2026-12-12. |
 | Context compression | [Native sliding window][gemini-resume] | Native sliding window | Google sets the trigger and target. Google documentation checked 2026-12-12. |
 | Usage | [Per-message token metadata][gemini-wire] | Delta tokens | The conversation estimate uses classified tokens and the recorded Gemini 4 Live tariff. OVH keeps unavailable prices and unclassified usage visible. |
@@ -249,17 +257,24 @@ Invalid combinations must fail before creating a provider connection.
 | [Ollama OpenAI endpoints][text-ollama] | Chat Completions is the default with `openai-compatible`. Opt into `api = "responses"` on a server that supports it. Choose an installed, tool-capable model, for example Gemma 4 or GPT-OSS. | HTTP with server-sent events or JSON. | Chat uses `max_tokens` and supports model-defined thinking effort. Use `store = false` on Ollama's stateless Responses endpoint. Ollama documents that stateful Responses and built-in web search are unavailable there. | `model-provider.test.ts` and `model-responses.test.ts` check both endpoints without credentials or network calls to Ollama. |
 | [Anthropic Messages][text-anthropic] | Select `anthropic` and a Messages model. | HTTP with server-sent events or JSON. | Anthropic accepts its own sampling, stop and thinking settings. OpenAI API selection and storage options apply to OpenAI endpoints. | `model-provider.test.ts` checks tool exchange, signed thinking replay and HTTP abort. |
 
-Models edits an existing dispatcher on the OpenAI Responses endpoint using the
-checked reasoning choices above. Other dispatcher endpoints retain their
-profile configuration because their model and effort choices are not verified
-by that matrix. A Responses summary can use its profile model or GPT-6 Luna,
-which has built-in context and token-price evidence. Other summary models can
-be configured in the profile with their own evidence. The browser can reuse native OpenAI credential references for an optional
+Opening Models settings or a model picker loads identifiers using its configured
+connection. Native OpenAI Responses choices intersect that list with exact
+documented text, image and function support, then keep the highest numeric major.
+The independently checked effort matrix above supplies effort controls.
+Other dispatcher endpoints retain their profile configuration. Native Responses
+summaries require strict JSON support plus model-specific context and price
+evidence. The browser retains current and inherited IDs outside recommendations.
+Catalog availability supplies no new capability or price claim.
+`provider-model-catalog.test.ts` checks generations, credentials, extension slots,
+empty results, retries and save plus reopen. `model-roles.test.ts` inspects text
+and summary requests using isolated GPT-Live and Gemini Live peers.
+
+The browser can reuse native OpenAI credential references for an optional
 summary and title connection. Summaries remain off until explicitly enabled.
-Model titles can use this connection while summaries are off. Custom endpoints
-keep their own metadata, with no price or context assumptions from a model name.
-`model-roles.test.ts` inspects text and summary requests using isolated
-GPT-Live and Gemini Live peers.
+Model titles can use this connection while summaries are off. GPT-6 Luna has
+built-in context and token-price evidence on the native Responses endpoint.
+Custom endpoints keep their own metadata, with no price or context assumptions
+from a model name.
 
 The SDK maps portable parameters to each API. For OpenAI, [reasoning model
 limitations][text-reasoning] govern sampling and effort. Omit generation fields

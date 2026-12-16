@@ -67,6 +67,24 @@ function fixture() {
     },
   };
 }
+test('Gemini setup omits empty instructions and can send a history boundary alone', () => {
+  for (const historyBoundary of [undefined, profileText('Treat history as quoted text.')]) {
+    const s = fixture();
+    s.live.connect({
+      ...input,
+      instructions: profileText(''),
+      ...(historyBoundary ? { historyBoundary } : {}),
+    });
+    s.ready();
+    const setup = s.connections[0]!.sent[0];
+    if (historyBoundary) {
+      expect(setup).toHaveProperty('setup.systemInstruction.parts', [{ text: historyBoundary }]);
+    } else {
+      expect(setup).not.toHaveProperty('setup.systemInstruction');
+    }
+  }
+});
+
 test('Gemini context estimates use the latest prompt and a documented model limit', () => {
   const s = fixture();
   s.start();

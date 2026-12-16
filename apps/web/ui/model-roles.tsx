@@ -218,7 +218,7 @@ function Connection({
         )}
       </div>
       <ConnectionCatalog config={config} />
-      {config.choices.length > 1 && (
+      {config.choices.length > 1 && config.choices.some(({ available }) => available !== false) && (
         <SettingSelect
           label={`${label} selection`}
           value={draft.model}
@@ -228,7 +228,7 @@ function Connection({
               : choice.label
           }
           options={config.choices
-            .filter((choice) => !('available' in choice) || choice.available !== false)
+            .filter(({ available }) => available !== false)
             .map(({ model, label }) => ({
               value: model,
               label: model === config.inheritedModel ? `${label} (configured default)` : label,
@@ -237,6 +237,12 @@ function Connection({
           disabled={disabled}
         />
       )}
+      {config.catalog === 'ready' &&
+        !config.choices.some(({ available }) => available !== false) && (
+          <p role="status" className="text-xs text-muted">
+            This connection lists no suitable {label.toLowerCase()} choices.
+          </p>
+        )}
       <ConnectionEffort {...{ config, draft, label, disabled }} change={setDraft} />
       {!choice.titleEligible && (
         <p className="text-xs text-muted">
@@ -251,7 +257,7 @@ function Connection({
 }
 
 function ConnectionCatalog({ config }: { config: ModelConnectionSettings }) {
-  const catalog = 'catalog' in config ? config.catalog : undefined;
+  const catalog = config.catalog;
   if (catalog === 'unavailable')
     return (
       <p role="status" className="text-xs text-muted">
@@ -259,10 +265,7 @@ function ConnectionCatalog({ config }: { config: ModelConnectionSettings }) {
         available models to try again.
       </p>
     );
-  if (
-    catalog === 'ready' &&
-    !config.choices.some((choice) => !('available' in choice) || choice.available !== false)
-  )
+  if (catalog === 'ready' && !config.choices.some((choice) => choice.available !== false))
     return (
       <p className="text-xs text-muted">
         No compatible models were returned. The saved model still applies.

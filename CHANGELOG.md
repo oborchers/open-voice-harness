@@ -4,6 +4,7 @@
 
 ### Added
 
+- Load available models when opening Models settings or a model picker. Recommend the newest suitable major generation, keep saved older IDs effective, and distinguish an empty catalog from a failed lookup. Refresh explicitly to retry without starting a call or inference.
 - Models settings explain live conversation, call reasoning and text replies beside their controls. Choose how typed messages reach an ongoing call beside text settings. Explicitly enable or disable summaries using an existing compatible OpenAI connection, and choose model titles independently while summaries stay off. Local titles remain the default.
 
 - Open Inbox in the browser to inspect notices, open questions and recorded results. Remove outdated notices from the overview while retaining the original conversation and its delivery evidence.
@@ -51,6 +52,7 @@
 
 ### Fixed
 
+- Select and use Gemini Live with existing conversation rules when the profile has no separate prompt.
 - Leaving an untouched empty voice field sends no change. Clearing a saved voice restores the profile or provider default and preserves other settings.
 
 - Keep the new call connected when another browser reconnects late after its previous call ended. A browser that cannot restore its call stops recording and offers a fresh start through the existing call controls.
