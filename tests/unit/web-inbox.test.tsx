@@ -450,7 +450,7 @@ test('only near collisions require additional time digits on later pages', async
   };
   await render(app);
   await press('Inbox');
-  const date = (v: InboxNotice) => button(v.preview).querySelectorAll('time')[1]!.textContent!;
+  const date = (v: InboxNotice) => button(v.preview).querySelectorAll('time')[1]!.textContent;
   const display = (v: InboxNotice, style: 'short' | 'medium') =>
     new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: style }).format(
       new Date(v.origin.createdAt),
