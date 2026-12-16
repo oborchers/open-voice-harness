@@ -248,25 +248,28 @@ async function validateChange(
     );
 }
 
+type SettingsContext = {
+  saved: LiveSettingsInput;
+  language: ReturnType<typeof languageSettings>;
+  registry: LiveRegistry;
+  listModels: ModelList;
+  issues: ReadonlyMap<string, string>;
+  includeCatalog: CatalogRead;
+};
+
 async function publicSettings(
   base: EffectiveConfig,
   config: EffectiveConfig,
-  context: {
-    saved: LiveSettingsInput;
-    language: ReturnType<typeof languageSettings>;
-    registry: LiveRegistry;
-    listModels: ModelList;
-    issues: ReadonlyMap<string, string>;
-    includeCatalog: CatalogRead;
-  },
+  context: SettingsContext,
 ): Promise<LiveSettings> {
-  const { saved, language, registry, listModels, issues, includeCatalog } = context;
+  const { saved, language, registry, listModels, includeCatalog } = context;
   const snapshot = { ...config, values: { ...config.values } };
   const selected = snapshot.values.profile.live.adapter;
   if (!selected) throw new InputError('Live setup required');
   const origin = snapshot.origins['profile.language'] ?? 'defaults';
   const inherited = language.resolve();
-  const [dispatcherCatalog, summaryCatalog] = await Promise.all([
+  const [adapters, dispatcherCatalog, summaryCatalog] = await Promise.all([
+    publicAdapters(base, snapshot, context),
     listModels.forRole('dispatcher', includeCatalog),
     listModels.forRole('summary', includeCatalog),
   ]);
@@ -281,28 +284,7 @@ async function publicSettings(
       overridden: saved.language != null,
       options: liveLanguages(selected),
     },
-    adapters: await Promise.all(
-      registry.definitions.map(async (definition) => {
-        const id = definition.descriptor.id;
-        const available = selectionIssue(registry, snapshot.values.profile, id);
-        return publicAdapter(definition, {
-          base,
-          config: snapshot,
-          block: saved.adapters?.[id],
-          selectable: available === undefined,
-          supported: (key, value) =>
-            !selectionIssue(
-              registry,
-              profileWithChoice(snapshot.values.profile, id, key, value),
-              id,
-            ),
-          catalogs: await listModels.forAdapter(definition, available ? false : includeCatalog),
-          issues: [available, issues.get(id)].filter(
-            (issue): issue is string => issue !== undefined,
-          ),
-        });
-      }),
-    ),
+    adapters,
     modelRoles: modelRoles(
       base,
       snapshot,
@@ -312,6 +294,30 @@ async function publicSettings(
     ),
     applies: 'next-call',
   };
+}
+
+function publicAdapters(
+  base: EffectiveConfig,
+  snapshot: EffectiveConfig,
+  context: SettingsContext,
+) {
+  const { saved, registry, listModels, issues, includeCatalog } = context;
+  return Promise.all(
+    registry.definitions.map(async (definition) => {
+      const id = definition.descriptor.id;
+      const available = selectionIssue(registry, snapshot.values.profile, id);
+      return publicAdapter(definition, {
+        base,
+        config: snapshot,
+        block: saved.adapters?.[id],
+        selectable: available === undefined,
+        supported: (key, value) =>
+          !selectionIssue(registry, profileWithChoice(snapshot.values.profile, id, key, value), id),
+        catalogs: await listModels.forAdapter(definition, available ? false : includeCatalog),
+        issues: [available, issues.get(id)].filter((issue): issue is string => issue !== undefined),
+      });
+    }),
+  );
 }
 
 function publicAdapter(

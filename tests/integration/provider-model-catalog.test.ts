@@ -144,3 +144,54 @@ api_key="env:TEXT"
   expect(unrelated.modelRoles!.dispatcher!.model).toBe('gpt-6-sol');
   expect(voiceStarts).toBe(0);
 });
+
+test('explicit refresh shares one OpenAI request across roles and ignores an unconfigured Google connection', async () => {
+  const options = workspace(`
+[profile]
+prompt="Shared catalog fixture"
+[profile.live]
+adapter="gpt-live"
+[profile.live.adapters.gpt-live.secrets]
+api_key="env:SHARED"
+[profile.dispatcher]
+adapter="openai"
+model="gpt-6-luna"
+api_key="env:SHARED"
+[profile.summary]
+adapter="responses"
+api_key="env:SHARED"
+`);
+  let requests = 0;
+  const app = startTestRuntime(options, {
+    secrets: {
+      registry: new Map([
+        [
+          'env',
+          {
+            get: (name: string) => Promise.resolve(name === 'SHARED' ? 'shared-key' : undefined),
+            set: () => Promise.resolve(),
+          },
+        ],
+      ]),
+    },
+    liveModelGet: (url) => {
+      expect(url).toBe('https://api.openai.com/v1/models');
+      requests++;
+      return Promise.resolve({ data: [{ id: 'gpt-live-1.1' }, { id: 'gpt-6-luna' }] });
+    },
+  });
+  cleanup.push(() => app.close());
+  for (const refresh of [false, true]) {
+    const response = await fetch(
+      new URL('/v1/settings/live' + (refresh ? '?refresh=true' : ''), app.url),
+    );
+    expect(response.status).toBe(200);
+    const settings = (await response.json()) as LiveSettings;
+    expect(settings.modelRoles!.dispatcher!.catalog).toBe('ready');
+    expect(settings.modelRoles!.summary!.catalog).toBe('ready');
+    expect(
+      settings.adapters.find(({ descriptor }) => descriptor.id === 'gemini-live')!.catalog,
+    ).toBe('unchecked');
+    expect(requests).toBe(refresh ? 2 : 1);
+  }
+});

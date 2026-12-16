@@ -109,7 +109,7 @@ function catalogCache(get: Options['catalogGet']) {
   return async (source: Source, read: CatalogRead) => {
     if (!read && !entries.size) return unchecked;
     const bound = await credentials(source).catch(() => undefined);
-    if (!bound) return read ? unavailable : unchecked;
+    if (!bound) return unchecked;
     const existing = entries.get(bound.identity);
     const now = Date.now();
     if (!read) return existing && existing.expires > now ? existing.result : unchecked;

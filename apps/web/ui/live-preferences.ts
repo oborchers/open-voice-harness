@@ -37,7 +37,7 @@ export function useLivePreferences(
     JSON.stringify([workspace.folder, workspace.signInRequired]),
   );
   useEffect(() => {
-    if (section === 'models') void loadCatalog();
+    if (section === 'models' || section === '') void loadCatalog();
   }, [section, loadCatalog]);
   const settings = loaded.data?.value;
   const status = useSaveStatus(env, (error) =>

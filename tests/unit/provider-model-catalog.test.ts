@@ -200,7 +200,7 @@ test('a late response from a rotated credential is discarded and custom endpoint
   expect(await local.models.forRole('dispatcher', true)).toEqual({ status: 'unchecked' });
   local.keys.delete('GOOGLE');
   expect(await local.models.forAdapter(gemini, true)).toMatchObject({
-    voice: { status: 'unavailable' },
+    voice: { status: 'unchecked' },
   });
   expect(calls).toBe(0);
 });
