@@ -807,6 +807,7 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
     expect(await app.tool('recap-again', 'inbox_read', inbox)).toMatchObject({
       result: { results: { items: [{ id: taskId, preview: answer }] }, questions: { items: [] } },
     });
+    expect(runtime.store.conversations.inbox.preferences.state(fresh.message.id, 0)).toBe('unread');
     expect(runtime.store.conversations.selected(app.options.cwd)).toBe(b);
     expect(runtime.store.conversations.get(app.options.cwd, conversationId(a))).toMatchObject({
       archived: true,

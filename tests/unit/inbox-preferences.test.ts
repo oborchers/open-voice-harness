@@ -75,6 +75,11 @@ test('preferences respect folder boundaries, server order, no-op writes and dele
     const other = f.notice('Elsewhere', f.store.create('/other').id);
     expect(f.inbox.setRead(other, { readState: 'read', readRevision: 0 })).toBeUndefined();
     const start = f.store.watermark();
+    f.inbox.page('notice', null);
+    f.inbox.detail(id, 0);
+    f.inbox.status();
+    expect(f.store.watermark()).toBe(start);
+    expect(f.db.query('SELECT * FROM inbox_read_preferences').all()).toEqual([]);
     f.inbox.setRead(id, { readState: 'read', readRevision: 0 });
     const first = f.store.watermark();
     f.inbox.setRead(id, { readState: 'read', readRevision: 0 });
