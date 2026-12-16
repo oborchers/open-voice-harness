@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import type { CallStatus, LiveSettingsInput } from '@ovh/core/contracts';
 import { ApiError, type Api } from '../platform/api';
 import type { BrowserEnv } from '../platform/browser';
 import { useLoaded } from './settings/loaded';
+import { useModelCatalog } from './model-catalog';
 import { useSaveStatus } from './settings-status';
 import type { Workspace } from './workspace';
 
@@ -30,7 +31,14 @@ export function useLivePreferences(
   ]);
   const loaded = useLoaded(() => api.liveSettings(false), true, refreshKey);
   const { replace } = loaded;
-  const { catalog, refreshCatalog } = useVoiceCatalog(api, replace);
+  const { catalog, loadCatalog, refreshCatalog, invalidateCatalog } = useModelCatalog(
+    api,
+    replace,
+    JSON.stringify([workspace.folder, workspace.signInRequired]),
+  );
+  useEffect(() => {
+    if (section === 'models') void loadCatalog();
+  }, [section, loadCatalog]);
   const settings = loaded.data?.value;
   const status = useSaveStatus(env, (error) =>
     error instanceof ApiError && error.reason
@@ -39,6 +47,7 @@ export function useLivePreferences(
   );
   const save = (value: LiveSettingsInput) =>
     void status.run(async () => {
+      invalidateCatalog();
       replace(await api.saveLiveSettings(value, false));
     });
   const result = settings?.call;
@@ -79,25 +88,7 @@ export function useLivePreferences(
     displayedCall,
     catalog,
     refreshCatalog,
-  };
-}
-
-function useVoiceCatalog(
-  api: Api,
-  replace: (value: Awaited<ReturnType<Api['liveSettings']>>) => void,
-) {
-  const [catalog, setCatalog] = useState<'loading' | 'failed'>();
-  return {
-    catalog,
-    async refreshCatalog(this: void) {
-      setCatalog('loading');
-      try {
-        replace(await api.liveSettings(true));
-        setCatalog(undefined);
-      } catch {
-        setCatalog('failed');
-      }
-    },
+    loadCatalog,
   };
 }
 

@@ -1,0 +1,55 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { LiveSettings } from '@ovh/core/contracts';
+import type { Api } from '../platform/api';
+
+export function useModelCatalog(api: Api, replace: (value: LiveSettings) => void, context: string) {
+  const [catalog, setCatalog] = useState<'loading' | 'failed'>();
+  const generation = useRef(0);
+  const pending = useRef<Promise<void> | undefined>(undefined);
+  const identity = useRef({ api, context });
+  if (identity.current.api !== api || identity.current.context !== context) {
+    identity.current = { api, context };
+    generation.current++;
+    pending.current = undefined;
+  }
+  useEffect(
+    () => () => {
+      generation.current++;
+    },
+    [api, context],
+  );
+  const invalidateCatalog = () => {
+    generation.current++;
+    pending.current = undefined;
+    setCatalog(undefined);
+  };
+  const loadCatalog = useCallback(
+    (refresh = false) => {
+      if (pending.current) return pending.current;
+      const request = ++generation.current;
+      setCatalog('loading');
+      const work = api
+        .liveSettings(true, refresh)
+        .then(
+          (settings) => {
+            if (request !== generation.current) return;
+            replace(settings);
+            const roles = settings.modelRoles;
+            const unavailable =
+              settings.adapters.some(({ catalog }) => catalog === 'unavailable') ||
+              roles?.dispatcher?.catalog === 'unavailable' ||
+              roles?.summary?.catalog === 'unavailable';
+            setCatalog(unavailable ? 'failed' : undefined);
+          },
+          () => request === generation.current && setCatalog('failed'),
+        )
+        .then(() => {
+          if (request === generation.current) pending.current = undefined;
+        });
+      pending.current = work;
+      return work;
+    },
+    [api, context, replace],
+  );
+  return { catalog, loadCatalog, invalidateCatalog, refreshCatalog: () => loadCatalog(true) };
+}

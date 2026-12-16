@@ -317,6 +317,7 @@ export function PublicConfig(data: unknown): data is import('../contracts/genera
 export function AdapterSettingsValues(data: unknown): data is import('../contracts/generated').AdapterSettingsValues;
 export function AdapterSettingsBlock(data: unknown): data is import('../contracts/generated').AdapterSettingsBlock;
 export function LiveSettingsDescriptor(data: unknown): data is import('../contracts/generated').LiveSettingsDescriptor;
+export function ModelCatalogStatus(data: unknown): data is import('../contracts/generated').ModelCatalogStatus;
 export function LiveAdapterSettings(data: unknown): data is import('../contracts/generated').LiveAdapterSettings;
 export function LiveSettingField(data: unknown): data is import('../contracts/generated').LiveSettingField;
 export function AgentRejectionCode(data: unknown): data is import('../contracts/generated').AgentRejectionCode;

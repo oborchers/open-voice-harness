@@ -15,12 +15,12 @@ import type {
   RuntimeConfig,
 } from '@ovh/core/contracts';
 import { parseCallLimitsInput, parseLiveSettingsInput } from '@ovh/core';
-import { liveLanguages } from '@ovh/live';
+import { latestModelGeneration, liveLanguages, supportedResponsesModel } from '@ovh/live';
 import { digest, readLayer, writeLayer } from '../platform/runtime';
 import { adapterValues, profileValues, validField, visibleField } from './adapter-profile';
 import type { configuration } from './configuration';
 import type { RuntimePorts } from './conversation-runtime';
-import { liveModels } from './live-models';
+import { liveModels, type CatalogResult, type CatalogRead } from './live-models';
 import type { LiveRegistry } from './live-registry';
 import { languageSettings } from './language-settings';
 import { applyCallLimits, callLimits } from './call-limits';
@@ -30,7 +30,7 @@ import { modelRoles } from './model-roles';
 
 type Profile = RuntimeConfig['profile'];
 type AfterSave = (before: Profile, after: Profile) => Promise<LiveSelectionStatus | undefined>;
-type ModelList = (definition: RegisteredLiveAdapter, fetch?: boolean) => Promise<string[]>;
+type ModelList = ReturnType<typeof liveModels>;
 type DefinitionMap = ReadonlyMap<string, RegisteredLiveAdapter>;
 
 export function settingsPath(home: string, cwd: string, profile: string): string {
@@ -95,14 +95,14 @@ export function liveSettings(
   let limits = savedGroup('call limits', stored.callLimits, parseCallLimitsInput, {});
   const groups = () => ({ overrides, soundOverrides, limits });
   const apply = () => applySettings(base, config, groups(), language.resolve(overrides.language));
-  const get = (includeCatalog = true) =>
+  const get = (includeCatalog = true, refresh = false) =>
     publicSettings(base, config, {
       saved: overrides,
       language,
       registry,
       listModels,
       issues,
-      includeCatalog,
+      includeCatalog: includeCatalog && refresh ? 'refresh' : includeCatalog,
     });
   apply();
   return {
@@ -136,7 +136,13 @@ export function liveSettings(
       const changes = Object.entries(value.adapters ?? {});
       await Promise.all(
         changes.map(([id, block]) =>
-          validateChange(block, lookup(defs, id), listModels, base.values.profile, includeCatalog),
+          validateChange(
+            block,
+            lookup(defs, id),
+            listModels,
+            config.values.profile,
+            includeCatalog,
+          ),
         ),
       );
       const next = nextLiveSettings(overrides, value, changes, base.values.profile);
@@ -228,7 +234,14 @@ async function validateChange(
   const { model } = block.values;
   const field = definition.descriptor.settings.find(({ key }) => key === 'model');
   if (typeof model === 'string' && field?.kind === 'choice' && !field.customChoice)
-    validateModel(model, definition, await listModels(definition, includeCatalog), profile);
+    validateModel(
+      model,
+      definition,
+      await listModels
+        .forAdapter(definition, includeCatalog)
+        .then(({ voice }) => (voice.status === 'ready' ? voice.models : [])),
+      profile,
+    );
 }
 
 async function publicSettings(
@@ -240,7 +253,7 @@ async function publicSettings(
     registry: LiveRegistry;
     listModels: ModelList;
     issues: ReadonlyMap<string, string>;
-    includeCatalog: boolean;
+    includeCatalog: CatalogRead;
   },
 ): Promise<LiveSettings> {
   const { saved, language, registry, listModels, issues, includeCatalog } = context;
@@ -249,6 +262,10 @@ async function publicSettings(
   if (!selected) throw new InputError('Live setup required');
   const origin = snapshot.origins['profile.language'] ?? 'defaults';
   const inherited = language.resolve();
+  const [dispatcherCatalog, summaryCatalog] = await Promise.all([
+    listModels.forRole('dispatcher', includeCatalog),
+    listModels.forRole('summary', includeCatalog),
+  ]);
   return {
     selected,
     selectedOrigin: snapshot.origins['profile.live.adapter'] ?? 'defaults',
@@ -275,7 +292,7 @@ async function publicSettings(
               profileWithChoice(snapshot.values.profile, id, key, value),
               id,
             ),
-          models: available ? [] : await listModels(definition, includeCatalog),
+          catalogs: await listModels.forAdapter(definition, available ? false : includeCatalog),
           issues: [available, issues.get(id)].filter(
             (issue): issue is string => issue !== undefined,
           ),
@@ -287,6 +304,7 @@ async function publicSettings(
       snapshot,
       saved.modelRoles,
       registry.resolveLive(snapshot.values.profile),
+      { dispatcher: dispatcherCatalog, summary: summaryCatalog },
     ),
     applies: 'next-call',
   };
@@ -298,14 +316,14 @@ function publicAdapter(
     base: EffectiveConfig;
     config: EffectiveConfig;
     block: AdapterSettingsBlock | undefined;
-    models: string[];
+    catalogs: { voice: CatalogResult; reasoning: CatalogResult };
     selectable: boolean;
     supported(this: void, key: string, value: string): boolean;
     issues: string[];
   },
 ): LiveSettings['adapters'][number] {
   const { id, label, status, configVersion } = descriptor;
-  const { base, config, models, block, issues, selectable, supported } = options;
+  const { base, config, catalogs, block, issues, selectable, supported } = options;
   const rawDefaults = adapterValues(
     descriptor,
     publicProfileValues(base.values.profile.live.adapters?.[id], descriptor.settings),
@@ -329,7 +347,7 @@ function publicAdapter(
       label,
       status,
       configVersion,
-      settings: published.map((field) => publicChoice(field, models, supported)),
+      settings: published.map((field) => publicChoice(field, catalogs, supported)),
     },
     values: publicValues(rawValues),
     defaults: publicValues(rawDefaults),
@@ -338,6 +356,7 @@ function publicAdapter(
     defaultOrigins: origins(base),
     issues,
     selectable,
+    catalog: catalogs.voice.status,
   };
 }
 
@@ -345,19 +364,28 @@ type Field = RegisteredLiveAdapter['descriptor']['settings'][number];
 
 function publicChoice(
   field: Field,
-  models: string[],
+  catalogs: { voice: CatalogResult; reasoning: CatalogResult },
   supported: (key: string, value: string) => boolean,
 ): Field {
   const { key, options, ...setting } = field;
-  if (key !== 'model' && key !== 'transport') return field;
+  if (!['model', 'responsesModel', 'transport'].includes(key)) return field;
+  const catalog = key === 'responsesModel' ? catalogs.reasoning : catalogs.voice;
+  const models =
+    catalog.status === 'ready'
+      ? catalog.models.filter((id) => key !== 'responsesModel' || supportedResponsesModel(id))
+      : undefined;
   const suggestions =
-    key === 'model' && models.length
+    key !== 'transport' && models !== undefined
       ? models.map((value) => ({
           value,
           label: options?.find((option) => option.value === value)?.label ?? value,
         }))
       : options;
-  const [first, ...rest] = suggestions?.filter(({ value }) => supported(key, value)) ?? [];
+  const usable = suggestions?.filter(({ value }) => supported(key, value)) ?? [];
+  const recommended = latestModelGeneration(usable.map(({ value }) => value));
+  const choices =
+    key === 'transport' ? usable : usable.filter(({ value }) => recommended.includes(value));
+  const [first, ...rest] = choices;
   return { ...setting, key, ...(first ? { options: [first, ...rest] } : {}) };
 }
 

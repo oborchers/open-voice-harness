@@ -174,10 +174,7 @@ export function ReasoningControls({
   const modelValue = String(adapter.values[model.key] ?? '');
   const listed = model.options ?? [];
   const isCustom = !listed.some(({ value }) => value === modelValue);
-  const modelOptions = [
-    ...(isCustom && modelValue ? [{ value: modelValue, label: modelValue }] : []),
-    ...listed,
-  ].map(({ value, label }) => ({ value: `model:${value}`, label }));
+  const modelOptions = listed.map(({ value, label }) => ({ value: `model:${value}`, label }));
   const choices = [...modelOptions, { value: custom, label: 'Enter a custom model ID…' }];
   const effortOptions = reasoningEffortOptions(settings, modelValue);
   return (

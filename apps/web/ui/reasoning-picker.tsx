@@ -49,7 +49,11 @@ export function ReasoningPicker({
   const label = switching ? 'Switching…' : pickerLabel(reasoning, settings, live);
   return (
     <div className="min-w-0 space-y-1 pb-1">
-      <Popover.Root>
+      <Popover.Root
+        onOpenChange={(open) => {
+          if (open) void preferences.loadCatalog();
+        }}
+      >
         <Popover.Trigger
           type="button"
           disabled={disabled}

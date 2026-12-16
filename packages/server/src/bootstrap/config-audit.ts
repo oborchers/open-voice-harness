@@ -82,9 +82,9 @@ export function auditedSettings(
   };
   return {
     liveSettings: {
-      async get(includeCatalog?: boolean) {
+      async get(includeCatalog?: boolean, refresh?: boolean) {
         const id = current();
-        const value = await settings.get(includeCatalog);
+        const value = await settings.get(includeCatalog, refresh);
         const call = selection.get(id);
         return { ...value, ...(call ? { call } : {}), ...runtimeSettings(id) };
       },

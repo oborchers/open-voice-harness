@@ -2,29 +2,69 @@ import type { LiveModelCatalogPorts } from '@ovh/core/contracts';
 import { gptAuthorization } from './gpt-transport';
 import { object } from './protocol';
 import { gptLiveModels } from './gpt-capabilities';
+import { responsesModel } from './responses-models';
 
 // The Live create-session reference lists these models for the protocol this adapter uses.
 const documentedGptLive = new Set<string>(gptLiveModels.map(({ value }) => value));
+export const openAiModelsUrl = 'https://api.openai.com/v1/models';
+export const geminiModelsUrl = 'https://generativelanguage.googleapis.com/v1beta/models';
 
-export async function listGptLiveModels(ports: LiveModelCatalogPorts): Promise<string[]> {
-  const page = object(
-    await ports.get('https://api.openai.com/v1/models', gptAuthorization(ports.secret('api_key'))),
-  )['data'];
+// Exact IDs with documented Responses, text, image and function support.
+// The listing provides availability only. Effort metadata has its own matrix.
+const additionalResponsesModels = new Set([
+  'gpt-6-astra',
+  'gpt-6.2-astra',
+  'gpt-6.1-sol',
+  'gpt-6-sol',
+  'gpt-5.6-sol',
+  'gpt-5.6-terra',
+  'gpt-5.6-luna',
+  'gpt-5.5',
+  'gpt-5.4',
+  'gpt-4.1',
+  'gpt-4.1-mini',
+  'gpt-4o',
+]);
+
+export function supportedResponsesModel(id: string): boolean {
+  return responsesModel(id) !== undefined || additionalResponsesModels.has(id);
+}
+
+export async function listOpenAiModels(ports: LiveModelCatalogPorts): Promise<string[]> {
+  const page = object(await ports.get(openAiModelsUrl, gptAuthorization(ports.secret('api_key'))))[
+    'data'
+  ];
   if (!Array.isArray(page)) throw new Error('Invalid OpenAI model list');
   return page
     .map((item) => object(item)['id'])
-    .filter((id): id is string => typeof id === 'string' && documentedGptLive.has(id));
+    .filter((id): id is string => typeof id === 'string');
+}
+
+export function gptLiveCatalog(models: readonly string[]): string[] {
+  return models.filter((id) => documentedGptLive.has(id));
+}
+
+export async function listGptLiveModels(ports: LiveModelCatalogPorts): Promise<string[]> {
+  return gptLiveCatalog(await listOpenAiModels(ports));
+}
+
+export function latestModelGeneration(models: readonly string[]): string[] {
+  const generation = (id: string) => Number(/^(?:gpt(?:-live)?|gemini)-(\d+)/.exec(id)?.[1] ?? 0);
+  const highest = models.reduce((current, id) => Math.max(current, generation(id)), 0);
+  return models.filter((id) => generation(id) === highest);
 }
 
 export async function listGeminiLiveModels(ports: LiveModelCatalogPorts): Promise<string[]> {
   const authorization = { header: 'x-goog-api-key', secret: ports.secret('api_key') };
-  const url = new URL('https://generativelanguage.googleapis.com/v1beta/models');
+  const url = new URL(geminiModelsUrl);
   const models = new Set<string>();
   const tokens = new Set<string>();
   for (;;) {
-    const page = object(await ports.get(url.href, authorization));
-    if (!Array.isArray(page['models'])) throw new Error('Invalid Gemini model list');
-    for (const item of page['models']) {
+    const body = await ports.get(url.href, authorization);
+    const page = object(body);
+    const rows = page['models'] ?? [];
+    if (page !== body || !Array.isArray(rows)) throw new Error('Invalid Gemini model list');
+    for (const item of rows) {
       const row = object(item);
       const methods = row['supportedGenerationMethods'];
       const name = row['name'];
@@ -32,7 +72,8 @@ export async function listGeminiLiveModels(ports: LiveModelCatalogPorts): Promis
         Array.isArray(methods) &&
         methods.includes('bidiGenerateContent') &&
         typeof name === 'string' &&
-        /^models\/[a-zA-Z0-9._-]+$/.test(name)
+        /^models\/[a-zA-Z0-9._-]+$/.test(name) &&
+        !/(?:^|[-_])(?:translat\w*|transcri\w*|robotics)(?:[-_]|$)/i.test(name)
       )
         models.add(name.slice(7));
     }
