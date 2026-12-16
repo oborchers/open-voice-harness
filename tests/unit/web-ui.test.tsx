@@ -2715,6 +2715,35 @@ test('the composer exposes reasoning only for Responses and saves compatible mod
   expect(f.saves.at(-1)).toEqual(changed({ responsesModel: 'custom-responses' }));
 });
 
+test('the reasoning picker retries a failed catalog and preserves the current ID after an empty success', async () => {
+  const app = fakes();
+  const f = reasoningFixture(app);
+  const read = app.ports.api.liveSettings.bind(app.ports.api);
+  const pending = Promise.withResolvers<LiveSettings>();
+  const requests: (boolean | undefined)[] = [];
+  app.ports.api.liveSettings = async (catalog, refresh) => {
+    if (!catalog) return read(false);
+    requests.push(refresh);
+    if (requests.length === 1) return pending.promise;
+    const next = structuredClone(await read(false));
+    const adapter = next.adapters.find(({ descriptor }) => descriptor.id === next.selected)!;
+    adapter.catalog = 'ready';
+    delete adapter.descriptor.settings.find(({ key }) => key === 'responsesModel')!.options;
+    return next;
+  };
+  await render(app);
+  await click('Choose reasoning model and effort');
+  expect(page()).toContain('Loading models…');
+  await push(() => pending.reject(new Error('Fixture model catalog unavailable')));
+  expect(page()).toContain('The model list is unavailable.');
+  await click('Retry model list');
+  expect(requests).toEqual([false, true]);
+  expect(page()).toContain('This connection lists no suitable reasoning models.');
+  expect(page()).not.toContain('The model list is unavailable.');
+  expect(reasonSelect('Model').dataset['value']).toBe('model:gpt-6-luna');
+  expect(f.saves).toHaveLength(0);
+});
+
 test('reasoning settings describe the next answer after a late rejection and the next call for staged voice', async () => {
   const app = fakes();
   const f = reasoningFixture(app);
