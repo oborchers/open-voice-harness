@@ -11720,12 +11720,6 @@
             "name": "catalog",
             "description": "Set false to use local model choices and cached results without provider lookups.",
             "schema": { "type": "boolean", "default": true }
-          },
-          {
-            "in": "query",
-            "name": "refresh",
-            "description": "Bypass the model catalog cache on an explicit retry. Concurrent lookups still share one request.",
-            "schema": { "type": "boolean", "default": false }
           }
         ]
       }

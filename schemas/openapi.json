@@ -8020,15 +8020,6 @@
               "type": "boolean",
               "default": true
             }
-          },
-          {
-            "in": "query",
-            "name": "refresh",
-            "description": "Bypass the model catalog cache on an explicit retry. Concurrent lookups still share one request.",
-            "schema": {
-              "type": "boolean",
-              "default": false
-            }
           }
         ],
         "requestBody": {
