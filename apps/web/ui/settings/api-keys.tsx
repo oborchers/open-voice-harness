@@ -185,6 +185,7 @@ function CredentialDetails({ entry }: { entry: ProviderCredential }) {
 }
 
 type Editor = 'source' | 'separate' | undefined;
+type Notice = { text: string; failed: boolean };
 function KeyActions({
   entry,
   shared,
@@ -228,26 +229,23 @@ interface KeyRowProps {
   api: Api;
   affected: string[];
   sourceEditor: boolean;
+  notice: Notice | undefined;
+  report: (notice: Notice) => void;
   update: () => void;
 }
 
-function KeyRow({ entry, api, affected, sourceEditor, update }: KeyRowProps) {
-  const [notice, setNotice] = useState<{ text: string; failed: boolean }>();
+function KeyRow({ entry, api, affected, sourceEditor, notice, report, update }: KeyRowProps) {
   const [busy, setBusy] = useState(false);
   const [editor, edit] = useState<Editor>();
   const allowed = editor === 'source' ? entry.writable : entry.separateKey;
-  const run = async (
-    label: string,
-    fallback: string,
-    action: () => Promise<NonNullable<typeof notice>>,
-  ) => {
+  const run = async (label: string, fallback: string, action: () => Promise<Notice>) => {
     setBusy(true);
-    setNotice({ text: label, failed: false });
+    report({ text: label, failed: false });
     try {
-      setNotice(await action());
+      report(await action());
       update();
     } catch (error) {
-      setNotice({ text: reasonOf(error, fallback), failed: true });
+      report({ text: reasonOf(error, fallback), failed: true });
     } finally {
       setBusy(false);
     }
@@ -311,6 +309,7 @@ function KeyList({
   api: Api;
   update: () => void;
 }) {
+  const [notices, setNotices] = useState<Record<string, Notice>>({});
   if (!entries.length)
     return (
       <p className="text-sm text-muted">
@@ -360,6 +359,10 @@ function KeyList({
                   key={entry.reference}
                   entry={entry}
                   sourceEditor={entry.reference === sourceEditor?.reference}
+                  notice={notices[entry.reference]}
+                  report={(notice) =>
+                    setNotices((current) => ({ ...current, [entry.reference]: notice }))
+                  }
                   api={api}
                   affected={entry.shared.map((reference) => {
                     const other = byReference.get(reference);

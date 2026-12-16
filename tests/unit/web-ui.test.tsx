@@ -4620,6 +4620,33 @@ test('API keys groups a shared source while keeping permissions and checks per u
   form.querySelector('input')!.value = 'synthetic-replacement';
   await push(() => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
   expect(save.mock.calls).toEqual([['text', 'synthetic-replacement', 'text-target', false]]);
+  save.mockImplementation((_reference, _value, _target, separate) => {
+    if (separate) {
+      Object.assign(first, {
+        name: 'private-voice-key',
+        shared: [],
+        writable: true,
+        separateKey: false,
+      });
+      second.shared = [];
+    }
+    return Promise.resolve();
+  });
+  await click('Use a separate key');
+  const separate = shared.querySelector('form')!;
+  separate.querySelector('input')!.value = 'synthetic-private';
+  await push(() =>
+    separate.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })),
+  );
+  expect(save.mock.calls.at(-1)).toEqual([
+    first.reference,
+    'synthetic-private',
+    first.writeTarget,
+    true,
+  ]);
+  const privateSource = activePanel().querySelector('[aria-label="Key source private-voice-key"]')!;
+  expect(privateSource.querySelector('[role=status]')?.textContent).toBe('Key saved.');
+  expect(activePanel().querySelectorAll('section[aria-label^="Key source "]')).toHaveLength(3);
 });
 
 test('the account page warns that signing out leaves a running call', async () => {
