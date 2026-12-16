@@ -21,7 +21,10 @@ Inbox reads return source quotes in small pages on request. GPT-Live Client
 delegation can read the inbox under its read-only policy. Returning an answer
 requires the existing write policy and a fresh user transcript after question
 selection. Offline WebSocket peers exercise the actual tool declarations and
-results for GPT-Live Responses and Gemini Live.
+results for GPT-Live Responses and Gemini Live. Model reads leave the owner's
+personal inbox read status unchanged. Neither adapter currently proves complete
+playback of an exact inbox entry and revision, so ordinary speech does not mark
+an entry read. Personal read status never restricts model access to a valid notice.
 
 ## fake
 
