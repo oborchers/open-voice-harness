@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type {
   LiveSettings,
   ModelConnectionOverride,
@@ -46,9 +46,11 @@ function useDraft<T>(saved: T, revision: string) {
 export function ModelRoles({
   settings,
   changes,
+  typedDelivery,
 }: {
   settings: LiveSettings;
   changes: LivePreferences;
+  typedDelivery: ReactNode;
 }) {
   const roles = settings.modelRoles;
   if (!roles) return null;
@@ -56,6 +58,13 @@ export function ModelRoles({
   const save = (modelRoles: ModelRoleOverrides) => changes.save({ modelRoles });
   return (
     <section className="space-y-5 border-t border-line pt-4" aria-label="Model roles">
+      <div className="space-y-1">
+        <h4 className="text-sm font-medium">Text replies</h4>
+        <p className="text-xs text-muted">
+          Answers typed messages outside a call and handles attachments. Model requests use your
+          provider credit.
+        </p>
+      </div>
       {roles.callControl.source === 'voice' && (
         <RoleNote title="Call control">
           {roles.callControl.model
@@ -79,6 +88,7 @@ export function ModelRoles({
             : 'No separate text model is configured.'}
         </RoleNote>
       )}
+      {typedDelivery}
       {changes.displayedCall && settings.typedInput?.direct && (
         <p className="text-xs text-muted">
           Plain messages in this call go directly to the voice model.{' '}
@@ -87,6 +97,13 @@ export function ModelRoles({
             : 'Attached files use the text model.'}
         </p>
       )}
+      <div className="space-y-1 border-t border-line pt-4">
+        <h4 className="text-sm font-medium">Summaries and titles</h4>
+        <p className="text-xs text-muted">
+          Optional background work. Summaries retain context for later calls. Titles name
+          conversations.
+        </p>
+      </div>
       {roles.summary ? (
         <Connection
           role="summary"
@@ -333,6 +350,10 @@ function TitleSettings({
         disabled={disabled}
         change={(value) => setDraft(value as TitleChoice)}
       />
+      <p className="text-xs text-muted">
+        Local titles use the first message without a model request. Model titles spend provider
+        credit.
+      </p>
       <p className="text-xs text-muted">
         Default: {titleNames[titles.inherited]}. Source: {modelSource(titles.origin)}. Applies the
         next time a conversation qualifies for a title.

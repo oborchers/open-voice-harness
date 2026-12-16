@@ -23,6 +23,7 @@ const isReasoning = ({ applies }: Field) => applies === 'next-response';
 const partOf = (field: Field): Part =>
   field.key === 'model' ||
   field.key === 'transport' ||
+  field.key === 'typedInput' ||
   field.group === 'limits' ||
   isReasoning(field)
     ? 'models'
@@ -83,7 +84,17 @@ export function LiveOptions({ part, settings, changes, folder, navigate }: LiveO
       {part === 'models' && status.notice && (
         <ModelSaveStatus notice={status.notice} failed={status.failed} />
       )}
-      {part === 'models' && <VoiceProvider {...{ settings, current, changes, navigate }} />}
+      {part === 'models' && (
+        <section className="space-y-3" aria-label="Live conversation">
+          <div className="space-y-1">
+            <h4 className="text-sm font-medium">Live conversation</h4>
+            <p className="text-xs text-muted">
+              Listens and speaks during your call. Choose the provider and voice model below.
+            </p>
+          </div>
+          <VoiceProvider {...{ settings, current, changes, navigate }} />
+        </section>
+      )}
       <AdapterFields
         key={`${part}:${settings.selected}`}
         part={part}
@@ -101,7 +112,30 @@ export function LiveOptions({ part, settings, changes, folder, navigate }: LiveO
           )
         }
         reasoning={part === 'models' && renderReasoning(settings, save, status.busy)}
-        models={part === 'models' && <ModelRoles settings={settings} changes={changes} />}
+        models={
+          part === 'models' && (
+            <ModelRoles
+              settings={settings}
+              changes={changes}
+              typedDelivery={current.descriptor.settings
+                .filter((field) => field.key === 'typedInput')
+                .map((field) => (
+                  <div key={field.key} className="space-y-2">
+                    <AdapterSetting
+                      field={field}
+                      value={current.values[field.key]}
+                      disabled={status.busy}
+                      change={(value) => change(field.key, value)}
+                    />
+                    <p className="text-xs text-muted">
+                      Choose who answers plain text sent during a call. Attached files always use
+                      the text model. Changes apply to the next call.
+                    </p>
+                  </div>
+                ))}
+            />
+          )
+        }
       />
       <SettingsFooter
         status={status}
@@ -136,7 +170,12 @@ function renderReasoning(settings: LiveSettings, save: LivePreferences['save'], 
   const timing = reasoningTiming(settings);
   return (
     <section className="space-y-3">
-      <h4 className="text-xs font-medium text-muted">Reasoning model</h4>
+      <h4 className="text-sm font-medium">Call reasoning</h4>
+      <p className="text-xs text-muted">
+        A text model can help the voice model think through a request or use tools during a call.
+        This is separate from the model that listens and speaks. Model requests use your provider
+        credit.
+      </p>
       <ReasoningTiming {...timing} />
       <ReasoningControls settings={selection} save={save} disabled={disabled} />
       {!timing.deferred && <ReasoningStatus result={settings.call} settings={selection} />}
@@ -200,6 +239,7 @@ function AdapterFields({
 }) {
   const visible = settings.descriptor.settings.filter(
     (field) =>
+      field.key !== 'typedInput' &&
       partOf(field) === part &&
       (!field.visibleWhen || settings.values[field.visibleWhen.key] === field.visibleWhen.value),
   );
