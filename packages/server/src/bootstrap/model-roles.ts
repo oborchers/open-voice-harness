@@ -8,6 +8,7 @@ import { fakeSummaryAdapter } from '@ovh/live';
 import { modelConnectionSettings } from './model-role-connections';
 import { titleCredentialReference } from './title-model';
 import { textModelConnection } from './typed-model';
+import type { CatalogResult } from './live-models';
 
 function typedConnection(
   profile: EffectiveConfig['values']['profile'],
@@ -39,10 +40,23 @@ export function modelRoles(
   effective: EffectiveConfig,
   saved: ModelRoleOverrides | undefined,
   live: SelectedLive,
+  catalogs: { dispatcher: CatalogResult; summary: CatalogResult },
 ): ModelRoleSettings {
   const { profile } = effective.values;
-  const dispatcher = modelConnectionSettings(base, effective, 'dispatcher', saved?.dispatcher);
-  const summary = modelConnectionSettings(base, effective, 'summary', saved?.summary);
+  const dispatcher = modelConnectionSettings(
+    base,
+    effective,
+    'dispatcher',
+    saved?.dispatcher,
+    catalogs.dispatcher,
+  );
+  const summary = modelConnectionSettings(
+    base,
+    effective,
+    'summary',
+    saved?.summary,
+    catalogs.summary,
+  );
   return {
     ...(dispatcher ? { dispatcher } : {}),
     ...(summary ? { summary } : {}),

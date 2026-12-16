@@ -8127,6 +8127,15 @@
               "type": "boolean",
               "default": true
             }
+          },
+          {
+            "in": "query",
+            "name": "refresh",
+            "description": "Bypass the model catalog cache on an explicit retry. Concurrent lookups still share one request.",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
           }
         ],
         "responses": {
@@ -20812,6 +20821,9 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "catalog": {
+            "$ref": "#/components/schemas/ModelCatalogStatus"
+          },
           "provider": {
             "type": "string"
           },
@@ -20862,6 +20874,10 @@
                 },
                 "titleEligible": {
                   "type": "boolean"
+                },
+                "available": {
+                  "type": "boolean",
+                  "description": "False retains metadata for a configured model without recommending it in a menu."
                 }
               },
               "required": [
@@ -22971,10 +22987,21 @@
           "settings"
         ]
       },
+      "ModelCatalogStatus": {
+        "enum": [
+          "ready",
+          "unavailable",
+          "unchecked"
+        ],
+        "description": "A ready catalog can contain zero suitable models. Availability does not establish inference access, capabilities or prices."
+      },
       "LiveAdapterSettings": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "catalog": {
+            "$ref": "#/components/schemas/ModelCatalogStatus"
+          },
           "descriptor": {
             "$ref": "#/components/schemas/LiveSettingsDescriptor"
           },

@@ -76,7 +76,7 @@ test('read-only endpoints keep their declared model and report effort only where
     expect(settings.provider).toBe(provider);
     expect(settings.reasoningEffort).toBe(effort);
     expect(settings.choices).toEqual([
-      { model: config.model, label: config.model, titleEligible: false },
+      { model: config.model, label: config.model, titleEligible: false, available: true },
     ]);
     if (effort) expect(settings.effortOrigin).toBe('global');
     expect(() =>

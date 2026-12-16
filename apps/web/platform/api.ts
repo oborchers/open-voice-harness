@@ -54,8 +54,12 @@ import type {
   TranscriptEntry,
 } from '@ovh/core/contracts';
 
-const liveSettingsPath = (includeCatalog = true) =>
-  includeCatalog ? '/v1/settings/live' : '/v1/settings/live?catalog=false';
+const liveSettingsPath = (includeCatalog = true, refresh = false) =>
+  refresh && includeCatalog
+    ? '/v1/settings/live?refresh=true'
+    : includeCatalog
+      ? '/v1/settings/live'
+      : '/v1/settings/live?catalog=false';
 
 export interface Api {
   capabilities(): Promise<CapabilitySettings>;
@@ -96,7 +100,10 @@ export interface Api {
   saveEarconSettings(
     value: import('@ovh/core/contracts').EarconSettingsInput,
   ): Promise<import('@ovh/core/contracts').EarconSettings>;
-  liveSettings(includeCatalog?: boolean): Promise<import('@ovh/core/contracts').LiveSettings>;
+  liveSettings(
+    includeCatalog?: boolean,
+    refresh?: boolean,
+  ): Promise<import('@ovh/core/contracts').LiveSettings>;
   saveLiveSettings(
     value: import('@ovh/core/contracts').LiveSettingsInput,
     includeCatalog?: boolean,
@@ -275,7 +282,7 @@ function voiceSettingsApi(
     saveUpdateSettings: (value) => json('/v1/settings/updates', 'PUT', value),
     earconSettings: () => json('/v1/settings/earcons'),
     saveEarconSettings: (value) => json('/v1/settings/earcons', 'PUT', value),
-    liveSettings: (includeCatalog) => json(liveSettingsPath(includeCatalog)),
+    liveSettings: (includeCatalog, refresh) => json(liveSettingsPath(includeCatalog, refresh)),
     saveLiveSettings: (value, includeCatalog) =>
       json(liveSettingsPath(includeCatalog), 'PUT', value),
   };

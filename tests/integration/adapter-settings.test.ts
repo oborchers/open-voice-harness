@@ -277,7 +277,7 @@ test('an extension registers its own fields, saves settings and connects through
   }
 });
 
-test('provider model catalogs use their own slots, cache requests and silently fall back', async () => {
+test('provider model catalogs use their own slots, cache requests and report unavailable catalogs', async () => {
   const home = root();
   const gpt = `[profile.live.adapters.gpt-live.secrets]
 api_key="env:OVH_GPT_CATALOG_FIXTURE"
@@ -355,7 +355,9 @@ api_key="env:OVH_GEMINI_CATALOG_FIXTURE"
     expect(calls.filter((name) => name === 'OVH_GPT_CATALOG_FIXTURE')).toHaveLength(1);
     expect(calls.filter((name) => name === 'OVH_GEMINI_CATALOG_FIXTURE')).toHaveLength(2);
     expect(options(result, 'gpt-responses')).toEqual(['gpt-live-1.1', 'gpt-live-1']);
-    expect(warning).toHaveBeenCalledWith(expect.stringContaining('gpt-responses'));
+    expect(
+      result.adapters.find(({ descriptor }) => descriptor.id === 'gpt-responses')!.catalog,
+    ).toBe('unavailable');
     expect(
       result.adapters.find(({ descriptor }) => descriptor.id === 'gpt-responses')!.issues,
     ).toEqual([]);

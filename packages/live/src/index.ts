@@ -33,7 +33,15 @@ export { geminiProviderKeys, gptProviderEvents } from './provider-events';
 export { sdkModelProvider, modelTools } from './model-provider';
 export { validateResponsesEffort } from './responses-models';
 export {
+  adapterModelCatalog,
+  latestModelGeneration,
+  listOpenAiModels,
+  openAiModelsUrl,
+  supportedResponsesModel,
+} from './model-catalogs';
+export {
   configuredTextEffort,
+  hasResponsesChoices,
   modelProviderLabel,
   replaceTextEffort,
   textReasoningModels,

@@ -9484,6 +9484,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "catalog": { "$ref": "#/$defs/ModelCatalogStatus" },
         "provider": { "type": "string" },
         "model": { "type": "string" },
         "modelOrigin": { "type": "string" },
@@ -9503,7 +9504,11 @@
               "label": { "type": "string" },
               "efforts": { "type": "array", "items": { "type": "string" } },
               "defaultEffort": { "type": "string" },
-              "titleEligible": { "type": "boolean" }
+              "titleEligible": { "type": "boolean" },
+              "available": {
+                "type": "boolean",
+                "description": "False retains metadata for a configured model without recommending it in a menu."
+              }
             },
             "required": ["model", "label", "titleEligible"]
           }
@@ -10744,10 +10749,15 @@
       },
       "required": ["id", "label", "status", "configVersion", "settings"]
     },
+    "ModelCatalogStatus": {
+      "enum": ["ready", "unavailable", "unchecked"],
+      "description": "A ready catalog can contain zero suitable models. Availability does not establish inference access, capabilities or prices."
+    },
     "LiveAdapterSettings": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "catalog": { "$ref": "#/$defs/ModelCatalogStatus" },
         "descriptor": {
           "$ref": "#/$defs/LiveSettingsDescriptor"
         },
@@ -11763,6 +11773,12 @@
             "name": "catalog",
             "description": "Set false to use local model choices and cached results without provider lookups.",
             "schema": { "type": "boolean", "default": true }
+          },
+          {
+            "in": "query",
+            "name": "refresh",
+            "description": "Bypass the model catalog cache on an explicit retry. Concurrent lookups still share one request.",
+            "schema": { "type": "boolean", "default": false }
           }
         ]
       },

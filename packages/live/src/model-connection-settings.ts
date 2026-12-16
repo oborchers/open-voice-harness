@@ -11,7 +11,7 @@ export function modelProviderLabel(adapter: string) {
   return labels.get(adapter) ?? adapter;
 }
 
-function hasResponsesChoices(config: ModelConfig) {
+export function hasResponsesChoices(config: ModelConfig) {
   return (
     config.adapter === 'openai' &&
     config.api !== 'chat-completions' &&
