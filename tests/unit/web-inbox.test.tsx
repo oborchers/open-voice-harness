@@ -664,7 +664,8 @@ test('owner actions use the HTTP adapter and recover failed bulk changes without
     if (path.endsWith('/read-state')) {
       expect(path).toBe(`/v1/inbox/${live.id}/read-state`);
       expect(init.method).toBe('PUT');
-      const input = JSON.parse(String(init.body)) as {
+      if (typeof init.body !== 'string') throw Error('Read preference must use JSON text');
+      const input = JSON.parse(init.body) as {
         readState: 'read' | 'unread';
         readRevision: number;
       };
