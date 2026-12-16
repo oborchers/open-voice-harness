@@ -5462,6 +5462,8 @@ for (const explicit of [false, true]) {
     await openMenu(get('Settings'));
     await click('Voice and preferences');
     await choose('Text model selection', 'text-other');
+    await choose('Text model reasoning effort', 'max');
+    await click('Save text model settings');
     await click('Back to app');
     expect(get('Choose text model for this conversation').textContent).toContain(
       explicit ? 'conversation-fixed' : 'text-other',

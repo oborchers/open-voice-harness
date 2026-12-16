@@ -28,12 +28,13 @@ function pickerSelection(preferences: LivePreferences) {
   const options = textChoices(preferences);
   const current = choice.value;
   const override = current?.override ?? choice.pending;
+  const profileModel = settings?.typedInput?.model;
   return {
     choice,
     options,
     override,
-    model: override ?? current?.model ?? settings?.typedInput?.model,
-    defaultModel: current?.defaultModel ?? settings?.typedInput?.model,
+    model: override ?? current?.model ?? profileModel,
+    defaultModel: current?.defaultModel ?? profileModel,
     selectable: current
       ? current.selectable
       : !!settings?.typedInput?.selectable || options.length > 1,

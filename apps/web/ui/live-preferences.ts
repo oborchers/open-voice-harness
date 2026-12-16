@@ -40,11 +40,7 @@ export function useLivePreferences(
     if (section === 'models' || section === '') void loadCatalog();
   }, [section, loadCatalog]);
   const settings = loaded.data?.value;
-  const textDefault = settings?.typedInput?.model;
-  const { reload: reloadTextChoice } = workspace.textChoice;
-  useEffect(() => {
-    if (textDefault !== undefined) reloadTextChoice();
-  }, [textDefault, reloadTextChoice]);
+  useTextChoiceRefresh(settings, workspace.textChoice.reload);
   const status = useSaveStatus(env, (error) =>
     error instanceof ApiError && error.reason
       ? error.reason
@@ -75,6 +71,16 @@ export function useLivePreferences(
     refreshCatalog,
     loadCatalog,
   };
+}
+
+function useTextChoiceRefresh(
+  settings: import('@ovh/core/contracts').LiveSettings | undefined,
+  reload: () => void,
+) {
+  const model = settings?.typedInput?.model;
+  useEffect(() => {
+    if (model !== undefined) reload();
+  }, [model, reload]);
 }
 
 export type LivePreferences = ReturnType<typeof useLivePreferences>;
