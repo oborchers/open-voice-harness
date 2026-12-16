@@ -269,6 +269,13 @@ Catalog availability supplies no new capability or price claim.
 empty results, retries and save plus reopen. `model-roles.test.ts` inspects text
 and summary requests using isolated GPT-Live and Gemini Live peers.
 
+The browser can reuse native OpenAI credential references for an optional
+summary and title connection. Summaries remain off until explicitly enabled.
+Model titles can use this connection while summaries are off. GPT-6 Luna has
+built-in context and token-price evidence on the native Responses endpoint.
+Custom endpoints keep their own metadata, with no price or context assumptions
+from a model name.
+
 The SDK maps portable parameters to each API. For OpenAI, [reasoning model
 limitations][text-reasoning] govern sampling and effort. Omit generation fields
 to use provider defaults. Remove `max_output_tokens` to leave the model's output

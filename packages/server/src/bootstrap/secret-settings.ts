@@ -1,3 +1,4 @@
+import { summariesEnabled } from './summary-connection';
 import type { LiveRegistry } from './live-registry';
 import {
   dispatcherSecrets,
@@ -31,6 +32,18 @@ import type { RuntimePorts } from './conversation-runtime';
 
 type AccessPorts = Pick<RuntimePorts, 'liveModelGet' | 'textModel' | 'dispatcherModel'>;
 
+function summaryCredentialListed(profile: RuntimeConfig['profile']): boolean {
+  const summary = profile.summary;
+  if (summary?.adapter !== 'responses') return false;
+  return (
+    !summary.credentialSource ||
+    summary.credentialSource === 'summary' ||
+    Boolean(summary.api_key) ||
+    summariesEnabled(profile) ||
+    profile.conversation_title_model === 'summary'
+  );
+}
+
 export function secretSlots(
   profile: RuntimeConfig['profile'],
   options: SecretOptions,
@@ -39,7 +52,7 @@ export function secretSlots(
   const bindings = [
     ...registry.definitions.map(({ descriptor }) => liveSecrets(profile, descriptor, options)),
     dispatcherSecrets(profile, options),
-    summarySecrets(profile, options),
+    ...(summaryCredentialListed(profile) ? [summarySecrets(profile, options)] : []),
     searchSecrets(profile, options),
   ];
   return new Map<string, SecretSlot>(bindings.flatMap(({ entries }) => [...entries]));
@@ -128,7 +141,7 @@ function providerSnapshot(
       liveUses(profile, options, definition, { resolved, ports }),
     ),
   );
-  const { dispatcher, summary, tools } = profile;
+  const { dispatcher, tools } = profile;
   const search = tools?.search;
   if (dispatcher)
     uses.set('dispatcher.api_key', {
@@ -136,8 +149,12 @@ function providerSnapshot(
       use: resolved?.needsDispatcher ? 'Call reasoning and text chat' : 'Text chat',
       slot: 'API key',
     });
-  if (summary?.adapter === 'responses')
-    uses.set('summary.api_key', { provider: summaryProvider, use: 'Summaries', slot: 'API key' });
+  if (summaryCredentialListed(profile))
+    uses.set('summary.api_key', {
+      provider: summaryProvider,
+      use: summariesEnabled(profile) ? 'Summaries' : 'Summaries (off)',
+      slot: 'API key',
+    });
   if (search && slots.has(`search.${search.provider}.api_key`))
     uses.set(`search.${search.provider}.api_key`, {
       provider: searchChoices.find(({ id }) => id === search.provider)?.label ?? search.provider,

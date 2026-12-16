@@ -73,11 +73,11 @@ export function liveModels(profile: Profile, options: Options) {
         ]),
       );
     },
-    forRole(role: 'dispatcher' | 'summary', read: CatalogRead) {
-      if (role === 'dispatcher' && profile.dispatcher && hasResponsesChoices(profile.dispatcher))
-        return responses(dispatcherSecrets(profile, options).resolve, read);
-      if (role === 'summary' && profile.summary?.adapter === 'responses')
-        return responses(summarySecrets(profile, options).resolve, read);
+    forRole(role: 'dispatcher' | 'summary', read: CatalogRead, active = profile) {
+      if (role === 'dispatcher' && active.dispatcher && hasResponsesChoices(active.dispatcher))
+        return responses(dispatcherSecrets(active, options).resolve, read);
+      if (role === 'summary' && active.summary?.adapter === 'responses')
+        return responses(summarySecrets(active, options).resolve, read);
       return Promise.resolve(unchecked);
     },
   };

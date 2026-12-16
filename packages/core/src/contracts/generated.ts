@@ -808,6 +808,11 @@ export type CodingAgentTokenChange =
       transcriptVerify: boolean;
     };
 /**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "SummaryCredentialSource".
+ */
+export type SummaryCredentialSource = "summary" | "dispatcher" | "voice";
+/**
  * A ready catalog can contain zero suitable models. Availability does not establish inference access, capabilities or prices.
  *
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -2021,6 +2026,14 @@ export interface AcpSessionSettings {
  * via the `definition` "SummaryConfig".
  */
 export interface SummaryConfig {
+  /**
+   * Enable conversation summaries. Existing explicitly configured summarizers remain enabled when omitted.
+   */
+  enabled?: boolean;
+  /**
+   * Reuse the existing native OpenAI connection credential binding without copying its value. Omit for a separate summary credential.
+   */
+  credentialSource?: "summary" | "dispatcher" | "voice";
   adapter: string;
   model?: string;
   instructions?: string;
@@ -3442,7 +3455,7 @@ export interface NotifyInput {
    */
   expires_in?: number;
   /**
-   * Explicitly share this standalone notice with the project inbox under this topic. Requires a current grant for the origin conversation.
+   * Optional topic tag for filtering notices in the working folder inbox. Setting a tag requires a current standalone grant for the origin conversation. Untagged authorized notices remain discoverable.
    */
   shared_topic?: string;
   /**
@@ -4129,7 +4142,7 @@ export interface InboxReadInput {
    */
   id: string | null;
   /**
-   * A relevant notice topic, such as location. Required for notice views. Use null for recap and history.
+   * Optional notice topic filter, such as location. Use null to discover notices without requiring sender tags, and for recap and history.
    */
   topic: string | null;
 }
@@ -4715,7 +4728,7 @@ export interface McpNotifyInput {
    */
   expires_in?: number;
   /**
-   * Explicitly share this standalone notice with the project inbox under this topic. Requires a current grant for the origin conversation.
+   * Optional topic tag for filtering notices in the working folder inbox. Setting a tag requires a current standalone grant for the origin conversation. Untagged authorized notices remain discoverable.
    */
   shared_topic?: string;
   /**
@@ -5219,6 +5232,10 @@ export interface TypedMessageDelta {
  * via the `definition` "ModelRoleOverrides".
  */
 export interface ModelRoleOverrides {
+  /**
+   * Enable or disable conversation summaries. Null restores the profile choice.
+   */
+  summaries?: boolean | null;
   dispatcher?: ModelConnectionOverride | null;
   summary?: ModelConnectionOverride | null;
   titles?: "off" | "text" | "summary" | null;
@@ -5228,6 +5245,7 @@ export interface ModelRoleOverrides {
  * via the `definition` "ModelConnectionOverride".
  */
 export interface ModelConnectionOverride {
+  credentialSource?: SummaryCredentialSource;
   model?: string;
   /**
    * Use provider-default to omit the effort from requests. Omit the override to inherit it for the configured model.
@@ -5266,6 +5284,20 @@ export interface ModelConnectionSettings {
  * via the `definition` "ModelRoleSettings".
  */
 export interface ModelRoleSettings {
+  summaryEnablement?: {
+    credentialChoices?: {
+      label?: string;
+      source: SummaryCredentialSource;
+      available: boolean;
+      sharedWith?: SummaryCredentialSource[];
+    }[];
+    credentialSource?: "summary" | "dispatcher" | "voice";
+    enabled: boolean;
+    inherited: boolean;
+    overridden: boolean;
+    available: boolean;
+    problem?: string;
+  };
   dispatcher?: ModelConnectionSettings;
   summary?: ModelConnectionSettings;
   summaries: "model" | "local" | "off";
