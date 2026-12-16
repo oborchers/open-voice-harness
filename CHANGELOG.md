@@ -4,6 +4,8 @@
 
 ### Added
 
+- Track personal inbox read status across devices and restarts. See a new unread count, mark an item unread again or mark the whole working folder as read. Opening a detail marks only that displayed revision. Earlier items retain unknown read status. Reading never answers a question or changes what notices the assistant can use. Speech keeps personal status unchanged until exact entry playback can be proven.
+
 - Use authorized current notices from other conversations in the same working folder during relevant voice and text requests, including notices without a topic and notices already read. Optional topic filters remain available. Discovery preserves the source and validity without loading histories or waking a model on receipt.
 
 - Load available models when opening Models settings or a model picker. Recommend the newest suitable major generation, keep saved older IDs effective, and distinguish an empty catalog from a failed lookup. Refresh explicitly to retry without starting a call or inference.

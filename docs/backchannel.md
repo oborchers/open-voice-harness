@@ -478,6 +478,21 @@ link opens its recorded transcript entry. The view separates notice validity
 from model handoff and playback evidence. References distinguish sources and
 conversations that have the same displayed name.
 
+Personal read status follows the owner across devices and restarts. A new item
+starts **Unread**. Opening the overview or fetching details alone does not mark
+it. After deliberate expansion successfully displays a detail, the browser sends
+a separate preference mutation. **Mark as unread** reverses it. **Mark all as
+read** covers every category and older page in the working folder, including
+pre-upgrade items with unknown status. A later arrival stays unread. An updated
+result starts unread again because its outcome sequence is a new revision.
+Earlier items show **Read status unknown** and do not inflate the unread count.
+
+Read state is independent of hiding, expiry, replies, model handoff and playback.
+Reading leaves a question open, grants no approval and never executes a result.
+The assistant can still use an already read notice. GPT-Live and Gemini Live do
+not currently attribute complete playback to an exact inbox entry and revision.
+Neither ordinary answer playback nor an uncertain delivery marks a personal item.
+
 **Remove from inbox** is available for replaced, expired and withdrawn notices.
 The server stores this choice across browsers and restarts. The source notice,
 delivery evidence and historical voice lookup remain available at the origin.
@@ -491,6 +506,19 @@ items at a time and an opaque `nextCursor` when more remain. Pass it as
 `cursor` for the same category. Details return text in bounded portions.
 Pass `nextOffset` as `offset` to read more. A missing source returns 404.
 Hiding an already hidden notice succeeds. A current notice returns 409.
+`GET /v1/inbox/status` returns `{ "unreadCount": n }` for new unread visible
+entries across all categories and pages. `PUT /v1/inbox/{id}/read-state` accepts
+`{ "readState": "read" | "unread", "readRevision": n }` and returns the item.
+Use revision zero for a message and the exact displayed outcome sequence for a
+result. A stale revision returns 409 and never marks the newer outcome.
+`POST /v1/inbox/read-all` atomically marks current visible revisions and returns
+`{ "unreadCount": 0 }`. Writes apply in server order. A lost write response is
+an unknown preference outcome, refresh before deciding whether to retry.
+Folder-level `inbox.changed` events contain no message text or other history.
+The browser refreshes count and list on these events, reconnection and visibility
+return, without polling. A failed preference write keeps the unread marker and
+shows a retry action.
+
 These routes require browser operator access or direct loopback operation
 with browser authentication disabled. The sender routes retain their own
 authorization and message state.

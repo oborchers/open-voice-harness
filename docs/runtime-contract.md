@@ -183,6 +183,9 @@ conversations start unpinned and unarchived, with their folder and selection
 preserved.
 Version 13 adds an ordered index for external notices and stores the operator's
 inbox removals separately from the original message and its delivery evidence.
+Version 14 adds personal inbox read preferences keyed by the source record and
+exact outcome revision. Earlier records start unknown, later records unread.
+Deleting a source cascades its preference without changing message evidence.
 
 OVH rejects newer versions and unversioned databases with existing schema objects.
 The error reports the database path and the found and expected versions. The
