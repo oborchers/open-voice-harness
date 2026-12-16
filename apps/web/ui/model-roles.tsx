@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type {
   LiveSettings,
   ModelConnectionOverride,
@@ -10,6 +10,7 @@ import { Button } from './button';
 import type { LivePreferences } from './live-preferences';
 import { SettingSelect } from './setting-select';
 import { settingSource } from './setting-source';
+import { SummarySettings } from './summary-settings';
 
 type Role = 'dispatcher' | 'summary';
 type Titles = ModelRoleSettings['titles'];
@@ -46,9 +47,11 @@ function useDraft<T>(saved: T, revision: string) {
 export function ModelRoles({
   settings,
   changes,
+  typedDelivery,
 }: {
   settings: LiveSettings;
   changes: LivePreferences;
+  typedDelivery: ReactNode;
 }) {
   const roles = settings.modelRoles;
   if (!roles) return null;
@@ -56,13 +59,13 @@ export function ModelRoles({
   const save = (modelRoles: ModelRoleOverrides) => changes.save({ modelRoles });
   return (
     <section className="space-y-5 border-t border-line pt-4" aria-label="Model roles">
-      {roles.callControl.source === 'voice' && (
-        <RoleNote title="Call control">
-          {roles.callControl.model
-            ? `Uses the next call’s voice model, ${roles.callControl.model}.`
-            : 'Uses the voice adapter.'}
-        </RoleNote>
-      )}
+      <div className="space-y-1">
+        <h4 className="text-sm font-medium">Text replies</h4>
+        <p className="text-xs text-muted">
+          Answers typed messages outside a call and handles attachments. Depending on your
+          connection, model requests may incur costs.
+        </p>
+      </div>
       {roles.dispatcher ? (
         <Connection
           role="dispatcher"
@@ -75,10 +78,11 @@ export function ModelRoles({
       ) : (
         <RoleNote title="Text model">
           {roles.typed.model
-            ? `Uses ${roles.typed.model} from the voice adapter.`
+            ? `Uses ${roles.typed.model} from the voice adapter.${roles.typed.sharedReasoning ? ' The model and effort are shared with Call reasoning above.' : ''}`
             : 'No separate text model is configured.'}
         </RoleNote>
       )}
+      {typedDelivery}
       {changes.displayedCall && settings.typedInput?.direct && (
         <p className="text-xs text-muted">
           Plain messages in this call go directly to the voice model.{' '}
@@ -87,13 +91,49 @@ export function ModelRoles({
             : 'Attached files use the text model.'}
         </p>
       )}
+      <BackgroundRoles
+        roles={roles}
+        currentSummary={settings.callSummaryModel}
+        disabled={disabled}
+        save={save}
+      />
+    </section>
+  );
+}
+
+function BackgroundRoles({
+  roles,
+  currentSummary,
+  disabled,
+  save,
+}: {
+  roles: ModelRoleSettings;
+  currentSummary: string | undefined;
+  disabled: boolean;
+  save: SaveRoles;
+}) {
+  return (
+    <>
+      <div className="space-y-1 border-t border-line pt-4">
+        <h4 className="text-sm font-medium">Summaries and titles</h4>
+        <p className="text-xs text-muted">
+          Optional background work. Summaries retain context for later calls. Titles name
+          conversations.
+        </p>
+      </div>
+      <SummarySettings
+        control={roles.summaryEnablement}
+        overrides={roles.summary?.overrides ?? {}}
+        disabled={disabled}
+        save={save}
+      />
       {roles.summary ? (
         <Connection
           role="summary"
           config={roles.summary}
           uses={summaryUses(roles)}
           titles={roles.titles.selected === 'summary' && roles.titles.available.includes('summary')}
-          currentSummary={settings.callSummaryModel}
+          currentSummary={currentSummary}
           disabled={disabled}
           save={save}
         />
@@ -105,7 +145,7 @@ export function ModelRoles({
         </RoleNote>
       )}
       <TitleSettings roles={roles} save={save} disabled={disabled} />
-    </section>
+    </>
   );
 }
 
@@ -121,7 +161,9 @@ function RoleNote({ title, children }: { title: string; children: string }) {
 function dispatcherUses(roles: ModelRoleSettings) {
   return [
     'Replies to new messages that use the text model',
-    ...(roles.callControl.source === 'dispatcher' ? ['local call control from the next call'] : []),
+    ...(roles.callControl.source === 'dispatcher'
+      ? ['Also handles tool decisions from the next call. This model setting changes both uses.']
+      : ['Call reasoning uses separate settings.']),
     ...(roles.titles.selected === 'text' && roles.titles.available.includes('text')
       ? ['future model titles']
       : []),
@@ -134,7 +176,9 @@ function summaryUses(roles: ModelRoleSettings) {
     return titles
       ? 'Summaries from the next call · future model titles'
       : 'Summaries from the next call';
-  return titles ? 'Future model titles' : 'This voice adapter uses no summary model.';
+  return titles
+    ? 'Future model titles. Automatic summaries are off.'
+    : 'Automatic summaries are off.';
 }
 
 function Connection({
@@ -173,10 +217,16 @@ function Connection({
           </p>
         )}
       </div>
-      {config.choices.some(({ available }) => available !== false) && (
+      <ConnectionCatalog config={config} />
+      {config.choices.length > 1 && config.choices.some(({ available }) => available !== false) && (
         <SettingSelect
           label={`${label} selection`}
           value={draft.model}
+          valueLabel={
+            draft.model === config.inheritedModel
+              ? `${choice.label} (configured default)`
+              : choice.label
+          }
           options={config.choices
             .filter(({ available }) => available !== false)
             .map(({ model, label }) => ({
@@ -206,6 +256,24 @@ function Connection({
   );
 }
 
+function ConnectionCatalog({ config }: { config: ModelConnectionSettings }) {
+  const catalog = config.catalog;
+  if (catalog === 'unavailable')
+    return (
+      <p role="status" className="text-xs text-muted">
+        Could not check models for this connection. The saved model still applies. Use Refresh
+        available models to try again.
+      </p>
+    );
+  if (catalog === 'ready' && !config.choices.some((choice) => choice.available !== false))
+    return (
+      <p className="text-xs text-muted">
+        No compatible models were returned. The saved model still applies.
+      </p>
+    );
+  return null;
+}
+
 function ConnectionActions({
   role,
   config,
@@ -225,7 +293,8 @@ function ConnectionActions({
   titles: boolean;
   save: SaveRoles;
 }) {
-  const overridden = Object.keys(config.overrides).length > 0;
+  const overridden =
+    config.overrides.model !== undefined || config.overrides.reasoningEffort !== undefined;
   const baseline = config.choices.find(({ model }) => model === config.inheritedModel)!;
   if (config.choices.length === 1 && !baseline.efforts && !overridden) return null;
   const dirty = saved.model !== draft.model || saved.effort !== draft.effort;
@@ -242,7 +311,13 @@ function ConnectionActions({
         <Button
           variant="ghost"
           disabled={disabled || (titles && !baseline.titleEligible)}
-          onClick={() => save({ [role]: null })}
+          onClick={() =>
+            save({
+              [role]: config.overrides.credentialSource
+                ? { credentialSource: config.overrides.credentialSource }
+                : null,
+            })
+          }
         >
           Reset {label} settings
         </Button>
@@ -301,6 +376,9 @@ function saveConnection(
   save: SaveRoles,
 ) {
   const value: ModelConnectionOverride = {
+    ...(config.overrides.credentialSource
+      ? { credentialSource: config.overrides.credentialSource }
+      : {}),
     ...(draft.model === config.inheritedModel ? {} : { model: draft.model }),
     ...(draft.effort === inherit
       ? {}
@@ -342,12 +420,17 @@ function TitleSettings({
         change={(value) => setDraft(value as TitleChoice)}
       />
       <p className="text-xs text-muted">
+        Local titles use the first message without a model request. Model titles make an additional
+        request that may incur costs.
+      </p>
+      <p className="text-xs text-muted">
         Default: {titleNames[titles.inherited]}. Source: {modelSource(titles.origin)}. Applies the
         next time a conversation qualifies for a title.
       </p>
       {unavailable && (
         <p className="text-xs text-muted">
-          Using local titles. The selected model connection needs token prices and a context limit.
+          Using local titles. Check the selected connection’s API key, token prices and context
+          limit.
         </p>
       )}
       <div className="flex flex-wrap gap-2">

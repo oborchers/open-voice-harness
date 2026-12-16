@@ -16007,6 +16007,18 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Enable conversation summaries. Existing explicitly configured summarizers remain enabled when omitted."
+          },
+          "credentialSource": {
+            "enum": [
+              "summary",
+              "dispatcher",
+              "voice"
+            ],
+            "description": "Reuse the existing native OpenAI connection credential binding without copying its value. Omit for a separate summary credential."
+          },
           "adapter": {
             "type": "string",
             "minLength": 1
@@ -20497,6 +20509,13 @@
         "description": "Browser overrides of configured connections. Supplied connection blocks replace their overrides. Null restores the profile.",
         "additionalProperties": false,
         "properties": {
+          "summaries": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Enable or disable conversation summaries. Null restores the profile choice."
+          },
           "dispatcher": {
             "oneOf": [
               {
@@ -20527,10 +20546,20 @@
           }
         }
       },
+      "SummaryCredentialSource": {
+        "enum": [
+          "summary",
+          "dispatcher",
+          "voice"
+        ]
+      },
       "ModelConnectionOverride": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "credentialSource": {
+            "$ref": "#/components/schemas/SummaryCredentialSource"
+          },
           "model": {
             "type": "string",
             "minLength": 1
@@ -20635,6 +20664,68 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "summaryEnablement": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "credentialChoices": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "label": {
+                      "type": "string"
+                    },
+                    "source": {
+                      "$ref": "#/components/schemas/SummaryCredentialSource"
+                    },
+                    "available": {
+                      "type": "boolean"
+                    },
+                    "sharedWith": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SummaryCredentialSource"
+                      }
+                    }
+                  },
+                  "required": [
+                    "source",
+                    "available"
+                  ]
+                }
+              },
+              "credentialSource": {
+                "enum": [
+                  "summary",
+                  "dispatcher",
+                  "voice"
+                ]
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "inherited": {
+                "type": "boolean"
+              },
+              "overridden": {
+                "type": "boolean"
+              },
+              "available": {
+                "type": "boolean"
+              },
+              "problem": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "enabled",
+              "inherited",
+              "overridden",
+              "available"
+            ]
+          },
           "dispatcher": {
             "$ref": "#/components/schemas/ModelConnectionSettings"
           },

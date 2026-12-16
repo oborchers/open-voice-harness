@@ -181,7 +181,8 @@ export function ReasoningControls({
     <div className="space-y-3">
       {settings.sharesTyped && (
         <p className="text-xs text-muted">
-          This connection handles call reasoning and typed replies sent to the text model.
+          This model and reasoning effort are shared by call reasoning and typed replies sent to the
+          text model.
         </p>
       )}
       <SettingSelect

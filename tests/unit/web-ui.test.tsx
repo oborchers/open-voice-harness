@@ -2121,7 +2121,7 @@ test('model settings preview shared roles and save eligible text, summary and ti
   };
   await settings(app);
   expect(activePanel().textContent).toContain(
-    'local call control from the next call · future model titles',
+    'Also handles tool decisions from the next call. This model setting changes both uses.',
   );
   expect(activePanel().textContent).toContain('Current call summaries use summary-current');
   expect(activePanel().textContent).toContain('Attached files use the text model');
@@ -2188,7 +2188,9 @@ test('model settings explain the default routes without a separate dispatcher or
       },
     });
   await settings(app);
-  expect(activePanel().textContent).toContain('Uses the next call’s voice model, fixture-voice');
+  expect(activePanel().textContent).toContain(
+    'The voice model also handles tool decisions during calls',
+  );
   expect(activePanel().textContent).toContain('No separate text model is configured');
   expect(activePanel().textContent).toContain('No summary model is configured');
   expect(activePanel().textContent).toContain('Configure a text model to send attachments');
@@ -2230,11 +2232,11 @@ test('models preserve an unverified endpoint and automatically discover models o
   );
   expect(activePanel().textContent).toContain('Future model titles');
   expect(named('Save text model settings')).toBeUndefined();
-  expect(activePanel().textContent).toContain('Some model lists are unavailable');
+  expect(activePanel().textContent).toContain('Some model lists could not be refreshed');
   failed = false;
   await click('Refresh available models');
   expect(reads.filter(Boolean)).toHaveLength(2);
-  expect(activePanel().textContent).not.toContain('Some model lists are unavailable');
+  expect(activePanel().textContent).not.toContain('Some model lists could not be refreshed');
   expect(saves).toHaveLength(0);
 });
 
@@ -5241,4 +5243,175 @@ test('cost warnings coalesce refreshes, keep the same notice on repeats, and rec
   await push(() => app.env.route.go('/'));
   expect(last?.aborted).toBe(true);
   await push(() => pending.reject(new Error('Closed settings request')));
+});
+
+test('summaries require an explicit save and keep model titles independently available', async () => {
+  const app = fakes();
+  const { initial, saves } = voiceSettings(app);
+  const roles = roleSettings();
+  roles.summaries = 'off';
+  roles.summaryEnablement = {
+    enabled: false,
+    inherited: false,
+    overridden: false,
+    available: true,
+  };
+  roles.titles = { ...roles.titles, selected: 'off', inherited: 'off' };
+  initial.modelRoles = roles;
+  const save = app.ports.api.saveLiveSettings.bind(app.ports.api);
+  app.ports.api.saveLiveSettings = (input) => {
+    const summaries = input.modelRoles?.summaries;
+    if (summaries !== undefined)
+      roles.summaryEnablement = {
+        ...roles.summaryEnablement!,
+        enabled: summaries ?? false,
+        overridden: summaries !== null,
+      };
+    return save(input);
+  };
+  await settings(app);
+  expect(saves).toHaveLength(0);
+  expect(combo('Conversation summaries').dataset['value']).toBe('off');
+  await choose('Conversation titles', 'summary');
+  expect(saves).toHaveLength(0);
+  await click('Save title setting');
+  expect(saves.at(-1)).toEqual({ modelRoles: { titles: 'summary' } });
+  await choose('Conversation summaries', 'on');
+  expect(saves).toHaveLength(1);
+  await click('Save summary setting');
+  expect(saves.at(-1)).toEqual({ modelRoles: { summaries: true } });
+  await choose('Conversation summaries', 'off');
+  await click('Save summary setting');
+  expect(saves.at(-1)).toEqual({ modelRoles: { summaries: false } });
+  await click('Reset summary setting');
+  expect(saves.at(-1)).toEqual({ modelRoles: { summaries: null } });
+  roles.summaryEnablement = {
+    enabled: false,
+    inherited: false,
+    overridden: false,
+    available: false,
+    problem: 'The summary API key is unavailable.',
+  };
+  await click('Voice & audio');
+  await click('Models');
+  expect(activePanel().textContent).toContain('The summary API key is unavailable.');
+});
+
+test('typed call delivery appears only beside text replies and respects adapter visibility', async () => {
+  const app = fakes();
+  const { initial, saves } = voiceSettings(app);
+  initial.modelRoles = roleSettings();
+  const adapter = initial.adapters[0]!;
+  adapter.descriptor.settings.push({
+    ...field('typedInput', 'Typed messages during a call', ['live', 'text-model']),
+    visibleWhen: { key: 'transport', value: 'websocket' },
+  });
+  adapter.values['transport'] = 'websocket';
+  adapter.values['typedInput'] = 'live';
+  await settings(app);
+  expect(
+    activePanel().querySelectorAll('[aria-label="Typed messages during a call"]'),
+  ).toHaveLength(1);
+  expect(
+    combo('Typed messages during a call').closest('[aria-label="Model roles"]'),
+  ).not.toBeNull();
+  await choose('Typed messages during a call', 'text-model');
+  expect(saves.at(-1)?.adapters?.['gpt-live']?.values['typedInput']).toBe('text-model');
+  await click('Voice & audio');
+  expect(activePanel().textContent).not.toContain('Typed messages during a call');
+  adapter.values['transport'] = 'webrtc';
+  await click('Models');
+  expect(activePanel().querySelector('[aria-label="Typed messages during a call"]')).toBeNull();
+});
+
+test('shared background access is named once and separate access changes only after saving', async () => {
+  const app = fakes();
+  const { initial, saves } = voiceSettings(app);
+  const roles = roleSettings();
+  roles.summaryEnablement = {
+    enabled: false,
+    inherited: false,
+    overridden: false,
+    available: true,
+    credentialSource: 'dispatcher',
+    credentialChoices: [
+      { source: 'dispatcher', available: true, sharedWith: ['voice', 'summary'] },
+    ],
+  };
+  initial.modelRoles = roles;
+  await settings(app);
+  expect(activePanel().querySelector('[aria-label="Summary and title connection"]')).toBeNull();
+  expect(activePanel().textContent).toContain('Shared connection (text + voice)');
+  expect(saves).toHaveLength(0);
+  roles.summaryEnablement = {
+    ...roles.summaryEnablement,
+    available: false,
+    credentialChoices: [
+      { source: 'dispatcher', available: false },
+      { source: 'voice', available: true },
+    ],
+  };
+  await click('Voice & audio');
+  await click('Models');
+  await choose('Summary and title connection', 'voice');
+  expect(saves).toHaveLength(0);
+  await click('Save background connection');
+  expect(saves.at(-1)).toEqual({
+    modelRoles: {
+      summary: {
+        model: 'summary-next',
+        reasoningEffort: 'high',
+        credentialSource: 'voice',
+      },
+    },
+  });
+});
+
+test('summary model effort saves and model reset preserve an explicitly chosen billing connection', async () => {
+  const app = fakes();
+  const { initial, saves } = voiceSettings(app);
+  const roles = roleSettings();
+  roles.summary!.overrides = { ...roles.summary!.overrides, credentialSource: 'voice' };
+  roles.summaryEnablement = {
+    enabled: true,
+    inherited: false,
+    overridden: true,
+    available: true,
+    credentialSource: 'voice',
+    credentialChoices: [
+      { source: 'dispatcher', available: true },
+      { source: 'voice', available: true },
+    ],
+  };
+  initial.modelRoles = roles;
+  await settings(app);
+  expect(combo('Summary and title connection').dataset['value']).toBe('voice');
+  await choose('Summary model reasoning effort', 'low');
+  await click('Save summary model settings');
+  expect(saves.at(-1)).toEqual({
+    modelRoles: {
+      summary: {
+        model: 'summary-next',
+        reasoningEffort: 'low',
+        credentialSource: 'voice',
+      },
+    },
+  });
+  await click('Reset summary model settings');
+  expect(saves.at(-1)).toEqual({ modelRoles: { summary: { credentialSource: 'voice' } } });
+  expect(combo('Summary and title connection').dataset['value']).toBe('voice');
+});
+
+test('model catalog retains an unavailable saved ID visibly without offering it as a menu choice', async () => {
+  const app = fakes();
+  const { initial } = voiceSettings(app);
+  const roles = roleSettings();
+  roles.titles.selected = 'off';
+  Object.assign(roles.dispatcher!.choices[0]!, { available: false });
+  initial.modelRoles = roles;
+  await settings(app);
+  expect(combo('Text model selection').textContent).toContain('Text default (configured default)');
+  await openMenu(combo('Text model selection'));
+  expect(document.querySelector('[role="option"][data-value="text-default"]')).toBeNull();
+  expect(document.querySelector('[role="option"][data-value="text-other"]')).not.toBeNull();
 });
