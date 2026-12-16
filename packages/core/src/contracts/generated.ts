@@ -3442,7 +3442,7 @@ export interface NotifyInput {
    */
   expires_in?: number;
   /**
-   * Explicitly share this standalone notice with the project inbox under this topic. Requires a current grant for the origin conversation.
+   * Optional topic tag for filtering notices in the working folder inbox. Setting a tag requires a current standalone grant for the origin conversation. Untagged authorized notices remain discoverable.
    */
   shared_topic?: string;
   /**
@@ -4694,7 +4694,7 @@ export interface McpNotifyInput {
    */
   expires_in?: number;
   /**
-   * Explicitly share this standalone notice with the project inbox under this topic. Requires a current grant for the origin conversation.
+   * Optional topic tag for filtering notices in the working folder inbox. Setting a tag requires a current standalone grant for the origin conversation. Untagged authorized notices remain discoverable.
    */
   shared_topic?: string;
   /**

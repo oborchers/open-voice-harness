@@ -22,7 +22,6 @@ type Lookup = {
   history: boolean;
   before?: { id: MessageId; time: string } | number;
   includeHidden?: true;
-  reader?: 'model';
 };
 
 type Origin = {
@@ -195,7 +194,7 @@ export class InboxRows {
       ) as QuestionRow[];
   }
 
-  notices(input: Lookup, topic?: string): NoticeRow[] {
+  notices(input: Lookup & { reader: 'model' | 'operator' }, topic?: string): NoticeRow[] {
     // Reader authority is independent of the optional topic filter.
     const indexed =
       topic === undefined ? 'INDEXED BY records_inbox_time' : 'INDEXED BY records_inbox_notices';

@@ -1219,6 +1219,7 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
     }
     await client(app.runtime.url, cleanup);
     expect(JSON.stringify(app.frames())).not.toContain('Mainz');
+    expect(JSON.stringify(app.frames())).toContain('topic null');
     app.user('What would be a good plan for today?');
     const result = await app.tool('context-for-plan', 'inbox_read', {
       ...inbox,
