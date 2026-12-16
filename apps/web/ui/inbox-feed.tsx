@@ -113,9 +113,7 @@ export function InboxFeed({
   };
   return (
     <>
-      <p role="status" className="py-2 text-sm text-muted empty:hidden">
-        {feedStatus(feed, section.empty, notice)}
-      </p>
+      <FeedStatus feed={feed} empty={section.empty} notice={notice} />
       <ul ref={list} tabIndex={-1} aria-label="Inbox items">
         {feed.items.map((item) => (
           <InboxRow
@@ -157,9 +155,22 @@ export function InboxFeed({
   );
 }
 
-function feedStatus(feed: ReturnType<typeof useFeed>, empty: string, notice: string) {
-  if (feed.state === 'loading') return 'Loading inbox…';
-  if (feed.state === 'ready' && !feed.items.length && !feed.more)
-    return notice ? `${notice} ${empty}` : empty;
-  return notice;
+function FeedStatus({
+  feed,
+  empty,
+  notice,
+}: {
+  feed: ReturnType<typeof useFeed>;
+  empty: string;
+  notice: string;
+}) {
+  let text = notice;
+  if (feed.state === 'loading') text = 'Loading inbox…';
+  else if (feed.state === 'ready' && !feed.items.length && !feed.more)
+    text = notice ? `${notice} ${empty}` : empty;
+  return (
+    <p role="status" className="py-2 text-sm text-muted empty:hidden">
+      {text}
+    </p>
+  );
 }

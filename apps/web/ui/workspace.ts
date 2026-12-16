@@ -70,10 +70,7 @@ export function useWorkspace(ports: Ports) {
     () => (viewed ? threadItems(history?.entries ?? [], session.entries, viewed, typed) : []),
     [viewed, history, session.entries, typed],
   );
-  const board = useMemo(
-    () => taskBoard(session.tasks, session.requests, session.activeVoiceTools),
-    [session.tasks, session.requests, session.activeVoiceTools],
-  );
+  const board = useTaskBoard(session);
   const { title, page } = visibleConversation(viewed, conversations.page, history, items, titles);
   return {
     inboxRevision,
@@ -106,6 +103,13 @@ export function useWorkspace(ports: Ports) {
   };
 }
 export type Workspace = ReturnType<typeof useWorkspace>;
+
+function useTaskBoard(session: SessionState) {
+  return useMemo(
+    () => taskBoard(session.tasks, session.requests, session.activeVoiceTools),
+    [session.tasks, session.requests, session.activeVoiceTools],
+  );
+}
 
 function useViewedHistory(ports: Ports, { sessionId, snapshots, entries }: SessionState) {
   const [viewed, setViewedId] = useState<string>();
