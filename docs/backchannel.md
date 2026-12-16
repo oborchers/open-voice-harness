@@ -475,8 +475,20 @@ Open **Inbox** in the workspace to inspect notices, open questions and saved
 outcomes in the current working folder. Each category loads in pages. Expand
 a row for its details and the link to the original conversation. An outcome
 link opens its recorded transcript entry. The view separates notice validity
-from model handoff and playback evidence. References distinguish sources and
-conversations that have the same displayed name.
+from model handoff and playback evidence. Each row shows the sender with its
+receipt or outcome time, then the original conversation and when it started.
+Start times use minutes normally and add seconds or recorded fractions only
+when equal titles would otherwise be confused in the loaded excerpt. Identical
+results in the same conversation show their original entry numbers. Dates use the browser's locale. Truly unnamed
+origins show **Untitled conversation**, even when a different conversation is
+literally named **New conversation**. Expanded details retain full source and
+conversation references. Delivery uncertainty remains separate from playback.
+
+The browser reuses the saved title or the existing local opening-title path,
+including voice fragments. This lookup creates no model title, loads at most
+five origins per page, and does not add opening text to another conversation's
+`inbox_read` model context. `InboxOrigin.untitled` is additive operator metadata;
+older responses without it retain their supplied title.
 
 **Remove from inbox** is available for replaced, expired and withdrawn notices.
 The server stores this choice across browsers and restarts. The source notice,

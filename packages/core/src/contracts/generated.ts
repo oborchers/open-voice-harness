@@ -4439,6 +4439,10 @@ export interface ConversationPage {
 export interface InboxOrigin {
   conversationId: ConversationId;
   title: string;
+  /**
+   * True when the origin has neither a saved title nor a local opening title. Operator display metadata only.
+   */
+  untitled?: boolean;
   createdAt: string;
   sequence?: number;
 }

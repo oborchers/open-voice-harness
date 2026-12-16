@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from './button';
-import { inboxTime } from './inbox-time';
+import { inboxTime, type OriginPrecision } from './inbox-time';
+import { InboxOriginLabel } from './inbox-origin';
 import type { InboxAccess } from '../platform/inbox-api';
 import type { InboxDetail, InboxItem } from '@ovh/core/contracts';
 
@@ -48,15 +49,28 @@ const deliveryLabel = {
   uncertain: 'Delivery uncertain',
 };
 
-function DetailMeta({ item }: Pick<InboxDetail, 'item'>) {
+function DetailMeta({
+  item,
+  precision,
+}: Pick<InboxDetail, 'item'> & { precision: OriginPrecision }) {
   return (
     <dl className="space-y-1 text-xs wrap-anywhere text-muted">
       <div>
         <dt className="inline font-medium">Origin </dt>
         <dd className="inline">
-          {item.origin.title} · {inboxTime(item.origin.createdAt)}
+          <InboxOriginLabel origin={item.origin} precision={precision} />
         </dd>
       </div>
+      <div>
+        <dt className="inline font-medium">Conversation reference </dt>
+        <dd className="inline">{item.origin.conversationId}</dd>
+      </div>
+      {item.kind === 'result' && (
+        <div>
+          <dt className="inline font-medium">Result reference </dt>
+          <dd className="inline">{item.id}</dd>
+        </div>
+      )}
       {item.kind !== 'result' && (
         <div>
           <dt className="inline font-medium">Delivery </dt>
@@ -100,6 +114,7 @@ function DetailMeta({ item }: Pick<InboxDetail, 'item'>) {
 }
 
 interface DetailProps {
+  precision: OriginPrecision;
   item: InboxItem;
   observed: (item: InboxItem) => void;
   access: InboxAccess;
@@ -107,7 +122,14 @@ interface DetailProps {
   openOrigin: (item: InboxItem) => void;
 }
 
-export function InboxItemDetail({ item, access, observed, hidden, openOrigin }: DetailProps) {
+export function InboxItemDetail({
+  item,
+  access,
+  observed,
+  hidden,
+  openOrigin,
+  precision,
+}: DetailProps) {
   const itemId = item.id;
   const { detail, state, load } = useDetail(access, itemId, observed);
   return (
@@ -127,7 +149,7 @@ export function InboxItemDetail({ item, access, observed, hidden, openOrigin }: 
           The original item is no longer available.
         </p>
       )}
-      {detail && <DetailBody detail={detail} preview={item.preview} />}
+      {detail && <DetailBody precision={precision} detail={detail} preview={item.preview} />}
       <div className="flex flex-wrap items-center gap-1">
         {(detail?.nextOffset !== undefined || state === 'failed') && (
           <Button aria-disabled={state === 'loading'} onClick={load}>
@@ -147,7 +169,15 @@ export function InboxItemDetail({ item, access, observed, hidden, openOrigin }: 
   );
 }
 
-function DetailBody({ detail, preview }: { detail: InboxDetail; preview: string }) {
+function DetailBody({
+  detail,
+  preview,
+  precision,
+}: {
+  detail: InboxDetail;
+  preview: string;
+  precision: OriginPrecision;
+}) {
   return (
     <>
       {detail.text !== preview && (
@@ -163,7 +193,7 @@ function DetailBody({ detail, preview }: { detail: InboxDetail; preview: string 
           ))}
         </ul>
       )}
-      <DetailMeta item={detail.item} />
+      <DetailMeta item={detail.item} precision={precision} />
     </>
   );
 }

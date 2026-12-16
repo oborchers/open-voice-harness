@@ -3,6 +3,8 @@ import { ConversationFolders } from './conversation-folders';
 import { InboxRows } from './inbox-rows';
 import {
   conversationRows,
+  describeConversation,
+  localConversationTitle,
   listRows,
   type ConversationMetadata,
   type OrderedConversation,
@@ -23,6 +25,7 @@ import type {
   Clock,
   Conversation,
   ConversationId,
+  InboxOrigin,
   ConversationOrganization,
   ConversationPage,
   ConversationView,
@@ -111,29 +114,29 @@ export class Conversations {
       .run(folder, id);
   }
   get(folder: string, id: ConversationId): Conversation {
+    return this.metadata(this.originRow(folder, id));
+  }
+  /** Local display metadata for the operator, never for another conversation's model. */
+  inboxOrigin(folder: string, id: ConversationId): InboxOrigin {
+    const row = this.originRow(folder, id);
+    const title = localConversationTitle(row, () => this.openingTitle(row.session_id));
+    return {
+      conversationId: id,
+      title: title || 'New conversation',
+      untitled: !title,
+      createdAt: row.created_at,
+    };
+  }
+  private originRow(folder: string, id: ConversationId): ConversationMetadata {
     const sessionId = parseId('ses', id.replace(/^conv_/, 'ses_'));
     const row = this.db
       .query(`${conversationRows} WHERE c.session_id=? AND s.folder=?`)
       .get(sessionId, folder) as ConversationMetadata | null;
     if (!row) throw new ConversationMissing('Conversation not found');
-    return this.metadata(row);
+    return row;
   }
   private metadata(row: ConversationMetadata): Conversation {
-    const source =
-      row.title_state === 'manual' || row.title_state === 'model' ? row.title_state : undefined;
-    return {
-      id: conversationId(row.session_id),
-      sessionId: row.session_id,
-      title: source ? row.title : this.openingTitle(row.session_id) || 'New conversation',
-      ...(source ? { titleSource: source } : {}),
-      ...(row.folder_id !== null && row.folder_name !== null
-        ? { conversationFolder: { id: row.folder_id, name: row.folder_name } }
-        : {}),
-      ...(row.pinned ? { pinned: true } : {}),
-      ...(row.archived ? { archived: true } : {}),
-      createdAt: row.created_at,
-      lastActivityAt: row.activity_at,
-    };
+    return describeConversation(row, () => this.openingTitle(row.session_id));
   }
   unused(id: SessionId): boolean {
     return Boolean(

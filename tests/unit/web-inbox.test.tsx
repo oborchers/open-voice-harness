@@ -178,7 +178,7 @@ test('each of two identical inbox outcomes focuses its own transcript entry', as
   for (const sequence of [13, 14]) {
     await press('Inbox');
     await press('Results');
-    await press(String(sequence).padStart(8, '0'));
+    await press(`Entry ${sequence}`);
     await press('View result in conversation');
     expect(document.activeElement).toBe(document.querySelector(`#tool-${sequence} summary`));
   }
@@ -367,4 +367,102 @@ test('inbox labels the owner of the current call among equally named conversatio
   await press('Inbox');
   expect(button('Borken').textContent).not.toContain('Current call');
   expect(button('Bremen').textContent).toContain('Current call');
+});
+
+test('a late notice distinguishes the time it arrived from the start of its original conversation', async () => {
+  const app = fakes();
+  const originTime = '2026-12-11T09:32:00.000Z';
+  const notice = {
+    ...old,
+    preview: 'The result is ready',
+    validity: 'current' as const,
+    origin: { ...old.origin, title: 'New conversation', untitled: true, createdAt: originTime },
+  };
+  let reads = 0;
+  app.ports.api.inbox = {
+    list: () => Promise.resolve({ items: [notice] }),
+    detail: () => {
+      reads++;
+      return Promise.resolve({ item: notice, text: notice.preview });
+    },
+    hide: () => Promise.reject(new Error('Unexpected cleanup')),
+  };
+  await render(app);
+  await press('Inbox');
+  const label = button(notice.preview);
+  expect(reads).toBe(0);
+  expect(label.textContent).toContain('Delivery uncertain');
+  const times = Array.from(label.querySelectorAll('time'), (t) => t.getAttribute('datetime'));
+  expect(times).toContain(time);
+  expect(times).toContain(originTime);
+  expect(label.textContent).toContain('Untitled conversation');
+  expect(label.textContent).not.toContain('New conversation');
+  expect(label.textContent).not.toContain(notice.origin.conversationId);
+  expect(label.textContent).not.toContain(notice.sourceRef!);
+});
+
+test('equal names and nearby starts remain distinct without technical labels', async () => {
+  const app = fakes();
+  const items = [current, deleted].map((item, index) => ({
+    ...item,
+    origin: {
+      ...item.origin,
+      title: 'New conversation',
+      untitled: false,
+      createdAt: `2026-12-11T09:32:00.00${index + 1}Z`,
+    },
+  }));
+  app.ports.api.inbox.list = () => Promise.resolve({ items });
+  await render(app);
+  await press('Inbox');
+  const left = button('Borken');
+  const right = button('Bremen');
+  expect(left.textContent).toContain('Conversation: New conversation');
+  expect(left.textContent).not.toContain('Untitled');
+  const starts = [left, right].map((row) => row.querySelectorAll('time')[1]!.textContent);
+  expect(starts[0]).not.toBe(starts[1]);
+});
+
+test('only near collisions require additional time digits on later pages', async () => {
+  const app = fakes();
+  const a = { ...current, origin: { ...current.origin, createdAt: '2026-12-10T09:32:11.441Z' } };
+  const b = { ...deleted, origin: { ...deleted.origin, createdAt: '2026-12-10T09:32:42.227Z' } };
+  const c = {
+    ...old,
+    origin: {
+      ...old.origin,
+      conversationId: conversationId(3),
+      createdAt: '2026-12-10T09:32:42.219Z',
+    },
+  };
+  let reads = 0;
+  app.ports.api.inbox.list = (_, cursor) =>
+    Promise.resolve(
+      cursor === 'b'
+        ? { items: [b], nextCursor: 'c' }
+        : cursor === 'c'
+          ? { items: [c] }
+          : { items: [a], nextCursor: 'b' },
+    );
+  app.ports.api.inbox.detail = () => {
+    reads++;
+    throw Error('No details requested');
+  };
+  await render(app);
+  await press('Inbox');
+  const date = (v: InboxNotice) => button(v.preview).querySelectorAll('time')[1]!.textContent;
+  const display = (v: InboxNotice, style: 'short' | 'medium') =>
+    new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: style }).format(
+      new Date(v.origin.createdAt),
+    );
+  expect(date(a)).toBe(display(a, 'short'));
+  await press('Load more');
+  expect(date(a)).toBe(display(a, 'medium'));
+  expect(date(b)).toBe(display(b, 'medium'));
+  await press('Load more');
+  expect(date(a)).toBe(display(a, 'medium'));
+  expect(date(b)).not.toBe(date(c));
+  expect(date(c)).toContain('219');
+  expect(date(b)).toContain('227');
+  expect(reads).toBe(0);
 });
