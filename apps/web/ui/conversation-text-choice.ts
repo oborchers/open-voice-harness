@@ -67,4 +67,3 @@ export function useConversationTextChoice(api: Api, viewed: string | undefined) 
       pending === null ? Promise.resolve() : api.saveConversationTextModel(id, pending),
   };
 }
-export type ConversationTextChoice = ReturnType<typeof useConversationTextChoice>;

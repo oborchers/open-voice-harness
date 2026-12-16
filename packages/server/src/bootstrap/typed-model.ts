@@ -82,7 +82,7 @@ export function typedModelRoute(
   };
 }
 
-export function selectedTextConfig(base: ModelConfig, selected?: string): ModelConfig {
+function selectedTextConfig(base: ModelConfig, selected?: string): ModelConfig {
   const config = structuredClone(base);
   if (!selected || selected === config.model) return config;
   const choice = textReasoningModels(config).find(({ id }) => id === selected);
