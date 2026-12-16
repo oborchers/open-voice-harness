@@ -28,13 +28,13 @@ const partOf = (field: Field): Part =>
     ? 'models'
     : 'voice';
 
-interface LiveOptionsProps {
+type LiveOptionsProps = {
   part: Part;
   settings: LiveSettings;
   changes: LivePreferences;
   folder: string | undefined;
   navigate: (path: string) => void;
-}
+};
 
 export function LiveOptions({ part, settings, changes, folder, navigate }: LiveOptionsProps) {
   const { status, save } = changes;
@@ -47,10 +47,16 @@ export function LiveOptions({ part, settings, changes, folder, navigate }: LiveO
       },
     });
   };
-  const change = (key: string, value: AdapterSettingValue) => {
-    const overrides = { ...current.overrides, [key]: value };
-    if (current.defaults[key] === value || (value === 0 && current.defaults[key] === undefined))
+  const change = (key: string, value: AdapterSettingValue | undefined) => {
+    if (value === undefined && !Object.hasOwn(current.overrides, key)) return;
+    const overrides = { ...current.overrides };
+    if (
+      value === undefined ||
+      current.defaults[key] === value ||
+      (value === 0 && current.defaults[key] === undefined)
+    )
       delete overrides[key];
+    else overrides[key] = value;
     saveFields(overrides);
   };
   // Reset touches only what this page shows.
@@ -187,7 +193,7 @@ function AdapterFields({
   part: Part;
   settings: LiveSettings['adapters'][number];
   disabled: boolean;
-  change: (key: string, value: AdapterSettingValue) => void;
+  change: (key: string, value: AdapterSettingValue | undefined) => void;
   language: ReactNode;
   reasoning: ReactNode;
   models: ReactNode;
