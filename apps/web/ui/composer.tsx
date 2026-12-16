@@ -7,6 +7,7 @@ import { Button, IconButton } from './button';
 import { cn } from './cn';
 import { DraftFiles } from './draft-files';
 import type { LivePreferences } from './live-preferences';
+import { TextModelPicker } from './text-model-picker';
 import { ReasoningPicker } from './reasoning-picker';
 import type { Draft } from './use-draft';
 
@@ -232,7 +233,12 @@ function MessageEntry({
 }) {
   const { draft, busy = false, touch, asked } = composer;
   const content = !!draft.text.trim() || !!draft.files.length;
-  const sendDisabled = busy || draft.sending || blocked;
+  const sendDisabled =
+    busy ||
+    draft.sending ||
+    blocked ||
+    !!composer.livePreferences?.textChoice.busy ||
+    !!composer.livePreferences?.textChoice.loading;
   return (
     <>
       <DraftFiles files={draft.files} disabled={draft.sending} remove={draft.remove} />
@@ -262,19 +268,29 @@ function MessageEntry({
 function TextModelChoice({ composer, direct }: { composer: ComposerProps; direct: boolean }) {
   const { livePreferences, asked, inCall } = composer;
   if (!livePreferences || asked) return null;
-  const { typedInput: typed } = livePreferences.settings ?? {};
   return (
     <div className="flex flex-wrap items-start gap-x-1 px-2 empty:hidden">
       <ModelChoice
         preferences={livePreferences}
         inCall={inCall}
         disabled={composer.busy ?? false}
-        direct={direct}
       />
-      {typed?.model && !typed.selectable && !direct && (
+      {direct ? (
         <p className="flex min-h-9 min-w-0 items-center px-2 text-sm text-muted">
-          <span className="truncate">{inCall ? `Text · ${typed.model}` : typed.model}</span>
+          <span className="truncate">
+            Typed text goes to call
+            {livePreferences.displayedCall?.voice?.model
+              ? ` · ${livePreferences.displayedCall.voice.model}`
+              : ''}
+            . Attachments use the text model.
+          </span>
         </p>
+      ) : (
+        <TextModelPicker
+          preferences={livePreferences}
+          inCall={inCall}
+          disabled={!!composer.busy || composer.draft.sending}
+        />
       )}
     </div>
   );
@@ -284,14 +300,12 @@ function ModelChoice({
   preferences,
   inCall,
   disabled,
-  direct,
 }: {
   preferences: LivePreferences;
   inCall: boolean;
   disabled: boolean;
-  direct: boolean;
 }) {
-  const { typedInput, callReasoning, callReasoningApplies } = preferences.settings ?? {};
+  const { callReasoning, callReasoningApplies } = preferences.settings ?? {};
   const call = inCall ? callReasoning : undefined;
   const canUpdate = inCall && (callReasoningApplies === 'next-response' || call?.selectable);
   if (call && !canUpdate)
@@ -302,14 +316,13 @@ function ModelChoice({
         </span>
       </p>
     );
-  const typedOnly = !canUpdate && !call && !!typedInput;
-  if (typedOnly && !typedInput.selectable) return null;
+  if (!inCall) return null;
   return (
     <ReasoningPicker
       preferences={preferences}
       inCall={inCall}
       disabled={disabled}
-      textOnly={typedOnly && !direct}
+      textOnly={false}
     />
   );
 }

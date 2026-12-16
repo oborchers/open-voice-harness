@@ -182,6 +182,9 @@ export function readLiveUsage(
 export const parseLiveAdapterDescriptor = (value: unknown) =>
   assertValid(validators.LiveAdapterDescriptor, value, 'Live adapter descriptor');
 
+export const parseConversationTextModelInput = (value: unknown) =>
+  assertValid(validators.ConversationTextModelInput, value, 'conversation text model');
+
 export const parseConversationRename = (value: unknown) =>
   assertValid(validators.ConversationRename, value, 'conversation title');
 export const parseConversationOrganization = (value: unknown) =>

@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { conversationId, OperatorInbox } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
-import { migration14 } from '../../packages/core/src/migrations/014';
+import { migration15 } from '../../packages/core/src/migrations/015';
 import { migrations } from '../../packages/core/src/migrations';
 import { initializeVersionedSchema } from '../../packages/core/src/sqlite-schema';
 import { harness, clock } from './helpers';
@@ -46,10 +46,10 @@ test('upgrade preserves unknown earlier revisions without deriving personal evid
     const notice = f.notice('Earlier');
     const result = f.result();
     // Reconstruct the preceding schema, then execute the registered upgrade against real source rows.
-    f.db.exec(`DROP TABLE inbox_read_preferences; PRAGMA user_version=${migration14.version - 1}`);
+    f.db.exec(`DROP TABLE inbox_read_preferences; PRAGMA user_version=${migration15.version - 1}`);
     initializeVersionedSchema(
       f.db,
-      migrations.filter(({ version }) => version <= migration14.version),
+      migrations.filter(({ version }) => version <= migration15.version),
     );
     for (const id of [notice, result])
       expect(f.inbox.detail(id, 0)?.item.readState).toBe('unknown');

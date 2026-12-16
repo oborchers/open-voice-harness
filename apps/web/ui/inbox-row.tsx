@@ -1,7 +1,8 @@
 import { ChevronRight } from 'lucide-react';
 import { useId, useState, useMemo } from 'react';
 import { InboxItemDetail } from './inbox-item-detail';
-import { inboxTime } from './inbox-time';
+import { inboxTime, type OriginPrecision } from './inbox-time';
+import { InboxOriginLabel } from './inbox-origin';
 import type { InboxAccess } from '../platform/inbox-api';
 import type { InboxItem } from '@ovh/core/contracts';
 
@@ -18,8 +19,6 @@ const resultLabel = {
   unknown: 'Outcome unconfirmed',
 };
 
-const reference = (id: string) => id.slice(-8);
-
 function itemState(item: InboxItem) {
   if (item.kind === 'notice') return validityLabel[item.validity];
   if (item.kind === 'question') return 'Open question';
@@ -27,7 +26,7 @@ function itemState(item: InboxItem) {
 }
 
 function DeliverySummary({ item }: { item: InboxItem }) {
-  if (item.kind === 'result') return <span> · {reference(item.id)}</span>;
+  if (item.kind === 'result') return null;
   if (item.delivery === 'uncertain')
     return <span className="text-warn"> · Delivery uncertain</span>;
   if (item.delivery === 'context_accepted') return <span> · Model accepted it</span>;
@@ -36,6 +35,8 @@ function DeliverySummary({ item }: { item: InboxItem }) {
 
 interface RowProps {
   item: InboxItem;
+  precision: OriginPrecision;
+  showEntry: boolean;
   access: InboxAccess;
   expanded: boolean;
   inCall: boolean;
@@ -45,7 +46,15 @@ interface RowProps {
   changed: () => void;
 }
 
-export function InboxRow({ item: summary, expanded, inCall, toggle, ...detail }: RowProps) {
+export function InboxRow({
+  item: summary,
+  expanded,
+  inCall,
+  toggle,
+  precision,
+  showEntry,
+  ...detail
+}: RowProps) {
   const id = useId();
   const [observed, setObserved] = useState<{ item: InboxItem; base: InboxItem }>();
   const observe = useMemo(
@@ -73,18 +82,19 @@ export function InboxRow({ item: summary, expanded, inCall, toggle, ...detail }:
         <span className="mt-1 block text-xs text-muted">
           <span className="font-semibold text-ink">{itemState(item)}</span>
           <DeliverySummary item={item} />
+          {showEntry && item.origin.sequence !== undefined && ` · Entry ${item.origin.sequence}`}
           {item.kind === 'notice' && item.topic && ` · ${item.topic}`}
         </span>
         <span className="mt-1.5 block text-xs wrap-anywhere text-muted">
           From {item.source}
-          {item.kind !== 'result' && item.sourceRef && ` · ${reference(item.sourceRef)}`}
-          {item.kind === 'result' && item.preview && ` · ${item.subject}`}
+          {' · '}
+          {item.kind === 'result' ? 'Outcome recorded' : 'Received'}{' '}
+          <time dateTime={item.time}>{inboxTime(item.time)}</time>
+          {item.kind === 'result' && item.preview && <span className="block">{item.subject}</span>}
         </span>
         <span className="mt-0.5 block text-xs wrap-anywhere text-muted">
-          In {item.origin.title} · {reference(item.origin.conversationId)}
-          {inCall && <span className="font-medium"> · Current call</span>}
-          {' · '}
-          <time dateTime={item.time}>{inboxTime(item.time)}</time>
+          <InboxOriginLabel origin={item.origin} precision={precision} />
+          {inCall && <span className="block font-medium">Current call</span>}
         </span>
         <ChevronRight
           className="absolute top-3 right-0 size-4 text-muted group-aria-expanded:rotate-90"
@@ -92,7 +102,9 @@ export function InboxRow({ item: summary, expanded, inCall, toggle, ...detail }:
         />
       </button>
       <div id={id} hidden={!expanded}>
-        {expanded && <InboxItemDetail item={item} observed={observe} {...detail} />}
+        {expanded && (
+          <InboxItemDetail precision={precision} item={item} observed={observe} {...detail} />
+        )}
       </div>
     </li>
   );

@@ -6596,6 +6596,48 @@
         "archived": { "type": "boolean" }
       }
     },
+    "ConversationTextModelInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Conversation-only text model. Null restores the current profile default."
+        }
+      },
+      "required": ["model"]
+    },
+    "ConversationTextModelSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "type": "string"
+        },
+        "defaultModel": {
+          "type": "string"
+        },
+        "override": {
+          "type": "string"
+        },
+        "selectable": {
+          "type": "boolean"
+        },
+        "problem": {
+          "type": "string"
+        }
+      },
+      "required": ["selectable"]
+    },
     "ConversationRename": {
       "type": "object",
       "additionalProperties": false,
@@ -8065,6 +8107,10 @@
         "title": {
           "type": "string",
           "maxLength": 160
+        },
+        "untitled": {
+          "type": "boolean",
+          "description": "True when the origin has neither a saved title nor a local opening title. Operator display metadata only."
         },
         "createdAt": {
           "type": "string",
@@ -11574,6 +11620,35 @@
           }
         ],
         "conflict": "ConversationBusy"
+      }
+    },
+    "/v1/conversations/{id}/text-model": {
+      "get": {
+        "response": "ConversationTextModelSettings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "$ref": "#/$defs/ConversationId"
+            }
+          }
+        ]
+      },
+      "put": {
+        "request": "ConversationTextModelInput",
+        "response": "ConversationTextModelSettings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "$ref": "#/$defs/ConversationId"
+            }
+          }
+        ]
       }
     },
     "/v1/conversations/{id}/usage": {

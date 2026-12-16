@@ -1,3 +1,4 @@
+import { conversationId } from './backend-contracts';
 import type { Conversation, DatabasePort, SessionId } from './contracts';
 
 export interface ConversationMetadata {
@@ -57,5 +58,30 @@ export function listRows(
     nextCursor: anchor
       ? anchor.ordinal + (!archived && anchor.pinned ? pinnedCursorStart : 0)
       : undefined,
+  };
+}
+
+export function localConversationTitle(row: ConversationMetadata, opening: () => string): string {
+  return row.title_state === 'manual' || row.title_state === 'model' ? row.title : opening();
+}
+
+export function describeConversation(
+  row: ConversationMetadata,
+  opening: () => string,
+): Conversation {
+  const source =
+    row.title_state === 'manual' || row.title_state === 'model' ? row.title_state : undefined;
+  return {
+    id: conversationId(row.session_id),
+    sessionId: row.session_id,
+    title: localConversationTitle(row, opening) || 'New conversation',
+    ...(source ? { titleSource: source } : {}),
+    ...(row.folder_id !== null && row.folder_name !== null
+      ? { conversationFolder: { id: row.folder_id, name: row.folder_name } }
+      : {}),
+    ...(row.pinned ? { pinned: true } : {}),
+    ...(row.archived ? { archived: true } : {}),
+    createdAt: row.created_at,
+    lastActivityAt: row.activity_at,
   };
 }

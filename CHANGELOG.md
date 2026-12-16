@@ -6,6 +6,7 @@
 
 - Track personal inbox read status across devices and restarts. See a new unread count, mark an item unread again or mark the whole working folder as read. Opening a detail marks only that displayed revision. Earlier items retain unknown read status. Reading never answers a question or changes what notices the assistant can use. Speech keeps personal status unchanged until exact entry playback can be proven.
 
+- Choose a text model in the composer for one conversation, including before its first message. Keep the choice across restarts or restore the profile default. Accepted messages, other conversations, calls and agent tasks keep their own model choices.
 - Use authorized current notices from other conversations in the same working folder during relevant voice and text requests, including notices without a topic and notices already read. Optional topic filters remain available. Discovery preserves the source and validity without loading histories or waking a model on receipt.
 
 - Load available models when opening Models settings or a model picker. Recommend the newest suitable major generation, keep saved older IDs effective, and distinguish an empty catalog from a failed lookup. Refresh explicitly to retry without starting a call or inference.
@@ -55,6 +56,8 @@
 - Open **Files** in a conversation to find uploads and files embedded in Agent Client Protocol results across the saved transcript. Repeated references share one row, with links back to their messages.
 
 ### Fixed
+
+- Inbox rows separate sender and receipt or outcome time from the original conversation and its start time. Use existing local conversation titles, label untitled origins clearly, and keep source references in expanded details.
 
 - Select and use Gemini Live with existing conversation rules when the profile has no separate prompt.
 - Leaving an untouched empty voice field sends no change. Clearing a saved voice restores the profile or provider default and preserves other settings.

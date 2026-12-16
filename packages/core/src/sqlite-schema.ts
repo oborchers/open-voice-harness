@@ -10,6 +10,14 @@ export const taskOrder = `${terminalTask}, CASE WHEN ${terminalTask} THEN json_e
 export const openRequests = "kind='req' AND state='open'";
 export const failedForwards = "kind='req' AND json_extract(value,'$.data.forward_failed')=1";
 export const queuedMessages = "kind='msg' AND state IN ('queued','uncertain')";
+export const deliverableMessages = `${queuedMessages} AND json_extract(value,'$.data.callEnded') IS NULL AND json_extract(value,'$.data.deferred') IS NULL`;
+export const automaticMessages = `${deliverableMessages} AND json_extract(value,'$.data.standalone') IS NULL`;
+export const automaticRequests = `${openRequests} AND NOT EXISTS (
+  SELECT 1 FROM records m WHERE m.id=json_extract(records.value,'$.data.input.details.messageId')
+    AND m.session_id=records.session_id AND m.kind='msg'
+    AND json_extract(m.value,'$.data.requestId')=records.id
+    AND json_extract(m.value,'$.data.standalone')=1
+)`;
 export const noticeReplacementCandidates = `kind='msg' AND json_extract(value,'$.data.key')=?
   AND json_extract(value,'$.data.principal')=?
   AND json_extract(value,'$.data.taskId') IS ?

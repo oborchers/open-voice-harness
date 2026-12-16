@@ -34,6 +34,7 @@ import type {
   SkillSettingsInput,
   RuleFiles,
   Conversation,
+  ConversationTextModelSettings,
   ConversationAttachment,
   ConversationFolder,
   ConversationFolderPage,
@@ -129,6 +130,11 @@ export interface Api {
     options?: { includeAttachmentStatus: boolean },
   ): Promise<{ conversation: Conversation; entries: TranscriptEntry[] }>;
   conversationUsage(id: string, signal?: AbortSignal): Promise<ConversationUsage>;
+  conversationTextModel(id: string): Promise<ConversationTextModelSettings>;
+  saveConversationTextModel(
+    id: string,
+    model: string | null,
+  ): Promise<ConversationTextModelSettings>;
   create(reuseEmpty?: boolean): Promise<ConversationSelection>;
   rename(id: string, title: string): Promise<Conversation>;
   resume(id: string): Promise<ConversationSelection>;
@@ -346,12 +352,17 @@ function conversationReads(
   | 'organizeConversation'
   | 'searchConversations'
   | 'view'
+  | 'conversationTextModel'
+  | 'saveConversationTextModel'
   | 'conversationUsage'
   | 'downloadAttachment'
 > &
   ReturnType<typeof conversationFolderApi> {
   return {
     ...conversationFolderApi(json),
+    conversationTextModel: (id) => json(`${base}/${id}/text-model`),
+    saveConversationTextModel: (id, model) => json(`${base}/${id}/text-model`, 'PUT', { model }),
+
     inbox: readInbox(fetch, jsonResponse),
     organizeConversation: (id, change) => json(`${base}/${id}/organization`, 'PATCH', change),
     conversations: (cursor, folderId, archived) => {

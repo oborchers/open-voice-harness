@@ -78,7 +78,7 @@ export function ModelRoles({
       ) : (
         <RoleNote title="Text model">
           {roles.typed.model
-            ? `Uses ${roles.typed.model} from the voice adapter.${roles.typed.sharedReasoning ? ' The model and effort are shared with Call reasoning above.' : ''}`
+            ? `Uses ${roles.typed.model} from the voice adapter by default.${roles.typed.sharedReasoning ? ' The default model and effort are shared with Call reasoning above.' : ''} You can choose another text model for a conversation without changing the call.`
             : 'No separate text model is configured.'}
         </RoleNote>
       )}
@@ -160,7 +160,7 @@ function RoleNote({ title, children }: { title: string; children: string }) {
 
 function dispatcherUses(roles: ModelRoleSettings) {
   return [
-    'Replies to new messages that use the text model',
+    'Default for typed replies unless you choose another model in a conversation.',
     ...(roles.callControl.source === 'dispatcher'
       ? ['Also handles tool decisions from the next call. This model setting changes both uses.']
       : ['Call reasoning uses separate settings.']),

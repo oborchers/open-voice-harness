@@ -177,8 +177,8 @@ export class OperatorInbox {
   }
 
   private describe(item: Item, detail = false): InboxItem {
-    const { sessionId, title, originCreatedAt, time, source } = item;
-    const origin = { conversationId: conversationId(sessionId), title, createdAt: originCreatedAt };
+    const { sessionId, time, source } = item;
+    const origin = this.store.conversations.inboxOrigin(this.folder, conversationId(sessionId));
     const preview = textPage(item.text, 0, 160).text;
     const readRevision = this.revision(item);
     const description = {

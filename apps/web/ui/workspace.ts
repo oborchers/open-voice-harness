@@ -19,6 +19,7 @@ import { displayTitle, emptyTitle } from './title';
 import { useCall, useConversations, useHistory, useSession } from './hooks';
 import type { History, HistoryTarget, Ports } from './hooks';
 import { ApiError } from '../platform/api';
+import { useConversationTextChoice } from './conversation-text-choice';
 import { useTypedStatus } from './use-typed-status';
 import type { Deliver } from './use-draft';
 
@@ -41,6 +42,7 @@ export function useWorkspace(ports: Ports) {
   const conversations = useConversations(ports, revision);
   const { history, setViewed, ...location } = useViewedHistory(ports, session);
   const { viewed } = location;
+  const textChoice = useConversationTextChoice(ports.api, viewed);
   useEffect(() => {
     if (state.status === 'conversation_changed') refresh();
   }, [state.status, refresh]);
@@ -48,6 +50,7 @@ export function useWorkspace(ports: Ports) {
     ports,
     call,
     phase: state.phase,
+    prepareText: textChoice.prepare,
     viewed,
     setViewed,
     refresh,
@@ -56,6 +59,7 @@ export function useWorkspace(ports: Ports) {
     ports,
     viewed,
     selected: session.conversationId,
+    prepareText: textChoice.prepare,
     calling,
     setViewed,
     refresh,
@@ -92,7 +96,7 @@ export function useWorkspace(ports: Ports) {
     ...activityView(board, viewed, session.conversationId, page),
     recorded: useMemo(() => recordedActivity(items), [items]),
     conversations: { ...conversations, page },
-    deliver,
+    ...{ deliver, textChoice },
     sentCount,
     ...typedActivity(typed, viewed),
     muted: state.muted === true,
@@ -278,6 +282,7 @@ function useDelivery({
   ports: { api },
   viewed,
   selected,
+  prepareText,
   calling,
   setViewed,
   refresh,
@@ -286,6 +291,7 @@ function useDelivery({
   ports: Ports;
   viewed: string | undefined;
   selected: string | undefined;
+  prepareText: (id: string) => Promise<unknown>;
   calling: boolean;
   setViewed: (id: string) => void;
   refresh: () => void;
@@ -307,6 +313,7 @@ function useDelivery({
     // One that was just created is selected already.
     if (known && !calling && known !== selected) await api.resume(known);
     try {
+      if (!viewed) await prepareText(id);
       await post(id, content);
     } catch (error) {
       // A refusal means nothing was accepted there, so the next try may start over.
@@ -325,6 +332,7 @@ function conversationActions({
   ports,
   call,
   phase,
+  prepareText,
   viewed,
   setViewed,
   refresh,
@@ -332,6 +340,7 @@ function conversationActions({
   ports: Ports;
   call: ReturnType<typeof useCall>['call'];
   phase: Phase;
+  prepareText: (id: string) => Promise<unknown>;
   viewed: string | undefined;
   setViewed: (id: string | undefined) => void;
   refresh: () => void;
@@ -352,6 +361,7 @@ function conversationActions({
     start: (exchanged?: () => void) =>
       call.start(async (current) => {
         const id = (await api.create(true)).conversation.id;
+        await prepareText(id);
         if (current()) setPendingStart(id);
         refresh();
       }, exchanged),
