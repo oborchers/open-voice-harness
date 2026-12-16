@@ -114,6 +114,11 @@ for (const { adapter, profileVoice, override, viewport } of [
         });
         expect(await voice.inputValue()).toBe(profileVoice);
         await voice.press('Tab');
+        if (profileVoice) {
+          await voice.fill('');
+          await voice.press('Tab');
+          expect(await voice.inputValue()).toBe(profileVoice);
+        }
         const saveVoice = async (value: string, key: string) => {
           await voice.fill(value);
           const response = page.waitForResponse((response) => isSave(response.request()));

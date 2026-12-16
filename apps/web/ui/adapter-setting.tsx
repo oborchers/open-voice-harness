@@ -98,6 +98,7 @@ function SettingInput({
     const next = numeric
       ? internalValue(input, field, scale, emptyValue)
       : input.value.trim() || undefined;
+    if (!numeric && next === undefined) input.value = initial;
     if (next !== value && (!numeric || next !== undefined)) change(next);
   };
   return (

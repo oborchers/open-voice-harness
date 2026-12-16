@@ -52,6 +52,7 @@ export function LiveOptions({
     });
   };
   const change = (key: string, value: AdapterSettingValue | undefined) => {
+    if (value === undefined && !Object.hasOwn(current.overrides, key)) return;
     const overrides = { ...current.overrides };
     if (
       value === undefined ||
