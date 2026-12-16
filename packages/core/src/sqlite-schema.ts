@@ -9,7 +9,7 @@ const terminalTask = "state IN ('completed','failed','cancelled')";
 export const taskOrder = `${terminalTask}, CASE WHEN ${terminalTask} THEN json_extract(value,'$.data.finishedAt') END DESC, id DESC`;
 export const openRequests = "kind='req' AND state='open'";
 export const failedForwards = "kind='req' AND json_extract(value,'$.data.forward_failed')=1";
-export const queuedMessages = "kind='msg' AND state IN ('queued','uncertain')";
+const queuedMessages = "kind='msg' AND state IN ('queued','uncertain')";
 export const deliverableMessages = `${queuedMessages} AND json_extract(value,'$.data.callEnded') IS NULL AND json_extract(value,'$.data.deferred') IS NULL`;
 export const automaticMessages = `${deliverableMessages} AND json_extract(value,'$.data.standalone') IS NULL`;
 export const automaticRequests = `${openRequests} AND NOT EXISTS (
