@@ -316,7 +316,7 @@ function ModelChoice({
         </span>
       </p>
     );
-  if (!inCall || !call) return null;
+  if (!inCall) return null;
   return (
     <ReasoningPicker
       preferences={preferences}

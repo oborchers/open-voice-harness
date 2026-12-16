@@ -6606,9 +6606,7 @@
           "description": "Conversation-only text model. Null restores the current profile default."
         }
       },
-      "required": [
-        "model"
-      ]
+      "required": ["model"]
     },
     "ConversationTextModelSettings": {
       "type": "object",
@@ -6630,9 +6628,7 @@
           "type": "string"
         }
       },
-      "required": [
-        "selectable"
-      ]
+      "required": ["selectable"]
     },
     "ConversationRename": {
       "type": "object",

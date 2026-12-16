@@ -2616,7 +2616,8 @@ test('direct GPT-Live text keeps the reasoning picker available during a call', 
     typedInput: { direct: true, model: 'gpt-6-luna', selectable: true },
   });
   await render(app);
-  expect(page()).toContain('GPT-6 Luna · Medium');
+  expect(page()).toContain('gpt-6-luna');
+  expect(named('Choose text model for this conversation')).toBeDefined();
   f.set({
     model: 'gpt-6.1-terra',
     previousModel: 'gpt-6-luna',
@@ -2666,11 +2667,12 @@ test('Gemini text works at call startup while the settings refresh is pending', 
   }
 });
 
-test('the composer exposes reasoning only for Responses and saves compatible model and effort choices', async () => {
+test('the call composer keeps compatible reasoning model and effort choices separate from text', async () => {
   const app = fakes();
   const f = reasoningFixture(app, { responsesEffort: 'none' });
   await render(app);
-  expect(page()).toContain('GPT-6 Luna · None');
+  expect(named('Choose reasoning model and effort')).toBeUndefined();
+  await click('Start conversation');
   await click('Choose reasoning model and effort');
   expect(page()).toContain('Changes apply when you start the next call.');
   await chooseFrom(reasonSelect('Model'), 'model:gpt-6.3-astra');

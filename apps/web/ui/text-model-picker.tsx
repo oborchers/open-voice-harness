@@ -74,7 +74,7 @@ export function TextModelPicker({
             sideOffset={8}
             collisionPadding={16}
             aria-label="Text model for this conversation"
-            className="z-[60] w-[min(21rem,calc(100vw-2rem))] space-y-3 rounded-2xl border border-line bg-raise p-4 text-ink shadow-lg"
+            className="z-[60] w-[min(21rem,calc(100vw-2rem))] space-y-3 rounded-2xl border border-line bg-raise p-4 text-ink shadow-lg max-h-[var(--radix-popover-content-available-height)] overflow-y-auto"
           >
             <p className="text-sm font-medium">Text model for this conversation</p>
             <p className="text-sm text-muted">
