@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { effectiveConfig } from '@ovh/core';
+import { nativeSummaryModelConfig } from '@ovh/live';
 import type { ModelConfig, RuntimeConfig } from '@ovh/core/contracts';
 import {
   applyModelRoles,
@@ -266,4 +267,14 @@ test('lost native summary model evidence retains the saved model and billing sou
   const stopped = updateModelRoles(original, saved, { summaries: false });
   expect(stopped.summary?.credentialSource).toBe('dispatcher');
   expect(stopped.titles).toBe('summary');
+});
+
+test('native title evidence adds only model metadata and leaves unset saving options to the provider', () => {
+  const priced = nativeSummaryModelConfig(native);
+  expect(priced.context_window_tokens).toBe(1_050_000);
+  expect(priced.input_cost_per_token).toBe(0.1 / 1_000_000);
+  expect(priced.output_cost_per_token).toBe(0.5 / 1_000_000);
+  expect(Object.hasOwn(priced, 'store')).toBe(false);
+  expect(Object.hasOwn(priced, 'max_output_tokens')).toBe(false);
+  expect(nativeSummaryModelConfig({ ...native, store: true }).store).toBe(true);
 });

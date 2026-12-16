@@ -13,5 +13,11 @@ export function summaryCredentialAdapter(profile: RuntimeConfig['profile']) {
 /** Built-in evidence applies only to the same native provider, endpoint and model. */
 export function nativeSummaryModelConfig(config: ModelConfig): ModelConfig {
   if (!hasResponsesChoices(config) || config.model !== summaryDefaults.model) return config;
-  return { ...summaryTextConfig({ adapter: 'responses', model: config.model }), ...config };
+  const evidence = summaryTextConfig({ adapter: 'responses', model: config.model })!;
+  return {
+    context_window_tokens: evidence.context_window_tokens,
+    input_cost_per_token: evidence.input_cost_per_token,
+    output_cost_per_token: evidence.output_cost_per_token,
+    ...config,
+  };
 }

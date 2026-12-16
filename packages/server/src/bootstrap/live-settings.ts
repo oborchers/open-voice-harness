@@ -1,5 +1,4 @@
 import { workspaceSecrets } from './secrets';
-import { summariesEnabled } from './summary-connection';
 import { summaryAccess, type SummaryAccess } from './summary-access';
 import { earconSettings, applyEarcons } from './earcon-settings';
 import { InputError } from '@ovh/core/contracts';
@@ -29,6 +28,7 @@ import { applyCallLimits, callLimits } from './call-limits';
 import { updateWorkspaceSettings, type BrowserGroups } from './workspace-settings';
 import { applyModelRoles, loadModelRoles, updateModelRoles } from './model-role-connections';
 import { modelRoles } from './model-roles';
+import { mergedProfile, validateModelAccess } from './live-settings-profile';
 
 type Profile = RuntimeConfig['profile'];
 type AfterSave = (before: Profile, after: Profile) => Promise<LiveSelectionStatus | undefined>;
@@ -56,29 +56,6 @@ export function configuredLiveSettings(
     { summaryAccess: summaryAccess(secrets) },
   );
   return liveSettings(loaded.config, loaded, earconPaths, registry, listModels);
-}
-
-async function validateModelAccess(
-  value: LiveSettingsInput,
-  listModels: ModelList,
-  base: Profile,
-  next: LiveSettingsInput,
-) {
-  const profile = mergedProfile(base, next);
-  applyModelRoles(profile, next.modelRoles);
-  const requiresAccess =
-    value.modelRoles?.summaries === true ||
-    value.modelRoles?.titles === 'summary' ||
-    (value.modelRoles?.summary?.credentialSource &&
-      (summariesEnabled(profile) || profile.conversation_title_model === 'summary'));
-  if (requiresAccess && listModels.summaryAccess) {
-    const access = await listModels.summaryAccess(base, profile);
-    if (!access.available)
-      throw new InputError(
-        access.problem ??
-          'The summary API key is unavailable. Set up an existing compatible connection first.',
-      );
-  }
 }
 
 type SettingsLocation = Pick<ReturnType<typeof configuration>, 'home' | 'cwd'> & {
@@ -609,16 +586,6 @@ function adapterSettingOrigin(config: EffectiveConfig, id: string, key: string) 
       ? config.origins[originPath(id, 'options.responses.reasoning.effort')]
       : undefined;
   return config.origins[originPath(id, key)] ?? nestedOrigin ?? 'defaults';
-}
-
-function mergedProfile(base: Profile, overrides: LiveSettingsInput): Profile {
-  const profile = structuredClone(base);
-  if (overrides.adapter) profile.live.adapter = overrides.adapter;
-  const adapters = new Map(Object.entries(profile.live.adapters ?? {}));
-  for (const [id, block] of Object.entries(overrides.adapters ?? {}))
-    adapters.set(id, { ...adapters.get(id), ...block.values });
-  profile.live.adapters = Object.fromEntries(adapters);
-  return profile;
 }
 
 function applySettings(

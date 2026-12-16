@@ -108,12 +108,20 @@ function reasoningChoice(profile: Profile, role: Connection, model: string) {
   );
 }
 
-function validateConnection(profile: Profile, role: Connection, change: ModelConnectionOverride) {
+function validateCredentialSource(
+  profile: Profile,
+  role: Connection,
+  change: ModelConnectionOverride,
+) {
   if (
     change.credentialSource &&
     (role !== 'summary' || !summaryCredentialSources(profile).includes(change.credentialSource))
   )
     throw new InputError('Choose an existing compatible summary credential source.');
+}
+
+function validateConnection(profile: Profile, role: Connection, change: ModelConnectionOverride) {
+  validateCredentialSource(profile, role, change);
   const models = selectableModels(profile, role);
   const model = change.model ?? models[0];
   const supported =
