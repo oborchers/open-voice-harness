@@ -254,8 +254,10 @@ checked reasoning choices above. Other dispatcher endpoints retain their
 profile configuration because their model and effort choices are not verified
 by that matrix. A Responses summary can use its profile model or GPT-6 Luna,
 which has built-in context and token-price evidence. Other summary models can
-be configured in the profile with their own evidence. The browser does not
-create a connection or guess model capabilities from a catalog name.
+be configured in the profile with their own evidence. The browser can reuse native OpenAI credential references for an optional
+summary and title connection. Summaries remain off until explicitly enabled.
+Model titles can use this connection while summaries are off. Custom endpoints
+keep their own metadata, with no price or context assumptions from a model name.
 `model-roles.test.ts` inspects text and summary requests using isolated
 GPT-Live and Gemini Live peers.
 

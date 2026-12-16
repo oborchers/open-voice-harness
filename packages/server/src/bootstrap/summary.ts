@@ -15,8 +15,10 @@ import { ConversationSummaryWorker } from '../ingress/conversation-summary';
 import { scheduler } from '../platform/provider';
 import { identity } from '../platform/runtime';
 import { summaryTransport } from '../platform/summary';
+import { compatibleSummaryCredential, summariesEnabled } from './summary-connection';
 
 export function summaryModelId(profile: RuntimeConfig['profile']) {
+  if (!summariesEnabled(profile)) return;
   if (profile.summary?.adapter === 'responses')
     return profile.summary.model ?? summaryDefaults.model;
   if (profile.summary?.adapter === fakeSummaryAdapter) return fakeSummaryAdapter;
@@ -25,6 +27,7 @@ export function summaryModelId(profile: RuntimeConfig['profile']) {
 export function validateSummaryProfile(profile: RuntimeConfig['profile']): void {
   const config = profile.summary;
   if (!config || config.adapter === 'none') return;
+  validateSummaryCredential(profile);
   if (!['responses', fakeSummaryAdapter].includes(config.adapter))
     throw new Error('Unknown conversation summarizer');
   const model = config.model ?? summaryDefaults.model;
@@ -47,6 +50,12 @@ export function validateSummaryProfile(profile: RuntimeConfig['profile']): void 
     throw new Error('Custom summary model requires its context window in tokens');
 }
 
+function validateSummaryCredential(profile: RuntimeConfig['profile']) {
+  const source = profile.summary?.credentialSource;
+  if (source && !compatibleSummaryCredential(profile, source))
+    throw new Error('Summary credential source requires its existing native OpenAI connection');
+}
+
 export function conversationSummary(
   store: Store,
   id: SessionId,
@@ -56,7 +65,7 @@ export function conversationSummary(
 ): ConversationSummaryWorker | undefined {
   validateSummaryProfile(profile);
   const config = profile.summary;
-  if (!config || config.adapter === 'none') return;
+  if (!config || !summariesEnabled(profile)) return;
   const model = config.model ?? summaryDefaults.model;
   const priceSource =
     config.inputUsdPerMillion !== undefined || config.outputUsdPerMillion !== undefined

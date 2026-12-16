@@ -1,4 +1,6 @@
 import { workspaceSecrets } from './secrets';
+import { summariesEnabled } from './summary-connection';
+import { summaryAccess, type SummaryAccess } from './summary-access';
 import { earconSettings, applyEarcons } from './earcon-settings';
 import { InputError } from '@ovh/core/contracts';
 import type {
@@ -30,7 +32,9 @@ import { modelRoles } from './model-roles';
 
 type Profile = RuntimeConfig['profile'];
 type AfterSave = (before: Profile, after: Profile) => Promise<LiveSelectionStatus | undefined>;
-type ModelList = (definition: RegisteredLiveAdapter, fetch?: boolean) => Promise<string[]>;
+type ModelList = ((definition: RegisteredLiveAdapter, fetch?: boolean) => Promise<string[]>) & {
+  summaryAccess?: (base: Profile, profile: Profile) => Promise<SummaryAccess>;
+};
 type DefinitionMap = ReadonlyMap<string, RegisteredLiveAdapter>;
 
 export function settingsPath(home: string, cwd: string, profile: string): string {
@@ -43,16 +47,38 @@ export function configuredLiveSettings(
   ports: RuntimePorts = {},
   earconPaths: Record<string, string> = {},
 ) {
-  return liveSettings(
-    loaded.config,
-    loaded,
-    earconPaths,
-    registry,
+  const secrets = workspaceSecrets(loaded, ports.secrets);
+  const listModels = Object.assign(
     liveModels(loaded.config.values.profile, {
-      ...workspaceSecrets(loaded, ports.secrets),
+      ...secrets,
       ...(ports.liveModelGet ? { catalogGet: ports.liveModelGet } : {}),
     }),
+    { summaryAccess: summaryAccess(secrets) },
   );
+  return liveSettings(loaded.config, loaded, earconPaths, registry, listModels);
+}
+
+async function validateModelAccess(
+  value: LiveSettingsInput,
+  listModels: ModelList,
+  base: Profile,
+  next: LiveSettingsInput,
+) {
+  const profile = mergedProfile(base, next);
+  applyModelRoles(profile, next.modelRoles);
+  const requiresAccess =
+    value.modelRoles?.summaries === true ||
+    value.modelRoles?.titles === 'summary' ||
+    (value.modelRoles?.summary?.credentialSource &&
+      (summariesEnabled(profile) || profile.conversation_title_model === 'summary'));
+  if (
+    requiresAccess &&
+    listModels.summaryAccess &&
+    !(await listModels.summaryAccess(base, profile)).available
+  )
+    throw new InputError(
+      'The summary API key is unavailable. Set up an existing compatible connection first.',
+    );
 }
 
 type SettingsLocation = Pick<ReturnType<typeof configuration>, 'home' | 'cwd'> & {
@@ -140,6 +166,7 @@ export function liveSettings(
         ),
       );
       const next = nextLiveSettings(overrides, value, changes, base.values.profile);
+      await validateModelAccess(value, listModels, base.values.profile, next);
       validateSelections(registry, mergedProfile(base.values.profile, next), changes);
       const before = config.values.profile;
       save({ live: next });
@@ -287,6 +314,7 @@ async function publicSettings(
       snapshot,
       saved.modelRoles,
       registry.resolveLive(snapshot.values.profile),
+      await listModels.summaryAccess?.(base.values.profile, snapshot.values.profile),
     ),
     applies: 'next-call',
   };

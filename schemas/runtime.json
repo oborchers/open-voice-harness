@@ -6178,6 +6178,17 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Enable conversation summaries. Existing explicitly configured summarizers remain enabled when omitted."
+        },
+        "credentialSource": {
+          "enum": [
+            "dispatcher",
+            "live-gpt"
+          ],
+          "description": "Reuse the existing native OpenAI connection credential binding without copying its value. Omit for a separate summary credential."
+        },
         "adapter": {
           "type": "string",
           "minLength": 1
@@ -9418,6 +9429,13 @@
       "description": "Browser overrides of configured connections. Supplied connection blocks replace their overrides. Null restores the profile.",
       "additionalProperties": false,
       "properties": {
+        "summaries": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "Enable or disable conversation summaries. Null restores the profile choice."
+        },
         "dispatcher": {
           "oneOf": [{ "$ref": "#/$defs/ModelConnectionOverride" }, { "type": "null" }]
         },
@@ -9427,10 +9445,12 @@
         "titles": { "enum": ["off", "text", "summary", null] }
       }
     },
+    "SummaryCredentialSource": { "enum": ["summary", "dispatcher", "live-gpt"] },
     "ModelConnectionOverride": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "credentialSource": { "$ref": "#/$defs/SummaryCredentialSource" },
         "model": { "type": "string", "minLength": 1 },
         "reasoningEffort": {
           "description": "Use provider-default to omit the effort from requests. Omit the override to inherit it for the configured model.",
@@ -9482,6 +9502,47 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "summaryEnablement": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "credentialChoices": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "source": { "$ref": "#/$defs/SummaryCredentialSource" },
+                  "available": { "type": "boolean" },
+                  "sharedWith": { "type": "array", "items": { "$ref": "#/$defs/SummaryCredentialSource" } }
+                },
+                "required": ["source", "available"]
+              }
+            },
+            "credentialSource": { "enum": ["summary", "dispatcher", "live-gpt"] },
+            "enabled": {
+              "type": "boolean"
+            },
+            "inherited": {
+              "type": "boolean"
+            },
+            "overridden": {
+              "type": "boolean"
+            },
+            "available": {
+              "type": "boolean"
+            },
+            "problem": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "enabled",
+            "inherited",
+            "overridden",
+            "available"
+          ]
+        },
         "dispatcher": { "$ref": "#/$defs/ModelConnectionSettings" },
         "summary": { "$ref": "#/$defs/ModelConnectionSettings" },
         "summaries": { "enum": ["model", "local", "off"] },

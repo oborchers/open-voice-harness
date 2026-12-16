@@ -73,28 +73,8 @@ export function LiveOptions({ part, settings, changes, folder, navigate }: LiveO
     );
   return (
     <section aria-labelledby="live-settings-heading" className="space-y-5">
-      <h3 id="live-settings-heading" className="sr-only">
-        {part === 'models' ? 'Provider and model' : 'Voice and turn detection'}
-      </h3>
-      <p className="text-xs text-muted">
-        {part === 'voice'
-          ? 'Changes apply to the next call in this working folder.'
-          : 'Model choices are saved for this working folder.'}
-      </p>
-      {part === 'models' && status.notice && (
-        <ModelSaveStatus notice={status.notice} failed={status.failed} />
-      )}
-      {part === 'models' && (
-        <section className="space-y-3" aria-label="Live conversation">
-          <div className="space-y-1">
-            <h4 className="text-sm font-medium">Live conversation</h4>
-            <p className="text-xs text-muted">
-              Listens and speaks during your call. Choose the provider and voice model below.
-            </p>
-          </div>
-          <VoiceProvider {...{ settings, current, changes, navigate }} />
-        </section>
-      )}
+      <LiveHeading part={part} status={status} />
+      {part === 'models' && <LiveConversation {...{ settings, current, changes, navigate }} />}
       <AdapterFields
         key={`${part}:${settings.selected}`}
         part={part}
@@ -117,22 +97,9 @@ export function LiveOptions({ part, settings, changes, folder, navigate }: LiveO
             <ModelRoles
               settings={settings}
               changes={changes}
-              typedDelivery={current.descriptor.settings
-                .filter((field) => field.key === 'typedInput')
-                .map((field) => (
-                  <div key={field.key} className="space-y-2">
-                    <AdapterSetting
-                      field={field}
-                      value={current.values[field.key]}
-                      disabled={status.busy}
-                      change={(value) => change(field.key, value)}
-                    />
-                    <p className="text-xs text-muted">
-                      Choose who answers plain text sent during a call. Attached files always use
-                      the text model. Changes apply to the next call.
-                    </p>
-                  </div>
-                ))}
+              typedDelivery={
+                <TypedDelivery settings={current} disabled={status.busy} change={change} />
+              }
             />
           )
         }
@@ -145,6 +112,84 @@ export function LiveOptions({ part, settings, changes, folder, navigate }: LiveO
         disabled={!resetLanguage && !Object.keys(current.overrides).some((key) => here.has(key))}
       />
     </section>
+  );
+}
+
+function LiveHeading({ part, status }: { part: Part; status: LivePreferences['status'] }) {
+  return (
+    <>
+      <h3 id="live-settings-heading" className="sr-only">
+        {part === 'models' ? 'Provider and model' : 'Voice and turn detection'}
+      </h3>
+      <p className="text-xs text-muted">
+        {part === 'voice'
+          ? 'Changes apply to the next call in this working folder.'
+          : 'Model choices are saved for this working folder.'}
+      </p>
+      {part === 'models' && status.notice && (
+        <ModelSaveStatus notice={status.notice} failed={status.failed} />
+      )}
+    </>
+  );
+}
+
+function LiveConversation({
+  settings,
+  current,
+  changes,
+  navigate,
+}: {
+  settings: LiveSettings;
+  current: LiveSettings['adapters'][number];
+  changes: LivePreferences;
+  navigate: (path: string) => void;
+}) {
+  return (
+    <section className="space-y-3" aria-label="Live conversation">
+      <div className="space-y-1">
+        <h4 className="text-sm font-medium">Live conversation</h4>
+        <p className="text-xs text-muted">
+          Listens and speaks during your call. Choose the provider and voice model below.
+        </p>
+      </div>
+      <VoiceProvider {...{ settings, current, changes, navigate }} />
+      {settings.modelRoles?.callControl.source === 'voice' && (
+        <p className="text-xs text-muted">
+          The voice model also handles tool decisions during calls.
+        </p>
+      )}
+    </section>
+  );
+}
+
+function TypedDelivery({
+  settings,
+  disabled,
+  change,
+}: {
+  settings: LiveSettings['adapters'][number];
+  disabled: boolean;
+  change: (key: string, value: AdapterSettingValue | undefined) => void;
+}) {
+  const field = settings.descriptor.settings.find(({ key }) => key === 'typedInput');
+  if (
+    !field ||
+    (field.visibleWhen && settings.values[field.visibleWhen.key] !== field.visibleWhen.value)
+  )
+    return null;
+  return (
+    <div className="space-y-2">
+      <AdapterSetting
+        field={field}
+        value={settings.values[field.key]}
+        disabled={disabled}
+        change={(value) => change(field.key, value)}
+      />
+      <p className="text-xs text-muted">
+        Choose who answers plain text sent during a call. Attached files always use the text model.
+        Changes apply to the next call.
+      </p>
+    </div>
   );
 }
 
@@ -172,9 +217,8 @@ function renderReasoning(settings: LiveSettings, save: LivePreferences['save'], 
     <section className="space-y-3">
       <h4 className="text-sm font-medium">Call reasoning</h4>
       <p className="text-xs text-muted">
-        A text model can help the voice model think through a request or use tools during a call.
-        This is separate from the model that listens and speaks. Model requests use your provider
-        credit.
+        When the voice model asks for help, this text model can reason through a request or use
+        tools. The voice model still listens and speaks. Provider usage may incur costs.
       </p>
       <ReasoningTiming {...timing} />
       <ReasoningControls settings={selection} save={save} disabled={disabled} />
@@ -239,7 +283,6 @@ function AdapterFields({
 }) {
   const visible = settings.descriptor.settings.filter(
     (field) =>
-      field.key !== 'typedInput' &&
       partOf(field) === part &&
       (!field.visibleWhen || settings.values[field.visibleWhen.key] === field.visibleWhen.value),
   );
@@ -252,7 +295,8 @@ function AdapterFields({
       ))}
       {groups.map(({ id, title }) => {
         const fields = visible.filter(
-          (field) => !isReasoning(field) && (field.group ?? 'voice') === id,
+          (field) =>
+            field.key !== 'typedInput' && !isReasoning(field) && (field.group ?? 'voice') === id,
         );
         const heading = id === 'voice' && part === 'models' ? 'Model' : title;
         return (

@@ -1,0 +1,363 @@
+import { afterEach, expect, test } from 'bun:test';
+import type { LiveSettings, LiveSettingsInput, SecretSlotList } from '@ovh/core/contracts';
+import { conversationId } from '@ovh/core';
+import { readUsage } from '@ovh/server';
+import { startTestRuntime } from '../fixtures/runtime';
+import { client, provider } from './live-tool-helper';
+import { cleanup, workspace } from './mcp-helpers';
+
+afterEach(() => {
+  for (const close of cleanup.splice(0).reverse()) close();
+});
+
+const native = `
+[profile]
+prompt="Summary enablement fixture"
+[profile.live]
+adapter="gpt-live"
+[profile.live.adapters.gpt-live]
+transport="websocket"
+responsesModel="gpt-6-luna"
+[profile.live.adapters.gpt-live.secrets]
+api_key="env:SHARED"
+[profile.dispatcher]
+adapter="openai"
+model="gpt-6-luna"
+api_key="env:SHARED"
+`;
+
+function fixture(profile = native, available = true) {
+  const options = workspace(profile);
+  const voice = provider();
+  const titles: Record<string, unknown>[] = [];
+  const summaries: Record<string, unknown>[] = [];
+  const writes: string[] = [];
+  let catalogs = 0;
+  const ports: NonNullable<Parameters<typeof startTestRuntime>[1]> = {
+    liveSockets: voice.factory,
+    secrets: {
+      registry: new Map([
+        [
+          'env',
+          {
+            get: (name) =>
+              Promise.resolve(available && name === 'SHARED' ? 'synthetic-shared' : undefined),
+            set: (name) => {
+              writes.push(name);
+              return Promise.resolve();
+            },
+          },
+        ],
+      ]),
+    },
+    liveModelGet: () => {
+      catalogs++;
+      return Promise.resolve({ data: [{ id: 'gpt-6-luna' }, { id: 'gpt-live-1.1' }] });
+    },
+    textModelHttp: (_url, init) => {
+      if (typeof init?.body !== 'string') throw Error('Expected JSON request');
+      const body = JSON.parse(init.body) as Record<string, unknown>;
+      titles.push(body);
+      expect(new Headers(init?.headers).get('authorization')).toBe('Bearer synthetic-shared');
+      return Promise.resolve(
+        Response.json({
+          id: 'title-fixture',
+          created_at: 1,
+          status: 'completed',
+          model: body['model'],
+          output: [
+            {
+              type: 'message',
+              role: 'assistant',
+              id: 'title-message',
+              content: [{ type: 'output_text', text: 'Printer comparison', annotations: [] }],
+            },
+          ],
+          usage: { input_tokens: 40, output_tokens: 5, total_tokens: 45 },
+        }),
+      );
+    },
+    summaryTransport: {
+      send: (body) => {
+        const request = JSON.parse(body) as Record<string, unknown>;
+        summaries.push(request);
+        return Promise.resolve({
+          status: 'completed',
+          model: request['model'],
+          output: [
+            {
+              type: 'message',
+              content: [
+                {
+                  type: 'output_text',
+                  text: '{"conversation":"Compared printers","important":"Choose tomorrow"}',
+                },
+              ],
+            },
+          ],
+          usage: { input_tokens: 40, output_tokens: 10 },
+        });
+      },
+    },
+  };
+  let app = startTestRuntime(options, ports);
+  cleanup.push(() => app.close());
+  const settings = async (input?: LiveSettingsInput) =>
+    fetch(new URL('/v1/settings/live?catalog=false', app.url), {
+      method: input ? 'PUT' : 'GET',
+      headers: { Origin: new URL(app.url).origin, 'Content-Type': 'application/json' },
+      ...(input ? { body: JSON.stringify(input) } : {}),
+    });
+  return {
+    get app() {
+      return app;
+    },
+    voice,
+    folder: options.cwd,
+    options,
+    titles,
+    summaries,
+    writes,
+    get catalogs() {
+      return catalogs;
+    },
+    settings,
+    async read(input?: LiveSettingsInput) {
+      const result = await settings(input);
+      expect(result.status).toBe(200);
+      return (await result.json()) as LiveSettings;
+    },
+    restart() {
+      app.close();
+      app = startTestRuntime(options, ports);
+    },
+  };
+}
+
+async function until(check: () => boolean) {
+  for (let i = 0; i < 1400; i++) {
+    if (check()) return;
+    await Bun.sleep(5);
+  }
+  expect(check()).toBe(true);
+}
+
+test('inspection leaves summaries off and model titles reuse shared credentials independently', async () => {
+  const f = fixture();
+  const initial = await f.read();
+  expect(initial.modelRoles).toMatchObject({
+    summaries: 'off',
+    summaryEnablement: { enabled: false, inherited: false, overridden: false, available: true },
+    summary: { model: 'gpt-6-luna' },
+    titles: { selected: 'off', available: ['text', 'summary'] },
+  });
+  expect(f.app.config.values.profile.summary).toMatchObject({
+    enabled: false,
+    credentialSource: 'dispatcher',
+  });
+  expect(f.titles).toHaveLength(0);
+  expect(f.summaries).toHaveLength(0);
+  expect(f.voice.requests).toHaveLength(0);
+  expect(f.catalogs).toBe(0);
+  const changed = await f.read({ modelRoles: { titles: 'summary' } });
+  expect(changed.modelRoles?.summaries).toBe('off');
+  const response = await fetch(new URL('/v1/settings/secrets', f.app.url));
+  const keys = (await response.json()) as SecretSlotList;
+  const shared = keys.providers!.find((p) => p.reference === 'summary.api_key')!;
+  expect(shared.shared).toContain('dispatcher.api_key');
+  expect(shared.shared).toContain('live.gpt-live.api_key');
+  expect(shared.use).toContain('conversation titles');
+  f.restart();
+  expect((await f.read()).modelRoles?.summaryEnablement?.enabled).toBe(false);
+  await client(f.app.url, cleanup);
+  f.voice.receive({ type: 'session.input_transcript.delta', delta: 'Compare printer prices' });
+  f.voice.receive({ type: 'session.output_transcript.delta', delta: 'Compare their ink costs.' });
+  await until(() => f.titles.length === 1);
+  expect(f.titles[0]).toMatchObject({ model: 'gpt-6-luna', max_output_tokens: 128 });
+  const session = f.app.store.conversations.selected(f.folder)!;
+  await until(
+    () =>
+      f.app.store.conversations.get(f.folder, conversationId(session)).title ===
+      'Printer comparison',
+  );
+  const evidence = readUsage(f.options, {
+    from: new Date(Date.now() - 60_000).toISOString(),
+    until: new Date(Date.now() + 60_000).toISOString(),
+    offset: 0,
+  }).evidence.find((item) => item.source === 'title');
+  expect(evidence).toMatchObject({
+    model: 'gpt-6-luna',
+    estimated: true,
+  });
+  expect(evidence?.usd).toBeCloseTo((40 * 0.1 + 5 * 0.5) / 1_000_000, 12);
+  expect(f.summaries).toHaveLength(0);
+  expect(f.writes).toEqual([]);
+});
+
+test('explicit summary opt-in sends its selected strict JSON model and persisted opt-out survives restart', async () => {
+  const f = fixture();
+  const enabled = await f.read({
+    modelRoles: { summaries: true, summary: { model: 'gpt-6-luna', reasoningEffort: 'high' } },
+  });
+  expect(enabled.modelRoles?.summaryEnablement).toMatchObject({
+    enabled: true,
+    inherited: false,
+    overridden: true,
+  });
+  expect(f.titles).toHaveLength(0);
+  expect(f.summaries).toHaveLength(0);
+  f.restart();
+  expect((await f.read()).modelRoles?.summaryEnablement?.enabled).toBe(true);
+  await client(f.app.url, cleanup);
+  f.voice.receive({ type: 'session.input_transcript.delta', delta: 'Compare printer prices' });
+  await until(() => f.summaries.length === 1);
+  expect(f.summaries[0]).toMatchObject({
+    model: 'gpt-6-luna',
+    reasoning: { effort: 'high' },
+    text: { format: { type: 'json_schema', strict: true } },
+  });
+  expect(f.app.config.values.profile.summary?.model).toBe('gpt-6-luna');
+  await f.read({ modelRoles: { summaries: false } });
+  f.restart();
+  const off = await f.read();
+  expect(off.modelRoles).toMatchObject({
+    summaries: 'off',
+    summary: { model: 'gpt-6-luna' },
+    summaryEnablement: { enabled: false, overridden: true },
+  });
+  expect(f.summaries).toHaveLength(1);
+  expect(f.titles).toHaveLength(0);
+  expect(f.writes).toEqual([]);
+}, 10000);
+
+test('missing credentials are separate from model availability and never activate paid work', async () => {
+  const f = fixture(native, false);
+  const settings = await f.read();
+  expect(settings.modelRoles?.summaryEnablement).toMatchObject({
+    enabled: false,
+    available: false,
+  });
+  expect(settings.modelRoles?.summaryEnablement?.problem).toContain('API key');
+  expect(settings.modelRoles?.summary?.choices.some((c) => c.model === 'gpt-6-luna')).toBe(true);
+  expect(settings.modelRoles?.titles.available).not.toContain('summary');
+  expect((await f.settings({ modelRoles: { titles: 'summary' } })).status).toBe(400);
+  expect((await f.settings({ modelRoles: { summaries: true } })).status).toBe(400);
+  expect(f.summaries).toHaveLength(0);
+  expect(f.titles).toHaveLength(0);
+  expect(f.voice.requests).toHaveLength(0);
+});
+
+test('shared references offer one source and changing a source with opt-in uses the proposed available voice binding', async () => {
+  const shared = fixture();
+  const initial = await shared.read();
+  expect(initial.modelRoles?.summaryEnablement?.credentialChoices).toEqual([
+    { source: 'dispatcher', available: true, sharedWith: ['live-gpt'] },
+  ]);
+  const mixed = fixture(
+    native.replace(
+      'model="gpt-6-luna"\napi_key="env:SHARED"',
+      'model="gpt-6-luna"\napi_key="env:ABSENT"',
+    ),
+  );
+  const before = await mixed.read();
+  expect(before.modelRoles?.summaryEnablement).toMatchObject({
+    available: false,
+    credentialSource: 'dispatcher',
+  });
+  expect(before.modelRoles?.summaryEnablement?.credentialChoices).toEqual([
+    { source: 'dispatcher', available: false },
+    { source: 'live-gpt', available: true },
+  ]);
+  expect(before.modelRoles?.titles.available).not.toContain('summary');
+  const switched = await mixed.read({
+    modelRoles: { summary: { credentialSource: 'live-gpt' }, summaries: true, titles: 'summary' },
+  });
+  expect(switched.modelRoles?.summaryEnablement).toMatchObject({
+    available: true,
+    enabled: true,
+    credentialSource: 'live-gpt',
+  });
+  mixed.restart();
+  expect((await mixed.read()).modelRoles?.summaryEnablement).toMatchObject({
+    available: true,
+    enabled: true,
+    credentialSource: 'live-gpt',
+  });
+  expect(mixed.app.config.values.profile.summary?.credentialSource).toBe('live-gpt');
+  expect(mixed.summaries).toHaveLength(0);
+  expect(mixed.titles).toHaveLength(0);
+  expect(mixed.writes).toEqual([]);
+});
+
+test('a missing separate summary key never falls back until its source is explicitly changed', async () => {
+  const f = fixture(
+    native +
+      '\n[profile.summary]\nadapter="responses"\napi_key="env:ABSENT"\nmodel="gpt-6-luna"\ninstructions="Keep the separate summary instructions"\n',
+  );
+  const initial = await f.read();
+  expect(initial.modelRoles?.summaryEnablement).toMatchObject({
+    available: false,
+    credentialSource: 'summary',
+    enabled: true,
+  });
+  expect(initial.modelRoles?.titles.available).toContain('text');
+  expect(initial.modelRoles?.titles.available).not.toContain('summary');
+  expect((await f.settings({ modelRoles: { titles: 'summary' } })).status).toBe(400);
+  const alternate = await f.read({
+    modelRoles: { summary: { credentialSource: 'live-gpt' }, titles: 'summary', summaries: false },
+  });
+  expect(alternate.modelRoles?.summaryEnablement).toMatchObject({
+    credentialSource: 'live-gpt',
+    available: true,
+    enabled: false,
+  });
+  expect(f.app.config.values.profile.summary).toMatchObject({
+    api_key: 'env:ABSENT',
+    instructions: 'Keep the separate summary instructions',
+    model: 'gpt-6-luna',
+    credentialSource: 'live-gpt',
+  });
+  f.restart();
+  expect((await f.read()).modelRoles?.summaryEnablement?.credentialSource).toBe('live-gpt');
+  await f.read({ modelRoles: { summary: { credentialSource: 'summary' }, titles: 'off' } });
+  expect(f.app.config.values.profile.summary?.credentialSource).toBeUndefined();
+  expect((await f.read()).modelRoles?.summaryEnablement?.available).toBe(false);
+  expect(f.summaries).toHaveLength(0);
+  expect(f.titles).toHaveLength(0);
+  expect(f.writes).toEqual([]);
+});
+
+test('an exact native dispatcher model with configured rates is available for actual JSON summaries', async () => {
+  const f = fixture(
+    native.replace(
+      'model="gpt-6-luna"\napi_key="env:SHARED"',
+      'model="gpt-6.1-terra"\napi_key="env:SHARED"\ncontext_window_tokens=4096\ninput_cost_per_token=0.000002\noutput_cost_per_token=0.000008',
+    ),
+  );
+  expect(
+    (await f.read()).modelRoles?.summary?.choices.some(
+      (choice) => choice.model === 'gpt-6.1-terra' && choice.titleEligible,
+    ),
+  ).toBe(true);
+  await f.read({
+    modelRoles: {
+      summary: { model: 'gpt-6.1-terra' },
+      dispatcher: { model: 'gpt-6.2-sol' },
+      summaries: true,
+    },
+  });
+  expect(f.app.config.values.profile.summary).toMatchObject({
+    model: 'gpt-6.1-terra',
+    contextWindowTokens: 4096,
+    inputUsdPerMillion: 2,
+    outputUsdPerMillion: 8,
+  });
+  f.restart();
+  await client(f.app.url, cleanup);
+  f.voice.receive({ type: 'session.input_transcript.delta', delta: 'Compare printer prices' });
+  await until(() => f.summaries.length === 1);
+  expect(f.summaries[0]).toMatchObject({
+    model: 'gpt-6.1-terra',
+    text: { format: { type: 'json_schema', strict: true } },
+  });
+}, 10000);

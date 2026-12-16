@@ -18,6 +18,11 @@ import {
   validateResponsesEffort,
 } from '@ovh/live';
 import { validateSummaryProfile } from './summary';
+import {
+  summaryConnection,
+  summaryModelEvidence,
+  summaryCredentialSources,
+} from './summary-connection';
 import { titleCredentialReference, titleModelEvidence } from './title-model';
 
 type Profile = RuntimeConfig['profile'];
@@ -41,7 +46,7 @@ function adjustDispatcher(base: ModelConfig, change: ModelConnectionOverride): M
   return config;
 }
 
-function adjustSummary(base: Summary, change: ModelConnectionOverride): Summary {
+function adjustSummary(base: Summary, change: ModelConnectionOverride, profile: Profile): Summary {
   const config = { ...base };
   const inherited = base.model ?? summaryDefaults.model;
   if (change.model !== undefined && change.model !== inherited) {
@@ -53,14 +58,26 @@ function adjustSummary(base: Summary, change: ModelConnectionOverride): Summary 
   }
   if (change.reasoningEffort === 'provider-default') delete config.reasoningEffort;
   else if (change.reasoningEffort !== undefined) config.reasoningEffort = change.reasoningEffort;
+  if (change.credentialSource === 'summary') delete config.credentialSource;
+  else if (change.credentialSource) config.credentialSource = change.credentialSource;
+  const evidence = summaryModelEvidence(profile, config.model ?? summaryDefaults.model);
+  for (const [key, value] of Object.entries(evidence ?? {}))
+    if (config[key as keyof typeof evidence] === undefined) Object.assign(config, { [key]: value });
   return config;
 }
 
 function selectableModels(profile: Profile, role: Connection): string[] {
   if (role === 'summary') {
-    const config = profile.summary;
+    const config = summaryConnection(profile);
     if (config?.adapter !== 'responses') return [];
-    return [...new Set([config.model ?? summaryDefaults.model, summaryDefaults.model])];
+    const model = profile.dispatcher?.model;
+    return [
+      ...new Set([
+        config.model ?? summaryDefaults.model,
+        summaryDefaults.model,
+        ...(model && summaryModelEvidence(profile, model) ? [model] : []),
+      ]),
+    ];
   }
   const config = profile.dispatcher;
   if (!config) return [];
@@ -69,7 +86,7 @@ function selectableModels(profile: Profile, role: Connection): string[] {
 
 function connectionConfig(profile: Profile, role: Connection, model: string) {
   if (role === 'dispatcher') return adjustDispatcher(profile.dispatcher!, { model });
-  return summaryTextConfig(adjustSummary(profile.summary!, { model }));
+  return summaryTextConfig(adjustSummary(summaryConnection(profile)!, { model }, profile));
 }
 
 function reasoningChoice(profile: Profile, role: Connection, model: string) {
@@ -79,6 +96,11 @@ function reasoningChoice(profile: Profile, role: Connection, model: string) {
 }
 
 function validateConnection(profile: Profile, role: Connection, change: ModelConnectionOverride) {
+  if (
+    change.credentialSource &&
+    (role !== 'summary' || !summaryCredentialSources(profile).includes(change.credentialSource))
+  )
+    throw new InputError('Choose an existing compatible summary credential source.');
   const models = selectableModels(profile, role);
   const model = change.model ?? models[0];
   if (!model || !models.includes(model))
@@ -90,7 +112,10 @@ function validateConnection(profile: Profile, role: Connection, change: ModelCon
       validateResponsesEffort(model, change.reasoningEffort);
   }
   if (role === 'summary')
-    validateSummaryProfile({ ...profile, summary: adjustSummary(profile.summary!, change) });
+    validateSummaryProfile({
+      ...profile,
+      summary: adjustSummary(summaryConnection(profile)!, change, profile),
+    });
 }
 
 export function applyModelRoles(
@@ -98,14 +123,21 @@ export function applyModelRoles(
   overrides: ModelRoleOverrides | undefined,
   origins?: Record<string, string>,
 ) {
-  const { dispatcher, summary, titles } = overrides ?? {};
+  const { dispatcher, summary, summaries, titles } = overrides ?? {};
+  const connectionProfile = { ...profile };
+  const connection = summaryConnection(profile);
+  if (connection) profile.summary = { ...connection };
   if (dispatcher && profile.dispatcher) {
     profile.dispatcher = adjustDispatcher(profile.dispatcher, dispatcher);
     markConnection(origins, 'dispatcher', dispatcher, 'reasoning_effort');
   }
   if (summary && profile.summary?.adapter === 'responses') {
-    profile.summary = adjustSummary(profile.summary, summary);
+    profile.summary = adjustSummary(profile.summary, summary, connectionProfile);
     markConnection(origins, 'summary', summary, 'reasoningEffort');
+  }
+  if (summaries != null && profile.summary && profile.summary.adapter !== 'none') {
+    profile.summary.enabled = summaries;
+    if (origins) origins['profile.summary.enabled'] = 'browser-settings';
   }
   if (titles != null) {
     profile.conversation_title_model = titles;
@@ -134,8 +166,11 @@ function normalizeConnection(
   validateConnection(base, role, change);
   const model = change.model === selectableModels(base, role)[0] ? undefined : change.model;
   const { reasoningEffort } = change;
-  if (model === undefined && reasoningEffort === undefined) return;
+  const { credentialSource } = change;
+  if (model === undefined && reasoningEffort === undefined && credentialSource === undefined)
+    return;
   return {
+    ...(credentialSource === undefined ? {} : { credentialSource }),
     ...(model === undefined ? {} : { model }),
     ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
   };
@@ -154,6 +189,7 @@ export function loadModelRoles(base: Profile, saved: ModelRoleOverrides | undefi
     }
   }
   if (saved?.titles != null) overrides.titles = saved.titles;
+  if (saved?.summaries != null) overrides.summaries = saved.summaries;
   return overrides;
 }
 
@@ -171,6 +207,12 @@ export function updateModelRoles(
   }
   if (input.titles === null) delete next.titles;
   else if (input.titles !== undefined) next.titles = input.titles;
+  if (input.summaries === null) delete next.summaries;
+  else if (input.summaries !== undefined) {
+    if (input.summaries && !summaryConnection(base))
+      throw new InputError('Set up a compatible OpenAI connection before enabling summaries.');
+    next.summaries = input.summaries;
+  }
   validateTitleChange(base, saved, next, input);
   return next;
 }
@@ -235,7 +277,7 @@ function connectionEffort(base: EffectiveConfig, effective: EffectiveConfig, rol
   const read = (profile: Profile) =>
     role === 'dispatcher'
       ? configuredTextEffort(profile.dispatcher!)?.value
-      : profile.summary?.reasoningEffort;
+      : summaryConnection(profile)?.reasoningEffort;
   const path =
     role === 'dispatcher'
       ? 'profile.dispatcher.reasoning_effort'

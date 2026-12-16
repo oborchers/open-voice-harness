@@ -3572,12 +3572,37 @@ accept plain typed messages directly in the call. The `typedInput` and
 `callReasoning` fields keep their existing meanings.
 
 Send `modelRoles.dispatcher` or `modelRoles.summary` in a PUT to replace that
-connection's browser override. Only existing connections and published model
+connection's browser override. Existing connections and compatible native OpenAI
+credential references can supply the summary connection. Only published model
 and effort choices can be edited. A `null` connection restores its profile
 settings. Set `reasoningEffort` to `"provider-default"` to omit the effort from
 requests. New text-model requests use the saved connection. A running text turn
 keeps its model. Local call control and summaries keep their current connection
 until the next call. Built-in and external agents retain their own models.
+
+Send `modelRoles.summaries` as `true` to enable automatic summaries, `false`
+to disable them, or `null` to restore the profile choice. `summaryEnablement`
+reports the effective and inherited choices, override status and whether a
+compatible credential is available. Missing credentials have an actionable
+problem message. New profiles keep summaries off. An existing explicit summary
+configuration remains enabled unless `profile.summary.enabled = false`.
+A running call keeps its original summary worker until it ends.
+
+The harness can offer the native Responses summary connection using an existing
+OpenAI dispatcher or GPT-Live credential. `profile.summary.credentialSource`
+identifies that original connection (`dispatcher` or `live-gpt`), without copying
+its secret. An explicit independent summary credential remains independent.
+A disabled summary connection remains eligible for optional model titles.
+`summaryEnablement.credentialSource` names the existing connection used by
+summaries and summary-model titles. Shared key references have one source entry.
+When sources differ, `credentialChoices` offers explicit alternatives.
+Set `modelRoles.summary.credentialSource` to choose an existing source without
+copying its key. A missing configured source never silently changes payer.
+The saved source survives restart. Explicit summary configuration keeps its
+model, instructions and pricing when only its credential source changes.
+GPT-6 Luna has built-in context and price evidence only on the native OpenAI
+endpoint. Other models require their own verified evidence. A model catalog
+listing supplies neither prices nor context limits.
 
 Send `modelRoles.titles` as `"off"` for local titles, `"text"` to use the
 dispatcher, `"summary"` to use the Responses summary connection, or `null`

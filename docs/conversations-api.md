@@ -118,9 +118,10 @@ is opened, reading its ID returns 404.
 ## Optional topic titles
 
 Set `profile.conversation_title_model = "text"` to use the configured
-`profile.dispatcher`, or `"summary"` to use the configured Responses summary
-connection. Omit the setting or use `"off"` to use the local title. Text
-models need configured input and output token prices and a context window
+`profile.dispatcher`, or `"summary"` to use the Responses summary connection.
+Models settings can reuse an existing native OpenAI credential for this connection,
+including when automatic summaries are off. Omit the setting or use `"off"` to use the local title. Text
+models need verified input and output token prices and a context window
 before the harness can use them for titles. The title request uses the
 profile language and follows the selected connection's context and output
 limits and the summary connection's hourly budget when configured.

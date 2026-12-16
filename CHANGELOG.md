@@ -4,6 +4,8 @@
 
 ### Added
 
+- Models settings explain live conversation, call reasoning and text replies beside their controls. Choose how typed messages reach an ongoing call beside text settings. Explicitly enable or disable summaries using an existing compatible OpenAI connection, and choose model titles independently while summaries stay off. Local titles remain the default.
+
 - Open Inbox in the browser to inspect notices, open questions and recorded results. Remove outdated notices from the overview while retaining the original conversation and its delivery evidence.
 - Keep Archive at the bottom of conversation navigation while folders and recent conversations scroll. Find and copy the full working folder path in Advanced settings. Key settings group shared sources and retain each use's access checks and separate-key actions.
 - Receive a silent notice from an authenticated webhook with a grant for one conversation. Retry the same event without creating another notice, then ask what the source reported in that conversation.

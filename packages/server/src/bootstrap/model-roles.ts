@@ -8,6 +8,8 @@ import { fakeSummaryAdapter } from '@ovh/live';
 import { modelConnectionSettings } from './model-role-connections';
 import { titleCredentialReference } from './title-model';
 import { textModelConnection } from './typed-model';
+import { summaryConnection, summariesEnabled } from './summary-connection';
+import type { SummaryAccess } from './summary-access';
 
 function typedConnection(
   profile: EffectiveConfig['values']['profile'],
@@ -39,6 +41,7 @@ export function modelRoles(
   effective: EffectiveConfig,
   saved: ModelRoleOverrides | undefined,
   live: SelectedLive,
+  access: SummaryAccess = { available: true },
 ): ModelRoleSettings {
   const { profile } = effective.values;
   const dispatcher = modelConnectionSettings(base, effective, 'dispatcher', saved?.dispatcher);
@@ -47,6 +50,7 @@ export function modelRoles(
     ...(dispatcher ? { dispatcher } : {}),
     ...(summary ? { summary } : {}),
     summaries: summaryMode(live, profile),
+    summaryEnablement: summaryEnablement(base.values.profile, profile, saved, access),
     typed: typedConnection(profile, live),
     callControl: callControl(dispatcher, live),
     titles: {
@@ -54,10 +58,39 @@ export function modelRoles(
       inherited: base.values.profile.conversation_title_model ?? 'off',
       origin: effective.origins['profile.conversation_title_model'] ?? 'defaults',
       overridden: saved?.titles != null,
-      available: (['text', 'summary'] as const).filter((choice) =>
-        titleCredentialReference({ ...profile, conversation_title_model: choice }),
+      available: (['text', 'summary'] as const).filter(
+        (choice) =>
+          (choice !== 'summary' || access.available) &&
+          titleCredentialReference({ ...profile, conversation_title_model: choice }),
       ),
     },
+  };
+}
+
+function summaryEnablement(
+  base: EffectiveConfig['values']['profile'],
+  profile: EffectiveConfig['values']['profile'],
+  saved: ModelRoleOverrides | undefined,
+  access: SummaryAccess,
+): NonNullable<ModelRoleSettings['summaryEnablement']> {
+  const summaryAvailable = access.available;
+  return {
+    ...(access.credentialChoices ? { credentialChoices: access.credentialChoices } : {}),
+    ...(summaryConnection(profile)?.adapter === 'responses'
+      ? { credentialSource: summaryConnection(profile)?.credentialSource ?? ('summary' as const) }
+      : {}),
+    enabled: summariesEnabled(profile),
+    inherited: summariesEnabled(base),
+    overridden: saved?.summaries != null,
+    available: Boolean(summaryConnection(profile)) && summaryAvailable,
+    ...(!summaryConnection(profile)
+      ? { problem: 'Set up a compatible OpenAI connection to use model summaries.' }
+      : !summaryAvailable
+        ? {
+            problem:
+              'The summary API key is unavailable. Check the existing connection in API keys.',
+          }
+        : {}),
   };
 }
 
@@ -65,7 +98,7 @@ function summaryMode(
   live: SelectedLive,
   profile: EffectiveConfig['values']['profile'],
 ): ModelRoleSettings['summaries'] {
-  if (!live.resolved.summary) return 'off';
+  if (!live.resolved.summary || !summariesEnabled(profile)) return 'off';
   if (profile.summary?.adapter === fakeSummaryAdapter) return 'local';
   return profile.summary?.adapter === 'responses' ? 'model' : 'off';
 }

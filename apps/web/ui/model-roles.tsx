@@ -10,6 +10,7 @@ import { Button } from './button';
 import type { LivePreferences } from './live-preferences';
 import { SettingSelect } from './setting-select';
 import { settingSource } from './setting-source';
+import { SummarySettings } from './summary-settings';
 
 type Role = 'dispatcher' | 'summary';
 type Titles = ModelRoleSettings['titles'];
@@ -61,17 +62,10 @@ export function ModelRoles({
       <div className="space-y-1">
         <h4 className="text-sm font-medium">Text replies</h4>
         <p className="text-xs text-muted">
-          Answers typed messages outside a call and handles attachments. Model requests use your
-          provider credit.
+          Answers typed messages outside a call and handles attachments. Depending on your
+          connection, model requests may incur costs.
         </p>
       </div>
-      {roles.callControl.source === 'voice' && (
-        <RoleNote title="Call control">
-          {roles.callControl.model
-            ? `Uses the next call’s voice model, ${roles.callControl.model}.`
-            : 'Uses the voice adapter.'}
-        </RoleNote>
-      )}
       {roles.dispatcher ? (
         <Connection
           role="dispatcher"
@@ -84,7 +78,7 @@ export function ModelRoles({
       ) : (
         <RoleNote title="Text model">
           {roles.typed.model
-            ? `Uses ${roles.typed.model} from the voice adapter.`
+            ? `Uses ${roles.typed.model} from the voice adapter.${roles.typed.sharedReasoning ? ' The model and effort are shared with Call reasoning above.' : ''}`
             : 'No separate text model is configured.'}
         </RoleNote>
       )}
@@ -97,6 +91,29 @@ export function ModelRoles({
             : 'Attached files use the text model.'}
         </p>
       )}
+      <BackgroundRoles
+        roles={roles}
+        currentSummary={settings.callSummaryModel}
+        disabled={disabled}
+        save={save}
+      />
+    </section>
+  );
+}
+
+function BackgroundRoles({
+  roles,
+  currentSummary,
+  disabled,
+  save,
+}: {
+  roles: ModelRoleSettings;
+  currentSummary: string | undefined;
+  disabled: boolean;
+  save: SaveRoles;
+}) {
+  return (
+    <>
       <div className="space-y-1 border-t border-line pt-4">
         <h4 className="text-sm font-medium">Summaries and titles</h4>
         <p className="text-xs text-muted">
@@ -104,13 +121,19 @@ export function ModelRoles({
           conversations.
         </p>
       </div>
+      <SummarySettings
+        control={roles.summaryEnablement}
+        overrides={roles.summary?.overrides ?? {}}
+        disabled={disabled}
+        save={save}
+      />
       {roles.summary ? (
         <Connection
           role="summary"
           config={roles.summary}
           uses={summaryUses(roles)}
           titles={roles.titles.selected === 'summary' && roles.titles.available.includes('summary')}
-          currentSummary={settings.callSummaryModel}
+          currentSummary={currentSummary}
           disabled={disabled}
           save={save}
         />
@@ -122,7 +145,7 @@ export function ModelRoles({
         </RoleNote>
       )}
       <TitleSettings roles={roles} save={save} disabled={disabled} />
-    </section>
+    </>
   );
 }
 
@@ -138,7 +161,9 @@ function RoleNote({ title, children }: { title: string; children: string }) {
 function dispatcherUses(roles: ModelRoleSettings) {
   return [
     'Replies to new messages that use the text model',
-    ...(roles.callControl.source === 'dispatcher' ? ['local call control from the next call'] : []),
+    ...(roles.callControl.source === 'dispatcher'
+      ? ['Also handles tool decisions from the next call. This model setting changes both uses.']
+      : ['Call reasoning uses separate settings.']),
     ...(roles.titles.selected === 'text' && roles.titles.available.includes('text')
       ? ['future model titles']
       : []),
@@ -151,7 +176,9 @@ function summaryUses(roles: ModelRoleSettings) {
     return titles
       ? 'Summaries from the next call · future model titles'
       : 'Summaries from the next call';
-  return titles ? 'Future model titles' : 'This voice adapter uses no summary model.';
+  return titles
+    ? 'Future model titles. Automatic summaries are off.'
+    : 'Automatic summaries are off.';
 }
 
 function Connection({
@@ -351,8 +378,8 @@ function TitleSettings({
         change={(value) => setDraft(value as TitleChoice)}
       />
       <p className="text-xs text-muted">
-        Local titles use the first message without a model request. Model titles spend provider
-        credit.
+        Local titles use the first message without a model request. Model titles make an additional
+        request that may incur costs.
       </p>
       <p className="text-xs text-muted">
         Default: {titleNames[titles.inherited]}. Source: {modelSource(titles.origin)}. Applies the

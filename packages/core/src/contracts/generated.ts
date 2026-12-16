@@ -809,6 +809,11 @@ export type CodingAgentTokenChange =
     };
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "SummaryCredentialSource".
+ */
+export type SummaryCredentialSource = "summary" | "dispatcher" | "live-gpt";
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "SetupInput".
  */
 export type SetupInput =
@@ -2014,6 +2019,14 @@ export interface AcpSessionSettings {
  * via the `definition` "SummaryConfig".
  */
 export interface SummaryConfig {
+  /**
+   * Enable conversation summaries. Existing explicitly configured summarizers remain enabled when omitted.
+   */
+  enabled?: boolean;
+  /**
+   * Reuse the existing native OpenAI connection credential binding without copying its value. Omit for a separate summary credential.
+   */
+  credentialSource?: "dispatcher" | "live-gpt";
   adapter: string;
   model?: string;
   instructions?: string;
@@ -5191,6 +5204,10 @@ export interface TypedMessageDelta {
  * via the `definition` "ModelRoleOverrides".
  */
 export interface ModelRoleOverrides {
+  /**
+   * Enable or disable conversation summaries. Null restores the profile choice.
+   */
+  summaries?: boolean | null;
   dispatcher?: ModelConnectionOverride | null;
   summary?: ModelConnectionOverride | null;
   titles?: "off" | "text" | "summary" | null;
@@ -5200,6 +5217,7 @@ export interface ModelRoleOverrides {
  * via the `definition` "ModelConnectionOverride".
  */
 export interface ModelConnectionOverride {
+  credentialSource?: SummaryCredentialSource;
   model?: string;
   /**
    * Use provider-default to omit the effort from requests. Omit the override to inherit it for the configured model.
@@ -5233,6 +5251,19 @@ export interface ModelConnectionSettings {
  * via the `definition` "ModelRoleSettings".
  */
 export interface ModelRoleSettings {
+  summaryEnablement?: {
+    credentialChoices?: {
+      source: SummaryCredentialSource;
+      available: boolean;
+      sharedWith?: SummaryCredentialSource[];
+    }[];
+    credentialSource?: "summary" | "dispatcher" | "live-gpt";
+    enabled: boolean;
+    inherited: boolean;
+    overridden: boolean;
+    available: boolean;
+    problem?: string;
+  };
   dispatcher?: ModelConnectionSettings;
   summary?: ModelConnectionSettings;
   summaries: "model" | "local" | "off";

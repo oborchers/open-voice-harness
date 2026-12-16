@@ -1,3 +1,4 @@
+import { summariesEnabled } from './summary-connection';
 import type { LiveRegistry } from './live-registry';
 import {
   dispatcherSecrets,
@@ -137,7 +138,11 @@ function providerSnapshot(
       slot: 'API key',
     });
   if (summary?.adapter === 'responses')
-    uses.set('summary.api_key', { provider: summaryProvider, use: 'Summaries', slot: 'API key' });
+    uses.set('summary.api_key', {
+      provider: summaryProvider,
+      use: summariesEnabled(profile) ? 'Summaries' : 'Summaries (off)',
+      slot: 'API key',
+    });
   if (search && slots.has(`search.${search.provider}.api_key`))
     uses.set(`search.${search.provider}.api_key`, {
       provider: searchChoices.find(({ id }) => id === search.provider)?.label ?? search.provider,

@@ -1,5 +1,6 @@
 import { rememberDiagnosticSecret } from '../platform/diagnostic-secrets';
-import { searchNeedsKey, summaryKeySlot } from '@ovh/live';
+import { liveAdapterDefinitions, searchNeedsKey, summaryKeySlot } from '@ovh/live';
+import { compatibleSummaryCredential, summaryConnection } from './summary-connection';
 import type { LiveAdapterDescriptor, RuntimeConfig, SlotResolver } from '@ovh/core/contracts';
 import type { SecretSlot } from '../ingress/provider-credentials';
 import { secretStore, validateSecretName } from '../platform/secrets';
@@ -120,7 +121,27 @@ export function dispatcherSecrets(profile: Profile, options: SecretOptions): Bou
 }
 
 export function summarySecrets(profile: Profile, options: SecretOptions): BoundSlots {
-  const config = profile.summary;
+  const config = summaryConnection(profile);
+  const source = config?.credentialSource;
+  if (source) {
+    if (!compatibleSummaryCredential(profile, source))
+      throw new Error('Summary credential source requires its existing native OpenAI connection');
+    const bound =
+      source === 'dispatcher'
+        ? dispatcherSecrets(profile, options)
+        : liveSecrets(
+            profile,
+            liveAdapterDefinitions().find(({ descriptor }) => descriptor.id === 'gpt-live')!
+              .descriptor,
+            options,
+          );
+    const entry = [...bound.entries.values()][0];
+    return {
+      resolve: bound.resolve,
+      entries: new Map(entry ? [['summary.api_key', entry]] : []),
+      separate: new Map(),
+    };
+  }
   return slotSecrets(
     'summary',
     config?.adapter === 'responses' ? [summaryKeySlot] : [],
