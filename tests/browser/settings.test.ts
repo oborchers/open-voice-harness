@@ -159,6 +159,7 @@ for (const { adapter, profileVoice, override, viewport } of [
         await voice.press('Enter');
         expect((await rejected).status()).toBe(400);
         await page
+          .getByRole('region', { name: 'Voice and turn detection' })
           .getByRole('alert')
           .filter({ hasText: `Invalid browser setting for ${adapter}: voice` })
           .waitFor();
