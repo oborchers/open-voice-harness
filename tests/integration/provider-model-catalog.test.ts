@@ -97,7 +97,7 @@ api_key="env:TEXT"
     'gpt-6.3-astra',
   ]);
   expect(text.choices.find(({ model }) => model === 'gpt-4.1')?.available).toBe(false);
-  expect(text.choices.find(({ model }) => model === 'gpt-6-sol')?.efforts).toBeUndefined();
+  expect(text.choices.find(({ model }) => model === 'gpt-4.1')?.efforts).toBeUndefined();
   expect(text.choices.find(({ model }) => model === 'gpt-6.3-astra')?.titleEligible).toBe(false);
   const voice = initial.adapters.find(({ descriptor }) => descriptor.id === 'gpt-live')!;
   expect(

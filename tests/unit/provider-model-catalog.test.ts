@@ -9,6 +9,7 @@ import {
   listOpenAiModels,
   supportedResponsesModel,
 } from '../../packages/live/src/model-catalogs';
+import { responsesModel } from '../../packages/live/src/responses-models';
 import { liveModels } from '../../packages/server/src/bootstrap/live-models';
 
 const definitions = liveAdapterDefinitions();
@@ -288,4 +289,15 @@ test('summaries use their own native credential while custom text endpoints and 
   expect(sent).toEqual([{ url: 'https://api.openai.com/v1/models', key: 'summary-key' }]);
   input.summary!.adapter = 'fake';
   expect(await models.forRole('summary', true)).toEqual({ status: 'unchecked' });
+});
+
+test('newly discoverable GPT-6 variants use checked effort metadata independently of availability', () => {
+  for (const id of ['gpt-6-astra', 'gpt-6.2-astra', 'gpt-6.1-sol']) {
+    expect(supportedResponsesModel(id)).toBe(true);
+    expect(responsesModel(id)?.efforts).not.toContain('none');
+    expect(responsesModel(id)?.source).toBe('https://developers.openai.com/api/docs/models/' + id);
+  }
+  expect(responsesModel('gpt-6-sol')?.efforts).toContain('none');
+  expect(responsesModel('gpt-6-sol')?.default).toBe('medium');
+  expect(responsesModel('gpt-4.1')).toBeUndefined();
 });
