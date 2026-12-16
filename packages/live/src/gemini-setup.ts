@@ -23,6 +23,10 @@ export function geminiSetup(input: LiveConnect, handle?: string) {
   const automaticActivityDetection = activityDetection(input);
   const { voice } = input;
   const language = geminiSpeechCode(input.language);
+  const parts = [
+    ...(input.instructions.trim() ? [{ text: input.instructions }] : []),
+    ...(!handle && input.historyBoundary ? [{ text: input.historyBoundary }] : []),
+  ];
   return {
     setup: {
       model: `models/${input.model}`,
@@ -37,12 +41,7 @@ export function geminiSetup(input: LiveConnect, handle?: string) {
             }
           : {}),
       },
-      systemInstruction: {
-        parts: [
-          { text: input.instructions },
-          ...(!handle && input.historyBoundary ? [{ text: input.historyBoundary }] : []),
-        ],
-      },
+      ...(parts.length ? { systemInstruction: { parts } } : {}),
       sessionResumption: handle ? { handle } : {},
       contextWindowCompression: { slidingWindow: {} },
       inputAudioTranscription: {},

@@ -49,6 +49,7 @@
 
 ### Fixed
 
+- Select and use Gemini Live with existing conversation rules when the profile has no separate prompt.
 - Leaving an untouched empty voice field sends no change. Clearing a saved voice restores the profile or provider default and preserves other settings.
 
 - Keep the new call connected when another browser reconnects late after its previous call ended. A browser that cannot restore its call stops recording and offers a fresh start through the existing call controls.

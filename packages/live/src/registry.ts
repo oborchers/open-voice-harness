@@ -279,7 +279,6 @@ const geminiDefinition: LiveAdapterDefinition<LiveAdapterInput> = {
     validateDetection(detectionSettings(input), geminiLiveCapabilities);
     if (input.settings['transport'] !== 'websocket')
       throw new InputError('Gemini Live uses WebSocket.');
-    if (!input.hasPrompt) throw new InputError('Set prompt in [profile] to use Gemini Live.');
     return input;
   },
   resolve(input) {
