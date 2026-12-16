@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ConversationTextModelSettings } from '@ovh/core/contracts';
 import { ApiError, type Api } from '../platform/api';
 
@@ -9,17 +9,22 @@ export function useConversationTextChoice(api: Api, viewed: string | undefined) 
   const [failure, setFailure] = useState<{ id: string | undefined; text: string }>();
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const revision = useRef(0);
+  const reload = useCallback(() => setAttempt((count) => count + 1), []);
   const target = useRef(viewed);
   target.current = viewed;
   useEffect(() => {
     if (!viewed) return;
     let current = true;
+    const request = ++revision.current;
     setPending(null);
     setFailure(undefined);
     void api.conversationTextModel(viewed).then(
-      (value) => current && setStored({ id: viewed, value }),
+      (value) => current && request === revision.current && setStored({ id: viewed, value }),
       () =>
-        current && setFailure({ id: viewed, text: 'Text choice could not be loaded. Try again.' }),
+        current &&
+        request === revision.current &&
+        setFailure({ id: viewed, text: 'Text choice could not be loaded. Try again.' }),
     );
     return () => {
       current = false;
@@ -33,12 +38,13 @@ export function useConversationTextChoice(api: Api, viewed: string | undefined) 
     loading: !!viewed && !value && !problem,
     busy,
     problem,
-    reload: () => setAttempt((count) => count + 1),
+    reload,
     async choose(model: string | null) {
       if (!viewed) {
         setPending(model);
         return;
       }
+      revision.current++;
       setBusy(true);
       setFailure(undefined);
       try {

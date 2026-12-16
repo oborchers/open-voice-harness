@@ -1,5 +1,4 @@
 import { searchEntryPages, searchHistories, type SearchQuery } from './conversation-search';
-import { ConversationTextModels } from './conversation-text-models';
 import { ConversationFolders } from './conversation-folders';
 import { InboxRows } from './inbox-rows';
 import {
@@ -75,7 +74,6 @@ interface PendingRecording {
 }
 /** One durable session is one conversation, independent of call/provider generations. */
 export class Conversations {
-  readonly textModels: ConversationTextModels;
   readonly folders: ConversationFolders;
   readonly titles: ConversationTitles;
   readonly modelHistory: ModelHistory;
@@ -86,7 +84,6 @@ export class Conversations {
     private readonly clock: Clock,
     digest: Digest,
   ) {
-    this.textModels = new ConversationTextModels(db);
     this.folders = new ConversationFolders(db);
     this.titles = new ConversationTitles(db);
     this.modelHistory = new ModelHistory(db, digest, clock);

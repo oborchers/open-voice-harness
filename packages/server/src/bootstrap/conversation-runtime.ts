@@ -42,13 +42,12 @@ import { scheduler } from '../platform/provider';
 import type { AttachmentFiles } from '../platform/attachments';
 import { TypedConversation } from '../ingress/typed-conversation';
 import { conversationTextChoice } from './conversation-text-choice';
-import { noTextModel, requireTextModel, typedModelRoute } from './typed-model';
+import { noTextModel, requireTextModel } from './typed-model';
 import { workspaceRules } from './sources';
 import { workspaceSkills } from './skill-settings';
 import { instructionReader } from './live-instructions';
-import { modelUsage } from './usage';
+import { conversationTextRoute } from './conversation-text-route';
 import { delegatedUsage, voiceUsage } from './live-usage';
-import type { TypedMessageId } from '@ovh/core/contracts';
 export interface RuntimePorts {
   hearingCapture?: HearingCapture | undefined;
   liveDefinitions?: readonly RegisteredLiveAdapter[];
@@ -407,48 +406,20 @@ type TypedRuntimeOptions = {
   sessionId: SessionId;
   files: AttachmentFiles;
 };
-function conversationTextRoute(
-  owned: ReturnType<typeof ownedVoice>,
-  { loaded, ports, store, sessionId }: TypedRuntimeOptions,
-) {
-  return (
-    reference?: TypedMessageId,
-    model: string | null = store.conversations.textModels.get(sessionId) ?? null,
-  ) => {
-    const configured = loaded.config.values.profile;
-    const call = owned.callProfile();
-    const profile =
-      !configured.dispatcher &&
-      owned.audio.callActive &&
-      call.live.adapter !== configured.live.adapter
-        ? call
-        : configured;
-    return typedModelRoute(
-      profile,
-      ports.liveRegistry.resolveLive(profile),
-      workspaceSecrets(loaded, ports.secrets),
-      ports.textModelHttp,
-      {
-        ...(model === null ? {} : { model }),
-        ...(reference
-          ? {
-              track: modelUsage(store, {
-                source: 'text',
-                sessionId,
-                reference,
-                executionRoute: 'direct_model_api',
-              }),
-            }
-          : {}),
-      },
-    );
-  };
-}
 
 function attachTyped(owned: ReturnType<typeof ownedVoice>, options: TypedRuntimeOptions) {
   const { loaded, ports, store, sessionId, files } = options;
   const { services, gate, live, agentControl, callToolPolicy } = owned;
-  const route = conversationTextRoute(owned, options);
+  const route = conversationTextRoute({
+    profile: () => loaded.config.values.profile,
+    callProfile: owned.callProfile,
+    callActive: () => owned.audio.callActive,
+    store,
+    session: sessionId,
+    registry: ports.liveRegistry,
+    secrets: workspaceSecrets(loaded, ports.secrets),
+    http: ports.textModelHttp,
+  });
   const override = ports.textModel ?? ports.dispatcherModel;
   const { backend_prompt, prompt, strings } = loaded.config.values.profile;
   const typed = new TypedConversation({

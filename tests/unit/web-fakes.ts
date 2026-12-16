@@ -564,11 +564,12 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
         time: { durationMs: 0, complete: true, active: false },
         costs: { knownUsd: null, complete: true, coverageSince: null, totals: [], currency: 'USD' },
       }),
-    conversationTextModel: async () => ({ selectable: true }),
-    saveConversationTextModel: async (_id, model) => ({
-      selectable: true,
-      ...(model ? { model, override: model } : {}),
-    }),
+    conversationTextModel: () => Promise.resolve({ selectable: true }),
+    saveConversationTextModel: (_id, model) =>
+      Promise.resolve({
+        selectable: true,
+        ...(model ? { model, override: model } : {}),
+      }),
     create: async () => {
       const created = await run('create', () => selection(1));
       await value.slow;

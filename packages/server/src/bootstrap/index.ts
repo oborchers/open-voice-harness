@@ -412,6 +412,30 @@ function createOwnedRuntime(
   }
 }
 
+type ConversationRuntimes = ReturnType<
+  typeof conversationRuntimes<ReturnType<typeof createOwnedRuntime>>
+>;
+function runtimeConversationInputs(runtimes: ConversationRuntimes, attachments: AttachmentFiles) {
+  return {
+    textModel: (id: import('@ovh/core/contracts').SessionId, model?: string | null) =>
+      model === undefined
+        ? runtimes.load(id).textChoice.settings()
+        : runtimes.load(id).textChoice.save(model),
+    attachments,
+    digest,
+    cancel: (
+      id: import('@ovh/core/contracts').SessionId,
+      message: import('@ovh/core/contracts').TypedMessageId,
+    ) => runtimes.load(id).typed.cancel(message),
+    submit: (
+      id: import('@ovh/core/contracts').SessionId,
+      input: import('@ovh/core/contracts').TypedMessageInput,
+      principal: string,
+      key: string,
+    ) => runtimes.load(id).typed.submit(input, principal, key),
+  };
+}
+
 function runtimeApi(
   loaded: ReturnType<typeof configuration>,
   ports: VoiceRuntimePorts,
@@ -447,24 +471,7 @@ function runtimeApi(
         attachments.remove(id);
       },
     },
-    conversationInputs: {
-      textModel: (id: import('@ovh/core/contracts').SessionId, model?: string | null) =>
-        model === undefined
-          ? runtimes.load(id).textChoice.settings()
-          : runtimes.load(id).textChoice.save(model),
-      attachments,
-      digest,
-      cancel: (
-        id: import('@ovh/core/contracts').SessionId,
-        message: import('@ovh/core/contracts').TypedMessageId,
-      ) => runtimes.load(id).typed.cancel(message),
-      submit: (
-        id: import('@ovh/core/contracts').SessionId,
-        input: import('@ovh/core/contracts').TypedMessageInput,
-        principal: string,
-        key: string,
-      ) => runtimes.load(id).typed.submit(input, principal, key),
-    },
+    conversationInputs: runtimeConversationInputs(runtimes, attachments),
     jobs,
     config: loaded.config,
     publicConfig: () => publicConfig(loaded.config, ports.liveRegistry),

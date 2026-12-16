@@ -65,20 +65,8 @@ export function conversationInputApi(
     identity: { principal: string; valid(): boolean },
   ): Promise<Response | undefined> => {
     const path = new URL(request.url).pathname;
-    const modelPath = /^\/v1\/conversations\/([^/]+)\/text-model$/.exec(path);
-    if (modelPath && control.textModel) {
-      const { sessionId } = store.conversations.get(folder, parseId('conv', modelPath[1]!));
-      if (request.method === 'GET')
-        return Response.json(control.textModel(sessionId), {
-          headers: { 'Cache-Control': 'no-store' },
-        });
-      if (request.method !== 'PUT') return;
-      const { model } = parseConversationTextModelInput(await boundedJson(request, 4096));
-      if (!identity.valid()) return revoked();
-      return Response.json(control.textModel(sessionId, model), {
-        headers: { 'Cache-Control': 'no-store' },
-      });
-    }
+    if (path.endsWith('/text-model'))
+      return textModelApi(request, identity, { store, folder, control });
     const match =
       /^\/v1\/conversations\/([^/]+)\/(messages|attachments)(?:\/([^/]+))?(\/cancel)?$/.exec(path);
     if (!match) return;
@@ -109,6 +97,28 @@ export function conversationInputApi(
       ),
     );
   };
+}
+
+async function textModelApi(
+  request: Request,
+  identity: { valid(): boolean },
+  { store, folder, control }: { store: Store; folder: string; control: ConversationInputControl },
+) {
+  const path = new URL(request.url).pathname;
+  const modelPath = /^\/v1\/conversations\/([^/]+)\/text-model$/.exec(path);
+  if (modelPath && control.textModel) {
+    const { sessionId } = store.conversations.get(folder, parseId('conv', modelPath[1]!));
+    if (request.method === 'GET')
+      return Response.json(control.textModel(sessionId), {
+        headers: { 'Cache-Control': 'no-store' },
+      });
+    if (request.method !== 'PUT') return;
+    const { model } = parseConversationTextModelInput(await boundedJson(request, 4096));
+    if (!identity.valid()) return revoked();
+    return Response.json(control.textModel(sessionId, model), {
+      headers: { 'Cache-Control': 'no-store' },
+    });
+  }
 }
 
 function readItem(

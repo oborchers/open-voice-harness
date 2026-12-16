@@ -5258,12 +5258,13 @@ function conversationPickerFixture(app: Fakes) {
   initial.typedInput = { direct: false, model: 'text-default', selectable: true };
   const choices = new Map<string, string>();
   const writes: { id: string; model: string | null }[] = [];
-  const read = async (id: string) => ({
-    model: choices.get(id) ?? 'text-default',
-    defaultModel: 'text-default',
-    selectable: true,
-    ...(choices.has(id) ? { override: choices.get(id)! } : {}),
-  });
+  const read = (id: string) =>
+    Promise.resolve({
+      model: choices.get(id) ?? 'text-default',
+      defaultModel: 'text-default',
+      selectable: true,
+      ...(choices.has(id) ? { override: choices.get(id)! } : {}),
+    });
   app.ports.api.conversationTextModel = read;
   app.ports.api.saveConversationTextModel = async (id, model) => {
     writes.push({ id, model });
@@ -5433,3 +5434,40 @@ test('Home shows a fixed text connection as text even if its model role has a re
   expect(page()).toContain('text-default');
   expect(named('Choose text model for this conversation')).toBeUndefined();
 });
+
+for (const explicit of [false, true]) {
+  test(`saved text defaults refresh the composer while preserving an explicit choice (${explicit})`, async () => {
+    const app = fakes();
+    const f = conversationPickerFixture(app);
+    const roles = f.initial.modelRoles!;
+    if (explicit) f.choices.set(conversationId(1), 'conversation-fixed');
+    app.ports.api.conversationTextModel = () =>
+      Promise.resolve({
+        model: explicit ? 'conversation-fixed' : roles.dispatcher!.model,
+        defaultModel: roles.dispatcher!.model,
+        ...(explicit ? { override: 'conversation-fixed' } : {}),
+        selectable: true,
+      });
+    const save = app.ports.api.saveLiveSettings.bind(app.ports.api);
+    app.ports.api.saveLiveSettings = (input) => {
+      const model = input.modelRoles?.dispatcher?.model;
+      if (model) {
+        roles.dispatcher = { ...roles.dispatcher!, model, overrides: { model } };
+        f.initial.typedInput!.model = model;
+      }
+      return save(input);
+    };
+    await render(app);
+    await click('Import test');
+    await openMenu(get('Settings'));
+    await click('Voice and preferences');
+    await choose('Text model selection', 'text-other');
+    await click('Back to app');
+    expect(get('Choose text model for this conversation').textContent).toContain(
+      explicit ? 'conversation-fixed' : 'text-other',
+    );
+    await click('Choose text model for this conversation');
+    expect(named('Use default · text-other')).toBeDefined();
+    expect(f.writes).toEqual([]);
+  });
+}

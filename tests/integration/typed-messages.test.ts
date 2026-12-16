@@ -1905,7 +1905,9 @@ for (const dispatcher of [false, true]) {
     const choose = async (model: string | null) => {
       const response = await f.request(`${f.base}/text-model`, 'PUT', { model });
       expect(response.status).toBe(200);
-      return response.json();
+      return response.json() as Promise<
+        import('@ovh/core/contracts').ConversationTextModelSettings
+      >;
     };
     try {
       expect(await choose('gpt-6.1-terra')).toMatchObject({

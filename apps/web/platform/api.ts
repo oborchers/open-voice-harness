@@ -352,12 +352,17 @@ function conversationReads(
   | 'organizeConversation'
   | 'searchConversations'
   | 'view'
+  | 'conversationTextModel'
+  | 'saveConversationTextModel'
   | 'conversationUsage'
   | 'downloadAttachment'
 > &
   ReturnType<typeof conversationFolderApi> {
   return {
     ...conversationFolderApi(json),
+    conversationTextModel: (id) => json(`${base}/${id}/text-model`),
+    saveConversationTextModel: (id, model) => json(`${base}/${id}/text-model`, 'PUT', { model }),
+
     inbox: readInbox(fetch, jsonResponse),
     organizeConversation: (id, change) => json(`${base}/${id}/organization`, 'PATCH', change),
     conversations: (cursor, folderId, archived) => {
@@ -454,8 +459,6 @@ export function httpApi(
       await json('/v1/settings/approvals', 'PUT', { mode });
     },
     ...conversationReads(fetch, json),
-    conversationTextModel: (id) => json(`${base}/${id}/text-model`),
-    saveConversationTextModel: (id, model) => json(`${base}/${id}/text-model`, 'PUT', { model }),
     create: (reuseEmpty) => json(reuseEmpty ? `${base}?reuseEmpty=true` : base, 'POST'),
     rename: (id, title) => json(`${base}/${id}`, 'PATCH', { title }),
     resume: (id) => json(`${base}/${id}/resume`, 'POST'),

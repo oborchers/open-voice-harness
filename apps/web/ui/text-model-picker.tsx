@@ -23,6 +23,24 @@ function textChoices(preferences: LivePreferences) {
   }));
 }
 
+function pickerSelection(preferences: LivePreferences) {
+  const { settings, textChoice: choice } = preferences;
+  const options = textChoices(preferences);
+  const current = choice.value;
+  const override = current?.override ?? choice.pending;
+  return {
+    choice,
+    options,
+    override,
+    model: override ?? current?.model ?? settings?.typedInput?.model,
+    defaultModel: current?.defaultModel ?? settings?.typedInput?.model,
+    selectable: current
+      ? current.selectable
+      : !!settings?.typedInput?.selectable || options.length > 1,
+  };
+}
+type Selection = ReturnType<typeof pickerSelection>;
+
 /** Text replies choose independently from call reasoning, even on a shared connection. */
 export function TextModelPicker({
   preferences,
@@ -33,24 +51,14 @@ export function TextModelPicker({
   disabled: boolean;
   inCall: boolean;
 }) {
-  const { settings, textChoice: choice } = preferences;
-  const options = textChoices(preferences);
-  const current = choice.value;
-  const override = current?.override ?? choice.pending;
-  const model = override ?? current?.model ?? settings?.typedInput?.model;
-  const defaultModel = current?.defaultModel ?? settings?.typedInput?.model;
-  const selectable = current
-    ? current.selectable
-    : !!settings?.typedInput?.selectable || options.length > 1;
+  const selection = pickerSelection(preferences);
+  const { choice, model, selectable, override } = selection;
   if (!model && !choice.loading && !choice.problem) return null;
-  const label = model ?? 'Text model';
+  const label = `${inCall ? 'Text · ' : ''}${model ?? 'Text model'}`;
   if (!selectable && !override && !choice.loading && !choice.problem)
     return (
       <p className="flex min-h-9 min-w-0 items-center px-2 text-sm text-muted">
-        <span className="truncate">
-          {inCall ? 'Text · ' : ''}
-          {label}
-        </span>
+        <span className="truncate">{label}</span>
       </p>
     );
   return (
@@ -66,77 +74,99 @@ export function TextModelPicker({
           aria-label="Choose text model for this conversation"
           className="inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-full px-2 text-sm font-medium text-muted hover:bg-soft hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50 pointer-coarse:min-h-11"
         >
-          <span className="truncate">
-            {inCall ? 'Text · ' : ''}
-            {label}
-          </span>
+          <span className="truncate">{label}</span>
           <ChevronDown className="size-4 shrink-0" aria-hidden="true" />
         </Popover.Trigger>
         <Popover.Portal>
-          <Popover.Content
-            side="top"
-            align="start"
-            sideOffset={8}
-            collisionPadding={16}
-            aria-label="Text model for this conversation"
-            className="z-[60] w-[min(21rem,calc(100vw-2rem))] space-y-3 rounded-2xl border border-line bg-raise p-4 text-ink shadow-lg max-h-[var(--radix-popover-content-available-height)] overflow-y-auto"
-          >
-            <p className="text-sm font-medium">Text model for this conversation</p>
-            <p className="text-sm text-muted">
-              Applies to the next text reply, including attachments. Accepted messages keep their
-              model. Calls and agent tasks keep their own models.
-            </p>
-            <CatalogStatus preferences={preferences} empty={!options.length} />
-            {choice.loading && (
-              <p role="status" className="text-sm text-muted">
-                Loading conversation choice…
-              </p>
-            )}
-            {choice.problem && (
-              <div className="space-y-2">
-                <p role="alert" className="text-sm text-bad">
-                  {choice.problem}
-                </p>
-                <Button onClick={choice.reload}>Try again</Button>
-              </div>
-            )}
-            {current?.problem && (
-              <p role="status" className="text-sm text-muted">
-                {current.problem}
-              </p>
-            )}
-            <RadioGroup.Root
-              aria-label="Conversation text model"
-              value={override ?? inherited}
-              onValueChange={(value) => void choice.choose(value === inherited ? null : value)}
-              disabled={choice.busy || choice.loading || !!choice.problem}
-              className="space-y-1"
-            >
-              {(defaultModel || override) && (
-                <ModelOption
-                  value={inherited}
-                  label={`Use default${defaultModel ? ` · ${defaultModel}` : ''}`}
-                />
-              )}
-              {selectable &&
-                options.map(({ model, label }) => (
-                  <ModelOption key={model} value={model} label={label} />
-                ))}
-            </RadioGroup.Root>
-            {override && (
-              <p className="break-words text-xs text-muted">
-                Current conversation choice: {override}
-              </p>
-            )}
-            {choice.busy && (
-              <p role="status" className="text-sm text-muted">
-                Saving text choice…
-              </p>
-            )}
-          </Popover.Content>
+          <TextModelMenu preferences={preferences} selection={selection} />
         </Popover.Portal>
       </Popover.Root>
     </div>
+  );
+}
+
+function TextModelMenu({
+  preferences,
+  selection,
+}: {
+  preferences: LivePreferences;
+  selection: Selection;
+}) {
+  return (
+    <Popover.Content
+      side="top"
+      align="start"
+      sideOffset={8}
+      collisionPadding={16}
+      aria-label="Text model for this conversation"
+      className="z-[60] w-[min(21rem,calc(100vw-2rem))] space-y-3 rounded-2xl border border-line bg-raise p-4 text-ink shadow-lg max-h-[var(--radix-popover-content-available-height)] overflow-y-auto"
+    >
+      <p className="text-sm font-medium">Text model for this conversation</p>
+      <p className="text-sm text-muted">
+        Applies to the next text reply, including attachments. Accepted messages keep their model.
+        Calls and agent tasks keep their own models.
+      </p>
+      <CatalogStatus preferences={preferences} empty={!selection.options.length} />
+      <ChoiceStatus choice={selection.choice} />
+      <ModelOptions selection={selection} />
+      {selection.override && (
+        <p className="break-words text-xs text-muted">
+          Current conversation choice: {selection.override}
+        </p>
+      )}
+    </Popover.Content>
+  );
+}
+
+function ChoiceStatus({ choice }: { choice: Selection['choice'] }) {
+  return (
+    <>
+      {choice.loading && (
+        <p role="status" className="text-sm text-muted">
+          Loading conversation choice…
+        </p>
+      )}
+      {choice.problem && (
+        <div className="space-y-2">
+          <p role="alert" className="text-sm text-bad">
+            {choice.problem}
+          </p>
+          <Button onClick={choice.reload}>Try again</Button>
+        </div>
+      )}
+      {choice.value?.problem && (
+        <p role="status" className="text-sm text-muted">
+          {choice.value.problem}
+        </p>
+      )}
+      {choice.busy && (
+        <p role="status" className="text-sm text-muted">
+          Saving text choice…
+        </p>
+      )}
+    </>
+  );
+}
+
+function ModelOptions({ selection }: { selection: Selection }) {
+  const { choice, override, defaultModel, selectable, options } = selection;
+  return (
+    <RadioGroup.Root
+      aria-label="Conversation text model"
+      value={override ?? inherited}
+      onValueChange={(value) => void choice.choose(value === inherited ? null : value)}
+      disabled={choice.busy || choice.loading || !!choice.problem}
+      className="space-y-1"
+    >
+      {(defaultModel || override) && (
+        <ModelOption
+          value={inherited}
+          label={`Use default${defaultModel ? ` · ${defaultModel}` : ''}`}
+        />
+      )}
+      {selectable &&
+        options.map(({ model, label }) => <ModelOption key={model} value={model} label={label} />)}
+    </RadioGroup.Root>
   );
 }
 

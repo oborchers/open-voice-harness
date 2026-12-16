@@ -13,7 +13,7 @@ export function conversationTextChoice(
 ) {
   const settings = (): ConversationTextModelSettings => {
     const base = route(undefined, null);
-    const override = store.conversations.textModels.get(session);
+    const override = store.textModels.get(session);
     if (!base)
       return {
         selectable: false,
@@ -43,7 +43,7 @@ export function conversationTextChoice(
       if (fixed && model !== null) throw new InputError('This text connection uses a fixed model.');
       if (model !== null && !route(undefined, model))
         throw new InputError('No text connection is available.');
-      store.conversations.textModels.set(session, model);
+      store.textModels.set(session, model);
       return settings();
     },
   };

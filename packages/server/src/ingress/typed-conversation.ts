@@ -164,7 +164,11 @@ export class TypedConversation {
     try {
       return this.options.model(id);
     } catch (error) {
-      return { turn: () => Promise.reject(error) };
+      return {
+        turn: () => {
+          throw error;
+        },
+      };
     }
   }
   cancel(id: TypedMessageId): TypedMessage {
