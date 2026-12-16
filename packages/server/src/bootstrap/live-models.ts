@@ -83,7 +83,7 @@ export function liveModels(profile: Profile, options: Options) {
   };
 }
 
-async function credentials(source: Source) {
+async function credentialIdentity(source: Source) {
   const values = await Promise.all(
     source.slots.map(async ({ slot, required }) => {
       const value = await Promise.resolve()
@@ -93,45 +93,37 @@ async function credentials(source: Source) {
       return [slot, value] as const;
     }),
   );
-  const snapshot = new Map(values);
-  return {
-    identity: digest.hash(JSON.stringify([source.endpoint, values])),
-    resolve: ((slot: string) => () => {
-      const value = snapshot.get(slot);
-      if (!value) throw new Error('Catalog credential unavailable');
-      return value;
-    }) satisfies SlotResolver,
-  };
+  return digest.hash(JSON.stringify([source.endpoint, values]));
 }
 
 function catalogCache(get: Options['catalogGet']) {
   const entries = new Map<string, Entry>();
   return async (source: Source, read: CatalogRead) => {
     if (!read && !entries.size) return unchecked;
-    const bound = await credentials(source).catch(() => undefined);
+    const bound = await credentialIdentity(source).catch(() => undefined);
     if (!bound) return unchecked;
-    const existing = entries.get(bound.identity);
+    const existing = entries.get(bound);
     const now = Date.now();
     if (!read) return existing && existing.expires > now ? existing.result : unchecked;
-    if (existing?.pending) return currentResult(existing.pending, source, bound.identity);
+    if (existing?.pending) return currentResult(existing.pending, source, bound);
     if (read !== 'refresh' && existing && existing.expires > now) return existing.result;
     if (!existing && entries.size >= 32) entries.delete(entries.keys().next().value!);
     const entry: Entry = { result: unchecked, expires: 0 };
-    entries.set(bound.identity, entry);
-    entry.pending = requestCatalog(source.list, bound.resolve, get).then((result) => {
+    entries.set(bound, entry);
+    entry.pending = requestCatalog(source.list, source.resolve, get).then((result) => {
       delete entry.pending;
       entry.result = result;
       entry.expires = Date.now() + (result.status === 'ready' ? 300_000 : 15_000);
       return result;
     });
-    return currentResult(entry.pending, source, bound.identity);
+    return currentResult(entry.pending, source, bound);
   };
 }
 
 async function currentResult(pending: Promise<CatalogResult>, source: Source, identity: string) {
   const result = await pending;
-  const current = await credentials(source).catch(() => undefined);
-  return current?.identity === identity ? result : unavailable;
+  const current = await credentialIdentity(source).catch(() => undefined);
+  return current === identity ? result : unavailable;
 }
 
 async function requestCatalog(

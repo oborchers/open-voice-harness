@@ -3532,7 +3532,8 @@ Concurrent lookups share their request. The server caches successful results
 for five minutes and unavailable results for fifteen seconds, with at most
 32 entries per configured runtime. Cache identity includes the endpoint and
 actual credentials. Rotating a credential invalidates its result, including
-an in-flight result. Credentials remain on the server.
+an in-flight result. Missing credentials remain unchecked. A failed provider
+request is unavailable. Credentials remain on the server.
 
 The optional `catalog` field on an adapter or model-role connection reports
 `ready`, `unavailable` or `unchecked`. A successful empty catalog is ready
