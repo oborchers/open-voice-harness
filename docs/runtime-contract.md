@@ -3099,6 +3099,13 @@ service is rejected when `NODE_ENV=test`.
 ### Browser key settings
 
 Open **Settings > API keys**, or visit `/settings/api-keys`.
+The page groups uses only when they share the same configured storage target.
+Different references remain separate even when their stored values are equal.
+Each source appears once with all its uses. Shared replacement is offered once,
+while separate-key actions and model list checks retain their own use and access rules.
+An available key means its value can be read. Each use separately reports whether
+its model list was checked, and a successful list check leaves call and inference access untested.
+
 `GET /v1/settings/secrets` returns the provider uses and their credential
 sources. Each use distinguishes no reference, missing value, unreadable source,
 stored and unchecked, provider rejection, and a verified model list. A failing

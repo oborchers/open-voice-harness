@@ -4,7 +4,6 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { callLabel } from '../state/call';
 import type { CallState } from '../state/call';
 import { AttachMenu } from './attach-menu';
-import { AgentExecution } from './agent-execution';
 import { Button, IconButton } from './button';
 import { cn } from './cn';
 import { DraftFiles } from './draft-files';
@@ -266,7 +265,7 @@ function MessageEntry({
 function TextModelChoice({ composer, direct }: { composer: ComposerProps; direct: boolean }) {
   const { livePreferences, asked, inCall } = composer;
   if (!livePreferences || asked) return null;
-  const { typedInput: typed, agents } = livePreferences.settings ?? {};
+  const { typedInput: typed } = livePreferences.settings ?? {};
   return (
     <div className="flex flex-wrap items-start gap-x-1 px-2 empty:hidden">
       <ModelChoice
@@ -275,7 +274,6 @@ function TextModelChoice({ composer, direct }: { composer: ComposerProps; direct
         disabled={composer.busy ?? false}
         direct={direct}
       />
-      {!!agents?.length && <AgentExecution agents={agents} />}
       {typed?.model && !typed.selectable && !direct && (
         <p className="flex min-h-9 min-w-0 items-center px-2 text-sm text-muted">
           <span className="truncate">{inCall ? `Text · ${typed.model}` : typed.model}</span>

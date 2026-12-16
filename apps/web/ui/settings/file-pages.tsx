@@ -1,7 +1,50 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { BrowserEffectiveConfig } from '@ovh/core/contracts';
+import type { BrowserEnv } from '../../platform/browser';
 import { UserRound } from 'lucide-react';
+import { Button } from '../button';
 import { callLimitsPath } from './pages';
+
+export function WorkingFolder({ folder, env }: { folder: string | undefined; env: BrowserEnv }) {
+  const [copied, setCopied] = useState<'copied' | 'blocked'>();
+  return (
+    <section aria-label="Working folder" className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-medium">Working folder</h3>
+        {folder && (
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label="Copy working folder path"
+            onClick={() =>
+              void env.copy(folder).then(
+                () => setCopied('copied'),
+                () => setCopied('blocked'),
+              )
+            }
+          >
+            Copy path
+          </Button>
+        )}
+      </div>
+      {folder ? (
+        <code className="block text-sm [overflow-wrap:anywhere] select-all">{folder}</code>
+      ) : (
+        <p className="text-sm text-muted">The working folder is not available yet.</p>
+      )}
+      {copied === 'copied' && (
+        <p role="status" className="text-sm text-muted">
+          Path copied.
+        </p>
+      )}
+      {copied === 'blocked' && (
+        <p role="alert" className="text-sm text-bad">
+          Copying was blocked. Select the path to copy it manually.
+        </p>
+      )}
+    </section>
+  );
+}
 
 interface Entry {
   title: string;

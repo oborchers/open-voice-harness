@@ -15,7 +15,7 @@ import { UnlockTools } from '../unlock-tools';
 import { CallLimitOptions } from './call-limits';
 import { ApiKeys } from './api-keys';
 import { ClientAccess } from './client-access';
-import { Account, Advanced } from './file-pages';
+import { Account, Advanced, WorkingFolder } from './file-pages';
 import { McpServers } from './mcp-servers';
 import { Personalization } from './personalization';
 import { Loaded, LoadResult } from './loaded';
@@ -78,8 +78,9 @@ function AdvancedContent({
 
 export function PageContent({
   page,
+  folder,
   ...props
-}: ContentProps & { page: Exclude<PageId, 'cost-warnings'> }) {
+}: ContentProps & { page: Exclude<PageId, 'cost-warnings'>; folder: string | undefined }) {
   const { ports } = props;
   const { api, env } = ports;
   const signIn = signInPath(env.route.path());
@@ -146,7 +147,12 @@ export function PageContent({
     case 'account':
       return <Account auth={props.auth} calling={props.calling} signIn={signIn} />;
     case 'advanced':
-      return <AdvancedContent api={api} navigate={env.route.replace} signIn={signIn} />;
+      return (
+        <div className="space-y-5">
+          <WorkingFolder folder={folder} env={env} />
+          <AdvancedContent api={api} navigate={env.route.replace} signIn={signIn} />
+        </div>
+      );
     case 'updates':
       return <Updates api={api} env={env} signIn={signIn} />;
   }

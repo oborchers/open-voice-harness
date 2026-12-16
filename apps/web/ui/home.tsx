@@ -70,7 +70,6 @@ export function Home({
             inCall={false}
           />
         </div>
-        {auth === 'signed-in' && <p className="mt-4 text-xs text-muted">Signed in</p>}
         {auth === 'signed-out' && (
           <a
             href="/auth/login"

@@ -213,6 +213,11 @@ function AdapterFields({
             {(fields.length > 0 || (id === 'voice' && language)) && (
               <section className="space-y-3">
                 <h4 className="text-xs font-medium text-muted">{heading}</h4>
+                {part === 'voice' && (
+                  <p className="text-xs text-muted">
+                    Changes apply to the next call in this working folder.
+                  </p>
+                )}
                 {id === 'voice' && language}
                 {fields.map((field) =>
                   field.key === 'model' && field.customChoice ? (

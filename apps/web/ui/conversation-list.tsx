@@ -67,7 +67,7 @@ function Footer({
   buttonRef: Ref<HTMLButtonElement> | undefined;
 }) {
   return (
-    <div className="border-t border-line p-2">
+    <div className="shrink-0 border-t border-line p-2">
       <DropdownMenu.Root>
         <DropdownMenu.Trigger ref={buttonRef} className={row}>
           <Settings className="size-4 text-muted" /> Settings
@@ -220,43 +220,52 @@ export function ConversationList(props: ConversationListProps) {
   };
   return (
     <nav aria-label="Conversations" className="flex min-h-0 flex-1 flex-col">
-      <ListHeader props={props} />
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 pt-1 pb-2">
-        <OrganizationNotice notice={notice} />
-        {props.search.active ? (
-          <ConversationSearchResults
-            search={props.search}
-            folder={props.folder}
-            open={props.openResult}
-          />
-        ) : archived || currentFolder ? (
-          <CollectionContents
-            key={currentFolder?.id ?? 'archive'}
-            props={props}
-            folder={currentFolder}
-            actions={actions}
-            revision={`${props.revision}:${changes}`}
-            back={back}
-          />
-        ) : (
-          <>
-            <button
-              ref={archiveButton}
-              type="button"
-              className={cn(row, 'pointer-coarse:min-h-11')}
-              onClick={() => setArchived(true)}
-            >
-              <Archive aria-hidden="true" className="size-4 text-muted" /> Archive
-            </button>
-            <FolderIndex catalog={props.catalog} open={setFolderId} lastOpened={lastOpened} />
-            <h2 className="px-3 pt-4 pb-1 text-xs font-semibold text-muted">Recent</h2>
-            <ConversationItems
-              props={props}
-              actions={{ ...actions, restoreFocus: () => archiveButton.current?.focus() }}
-              page={props}
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <ListHeader props={props} />
+        <div className="px-2 pt-1 pb-2">
+          <OrganizationNotice notice={notice} />
+          {props.search.active ? (
+            <ConversationSearchResults
+              search={props.search}
+              folder={props.folder}
+              open={props.openResult}
             />
-          </>
-        )}
+          ) : archived || currentFolder ? (
+            <CollectionContents
+              key={currentFolder?.id ?? 'archive'}
+              props={props}
+              folder={currentFolder}
+              actions={actions}
+              revision={`${props.revision}:${changes}`}
+              back={back}
+            />
+          ) : (
+            <>
+              <FolderIndex catalog={props.catalog} open={setFolderId} lastOpened={lastOpened} />
+              <h2 className="px-3 pt-4 pb-1 text-xs font-semibold text-muted">Recent</h2>
+              <ConversationItems
+                props={props}
+                actions={{ ...actions, restoreFocus: () => archiveButton.current?.focus() }}
+                page={props}
+              />
+            </>
+          )}
+        </div>
+      </div>
+      <div className="shrink-0 border-t border-line p-2">
+        <button
+          ref={archiveButton}
+          type="button"
+          className={cn(row, 'pointer-coarse:min-h-11')}
+          aria-current={archived && !props.search.active ? 'page' : undefined}
+          onClick={() => {
+            props.search.change('');
+            setFolderId(undefined);
+            setArchived(true);
+          }}
+        >
+          <Archive aria-hidden="true" className="size-4 text-muted" /> Archive
+        </button>
       </div>
       <Footer
         signedIn={props.signedIn}
