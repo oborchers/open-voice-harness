@@ -33,8 +33,7 @@ export { geminiProviderKeys, gptProviderEvents } from './provider-events';
 export { sdkModelProvider, modelTools } from './model-provider';
 export { validateResponsesEffort } from './responses-models';
 export {
-  geminiModelsUrl,
-  gptLiveCatalog,
+  adapterModelCatalog,
   latestModelGeneration,
   listOpenAiModels,
   openAiModelsUrl,

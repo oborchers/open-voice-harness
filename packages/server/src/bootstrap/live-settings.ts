@@ -15,7 +15,7 @@ import type {
   RuntimeConfig,
 } from '@ovh/core/contracts';
 import { parseCallLimitsInput, parseLiveSettingsInput } from '@ovh/core';
-import { latestModelGeneration, liveLanguages, supportedResponsesModel } from '@ovh/live';
+import { latestModelGeneration, liveLanguages } from '@ovh/live';
 import { digest, readLayer, writeLayer } from '../platform/runtime';
 import { adapterValues, profileValues, validField, visibleField } from './adapter-profile';
 import type { configuration } from './configuration';
@@ -243,7 +243,9 @@ async function validateChange(
       definition,
       await listModels
         .forAdapter(definition, includeCatalog)
-        .then(({ voice }) => (voice.status === 'ready' ? voice.models : [])),
+        .then((catalogs) =>
+          catalogs['model']?.status === 'ready' ? catalogs['model'].models : [],
+        ),
       profile,
     );
 }
@@ -326,7 +328,7 @@ function publicAdapter(
     base: EffectiveConfig;
     config: EffectiveConfig;
     block: AdapterSettingsBlock | undefined;
-    catalogs: { voice: CatalogResult; reasoning: CatalogResult };
+    catalogs: Record<string, CatalogResult>;
     selectable: boolean;
     supported(this: void, key: string, value: string): boolean;
     issues: string[];
@@ -366,7 +368,7 @@ function publicAdapter(
     defaultOrigins: origins(base),
     issues,
     selectable,
-    catalog: catalogs.voice.status,
+    catalog: catalogs['model']?.status ?? 'unchecked',
   };
 }
 
@@ -374,16 +376,13 @@ type Field = RegisteredLiveAdapter['descriptor']['settings'][number];
 
 function publicChoice(
   field: Field,
-  catalogs: { voice: CatalogResult; reasoning: CatalogResult },
+  catalogs: Record<string, CatalogResult>,
   supported: (key: string, value: string) => boolean,
 ): Field {
   const { key, options, ...setting } = field;
-  if (!['model', 'responsesModel', 'transport'].includes(key)) return field;
-  const catalog = key === 'responsesModel' ? catalogs.reasoning : catalogs.voice;
-  const models =
-    catalog.status === 'ready'
-      ? catalog.models.filter((id) => key !== 'responsesModel' || supportedResponsesModel(id))
-      : undefined;
+  if (key !== 'model' && key !== 'transport' && !catalogs[key]) return field;
+  const catalog = catalogs[key];
+  const models = catalog?.status === 'ready' ? catalog.models : undefined;
   const suggestions =
     key !== 'transport' && models !== undefined
       ? models.map((value) => ({

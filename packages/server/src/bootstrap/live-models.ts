@@ -5,8 +5,7 @@ import type {
   SlotResolver,
 } from '@ovh/core/contracts';
 import {
-  geminiModelsUrl,
-  gptLiveCatalog,
+  adapterModelCatalog,
   hasResponsesChoices,
   listOpenAiModels,
   openAiModelsUrl,
@@ -51,27 +50,28 @@ export function liveModels(profile: Profile, options: Options) {
       read,
     );
   return {
-    async forAdapter(definition: RegisteredLiveAdapter, read: CatalogRead) {
+    async forAdapter(
+      definition: RegisteredLiveAdapter,
+      read: CatalogRead,
+    ): Promise<Record<string, CatalogResult>> {
+      const catalog = adapterModelCatalog(definition);
+      if (!catalog) return {};
       const { descriptor } = definition;
-      const listModels = definition.listModels?.bind(definition);
-      if (!listModels) return { voice: unchecked, reasoning: unchecked };
-      const secret = liveSecrets(profile, descriptor, options).resolve;
-      if (descriptor.id === 'gpt-live') {
-        const reasoning = await responses(secret, read);
-        const voice =
-          reasoning.status === 'ready'
-            ? { ...reasoning, models: gptLiveCatalog(reasoning.models) }
-            : reasoning;
-        return { voice, reasoning };
-      }
-      const endpoint = descriptor.id === 'gemini-live' ? geminiModelsUrl : descriptor.id;
-      return {
-        voice: await cache(
-          { endpoint, list: listModels, resolve: secret, slots: descriptor.secrets },
-          read,
-        ),
-        reasoning: unchecked,
-      };
+      const result = await cache(
+        {
+          endpoint: catalog.endpoint,
+          list: catalog.list,
+          resolve: liveSecrets(profile, descriptor, options).resolve,
+          slots: descriptor.secrets,
+        },
+        read,
+      );
+      return Object.fromEntries(
+        Object.entries(catalog.fields).map(([field, project]) => [
+          field,
+          result.status === 'ready' ? { ...result, models: project(result.models) } : result,
+        ]),
+      );
     },
     forRole(role: 'dispatcher' | 'summary', read: CatalogRead) {
       if (role === 'dispatcher' && profile.dispatcher && hasResponsesChoices(profile.dispatcher))

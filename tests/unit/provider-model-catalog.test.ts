@@ -200,7 +200,7 @@ test('a late response from a rotated credential is discarded and custom endpoint
   expect(await local.models.forRole('dispatcher', true)).toEqual({ status: 'unchecked' });
   local.keys.delete('GOOGLE');
   expect(await local.models.forAdapter(gemini, true)).toMatchObject({
-    voice: { status: 'unchecked' },
+    model: { status: 'unchecked' },
   });
   expect(calls).toBe(0);
 });
@@ -250,11 +250,11 @@ test('extension catalogs preserve their receiver and all declared credential slo
     },
   };
   expect(await models.forAdapter(extension, true)).toMatchObject({
-    voice: { status: 'ready', models: ['tenant-key'] },
+    model: { status: 'ready', models: ['tenant-key'] },
   });
   keys.set('TENANT', 'new-tenant-key');
   expect(await models.forAdapter(extension, true)).toMatchObject({
-    voice: { status: 'ready', models: ['new-tenant-key'] },
+    model: { status: 'ready', models: ['new-tenant-key'] },
   });
   expect(requests).toEqual(['access-key', 'access-key']);
   const noSecrets = {
@@ -266,7 +266,7 @@ test('extension catalogs preserve their receiver and all declared credential slo
     },
   };
   expect(await models.forAdapter(noSecrets, true)).toMatchObject({
-    voice: { status: 'ready', models: ['local-model'] },
+    model: { status: 'ready', models: ['local-model'] },
   });
 });
 

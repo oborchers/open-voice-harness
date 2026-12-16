@@ -1,4 +1,4 @@
-import type { LiveModelCatalogPorts } from '@ovh/core/contracts';
+import type { LiveModelCatalogPorts, RegisteredLiveAdapter } from '@ovh/core/contracts';
 import { gptAuthorization } from './gpt-transport';
 import { object } from './protocol';
 import { gptLiveModels } from './gpt-capabilities';
@@ -25,6 +25,33 @@ const additionalResponsesModels = new Set([
   'gpt-4.1-mini',
   'gpt-4o',
 ]);
+
+export function adapterModelCatalog(definition: RegisteredLiveAdapter):
+  | {
+      endpoint: string;
+      list: (ports: LiveModelCatalogPorts) => Promise<string[]>;
+      fields: Record<string, (models: string[]) => string[]>;
+    }
+  | undefined {
+  const list = definition.listModels?.bind(definition);
+  if (!list) return;
+  const { id } = definition.descriptor;
+  const passthrough = (models: string[]) => models;
+  if (id === 'gpt-live')
+    return {
+      endpoint: openAiModelsUrl,
+      list: listOpenAiModels,
+      fields: {
+        model: gptLiveCatalog,
+        responsesModel: (models: string[]) => models.filter(supportedResponsesModel),
+      },
+    };
+  return {
+    endpoint: id === 'gemini-live' ? geminiModelsUrl : id,
+    list,
+    fields: { model: passthrough },
+  };
+}
 
 export function supportedResponsesModel(id: string): boolean {
   return responsesModel(id) !== undefined || additionalResponsesModels.has(id);
