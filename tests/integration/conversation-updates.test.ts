@@ -1128,7 +1128,7 @@ test('inbox rechecks withdrawal, sender grant and working folder at the source',
   expect(app.runtime.store.conversations.selected(app.options.cwd)).toBe(b);
 });
 
-test('a typed request uses the relevant inbox topic without storing the tool quote in its transcript', async () => {
+test('a typed request discovers untagged inbox notices without storing the tool quote in its transcript', async () => {
   const turns: ModelTurn[] = [];
   const app = setup('gpt-live', {
     turn(input) {
@@ -1143,7 +1143,7 @@ test('a typed request uses the relevant inbox topic without storing the tool quo
           {
             id: 'notice-for-plan',
             name: 'inbox_read',
-            input: { ...inbox, view: 'shared_notices', topic: 'location' },
+            input: { ...inbox, view: 'shared_notices' },
           },
         ],
       });
@@ -1158,9 +1158,7 @@ test('a typed request uses the relevant inbox topic without storing the tool quo
   const shared = await send(app, 'notify', {
     ...source,
     text: 'I am in Mainz today.',
-    shared_topic: 'location',
   });
-  await send(app, 'notify', { ...source, text: 'Unshared personal route' });
   expect(turns).toHaveLength(0);
   const response = await fetch(new URL(`v1/conversations/${id}/messages`, app.runtime.url), {
     method: 'POST',
@@ -1176,7 +1174,7 @@ test('a typed request uses the relevant inbox topic without storing the tool quo
   expect(turns).toHaveLength(2);
   expect(turns[0]!.tools.map(({ name }) => name)).toContain('inbox_read');
   expect(turns[0]!.tools.map(({ name }) => name)).not.toContain('inbox_answer');
-  expect(turns[0]!.instructions).toContain('relevant topic');
+  expect(turns[0]!.instructions).toContain('topic null');
   const quote = turns[1]!.exchanges[0]!.results[0]!;
   expect(outcome(quote)).toMatchObject({
     result: {
@@ -1190,8 +1188,58 @@ test('a typed request uses the relevant inbox topic without storing the tool quo
       ],
     },
   });
-  expect(JSON.stringify(turns)).not.toContain('Unshared personal route');
   expect(JSON.stringify(app.runtime.store.conversations.history(b))).not.toContain(
     shared.details.text,
   );
 });
+
+for (const adapter of ['gpt-live', 'gemini-live'] as const) {
+  test(`${adapter} answers a planning question with the current untagged notice from an archived conversation`, async () => {
+    const app = setup(adapter);
+    const a = app.runtime.messages.ports.sessionId;
+    grantFixtureMessages(app.options, app.token, a);
+    const b = (await change(app.runtime, '', 'new')).conversation.sessionId;
+    await fileAndArchive(app.runtime, a);
+    const notice = { sender: 'Planner', priority: 'silent', key: 'city', expires_in: 3600 };
+    await send(app, 'notify', { ...notice, text: 'Today in Bonn.' });
+    const current = await send(app, 'notify', { ...notice, text: 'Today in Mainz.' });
+    expect(app.frames()).toHaveLength(0);
+    expect(app.summaryRequests()).toBe(0);
+    const response = await fetch(new URL('/v1/inbox?kind=notice', app.runtime.url));
+    expect(response.status).toBe(200);
+    const list = (await response.json()) as {
+      items: { id: string; validity: string; preview: string }[];
+    };
+    expect(list.items.find((i) => i.id === current.message.id)).toMatchObject({
+      validity: 'current',
+      preview: noticeText(),
+    });
+    function noticeText() {
+      return 'Today in Mainz.';
+    }
+    await client(app.runtime.url, cleanup);
+    expect(JSON.stringify(app.frames())).not.toContain('Mainz');
+    expect(JSON.stringify(app.frames())).toContain('topic null');
+    app.user('What would be a good plan for today?');
+    const result = await app.tool('context-for-plan', 'inbox_read', {
+      ...inbox,
+      view: 'shared_notices',
+    });
+    expect(app.runtime.store.conversations.selected(app.options.cwd)).toBe(b);
+    expect(JSON.stringify(result)).not.toContain('Bonn');
+    expect(result).toMatchObject({
+      result: {
+        items: [
+          {
+            id: current.message.id,
+            preview: noticeText(),
+            origin: { conversationId: conversationId(a) },
+            source: 'Planner',
+            sourceRef: current.details.sourceRef,
+            validity: 'current',
+          },
+        ],
+      },
+    });
+  });
+}

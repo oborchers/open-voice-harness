@@ -80,6 +80,7 @@ export class OperatorInbox {
 
   private lookup(id: string | null): Lookup {
     return {
+      reader: 'operator',
       folder: this.folder,
       session: null,
       id,

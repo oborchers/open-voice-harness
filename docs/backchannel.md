@@ -436,19 +436,30 @@ question and its authorization again before answering.
 A new call or server restart requires selecting the question again. The ordinary
 reply cannot authorize work or grant permission.
 
-A sender with an explicit standalone grant can set `shared_topic` on a
-`notify` call through REST or MCP, for example `"location"`. That publishes
-the notice to the inbox of the origin's working folder. The sender chooses a
-short topic the assistant can search when the request depends on that fact.
-Topic matching ignores case for ASCII letters. Leaving the field out keeps the notice
-in its destination conversation. A task or transition allowance cannot share
-a notice this way. Every inbox notice read checks that the original sender
-still has its grant. Task-linked questions rely on their original task
-association. Standalone questions require the original sender's current grant.
+An authorized notice can inform requests in other conversations in the same
+working folder, including archived origins and notices already read. The assistant
+uses `inbox_read` with `shared_notices` and `topic: null` when a request depends
+on a current project fact. It discovers bounded previews, chooses relevant items,
+and reads exact IDs for details. Pages and long details have `nextOffset`.
+No title, topic or inbox reference from the caller is required. The model still
+chooses which previews matter, so large inventories can affect discovery.
 
-The assistant can read `shared_notices` for a relevant topic during an
-ordinary request. For example, a notice shared under `location` can inform
-a local plan for today. The source and validity travel with the quote.
+The optional `shared_topic` field on REST and MCP `notify` calls remains available
+to senders with an explicit standalone grant. A nonempty inbox `topic` filters
+matching tags, ignoring ASCII letter case. Leaving it null includes untagged
+notices. The generic webhook keeps its existing `event_id` and `text` shape.
+Task and transition allowances gain no new sending rights.
+
+Model reads recheck the original sender's current grant for the origin, active
+previous-routing allowance, or ownership of the linked task in its original
+conversation. Legacy notices need no standalone flag. Revoked credentials,
+disabled transitions and grants moved elsewhere remove the applicable access.
+Operator reads remain separate and do not determine model access. Task-linked
+questions retain their task association and standalone questions their grant.
+
+The source, receipt time and validity travel with each external quote. A notice
+never grants approval or selects a reply target. It is not preloaded at call
+start and does not trigger paid processing when received.
 `notice_history` is for an explicit question about earlier shared notices.
 It retains each notice's validity and original time. Expired, replaced and
 withdrawn notices stay out of current facts. A deleted source or a source with

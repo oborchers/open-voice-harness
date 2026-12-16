@@ -37,7 +37,7 @@ export const messageTools = [
           minLength: 1,
           maxLength: 160,
           description:
-            'Explicitly share this standalone notice with the project inbox under this topic. Requires a current grant for the origin conversation.',
+            'Optional topic tag for filtering notices in the working folder inbox. Setting a tag requires a current standalone grant for the origin conversation. Untagged authorized notices remain discoverable.',
         },
         only_if_active: {
           type: 'boolean',

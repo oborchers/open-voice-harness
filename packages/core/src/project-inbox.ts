@@ -64,8 +64,10 @@ export class ProjectInbox {
       view === 'history' || view === 'notice_history',
     );
     if (view === 'shared_notices' || view === 'notice_history') {
-      if (!topic?.trim()) throw new InputError('Name a relevant notice topic');
-      const items = store.conversations.inbox.notices(lookup, topic.trim());
+      const items = store.conversations.inbox.notices(
+        { ...lookup, reader: 'model' },
+        topic?.trim() || undefined,
+      );
       return id ? this.detail(items[0], start) : { asOf, ...page(items, start) };
     }
     return this.recap(lookup, start, context);
