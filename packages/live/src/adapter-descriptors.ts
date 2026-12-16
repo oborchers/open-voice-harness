@@ -347,7 +347,8 @@ export const geminiDescriptor: LiveAdapterDescriptor & { id: 'gemini-live' } = {
     {
       ...choice('model', 'Live model', [pricedGeminiModel]),
       customChoice: true,
-      description: 'Gemini Live manages reasoning within this voice model.',
+      description:
+        'Gemini Live manages call reasoning. Calls need a Google API key with access to this model.',
     },
     {
       ...voiceChoice(

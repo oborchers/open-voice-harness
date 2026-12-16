@@ -7,8 +7,6 @@ import { chromium, type Page } from 'playwright';
 import { startTestRuntime } from '../fixtures/runtime';
 
 const config = `config_version=1
-[profile]
-prompt="Local browser fixture"
 [profile.live]
 adapter="gpt-live"
 [profile.live.adapters.gpt-live]
@@ -22,7 +20,15 @@ model="fake"
 api_key="env:OPENAI_API_KEY"
 `;
 
-type ProviderFrame = { type?: string; setup?: { model?: string; generationConfig?: object } };
+type ProviderFrame = {
+  type?: string;
+  setup?: {
+    model?: string;
+    generationConfig?: object;
+    systemInstruction?: { parts: { text: string }[] };
+  };
+};
+const rule = 'Ask which delivery address to use.';
 
 function providers(starts: ProviderFrame[]): LiveSocketFactory {
   return {
@@ -56,9 +62,15 @@ async function currentCall(page: Page) {
 }
 
 async function stageGemini(page: Page) {
-  await page.getByRole('combobox', { name: 'Voice provider' }).click();
-  await page.getByRole('option', { name: 'Google Gemini Live' }).click();
+  await page.getByRole('combobox', { name: 'Voice provider' }).press('Enter');
+  await page.keyboard.press('End');
+  await page.getByRole('option', { name: 'Google Gemini Live', exact: true }).press('Enter');
   await page.getByRole('button', { name: 'Cancel voice change' }).waitFor();
+  await page
+    .getByText('Calls need a Google API key with access to this model.', {
+      exact: false,
+    })
+    .waitFor();
 }
 
 function simulatedMicrophones() {
@@ -117,6 +129,7 @@ test('another browser can stage and cancel a voice change without replacing the 
   try {
     mkdirSync(home);
     writeFileSync(join(home, 'config.toml'), config);
+    writeFileSync(join(home, 'AGENTS.md'), rule);
     const starts: ProviderFrame[] = [];
     const runtime = startTestRuntime(
       { home, cwd, port: 0 },
@@ -140,7 +153,10 @@ test('another browser can stage and cancel a voice change without replacing the 
     cleanup.unshift(runtime.close);
     const browser = await chromium.launch();
     cleanup.unshift(() => browser.close());
-    const owner = await browser.newPage({ baseURL: runtime.url });
+    const owner = await browser.newPage({
+      baseURL: runtime.url,
+      viewport: { width: 1280, height: 900 },
+    });
     const observer = await browser.newPage({
       baseURL: runtime.url,
       viewport: { width: 390, height: 844 },
@@ -209,6 +225,7 @@ test('another browser can stage and cancel a voice change without replacing the 
     });
     expect(starts).toHaveLength(2);
     expect(starts[1]?.setup?.model).toBe('models/gemini-4-live');
+    expect(starts[1]?.setup?.systemInstruction?.parts[0]?.text).toContain(rule);
     expect(starts[1]?.setup?.generationConfig).not.toHaveProperty('thinkingConfig');
     expect(runtime.store.record(task.id)).toEqual(task);
   } finally {
