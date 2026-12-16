@@ -82,21 +82,7 @@ export function ReasoningPicker({
             className="z-[60] w-[min(21rem,calc(100vw-2rem))] space-y-3 rounded-2xl border border-line bg-raise p-4 text-ink shadow-lg"
           >
             <ReasoningControls settings={reasoning} save={save} disabled={status.busy} />
-            {!reasoning.model.options?.length && preferences.catalog !== 'loading' && (
-              <p role="status" className="text-xs text-muted">
-                This connection lists no suitable reasoning models.
-              </p>
-            )}
-            {preferences.catalog === 'failed' && (
-              <div className="space-y-2">
-                <p role="status" className="text-xs text-muted">
-                  The model list is unavailable.
-                </p>
-                <Button variant="ghost" onClick={() => void preferences.refreshCatalog()}>
-                  Retry model list
-                </Button>
-              </div>
-            )}
+            <CatalogNotice preferences={preferences} empty={!reasoning.model.options?.length} />
             <ReasoningTiming
               nextAnswer={textOnly || (live && timing.nextAnswer)}
               deferred={live && timing.deferred}
@@ -111,5 +97,27 @@ export function ReasoningPicker({
       )}
       <ReasoningStatus result={result} settings={reasoning} />
     </div>
+  );
+}
+
+function CatalogNotice({ preferences, empty }: { preferences: LivePreferences; empty: boolean }) {
+  return (
+    <>
+      {empty && preferences.catalog !== 'loading' && (
+        <p role="status" className="text-xs text-muted">
+          This connection lists no suitable reasoning models.
+        </p>
+      )}
+      {preferences.catalog === 'failed' && (
+        <div className="space-y-2">
+          <p role="status" className="text-xs text-muted">
+            The model list is unavailable.
+          </p>
+          <Button variant="ghost" onClick={() => void preferences.refreshCatalog()}>
+            Retry model list
+          </Button>
+        </div>
+      )}
+    </>
   );
 }
