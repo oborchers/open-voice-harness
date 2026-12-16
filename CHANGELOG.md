@@ -48,6 +48,8 @@
 
 ### Fixed
 
+- Leaving an untouched empty voice field sends no change. Clearing a saved voice restores the profile or provider default and preserves other settings.
+
 - Keep the new call connected when another browser reconnects late after its previous call ended. A browser that cannot restore its call stops recording and offers a fresh start through the existing call controls.
 
 - Ask what happened while you were away in a returning call. The assistant can find saved agent and MCP outcomes and answerable questions in that conversation. Queued spoken updates wait for your request.
