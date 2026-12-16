@@ -4108,7 +4108,7 @@ export interface InboxReadInput {
    */
   id: string | null;
   /**
-   * A relevant notice topic, such as location. Required for notice views. Use null for recap and history.
+   * Optional notice topic filter, such as location. Use null to discover notices without requiring sender tags, and for recap and history.
    */
   topic: string | null;
 }

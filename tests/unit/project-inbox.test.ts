@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
-import { conversationId, ProjectInbox } from '@ovh/core';
+import { conversationId, ProjectInbox, Tokens } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
+import { digest } from './helpers';
 import { messagesFixture } from './messages-fixture';
 
 const recap = { view: 'recap', id: null, offset: null, topic: null } as const;
@@ -87,7 +88,7 @@ test('inbox keeps result IDs across pages and reads the whole saved remote resul
     if (!('text' in tail)) throw new Error('Remote result continuation is unavailable');
     expect(tail).toMatchObject({ available: true, nextOffset: null });
     expect(page.text + tail.text).toBe(JSON.stringify(output));
-    expect(() => read.read({ ...recap, view: 'shared_notices' })).toThrow('relevant notice topic');
+    expect(read.read({ ...recap, view: 'shared_notices' })).toMatchObject({ items: [] });
     expect(() => read.answer({ answer_ref: f.ids.next('req'), answer: 'yes' })).toThrow(
       'Read the exact inbox question detail',
     );
@@ -134,10 +135,14 @@ test('shared notices use stable pages across origins with equal timestamps', () 
   const f = messagesFixture();
   try {
     const origins = [f.store.create('/test').id, f.store.create('/test').id];
+    const tokens = new Tokens(f.db, digest, f.ids);
+    const principals = origins.map(
+      (_, index) => `token:${tokens.register(`fixture-${index}`.repeat(8), `fixture-${index}`)}`,
+    );
     for (const [index, origin] of origins.entries()) {
       f.db
         .query('INSERT INTO standalone_message_grants VALUES(?,?)')
-        .run(`token:fixture-${index}`, origin);
+        .run(principals[index]!, origin);
     }
     const newest = [];
     for (let n = 0; n < 7; n++) {
@@ -150,7 +155,7 @@ test('shared notices use stable pages across origins with equal timestamps', () 
         data: {
           type: 'notify',
           sender: 'Fixture',
-          principal: `token:fixture-${index}`,
+          principal: principals[index]!,
           standalone: true,
           sharedTopic: 'location',
           priority: 'silent',

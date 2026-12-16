@@ -10,6 +10,7 @@ import type {
   TaskId,
   TranscriptEntry,
 } from './contracts';
+import { noticeReadAccess } from './message-access';
 import { transcriptInputId, transcriptProviderGen, transcriptUserVoice } from './sqlite-schema';
 
 type Lookup = {
@@ -21,6 +22,7 @@ type Lookup = {
   history: boolean;
   before?: { id: MessageId; time: string } | number;
   includeHidden?: true;
+  reader?: 'model';
 };
 
 type Origin = {
@@ -194,16 +196,21 @@ export class InboxRows {
   }
 
   notices(input: Lookup, topic?: string): NoticeRow[] {
-    // Topic recall uses the topic index. The operator reads the messages in the working folder.
-    const indexed = topic === undefined ? '' : 'INDEXED BY records_inbox_notices';
+    // Reader authority is independent of the optional topic filter.
+    const indexed =
+      topic === undefined ? 'INDEXED BY records_inbox_time' : 'INDEXED BY records_inbox_notices';
     const match = input.id === null ? '?3 IS NULL' : 'r.id=?3';
     const visible =
-      topic === undefined
-        ? input.includeHidden
+      input.reader === 'model'
+        ? noticeReadAccess(details('principal'), 's.id', '?4')
+        : input.includeHidden
           ? '1'
-          : visibleNotice
+          : visibleNotice;
+    const filter =
+      topic === undefined
+        ? '?9 IS NULL'
         : `json_type(r.value,'$.data.sharedTopic')='text'
-          AND lower(${details('sharedTopic')})=lower(?9) AND ${explicitGrant}`;
+      AND lower(${details('sharedTopic')})=lower(?9)`;
     return this.db
       .query(
         `SELECT ${messages},${details('sharedTopic')} AS topic,
@@ -216,7 +223,7 @@ export class InboxRows {
       CROSS JOIN conversations c ON c.session_id=s.id
       WHERE ${scope} AND ${match} AND r.kind='msg'
         AND ${details('type')}='notify' AND ${details('principal')} IS NOT 'runtime'
-        AND ${visible} AND ${olderMessage(input)}
+        AND ${visible} AND ${filter} AND ${olderMessage(input)}
         AND (?10 OR validity='current')
       ORDER BY time DESC,r.id DESC ${page}`,
       )
