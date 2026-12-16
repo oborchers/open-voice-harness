@@ -393,11 +393,6 @@ test('sidebar and inbox agree on the local title without copying the first turn 
   const item = (await allItems(f, 'notice'))[0]!;
   const detail = await body<InboxDetail>(await f.lookup(notice.message.id));
   const recall = await f.recall<RecallPage>('shared_notices');
-  console.log({
-    sidebar: sidebar.title,
-    listed: item.origin.title,
-    detail: detail.item.origin.title,
-  });
   expect(JSON.stringify(recall)).not.toContain(title);
   expect(f.runtime.store.conversations.selected(folder)).toBe(selected);
   expect(f.modelCalls).toBe(0);
@@ -431,7 +426,8 @@ test('untitled origins remain distinct from a literal New conversation title', a
     const detail = await body<InboxDetail>(await f.lookup(view.message.id));
     const listed = (await allItems(f, 'notice')).find((item) => item.id === view.message.id)!;
     expect(listed.origin).toMatchObject({ title: 'New conversation', untitled });
-    expect(detail.item.origin).toMatchObject({ ...listed.origin, sequence: expect.any(Number) });
+    expect(detail.item.origin).toMatchObject(listed.origin);
+    expect(typeof detail.item.origin.sequence).toBe('number');
     expect(detail.item.kind !== 'result' && detail.item.sourceRef).toBe(view.details.sourceRef);
   }
   expect(f.modelCalls).toBe(0);
