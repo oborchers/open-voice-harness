@@ -180,7 +180,8 @@ function banner(page: Page) {
 async function signIn(page: Page, base: URL) {
   page.setDefaultTimeout(7500);
   await page.goto(new URL('/auth/login', base).href);
-  await page.getByText('Signed in', { exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'What can I do for you?', exact: true }).waitFor();
+  expect((await page.request.get('/auth/session')).status()).toBe(200);
 }
 async function status(page: Page) {
   const result = await page.request.get('/v1/call');

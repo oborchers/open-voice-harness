@@ -113,6 +113,11 @@ for (const { adapter, profileVoice, override, viewport } of [
           if (isSave(request)) writes.push(request.postDataJSON());
         });
         expect(await voice.inputValue()).toBe(profileVoice);
+        const timing = page.getByText('Changes apply to the next call in this working folder.', {
+          exact: true,
+        });
+        expect(await timing.count()).toBe(1);
+        expect(await page.locator('[aria-label="Applies to"]').count()).toBe(0);
         await voice.press('Tab');
         if (profileVoice) {
           await voice.fill('');
@@ -145,6 +150,8 @@ for (const { adapter, profileVoice, override, viewport } of [
         await saveVoice('   ', 'Tab');
         await page.reload();
         expect(await voice.inputValue()).toBe(profileVoice);
+        expect(await timing.count()).toBe(1);
+        expect(await page.locator('[aria-label="Applies to"]').count()).toBe(0);
         const other = { [otherKey]: otherValue };
         const block = (values: Record<string, string | number>) => ({
           adapters: { [adapter]: { configVersion: 1, values } },

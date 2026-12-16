@@ -15,7 +15,7 @@ import { UnlockTools } from '../unlock-tools';
 import { CallLimitOptions } from './call-limits';
 import { ApiKeys } from './api-keys';
 import { ClientAccess } from './client-access';
-import { Account, Advanced } from './file-pages';
+import { Account, Advanced, WorkingFolder } from './file-pages';
 import { McpServers } from './mcp-servers';
 import { Personalization } from './personalization';
 import { Loaded, LoadResult } from './loaded';
@@ -62,24 +62,30 @@ export function LiveContent({
 
 function AdvancedContent({
   api,
-  navigate,
+  env,
+  folder,
   signIn,
 }: {
   api: Api;
-  navigate: BrowserEnv['route']['replace'];
+  env: BrowserEnv;
+  folder: string | undefined;
   signIn: string;
 }) {
   return (
-    <Loaded load={() => api.effectiveConfig()} signIn={signIn}>
-      {(configuration) => <Advanced configuration={configuration} navigate={navigate} />}
-    </Loaded>
+    <div className="space-y-5">
+      <WorkingFolder folder={folder} env={env} />
+      <Loaded load={() => api.effectiveConfig()} signIn={signIn}>
+        {(configuration) => <Advanced configuration={configuration} navigate={env.route.replace} />}
+      </Loaded>
+    </div>
   );
 }
 
 export function PageContent({
   page,
+  folder,
   ...props
-}: ContentProps & { page: Exclude<PageId, 'cost-warnings'> }) {
+}: ContentProps & { page: Exclude<PageId, 'cost-warnings'>; folder: string | undefined }) {
   const { ports } = props;
   const { api, env } = ports;
   const signIn = signInPath(env.route.path());
@@ -146,7 +152,7 @@ export function PageContent({
     case 'account':
       return <Account auth={props.auth} calling={props.calling} signIn={signIn} />;
     case 'advanced':
-      return <AdvancedContent api={api} navigate={env.route.replace} signIn={signIn} />;
+      return <AdvancedContent api={api} env={env} folder={folder} signIn={signIn} />;
     case 'updates':
       return <Updates api={api} env={env} signIn={signIn} />;
   }

@@ -8,7 +8,7 @@ const statusText: Record<ProviderCredential['status'], string> = {
   no_reference: 'No key reference',
   missing: 'Key missing',
   unreadable: 'Source unreadable',
-  unverified: 'Saved, unchecked',
+  unverified: 'Key available',
   verified: 'Model list verified',
   rejected: 'Key rejected',
 };
@@ -133,7 +133,7 @@ function CheckAccess({
   if (!entry.catalogCheck)
     return (
       <p className="text-sm text-muted">
-        A test for this use would require a service request and could incur usage charges.
+        This integration has no model list check. Testing model access could incur usage charges.
       </p>
     );
   return (
@@ -155,13 +155,12 @@ function CheckAccess({
   );
 }
 
-function CredentialDetails({ entry, affected }: { entry: ProviderCredential; affected: string[] }) {
-  const help = sourceHelp(entry);
+function CredentialDetails({ entry }: { entry: ProviderCredential }) {
   return (
     <>
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <p className="text-sm font-medium">
-          {entry.use} <span className="font-normal text-muted">({entry.slot})</span>
+          {entry.provider} <span className="font-normal text-muted">({entry.use})</span>
         </p>
         <p
           className={
@@ -173,22 +172,20 @@ function CredentialDetails({ entry, affected }: { entry: ProviderCredential; aff
           {statusText[entry.status]}
         </p>
       </div>
-      {entry.status === 'unreadable' && help && <p className="text-sm text-muted">{help}</p>}
-      {entry.source && (
+      {entry.status === 'unverified' && entry.catalogCheck && (
+        <p className="text-sm text-muted">Model list not checked.</p>
+      )}
+      {entry.status === 'verified' && (
         <p className="text-sm text-muted">
-          {stores[entry.source] ?? entry.source}
-          <span className="block font-medium break-words text-ink">{entry.name}</span>
+          This use could list provider models. Call and inference access have not been tested.
         </p>
       )}
-      {affected.length > 0 && (
-        <p className="text-sm text-muted">Also used by {affected.join(', ')}.</p>
-      )}
-      {entry.status !== 'unreadable' && help && <p className="text-sm text-muted">{help}</p>}
     </>
   );
 }
 
 type Editor = 'source' | 'separate' | undefined;
+type Notice = { text: string; failed: boolean };
 function KeyActions({
   entry,
   shared,
@@ -227,33 +224,28 @@ function KeyActions({
   );
 }
 
-function KeyRow({
-  entry,
-  api,
-  affected,
-  update,
-}: {
+interface KeyRowProps {
   entry: ProviderCredential;
   api: Api;
   affected: string[];
+  sourceEditor: boolean;
+  notice: Notice | undefined;
+  report: (notice: Notice) => void;
   update: () => void;
-}) {
-  const [notice, setNotice] = useState<{ text: string; failed: boolean }>();
+}
+
+function KeyRow({ entry, api, affected, sourceEditor, notice, report, update }: KeyRowProps) {
   const [busy, setBusy] = useState(false);
   const [editor, edit] = useState<Editor>();
   const allowed = editor === 'source' ? entry.writable : entry.separateKey;
-  const run = async (
-    label: string,
-    fallback: string,
-    action: () => Promise<NonNullable<typeof notice>>,
-  ) => {
+  const run = async (label: string, fallback: string, action: () => Promise<Notice>) => {
     setBusy(true);
-    setNotice({ text: label, failed: false });
+    report({ text: label, failed: false });
     try {
-      setNotice(await action());
+      report(await action());
       update();
     } catch (error) {
-      setNotice({ text: reasonOf(error, fallback), failed: true });
+      report({ text: reasonOf(error, fallback), failed: true });
     } finally {
       setBusy(false);
     }
@@ -276,9 +268,9 @@ function KeyRow({
     });
   return (
     <li className="space-y-3 px-4 py-4">
-      <CredentialDetails entry={entry} affected={affected} />
+      <CredentialDetails entry={entry} />
       <KeyActions
-        entry={entry}
+        entry={{ ...entry, writable: entry.writable && sourceEditor }}
         shared={affected.length > 0}
         busy={busy}
         editor={editor}
@@ -317,6 +309,7 @@ function KeyList({
   api: Api;
   update: () => void;
 }) {
+  const [notices, setNotices] = useState<Record<string, Notice>>({});
   if (!entries.length)
     return (
       <p className="text-sm text-muted">
@@ -327,33 +320,61 @@ function KeyList({
       </p>
     );
   const byReference = new Map(entries.map((entry) => [entry.reference, entry]));
-  const providers = new Map<string, ProviderCredential[]>();
+  const sources = new Map<string, ProviderCredential[]>();
   for (const entry of entries) {
-    const uses = providers.get(entry.provider);
+    const identity =
+      entry.source && entry.name
+        ? JSON.stringify([entry.source, entry.name, [entry.reference, ...entry.shared].sort()])
+        : entry.reference;
+    const uses = sources.get(identity);
     if (uses) uses.push(entry);
-    else providers.set(entry.provider, [entry]);
+    else sources.set(identity, [entry]);
   }
   return (
     <div className="space-y-5">
-      {[...providers].map(([provider, uses]) => (
-        <section key={provider} aria-label={provider} className="space-y-2">
-          <h2 className="text-base font-semibold">{provider}</h2>
-          <ul className="divide-y divide-line rounded-xl border border-line">
-            {uses.map((entry) => (
-              <KeyRow
-                key={entry.reference}
-                entry={entry}
-                api={api}
-                affected={entry.shared.map((reference) => {
-                  const other = byReference.get(reference);
-                  return other ? `${other.provider} (${other.use})` : reference;
-                })}
-                update={update}
-              />
-            ))}
-          </ul>
-        </section>
-      ))}
+      <p className="text-sm text-muted">
+        Saving a key configures its source. Model list checks are recorded separately for each use.
+        Existing connections keep their current key until they reconnect.
+      </p>
+      {[...sources].map(([identity, uses]) => {
+        const first = uses[0]!;
+        const sourceEditor = uses.find((entry) => entry.writable);
+        const help = sourceHelp(sourceEditor ?? first);
+        return (
+          <section
+            key={identity}
+            aria-label={`Key source ${first.name ?? first.reference}`}
+            className="space-y-2"
+          >
+            <h2 className="text-base font-semibold">
+              {first.source ? (stores[first.source] ?? first.source) : first.provider}
+            </h2>
+            {first.name && (
+              <p className="text-sm text-ink [overflow-wrap:anywhere]">{first.name}</p>
+            )}
+            {help && <p className="text-sm text-muted">{help}</p>}
+            <ul className="divide-y divide-line rounded-xl border border-line">
+              {uses.map((entry) => (
+                <KeyRow
+                  key={entry.reference}
+                  entry={entry}
+                  sourceEditor={entry.reference === sourceEditor?.reference}
+                  notice={notices[entry.reference]}
+                  report={(notice) =>
+                    setNotices((current) => ({ ...current, [entry.reference]: notice }))
+                  }
+                  api={api}
+                  affected={entry.shared.map((reference) => {
+                    const other = byReference.get(reference);
+                    return other ? `${other.provider} (${other.use})` : reference;
+                  })}
+                  update={update}
+                />
+              ))}
+            </ul>
+          </section>
+        );
+      })}
     </div>
   );
 }

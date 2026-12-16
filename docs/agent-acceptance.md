@@ -57,8 +57,8 @@ access outside OVH and may still incur charges. These routes describe how
 execution is connected. The agent's account, subscription and price are unknown
 to OVH.
 
-The call's reasoning model and the available agent routes are separate in the
-composer. The route at acceptance is recorded on each task and shown in its
+Model controls stay in the composer. Agent settings describe each agent's billing
+route. The route at acceptance is recorded on each task and shown in its
 status, result and conversation history. Older tasks and adapters without a
 declared route show an unknown route. A replay with the same idempotency key
 keeps the original task and route.

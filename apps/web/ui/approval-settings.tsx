@@ -122,6 +122,9 @@ export function ApprovalOptions({
       <h3 id="approval-settings-heading" className="sr-only">
         Approvals
       </h3>
+      <p className="text-sm text-muted">
+        Changes apply immediately to every conversation in this working folder.
+      </p>
       <RadioGroup.Root
         aria-label="Approval mode"
         value={mode}

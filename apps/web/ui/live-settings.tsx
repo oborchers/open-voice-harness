@@ -75,6 +75,11 @@ export function LiveOptions({ part, settings, changes, folder, navigate }: LiveO
       <h3 id="live-settings-heading" className="sr-only">
         {part === 'models' ? 'Provider and model' : 'Voice and turn detection'}
       </h3>
+      <p className="text-xs text-muted">
+        {part === 'voice'
+          ? 'Changes apply to the next call in this working folder.'
+          : 'Model choices are saved for this working folder.'}
+      </p>
       {part === 'models' && status.notice && (
         <ModelSaveStatus notice={status.notice} failed={status.failed} />
       )}

@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronLeft, ChevronRight, Folder } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useRef, type ReactNode, type Ref } from 'react';
 import { narrowQuery, type BrowserEnv } from '../../platform/browser';
 import { signInPath } from '../../platform/network';
@@ -6,23 +6,9 @@ import { Button } from '../button';
 import { cn } from '../cn';
 import { useMedia } from '../hooks';
 import type { LivePreferences } from '../live-preferences';
-import { reasoningTiming } from '../reasoning-controls';
 import { LiveContent, PageContent, type ContentProps } from './content';
 import { groups, pageOf, pathOf, root, type PageId } from './pages';
 import { CostWarningSettings } from './cost-warnings';
-
-function Workspace({ folder }: { folder: string | undefined }) {
-  const name = folder?.split('/').filter(Boolean).at(-1);
-  return (
-    <div className="flex flex-wrap items-center gap-x-5 gap-y-1 rounded-xl border border-line bg-raise p-3 text-sm">
-      <p className="flex min-w-0 items-center gap-2 font-medium" title={folder}>
-        <Folder className="size-4 shrink-0 text-muted" aria-hidden="true" />
-        <span className="sr-only">Folder:</span>
-        <span className="truncate">{name ?? folder ?? 'Folder unknown'}</span>
-      </p>
-    </div>
-  );
-}
 
 function Nav({
   page,
@@ -72,14 +58,12 @@ function PageHead({
   page,
   title,
   heading,
-  reasoning,
 }: {
   page: PageId;
   title: boolean;
   heading: Ref<HTMLHeadingElement>;
-  reasoning: boolean;
 }) {
-  const { label, description, chips } = pageOf(page);
+  const { label, description } = pageOf(page);
   return (
     <div className="mb-6 space-y-2">
       <h2
@@ -90,15 +74,6 @@ function PageHead({
         {label}
       </h2>
       <p className="text-sm text-muted">{description}</p>
-      {(chips.length > 0 || reasoning) && (
-        <ul aria-label="Applies to" className="flex flex-wrap gap-2">
-          {(reasoning ? [...chips, 'Reasoning: next answer'] : chips).map((chip) => (
-            <li key={chip} className="rounded-full bg-soft px-2.5 py-0.5 text-xs text-muted">
-              {chip}
-            </li>
-          ))}
-        </ul>
-      )}
     </div>
   );
 }
@@ -186,7 +161,6 @@ export function SettingsPage({ page, folder, status, livePreferences, ...content
   const shown = page || 'models';
   const list = phone && !page;
   const { container, heading, main } = useSettingsFocus(env, list ? '' : shown, phone);
-  const workspace = <Workspace folder={folder} />;
   return (
     <div
       ref={container}
@@ -203,25 +177,15 @@ export function SettingsPage({ page, folder, status, livePreferences, ...content
           <div
             className={phone ? cn('py-4', list ? 'px-3' : 'px-4') : 'mx-auto max-w-3xl px-8 py-8'}
           >
-            {!phone && shown !== 'cost-warnings' && <div className="mb-7">{workspace}</div>}
             {list && (
               <div className="space-y-3">
-                {workspace}
                 <Nav page="" phone select={(next) => env.route.go(pathOf(next))} />
               </div>
             )}
             <div hidden={list}>
-              <PageHead
-                page={shown}
-                title={!phone}
-                heading={phone ? null : heading}
-                reasoning={
-                  shown === 'models' &&
-                  reasoningTiming(livePreferences.settings).applies === 'next-response'
-                }
-              />
+              <PageHead page={shown} title={!phone} heading={phone ? null : heading} />
               <LiveContent preferences={livePreferences} env={env} page={shown} folder={folder} />
-              {!list && <SettingsContent {...content} page={shown} />}
+              {!list && <SettingsContent {...content} folder={folder} page={shown} />}
             </div>
           </div>
         </main>
@@ -230,7 +194,7 @@ export function SettingsPage({ page, folder, status, livePreferences, ...content
   );
 }
 
-function SettingsContent(props: ContentProps & { page: PageId }) {
+function SettingsContent(props: ContentProps & { page: PageId; folder: string | undefined }) {
   const { page, ports } = props;
   if (page === 'cost-warnings')
     return <CostWarningSettings ports={ports} signIn={signInPath(ports.env.route.path())} />;

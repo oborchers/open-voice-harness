@@ -2582,7 +2582,7 @@ test('the composer shows an explicit dispatcher as a fixed model', async () => {
 });
 
 for (const managed of [false, true]) {
-  test(`the composer explains agent execution with ${managed ? 'managed access' : 'a direct route'}`, async () => {
+  test(`the composer omits agent routes with ${managed ? 'managed access' : 'a direct route'}`, async () => {
     const app = fakes();
     reasoningFixture(app);
     const read = app.ports.api.liveSettings.bind(app.ports.api);
@@ -2602,11 +2602,8 @@ for (const managed of [false, true]) {
     await click('Start conversation');
     expect(page()).toContain(managed ? 'Call reasoning · call-model' : 'Call model · voice-model');
     expect(page()).toContain('Text · text-dispatcher');
-    await click('Agent routes');
-    const routes = document.querySelector('[aria-label="Agent execution routes"]')!;
-    expect(routes.textContent).toContain('writerDirect model API');
-    expect(routes.textContent).toContain('legacyExecution route unknown');
-    expect(routes.textContent.includes('may still incur charges')).toBe(managed);
+    expect(named('Agent routes')).toBeUndefined();
+    expect(document.querySelector('[aria-label="Agent execution routes"]')).toBeNull();
   });
 }
 
@@ -2731,8 +2728,7 @@ test('reasoning settings describe the next answer after a late rejection and the
   expect(activePanel().textContent).toContain(
     'Supported changes apply to the next answer after the provider confirms.',
   );
-  const timingChips = () => activePanel().querySelector('[aria-label="Applies to"]')!.textContent;
-  expect(timingChips()).toContain('Reasoning: next answer');
+  expect(activePanel().querySelector('[aria-label="Applies to"]')).toBeNull();
   f.set({ changeId: 'staged-test', model: 'gpt-6.3-astra', status: 'next-call' });
   await click('Voice & audio');
   await click('Models');
@@ -2741,7 +2737,7 @@ test('reasoning settings describe the next answer after a late rejection and the
     'Choose another model or effort to try during this call.',
   );
   expect(activePanel().textContent).not.toContain('Supported changes apply to the next answer');
-  expect(timingChips()).not.toContain('Reasoning: next answer');
+  expect(activePanel().querySelector('[aria-label="Applies to"]')).toBeNull();
   f.set({ changeId: 'applied-test', model: 'gpt-6.1-terra', status: 'applied' });
   applies = 'next-call';
   await click('Voice & audio');
@@ -3512,7 +3508,7 @@ test('home keeps the central voice action and configuration is only in Settings'
   expect(get('Start conversation').closest('[role=group]')).toBeNull();
   expect(named('Interrupt')).toBeUndefined();
   expect(named('Mute microphone')).toBeUndefined();
-  expect(page()).toContain('Signed in');
+  expect(page()).not.toContain('Signed in');
   expect(named('Signed in')).toBeUndefined();
   await openMenu(get('Settings'));
   await click('Voice and preferences');
@@ -3527,6 +3523,32 @@ test('home keeps the central voice action and configuration is only in Settings'
   await click('Back to app');
   expect(document.activeElement).toBe(get('Settings'));
 });
+
+test.each([false, true])(
+  'Advanced keeps one copyable full path during a call (phone=%p)',
+  async (phone) => {
+    const app = fakes(phone ? [narrowQuery] : []);
+    await render(app);
+    await click('Start conversation');
+    if (phone) await click('Show conversations');
+    await openMenu(get('Settings'));
+    await click('Voice and preferences');
+    expect(activePanel().querySelector('[aria-label="Working folder"]')).toBeNull();
+    await click('Advanced');
+    const folder = activePanel().querySelector('[aria-label="Working folder"]')!;
+    expect(folder.querySelector('code')?.textContent).toBe('/work/inventory');
+    expect(activePanel().textContent.split('/work/inventory')).toHaveLength(2);
+    await click('Copy working folder path');
+    expect(app.env.values.get('clipboard')).toBe('/work/inventory');
+    expect(folder.textContent).toContain('Path copied.');
+    app.env.copy = () => Promise.reject(new Error('Clipboard unavailable'));
+    await click('Copy working folder path');
+    expect(folder.querySelector('[role=alert]')?.textContent).toContain('Select the path');
+    expect(folder.querySelector('code')?.textContent).toBe('/work/inventory');
+    expect(named('End call')).toBeDefined();
+    expect(app.log).not.toContain('stop');
+  },
+);
 
 test('effective configuration supports retry and offers sign-in for an expired session', async () => {
   const app = fakes();
@@ -3650,7 +3672,7 @@ test('API keys replaces a stored key and explains the ones it cannot change', as
   };
   await submit();
   expect(app.log).toContain('secret key 6');
-  expect(activePanel().textContent).toContain('Saved');
+  expect(activePanel().textContent).toContain('Key saved.');
   await click('Enter key');
   expect(activePanel().querySelector('input')!.value).toBe('');
   app.ports.api.saveSecret = () => Promise.reject(new ApiError(429));
@@ -3692,7 +3714,8 @@ test('a phone shows the list first, then one page with Back', async () => {
   await click('Show conversations');
   await openMenu(get('Settings'));
   await click('Voice and preferences');
-  expect(activePanel().textContent).toContain('This working folder');
+  expect(named('Copy working folder path')).toBeUndefined();
+  expect(activePanel().querySelector('[aria-label="Applies to"]')).toBeNull();
   expect(activePanel().textContent).not.toContain('Profile:');
   await click('MCP servers');
   expect(activePanel().textContent).toContain('~/.ovh/mcp.toml');
@@ -4476,7 +4499,7 @@ test('API keys explains shared changes before saving and isolates an unreadable 
   expect(page()).toContain('Source unreadable');
   expect(page()).toContain('restore access to 1Password');
   expect(named('Check model list access')).toBeUndefined();
-  const gemini = activePanel().querySelector('[aria-label="Google Gemini Live"]')!;
+  const gemini = activePanel().querySelector('[aria-label="Key source saved-key"]')!;
   await push(() => gemini.querySelector('button')!.click());
   expect(page()).toContain('Saving here also replaces the key for OpenAI GPT-Live (Voice).');
   expect(get('Save shared key')).toBeDefined();
@@ -4526,11 +4549,104 @@ test('API keys checks the model list only on request, with retry after a network
   expect(request.mock.calls).toEqual([['env', 'fixture-env']]);
   await push(() => check.resolve({ status: 'inconclusive' }));
   expect(page()).toContain('The model list check did not finish.');
-  expect(page()).toContain('Saved, unchecked');
+  expect(page()).toContain('Key available');
+  expect(page()).toContain('Model list not checked.');
   request.mockResolvedValue({ status: 'verified' });
   await click('Check model list access');
   expect(page()).toContain('The provider returned its model list.');
   expect(request).toHaveBeenCalledTimes(2);
+});
+
+test('API keys groups a shared source while keeping permissions and checks per use', async () => {
+  const app = fakes();
+  const initial = await app.ports.api.secrets();
+  const first = initial.providers![0]!;
+  const second = {
+    ...first,
+    reference: 'text',
+    provider: 'Test text provider',
+    use: 'Typed replies',
+    shared: [first.reference],
+    writable: true,
+    separateKey: true,
+    catalogCheck: false,
+    writeTarget: 'text-target',
+    status: 'unverified' as const,
+  };
+  Object.assign(first, {
+    status: 'unverified',
+    shared: [second.reference],
+    writable: false,
+    separateKey: true,
+  });
+  app.ports.api.secrets = () =>
+    Promise.resolve({
+      keys: [],
+      providers: [
+        first,
+        second,
+        {
+          ...second,
+          reference: 'distinct',
+          name: 'another-key',
+          shared: [],
+          writeTarget: 'distinct-target',
+        },
+      ],
+    });
+  const check = spyOn(app.ports.api, 'checkSecret').mockResolvedValue({ status: 'verified' });
+  const save = spyOn(app.ports.api, 'saveSecret').mockResolvedValue();
+  await settings(app);
+  await click('API keys');
+  const sources = activePanel().querySelectorAll('section[aria-label^="Key source "]');
+  expect(sources).toHaveLength(2);
+  const shared = sources[0]!;
+  expect(shared.textContent.split('saved-key')).toHaveLength(2);
+  const uses = shared.querySelectorAll('li');
+  expect(uses).toHaveLength(2);
+  expect(uses[0]!.textContent).toContain('Model list not checked.');
+  expect(uses[1]!.textContent).not.toContain('Model list not checked.');
+  expect(shared.textContent.match(/Change key/g)).toHaveLength(1);
+  expect(shared.textContent.match(/Use a separate key/g)).toHaveLength(2);
+  expect(check).not.toHaveBeenCalled();
+  await click('Check model list access');
+  expect(check.mock.calls).toEqual([[first.reference, first.writeTarget]]);
+  const sourceEdit = [...uses[1]!.querySelectorAll('button')].find(
+    (button) => button.textContent === 'Change key',
+  )!;
+  await push(() => sourceEdit.click());
+  const form = shared.querySelector('form')!;
+  expect(form.textContent).toContain('Google Gemini Live (Voice)');
+  form.querySelector('input')!.value = 'synthetic-replacement';
+  await push(() => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+  expect(save.mock.calls).toEqual([['text', 'synthetic-replacement', 'text-target', false]]);
+  save.mockImplementation((_reference, _value, _target, separate) => {
+    if (separate) {
+      Object.assign(first, {
+        name: 'private-voice-key',
+        shared: [],
+        writable: true,
+        separateKey: false,
+      });
+      second.shared = [];
+    }
+    return Promise.resolve();
+  });
+  await click('Use a separate key');
+  const separate = shared.querySelector('form')!;
+  separate.querySelector('input')!.value = 'synthetic-private';
+  await push(() =>
+    separate.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })),
+  );
+  expect(save.mock.calls.at(-1)).toEqual([
+    first.reference,
+    'synthetic-private',
+    first.writeTarget,
+    true,
+  ]);
+  const privateSource = activePanel().querySelector('[aria-label="Key source private-voice-key"]')!;
+  expect(privateSource.querySelector('[role=status]')?.textContent).toBe('Key saved.');
+  expect(activePanel().querySelectorAll('section[aria-label^="Key source "]')).toHaveLength(3);
 });
 
 test('the account page warns that signing out leaves a running call', async () => {
