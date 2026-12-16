@@ -3672,7 +3672,7 @@ test('API keys replaces a stored key and explains the ones it cannot change', as
   };
   await submit();
   expect(app.log).toContain('secret key 6');
-  expect(activePanel().textContent).toContain('Saved');
+  expect(activePanel().textContent).toContain('Key saved.');
   await click('Enter key');
   expect(activePanel().querySelector('input')!.value).toBe('');
   app.ports.api.saveSecret = () => Promise.reject(new ApiError(429));
@@ -4571,6 +4571,7 @@ test('API keys groups a shared source while keeping permissions and checks per u
     separateKey: true,
     catalogCheck: false,
     writeTarget: 'text-target',
+    status: 'unverified' as const,
   };
   Object.assign(first, {
     status: 'unverified',
