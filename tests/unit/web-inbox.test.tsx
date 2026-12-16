@@ -55,6 +55,14 @@ async function settle() {
   for (let n = 0; n < 3; n++) await act(() => Bun.sleep(1));
 }
 
+async function push(work: () => void) {
+  await act(() => {
+    work();
+    return Promise.resolve();
+  });
+  await settle();
+}
+
 async function render(f: Fakes) {
   document.body.innerHTML = '<div id="root"></div>';
   await act(() => {
@@ -401,7 +409,7 @@ test('personal read status follows server changes while the detail stays open or
     return Promise.resolve(live);
   };
   const recover = async () => {
-    await act(() => app.events().reconnected?.());
+    await push(() => app.events().reconnected?.());
     await settle();
   };
   await render(app);
@@ -422,7 +430,7 @@ test('personal read status follows server changes while the detail stays open or
   await recover();
   expect(button('Borken').textContent).toContain('Replaced notice');
   const before = counts;
-  await act(() => app.env.refreshPage());
+  await push(() => app.env.refreshPage());
   await settle();
   expect(counts).toBe(before + 1);
   await settle();
@@ -492,10 +500,10 @@ test.each([false, true])(
     await press('Read more');
     if (delayed) {
       live = newer;
-      await act(() => app.events().reconnected?.());
+      await push(() => app.events().reconnected?.());
       await settle();
     }
-    await act(() => tail.resolve({ item: newer, text: ' published.' }));
+    await push(() => tail.resolve({ item: newer, text: ' published.' }));
     await settle();
     expect(document.body.textContent).not.toContain('Nothing was published.');
     expect(document.body.textContent).not.toContain(' published.');
