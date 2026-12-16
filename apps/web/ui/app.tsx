@@ -1,3 +1,4 @@
+import { useInboxStatus } from './use-inbox-status';
 import { ShieldQuestion } from 'lucide-react';
 import { Tooltip } from 'radix-ui';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -496,9 +497,15 @@ function WorkspaceView({ ports, theme, ws, setupHint, finishAgents }: WorkspaceV
   const { auth, settings, inSettings, livePreferences, answerFeedback, answer, callView } =
     useWorkspaceView(ports, ws, panels);
   const { callStatus, activeConversation, callScreen, fitted, workspace } = callView;
+  const inboxStatus = useInboxStatus(
+    ports,
+    ws.inboxRevision,
+    Boolean(auth && auth !== 'signed-out' && !ws.signInRequired),
+  );
   const inbox =
     auth && auth !== 'signed-out' && !ws.signInRequired
       ? {
+          count: inboxStatus.count,
           button: inboxButton,
           open: panels.inbox,
           narrow: panels.narrow,
@@ -545,7 +552,7 @@ function WorkspaceView({ ports, theme, ws, setupHint, finishAgents }: WorkspaceV
         </main>
         {inbox?.open ? (
           <InboxActivity
-            {...{ ports, ws, panels }}
+            {...{ ports, ws, panels, inboxStatus }}
             trigger={inboxButton}
             callConversation={activeConversation ?? (ws.calling ? ws.live : undefined)}
           />

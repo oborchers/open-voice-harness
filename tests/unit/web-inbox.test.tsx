@@ -87,6 +87,7 @@ test('loads inbox details on demand and returns keyboard focus when tidying one 
   const app = fakes();
   const actions: string[] = [];
   app.ports.api.inbox = {
+    ...app.ports.api.inbox,
     list(kind, cursor) {
       actions.push(`list:${kind}:${cursor ?? 'first'}`);
       return Promise.resolve(
@@ -198,6 +199,7 @@ test('inbox retries offline lists, long details and cleanup without discarding t
   let read = 0;
   let writes = 0;
   app.ports.api.inbox = {
+    ...app.ports.api.inbox,
     list() {
       if (++fetched === 1) return Promise.reject(Error('Offline'));
       return Promise.resolve({ items: [notice] });

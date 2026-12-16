@@ -42,12 +42,17 @@ interface RowProps {
   toggle: () => void;
   hidden: (from: HTMLElement) => void;
   openOrigin: (item: InboxItem) => void;
+  changed: () => void;
 }
 
 export function InboxRow({ item: summary, expanded, inCall, toggle, ...detail }: RowProps) {
   const id = useId();
   const [observed, setObserved] = useState<InboxItem>();
-  const item = observed ?? summary;
+  // Detail metadata can outlive a fold. The server summary owns the personal preference.
+  const item =
+    observed && observed.readRevision === summary.readRevision
+      ? { ...observed, readState: summary.readState }
+      : summary;
   return (
     <li className="border-b border-line">
       <button
@@ -57,6 +62,15 @@ export function InboxRow({ item: summary, expanded, inCall, toggle, ...detail }:
         onClick={toggle}
         className="group relative block w-full min-w-0 cursor-pointer rounded-lg py-3 pr-6 text-left hover:bg-soft focus-visible:bg-soft"
       >
+        <span className="mb-1 block text-xs font-semibold text-muted">
+          {item.readState === 'unread' ? (
+            <span className="text-accent">Unread</span>
+          ) : item.readState === 'read' ? (
+            'Read'
+          ) : (
+            'Earlier item · Read status unknown'
+          )}
+        </span>
         <span className="block text-sm font-medium wrap-anywhere">
           {item.preview || (item.kind === 'result' ? item.subject : itemState(item))}
         </span>

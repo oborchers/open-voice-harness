@@ -22,6 +22,7 @@ export function connectEvents(
 ): () => void {
   const abort = new AbortController();
   let retryMs = 1000;
+  let connected = false;
   let cursor: number | undefined;
   let session: string | undefined;
   let cancelRetry: (() => void) | undefined;
@@ -47,7 +48,8 @@ export function connectEvents(
       if (abort.signal.aborted) return;
       if (terminal(response)) return;
       if (!response.ok || !response.body) throw new Error('Events unavailable');
-      consumer.reconnected?.();
+      if (connected) consumer.reconnected?.();
+      connected = true;
       await consume(response.body, abort.signal, (event) => {
         if (!Number.isSafeInteger(event.seq) || event.seq <= cursor!) return;
         // A selection made elsewhere is announced under the newly selected session.

@@ -62,6 +62,7 @@ export function useSession(
   const [session, dispatch] = useReducer(sessionReducer, emptySession);
   const [notice, setNotice] = useState<string>();
   const [callRevision, setCallRevision] = useState(0);
+  const [inboxRevision, setInboxRevision] = useState(0);
   useEffect(() => {
     let active = true;
     let sessionId: string | undefined;
@@ -77,8 +78,13 @@ export function useSession(
           () => {},
         );
       },
+      reconnected: () => active && setInboxRevision((value) => value + 1),
       event: (event) => {
         if (!active) return;
+        if (event.type === 'inbox.changed') {
+          setInboxRevision((value) => value + 1);
+          return;
+        }
         if (callStatusEvents.has(event.type) || event.type.startsWith('idle.'))
           setCallRevision(event.seq);
         if (event.type === 'conversation.title') {
@@ -103,7 +109,7 @@ export function useSession(
       disconnect();
     };
   }, [ports, generation, switched, titled]);
-  return { session, notice, callRevision, signInRequired: notice === signInNotice };
+  return { session, notice, callRevision, inboxRevision, signInRequired: notice === signInNotice };
 }
 
 function titledConversation(value: JsonValue): Conversation | undefined {

@@ -4,16 +4,33 @@ import { InboxRow } from './inbox-row';
 import type { InboxAccess } from '../platform/inbox-api';
 import type { InboxItem, InboxKind, InboxPage } from '@ovh/core/contracts';
 
-function useFeed(access: InboxAccess, kind: InboxKind) {
+function useFeed(access: InboxAccess, kind: InboxKind, revision: string) {
   const [page, setPage] = useState<InboxPage>();
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const controller = useRef<AbortController>(undefined);
+  const pages = useRef(1);
   useEffect(() => {
     const current = new AbortController();
     controller.current = current;
-    void readPage(access, kind, current.signal);
+    void refresh(current.signal);
     return () => current.abort();
-  }, [access, kind]);
+  }, [access, kind, revision]);
+
+  async function refresh(signal: AbortSignal) {
+    setState('loading');
+    try {
+      let next = await access.list(kind, undefined, signal);
+      for (let n = 1; n < pages.current && next.nextCursor; n++) {
+        const tail = await access.list(kind, next.nextCursor, signal);
+        next = { ...tail, items: [...next.items, ...tail.items] };
+      }
+      if (signal.aborted) return;
+      setPage(next);
+      setState('ready');
+    } catch {
+      if (!signal.aborted) setState('failed');
+    }
+  }
 
   async function readPage(
     source: InboxAccess,
@@ -28,6 +45,7 @@ function useFeed(access: InboxAccess, kind: InboxKind) {
       setPage((prior) =>
         cursor && prior ? { ...next, items: [...prior.items, ...next.items] } : next,
       );
+      if (cursor) pages.current++;
       setState('ready');
     } catch {
       if (!signal.aborted) setState('failed');
@@ -59,13 +77,17 @@ export function InboxFeed({
   section,
   openOrigin,
   callConversation,
+  revision,
+  changed,
 }: {
   access: InboxAccess;
   section: { kind: InboxKind; empty: string };
   openOrigin: (item: InboxItem) => void;
   callConversation: string | undefined;
+  revision: string;
+  changed: () => void;
 }) {
-  const feed = useFeed(access, section.kind);
+  const feed = useFeed(access, section.kind, revision);
   const [expanded, setExpanded] = useState<string>();
   const [notice, setNotice] = useState('');
   const list = useRef<HTMLUListElement>(null);
@@ -86,6 +108,7 @@ export function InboxFeed({
     nextFocus.current = { index: Math.min(index, feed.items.length - 2), from };
     feed.remove(id);
     setNotice('Notice removed from the inbox.');
+    changed();
   };
   return (
     <>
@@ -99,6 +122,7 @@ export function InboxFeed({
             item={item}
             inCall={item.origin.conversationId === callConversation}
             access={access}
+            changed={changed}
             expanded={expanded === item.id}
             toggle={() => setExpanded(expanded === item.id ? undefined : item.id)}
             hidden={(from) => hide(item.id, from)}

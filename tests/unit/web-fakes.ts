@@ -368,6 +368,9 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
   };
   const api: Api = {
     inbox: {
+      status: () => Promise.resolve({ unreadCount: 0 }),
+      readAll: () => Promise.resolve({ unreadCount: 0 }),
+      setRead: (item, readState) => Promise.resolve({ ...item, readState }),
       list: () => Promise.resolve({ items: [] }),
       detail: () => Promise.resolve(null),
       hide: () => Promise.reject(new Error('No inbox fixture configured')),

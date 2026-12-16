@@ -3,6 +3,7 @@ import { Tabs } from 'radix-ui';
 import { useEffect, useRef, useState } from 'react';
 import { Button, IconButton } from './button';
 import { InboxFeed } from './inbox-feed';
+import type { useInboxStatus } from './use-inbox-status';
 
 import type { InboxAccess } from '../platform/inbox-api';
 import type { InboxItem, InboxKind } from '@ovh/core/contracts';
@@ -15,12 +16,14 @@ const sections = [
 
 export function InboxPanel({
   access,
+  status,
   close,
   desktop,
   callConversation,
   openOrigin,
 }: {
   access: InboxAccess;
+  status: ReturnType<typeof useInboxStatus>;
   close: () => void;
   desktop: boolean;
   callConversation: string | undefined;
@@ -48,6 +51,7 @@ export function InboxPanel({
           <X className="size-4" aria-hidden="true" />
         </IconButton>
       </div>
+      <InboxReadAll access={access} status={status} />
       <Tabs.Root
         value={kind}
         onValueChange={(value) => setKind(value as InboxKind)}
@@ -76,11 +80,67 @@ export function InboxPanel({
             className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-5"
           >
             {kind === section.kind && (
-              <InboxFeed {...{ access, section, openOrigin, callConversation }} />
+              <InboxFeed
+                {...{ access, section, openOrigin, callConversation }}
+                revision={status.revision}
+                changed={status.refresh}
+              />
             )}
           </Tabs.Content>
         ))}
       </Tabs.Root>
     </aside>
+  );
+}
+
+function InboxReadAll({
+  access,
+  status,
+}: {
+  access: InboxAccess;
+  status: ReturnType<typeof useInboxStatus>;
+}) {
+  const [state, setState] = useState<'saving' | 'failed'>();
+  const mark = async () => {
+    setState('saving');
+    try {
+      await access.readAll();
+      setState(undefined);
+      status.refresh();
+    } catch {
+      setState('failed');
+    }
+  };
+  return (
+    <div className="px-4 pb-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p role="status" className="text-xs text-muted">
+          {status.failed
+            ? 'Unread count unavailable.'
+            : status.count === undefined
+              ? 'Loading unread count…'
+              : `${status.count} unread`}
+        </p>
+        <Button
+          variant="ghost"
+          aria-disabled={state === 'saving'}
+          onClick={() => {
+            if (state !== 'saving') void mark();
+          }}
+        >
+          {state === 'saving' ? 'Marking…' : 'Mark all as read'}
+        </Button>
+      </div>
+      {state === 'failed' && (
+        <p role="alert" className="text-sm text-bad">
+          Could not mark all as read. Try again.
+        </p>
+      )}
+      {status.failed && (
+        <Button variant="ghost" onClick={status.refresh}>
+          Refresh unread count
+        </Button>
+      )}
+    </div>
   );
 }

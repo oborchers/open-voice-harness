@@ -29,7 +29,7 @@ export function useWorkspace(ports: Ports) {
   const [sentCount, setSentCount] = useState(0);
   const refresh = useCallback(() => setGeneration((value) => value + 1), []);
   const { titles, titled, titleOf, rename } = useTitles(ports.api);
-  const { session, notice, callRevision, signInRequired } = useSession(
+  const { session, notice, callRevision, inboxRevision, signInRequired } = useSession(
     ports,
     generation,
     refresh,
@@ -72,6 +72,7 @@ export function useWorkspace(ports: Ports) {
   );
   const { title, page } = visibleConversation(viewed, conversations.page, history, items, titles);
   return {
+    inboxRevision,
     state,
     call,
     calling,

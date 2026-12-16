@@ -9,6 +9,7 @@ import { useConversationSearch } from './conversation-search';
 import { useConversationFolders } from './conversation-folders';
 import { useMedia, usePreference, type Ports } from './hooks';
 import type { Workspace } from './workspace';
+import type { useInboxStatus } from './use-inbox-status';
 
 /** Side bars stay as the user left them; on narrow screens they are drawers. */
 export function usePanels(ports: Ports) {
@@ -56,12 +57,14 @@ export function InboxActivity({
   ws,
   trigger,
   callConversation,
+  inboxStatus,
 }: {
   panels: Panels;
   ports: Ports;
   ws: Workspace;
   trigger: RefObject<HTMLButtonElement | null>;
   callConversation: string | undefined;
+  inboxStatus: ReturnType<typeof useInboxStatus>;
 }) {
   const restoreFocus = () => trigger.current?.focus();
   const close = () => {
@@ -71,6 +74,7 @@ export function InboxActivity({
   const panel = (
     <InboxPanel
       access={ports.api.inbox}
+      status={inboxStatus}
       desktop={!panels.narrow}
       callConversation={callConversation}
       close={close}

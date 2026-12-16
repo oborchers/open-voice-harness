@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from './button';
+import { InboxReadPreference } from './inbox-read-preference';
 import { inboxTime } from './inbox-time';
 import type { InboxAccess } from '../platform/inbox-api';
 import type { InboxDetail, InboxItem } from '@ovh/core/contracts';
@@ -105,9 +106,17 @@ interface DetailProps {
   access: InboxAccess;
   hidden: (from: HTMLElement) => void;
   openOrigin: (item: InboxItem) => void;
+  changed: () => void;
 }
 
-export function InboxItemDetail({ item, access, observed, hidden, openOrigin }: DetailProps) {
+export function InboxItemDetail({
+  item,
+  access,
+  observed,
+  hidden,
+  openOrigin,
+  changed,
+}: DetailProps) {
   const itemId = item.id;
   const { detail, state, load } = useDetail(access, itemId, observed);
   return (
@@ -128,6 +137,14 @@ export function InboxItemDetail({ item, access, observed, hidden, openOrigin }: 
         </p>
       )}
       {detail && <DetailBody detail={detail} preview={item.preview} />}
+      {detail && (
+        <InboxReadPreference
+          displayed={detail.item}
+          current={item}
+          access={access}
+          changed={changed}
+        />
+      )}
       <div className="flex flex-wrap items-center gap-1">
         {(detail?.nextOffset !== undefined || state === 'failed') && (
           <Button aria-disabled={state === 'loading'} onClick={load}>
