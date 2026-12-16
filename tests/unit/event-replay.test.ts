@@ -281,11 +281,15 @@ test('replay limits count only visible events and a reconnect can recover at the
     const start = store.watermark();
     store.recordEvent(store.create('/foreign').id, 'private', {});
     const first = record('first');
-    const exact = await request('/v1/events', start);
+    // A personal inbox invalidation is an additional visible operator event.
+    const exactStart = bearer ? start : store.watermark() - 1;
+    const exact = await request('/v1/events', exactStart);
     expect(exact.status).toBe(200);
     const reader = exact.body!.getReader();
     await reader.read();
-    expect(new TextDecoder().decode((await reader.read()).value)).toContain(first);
+    expect(new TextDecoder().decode((await reader.read()).value)).toContain(
+      bearer ? first : 'inbox.changed',
+    );
     await reader.cancel();
     record('second');
     const response = await request('/v1/events', start);

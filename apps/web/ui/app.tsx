@@ -505,7 +505,7 @@ function WorkspaceView({ ports, theme, ws, setupHint, finishAgents }: WorkspaceV
   const inbox =
     auth && auth !== 'signed-out' && !ws.signInRequired
       ? {
-          count: inboxStatus.count,
+          ...(inboxStatus.count !== undefined && { count: inboxStatus.count }),
           button: inboxButton,
           open: panels.inbox,
           narrow: panels.narrow,

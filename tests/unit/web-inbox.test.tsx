@@ -86,12 +86,15 @@ async function press(text: string) {
 test('loads inbox details on demand and returns keyboard focus when tidying one notice', async () => {
   const app = fakes();
   const actions: string[] = [];
+  let removed = false;
   app.ports.api.inbox = {
     ...app.ports.api.inbox,
     list(kind, cursor) {
       actions.push(`list:${kind}:${cursor ?? 'first'}`);
       return Promise.resolve(
-        cursor ? { items: [deleted] } : { items: [current, old], nextCursor: 'next' },
+        cursor
+          ? { items: [deleted] }
+          : { items: removed ? [current] : [current, old], nextCursor: 'next' },
       );
     },
     detail(id, offset) {
@@ -104,6 +107,7 @@ test('loads inbox details on demand and returns keyboard focus when tidying one 
     hide(id) {
       expect(id).toBe(old.id);
       actions.push('hide:Berlin');
+      removed = true;
       return Promise.resolve();
     },
   };
@@ -133,6 +137,7 @@ test('loads inbox details on demand and returns keyboard focus when tidying one 
     'detail:Borken:0',
     'detail:Berlin:0',
     'hide:Berlin',
+    'list:notice:first',
     'list:notice:next',
     'detail:Bremen:0',
   ]);
@@ -202,7 +207,7 @@ test('inbox retries offline lists, long details and cleanup without discarding t
     ...app.ports.api.inbox,
     list() {
       if (++fetched === 1) return Promise.reject(Error('Offline'));
-      return Promise.resolve({ items: [notice] });
+      return Promise.resolve({ items: writes >= 2 ? [] : [notice] });
     },
     detail(_id, offset) {
       if (++read === 1) return Promise.reject(Error('Offline'));
@@ -307,13 +312,21 @@ test('after removing a whole page of notices the next page remains reachable', a
     id: parseId('msg', `msg_${String(i + 10).padStart(26, '0')}`),
     preview: `Old location ${i + 1}`,
   }));
+  const hidden = new Set<string>();
   app.ports.api.inbox.list = (_kind, cursor) =>
-    Promise.resolve(cursor ? { items: [current] } : { items, nextCursor: 'another-page' });
+    Promise.resolve(
+      cursor
+        ? { items: [current] }
+        : { items: items.filter((item) => !hidden.has(item.id)), nextCursor: 'another-page' },
+    );
   app.ports.api.inbox.detail = (id) => {
     const item = items.find((notice) => notice.id === id)!;
     return Promise.resolve({ item, text: item.preview });
   };
-  app.ports.api.inbox.hide = () => Promise.resolve();
+  app.ports.api.inbox.hide = (id) => {
+    hidden.add(id);
+    return Promise.resolve();
+  };
   await render(app);
   await press('Inbox');
   for (const item of items) {
@@ -370,3 +383,125 @@ test('inbox labels the owner of the current call among equally named conversatio
   expect(button('Borken').textContent).not.toContain('Current call');
   expect(button('Bremen').textContent).toContain('Current call');
 });
+
+test('personal read status follows server changes while the detail stays open or folded', async () => {
+  const app = fakes();
+  let live: InboxNotice = { ...current, readState: 'unread', readRevision: 0 };
+  const writes: string[] = [];
+  let counts = 0;
+  app.ports.api.inbox.list = () => Promise.resolve({ items: [{ ...live }] });
+  app.ports.api.inbox.detail = () => Promise.resolve({ item: { ...live }, text: live.preview });
+  app.ports.api.inbox.status = () => {
+    counts++;
+    return Promise.resolve({ unreadCount: live.readState === 'unread' ? 1 : 0 });
+  };
+  app.ports.api.inbox.setRead = (_item, readState) => {
+    writes.push(readState);
+    live = { ...live, readState };
+    return Promise.resolve(live);
+  };
+  const recover = async () => {
+    await act(async () => app.events().reconnected?.());
+    await settle();
+  };
+  await render(app);
+  await press('Inbox');
+  expect(writes).toEqual([]);
+  expect(button('Borken').textContent).toContain('Unread');
+  await press('Borken');
+  expect(writes).toEqual(['read']);
+  expect(button('Borken').textContent).not.toContain('Unread');
+  expect(button('Mark as unread')).toBeDefined();
+  live = { ...live, readState: 'unread' };
+  await recover();
+  expect(button('Borken').textContent).toContain('Unread');
+  expect(writes).toEqual(['read']);
+  expect(button('Mark as read')).toBeDefined();
+  await press('Borken');
+  live = { ...live, validity: 'superseded' };
+  await recover();
+  expect(button('Borken').textContent).toContain('Replaced notice');
+  const before = counts;
+  await act(async () => app.env.refreshPage());
+  await settle();
+  expect(counts).toBe(before + 1);
+  await settle();
+  expect(counts).toBe(before + 1);
+});
+
+test('failed detail and preference writes never clear the unread indicator', async () => {
+  const app = fakes();
+  const live: InboxNotice = { ...current, readState: 'unread', readRevision: 0 };
+  let details = 0;
+  let writes = 0;
+  app.ports.api.inbox.list = () => Promise.resolve({ items: [live] });
+  app.ports.api.inbox.detail = () =>
+    ++details === 1
+      ? Promise.reject(Error('offline'))
+      : Promise.resolve({ item: live, text: live.preview });
+  app.ports.api.inbox.setRead = () => {
+    writes++;
+    return Promise.reject(Error('offline'));
+  };
+  app.ports.api.inbox.readAll = () => Promise.reject(Error('offline'));
+  await render(app);
+  await press('Inbox');
+  await press('Borken');
+  expect(writes).toBe(0);
+  await press('Try again');
+  expect(writes).toBe(1);
+  expect(button('Borken').textContent).toContain('Unread');
+  expect(document.body.textContent).toContain('Could not save read status.');
+  await press('Mark all as read');
+  expect(document.body.textContent).toContain('Could not mark all as read.');
+  expect(button('Borken').textContent).toContain('Unread');
+});
+
+test.each([false, true])(
+  'different result revisions never splice detail pages (delayed: %s)',
+  async (delayed) => {
+    const app = fakes();
+    let live: InboxResult = {
+      kind: 'result',
+      id: parseId('task', 'task_00000000000000000000000012'),
+      origin: { ...old.origin, sequence: 11 },
+      source: 'Worker',
+      time,
+      preview: 'Checking',
+      subject: 'Report',
+      state: 'unknown',
+      readState: 'read',
+      readRevision: 11,
+    };
+    const newer: InboxResult = {
+      ...live,
+      readRevision: 14,
+      origin: { ...old.origin, sequence: 14 },
+      state: 'completed',
+      preview: 'Completed',
+      readState: 'unread',
+    };
+    const tail = Promise.withResolvers<{ item: InboxResult; text: string }>();
+    app.ports.api.inbox.list = () => Promise.resolve({ items: [live] });
+    app.ports.api.inbox.detail = (_id, offset) =>
+      offset ? tail.promise : Promise.resolve({ item: live, text: 'Nothing was', nextOffset: 11 });
+    await render(app);
+    await press('Inbox');
+    await press('Results');
+    await press('Checking');
+    await press('Read more');
+    if (delayed) {
+      live = newer;
+      await act(async () => app.events().reconnected?.());
+      await settle();
+    }
+    await act(async () => tail.resolve({ item: newer, text: ' published.' }));
+    await settle();
+    expect(document.body.textContent).not.toContain('Nothing was published.');
+    expect(document.body.textContent).not.toContain(' published.');
+    expect(document.body.textContent).toContain('Close and reopen');
+    expect(
+      [...document.querySelectorAll('button')].some((item) => item.textContent === 'Read more'),
+    ).toBe(false);
+  },
+);

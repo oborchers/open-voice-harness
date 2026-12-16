@@ -8283,21 +8283,14 @@
     },
     "InboxReadState": {
       "description": "Personal owner preference, independent of delivery, validity, model access and replies. Unknown means the item predates read tracking.",
-      "enum": [
-        "unknown",
-        "unread",
-        "read"
-      ]
+      "enum": ["unknown", "unread", "read"]
     },
     "InboxReadChange": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "readState": {
-          "enum": [
-            "read",
-            "unread"
-          ]
+          "enum": ["read", "unread"]
         },
         "readRevision": {
           "description": "Content revision. Zero for messages, the exact outcome transcript sequence for results.",
@@ -8306,10 +8299,7 @@
           "maximum": 9007199254740991
         }
       },
-      "required": [
-        "readState",
-        "readRevision"
-      ]
+      "required": ["readState", "readRevision"]
     },
     "InboxStatus": {
       "type": "object",
@@ -8322,9 +8312,7 @@
           "maximum": 9007199254740991
         }
       },
-      "required": [
-        "unreadCount"
-      ]
+      "required": ["unreadCount"]
     },
     "InboxHidden": {
       "type": "object",

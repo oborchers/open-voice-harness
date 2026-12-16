@@ -1,5 +1,5 @@
 import { ChevronRight } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useId, useState, useMemo } from 'react';
 import { InboxItemDetail } from './inbox-item-detail';
 import { inboxTime } from './inbox-time';
 import type { InboxAccess } from '../platform/inbox-api';
@@ -47,11 +47,15 @@ interface RowProps {
 
 export function InboxRow({ item: summary, expanded, inCall, toggle, ...detail }: RowProps) {
   const id = useId();
-  const [observed, setObserved] = useState<InboxItem>();
+  const [observed, setObserved] = useState<{ item: InboxItem; base: InboxItem }>();
+  const observe = useMemo(
+    () => (item: InboxItem) => setObserved({ item, base: summary }),
+    [summary],
+  );
   // Detail metadata can outlive a fold. The server summary owns the personal preference.
   const item =
-    observed && observed.readRevision === summary.readRevision
-      ? { ...observed, readState: summary.readState }
+    observed && observed.base === summary
+      ? { ...observed.item, readState: summary.readState ?? 'unknown' }
       : summary;
   return (
     <li className="border-b border-line">
@@ -96,7 +100,7 @@ export function InboxRow({ item: summary, expanded, inCall, toggle, ...detail }:
         />
       </button>
       <div id={id} hidden={!expanded}>
-        {expanded && <InboxItemDetail item={item} observed={setObserved} {...detail} />}
+        {expanded && <InboxItemDetail item={item} observed={observe} {...detail} />}
       </div>
     </li>
   );
