@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { chromium, type Page } from 'playwright';
+import { chromium, type Page, type Request } from 'playwright';
 import { applyTransition, previewTransition } from '@ovh/server';
 import { startTestRuntime } from '../fixtures/runtime';
 
@@ -88,6 +88,87 @@ test('choose a documented language, save a custom tag, and restore the default',
     },
   );
 }, 15000);
+
+for (const { adapter, profileVoice, override, viewport } of [
+  { adapter: 'gpt-live', profileVoice: '', override: 'nuri', viewport: narrow },
+  {
+    adapter: 'gemini-live',
+    profileVoice: 'Kore',
+    override: 'Puck',
+    viewport: { ...wide, width: 1280 },
+  },
+]) {
+  test(`save and clear only the optional ${adapter} voice with the keyboard`, async () => {
+    await withSettings(
+      '/settings/voice',
+      async (page) => {
+        const voice = page
+          .locator('label')
+          .filter({ hasText: /^VoiceChoose a voice/ })
+          .locator('input');
+        const writes: unknown[] = [];
+        const isSave = (request: Request) =>
+          request.method() === 'PUT' && new URL(request.url()).pathname === '/v1/settings/live';
+        page.on('request', (request) => {
+          if (isSave(request)) writes.push(request.postDataJSON());
+        });
+        expect(await voice.inputValue()).toBe(profileVoice);
+        await voice.press('Tab');
+        const saveVoice = async (value: string, key: string) => {
+          await voice.fill(value);
+          const response = page.waitForResponse((response) => isSave(response.request()));
+          await voice.press(key);
+          expect((await response).status()).toBe(200);
+        };
+        const otherKey = adapter === 'gpt-live' ? 'startSensitivity' : 'interruptionSource';
+        const otherValue = adapter === 'gpt-live' ? 'low' : 'local';
+        const interruption = page.getByRole('combobox', {
+          name: adapter === 'gpt-live' ? 'Local speech sensitivity' : 'Interruption source',
+        });
+        await interruption.click();
+        const interruptionSaved = page.waitForResponse((response) => isSave(response.request()));
+        await page
+          .getByRole('option', {
+            name: adapter === 'gpt-live' ? 'Low' : 'Local detector',
+            exact: true,
+          })
+          .click();
+        expect((await interruptionSaved).status()).toBe(200);
+        await saveVoice(override, 'Enter');
+        await page.reload();
+        expect(await voice.inputValue()).toBe(override);
+        await saveVoice('   ', 'Tab');
+        await page.reload();
+        expect(await voice.inputValue()).toBe(profileVoice);
+        const other = { [otherKey]: otherValue };
+        const block = (values: Record<string, string | number>) => ({
+          adapters: { [adapter]: { configVersion: 1, values } },
+        });
+        expect(writes).toEqual([block(other), block({ ...other, voice: override }), block(other)]);
+        await page.route('**/v1/settings/live*', async (route) => {
+          if (!isSave(route.request())) return route.continue();
+          await route.continue({ postData: JSON.stringify(block({ ...other, voice: 1 })) });
+        });
+        await voice.fill(override);
+        const rejected = page.waitForResponse((response) => isSave(response.request()));
+        await voice.press('Enter');
+        expect((await rejected).status()).toBe(400);
+        await page
+          .getByRole('alert')
+          .filter({ hasText: `Invalid browser setting for ${adapter}: voice` })
+          .waitFor();
+        await page.reload();
+        expect(await voice.inputValue()).toBe(profileVoice);
+      },
+      viewport,
+      (home) =>
+        writeFileSync(
+          join(home, 'config.toml'),
+          `config_version=1\n[profile]\nprompt="Synthetic browser fixture"\n[profile.live]\nadapter="${adapter}"\n[profile.live.adapters.${adapter}]\n${profileVoice ? `voice="${profileVoice}"\n` : 'responsesModel="gpt-6-luna"\n'}`,
+        ),
+    );
+  }, 15000);
+}
 
 test('Personalization reloads a higher priority rule and shows why the old file was skipped', async () => {
   await withSettings(

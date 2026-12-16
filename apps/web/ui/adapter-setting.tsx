@@ -6,7 +6,7 @@ type Field = LiveAdapterDescriptor['settings'][number];
 type Props = {
   field: Field;
   value: AdapterSettingValue | undefined;
-  change: (value: AdapterSettingValue) => void;
+  change: (value: AdapterSettingValue | undefined) => void;
   disabled: boolean;
 };
 
@@ -94,8 +94,11 @@ function SettingInput({
       input.reportValidity();
       return;
     }
-    const next = numeric ? internalValue(input, field, scale, emptyValue) : input.value.trim();
-    if (next !== undefined && next !== value) change(next);
+    if (input.value.trim() === initial.trim()) return;
+    const next = numeric
+      ? internalValue(input, field, scale, emptyValue)
+      : input.value.trim() || undefined;
+    if (next !== value && (!numeric || next !== undefined)) change(next);
   };
   return (
     <label className="block min-w-0 space-y-2 text-sm font-medium">

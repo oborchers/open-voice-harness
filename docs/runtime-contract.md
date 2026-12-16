@@ -3483,6 +3483,11 @@ language, if set. Send a language tag in `PUT /v1/settings/live` to save it
 for the next call. Omit the field to keep the current choice, or send
 `"language": null` to restore the profile default.
 
+Leaving an untouched text field sends no update. Clearing the optional Voice
+field removes its browser override and restores the profile or provider default.
+Other overrides in that adapter remain saved. Invalid settings still return an
+error in the browser.
+
 Models displays the current call's voice from `GET /v1/call` alongside the
 saved choices for the next call. Changing the voice adapter, model or
 transport takes effect when the next call starts. Cancel voice change restores
