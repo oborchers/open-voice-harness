@@ -41,7 +41,7 @@ export function TextModelPicker({
   const defaultModel = current?.defaultModel ?? settings?.typedInput?.model;
   const selectable = current
     ? current.selectable
-    : !!settings?.modelRoles?.dispatcher || !!settings?.typedInput?.selectable;
+    : !!settings?.typedInput?.selectable || options.length > 1;
   if (!model && !choice.loading && !choice.problem) return null;
   const label = model ?? 'Text model';
   if (!selectable && !override && !choice.loading && !choice.problem)
@@ -156,7 +156,10 @@ function ModelOption({ value, label }: { value: string; label: string }) {
 
 function CatalogStatus({ preferences, empty }: { preferences: LivePreferences; empty: boolean }) {
   const role = preferences.settings?.modelRoles?.dispatcher;
-  const unavailable = role && 'catalog' in role && role.catalog === 'unavailable';
+  const adapter = preferences.settings?.adapters.find(
+    ({ descriptor }) => descriptor.id === preferences.settings?.selected,
+  );
+  const unavailable = (role?.catalog ?? adapter?.catalog) === 'unavailable';
   if (preferences.catalog === 'loading')
     return (
       <p role="status" className="text-sm text-muted">

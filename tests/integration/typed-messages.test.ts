@@ -1450,7 +1450,7 @@ for (const dispatcher of [false, true]) {
         await f.request('/v1/settings/live?catalog=false')
       ).json()) as LiveSettings;
       expect(settings).toMatchObject({ typedInput: { direct: false, model: expectedModel } });
-      expect(settings.typedInput?.selectable).toBe(dispatcher ? undefined : true);
+      expect(settings.typedInput?.selectable).toBe(true);
       expect(settings.modelRoles?.typed.sharedReasoning).toBe(dispatcher ? undefined : true);
       const message = await submit(f, 'What is in this image?', 'image', [image]);
       expect(await f.complete(message.id)).toMatchObject({
@@ -1989,3 +1989,58 @@ for (const dispatcher of [false, true]) {
     }
   });
 }
+
+test('a removed text connection retains its conversation choice and allows resetting it', async () => {
+  const peer = responsesPeer();
+  const f = fixture({
+    modelSource: 'profile',
+    limits: gptTextProfile,
+    textModelHttp: (_url, init) => fetch(`${peer.url}/responses`, init),
+  });
+  try {
+    expect(
+      (await f.request(`${f.base}/text-model`, 'PUT', { model: 'gpt-6.1-terra' })).status,
+    ).toBe(200);
+    writeFileSync(
+      join(f.home, 'config.toml'),
+      'config_version=1\n[profile.live]\nadapter="fake"\n',
+    );
+    f.restart();
+    expect(await (await f.request(`${f.base}/text-model`)).json()).toEqual({
+      model: 'gpt-6.1-terra',
+      override: 'gpt-6.1-terra',
+      selectable: false,
+      problem: 'No text connection is available.',
+    });
+    expect((await f.request(`${f.base}/text-model`, 'PUT', { model: null })).status).toBe(200);
+    expect(await (await f.request(`${f.base}/text-model`)).json()).not.toHaveProperty('override');
+    expect(peer.requests).toHaveLength(0);
+  } finally {
+    f.close();
+    peer.close();
+  }
+});
+
+test('conversation model selection rejects incompatible effort without changing text settings', async () => {
+  const peer = responsesPeer();
+  peer.release();
+  const f = fixture({
+    modelSource: 'profile',
+    limits: `${gptTextProfile}\n${dispatcherTextProfile}\nreasoning_effort="none"`,
+    textModelHttp: (_url, init) => fetch(`${peer.url}/responses`, init),
+  });
+  try {
+    const rejected = await f.request(`${f.base}/text-model`, 'PUT', { model: 'gpt-6.2-sol' });
+    expect(rejected.status).toBe(400);
+    expect(await rejected.text()).toContain('configured reasoning effort');
+    expect(await (await f.request(`${f.base}/text-model`)).json()).toMatchObject({
+      model: 'gpt-5.1',
+      defaultModel: 'gpt-5.1',
+    });
+    expect(f.runtime.config.values.profile.dispatcher?.reasoning_effort).toBe('none');
+    expect(peer.requests).toHaveLength(0);
+  } finally {
+    f.close();
+    peer.close();
+  }
+});

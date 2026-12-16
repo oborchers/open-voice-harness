@@ -499,11 +499,7 @@ function attachTyped(owned: ReturnType<typeof ownedVoice>, options: TypedRuntime
         ? {
             direct,
             model: selected.model,
-            ...(selected.source === 'live-adapter' &&
-            (!owned.audio.callActive ||
-              owned.callProfile().live.adapter === loaded.config.values.profile.live.adapter)
-              ? { selectable: true }
-              : {}),
+            ...(selected.selectable ? { selectable: true } : {}),
           }
         : { direct, problem: noTextModel };
     },

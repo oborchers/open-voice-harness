@@ -5255,7 +5255,7 @@ function conversationPickerFixture(app: Fakes) {
     available: true,
   }));
   initial.modelRoles = roles;
-  initial.typedInput = { direct: false, model: 'text-default' };
+  initial.typedInput = { direct: false, model: 'text-default', selectable: true };
   const choices = new Map<string, string>();
   const writes: { id: string; model: string | null }[] = [];
   const read = async (id: string) => ({
@@ -5396,4 +5396,40 @@ test('a late conversation text read cannot replace the choice in another viewed 
   expect(get('Choose text model for this conversation').textContent).not.toContain(
     'wrong-conversation',
   );
+});
+
+test('adapter text catalog failure keeps retry and the effective model visible without a dispatcher', async () => {
+  const app = fakes();
+  reasoningFixture(app);
+  const read = app.ports.api.liveSettings.bind(app.ports.api);
+  app.ports.api.liveSettings = async (catalog) => {
+    const next = structuredClone(await read(false));
+    next.typedInput = { direct: false, model: 'gpt-6-luna', selectable: true };
+    if (catalog) {
+      next.adapters[0]!.catalog = 'unavailable';
+      delete next.adapters[0]!.descriptor.settings.find(({ key }) => key === 'responsesModel')!
+        .options;
+    }
+    return next;
+  };
+  await render(app);
+  await click('Choose text model for this conversation');
+  expect(page()).toContain('Model list unavailable');
+  expect(named('Try again')).toBeDefined();
+  expect(page()).not.toContain('No alternative text models are available');
+  await closeTextPicker();
+  expect(get('Choose text model for this conversation').textContent).toContain('gpt-6-luna');
+});
+
+test('Home shows a fixed text connection as text even if its model role has a retained current choice', async () => {
+  const app = fakes();
+  const { initial } = voiceSettings(app);
+  const roles = roleSettings();
+  roles.dispatcher!.choices = [roles.dispatcher!.choices[0]!];
+  roles.dispatcher!.catalog = 'unchecked';
+  initial.modelRoles = roles;
+  initial.typedInput = { direct: false, model: 'text-default' };
+  await render(app);
+  expect(page()).toContain('text-default');
+  expect(named('Choose text model for this conversation')).toBeUndefined();
 });
