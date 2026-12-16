@@ -4,6 +4,7 @@ import type {
   SummaryCredentialSource,
 } from '@ovh/core/contracts';
 import {
+  hasResponsesChoices,
   modelProviderLabel,
   summaryCredentialAdapter,
   summaryProvider,
@@ -30,39 +31,13 @@ export function summaryAccess(options: SecretOptions) {
   return async (base: Profile, profile: Profile): Promise<SummaryAccess> => {
     const connection = summaryConnection(profile);
     if (!connection) return { available: false, credentialChoices: [] };
-    if (connection.adapter !== 'responses') return { available: true, credentialChoices: [] };
-    const current: SummaryCredentialSource = connection.credentialSource ?? 'summary';
-    const sources = [...new Set([current, ...summaryCredentialSources(base)])];
-    const slots = new Map<string, SecretSlot>();
-    const bindings = new Map(
-      sources.map((source) => {
-        const bound = summarySecrets(summaryWithSource(profile, source, base), options);
-        const slot = bound.entries.get('summary.api_key');
-        if (slot) slots.set(source, slot);
-        return [source, bound] as const;
-      }),
-    );
-    const seen = new Set<string>();
-    const credentialChoices: NonNullable<SummaryAccess['credentialChoices']> = [];
-    for (const source of sources) {
-      if (seen.has(source)) continue;
-      const slot = slots.get(source);
-      const shared = slot ? (sharedUses(slots, slot) as SummaryCredentialSource[]) : [source];
-      for (const other of shared) seen.add(other);
-      let available = false;
-      try {
-        await bindings.get(source)!.resolve('api_key')();
-        available = true;
-      } catch {
-        /* Missing references remain inspectable and selectable while disabled. */
-      }
-      credentialChoices.push({
-        source,
-        label: credentialLabel(profile, source, shared),
-        available,
-        ...(shared.length > 1 ? { sharedWith: shared.filter((other) => other !== source) } : {}),
-      });
-    }
+    const current: SummaryCredentialSource | undefined =
+      connection.adapter === 'responses' ? (connection.credentialSource ?? 'summary') : undefined;
+    const sources = [
+      ...new Set([...(current ? [current] : []), ...summaryCredentialSources(base)]),
+    ];
+    const credentialChoices = await readCredentialChoices(base, profile, sources, options);
+    if (connection.adapter !== 'responses') return { available: true, credentialChoices };
     const credentialReady = credentialChoices.find(
       (choice) => choice.source === current,
     )!.available;
@@ -78,6 +53,45 @@ export function summaryAccess(options: SecretOptions) {
       credentialChoices,
     };
   };
+}
+
+async function readCredentialChoices(
+  base: Profile,
+  profile: Profile,
+  sources: SummaryCredentialSource[],
+  options: SecretOptions,
+) {
+  const slots = new Map<string, SecretSlot>();
+  const bindings = new Map(
+    sources.map((source) => {
+      const bound = summarySecrets(summaryWithSource(profile, source, base), options);
+      const slot = bound.entries.get('summary.api_key');
+      if (slot) slots.set(source, slot);
+      return [source, bound] as const;
+    }),
+  );
+  const seen = new Set<string>();
+  const credentialChoices: NonNullable<SummaryAccess['credentialChoices']> = [];
+  for (const source of sources) {
+    if (seen.has(source)) continue;
+    const slot = slots.get(source);
+    const shared = slot ? (sharedUses(slots, slot) as SummaryCredentialSource[]) : [source];
+    for (const other of shared) seen.add(other);
+    let available = false;
+    try {
+      await bindings.get(source)!.resolve('api_key')();
+      available = true;
+    } catch {
+      /* Missing references remain inspectable and selectable while disabled. */
+    }
+    credentialChoices.push({
+      source,
+      label: credentialLabel(profile, source, shared),
+      available,
+      ...(shared.length > 1 ? { sharedWith: shared.filter((other) => other !== source) } : {}),
+    });
+  }
+  return credentialChoices;
 }
 
 function credentialLabel(
@@ -97,4 +111,16 @@ function credentialLabel(
   return source === 'summary'
     ? `Configured ${provider} summary connection`
     : `Existing ${provider} text connection`;
+}
+
+export function textTitleCredentialAvailable(profile: Profile, access: SummaryAccess): boolean {
+  const dispatcher = profile.dispatcher;
+  if (!dispatcher || !hasResponsesChoices(dispatcher)) return true;
+  return Boolean(
+    access.credentialChoices?.some(
+      (choice) =>
+        choice.available &&
+        (choice.source === 'dispatcher' || choice.sharedWith?.includes('dispatcher')),
+    ),
+  );
 }

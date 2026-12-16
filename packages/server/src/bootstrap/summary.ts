@@ -71,8 +71,9 @@ export function conversationSummary(
   secret: SlotResolver,
 ): ConversationSummaryWorker | undefined {
   const config = profile.summary;
+  // Invalid profile configuration still fails; a saved bound model can remain unavailable.
+  if (!config?.credentialSource || summaryModelReady(profile)) validateSummaryProfile(profile);
   if (!config || !summaryRuntimeEnabled(profile)) return;
-  validateSummaryProfile(profile);
   const model = config.model ?? summaryDefaults.model;
   const priceSource =
     config.inputUsdPerMillion !== undefined || config.outputUsdPerMillion !== undefined

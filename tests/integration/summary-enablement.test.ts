@@ -244,6 +244,8 @@ test('missing credentials are separate from model availability and never activat
   expect(settings.modelRoles?.summaryEnablement?.problem).toContain('API key');
   expect(settings.modelRoles?.summary?.choices.some((c) => c.model === 'gpt-6-luna')).toBe(true);
   expect(settings.modelRoles?.titles.available).not.toContain('summary');
+  expect(settings.modelRoles?.titles.available).not.toContain('text');
+  expect((await f.settings({ modelRoles: { titles: 'text' } })).status).toBe(400);
   expect((await f.settings({ modelRoles: { titles: 'summary' } })).status).toBe(400);
   expect((await f.settings({ modelRoles: { summaries: true } })).status).toBe(400);
   expect(f.summaries).toHaveLength(0);
@@ -537,4 +539,39 @@ test('a configured compatible voice credential keeps its actual provider label w
   expect(f.titles).toHaveLength(0);
   expect(f.summaries).toHaveLength(0);
   expect(f.voice.requests).toHaveLength(0);
+});
+
+test('mixed native key availability offers only the title connection with a usable key', async () => {
+  const f = fixture(
+    native.replace(
+      'model="gpt-6-luna"\napi_key="env:SHARED"',
+      'model="gpt-6-luna"\napi_key="env:ABSENT"',
+    ),
+  );
+  const before = await f.read();
+  expect(before.modelRoles?.titles.available).not.toContain('text');
+  expect((await f.settings({ modelRoles: { titles: 'text' } })).status).toBe(400);
+  const switched = await f.read({
+    modelRoles: { summary: { credentialSource: 'voice' }, titles: 'summary', summaries: false },
+  });
+  expect(switched.modelRoles?.titles.available).toEqual(['summary']);
+  expect((await f.settings({ modelRoles: { titles: 'text' } })).status).toBe(400);
+  expect((await f.read()).modelRoles?.titles.selected).toBe('summary');
+  expect(f.titles).toHaveLength(0);
+  expect(f.summaries).toHaveLength(0);
+  expect(f.voice.requests).toHaveLength(0);
+  expect(f.catalogs).toBe(0);
+});
+
+test('an unavailable separate summary key leaves native text model titles usable', async () => {
+  const f = fixture(native + '\n[profile.summary]\nadapter="responses"\napi_key="env:ABSENT"\n');
+  const before = await f.read();
+  expect(before.modelRoles?.titles.available).toContain('text');
+  expect(before.modelRoles?.titles.available).not.toContain('summary');
+  const selected = await f.read({ modelRoles: { titles: 'text' } });
+  expect(selected.modelRoles?.titles.selected).toBe('text');
+  expect(f.titles).toHaveLength(0);
+  expect(f.summaries).toHaveLength(0);
+  expect(f.voice.requests).toHaveLength(0);
+  expect(f.catalogs).toBe(0);
 });

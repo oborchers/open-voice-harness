@@ -9,7 +9,7 @@ import { modelConnectionSettings } from './model-role-connections';
 import { titleCredentialReference } from './title-model';
 import { textModelConnection } from './typed-model';
 import { summaryConnection, summariesEnabled, summaryModelReady } from './summary-connection';
-import type { SummaryAccess } from './summary-access';
+import { textTitleCredentialAvailable, type SummaryAccess } from './summary-access';
 import type { CatalogResult } from './live-models';
 
 function typedConnection(
@@ -74,7 +74,9 @@ export function modelRoles(
       overridden: saved?.titles != null,
       available: (['text', 'summary'] as const).filter(
         (choice) =>
-          (choice !== 'summary' || access.available) &&
+          (choice === 'summary'
+            ? access.available
+            : textTitleCredentialAvailable(profile, access)) &&
           titleCredentialReference({ ...profile, conversation_title_model: choice }),
       ),
     },

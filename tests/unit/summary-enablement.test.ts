@@ -1,3 +1,7 @@
+import {
+  summaryAccess,
+  textTitleCredentialAvailable,
+} from '../../packages/server/src/bootstrap/summary-access';
 import { expect, test } from 'bun:test';
 import { effectiveConfig } from '@ovh/core';
 import { nativeSummaryModelConfig } from '@ovh/live';
@@ -277,4 +281,51 @@ test('native title evidence adds only model metadata and leaves unset saving opt
   expect(Object.hasOwn(priced, 'store')).toBe(false);
   expect(Object.hasOwn(priced, 'max_output_tokens')).toBe(false);
   expect(nativeSummaryModelConfig({ ...native, store: true }).store).toBe(true);
+});
+
+test('native text title access follows the dispatcher binding even when its shared choice has another source name', () => {
+  const profile = configured(native).values.profile;
+  expect(
+    textTitleCredentialAvailable(profile, {
+      available: true,
+      credentialChoices: [{ source: 'voice', available: true, sharedWith: ['dispatcher'] }],
+    }),
+  ).toBe(true);
+  expect(
+    textTitleCredentialAvailable(profile, {
+      available: true,
+      credentialChoices: [
+        { source: 'voice', available: true },
+        { source: 'dispatcher', available: false },
+      ],
+    }),
+  ).toBe(false);
+  expect(
+    textTitleCredentialAvailable(
+      configured({ ...native, adapter: 'openai-compatible', base_url: 'http://localhost:9000/v1' })
+        .values.profile,
+      { available: false },
+    ),
+  ).toBe(true);
+});
+
+test('local summaries and an unavailable separate summary key keep a valid native text title credential visible', async () => {
+  const options = {
+    home: '.',
+    registry: new Map([
+      [
+        'env',
+        {
+          get: (name: string) => Promise.resolve(name === 'SHARED' ? 'synthetic' : undefined),
+          set: () => Promise.resolve(),
+        },
+      ],
+    ]),
+  };
+  for (const summary of [{ adapter: 'fake' }, { adapter: 'responses', api_key: 'env:ABSENT' }]) {
+    const profile = configured(native, summary).values.profile;
+    const access = await summaryAccess(options)(profile, profile);
+    expect(textTitleCredentialAvailable(profile, access)).toBe(true);
+    expect(access.available).toBe(summary.adapter === 'fake');
+  }
 });
