@@ -375,3 +375,64 @@ test('reading task notices distinguishes model acceptance from playback and reta
   expect(store.record(id)?.state).toBe('running');
   expect(f.modelCalls).toBe(0);
 });
+
+test('sidebar and inbox agree on the local title without copying the first turn into another model context', async () => {
+  const f = fixture();
+  const { store, messages } = f.runtime;
+  const a = messages.ports.sessionId;
+  const folder = store.session(a).folder;
+  const desk = f.sender(a);
+  const title = 'Plan a short trip to Lisbon';
+  for (const text of ['Plan a short ', 'trip to Lisbon'])
+    store.transcript(a, { role: 'user', text, origin: 'voice', hearing: 'received' });
+  const selected = store.create(folder).id;
+  f.restart();
+  const notice = await desk.notice('Location change');
+  const sidebar = f.runtime.store.conversations.get(folder, conversationId(a));
+  expect(sidebar.title).toBe(title);
+  const item = (await allItems(f, 'notice'))[0]!;
+  const detail = await body<InboxDetail>(await f.lookup(notice.message.id));
+  const recall = await f.recall<RecallPage>('shared_notices');
+  console.log({
+    sidebar: sidebar.title,
+    listed: item.origin.title,
+    detail: detail.item.origin.title,
+  });
+  expect(JSON.stringify(recall)).not.toContain(title);
+  expect(f.runtime.store.conversations.selected(folder)).toBe(selected);
+  expect(f.modelCalls).toBe(0);
+  expect(item.origin.title).toBe(sidebar.title);
+  expect(detail.item.origin.title).toBe(sidebar.title);
+});
+
+test('untitled origins remain distinct from a literal New conversation title', async () => {
+  const f = fixture();
+  const { store, messages } = f.runtime;
+  const a = messages.ports.sessionId;
+  const folder = store.session(a).folder;
+  const empty = await f.sender(a).notice('Empty origin');
+  const b = store.create(folder).id;
+  store.conversations.rename(folder, conversationId(b), 'New conversation');
+  const named = await f.sender(b).notice('Named origin');
+  const c = store.create(folder).id;
+  store.transcript(c, {
+    role: 'user',
+    origin: 'typed',
+    text: 'New conversation',
+    hearing: 'received',
+  });
+  const opening = await f.sender(c).notice('Opening origin');
+  store.create(folder);
+  for (const [view, untitled] of [
+    [empty, true],
+    [named, false],
+    [opening, false],
+  ] as const) {
+    const detail = await body<InboxDetail>(await f.lookup(view.message.id));
+    const listed = (await allItems(f, 'notice')).find((item) => item.id === view.message.id)!;
+    expect(listed.origin).toMatchObject({ title: 'New conversation', untitled });
+    expect(detail.item.origin).toMatchObject({ ...listed.origin, sequence: expect.any(Number) });
+    expect(detail.item.kind !== 'result' && detail.item.sourceRef).toBe(view.details.sourceRef);
+  }
+  expect(f.modelCalls).toBe(0);
+});

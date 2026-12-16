@@ -8058,6 +8058,10 @@
           "type": "string",
           "maxLength": 160
         },
+        "untitled": {
+          "type": "boolean",
+          "description": "True when the origin has neither a saved title nor a local opening title. Operator display metadata only."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",

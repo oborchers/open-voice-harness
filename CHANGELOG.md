@@ -53,6 +53,8 @@
 
 ### Fixed
 
+- Inbox rows separate sender and receipt or outcome time from the original conversation and its start time. Use existing local conversation titles, label untitled origins clearly, and keep source references in expanded details.
+
 - Select and use Gemini Live with existing conversation rules when the profile has no separate prompt.
 - Leaving an untouched empty voice field sends no change. Clearing a saved voice restores the profile or provider default and preserves other settings.
 

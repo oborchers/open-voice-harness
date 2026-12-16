@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from './button';
 import { inboxTime } from './inbox-time';
+import { InboxOriginLabel } from './inbox-origin';
 import type { InboxAccess } from '../platform/inbox-api';
 import type { InboxDetail, InboxItem } from '@ovh/core/contracts';
 
@@ -54,9 +55,19 @@ function DetailMeta({ item }: Pick<InboxDetail, 'item'>) {
       <div>
         <dt className="inline font-medium">Origin </dt>
         <dd className="inline">
-          {item.origin.title} · {inboxTime(item.origin.createdAt)}
+          <InboxOriginLabel origin={item.origin} />
         </dd>
       </div>
+      <div>
+        <dt className="inline font-medium">Conversation reference </dt>
+        <dd className="inline">{item.origin.conversationId}</dd>
+      </div>
+      {item.kind === 'result' && (
+        <div>
+          <dt className="inline font-medium">Result reference </dt>
+          <dd className="inline">{item.id}</dd>
+        </div>
+      )}
       {item.kind !== 'result' && (
         <div>
           <dt className="inline font-medium">Delivery </dt>
