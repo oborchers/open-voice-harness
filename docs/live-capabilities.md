@@ -93,9 +93,13 @@ An empty default in the table means the picker has no documented fixed default.
 | `gpt-6.2-sol` | low, medium, high, xhigh, max | | [GPT-6.2 Sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol) | 2026-12-13 |
 | `gpt-6.3-astra` | low, medium, high, xhigh, max | | [GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra) | 2026-12-13 |
 | `gpt-6-astra` | low, medium, high, xhigh, max | | [GPT-6 Astra](https://developers.openai.com/api/docs/models/gpt-6-astra) | 2026-12-16 |
-| `gpt-6.2-astra` | low, medium, high, xhigh, max | | [GPT-6.2 Astra](https://developers.openai.com/api/docs/models/gpt-6.2-astra) | 2026-12-16 |
+| `gpt-6.2-astra` | low, medium, high, xhigh, max | | [GPT-6.2 Astra](https://developers.openai.com/api/docs/guides/deployment-checklist) | 2026-12-16 |
 | `gpt-6.1-sol` | low, medium, high, xhigh, max | medium | [GPT-6.1 Sol](https://developers.openai.com/api/docs/models/gpt-6.1-sol) | 2026-12-16 |
 | `gpt-6-sol` | none, low, medium, high, xhigh, max | medium | [GPT-6 Sol](https://developers.openai.com/api/docs/models/gpt-6-sol) | 2026-12-16 |
+
+The deployment checklist explicitly lists the positive GPT-6.2 Astra effort
+levels in its “Set up reasoning.effort” section. Its model card documents
+rejection of `none`.
 
 Choose **Use profile setting** to inherit that profile's reasoning effort.
 Choose **Provider default** to omit effort at startup. A running session

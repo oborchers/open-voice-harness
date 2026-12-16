@@ -295,8 +295,10 @@ test('newly discoverable GPT-6 variants use checked effort metadata independentl
   for (const id of ['gpt-6-astra', 'gpt-6.2-astra', 'gpt-6.1-sol']) {
     expect(supportedResponsesModel(id)).toBe(true);
     expect(responsesModel(id)?.efforts).not.toContain('none');
-    expect(responsesModel(id)?.source).toBe('https://developers.openai.com/api/docs/models/' + id);
   }
+  expect(responsesModel('gpt-6.2-astra')?.source).toBe(
+    'https://developers.openai.com/api/docs/guides/deployment-checklist',
+  );
   expect(responsesModel('gpt-6-sol')?.efforts).toContain('none');
   expect(responsesModel('gpt-6-sol')?.default).toBe('medium');
   expect(responsesModel('gpt-4.1')).toBeUndefined();

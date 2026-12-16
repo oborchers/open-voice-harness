@@ -58,7 +58,7 @@ export const responsesModels: readonly [ResponsesModel, ...ResponsesModel[]] = [
     id: 'gpt-6.2-astra',
     label: 'GPT-6.2 Astra',
     efforts: thinkingEfforts,
-    source: 'https://developers.openai.com/api/docs/models/gpt-6.2-astra',
+    source: 'https://developers.openai.com/api/docs/guides/deployment-checklist',
     checked: '2026-12-16',
   },
   {
