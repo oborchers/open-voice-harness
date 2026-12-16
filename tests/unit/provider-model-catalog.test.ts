@@ -48,6 +48,7 @@ function catalogFixture(
     ['GOOGLE', 'google-key'],
   ]);
   const models = liveModels(input, {
+    home: '.',
     catalogGet: get,
     registry: new Map([
       [
@@ -235,8 +236,8 @@ test('extension catalogs preserve their receiver and all declared credential slo
       ...gpt.descriptor,
       id: 'extension',
       secrets: [
-        { slot: 'access', required: true },
-        { slot: 'tenant', required: true },
+        { slot: 'access', label: 'Access', required: true },
+        { slot: 'tenant', label: 'Tenant', required: true },
       ],
     },
     async listModels(ports: LiveModelCatalogPorts) {

@@ -61,8 +61,13 @@ api_key="env:TEXT"
               ];
         return Promise.resolve({ data: ids.map((id) => ({ id })) });
       },
-      liveSockets: { open() { voiceStarts++; throw new Error('Catalog inspection started voice'); } },
-    textModel: {
+      liveSockets: {
+        open() {
+          voiceStarts++;
+          throw new Error('Catalog inspection started voice');
+        },
+      },
+      textModel: {
         turn: () => {
           throw new Error('Catalog inspection started inference');
         },

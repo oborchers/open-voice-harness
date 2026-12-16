@@ -5,7 +5,7 @@ import { fakes } from './web-fakes';
 import { useModelCatalog } from '../../apps/web/ui/model-catalog';
 
 const { act, StrictMode, useEffect } = await import('react');
-const { createRoot } = await import('react-dom/client');
+const { mountApp } = await import('../../apps/web/ui/mount');
 beforeAll(registerDom);
 afterAll(unregisterDom);
 let unmount = () => {};
@@ -37,12 +37,13 @@ async function fixture(strict = false) {
       </span>
     );
   }
-  document.body.innerHTML = '<div id="catalog-root"></div>';
-  const root = createRoot(document.querySelector('#catalog-root')!);
-  unmount = () => root.unmount();
+  document.body.innerHTML = '<div id="root"></div>';
+  let root: ReturnType<typeof mountApp> | undefined;
+  unmount = () => root?.unmount();
   const render = (context: string, revision = 0) =>
     act(() => {
       const probe = <Probe context={context} revision={revision} />;
+      root ??= mountApp(document, ports);
       root.render(strict ? <StrictMode>{probe}</StrictMode> : probe);
     });
   await render('first');
