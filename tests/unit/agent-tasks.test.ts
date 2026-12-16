@@ -805,7 +805,10 @@ test('1000 metadata updates produce bounded task journal writes and flush the la
     });
     await s.script.finish();
     const completion = s.store.events(0).slice(before);
-    expect(completion.filter(({ type }) => type !== 'conversation.transcript')).toHaveLength(4);
+    expect(
+      completion.filter(({ type }) => !['conversation.transcript', 'inbox.changed'].includes(type)),
+    ).toHaveLength(4);
+    expect(completion.filter(({ type }) => type === 'inbox.changed')).toMatchObject([{ data: {} }]);
     expect(completion.filter(({ type }) => type === 'conversation.transcript')).toMatchObject([
       { data: { taskId, toolEvent: { kind: 'agent_result', state: 'completed' } } },
     ]);

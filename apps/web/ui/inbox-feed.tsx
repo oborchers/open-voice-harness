@@ -68,6 +68,18 @@ function useFeed(access: InboxAccess, kind: InboxKind, revision: string) {
   };
 }
 
+function useExpanded(items: InboxItem[], state: string) {
+  const [expanded, setExpanded] = useState<string>();
+  useEffect(() => {
+    if (state === 'ready' && expanded && !items.some((item) => item.id === expanded))
+      setExpanded(undefined);
+  }, [items, state, expanded]);
+  return {
+    expanded,
+    toggle: (id: string) => setExpanded((prior) => (prior === id ? undefined : id)),
+  };
+}
+
 function focusRow(list: HTMLUListElement | null, index: number, fallback: HTMLElement | null) {
   const row = list?.children.item(index)?.querySelector('button');
   (row ?? fallback)?.focus();
@@ -89,7 +101,7 @@ export function InboxFeed({
   changed: () => void;
 }) {
   const feed = useFeed(access, section.kind, revision);
-  const [expanded, setExpanded] = useState<string>();
+  const { expanded, toggle } = useExpanded(feed.items, feed.state);
   const [notice, setNotice] = useState('');
   const list = useRef<HTMLUListElement>(null);
   const more = useRef<HTMLButtonElement>(null);
@@ -125,7 +137,7 @@ export function InboxFeed({
             access={access}
             changed={changed}
             expanded={expanded === item.id}
-            toggle={() => setExpanded(expanded === item.id ? undefined : item.id)}
+            toggle={() => toggle(item.id)}
             hidden={(from) => hide(item.id, from)}
             openOrigin={openOrigin}
           />

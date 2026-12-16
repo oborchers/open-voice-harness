@@ -611,3 +611,34 @@ test('only near collisions require additional time digits on later pages', async
   expect(date(b)).toContain('227');
   expect(reads).toBe(0);
 });
+
+test('pagination never reopens a displaced detail and overrides another device unread', async () => {
+  const app = fakes();
+  let live: InboxNotice = { ...current, readState: 'unread', readRevision: 0 };
+  const newer: InboxNotice = { ...deleted, readState: 'unread', readRevision: 0 };
+  let displaced = false;
+  const writes: string[] = [];
+  app.ports.api.inbox.list = (_kind, cursor) =>
+    Promise.resolve(
+      cursor
+        ? { items: [{ ...live }] }
+        : { items: [displaced ? newer : { ...live }], nextCursor: 'next' },
+    );
+  app.ports.api.inbox.detail = () => Promise.resolve({ item: { ...live }, text: live.preview });
+  app.ports.api.inbox.setRead = (_item, readState) => {
+    writes.push(readState);
+    live = { ...live, readState };
+    return Promise.resolve(live);
+  };
+  await render(app);
+  await press('Inbox');
+  await press('Borken');
+  expect(writes).toEqual(['read']);
+  live = { ...live, readState: 'unread' };
+  displaced = true;
+  await push(() => app.events().reconnected?.());
+  await press('Load more');
+  expect(writes).toEqual(['read']);
+  expect(button('Borken').getAttribute('aria-expanded')).toBe('false');
+  expect(button('Borken').textContent).toContain('Unread');
+});
