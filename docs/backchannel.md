@@ -477,8 +477,9 @@ a row for its details and the link to the original conversation. An outcome
 link opens its recorded transcript entry. The view separates notice validity
 from model handoff and playback evidence. Each row shows the sender with its
 receipt or outcome time, then the original conversation and when it started.
-Start times include seconds and recorded fractions to distinguish nearby
-conversations with equal titles. Dates use the browser's locale. Truly unnamed
+Start times use minutes normally and add seconds or recorded fractions only
+when equal titles would otherwise be confused in the loaded excerpt. Identical
+results in the same conversation show their original entry numbers. Dates use the browser's locale. Truly unnamed
 origins show **Untitled conversation**, even when a different conversation is
 literally named **New conversation**. Expanded details retain full source and
 conversation references. Delivery uncertainty remains separate from playback.

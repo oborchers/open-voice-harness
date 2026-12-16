@@ -178,14 +178,7 @@ test('each of two identical inbox outcomes focuses its own transcript entry', as
   for (const sequence of [13, 14]) {
     await press('Inbox');
     await press('Results');
-    const rows = [
-      ...document.querySelectorAll<HTMLButtonElement>('[aria-label="Inbox items"] > li > button'),
-    ];
-    await act(() => {
-      rows[sequence - 13]!.click();
-      return Promise.resolve();
-    });
-    await settle();
+    await press(`Entry ${sequence}`);
     await press('View result in conversation');
     expect(document.activeElement).toBe(document.querySelector(`#tool-${sequence} summary`));
   }

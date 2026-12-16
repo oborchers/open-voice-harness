@@ -1,7 +1,7 @@
 import { ChevronRight } from 'lucide-react';
 import { useId, useState } from 'react';
 import { InboxItemDetail } from './inbox-item-detail';
-import { inboxTime } from './inbox-time';
+import { inboxTime, type OriginPrecision } from './inbox-time';
 import { InboxOriginLabel } from './inbox-origin';
 import type { InboxAccess } from '../platform/inbox-api';
 import type { InboxItem } from '@ovh/core/contracts';
@@ -35,6 +35,8 @@ function DeliverySummary({ item }: { item: InboxItem }) {
 
 interface RowProps {
   item: InboxItem;
+  precision: OriginPrecision;
+  showEntry: boolean;
   access: InboxAccess;
   expanded: boolean;
   inCall: boolean;
@@ -43,7 +45,15 @@ interface RowProps {
   openOrigin: (item: InboxItem) => void;
 }
 
-export function InboxRow({ item: summary, expanded, inCall, toggle, ...detail }: RowProps) {
+export function InboxRow({
+  item: summary,
+  expanded,
+  inCall,
+  toggle,
+  precision,
+  showEntry,
+  ...detail
+}: RowProps) {
   const id = useId();
   const [observed, setObserved] = useState<InboxItem>();
   const item = observed ?? summary;
@@ -62,6 +72,7 @@ export function InboxRow({ item: summary, expanded, inCall, toggle, ...detail }:
         <span className="mt-1 block text-xs text-muted">
           <span className="font-semibold text-ink">{itemState(item)}</span>
           <DeliverySummary item={item} />
+          {showEntry && item.origin.sequence !== undefined && ` · Entry ${item.origin.sequence}`}
           {item.kind === 'notice' && item.topic && ` · ${item.topic}`}
         </span>
         <span className="mt-1.5 block text-xs wrap-anywhere text-muted">
@@ -72,7 +83,7 @@ export function InboxRow({ item: summary, expanded, inCall, toggle, ...detail }:
           {item.kind === 'result' && item.preview && <span className="block">{item.subject}</span>}
         </span>
         <span className="mt-0.5 block text-xs wrap-anywhere text-muted">
-          <InboxOriginLabel origin={item.origin} />
+          <InboxOriginLabel origin={item.origin} precision={precision} />
           {inCall && <span className="block font-medium">Current call</span>}
         </span>
         <ChevronRight
@@ -81,7 +92,9 @@ export function InboxRow({ item: summary, expanded, inCall, toggle, ...detail }:
         />
       </button>
       <div id={id} hidden={!expanded}>
-        {expanded && <InboxItemDetail item={item} observed={setObserved} {...detail} />}
+        {expanded && (
+          <InboxItemDetail precision={precision} item={item} observed={setObserved} {...detail} />
+        )}
       </div>
     </li>
   );

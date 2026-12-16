@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from './button';
 import { InboxRow } from './inbox-row';
+import { needsEntryLabel, originPrecision } from './inbox-time';
 import type { InboxAccess } from '../platform/inbox-api';
 import type { InboxItem, InboxKind, InboxPage } from '@ovh/core/contracts';
 
@@ -97,6 +98,8 @@ export function InboxFeed({
           <InboxRow
             key={item.id}
             item={item}
+            precision={originPrecision(item, feed.items)}
+            showEntry={needsEntryLabel(item, feed.items)}
             inCall={item.origin.conversationId === callConversation}
             access={access}
             expanded={expanded === item.id}
