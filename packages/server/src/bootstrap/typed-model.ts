@@ -42,6 +42,7 @@ export function typedModelRoute(
   if (connection.source === 'dispatcher')
     return {
       model: config.model,
+      selectable: textReasoningModels(config).length > 0,
       source,
       create: () =>
         sdkModelProvider({
@@ -53,6 +54,7 @@ export function typedModelRoute(
     };
   return {
     model: config.model,
+    selectable: textReasoningModels(config).length > 0,
     source,
     create: () =>
       sdkModelProvider({

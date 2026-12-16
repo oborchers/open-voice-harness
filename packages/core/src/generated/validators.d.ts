@@ -148,6 +148,8 @@ export function ConversationFolderPage(data: unknown): data is import('../contra
 export function ConversationFolderMove(data: unknown): data is import('../contracts/generated').ConversationFolderMove;
 export function Conversation(data: unknown): data is import('../contracts/generated').Conversation;
 export function ConversationOrganization(data: unknown): data is import('../contracts/generated').ConversationOrganization;
+export function ConversationTextModelInput(data: unknown): data is import('../contracts/generated').ConversationTextModelInput;
+export function ConversationTextModelSettings(data: unknown): data is import('../contracts/generated').ConversationTextModelSettings;
 export function ConversationRename(data: unknown): data is import('../contracts/generated').ConversationRename;
 export function SecretReference(data: unknown): data is import('../contracts/generated').SecretReference;
 export function ModelToolCall(data: unknown): data is import('../contracts/generated').ModelToolCall;
@@ -322,5 +324,3 @@ export function LiveSettingField(data: unknown): data is import('../contracts/ge
 export function AgentRejectionCode(data: unknown): data is import('../contracts/generated').AgentRejectionCode;
 export function AcpSessionSettings(data: unknown): data is import('../contracts/generated').AcpSessionSettings;
 export function AcpOutputEntry(data: unknown): data is import('../contracts/generated').AcpOutputEntry;
-export function ConversationTextModelInput(data: unknown): data is import('../contracts/generated').ConversationTextModelInput;
-export function ConversationTextModelSettings(data: unknown): data is import('../contracts/generated').ConversationTextModelSettings;

@@ -34,6 +34,7 @@ import type {
   SkillSettingsInput,
   RuleFiles,
   Conversation,
+  ConversationTextModelSettings,
   ConversationAttachment,
   ConversationFolder,
   ConversationFolderPage,
@@ -122,6 +123,11 @@ export interface Api {
     options?: { includeAttachmentStatus: boolean },
   ): Promise<{ conversation: Conversation; entries: TranscriptEntry[] }>;
   conversationUsage(id: string, signal?: AbortSignal): Promise<ConversationUsage>;
+  conversationTextModel(id: string): Promise<ConversationTextModelSettings>;
+  saveConversationTextModel(
+    id: string,
+    model: string | null,
+  ): Promise<ConversationTextModelSettings>;
   create(reuseEmpty?: boolean): Promise<ConversationSelection>;
   rename(id: string, title: string): Promise<Conversation>;
   resume(id: string): Promise<ConversationSelection>;
@@ -441,6 +447,8 @@ export function httpApi(
       await json('/v1/settings/approvals', 'PUT', { mode });
     },
     ...conversationReads(fetch, json),
+    conversationTextModel: (id) => json(`${base}/${id}/text-model`),
+    saveConversationTextModel: (id, model) => json(`${base}/${id}/text-model`, 'PUT', { model }),
     create: (reuseEmpty) => json(reuseEmpty ? `${base}?reuseEmpty=true` : base, 'POST'),
     rename: (id, title) => json(`${base}/${id}`, 'PATCH', { title }),
     resume: (id) => json(`${base}/${id}/resume`, 'POST'),

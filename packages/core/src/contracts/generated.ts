@@ -3954,6 +3954,27 @@ export interface ConversationOrganization {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ConversationTextModelInput".
+ */
+export interface ConversationTextModelInput {
+  /**
+   * Conversation-only text model. Null restores the current profile default.
+   */
+  model: string | null;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ConversationTextModelSettings".
+ */
+export interface ConversationTextModelSettings {
+  model?: string;
+  defaultModel?: string;
+  override?: string;
+  selectable: boolean;
+  problem?: string;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "ConversationRename".
  */
 export interface ConversationRename {
@@ -5936,25 +5957,4 @@ export interface AcpOutputEntry {
   settings?: JsonValue;
   update?: JsonValue;
   result?: JsonValue;
-}
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "ConversationTextModelInput".
- */
-export interface ConversationTextModelInput {
-  /**
-   * Conversation-only text model. Null restores the current profile default.
-   */
-  model: string | null;
-}
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "ConversationTextModelSettings".
- */
-export interface ConversationTextModelSettings {
-  model?: string;
-  defaultModel?: string;
-  override?: string;
-  selectable: boolean;
-  problem?: string;
 }

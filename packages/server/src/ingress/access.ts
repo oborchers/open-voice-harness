@@ -121,6 +121,7 @@ const patterns: readonly [RegExp, Operation][] = [
   [/^POST \/v1\/conversations\/[^/]+\/(resume|messages|attachments)$/, 'operator'],
   [/^GET \/v1\/conversations\/[^/]+\/(messages|attachments)\/[^/]+$/, 'operator'],
   [/^GET \/v1\/conversations\/[^/]+\/usage$/, 'operator'],
+  [/^(GET|PUT) \/v1\/conversations\/[^/]+\/text-model$/, 'operator'],
   [/^(PATCH|DELETE) \/v1\/conversations\/folders\/[^/]+$/, 'operator'],
   [/^PUT \/v1\/conversations\/[^/]+\/folder$/, 'operator'],
   [/^PATCH \/v1\/conversations\/[^/]+\/organization$/, 'operator'],

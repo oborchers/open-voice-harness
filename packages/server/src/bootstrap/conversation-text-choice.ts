@@ -14,20 +14,25 @@ export function conversationTextChoice(
   const settings = (): ConversationTextModelSettings => {
     const base = route(undefined, null);
     const override = store.conversations.textModels.get(session);
-    if (!base) return { selectable: false, problem: 'No text connection is available.' };
+    if (!base)
+      return {
+        selectable: false,
+        ...(override ? { model: override, override } : {}),
+        problem: 'No text connection is available.',
+      };
     try {
       const current = route();
       return {
         model: current!.model,
         defaultModel: base.model,
         ...(override ? { override } : {}),
-        selectable: !fixed,
+        selectable: !fixed && base.selectable,
       };
     } catch (error) {
       return {
         ...(override ? { model: override, override } : {}),
         defaultModel: base.model,
-        selectable: !fixed,
+        selectable: !fixed && base.selectable,
         problem: error instanceof InputError ? error.message : 'The text choice is unavailable.',
       };
     }

@@ -73,12 +73,14 @@ export function useLivePreferences(
   }, [api, env, calling, status.busy, watchId, replace, catalog]);
   return {
     loaded,
+    textChoice: workspace.textChoice,
     settings,
     status: { ...status, busy: status.busy || catalog === 'loading' },
     save,
     displayedCall,
     catalog,
     refreshCatalog,
+    loadCatalog: refreshCatalog,
   };
 }
 
