@@ -63,6 +63,12 @@ function summaryRuntimeEnabled(profile: RuntimeConfig['profile']) {
   return summariesEnabled(profile) && summaryModelReady(profile);
 }
 
+function validateRuntimeSummary(profile: RuntimeConfig['profile']) {
+  // Invalid profile configuration still fails; a saved bound model can remain unavailable.
+  if (!profile.summary?.credentialSource || summaryModelReady(profile))
+    validateSummaryProfile(profile);
+}
+
 export function conversationSummary(
   store: Store,
   id: SessionId,
@@ -71,8 +77,7 @@ export function conversationSummary(
   secret: SlotResolver,
 ): ConversationSummaryWorker | undefined {
   const config = profile.summary;
-  // Invalid profile configuration still fails; a saved bound model can remain unavailable.
-  if (!config?.credentialSource || summaryModelReady(profile)) validateSummaryProfile(profile);
+  validateRuntimeSummary(profile);
   if (!config || !summaryRuntimeEnabled(profile)) return;
   const model = config.model ?? summaryDefaults.model;
   const priceSource =
