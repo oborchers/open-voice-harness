@@ -6,11 +6,17 @@ import { useModelCatalog } from '../../apps/web/ui/model-catalog';
 
 const { act, StrictMode, useEffect } = await import('react');
 const { mountApp } = await import('../../apps/web/ui/mount');
+async function change(work: () => void) {
+  await act(async () => {
+    work();
+    await Promise.resolve();
+  });
+}
 beforeAll(registerDom);
 afterAll(unregisterDom);
 let unmount = () => {};
 afterEach(async () => {
-  await act(() => unmount());
+  await change(() => unmount());
   document.body.innerHTML = '';
 });
 
@@ -41,7 +47,7 @@ async function fixture(strict = false) {
   let root: ReturnType<typeof mountApp> | undefined;
   unmount = () => root?.unmount();
   const render = (context: string, revision = 0) =>
-    act(() => {
+    change(() => {
       const probe = <Probe context={context} revision={revision} />;
       root ??= mountApp(document, ports);
       root.render(strict ? <StrictMode>{probe}</StrictMode> : probe);
@@ -52,49 +58,49 @@ async function fixture(strict = false) {
 
 test('opening requests one catalog, deduplicates reads and explicitly refreshes after failure', async () => {
   const f = await fixture();
-  await act(() => {
+  await change(() => {
     void f.current().loadCatalog();
   });
   await f.render('first', 1);
   expect(f.responses).toHaveLength(1);
-  await act(() =>
+  await change(() =>
     f.responses[0]!({
       ...f.baseline,
       adapters: f.baseline.adapters.map((adapter) => ({ ...adapter, catalog: 'unavailable' })),
     }),
   );
   expect(f.current().catalog).toBe('failed');
-  await act(() => {
+  await change(() => {
     void f.current().refreshCatalog();
   });
   expect(f.argumentsRead).toEqual([
     [true, false],
     [true, true],
   ]);
-  await act(() => f.responses[1]!(f.baseline));
+  await change(() => f.responses[1]!(f.baseline));
   expect(f.current().catalog).toBeUndefined();
 });
 
 test('a late catalog cannot replace another user context or a saved setting', async () => {
   const f = await fixture();
   await f.render('second');
-  await act(() => f.responses[0]!(f.baseline));
+  await change(() => f.responses[0]!(f.baseline));
   expect(f.received).toHaveLength(0);
-  await act(() => f.responses[1]!(f.baseline));
+  await change(() => f.responses[1]!(f.baseline));
   expect(f.received).toHaveLength(1);
-  await act(() => {
+  await change(() => {
     void f.current().loadCatalog();
   });
-  await act(() => f.current().invalidateCatalog());
-  await act(() => f.responses[2]!(f.baseline));
+  await change(() => f.current().invalidateCatalog());
+  await change(() => f.responses[2]!(f.baseline));
   expect(f.received).toHaveLength(1);
 });
 
 test('StrictMode replay starts a fresh request and ignores the disposed request', async () => {
   const f = await fixture(true);
   expect(f.responses).toHaveLength(2);
-  await act(() => f.responses[0]!(f.baseline));
+  await change(() => f.responses[0]!(f.baseline));
   expect(f.received).toHaveLength(0);
-  await act(() => f.responses[1]!(f.baseline));
+  await change(() => f.responses[1]!(f.baseline));
   expect(f.received).toEqual([f.baseline]);
 });

@@ -96,7 +96,7 @@ async function credentials(source: Source) {
   const snapshot = new Map(values);
   return {
     identity: digest.hash(JSON.stringify([source.endpoint, values])),
-    resolve: ((slot: string) => async () => {
+    resolve: ((slot: string) => () => {
       const value = snapshot.get(slot);
       if (!value) throw new Error('Catalog credential unavailable');
       return value;
