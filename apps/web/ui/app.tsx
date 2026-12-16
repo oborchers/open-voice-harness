@@ -1,3 +1,4 @@
+import { useInboxStatus } from './use-inbox-status';
 import { ShieldQuestion } from 'lucide-react';
 import { Tooltip } from 'radix-ui';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -496,15 +497,17 @@ function WorkspaceView({ ports, theme, ws, setupHint, finishAgents }: WorkspaceV
   const { auth, settings, inSettings, livePreferences, answerFeedback, answer, callView } =
     useWorkspaceView(ports, ws, panels);
   const { callStatus, activeConversation, callScreen, fitted, workspace } = callView;
-  const inbox =
-    auth && auth !== 'signed-out' && !ws.signInRequired
-      ? {
-          button: inboxButton,
-          open: panels.inbox,
-          narrow: panels.narrow,
-          toggle: panels.toggleInbox,
-        }
-      : undefined;
+  const inboxEnabled = Boolean(auth && auth !== 'signed-out' && !ws.signInRequired);
+  const inboxStatus = useInboxStatus(ports, ws.inboxRevision, inboxEnabled);
+  const inbox = inboxEnabled
+    ? {
+        count: inboxStatus.count,
+        button: inboxButton,
+        open: panels.inbox,
+        narrow: panels.narrow,
+        toggle: panels.toggleInbox,
+      }
+    : undefined;
   return (
     <Tooltip.Provider delayDuration={300}>
       {/* Stays mounted behind settings, so the call, the draft and the scroll position survive. */}
@@ -545,7 +548,7 @@ function WorkspaceView({ ports, theme, ws, setupHint, finishAgents }: WorkspaceV
         </main>
         {inbox?.open ? (
           <InboxActivity
-            {...{ ports, ws, panels }}
+            {...{ ports, ws, panels, inboxStatus }}
             trigger={inboxButton}
             callConversation={activeConversation ?? (ws.calling ? ws.live : undefined)}
           />

@@ -1,3 +1,4 @@
+import { inboxSourceChanged } from './inbox-preferences';
 import { ConversationTextModels } from './conversation-text-models';
 import { eventQuery, type EventScope } from './event-scope';
 export type { EventScope } from './event-scope';
@@ -39,7 +40,9 @@ import {
   openRequests,
   openTasks,
   pendingAttempts,
-  queuedMessages,
+  deliverableMessages,
+  automaticMessages,
+  automaticRequests,
   taskNotices,
   taskOrder,
   unfinishedCalls,
@@ -56,14 +59,6 @@ import { MessageAccess } from './message-access';
 
 export class Conflict extends Error {}
 export class CursorExpired extends Error {}
-const deliverableMessages = `${queuedMessages} AND json_extract(value,'$.data.callEnded') IS NULL AND json_extract(value,'$.data.deferred') IS NULL`;
-const automaticMessages = `${deliverableMessages} AND json_extract(value,'$.data.standalone') IS NULL`;
-const automaticRequests = `${openRequests} AND NOT EXISTS (
-  SELECT 1 FROM records m WHERE m.id=json_extract(records.value,'$.data.input.details.messageId')
-    AND m.session_id=records.session_id AND m.kind='msg'
-    AND json_extract(m.value,'$.data.requestId')=records.id
-    AND json_extract(m.value,'$.data.standalone')=1
-)`;
 type Row = { value: string };
 interface StoreOptions {
   digest: Digest;
@@ -299,6 +294,7 @@ export class Store {
           ? agentTranscript(value, prior?.state)
           : callTranscript(value, prior?.state);
       if (entry) this.transcript(value.sessionId, entry);
+      if (inboxSourceChanged(value)) this.append(session, 'inbox.changed', 'runtime', [], {});
     });
   }
   calls(id: SessionId): Call[] {
@@ -432,6 +428,8 @@ export class Store {
         this.conversation.append(id, input.role, input.text);
       }
       this.append(session, 'conversation.transcript', 'runtime', [id], entry);
+      if (entry.toolEvent?.kind === 'agent_result' || entry.toolEvent?.kind === 'task_reply')
+        this.append(session, 'inbox.changed', 'runtime', [], {});
       return entry;
     });
   }

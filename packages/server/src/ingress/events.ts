@@ -186,7 +186,7 @@ export function readEvents(
     scope: {
       folder,
       ...(options.conversations && identity.kind === 'operator'
-        ? { conversationTitles: true }
+        ? { conversationTitles: true, inbox: true }
         : {}),
       ...(own ? { own } : {}),
     },

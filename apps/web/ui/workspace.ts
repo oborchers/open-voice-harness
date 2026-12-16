@@ -30,7 +30,7 @@ export function useWorkspace(ports: Ports) {
   const [sentCount, setSentCount] = useState(0);
   const refresh = useCallback(() => setGeneration((value) => value + 1), []);
   const { titles, titled, titleOf, rename } = useTitles(ports.api);
-  const { session, notice, callRevision, signInRequired } = useSession(
+  const { session, notice, callRevision, inboxRevision, signInRequired } = useSession(
     ports,
     generation,
     refresh,
@@ -70,12 +70,10 @@ export function useWorkspace(ports: Ports) {
     () => (viewed ? threadItems(history?.entries ?? [], session.entries, viewed, typed) : []),
     [viewed, history, session.entries, typed],
   );
-  const board = useMemo(
-    () => taskBoard(session.tasks, session.requests, session.activeVoiceTools),
-    [session.tasks, session.requests, session.activeVoiceTools],
-  );
+  const board = useTaskBoard(session);
   const { title, page } = visibleConversation(viewed, conversations.page, history, items, titles);
   return {
+    inboxRevision,
     state,
     call,
     calling,
@@ -105,6 +103,13 @@ export function useWorkspace(ports: Ports) {
   };
 }
 export type Workspace = ReturnType<typeof useWorkspace>;
+
+function useTaskBoard(session: SessionState) {
+  return useMemo(
+    () => taskBoard(session.tasks, session.requests, session.activeVoiceTools),
+    [session.tasks, session.requests, session.activeVoiceTools],
+  );
+}
 
 function useViewedHistory(ports: Ports, { sessionId, snapshots, entries }: SessionState) {
   const [viewed, setViewedId] = useState<string>();

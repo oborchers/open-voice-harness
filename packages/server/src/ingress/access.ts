@@ -65,6 +65,8 @@ const operations = new Map<string, Operation>([
   ['PUT /v1/settings/approvals', 'operator'],
   ['POST /v1/requests/answer', 'operator'],
   ['GET /v1/inbox', 'operator'],
+  ['GET /v1/inbox/status', 'operator'],
+  ['POST /v1/inbox/read-all', 'operator'],
   ['GET /v1/conversations', 'operator'],
   ['GET /v1/conversations/search', 'operator'],
   ['POST /v1/conversations/folders', 'operator'],
@@ -116,7 +118,7 @@ export const displayedCallEnd = /^\/v1\/call\/([A-Za-z0-9_-]+)\/end$/;
 const patterns: readonly [RegExp, Operation][] = [
   [/^GET \/v1\/sessions\/[^/]+\/transcript$/, 'transcript:verify'],
   [/^GET \/v1\/inbox\/[^/]+$/, 'operator'],
-  [/^PUT \/v1\/inbox\/[^/]+\/hide$/, 'operator'],
+  [/^PUT \/v1\/inbox\/[^/]+\/(hide|read-state)$/, 'operator'],
   [/^(GET|PATCH|DELETE) \/v1\/conversations\/[^/]+$/, 'operator'],
   [/^POST \/v1\/conversations\/[^/]+\/(resume|messages|attachments)$/, 'operator'],
   [/^GET \/v1\/conversations\/[^/]+\/(messages|attachments)\/[^/]+$/, 'operator'],

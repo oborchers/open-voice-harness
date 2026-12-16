@@ -5,6 +5,7 @@ export interface EventConsumer {
   event(value: Event): void;
   reload(): void;
   signIn?(): void;
+  reconnected?(): void;
 }
 
 /** An independent status connection. It never feeds historical events into audio control. */
@@ -21,6 +22,7 @@ export function connectEvents(
 ): () => void {
   const abort = new AbortController();
   let retryMs = 1000;
+  let connected = false;
   let cursor: number | undefined;
   let session: string | undefined;
   let cancelRetry: (() => void) | undefined;
@@ -46,11 +48,16 @@ export function connectEvents(
       if (abort.signal.aborted) return;
       if (terminal(response)) return;
       if (!response.ok || !response.body) throw new Error('Events unavailable');
+      if (connected) consumer.reconnected?.();
+      connected = true;
       await consume(response.body, abort.signal, (event) => {
         if (!Number.isSafeInteger(event.seq) || event.seq <= cursor!) return;
         // A selection made elsewhere is announced under the newly selected session.
         const elsewhere = event.sessionId !== session;
-        if (elsewhere && !['conversation.selected', 'conversation.title'].includes(event.type))
+        if (
+          elsewhere &&
+          !['conversation.selected', 'conversation.title', 'inbox.changed'].includes(event.type)
+        )
           return;
         consumer.event(event);
         cursor = event.seq;

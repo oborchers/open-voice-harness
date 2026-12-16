@@ -195,3 +195,6 @@ export const parseConversationFolderName = (value: unknown) =>
 
 export const parseConversationFolderMove = (value: unknown) =>
   assertValid(validators.ConversationFolderMove, value, 'conversation folder assignment');
+
+export const parseInboxReadChange = (value: unknown) =>
+  assertValid(validators.InboxReadChange, value, 'inbox read preference');

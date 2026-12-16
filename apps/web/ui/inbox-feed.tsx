@@ -5,16 +5,33 @@ import { needsEntryLabel, originPrecision } from './inbox-time';
 import type { InboxAccess } from '../platform/inbox-api';
 import type { InboxItem, InboxKind, InboxPage } from '@ovh/core/contracts';
 
-function useFeed(access: InboxAccess, kind: InboxKind) {
+function useFeed(access: InboxAccess, kind: InboxKind, revision: string) {
   const [page, setPage] = useState<InboxPage>();
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const controller = useRef<AbortController>(undefined);
+  const pages = useRef(1);
   useEffect(() => {
     const current = new AbortController();
     controller.current = current;
-    void readPage(access, kind, current.signal);
+    void refresh(current.signal);
     return () => current.abort();
-  }, [access, kind]);
+  }, [access, kind, revision]);
+
+  async function refresh(signal: AbortSignal) {
+    setState('loading');
+    try {
+      let next = await access.list(kind, undefined, signal);
+      for (let n = 1; n < pages.current && next.nextCursor; n++) {
+        const tail = await access.list(kind, next.nextCursor, signal);
+        next = { ...tail, items: [...next.items, ...tail.items] };
+      }
+      if (signal.aborted) return;
+      setPage(next);
+      setState('ready');
+    } catch {
+      if (!signal.aborted) setState('failed');
+    }
+  }
 
   async function readPage(
     source: InboxAccess,
@@ -29,6 +46,7 @@ function useFeed(access: InboxAccess, kind: InboxKind) {
       setPage((prior) =>
         cursor && prior ? { ...next, items: [...prior.items, ...next.items] } : next,
       );
+      if (cursor) pages.current++;
       setState('ready');
     } catch {
       if (!signal.aborted) setState('failed');
@@ -50,6 +68,18 @@ function useFeed(access: InboxAccess, kind: InboxKind) {
   };
 }
 
+function useExpanded(items: InboxItem[], state: string) {
+  const [expanded, setExpanded] = useState<string>();
+  useEffect(() => {
+    if (state === 'ready' && expanded && !items.some((item) => item.id === expanded))
+      setExpanded(undefined);
+  }, [items, state, expanded]);
+  return {
+    expanded,
+    toggle: (id: string) => setExpanded((prior) => (prior === id ? undefined : id)),
+  };
+}
+
 function focusRow(list: HTMLUListElement | null, index: number, fallback: HTMLElement | null) {
   const row = list?.children.item(index)?.querySelector('button');
   (row ?? fallback)?.focus();
@@ -60,14 +90,18 @@ export function InboxFeed({
   section,
   openOrigin,
   callConversation,
+  revision,
+  changed,
 }: {
   access: InboxAccess;
   section: { kind: InboxKind; empty: string };
   openOrigin: (item: InboxItem) => void;
   callConversation: string | undefined;
+  revision: string;
+  changed: () => void;
 }) {
-  const feed = useFeed(access, section.kind);
-  const [expanded, setExpanded] = useState<string>();
+  const feed = useFeed(access, section.kind, revision);
+  const { expanded, toggle } = useExpanded(feed.items, feed.state);
   const [notice, setNotice] = useState('');
   const list = useRef<HTMLUListElement>(null);
   const more = useRef<HTMLButtonElement>(null);
@@ -87,12 +121,11 @@ export function InboxFeed({
     nextFocus.current = { index: Math.min(index, feed.items.length - 2), from };
     feed.remove(id);
     setNotice('Notice removed from the inbox.');
+    changed();
   };
   return (
     <>
-      <p role="status" className="py-2 text-sm text-muted empty:hidden">
-        {feedStatus(feed, section.empty, notice)}
-      </p>
+      <FeedStatus feed={feed} empty={section.empty} notice={notice} />
       <ul ref={list} tabIndex={-1} aria-label="Inbox items">
         {feed.items.map((item) => (
           <InboxRow
@@ -102,8 +135,9 @@ export function InboxFeed({
             showEntry={needsEntryLabel(item, feed.items)}
             inCall={item.origin.conversationId === callConversation}
             access={access}
+            changed={changed}
             expanded={expanded === item.id}
-            toggle={() => setExpanded(expanded === item.id ? undefined : item.id)}
+            toggle={() => toggle(item.id)}
             hidden={(from) => hide(item.id, from)}
             openOrigin={openOrigin}
           />
@@ -133,9 +167,22 @@ export function InboxFeed({
   );
 }
 
-function feedStatus(feed: ReturnType<typeof useFeed>, empty: string, notice: string) {
-  if (feed.state === 'loading') return 'Loading inbox…';
-  if (feed.state === 'ready' && !feed.items.length && !feed.more)
-    return notice ? `${notice} ${empty}` : empty;
-  return notice;
+function FeedStatus({
+  feed,
+  empty,
+  notice,
+}: {
+  feed: ReturnType<typeof useFeed>;
+  empty: string;
+  notice: string;
+}) {
+  let text = notice;
+  if (feed.state === 'loading') text = 'Loading inbox…';
+  else if (feed.state === 'ready' && !feed.items.length && !feed.more)
+    text = notice ? `${notice} ${empty}` : empty;
+  return (
+    <p role="status" className="py-2 text-sm text-muted empty:hidden">
+      {text}
+    </p>
+  );
 }

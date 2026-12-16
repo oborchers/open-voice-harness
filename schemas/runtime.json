@@ -8129,6 +8129,8 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "readState": { "$ref": "#/$defs/InboxReadState" },
+        "readRevision": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
         "kind": {
           "const": "notice"
         },
@@ -8184,6 +8186,8 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "readState": { "$ref": "#/$defs/InboxReadState" },
+        "readRevision": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
         "kind": {
           "const": "question"
         },
@@ -8232,6 +8236,8 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "readState": { "$ref": "#/$defs/InboxReadState" },
+        "readRevision": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
         "kind": {
           "const": "result"
         },
@@ -8320,6 +8326,39 @@
         }
       },
       "required": ["item", "text"]
+    },
+    "InboxReadState": {
+      "description": "Personal owner preference, independent of delivery, validity, model access and replies. Unknown means the item predates read tracking.",
+      "enum": ["unknown", "unread", "read"]
+    },
+    "InboxReadChange": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "readState": {
+          "enum": ["read", "unread"]
+        },
+        "readRevision": {
+          "description": "Content revision. Zero for messages, the exact outcome transcript sequence for results.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": ["readState", "readRevision"]
+    },
+    "InboxStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "unreadCount": {
+          "description": "New unread visible entries across all categories and pages of this working folder. Unknown pre-upgrade entries are excluded.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": ["unreadCount"]
     },
     "InboxHidden": {
       "type": "object",
@@ -11308,6 +11347,49 @@
             "required": true,
             "schema": {
               "$ref": "#/$defs/MessageId"
+            }
+          }
+        ],
+        "errors": {
+          "404": "Error",
+          "409": "Error"
+        }
+      }
+    },
+    "/v1/inbox/status": {
+      "get": {
+        "response": "InboxStatus"
+      }
+    },
+    "/v1/inbox/read-all": {
+      "post": {
+        "response": "InboxStatus",
+        "description": "Mark all currently visible entries read in one transaction, including older pages. Entries arriving after the transaction remain unread."
+      }
+    },
+    "/v1/inbox/{id}/read-state": {
+      "put": {
+        "request": "InboxReadChange",
+        "response": "InboxItem",
+        "idempotent": true,
+        "description": "Set the owner preference for exactly the displayed content revision. Does not answer questions, execute work or change delivery. A stale revision conflicts.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/MessageId"
+                },
+                {
+                  "$ref": "#/$defs/TaskId"
+                },
+                {
+                  "$ref": "#/$defs/CallId"
+                }
+              ]
             }
           }
         ],

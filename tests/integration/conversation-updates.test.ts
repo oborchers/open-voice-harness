@@ -1,6 +1,6 @@
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import { FakeAgent } from '@ovh/agents';
-import { conversationId } from '@ovh/core';
+import { conversationId, OperatorInbox } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
 import type {
   AgentEvent,
@@ -807,6 +807,7 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
     expect(await app.tool('recap-again', 'inbox_read', inbox)).toMatchObject({
       result: { results: { items: [{ id: taskId, preview: answer }] }, questions: { items: [] } },
     });
+    expect(runtime.store.conversations.inbox.preferences.state(fresh.message.id, 0)).toBe('unread');
     expect(runtime.store.conversations.selected(app.options.cwd)).toBe(b);
     expect(runtime.store.conversations.get(app.options.cwd, conversationId(a))).toMatchObject({
       archived: true,
@@ -892,6 +893,9 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
       for (const text of [privateText, unrelatedText, 'Today in Bonn.', question])
         expect(JSON.stringify(result)).not.toContain(text);
       expect(app.runtime.store.record(secondQuestion.message.id)?.state).toBe('queued');
+      expect(app.runtime.store.conversations.inbox.preferences.state(current.message.id, 0)).toBe(
+        'unread',
+      );
 
       now += 86_400_000;
       app.user('What should I do today?');
@@ -1205,6 +1209,8 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
     const current = await send(app, 'notify', { ...notice, text: 'Today in Mainz.' });
     expect(app.frames()).toHaveLength(0);
     expect(app.summaryRequests()).toBe(0);
+    const personal = new OperatorInbox(app.runtime.store, app.options.cwd, clock);
+    personal.setRead(current.message.id, { readState: 'read', readRevision: 0 });
     const response = await fetch(new URL('/v1/inbox?kind=notice', app.runtime.url));
     expect(response.status).toBe(200);
     const list = (await response.json()) as {
@@ -1226,6 +1232,7 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
       view: 'shared_notices',
     });
     expect(app.runtime.store.conversations.selected(app.options.cwd)).toBe(b);
+    expect(personal.detail(current.message.id, 0)?.item.readState).toBe('read');
     expect(JSON.stringify(result)).not.toContain('Bonn');
     expect(result).toMatchObject({
       result: {

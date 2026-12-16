@@ -1,9 +1,18 @@
-import type { InboxDetail, InboxKind, InboxPage } from '@ovh/core/contracts';
+import type {
+  InboxDetail,
+  InboxKind,
+  InboxPage,
+  InboxItem,
+  InboxStatus,
+} from '@ovh/core/contracts';
 
 export interface InboxAccess {
   list(kind: InboxKind, cursor: string | undefined, signal: AbortSignal): Promise<InboxPage>;
   detail(id: string, offset: number, signal: AbortSignal): Promise<InboxDetail | null>;
   hide(id: string): Promise<void>;
+  status(signal: AbortSignal): Promise<InboxStatus>;
+  setRead(item: InboxItem, readState: 'read' | 'unread'): Promise<InboxItem>;
+  readAll(): Promise<InboxStatus>;
 }
 
 export function readInbox(
@@ -12,6 +21,24 @@ export function readInbox(
 ): InboxAccess {
   const base = '/v1/inbox';
   return {
+    status(signal) {
+      return fetch(`${base}/status`, { credentials: 'same-origin', signal }).then(
+        json<InboxStatus>,
+      );
+    },
+    setRead(item, readState) {
+      return fetch(`${base}/${encodeURIComponent(item.id)}/read-state`, {
+        method: 'PUT',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ readState, readRevision: item.readRevision }),
+      }).then(json<InboxItem>);
+    },
+    readAll() {
+      return fetch(`${base}/read-all`, { method: 'POST', credentials: 'same-origin' }).then(
+        json<InboxStatus>,
+      );
+    },
     list(kind, cursor, signal) {
       const params = new URLSearchParams({ kind });
       if (cursor) params.set('cursor', cursor);

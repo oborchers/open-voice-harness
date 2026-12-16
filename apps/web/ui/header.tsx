@@ -20,6 +20,7 @@ export interface HeaderProps {
   conversationsButton?: Ref<HTMLButtonElement>;
   tasksButton: Ref<HTMLButtonElement>;
   inbox?: {
+    count?: number | undefined;
     button: Ref<HTMLButtonElement>;
     open: boolean;
     narrow: boolean;
@@ -42,14 +43,22 @@ export interface HeaderProps {
 
 function InboxButton({ inbox }: { inbox: NonNullable<HeaderProps['inbox']> }) {
   const props = { ref: inbox.button, 'aria-expanded': inbox.open, onClick: inbox.toggle };
+  const label = inbox.count === undefined ? 'Inbox' : `Inbox, ${inbox.count} unread`;
   const icon = <Inbox className="size-4" aria-hidden="true" />;
+  const count =
+    inbox.count !== undefined && inbox.count > 0 ? (
+      <span className="text-xs font-semibold tabular-nums" aria-hidden="true">
+        {inbox.count}
+      </span>
+    ) : null;
   return inbox.narrow ? (
-    <IconButton label="Inbox" {...props}>
+    <IconButton label={label} {...props}>
       {icon}
+      {count}
     </IconButton>
   ) : (
-    <Button size="md" className="px-3" {...props}>
-      {icon} Inbox
+    <Button size="md" className="px-3" aria-label={label} {...props}>
+      {icon} Inbox{count}
     </Button>
   );
 }

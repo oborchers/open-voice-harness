@@ -1,0 +1,163 @@
+import type { MessageId, SessionId } from './contracts';
+import { noticeReadAccess } from './message-access';
+
+export type InboxLookup = {
+  folder: string;
+  session: SessionId | null;
+  id: string | null;
+  offset: number;
+  now: string;
+  history: boolean;
+  before?: { id: MessageId; time: string } | number;
+  includeHidden?: true;
+};
+
+const scope = 's.folder=?1 AND s.id IS NOT ?2';
+const matchId = '(?3 IS NULL OR r.id=?3)';
+const origin =
+  "r.id,s.id AS sessionId,coalesce(nullif(substr(c.title,1,160),''),'New conversation') AS title,c.created_at AS originCreatedAt";
+const page = 'LIMIT ?6 OFFSET ?5';
+const olderMessage = (input: InboxLookup) => (input.before ? '(time,r.id)<(?7,?8)' : '?8 IS NULL');
+const visibleNotice = 'NOT EXISTS (SELECT 1 FROM inbox_hidden_notices h WHERE h.message_id=r.id)';
+const quote = (column: string) =>
+  `CASE WHEN ?3 IS NULL THEN substr(${column},1,160) ELSE ${column} END`;
+const outcomes = `json_extract(t.value,'$.toolEvent.kind')='agent_result'
+  OR (json_extract(t.value,'$.toolEvent.kind')='task_reply'
+      AND json_extract(t.value,'$.toolEvent.state') IN ('completed','failed','cancelled','unknown'))`;
+const callEnd = "json_extract(v.value,'$.lastCallEnd.sequence')";
+const details = (field: string) => `json_extract(r.value,'$.data.${field}')`;
+const explicitGrant = `EXISTS (SELECT 1 FROM standalone_message_grants g
+  WHERE g.principal=${details('principal')} AND g.session_id=s.id)`;
+const messages = `${origin},r.state,${details('taskId')} AS taskId,substr(${details('sender')},1,160) AS source,
+  ${details('sourceRef')} AS sourceRef,${details('createdAt')} AS time,
+  ${details('expiresAt')} AS expiresAt,${quote(details('text'))} AS text`;
+const readQuestions = `FROM sessions s JOIN conversations c ON c.session_id=s.id
+  JOIN records r INDEXED BY records_inbox_questions ON r.session_id=s.id
+  WHERE ${scope} AND ${matchId} AND r.kind='msg'`;
+export const inboxPageSize = 5;
+
+function messageBefore(input: InboxLookup) {
+  const before = typeof input.before === 'object' ? input.before : undefined;
+  return [before?.time ?? null, before?.id ?? null] as const;
+}
+
+export function outcomesQuery(input: InboxLookup, keys = false) {
+  return {
+    sql: `WITH latest AS (
+        SELECT s.id AS session_id, max(t.sequence) AS sequence,
+          coalesce(json_extract(t.value,'$.taskId'),json_extract(t.value,'$.toolEvent.callId')) AS outcome_id
+        FROM sessions s JOIN transcript t INDEXED BY transcript_inbox_outcomes ON t.session_id=s.id
+        WHERE ${scope} AND (${outcomes})
+        GROUP BY s.id,outcome_id
+      )
+      SELECT ${
+        keys
+          ? 'r.id,t.sequence AS revision'
+          : `${origin},t.sequence,json_extract(t.value,'$.time') AS time,
+        substr(json_extract(t.value,'$.toolEvent.source'),1,160) AS source,
+        substr(coalesce(json_extract(t.value,'$.toolEvent.title'),
+          json_extract(t.value,'$.toolEvent.tool')),1,160) AS subject,
+        json_extract(t.value,'$.toolEvent.state') AS state,
+        CASE WHEN ${callEnd} IS NULL THEN 'unclassified'
+             WHEN t.sequence>${callEnd} THEN 'sinceCallEnd' ELSE 'earlier' END AS period,
+        ${quote("json_extract(t.value,'$.text')")} AS text`
+      }
+      FROM latest JOIN transcript t ON t.sequence=latest.sequence
+      JOIN records r ON r.id=latest.outcome_id AND r.session_id=latest.session_id
+      JOIN sessions s ON s.id=latest.session_id
+      JOIN conversations c ON c.session_id=s.id
+      LEFT JOIN voice_state v ON v.session_id=s.id
+      WHERE ${matchId} AND (?7 IS NULL OR t.sequence<?7) AND (?4 OR ${callEnd} IS NULL OR t.sequence>${callEnd})
+        AND (CASE r.kind
+          WHEN 'task' THEN r.state
+          WHEN 'call' THEN CASE WHEN ${details('remoteTask.taskId')} IS NOT NULL
+            AND json_type(r.value,'$.data.taskId') IS NULL THEN ${details('remoteTask.state')} END
+          END)=json_extract(t.value,'$.toolEvent.state')
+      ORDER BY t.sequence DESC ${page}`,
+    values: [
+      input.folder,
+      input.session,
+      input.id,
+      Number(input.history),
+      keys ? 0 : input.offset,
+      keys ? -1 : inboxPageSize + 1,
+      typeof input.before === 'number' ? input.before : null,
+    ] satisfies (string | number | null)[],
+  };
+}
+
+export function questionsQuery(input: InboxLookup, keys = false) {
+  return {
+    sql: `SELECT ${keys ? `r.id,0 AS revision,${details('createdAt')} AS time` : messages},'question' AS kind
+      ${readQuestions} AND ${details('type')}='ask'
+        AND r.state NOT IN ('answered','expired','withdrawn','superseded')
+        AND ${details('callEnded')} IS NULL AND (${details('expiresAt')} IS NULL OR ${details('expiresAt')}>?4)
+        AND EXISTS (SELECT 1 FROM records req
+          WHERE req.id=${details('requestId')} AND req.session_id=s.id AND req.state='open'
+            AND json_extract(req.value,'$.data.input.details.messageId')=r.id
+            AND json_extract(req.value,'$.data.input.kind')='input'
+            AND json_type(req.value,'$.data.input.approval') IS NULL)
+        AND (?2 IS NULL OR CASE WHEN ${details('standalone')}=1 THEN ${explicitGrant}
+          ELSE EXISTS (SELECT 1 FROM records task
+            WHERE task.id=${details('taskId')} AND task.kind='task' AND task.session_id=s.id) END)
+        AND ${olderMessage(input)}
+      ORDER BY time DESC,r.id DESC ${page}`,
+    values: [
+      input.folder,
+      input.session,
+      input.id,
+      input.now,
+      keys ? 0 : input.offset,
+      keys ? -1 : inboxPageSize + 1,
+      ...messageBefore(input),
+    ] satisfies (string | number | null)[],
+  };
+}
+
+export function noticesQuery(
+  input: InboxLookup & { reader: 'model' | 'operator' },
+  topic?: string,
+  keys = false,
+) {
+  // Reader authority is independent of the optional topic filter.
+  const indexed =
+    topic === undefined ? 'INDEXED BY records_inbox_time' : 'INDEXED BY records_inbox_notices';
+  const match = input.id === null ? '?3 IS NULL' : 'r.id=?3';
+  const visible =
+    input.reader === 'model'
+      ? noticeReadAccess(details('principal'), 's.id', '?4')
+      : input.includeHidden
+        ? '1'
+        : visibleNotice;
+  const filter =
+    topic === undefined
+      ? '?9 IS NULL'
+      : `json_type(r.value,'$.data.sharedTopic')='text'
+      AND lower(${details('sharedTopic')})=lower(?9)`;
+  return {
+    sql: `SELECT ${keys ? `r.id,0 AS revision,${details('createdAt')} AS time` : messages},${details('sharedTopic')} AS topic,
+        CASE WHEN ${details('noticeInvalidation.reason')} IS NOT NULL THEN ${details('noticeInvalidation.reason')}
+          WHEN r.state IN ('expired','withdrawn','superseded') THEN r.state
+          WHEN ${details('callEnded')}=1 OR ${details('expiresAt')}<=?4 THEN 'expired'
+          ELSE 'current' END AS validity
+      FROM records r ${indexed}
+      CROSS JOIN sessions s ON s.id=r.session_id
+      CROSS JOIN conversations c ON c.session_id=s.id
+      WHERE ${scope} AND ${match} AND r.kind='msg'
+        AND ${details('type')}='notify' AND ${details('principal')} IS NOT 'runtime'
+        AND ${visible} AND ${filter} AND ${olderMessage(input)}
+        AND (?10 OR validity='current')
+      ORDER BY time DESC,r.id DESC ${page}`,
+    values: [
+      input.folder,
+      input.session,
+      input.id,
+      input.now,
+      keys ? 0 : input.offset,
+      keys ? -1 : inboxPageSize + 1,
+      ...messageBefore(input),
+      topic ?? null,
+      Number(input.history),
+    ] satisfies (string | number | null)[],
+  };
+}
