@@ -151,6 +151,8 @@ test('explicit refresh shares one OpenAI request across roles and ignores an unc
 prompt="Shared catalog fixture"
 [profile.live]
 adapter="gpt-live"
+[profile.live.adapters.gpt-live]
+responsesModel="gpt-6-luna"
 [profile.live.adapters.gpt-live.secrets]
 api_key="env:SHARED"
 [profile.dispatcher]
