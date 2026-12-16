@@ -66,15 +66,7 @@ export function InboxRow({ item: summary, expanded, inCall, toggle, ...detail }:
         onClick={toggle}
         className="group relative block w-full min-w-0 cursor-pointer rounded-lg py-3 pr-6 text-left hover:bg-soft focus-visible:bg-soft"
       >
-        <span className="mb-1 block text-xs font-semibold text-muted">
-          {item.readState === 'unread' ? (
-            <span className="text-accent">Unread</span>
-          ) : item.readState === 'read' ? (
-            'Read'
-          ) : (
-            'Earlier item · Read status unknown'
-          )}
-        </span>
+        <ReadStatus item={item} />
         <span className="block text-sm font-medium wrap-anywhere">
           {item.preview || (item.kind === 'result' ? item.subject : itemState(item))}
         </span>
@@ -103,5 +95,19 @@ export function InboxRow({ item: summary, expanded, inCall, toggle, ...detail }:
         {expanded && <InboxItemDetail item={item} observed={observe} {...detail} />}
       </div>
     </li>
+  );
+}
+
+function ReadStatus({ item }: { item: InboxItem }) {
+  return (
+    <span className="mb-1 block text-xs font-semibold text-muted">
+      {item.readState === 'unread' ? (
+        <span className="text-accent">Unread</span>
+      ) : item.readState === 'read' ? (
+        'Read'
+      ) : (
+        'Earlier item · Read status unknown'
+      )}
+    </span>
   );
 }

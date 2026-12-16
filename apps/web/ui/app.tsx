@@ -497,21 +497,17 @@ function WorkspaceView({ ports, theme, ws, setupHint, finishAgents }: WorkspaceV
   const { auth, settings, inSettings, livePreferences, answerFeedback, answer, callView } =
     useWorkspaceView(ports, ws, panels);
   const { callStatus, activeConversation, callScreen, fitted, workspace } = callView;
-  const inboxStatus = useInboxStatus(
-    ports,
-    ws.inboxRevision,
-    Boolean(auth && auth !== 'signed-out' && !ws.signInRequired),
-  );
-  const inbox =
-    auth && auth !== 'signed-out' && !ws.signInRequired
-      ? {
-          ...(inboxStatus.count !== undefined && { count: inboxStatus.count }),
-          button: inboxButton,
-          open: panels.inbox,
-          narrow: panels.narrow,
-          toggle: panels.toggleInbox,
-        }
-      : undefined;
+  const inboxEnabled = Boolean(auth && auth !== 'signed-out' && !ws.signInRequired);
+  const inboxStatus = useInboxStatus(ports, ws.inboxRevision, inboxEnabled);
+  const inbox = inboxEnabled
+    ? {
+        count: inboxStatus.count,
+        button: inboxButton,
+        open: panels.inbox,
+        narrow: panels.narrow,
+        toggle: panels.toggleInbox,
+      }
+    : undefined;
   return (
     <Tooltip.Provider delayDuration={300}>
       {/* Stays mounted behind settings, so the call, the draft and the scroll position survive. */}

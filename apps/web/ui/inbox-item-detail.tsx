@@ -171,21 +171,45 @@ export function InboxItemDetail({
           changed={changed}
         />
       )}
-      <div className="flex flex-wrap items-center gap-1">
-        {!stale && (detail?.nextOffset !== undefined || state === 'failed') && (
-          <Button aria-disabled={state === 'loading'} onClick={load}>
-            {state === 'failed' ? 'Try again' : 'Read more'}
-          </Button>
-        )}
-        {detail && (
-          <Button variant="ghost" onClick={() => openOrigin(detail.item)}>
-            {detail.item.kind === 'result' ? 'View result in conversation' : 'View conversation'}
-          </Button>
-        )}
-        {detail?.item.kind === 'notice' && detail.item.validity !== 'current' && (
-          <HideNotice itemId={itemId} access={access} hidden={hidden} />
-        )}
-      </div>
+      <DetailActions {...{ detail, state, stale, load, itemId, access, hidden, openOrigin }} />
+    </div>
+  );
+}
+
+function DetailActions({
+  detail,
+  state,
+  stale,
+  load,
+  itemId,
+  access,
+  hidden,
+  openOrigin,
+}: {
+  detail: InboxDetail | null | undefined;
+  state: string;
+  stale: boolean;
+  load: () => void;
+  itemId: string;
+  access: InboxAccess;
+  hidden: DetailProps['hidden'];
+  openOrigin: DetailProps['openOrigin'];
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-1">
+      {!stale && (detail?.nextOffset !== undefined || state === 'failed') && (
+        <Button aria-disabled={state === 'loading'} onClick={load}>
+          {state === 'failed' ? 'Try again' : 'Read more'}
+        </Button>
+      )}
+      {detail && (
+        <Button variant="ghost" onClick={() => openOrigin(detail.item)}>
+          {detail.item.kind === 'result' ? 'View result in conversation' : 'View conversation'}
+        </Button>
+      )}
+      {detail?.item.kind === 'notice' && detail.item.validity !== 'current' && (
+        <HideNotice itemId={itemId} access={access} hidden={hidden} />
+      )}
     </div>
   );
 }

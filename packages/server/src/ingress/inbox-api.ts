@@ -27,15 +27,10 @@ export function inboxApi(inbox: OperatorInbox) {
   return async (request: Request, valid: () => boolean): Promise<Response | undefined> => {
     const url = new URL(request.url);
     if (!isInboxPath(url.pathname)) return;
-    if (request.method === 'GET' && url.pathname === path)
-      return Response.json(inbox.page(kindOf(url), url.searchParams.get('cursor')), { headers });
-    if (request.method === 'GET' && url.pathname === `${path}/status`)
-      return Response.json(inbox.status(), { headers });
+    if (request.method === 'GET') return read(inbox, url);
     if (request.method === 'POST' && url.pathname === `${path}/read-all`)
       return valid() ? Response.json(inbox.readAll(), { headers }) : unauthorized();
     const match = /^\/v1\/inbox\/([^/]+)(\/(?:hide|read-state))?$/.exec(url.pathname);
-    if (request.method === 'GET' && match && !match[2])
-      return itemResponse(inbox.detail(match[1]!, detailOffset(url)));
     if (request.method !== 'PUT' || !match?.[2]) return;
     if (match[2] === '/read-state') {
       const input = parseInboxReadChange(await readJson(request));
@@ -43,6 +38,14 @@ export function inboxApi(inbox: OperatorInbox) {
     }
     return valid() ? itemResponse(inbox.hide(parseId('msg', match[1]!))) : unauthorized();
   };
+}
+
+function read(inbox: OperatorInbox, url: URL): Response | undefined {
+  if (url.pathname === path)
+    return Response.json(inbox.page(kindOf(url), url.searchParams.get('cursor')), { headers });
+  if (url.pathname === `${path}/status`) return Response.json(inbox.status(), { headers });
+  const match = /^\/v1\/inbox\/([^/]+)$/.exec(url.pathname);
+  if (match) return itemResponse(inbox.detail(match[1]!, detailOffset(url)));
 }
 
 function itemResponse(value: unknown): Response {

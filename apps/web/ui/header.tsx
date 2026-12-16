@@ -20,7 +20,7 @@ export interface HeaderProps {
   conversationsButton?: Ref<HTMLButtonElement>;
   tasksButton: Ref<HTMLButtonElement>;
   inbox?: {
-    count?: number;
+    count?: number | undefined;
     button: Ref<HTMLButtonElement>;
     open: boolean;
     narrow: boolean;
