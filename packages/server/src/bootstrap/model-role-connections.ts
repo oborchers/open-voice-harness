@@ -22,6 +22,7 @@ import {
   summaryConnection,
   summaryModelEvidence,
   summaryCredentialSources,
+  summaryWithSource,
 } from './summary-connection';
 import { titleCredentialReference, titleModelEvidence } from './title-model';
 
@@ -58,8 +59,16 @@ function adjustSummary(base: Summary, change: ModelConnectionOverride, profile: 
   }
   if (change.reasoningEffort === 'provider-default') delete config.reasoningEffort;
   else if (change.reasoningEffort !== undefined) config.reasoningEffort = change.reasoningEffort;
-  if (change.credentialSource === 'summary') delete config.credentialSource;
-  else if (change.credentialSource) config.credentialSource = change.credentialSource;
+  if (change.credentialSource) {
+    const selected = summaryWithSource(
+      { ...profile, summary: config },
+      change.credentialSource,
+      profile,
+    ).summary!;
+    config.credentialSource = change.credentialSource;
+    if (selected.api_key === undefined) delete config.api_key;
+    else config.api_key = selected.api_key;
+  }
   const evidence = summaryModelEvidence(profile, config.model ?? summaryDefaults.model);
   for (const [key, value] of Object.entries(evidence ?? {}))
     if (config[key as keyof typeof evidence] === undefined) Object.assign(config, { [key]: value });
@@ -125,8 +134,7 @@ export function applyModelRoles(
 ) {
   const { dispatcher, summary, summaries, titles } = overrides ?? {};
   const connectionProfile = { ...profile };
-  const connection = summaryConnection(profile);
-  if (connection) profile.summary = { ...connection };
+  prepareSummary(profile, summary);
   if (dispatcher && profile.dispatcher) {
     profile.dispatcher = adjustDispatcher(profile.dispatcher, dispatcher);
     markConnection(origins, 'dispatcher', dispatcher, 'reasoning_effort');
@@ -143,6 +151,13 @@ export function applyModelRoles(
     profile.conversation_title_model = titles;
     if (origins) origins['profile.conversation_title_model'] = 'browser-settings';
   }
+}
+
+function prepareSummary(profile: Profile, summary: ModelConnectionOverride | null | undefined) {
+  const connection = summaryConnection(profile);
+  if (summary?.credentialSource && connection?.adapter !== 'responses')
+    profile.summary = { adapter: 'responses', model: summaryDefaults.model, enabled: false };
+  else if (connection) profile.summary = { ...connection };
 }
 
 function markConnection(
@@ -176,11 +191,25 @@ function normalizeConnection(
   };
 }
 
+function preservedConnection(
+  base: Profile,
+  role: Connection,
+  change: ModelConnectionOverride | null | undefined,
+) {
+  if (
+    role === 'summary' &&
+    change?.credentialSource &&
+    !summaryCredentialSources(base).includes(change.credentialSource)
+  )
+    return { ...change };
+  return normalizeConnection(base, role, change);
+}
+
 export function loadModelRoles(base: Profile, saved: ModelRoleOverrides | undefined) {
   const overrides: ModelRoleOverrides = {};
   for (const role of ['dispatcher', 'summary'] as const) {
     try {
-      const change = normalizeConnection(base, role, saved?.[role]);
+      const change = preservedConnection(base, role, saved?.[role]);
       if (change) overrides[role] = change;
     } catch {
       console.warn(
@@ -241,7 +270,9 @@ export function modelConnectionSettings(
   role: Connection,
   overrides: ModelConnectionOverride | null = null,
 ): ModelConnectionSettings | undefined {
-  const profile = base.values.profile;
+  const profile = { ...base.values.profile };
+  const fallback = effective.values.profile.summary;
+  if (role === 'summary' && !summaryConnection(profile) && fallback) profile.summary = fallback;
   const models = selectableModels(profile, role);
   const inheritedModel = models[0];
   if (inheritedModel === undefined) return;

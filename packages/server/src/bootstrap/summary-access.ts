@@ -30,7 +30,7 @@ export function summaryAccess(options: SecretOptions) {
     const slots = new Map<string, SecretSlot>();
     const bindings = new Map(
       sources.map((source) => {
-        const bound = summarySecrets(summaryWithSource(profile, source), options);
+        const bound = summarySecrets(summaryWithSource(profile, source, base), options);
         const slot = bound.entries.get('summary.api_key');
         if (slot) slots.set(source, slot);
         return [source, bound] as const;

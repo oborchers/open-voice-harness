@@ -261,7 +261,8 @@ function ConnectionActions({
   titles: boolean;
   save: SaveRoles;
 }) {
-  const overridden = Object.keys(config.overrides).length > 0;
+  const overridden =
+    config.overrides.model !== undefined || config.overrides.reasoningEffort !== undefined;
   const baseline = config.choices.find(({ model }) => model === config.inheritedModel)!;
   if (config.choices.length === 1 && !baseline.efforts && !overridden) return null;
   const dirty = saved.model !== draft.model || saved.effort !== draft.effort;
@@ -278,7 +279,13 @@ function ConnectionActions({
         <Button
           variant="ghost"
           disabled={disabled || (titles && !baseline.titleEligible)}
-          onClick={() => save({ [role]: null })}
+          onClick={() =>
+            save({
+              [role]: config.overrides.credentialSource
+                ? { credentialSource: config.overrides.credentialSource }
+                : null,
+            })
+          }
         >
           Reset {label} settings
         </Button>
@@ -337,6 +344,9 @@ function saveConnection(
   save: SaveRoles,
 ) {
   const value: ModelConnectionOverride = {
+    ...(config.overrides.credentialSource
+      ? { credentialSource: config.overrides.credentialSource }
+      : {}),
     ...(draft.model === config.inheritedModel ? {} : { model: draft.model }),
     ...(draft.effort === inherit
       ? {}
@@ -387,7 +397,8 @@ function TitleSettings({
       </p>
       {unavailable && (
         <p className="text-xs text-muted">
-          Using local titles. The selected model connection needs token prices and a context limit.
+          Using local titles. Check the selected connection’s API key, token prices and context
+          limit.
         </p>
       )}
       <div className="flex flex-wrap gap-2">

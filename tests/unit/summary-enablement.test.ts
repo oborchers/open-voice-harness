@@ -75,7 +75,7 @@ test('matching model IDs on custom providers or endpoints never imply native pri
         ...profile,
         summary: { adapter: 'responses', credentialSource: 'dispatcher' },
       }),
-    ).toThrow('native OpenAI');
+    ).not.toThrow();
   }
   expect(titleModelEvidence({ ...native, model: 'gpt-6.1-terra' })).toBeUndefined();
 });

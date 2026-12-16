@@ -16004,6 +16004,7 @@
           },
           "credentialSource": {
             "enum": [
+              "summary",
               "dispatcher",
               "live-gpt"
             ],

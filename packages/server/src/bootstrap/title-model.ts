@@ -8,12 +8,14 @@ import { dispatcherAccess, modelHttp } from '../platform/model';
 import type { SecretOptions } from '../platform/secrets';
 import { dispatcherSecrets, summarySecrets, workspaceSecrets } from './secrets';
 import { modelUsage } from './usage';
-import { summaryConnection } from './summary-connection';
+import { compatibleSummaryCredential, summaryConnection } from './summary-connection';
 
 type Profile = RuntimeConfig['profile'];
 function selectedModel(profile: Profile) {
   const summary = summaryConnection(profile);
   if (profile.conversation_title_model === 'summary' && summary) {
+    if (summary.credentialSource && !compatibleSummaryCredential(profile, summary.credentialSource))
+      return;
     const config = summaryTextConfig(summary);
     if (!config) return;
     return {

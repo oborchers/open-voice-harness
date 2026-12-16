@@ -4,7 +4,8 @@ import { conversationId } from '@ovh/core';
 import { readUsage } from '@ovh/server';
 import { startTestRuntime } from '../fixtures/runtime';
 import { client, provider } from './live-tool-helper';
-import { cleanup, workspace } from './mcp-helpers';
+import { cleanup, put, workspace } from './mcp-helpers';
+import { conversationSummary } from '../../packages/server/src/bootstrap/summary';
 
 afterEach(() => {
   for (const close of cleanup.splice(0).reverse()) close();
@@ -320,7 +321,7 @@ test('a missing separate summary key never falls back until its source is explic
   f.restart();
   expect((await f.read()).modelRoles?.summaryEnablement?.credentialSource).toBe('live-gpt');
   await f.read({ modelRoles: { summary: { credentialSource: 'summary' }, titles: 'off' } });
-  expect(f.app.config.values.profile.summary?.credentialSource).toBeUndefined();
+  expect(f.app.config.values.profile.summary?.credentialSource).toBe('summary');
   expect((await f.read()).modelRoles?.summaryEnablement?.available).toBe(false);
   expect(f.summaries).toHaveLength(0);
   expect(f.titles).toHaveLength(0);
@@ -361,3 +362,57 @@ test('an exact native dispatcher model with configured rates is available for ac
     text: { format: { type: 'json_schema', strict: true } },
   });
 }, 10000);
+
+for (const source of ['dispatcher', 'summary'] as const)
+  test(`removed explicit ${source} source stays unavailable after restart without paid fallback`, async () => {
+    const separate =
+      source === 'summary'
+        ? '\n[profile.summary]\nadapter="responses"\napi_key="env:SHARED"\n'
+        : '';
+    const f = fixture(native + separate);
+    await f.read({
+      modelRoles: { summary: { credentialSource: source }, summaries: true, titles: 'summary' },
+    });
+    const changedProfile =
+      source === 'summary' ? native : native.slice(0, native.indexOf('[profile.dispatcher]'));
+    put(`${f.options.home}/config.toml`, `config_version=1\n${changedProfile}`);
+    f.restart();
+    const after = await f.read();
+    expect(after.modelRoles?.summaryEnablement).toMatchObject({
+      credentialSource: source,
+      available: false,
+      enabled: true,
+    });
+    expect(after.modelRoles?.titles.available).not.toContain('summary');
+    expect(f.app.config.values.profile.summary?.credentialSource).toBe(source);
+    const session = f.app.store.conversations.selected(f.folder)!;
+    expect(
+      conversationSummary(
+        f.app.store,
+        session,
+        f.app.config.values.profile,
+        {
+          send() {
+            throw Error('Must not dispatch an unavailable summary');
+          },
+        },
+        () => () => Promise.reject(Error('Must not open any replacement credential')),
+      ),
+    ).toBeUndefined();
+    await client(f.app.url, cleanup);
+    f.voice.receive({ type: 'session.input_transcript.delta', delta: 'Compare printer prices' });
+    f.voice.receive({ type: 'session.output_transcript.delta', delta: 'Compare their ink costs.' });
+    await Bun.sleep(30);
+    expect(f.titles).toHaveLength(0);
+    expect(f.summaries).toHaveLength(0);
+    expect(f.writes).toEqual([]);
+    expect((await f.read()).modelRoles?.summaryEnablement).toMatchObject({
+      credentialSource: source,
+      available: false,
+    });
+    f.restart();
+    expect((await f.read()).modelRoles?.summaryEnablement).toMatchObject({
+      credentialSource: source,
+      available: false,
+    });
+  });

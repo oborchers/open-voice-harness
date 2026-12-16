@@ -2026,7 +2026,7 @@ export interface SummaryConfig {
   /**
    * Reuse the existing native OpenAI connection credential binding without copying its value. Omit for a separate summary credential.
    */
-  credentialSource?: "dispatcher" | "live-gpt";
+  credentialSource?: "summary" | "dispatcher" | "live-gpt";
   adapter: string;
   model?: string;
   instructions?: string;

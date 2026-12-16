@@ -123,9 +123,11 @@ export function dispatcherSecrets(profile: Profile, options: SecretOptions): Bou
 export function summarySecrets(profile: Profile, options: SecretOptions): BoundSlots {
   const config = summaryConnection(profile);
   const source = config?.credentialSource;
-  if (source) {
-    if (!compatibleSummaryCredential(profile, source))
-      throw new Error('Summary credential source requires its existing native OpenAI connection');
+  if (source && !compatibleSummaryCredential(profile, source))
+    return slotSecrets('summary', [{ slot: 'api_key' }], {}, options, {
+      store: profile.secret_store,
+    });
+  if (source && source !== 'summary') {
     const bound =
       source === 'dispatcher'
         ? dispatcherSecrets(profile, options)
@@ -144,7 +146,9 @@ export function summarySecrets(profile: Profile, options: SecretOptions): BoundS
   }
   return slotSecrets(
     'summary',
-    config?.adapter === 'responses' ? [summaryKeySlot] : [],
+    config?.adapter === 'responses'
+      ? [source === 'summary' ? { slot: 'api_key' } : summaryKeySlot]
+      : [],
     { api_key: config?.api_key },
     options,
     { store: profile.secret_store },

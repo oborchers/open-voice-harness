@@ -5338,3 +5338,38 @@ test('shared background access is named once and separate access changes only af
     },
   });
 });
+
+test('summary model effort saves and model reset preserve an explicitly chosen billing connection', async () => {
+  const app = fakes();
+  const { initial, saves } = voiceSettings(app);
+  const roles = roleSettings();
+  roles.summary!.overrides = { ...roles.summary!.overrides, credentialSource: 'live-gpt' };
+  roles.summaryEnablement = {
+    enabled: true,
+    inherited: false,
+    overridden: true,
+    available: true,
+    credentialSource: 'live-gpt',
+    credentialChoices: [
+      { source: 'dispatcher', available: true },
+      { source: 'live-gpt', available: true },
+    ],
+  };
+  initial.modelRoles = roles;
+  await settings(app);
+  expect(combo('Summary and title connection').dataset['value']).toBe('live-gpt');
+  await choose('Summary model reasoning effort', 'low');
+  await click('Save summary model settings');
+  expect(saves.at(-1)).toEqual({
+    modelRoles: {
+      summary: {
+        model: 'summary-next',
+        reasoningEffort: 'low',
+        credentialSource: 'live-gpt',
+      },
+    },
+  });
+  await click('Reset summary model settings');
+  expect(saves.at(-1)).toEqual({ modelRoles: { summary: { credentialSource: 'live-gpt' } } });
+  expect(combo('Summary and title connection').dataset['value']).toBe('live-gpt');
+});

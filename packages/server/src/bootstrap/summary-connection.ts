@@ -27,6 +27,7 @@ export function compatibleSummaryCredential(
   profile: Profile,
   source: NonNullable<SummaryConfig['credentialSource']>,
 ): boolean {
+  if (source === 'summary') return Boolean(profile.summary?.api_key);
   if (source === 'live-gpt')
     return Boolean(profile.live.adapter === 'gpt-live' || profile.live.adapters?.['gpt-live']);
   const dispatcher = profile.dispatcher;
@@ -59,17 +60,33 @@ export function summaryModelEvidence(profile: Profile, model: string) {
 
 export function summaryCredentialSources(profile: Profile): SummaryCredentialSource[] {
   const sources: SummaryCredentialSource[] = [];
-  if (profile.summary?.adapter === 'responses' && !profile.summary.credentialSource)
+  if (
+    profile.summary?.adapter === 'responses' &&
+    (!profile.summary.credentialSource || profile.summary.credentialSource === 'summary')
+  )
     sources.push('summary');
   if (compatibleSummaryCredential(profile, 'dispatcher')) sources.push('dispatcher');
   if (compatibleSummaryCredential(profile, 'live-gpt')) sources.push('live-gpt');
   return sources;
 }
 
-export function summaryWithSource(profile: Profile, source: SummaryCredentialSource): Profile {
-  const summary = { ...summaryConnection(profile)! };
-  if (source === 'summary') delete summary.credentialSource;
-  else summary.credentialSource = source;
+export function summaryWithSource(
+  profile: Profile,
+  source: SummaryCredentialSource,
+  base: Profile = profile,
+): Profile {
+  const summary: SummaryConfig = { ...summaryConnection(profile)!, credentialSource: source };
+  if (source === 'summary') {
+    const original = base.summary;
+    const separate =
+      original?.adapter === 'responses' &&
+      (!original.credentialSource || original.credentialSource === 'summary');
+    const reference = separate
+      ? (original.api_key ?? (original.credentialSource ? undefined : 'env:OPENAI_API_KEY'))
+      : undefined;
+    if (reference) summary.api_key = reference;
+    else delete summary.api_key;
+  }
   return { ...profile, summary };
 }
 

@@ -6183,10 +6183,7 @@
           "description": "Enable conversation summaries. Existing explicitly configured summarizers remain enabled when omitted."
         },
         "credentialSource": {
-          "enum": [
-            "dispatcher",
-            "live-gpt"
-          ],
+          "enum": ["summary", "dispatcher", "live-gpt"],
           "description": "Reuse the existing native OpenAI connection credential binding without copying its value. Omit for a separate summary credential."
         },
         "adapter": {
@@ -9430,10 +9427,7 @@
       "additionalProperties": false,
       "properties": {
         "summaries": {
-          "type": [
-            "boolean",
-            "null"
-          ],
+          "type": ["boolean", "null"],
           "description": "Enable or disable conversation summaries. Null restores the profile choice."
         },
         "dispatcher": {
@@ -9514,7 +9508,10 @@
                 "properties": {
                   "source": { "$ref": "#/$defs/SummaryCredentialSource" },
                   "available": { "type": "boolean" },
-                  "sharedWith": { "type": "array", "items": { "$ref": "#/$defs/SummaryCredentialSource" } }
+                  "sharedWith": {
+                    "type": "array",
+                    "items": { "$ref": "#/$defs/SummaryCredentialSource" }
+                  }
                 },
                 "required": ["source", "available"]
               }
@@ -9536,12 +9533,7 @@
               "type": "string"
             }
           },
-          "required": [
-            "enabled",
-            "inherited",
-            "overridden",
-            "available"
-          ]
+          "required": ["enabled", "inherited", "overridden", "available"]
         },
         "dispatcher": { "$ref": "#/$defs/ModelConnectionSettings" },
         "summary": { "$ref": "#/$defs/ModelConnectionSettings" },

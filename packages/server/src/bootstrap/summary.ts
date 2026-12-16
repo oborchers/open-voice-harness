@@ -18,7 +18,7 @@ import { summaryTransport } from '../platform/summary';
 import { compatibleSummaryCredential, summariesEnabled } from './summary-connection';
 
 export function summaryModelId(profile: RuntimeConfig['profile']) {
-  if (!summariesEnabled(profile)) return;
+  if (!summaryRuntimeEnabled(profile)) return;
   if (profile.summary?.adapter === 'responses')
     return profile.summary.model ?? summaryDefaults.model;
   if (profile.summary?.adapter === fakeSummaryAdapter) return fakeSummaryAdapter;
@@ -27,7 +27,7 @@ export function summaryModelId(profile: RuntimeConfig['profile']) {
 export function validateSummaryProfile(profile: RuntimeConfig['profile']): void {
   const config = profile.summary;
   if (!config || config.adapter === 'none') return;
-  validateSummaryCredential(profile);
+  if (unavailableSummarySource(profile)) return;
   if (!['responses', fakeSummaryAdapter].includes(config.adapter))
     throw new Error('Unknown conversation summarizer');
   const model = config.model ?? summaryDefaults.model;
@@ -50,10 +50,13 @@ export function validateSummaryProfile(profile: RuntimeConfig['profile']): void 
     throw new Error('Custom summary model requires its context window in tokens');
 }
 
-function validateSummaryCredential(profile: RuntimeConfig['profile']) {
+function unavailableSummarySource(profile: RuntimeConfig['profile']) {
   const source = profile.summary?.credentialSource;
-  if (source && !compatibleSummaryCredential(profile, source))
-    throw new Error('Summary credential source requires its existing native OpenAI connection');
+  return Boolean(source && !compatibleSummaryCredential(profile, source));
+}
+
+function summaryRuntimeEnabled(profile: RuntimeConfig['profile']) {
+  return summariesEnabled(profile) && !unavailableSummarySource(profile);
 }
 
 export function conversationSummary(
@@ -65,7 +68,7 @@ export function conversationSummary(
 ): ConversationSummaryWorker | undefined {
   validateSummaryProfile(profile);
   const config = profile.summary;
-  if (!config || !summariesEnabled(profile)) return;
+  if (!config || !summaryRuntimeEnabled(profile)) return;
   const model = config.model ?? summaryDefaults.model;
   const priceSource =
     config.inputUsdPerMillion !== undefined || config.outputUsdPerMillion !== undefined
