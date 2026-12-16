@@ -4579,20 +4579,21 @@ test('API keys groups a shared source while keeping permissions and checks per u
     writable: false,
     separateKey: true,
   });
-  app.ports.api.secrets = async () => ({
-    keys: [],
-    providers: [
-      first,
-      second,
-      {
-        ...second,
-        reference: 'distinct',
-        name: 'another-key',
-        shared: [],
-        writeTarget: 'distinct-target',
-      },
-    ],
-  });
+  app.ports.api.secrets = () =>
+    Promise.resolve({
+      keys: [],
+      providers: [
+        first,
+        second,
+        {
+          ...second,
+          reference: 'distinct',
+          name: 'another-key',
+          shared: [],
+          writeTarget: 'distinct-target',
+        },
+      ],
+    });
   const check = spyOn(app.ports.api, 'checkSecret').mockResolvedValue({ status: 'verified' });
   const save = spyOn(app.ports.api, 'saveSecret').mockResolvedValue();
   await settings(app);

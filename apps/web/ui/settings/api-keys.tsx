@@ -223,19 +223,15 @@ function KeyActions({
   );
 }
 
-function KeyRow({
-  entry,
-  api,
-  affected,
-  sourceEditor,
-  update,
-}: {
+interface KeyRowProps {
   entry: ProviderCredential;
   api: Api;
   affected: string[];
   sourceEditor: boolean;
   update: () => void;
-}) {
+}
+
+function KeyRow({ entry, api, affected, sourceEditor, update }: KeyRowProps) {
   const [notice, setNotice] = useState<{ text: string; failed: boolean }>();
   const [busy, setBusy] = useState(false);
   const [editor, edit] = useState<Editor>();

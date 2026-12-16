@@ -62,17 +62,22 @@ export function LiveContent({
 
 function AdvancedContent({
   api,
-  navigate,
+  env,
+  folder,
   signIn,
 }: {
   api: Api;
-  navigate: BrowserEnv['route']['replace'];
+  env: BrowserEnv;
+  folder: string | undefined;
   signIn: string;
 }) {
   return (
-    <Loaded load={() => api.effectiveConfig()} signIn={signIn}>
-      {(configuration) => <Advanced configuration={configuration} navigate={navigate} />}
-    </Loaded>
+    <div className="space-y-5">
+      <WorkingFolder folder={folder} env={env} />
+      <Loaded load={() => api.effectiveConfig()} signIn={signIn}>
+        {(configuration) => <Advanced configuration={configuration} navigate={env.route.replace} />}
+      </Loaded>
+    </div>
   );
 }
 
@@ -147,12 +152,7 @@ export function PageContent({
     case 'account':
       return <Account auth={props.auth} calling={props.calling} signIn={signIn} />;
     case 'advanced':
-      return (
-        <div className="space-y-5">
-          <WorkingFolder folder={folder} env={env} />
-          <AdvancedContent api={api} navigate={env.route.replace} signIn={signIn} />
-        </div>
-      );
+      return <AdvancedContent api={api} env={env} folder={folder} signIn={signIn} />;
     case 'updates':
       return <Updates api={api} env={env} signIn={signIn} />;
   }
