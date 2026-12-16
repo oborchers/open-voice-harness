@@ -9,11 +9,14 @@ const inherited = 'conversation-default';
 function textChoices(preferences: LivePreferences) {
   const { settings } = preferences;
   const connection = settings?.modelRoles?.dispatcher;
+  if (connection?.catalog === 'unavailable') return [];
   if (connection)
     return connection.choices
       .filter((choice) => !('available' in choice) || choice.available !== false)
       .map(({ model, label }) => ({ model, label }));
   if (!settings?.typedInput?.selectable) return [];
+  const adapter = settings.adapters.find(({ descriptor }) => descriptor.id === settings.selected);
+  if (adapter?.catalog === 'unavailable') return [];
   return (reasoningSettings(settings)?.model.options ?? []).map(({ value, label }) => ({
     model: value,
     label,
@@ -36,7 +39,9 @@ export function TextModelPicker({
   const override = current?.override ?? choice.pending;
   const model = override ?? current?.model ?? settings?.typedInput?.model;
   const defaultModel = current?.defaultModel ?? settings?.typedInput?.model;
-  const selectable = current ? current.selectable : options.length > 0;
+  const selectable = current
+    ? current.selectable
+    : !!settings?.modelRoles?.dispatcher || !!settings?.typedInput?.selectable;
   if (!model && !choice.loading && !choice.problem) return null;
   const label = model ?? 'Text model';
   if (!selectable && !override && !choice.loading && !choice.problem)

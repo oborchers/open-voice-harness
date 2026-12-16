@@ -4,6 +4,8 @@
 
 ### Added
 
+- Choose a text model in the composer for one conversation, including before its first message. Keep the choice across restarts or restore the profile default. Accepted messages, other conversations, calls and agent tasks keep their own model choices.
+
 - Load available models when opening Models settings or a model picker. Recommend the newest suitable major generation, keep saved older IDs effective, and distinguish an empty catalog from a failed lookup. Refresh explicitly to retry without starting a call or inference.
 
 - Open Inbox in the browser to inspect notices, open questions and recorded results. Remove outdated notices from the overview while retaining the original conversation and its delivery evidence.

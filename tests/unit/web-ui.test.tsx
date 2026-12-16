@@ -2731,6 +2731,7 @@ test('the reasoning picker retries a failed catalog and preserves the current ID
     return next;
   };
   await render(app);
+  await click('Start conversation');
   await click('Choose reasoning model and effort');
   expect(page()).toContain('Loading models…');
   await push(() => pending.reject(new Error('Fixture model catalog unavailable')));
@@ -5243,4 +5244,156 @@ test('cost warnings coalesce refreshes, keep the same notice on repeats, and rec
   await push(() => app.env.route.go('/'));
   expect(last?.aborted).toBe(true);
   await push(() => pending.reject(new Error('Closed settings request')));
+});
+
+function conversationPickerFixture(app: Fakes) {
+  const { initial, saves } = voiceSettings(app);
+  const roles = roleSettings();
+  roles.dispatcher!.catalog = 'ready';
+  roles.dispatcher!.choices = roles.dispatcher!.choices.map((choice) => ({
+    ...choice,
+    available: true,
+  }));
+  initial.modelRoles = roles;
+  initial.typedInput = { direct: false, model: 'text-default' };
+  const choices = new Map<string, string>();
+  const writes: { id: string; model: string | null }[] = [];
+  const read = async (id: string) => ({
+    model: choices.get(id) ?? 'text-default',
+    defaultModel: 'text-default',
+    selectable: true,
+    ...(choices.has(id) ? { override: choices.get(id)! } : {}),
+  });
+  app.ports.api.conversationTextModel = read;
+  app.ports.api.saveConversationTextModel = async (id, model) => {
+    writes.push({ id, model });
+    if (model === null) choices.delete(id);
+    else choices.set(id, model);
+    return read(id);
+  };
+  return { initial, saves, choices, writes };
+}
+
+async function composerText(text: string) {
+  const field = document.querySelector<HTMLTextAreaElement>('textarea[aria-label=Message]')!;
+  await push(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, text);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+async function closeTextPicker() {
+  await push(() =>
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    ),
+  );
+}
+
+test('Home text choice is applied before the first message and remains local to its conversation', async () => {
+  const app = fakes();
+  const f = conversationPickerFixture(app);
+  await render(app);
+  await click('Choose text model for this conversation');
+  await click('Text other');
+  expect(f.writes).toEqual([]);
+  expect(app.log).not.toContain('create');
+  expect(f.saves).toEqual([]);
+  await closeTextPicker();
+  expect(document.activeElement?.getAttribute('aria-label')).toBe(
+    'Choose text model for this conversation',
+  );
+  await composerText('First message');
+  await click('Send');
+  expect(f.writes).toEqual([{ id: conversationId(1), model: 'text-other' }]);
+  expect(app.sent).toEqual([{ text: 'First message' }]);
+  expect(get('Choose text model for this conversation').textContent).toContain('text-other');
+  await click('Release notes');
+  expect(get('Choose text model for this conversation').textContent).toContain('text-default');
+  await click('Choose text model for this conversation');
+  await click('Text other');
+  await closeTextPicker();
+  expect(f.writes.at(-1)).toEqual({ id: conversationId(2), model: 'text-other' });
+  await click('Import test');
+  await click('Choose text model for this conversation');
+  await click('Use default · text-default');
+  await closeTextPicker();
+  expect(f.writes.at(-1)).toEqual({ id: conversationId(1), model: null });
+  expect(f.choices.get(conversationId(2))).toBe('text-other');
+  expect(f.saves).toEqual([]);
+});
+
+test('starting without a text choice never writes text preferences even when that route fails', async () => {
+  const app = fakes();
+  voiceSettings(app);
+  let writes = 0;
+  app.ports.api.saveConversationTextModel = () => {
+    writes++;
+    return Promise.reject(new Error('No text connection'));
+  };
+  await render(app);
+  await click('Start conversation');
+  expect(app.log).toContain('start');
+  expect(writes).toBe(0);
+  await click('End call');
+  await click('New conversation');
+  await composerText('Use the configured connection');
+  await click('Send');
+  expect(app.sent).toHaveLength(1);
+  expect(writes).toBe(0);
+});
+
+test('a failed empty catalog on Home stays reachable for retry and preserves the current text choice', async () => {
+  const app = fakes();
+  const f = conversationPickerFixture(app);
+  f.initial.modelRoles!.dispatcher!.choices = [];
+  f.initial.modelRoles!.dispatcher!.catalog = 'unchecked';
+  const gate = Promise.withResolvers<LiveSettings>();
+  const requests: { catalog: boolean | undefined; refresh: boolean | undefined }[] = [];
+  let next = () => gate.promise;
+  app.ports.api.liveSettings = (catalog, refresh) => {
+    requests.push({ catalog, refresh });
+    return catalog ? next() : Promise.resolve(f.initial);
+  };
+  await render(app);
+  expect(requests.some(({ catalog }) => catalog)).toBe(false);
+  await click('Choose text model for this conversation');
+  expect(page()).toContain('Loading available models');
+  const unavailable = structuredClone(f.initial);
+  unavailable.modelRoles!.dispatcher!.catalog = 'unavailable';
+  await push(() => gate.resolve(unavailable));
+  expect(page()).toContain('Model list unavailable');
+  await closeTextPicker();
+  expect(get('Choose text model for this conversation').textContent).toContain('text-default');
+  await click('Choose text model for this conversation');
+  const empty = structuredClone(f.initial);
+  empty.modelRoles!.dispatcher!.catalog = 'ready';
+  next = () => Promise.resolve(empty);
+  await click('Try again');
+  expect(requests.at(-1)).toEqual({ catalog: true, refresh: true });
+  expect(page()).toContain('No alternative text models are available');
+  expect(get('Choose text model for this conversation').textContent).toContain('text-default');
+  expect(f.writes).toEqual([]);
+});
+
+test('a late conversation text read cannot replace the choice in another viewed conversation', async () => {
+  const app = fakes();
+  conversationPickerFixture(app);
+  const late = Promise.withResolvers<import('@ovh/core/contracts').ConversationTextModelSettings>();
+  app.ports.api.conversationTextModel = (id) =>
+    id === conversationId(1)
+      ? late.promise
+      : Promise.resolve({
+          model: 'second-model',
+          defaultModel: 'text-default',
+          override: 'second-model',
+          selectable: true,
+        });
+  await render(app);
+  await click('Import test');
+  await click('Release notes');
+  expect(get('Choose text model for this conversation').textContent).toContain('second-model');
+  await push(() => late.resolve({ model: 'wrong-conversation', selectable: true }));
+  expect(get('Choose text model for this conversation').textContent).not.toContain(
+    'wrong-conversation',
+  );
 });

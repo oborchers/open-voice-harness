@@ -68,11 +68,16 @@ export function conversationInputApi(
     const modelPath = /^\/v1\/conversations\/([^/]+)\/text-model$/.exec(path);
     if (modelPath && control.textModel) {
       const { sessionId } = store.conversations.get(folder, parseId('conv', modelPath[1]!));
-      if (request.method === 'GET') return Response.json(control.textModel(sessionId));
+      if (request.method === 'GET')
+        return Response.json(control.textModel(sessionId), {
+          headers: { 'Cache-Control': 'no-store' },
+        });
       if (request.method !== 'PUT') return;
       const { model } = parseConversationTextModelInput(await boundedJson(request, 4096));
       if (!identity.valid()) return revoked();
-      return Response.json(control.textModel(sessionId, model));
+      return Response.json(control.textModel(sessionId, model), {
+        headers: { 'Cache-Control': 'no-store' },
+      });
     }
     const match =
       /^\/v1\/conversations\/([^/]+)\/(messages|attachments)(?:\/([^/]+))?(\/cancel)?$/.exec(path);

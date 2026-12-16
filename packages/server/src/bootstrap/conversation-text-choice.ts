@@ -40,7 +40,7 @@ export function conversationTextChoice(
   return {
     settings,
     save(model: string | null) {
-      if (fixed) throw new InputError('This text connection uses a fixed model.');
+      if (fixed && model !== null) throw new InputError('This text connection uses a fixed model.');
       if (model !== null && !route(undefined, model))
         throw new InputError('No text connection is available.');
       store.conversations.textModels.set(session, model);

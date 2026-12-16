@@ -7,7 +7,13 @@ import type {
   RuntimeConfig,
   SelectedLive,
 } from '@ovh/core/contracts';
-import { configuredTextEffort, sdkModelProvider, textReasoningModels } from '@ovh/live';
+import {
+  configuredTextEffort,
+  hasResponsesChoices,
+  sdkModelProvider,
+  supportedResponsesModel,
+  textReasoningModels,
+} from '@ovh/live';
 import { dispatcherAccess, modelHttp } from '../platform/model';
 import { dispatcherSecrets, liveSecrets } from './secrets';
 import type { SecretOptions } from '../platform/secrets';
@@ -42,7 +48,7 @@ export function typedModelRoute(
   if (connection.source === 'dispatcher')
     return {
       model: config.model,
-      selectable: textReasoningModels(config).length > 0,
+      selectable: hasResponsesChoices(config),
       source,
       create: () =>
         sdkModelProvider({
@@ -54,7 +60,7 @@ export function typedModelRoute(
     };
   return {
     model: config.model,
-    selectable: textReasoningModels(config).length > 0,
+    selectable: hasResponsesChoices(config),
     source,
     create: () =>
       sdkModelProvider({
@@ -80,9 +86,10 @@ export function selectedTextConfig(base: ModelConfig, selected?: string): ModelC
   const config = structuredClone(base);
   if (!selected || selected === config.model) return config;
   const choice = textReasoningModels(config).find(({ id }) => id === selected);
-  if (!choice) throw new InputError('This text connection does not support that model choice.');
+  if (!hasResponsesChoices(config) || !supportedResponsesModel(selected))
+    throw new InputError('This text connection does not support that model choice.');
   const effort = configuredTextEffort(config)?.value;
-  if (effort && !choice.efforts.some((value) => value === effort))
+  if (effort && choice && !choice.efforts.some((value) => value === effort))
     throw new InputError(
       'This model does not support the configured reasoning effort. Choose another model or change the text settings.',
     );
