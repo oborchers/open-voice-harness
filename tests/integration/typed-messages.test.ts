@@ -2046,3 +2046,70 @@ test('conversation model selection rejects incompatible effort without changing 
     peer.close();
   }
 });
+
+test('a conversation keeps an incompatible saved choice visible after its connection becomes fixed', async () => {
+  const peer = responsesPeer();
+  const f = fixture({
+    modelSource: 'profile',
+    limits: gptTextProfile,
+    textModelHttp: (_url, init) => fetch(`${peer.url}/responses`, init),
+  });
+  try {
+    expect(
+      (await f.request(`${f.base}/text-model`, 'PUT', { model: 'gpt-6.1-terra' })).status,
+    ).toBe(200);
+    writeFileSync(
+      join(f.home, 'config.toml'),
+      `config_version=1
+${gptTextProfile}
+[profile.dispatcher]
+adapter="openai-compatible"
+model="custom-model"
+base_url="http://127.0.0.1:1"
+`,
+    );
+    f.restart();
+    const settings = (await (
+      await f.request(`${f.base}/text-model`)
+    ).json()) as import('@ovh/core/contracts').ConversationTextModelSettings;
+    expect(settings).toMatchObject({
+      model: 'gpt-6.1-terra',
+      override: 'gpt-6.1-terra',
+      defaultModel: 'custom-model',
+      selectable: false,
+    });
+    expect(settings.problem).toContain('does not support that model choice');
+    expect(
+      await (await f.request(`${f.base}/text-model`, 'PUT', { model: null })).json(),
+    ).toMatchObject({ model: 'custom-model', defaultModel: 'custom-model', selectable: false });
+    expect(peer.requests).toHaveLength(0);
+  } finally {
+    f.close();
+    peer.close();
+  }
+});
+
+test('a fixed injected text connection rejects a model change and a missing connection rejects new choices', async () => {
+  const fixed = fixture({ limits: gptTextProfile });
+  const missing = fixture({ modelSource: 'profile' });
+  try {
+    const refused = await fixed.request(`${fixed.base}/text-model`, 'PUT', {
+      model: 'gpt-6.1-terra',
+    });
+    expect(refused.status).toBe(400);
+    expect(await refused.text()).toContain('fixed model');
+    expect((await fixed.request(`${fixed.base}/text-model`, 'PUT', { model: null })).status).toBe(
+      200,
+    );
+    expect(
+      (await missing.request(`${missing.base}/text-model`, 'PUT', { model: 'gpt-6.1-terra' }))
+        .status,
+    ).toBe(400);
+    expect(await (await missing.request(`${missing.base}/text-model`)).json()).not.toHaveProperty(
+      'override',
+    );
+  } finally {
+    fixed.close();
+    missing.close();
+  }
+});

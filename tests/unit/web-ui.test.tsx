@@ -5475,3 +5475,35 @@ for (const explicit of [false, true]) {
     expect(f.writes).toEqual([]);
   });
 }
+
+test('conversation choice read and save failures preserve the effective model and recover explicitly', async () => {
+  const app = fakes();
+  const f = conversationPickerFixture(app);
+  const read = app.ports.api.conversationTextModel.bind(app.ports.api);
+  const save = app.ports.api.saveConversationTextModel.bind(app.ports.api);
+  app.ports.api.conversationTextModel = () => Promise.reject(new Error('Connection lost'));
+  await render(app);
+  await click('Import test');
+  await click('Choose text model for this conversation');
+  expect(page()).toContain('Text choice could not be loaded');
+  app.ports.api.conversationTextModel = read;
+  await click('Try again');
+  expect(page()).not.toContain('Text choice could not be loaded');
+  for (const error of [
+    new Error('Network failed'),
+    new ApiError(400, 'Configured effort is incompatible'),
+  ]) {
+    app.ports.api.saveConversationTextModel = () => Promise.reject(error);
+    await click('Text other');
+    expect(page()).toContain(
+      error instanceof ApiError ? error.reason! : 'Text choice could not be saved',
+    );
+    expect(get('Choose text model for this conversation').textContent).toContain('text-default');
+    expect(f.choices.has(conversationId(1))).toBe(false);
+    await click('Try again');
+  }
+  app.ports.api.saveConversationTextModel = save;
+  await click('Text other');
+  expect(get('Choose text model for this conversation').textContent).toContain('text-other');
+  expect(f.saves).toEqual([]);
+});
