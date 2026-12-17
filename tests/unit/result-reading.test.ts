@@ -28,14 +28,18 @@ function fixture() {
       text: 'text',
       ...input,
     });
-  const retrieve = (result: 'completed' | 'failed' = 'completed') => {
+  const retrieve = (
+    result: 'completed' | 'failed' = 'completed',
+    detail: string = JSON.stringify({ task_id: taskId }),
+    tool = 'agent_result',
+  ) => {
     const toolEvent = {
       kind: 'tool_call' as const,
       callId: parseId('call', f.ids.next('call')),
       source: 'Runtime',
-      tool: 'agent_result',
+      tool,
       state: 'running' as const,
-      detail: JSON.stringify({ task_id: taskId }),
+      detail,
     };
     f.store.transcript(f.sessionId, {
       role: 'agent',
@@ -201,5 +205,47 @@ test('an earlier unknown status becomes read when the same revision is delivered
     expect(f.read()).toBe('read');
   } finally {
     f.close();
+  }
+});
+
+test('retrievals with unusable input or another tool never mark a result', () => {
+  const f = fixture();
+  try {
+    f.retrieve('completed', 'not json');
+    f.retrieve('completed', JSON.stringify({ task_id: 7 }));
+    f.retrieve('completed', JSON.stringify({ task_id: 'task_nope' }));
+    f.retrieve('completed', JSON.stringify({ task_id: f.taskId }), 'agent_status');
+    f.retrieve('completed', JSON.stringify({ task_id: parseId('task', f.ids.next('task')) }));
+    f.say({ role: 'assistant', origin: 'voice' });
+    expect(f.read()).toBe('unread');
+  } finally {
+    f.close();
+  }
+});
+
+test('an answer to the first turn without earlier entries marks nothing', () => {
+  const f = fixture();
+  try {
+    f.say({ role: 'assistant', origin: 'typed', hearing: 'received' });
+    expect(f.read()).toBe('unread');
+  } finally {
+    f.close();
+  }
+});
+
+test('a retrieval followed by many tool entries is still linked, but not beyond the search window', () => {
+  for (const [count, expected] of [
+    [25, 'read'],
+    [70, 'unread'],
+  ] as const) {
+    const f = fixture();
+    try {
+      f.retrieve();
+      for (let i = 0; i < count; i++) f.retrieve('completed', '{}', 'agent_list');
+      f.say({ role: 'assistant', origin: 'voice' });
+      expect(f.read()).toBe(expected);
+    } finally {
+      f.close();
+    }
   }
 });
