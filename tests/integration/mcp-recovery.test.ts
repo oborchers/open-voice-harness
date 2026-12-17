@@ -443,15 +443,9 @@ test('an asynchronously rejected discovery gate is explicitly not sent', async (
   const app = launch(f.options);
   await app.mcp.discover('remote');
   await f.peer.expire(() => app.mcp.list());
-  const invoke = EffectGate.prototype.invoke;
-  const broken = spyOn(EffectGate.prototype, 'invoke').mockImplementation(function (
-    this: EffectGate,
-    ...args
-  ) {
-    if (args[0] === 'mcp_discover')
-      return Promise.reject(new Error('Synthetic rejected gate detail'));
-    return invoke.apply(this, args);
-  });
+  const broken = spyOn(EffectGate.prototype, 'invoke').mockRejectedValue(
+    new Error('Synthetic rejected gate detail'),
+  );
   try {
     const reply = await app.tools.invoke('mcp_call', { name: 'remote__echo', arguments: '{}' });
     expect(outcome(reply)).toMatchObject({
