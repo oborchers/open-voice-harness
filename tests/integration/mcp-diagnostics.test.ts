@@ -235,7 +235,7 @@ test('missing login is locally not sent and a failing observer cannot change con
     },
   );
   cleanup.push(() => client.close());
-  expect(await client.call('echo', {})).toEqual({ status: 'needs auth' });
+  expect(await client.call('echo', {})).toEqual({ status: 'needs auth', delivery: 'not_sent' });
   expect(
     events.find(({ phase, reason }) => phase === 'connect' && reason === 'auth_required'),
   ).toMatchObject({
@@ -290,6 +290,7 @@ test('stdio closure has no invented protocol code, and backoff and cancellation 
   expect(events.find(({ reason }) => reason === 'response_received')?.callId).toBe('stdio-call');
   expect(await client.call('echo', {}, undefined, { callId: 'backoff-call' })).toEqual({
     status: 'unavailable',
+    delivery: 'not_sent',
   });
   expect(events.find(({ reason }) => reason === 'backoff')).toMatchObject({
     callId: 'backoff-call',
@@ -347,6 +348,7 @@ test('pre-dispatch login refusal reaches the report under its exact invocation I
   );
   const result = outcome(await app.tools.invoke('synthetic_action', {}, 'synthetic-invocation'));
   expect(result.status).toBe('needs auth');
+  expect(result.result).toMatchObject({ delivery: 'not_sent' });
   const diagnostic = report(opts);
   expect(diagnostic.toolFailures[0]).toMatchObject({
     server: 'remote',

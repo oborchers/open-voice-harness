@@ -422,7 +422,7 @@ export class McpClient {
         ...correlation,
       });
       signal?.throwIfAborted();
-      if (!client) return { status: this.status };
+      if (!client) return { status: this.status, delivery: 'not_sent' };
       if (error instanceof McpError && !transportErrors.has(error.code))
         return this.redact({ status: 'failed', reason: error.message });
       if (this.client === client && authError(error)) this.failure(error, 'authorization');

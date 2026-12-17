@@ -104,10 +104,7 @@ function toolFailure(
   const target = tool?.id ? requested.get(tool.id) : undefined;
   const server = mcpServer(evidence, target);
   const reason = evidence?.['reason'];
-  const affectsStatus =
-    reason !== 'cancelled' &&
-    (event.type !== 'tool.failed' ||
-      (evidence !== undefined && reason !== 'protocol_error' && reason !== 'response_received'));
+  const affectsStatus = mcpAffectsStatus(event.type, evidence);
   return {
     ...row,
     affectsStatus,
@@ -115,6 +112,18 @@ function toolFailure(
     delivery: typeof evidence?.['delivery'] === 'string' ? evidence['delivery'] : 'unknown',
     ...(server ? { server } : {}),
   };
+}
+
+function mcpAffectsStatus(
+  type: string,
+  evidence: ReturnType<typeof eventData> | undefined,
+): boolean {
+  const reason = evidence?.['reason'];
+  if (reason === 'cancelled') return false;
+  return (
+    type !== 'tool.failed' ||
+    (evidence !== undefined && reason !== 'protocol_error' && reason !== 'response_received')
+  );
 }
 
 function mcpServer(evidence: ReturnType<typeof eventData> | undefined, target: string | undefined) {
@@ -130,7 +139,7 @@ export function reportToolInformation(events: Event[]) {
       seq,
       detail:
         reason === 'cancelled'
-          ? 'The user cancelled the MCP action. See toolFailures for local evidence.'
+          ? 'The MCP action was cancelled. See toolFailures for local evidence.'
           : `A tool returned ${status}. See toolFailures for local evidence.`,
     }));
   const initial = events
