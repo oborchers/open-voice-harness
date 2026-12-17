@@ -16,6 +16,8 @@ function interruptedState(state: Call['state']): 'cancelled' | 'unknown' | undef
   return undefined;
 }
 
+const unfinished: Call['state'][] = ['requested', 'running', 'waiting_input'];
+
 /** Durable deduplication is scoped to the OVH session, not a provider connection. */
 export class ToolCalls {
   constructor(
@@ -27,10 +29,8 @@ export class ToolCalls {
   }
   /** A crash can leave voice calls in conversations whose runtime is not loaded at start. */
   static interruptOrphans(store: Store, folder: string, loaded: readonly SessionId[]): void {
-    for (const call of store.remoteMcp.orphans(folder, loaded)) {
-      const state = interruptedState(call.state);
-      if (state) store.putRecord({ ...call, state });
-    }
+    for (const call of store.remoteMcp.orphans(folder, loaded))
+      store.putRecord({ ...call, state: interruptedState(call.state)! });
   }
   data(call: Call): ToolCallData {
     if (!validData(call.data)) throw new Error('Invalid persisted tool call');
@@ -92,7 +92,7 @@ export class ToolCalls {
   ): boolean {
     const current = this.store.record(call.id) as Call | undefined;
     if (current?.sessionId !== this.sessionId) return false;
-    if (!interruptedState(current.state) && !(abandoned && current.state === 'unknown'))
+    if (!(abandoned ? [...unfinished, 'unknown'] : unfinished).includes(current.state))
       return false;
     call.data = result
       ? {

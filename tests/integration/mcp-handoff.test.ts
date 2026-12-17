@@ -41,8 +41,16 @@ function launcher(options: ReturnType<typeof workspace>) {
   const launch = () => {
     const peer = provider();
     const runtime = start(options, { liveSockets: peer.factory, liveScheduler: time.scheduler });
-    cleanup.push(() => runtime.close());
-    return { peer, runtime };
+    let open = true;
+    cleanup.push(() => open && runtime.close());
+    return {
+      peer,
+      runtime,
+      close() {
+        open = false;
+        runtime.close();
+      },
+    };
   };
   return { time, launch };
 }
@@ -191,6 +199,7 @@ test('a final provider loss after the request left keeps the Task', async () => 
   app.server.set('completed');
   await done;
   expect(toolCalls(app.server)).toHaveLength(1);
+  expect(app.server.effects()).toBe(1);
   expect(taskReplies(app.runtime, id)).toHaveLength(1);
 });
 
@@ -210,6 +219,7 @@ test('hanging up with the request in flight keeps the Task and answers once in t
   app.server.set('completed');
   await done;
   expect(toolCalls(app.server)).toHaveLength(1);
+  expect(app.server.effects()).toBe(1);
   expect(taskReplies(app.runtime, id)).toHaveLength(1);
   expect(app.runtime.store.remoteMcp.pending(id)).toHaveLength(0);
 });
@@ -230,6 +240,7 @@ test('switching to another conversation with the request in flight answers in th
   app.server.set('completed');
   await done;
   expect(toolCalls(app.server)).toHaveLength(1);
+  expect(app.server.effects()).toBe(1);
   expect(taskReplies(app.runtime, id)).toHaveLength(1);
   expect(app.runtime.store.messages(next)).toHaveLength(0);
   expect(taskReplies(app.runtime, next)).toHaveLength(0);
@@ -277,6 +288,7 @@ test('a switch while the dispatch is announced comes after the handover and keep
   app.server.set('completed');
   await done;
   expect(toolCalls(app.server)).toHaveLength(1);
+  expect(app.server.effects()).toBe(1);
   expect(taskReplies(app.runtime, id)).toHaveLength(1);
 });
 
@@ -388,4 +400,46 @@ test('a start with another conversation selected marks the unfinished voice call
   const restarted = app.launch().runtime;
   expect(restarted.messages.ports.sessionId).toBe(next);
   expect(restarted.store.calls(id).map(({ state }) => state)).toEqual(['unknown']);
+});
+
+test('an orderly shutdown after the hand-over keeps the recovery entry and repeats with the same key', async () => {
+  const app = taskApp();
+  const held = app.server.hold();
+  await app.runtime.mcp.discover('sessions');
+  await client(app.runtime.url, cleanup);
+  const id = app.runtime.messages.ports.sessionId;
+  app.peer.call('shutdown', 'mcp_call', ask);
+  await held.called;
+  app.close();
+  held.release();
+  const { runtime } = app.launch();
+  await when(runtime, () => remoteTask(runtime, id)?.state === 'working');
+  const done = when(runtime, () => replies(runtime, id).length === 1);
+  app.server.set('completed');
+  await done;
+  expect(app.server.effects()).toBe(1);
+  expect(toolCalls(app.server)).toHaveLength(2);
+  expect(replies(runtime, id)).toHaveLength(1);
+});
+
+test('an explicit cancellation still ends a Task that outlived the hangup', async () => {
+  const app = taskApp();
+  const held = app.server.hold();
+  await app.runtime.mcp.discover('sessions');
+  const voice = await client(app.runtime.url, cleanup);
+  const id = app.runtime.messages.ports.sessionId;
+  app.peer.call('cancel', 'mcp_call', ask);
+  await held.called;
+  voice.ws.send(JSON.stringify({ type: 'finish' }));
+  await voice.closed;
+  held.release();
+  await when(app.runtime, () => remoteTask(app.runtime, id)?.state === 'working');
+  const callId = app.runtime.store.remoteMcp.pending(id)[0]!.id;
+  const cancelled = await app.runtime.tools.invoke('mcp_task_cancel', { call_id: callId });
+  expect(JSON.parse(cancelled.text)).toMatchObject({
+    status: 'cancelled',
+    result: { status: 'cancelled' },
+  });
+  expect(app.runtime.store.remoteMcp.pending(id)).toHaveLength(0);
+  expect(replies(app.runtime, id)).toHaveLength(0);
 });
