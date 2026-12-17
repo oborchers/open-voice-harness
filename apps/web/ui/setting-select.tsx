@@ -2,6 +2,39 @@ import { Select } from 'radix-ui';
 import { Check, ChevronDown } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 
+/**
+ * A busy field stays focusable and keeps focus, but cannot open or change. A field
+ * without choices stays natively disabled.
+ */
+function useBusyGuard(disabled: boolean | undefined, choices: number) {
+  const [open, setOpen] = useState(false);
+  const unavailable = disabled === true && choices === 0;
+  const busy = disabled === true && !unavailable;
+  useEffect(() => {
+    if (busy) setOpen(false);
+  }, [busy]);
+  const guard = (event: { preventDefault: () => void }) => {
+    if (busy) event.preventDefault();
+  };
+  return {
+    unavailable,
+    busy,
+    root: {
+      open: open && !busy,
+      onOpenChange: (next: boolean) => setOpen(next && !busy),
+      disabled: unavailable,
+    },
+    trigger: {
+      'aria-disabled': busy || undefined,
+      onKeyDown: (event: { key: string; preventDefault: () => void }) => {
+        if (event.key !== 'Tab') guard(event);
+      },
+      onPointerDown: guard,
+      onClick: guard,
+    },
+  };
+}
+
 export function SettingSelect({
   label,
   value,
@@ -20,16 +53,7 @@ export function SettingSelect({
   valueLabel?: string;
 }) {
   const id = useId();
-  const [open, setOpen] = useState(false);
-  // Busy keeps the field focusable. Without choices nothing can be chosen, so it stays disabled.
-  const unavailable = disabled === true && options.length === 0;
-  const busy = disabled === true && !unavailable;
-  useEffect(() => {
-    if (busy) setOpen(false);
-  }, [busy]);
-  const guard = (event: { preventDefault: () => void }) => {
-    if (busy) event.preventDefault();
-  };
+  const { busy, root, trigger } = useBusyGuard(disabled, options.length);
   const selected = options.find((option) => option.value === value);
   return (
     <div className={hideLabel ? 'min-w-0' : 'min-w-0 space-y-2'}>
@@ -41,20 +65,13 @@ export function SettingSelect({
         onValueChange={(next) => {
           if (!busy) change(next);
         }}
-        open={open && !busy}
-        onOpenChange={(next) => setOpen(next && !busy)}
-        disabled={unavailable}
+        {...root}
       >
         <Select.Trigger
           id={id}
           aria-label={label}
           data-value={value}
-          aria-disabled={busy || undefined}
-          onKeyDown={(event) => {
-            if (event.key !== 'Tab') guard(event);
-          }}
-          onPointerDown={guard}
-          onClick={guard}
+          {...trigger}
           className="flex h-11 w-full min-w-0 items-center justify-between gap-2 rounded-xl border border-line bg-raise px-3 text-left text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset disabled:opacity-50 aria-disabled:opacity-50"
         >
           <span className="truncate">
