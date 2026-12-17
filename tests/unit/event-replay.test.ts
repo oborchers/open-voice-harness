@@ -236,6 +236,8 @@ test('default browser retry is cancelled when the page closes after a network fa
 
 test('an expired event position takes a new snapshot instead of asking for a reload', async () => {
   const snapshots: number[] = [];
+  const flags: boolean[] = [];
+  let reconnects = 0;
   const delays: number[] = [];
   const retries: (() => void)[] = [];
   let reload = 0;
@@ -243,7 +245,11 @@ test('an expired event position takes a new snapshot instead of asking for a rel
   const requests: string[] = [];
   const close = connectEvents(
     {
-      snapshot: (value) => snapshots.push(value.watermark),
+      snapshot: (value, recovered) => {
+        snapshots.push(value.watermark);
+        flags.push(recovered === true);
+      },
+      reconnected: () => reconnects++,
       event() {},
       reload: () => reload++,
     },
@@ -274,6 +280,10 @@ test('an expired event position takes a new snapshot instead of asking for a rel
   await settle();
   expect(requests.slice(4)).toEqual(['/v1/session', '/v1/events 12']);
   expect(snapshots).toEqual([10, 11, 12]);
+  // Only a snapshot that replaces an expired position is marked as recovered.
+  expect(flags).toEqual([false, true, true]);
+  // A stream opened after a fresh snapshot is not a reconnect with a kept cursor.
+  expect(reconnects).toBe(0);
   expect(delays.slice(0, 2)).toEqual([1000, 2000]);
   expect(reload).toBe(0);
   close();

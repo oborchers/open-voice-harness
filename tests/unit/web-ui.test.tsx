@@ -915,6 +915,29 @@ test('a reconnected stream reads the transcript again', async () => {
   await push(() => app.events().snapshot(snapshot(1)));
   expect(app.log).toContain('view');
 });
+test('the selected conversation reads its history again only when its version moved or a read failed', async () => {
+  const app = fakes();
+  await render(app);
+  await click('Release notes');
+  await push(() => app.events().snapshot(snapshot(2)));
+  app.log.length = 0;
+  await push(() => app.events().snapshot(snapshot(2)));
+  expect(app.log).not.toContain('view');
+  await push(() => app.events().snapshot({ ...snapshot(2), historyVersion: 5 }));
+  expect(app.log).toContain('view');
+  app.log.length = 0;
+  app.fail.add('view');
+  await push(() => app.events().snapshot({ ...snapshot(2), historyVersion: 6 }));
+  expect(app.log).toContain('view');
+  app.fail.delete('view');
+  app.log.length = 0;
+  // The failed read is tried again at the next snapshot even though its version is unchanged.
+  await push(() => app.events().snapshot({ ...snapshot(2), historyVersion: 6 }));
+  expect(app.log).toContain('view');
+  app.log.length = 0;
+  await push(() => app.events().snapshot({ ...snapshot(2), historyVersion: 6 }));
+  expect(app.log).not.toContain('view');
+});
 test('cancelling during the selection leaves the view alone', async () => {
   const app = fakes();
   await render(app);

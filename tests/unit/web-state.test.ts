@@ -529,3 +529,27 @@ test('a snapshot asks for a history reload only when the transcript version move
   expect(other.historyReloads).toBe(reloads + 1);
   expect(sessionReducer(moved, { type: 'selection' }).historyReloads).toBe(moved.historyReloads);
 });
+
+test('a recovered snapshot and a message that ended unseen both ask for a history reload', () => {
+  const first = sessionReducer(emptySession, { type: 'snapshot', snapshot: snapshot(1) });
+  const recovered = sessionReducer(first, {
+    type: 'snapshot',
+    snapshot: snapshot(1),
+    recovered: true,
+  });
+  expect(recovered.historyReloads).toBe(first.historyReloads + 1);
+  const typed = {
+    id: 'msg_1',
+    state: 'running',
+  } as unknown as TypedMessage;
+  const running = sessionReducer(first, {
+    type: 'snapshot',
+    snapshot: { ...snapshot(1), typed: [typed] },
+  });
+  expect(running.historyReloads).toBe(first.historyReloads);
+  const ended = sessionReducer(running, {
+    type: 'snapshot',
+    snapshot: { ...snapshot(1), typed: [] },
+  });
+  expect(ended.historyReloads).toBe(running.historyReloads + 1);
+});

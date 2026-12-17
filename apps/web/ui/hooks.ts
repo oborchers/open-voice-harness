@@ -72,15 +72,15 @@ export function useSession(
     let active = true;
     let sessionId: string | undefined;
     const disconnect = ports.subscribe({
-      snapshot: (snapshot) => {
+      snapshot: (snapshot, recovered = false) => {
         if (!active) return;
         sessionId = snapshot.session.id;
-        dispatch({ type: 'snapshot', snapshot });
+        dispatch({ type: 'snapshot', snapshot, recovered });
         // A new stream starts at the server's current event, so changes made while no
         // stream was open are never replayed. Read the inbox again when its version moved.
         const previous = inboxVersion.current;
         inboxVersion.current = snapshot.inboxVersion;
-        if (previous !== undefined && previous !== snapshot.inboxVersion)
+        if (recovered || (previous !== undefined && previous !== snapshot.inboxVersion))
           setInboxRevision((value) => value + 1);
         setNotice((previous) => (previous === signInNotice ? undefined : previous));
         // Read on every connection; changes arrive as events afterwards.
@@ -224,8 +224,16 @@ export function useHistory(
   id: string | undefined,
   revision: string,
   target: HistoryTarget | undefined,
+  /** Counts stream snapshots. A failed read is tried again at the next one. */
+  retry = 0,
 ) {
   const [history, setHistory] = useState<History>();
+  const latest = useRef(history);
+  latest.current = history;
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (latest.current?.failed) setAttempt((count) => count + 1);
+  }, [retry]);
   useEffect(() => {
     if (!id) return;
     let current = true;
@@ -236,8 +244,8 @@ export function useHistory(
         const status = error instanceof ApiError ? error.status : undefined;
         // Unknown and not allowed look alike, and neither keeps content that was shown before.
         const missing = status === 404 || status === 403;
-        setHistory((previous) => ({
-          ...(previous?.id === id && !missing ? previous : { entries: [] }),
+        setHistory((shown) => ({
+          ...(shown?.id === id && !missing ? shown : { entries: [] }),
           id,
           target,
           failed: true,
@@ -249,7 +257,7 @@ export function useHistory(
     return () => {
       current = false;
     };
-  }, [api, id, revision, target]);
+  }, [api, id, revision, target, attempt]);
   return history && history.id === id && history.target === target ? history : undefined;
 }
 

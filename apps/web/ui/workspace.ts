@@ -142,6 +142,7 @@ function useViewedHistory(
     // snapshot reads it once more. The selected one reads again only after its version moved.
     `${sessionId} ${viewed === conversationId ? historyReloads : snapshots} ${fileCheck} ${savedFile?.sequence}`,
     target,
+    snapshots,
   );
   return {
     viewed,

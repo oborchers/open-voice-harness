@@ -32,7 +32,7 @@ export interface SessionState {
   typed: Record<string, TypedMessage>;
 }
 export type SessionAction =
-  | { type: 'snapshot'; snapshot: Snapshot }
+  | { type: 'snapshot'; snapshot: Snapshot; recovered?: boolean }
   | { type: 'selection' }
   | { type: 'event'; event: Event }
   | { type: 'mode'; mode: 'ask' | 'auto' };
@@ -50,15 +50,31 @@ export const emptySession: SessionState = {
 const byId = <T extends { id: string }>(values: T[]) =>
   Object.fromEntries(values.map((value) => [value.id, value]));
 
-function applySnapshot(state: SessionState, snapshot: Snapshot): SessionState {
+const unfinished = (message: TypedMessage) => ['queued', 'running'].includes(message.state);
+
+/** A message the stream showed as unfinished but the server no longer lists as active. */
+function typedSettled(state: SessionState, snapshot: Snapshot): boolean {
+  const active = new Set((snapshot.typed ?? []).map(({ id }) => id));
+  return (
+    state.sessionId === snapshot.session.id &&
+    snapshot.typed !== undefined &&
+    Object.values(state.typed).some((message) => unfinished(message) && !active.has(message.id))
+  );
+}
+
+function applySnapshot(state: SessionState, snapshot: Snapshot, recovered = false): SessionState {
   const { id, folder, conversationId } = snapshot.session;
+  // An expired position may have dropped the latest change, and a message that ended while no
+  // stream was open has no transcript change to reveal it. Both read the history again.
+  const reread =
+    recovered ||
+    state.sessionId !== id ||
+    state.historyVersion !== snapshot.historyVersion ||
+    typedSettled(state, snapshot);
   return {
     ...state,
     snapshots: state.snapshots + 1,
-    historyReloads:
-      state.sessionId === id && state.historyVersion === snapshot.historyVersion
-        ? state.historyReloads
-        : state.historyReloads + 1,
+    historyReloads: reread ? state.historyReloads + 1 : state.historyReloads,
     historyVersion: snapshot.historyVersion,
     sessionId: id,
     conversationId,
@@ -128,6 +144,6 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
     };
   if (action.type === 'mode') return { ...state, approvalMode: action.mode };
   return action.type === 'snapshot'
-    ? applySnapshot(state, action.snapshot)
+    ? applySnapshot(state, action.snapshot, action.recovered)
     : applyEvent(state, action.event);
 }
