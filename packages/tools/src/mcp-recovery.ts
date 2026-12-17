@@ -7,14 +7,14 @@ function fields(value: JsonValue): Record<string, JsonValue> {
   return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 }
 
+type Discover = (server: string, signal?: AbortSignal, cursor?: string) => Promise<JsonValue>;
+
 /** Coalesce catalog reads only. A recovery never stores or repeats an action. */
 export class McpRecovery {
   private readonly pending = new Map<McpClient, Promise<JsonValue | undefined>>();
   constructor(
-    private readonly ports: {
-      gate?: ToolInvocation | undefined;
-      discover(server: string, signal?: AbortSignal, cursor?: string): Promise<JsonValue>;
-    },
+    private readonly discover: Discover,
+    private readonly gate?: ToolInvocation,
   ) {}
   active(server: McpClient): boolean {
     return this.pending.has(server);
@@ -33,16 +33,16 @@ export class McpRecovery {
     let cursor: string | null = null;
     do {
       const input = { server: server.source.name, cursor };
-      const result = this.ports.gate
+      const result = this.gate
         ? (JSON.parse(
-            (await this.ports.gate.invoke('mcp_discover', input, undefined, true, signal)).text,
+            (await this.gate.invoke('mcp_discover', input, undefined, true, signal)).text,
           ) as {
             status: string;
             result: JsonValue;
           })
         : {
             status: 'succeeded',
-            result: await this.ports.discover(input.server, signal, cursor ?? undefined),
+            result: await this.discover(input.server, signal, cursor ?? undefined),
           };
       if (result.status !== 'succeeded')
         return {

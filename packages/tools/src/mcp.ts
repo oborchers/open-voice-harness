@@ -83,9 +83,7 @@ export class McpTools implements McpCall {
     private readonly tasks?: McpTaskPort,
   ) {
     this.results = new McpResults(() => runtime.nonce());
-    this.recovery = new McpRecovery({
-      discover: (name, signal, cursor) => this.discover(name, signal, cursor),
-    });
+    this.recovery = new McpRecovery(this.discover.bind(this));
     this.syncSources(sources.mcpServers, () => true);
   }
   syncSources(sources: ResolvedSources['mcpServers'], enabled: (name: string) => boolean): void {
@@ -526,10 +524,7 @@ export class McpTools implements McpCall {
   install(tools: Tools, gate: ToolInvocation, attachmentGate?: ToolInvocation): void {
     this.registry = tools;
     this.gate = gate;
-    this.recovery = new McpRecovery({
-      gate,
-      discover: (name, signal, cursor) => this.discover(name, signal, cursor),
-    });
+    this.recovery = new McpRecovery(this.discover.bind(this), gate);
     this.attachmentGate = attachmentGate;
     tools.registerTool(mcpDefinitions.mcp_list, () => Promise.resolve(this.list()), 'mcp:catalog');
     tools.registerTool(
