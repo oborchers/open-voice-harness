@@ -1,5 +1,5 @@
 import { useInboxStatus } from './use-inbox-status';
-import { ShieldQuestion } from 'lucide-react';
+import { Inbox, ListTodo, ShieldQuestion } from 'lucide-react';
 import { Tooltip } from 'radix-ui';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ComponentProps, MouseEvent, ReactNode, RefObject } from 'react';
@@ -124,6 +124,11 @@ function Content({
       setStopError('The message could not be stopped. Try again.');
     });
   };
+  const inboxEnabled = Boolean(auth && auth !== 'signed-out' && !ws.signInRequired);
+  const actions = [
+    { label: 'Show tasks', icon: ListTodo, run: panels.showTasks },
+    ...(inboxEnabled ? [{ label: 'Open inbox', icon: Inbox, run: panels.toggleInbox }] : []),
+  ];
   const input = {
     draft,
     ...(asked ? { asked } : {}),
@@ -166,6 +171,7 @@ function Content({
       {writable ? (
         <Composer
           {...input}
+          actions={actions}
           state={state}
           inCall={here}
           interrupt={() => call.stopPlayback()}

@@ -1,14 +1,14 @@
 import { ArrowUp, Mic, MicOff, Phone, PhoneOff, Square, X } from 'lucide-react';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { callLabel } from '../state/call';
 import type { CallState } from '../state/call';
 import { AttachMenu } from './attach-menu';
+import type { RareAction } from './attach-menu';
+import { ModelChoice } from './model-choice';
 import { Button, IconButton } from './button';
 import { cn } from './cn';
 import { DraftFiles } from './draft-files';
 import type { LivePreferences } from './live-preferences';
-import { TextModelPicker } from './text-model-picker';
-import { ReasoningPicker } from './reasoning-picker';
 import type { Draft } from './use-draft';
 
 export interface ComposerProps {
@@ -29,9 +29,11 @@ export interface ComposerProps {
   bare?: boolean;
   /** A start is under way, or a call runs elsewhere. */
   busy?: boolean;
+  /** Rare actions that sit below the attachments in the plus menu. */
+  actions?: RareAction[];
 }
 
-/** A second line moves the field onto its own row, above the buttons, until it is empty again. */
+/** The field spans the full width of the composer and grows with the text. */
 function Field({
   draft,
   disabled,
@@ -44,15 +46,11 @@ function Field({
   sendDisabled: boolean;
 }) {
   const field = useRef<HTMLTextAreaElement>(null);
-  const [wrapped, setWrapped] = useState(false);
-  const tall = wrapped && !!draft.text;
   useLayoutEffect(() => {
     const node = field.current!;
     node.style.height = 'auto';
-    if (!draft.text) return setWrapped(false);
     node.style.height = `${Math.min(node.scrollHeight, 160)}px`;
-    if (node.scrollHeight > 52) setWrapped(true);
-  }, [draft.text, tall]);
+  }, [draft.text]);
   return (
     <textarea
       ref={field}
@@ -74,10 +72,7 @@ function Field({
         event.preventDefault();
         if (!sendDisabled) draft.send();
       }}
-      className={cn(
-        'max-h-40 min-h-11 min-w-0 flex-1 resize-none bg-transparent py-2.5 text-base text-ink outline-none placeholder:text-muted disabled:opacity-50',
-        tall && 'order-first basis-full pb-0 pl-2.5',
-      )}
+      className="block max-h-40 min-h-11 w-full min-w-0 resize-none bg-transparent px-3 py-2.5 text-base text-ink outline-none placeholder:text-muted disabled:opacity-50"
     />
   );
 }
@@ -136,10 +131,6 @@ function Question({ asked }: { asked: NonNullable<ComposerProps['asked']> }) {
       </IconButton>
     </div>
   );
-}
-
-function placeholder({ asked }: ComposerProps): string {
-  return asked ? 'Answer the agent' : 'Message';
 }
 
 /** What stands above the row: the call state, a refusal and the question being answered. */
@@ -215,8 +206,12 @@ export function Composer(props: ComposerProps) {
       )}
       <ConversationControls {...props} />
       <div className="mx-auto w-full max-w-3xl rounded-[1.75rem] border border-line bg-raise p-1.5 shadow-sm focus-within:border-muted">
-        <MessageEntry composer={props} blocked={!!problem} noAttachments={!!typed?.problem} />
-        <TextModelChoice composer={props} direct={direct} />
+        <MessageEntry
+          composer={props}
+          blocked={!!problem}
+          noAttachments={!!typed?.problem}
+          direct={direct}
+        />
       </div>
     </div>
   );
@@ -226,103 +221,60 @@ function MessageEntry({
   composer,
   blocked,
   noAttachments,
+  direct,
 }: {
   composer: ComposerProps;
   blocked: boolean;
   noAttachments: boolean;
+  direct: boolean;
 }) {
-  const { draft, busy = false, touch, asked } = composer;
+  const { draft, busy = false, touch, asked, inCall, livePreferences } = composer;
   const content = !!draft.text.trim() || !!draft.files.length;
   const sendDisabled =
-    busy ||
-    draft.sending ||
-    blocked ||
-    !!composer.livePreferences?.textChoice.busy ||
-    !!composer.livePreferences?.textChoice.loading;
+    busy || draft.sending || blocked || !!livePreferences?.textChoice.busy || !!livePreferences?.textChoice.loading;
+  const attached = inCall && !!draft.files.length && livePreferences?.settings?.typedInput?.direct === true;
   return (
     <>
       <DraftFiles files={draft.files} disabled={draft.sending} remove={draft.remove} />
-      <div className="flex flex-wrap items-end gap-1">
+      {attached && (
+        <p className="px-3 pb-1 text-sm text-muted">
+          With an attachment, this message goes to the text model, not into the call.
+        </p>
+      )}
+      <Field
+        draft={draft}
+        disabled={busy}
+        placeholder={asked ? 'Answer the agent' : direct ? 'Write to the call' : 'Message'}
+        sendDisabled={sendDisabled}
+      />
+      <div className="flex items-center gap-1">
         <AttachMenu
           touch={touch}
           accept={draft.accept}
           disabled={busy || draft.sending || !!asked || noAttachments}
           add={draft.add}
+          {...(composer.actions ? { actions: composer.actions } : {})}
         />
-        <Field
-          draft={draft}
-          disabled={busy}
-          placeholder={placeholder(composer)}
-          sendDisabled={sendDisabled}
-        />
+        {livePreferences && !asked && (
+          <ModelChoice
+            preferences={livePreferences}
+            inCall={inCall}
+            direct={direct}
+            disabled={!!busy || draft.sending}
+          />
+        )}
         {content && (
-          <IconButton label="Send" variant="primary" onClick={draft.send} disabled={sendDisabled}>
+          <IconButton
+            label="Send"
+            variant="primary"
+            className="ml-auto"
+            onClick={draft.send}
+            disabled={sendDisabled}
+          >
             <ArrowUp className="size-5" />
           </IconButton>
         )}
       </div>
     </>
-  );
-}
-
-function TextModelChoice({ composer, direct }: { composer: ComposerProps; direct: boolean }) {
-  const { livePreferences, asked, inCall } = composer;
-  if (!livePreferences || asked) return null;
-  return (
-    <div className="flex flex-wrap items-start gap-x-1 px-2 empty:hidden">
-      <ModelChoice
-        preferences={livePreferences}
-        inCall={inCall}
-        disabled={composer.busy ?? false}
-      />
-      {direct ? (
-        <p className="flex min-h-9 min-w-0 items-center px-2 text-sm text-muted">
-          <span className="truncate">
-            Typed text goes to call
-            {livePreferences.displayedCall?.voice?.model
-              ? ` · ${livePreferences.displayedCall.voice.model}`
-              : ''}
-            . Attachments use the text model.
-          </span>
-        </p>
-      ) : (
-        <TextModelPicker
-          preferences={livePreferences}
-          inCall={inCall}
-          disabled={!!composer.busy || composer.draft.sending}
-        />
-      )}
-    </div>
-  );
-}
-
-function ModelChoice({
-  preferences,
-  inCall,
-  disabled,
-}: {
-  preferences: LivePreferences;
-  inCall: boolean;
-  disabled: boolean;
-}) {
-  const { callReasoning, callReasoningApplies } = preferences.settings ?? {};
-  const call = inCall ? callReasoning : undefined;
-  const canUpdate = inCall && (callReasoningApplies === 'next-response' || call?.selectable);
-  if (call && !canUpdate)
-    return (
-      <p className="flex min-h-9 min-w-0 items-center px-2 text-sm text-muted">
-        <span className="truncate">
-          {call.usesVoiceModel ? 'Call model' : 'Call reasoning'} · {call.model}
-        </span>
-      </p>
-    );
-  if (!inCall) return null;
-  return (
-    <ReasoningPicker
-      preferences={preferences}
-      inCall={inCall}
-      disabled={disabled}
-      textOnly={false}
-    />
   );
 }

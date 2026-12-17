@@ -320,14 +320,60 @@ test('a touch device offers camera, photos and files behind the plus', async () 
   }
   expect(labelled('Take a photo').getAttribute('capture')).toBe('environment');
 });
-test('without touch the plus opens the file dialog at once', async () => {
+test('without touch the plus menu offers photos and files but no camera', async () => {
   const app = fakes();
   await render(app);
   let opened = false;
   labelled('Choose files').click = () => (opened = true);
-  await click('Add attachment');
+  await push(() =>
+    named('Add attachment')!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+    ),
+  );
+  expect(named('Camera')).toBeUndefined();
+  await click('Files');
   expect(opened).toBe(true);
   expect(labelled('Choose files').getAttribute('accept')).toBe('image/png,text/plain');
+});
+test('typed text goes to the call and an attachment visibly moves it to the text model', async () => {
+  const app = fakes();
+  const read = app.ports.api.liveSettings.bind(app.ports.api);
+  app.ports.api.liveSettings = async (catalog) => ({
+    ...(await read(catalog)),
+    typedInput: { direct: true, model: 'text-a', selectable: true },
+  });
+  await render(app);
+  expect(labelled<HTMLTextAreaElement>('Message').placeholder).toBe('Message');
+  await click('Start conversation');
+  expect(labelled<HTMLTextAreaElement>('Message').placeholder).toBe('Write to the call');
+  expect(page()).not.toContain('Text · text-a');
+  const note = 'With an attachment, this message goes to the text model, not into the call.';
+  expect(page()).not.toContain(note);
+  await fire(
+    labelled('Message'),
+    'paste',
+    'clipboardData',
+    transfer([file('shelf.png', 'image/png')]),
+  );
+  expect(page()).toContain(note);
+  expect(labelled<HTMLTextAreaElement>('Message').placeholder).toBe('Message');
+  expect(named('Model and reasoning')?.textContent).toContain('Text · text-a');
+});
+test('the plus menu keeps rare actions below the attachments', async () => {
+  const app = fakes();
+  await render(app);
+  await click('Start conversation');
+  await push(() =>
+    named('Add attachment')!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+    ),
+  );
+  const labels = [...document.querySelectorAll('[role=menuitem]')].map((node) =>
+    node.textContent.trim(),
+  );
+  expect(labels.slice(0, 2)).toEqual(['Photos', 'Files']);
+  expect(labels).toContain('Show tasks');
+  expect(document.querySelector('[role=separator]')).not.toBeNull();
 });
 test('typing and muting work during a call; hanging up stays beside send', async () => {
   const app = fakes();
