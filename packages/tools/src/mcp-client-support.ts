@@ -1,0 +1,108 @@
+import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import type { RequestOptions } from '@modelcontextprotocol/sdk/shared/protocol.js';
+import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
+import {
+  StreamableHTTPClientTransport,
+  StreamableHTTPError,
+} from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { UnauthorizedError } from '@modelcontextprotocol/sdk/client/auth.js';
+import { McpError, ErrorCode } from '@modelcontextprotocol/sdk/types.js';
+import type { McpContextInput } from '@ovh/core/contracts';
+
+export class McpBackoff extends Error {}
+
+export function unsupportedDiscovery(error: unknown): boolean {
+  if (error instanceof McpError)
+    return [
+      ErrorCode.MethodNotFound,
+      ErrorCode.InvalidRequest,
+      ErrorCode.InvalidParams,
+      -32022,
+    ].includes(error.code);
+  return (
+    error instanceof StreamableHTTPError && [400, 404, 405, 415, 422].includes(error.code ?? 0)
+  );
+}
+
+export function failureReason(error: unknown): string {
+  return (error instanceof McpError && error.code === Number(ErrorCode.RequestTimeout)) ||
+    (error instanceof Error && error.name === 'TimeoutError')
+    ? 'idle_timeout'
+    : 'connection_lost';
+}
+
+export function authError(error: unknown): boolean {
+  return (
+    error instanceof UnauthorizedError ||
+    (error instanceof StreamableHTTPError && error.code === 401)
+  );
+}
+
+export function sessionExpired(error: unknown, transport: Transport): boolean {
+  return (
+    error instanceof StreamableHTTPError &&
+    error.code === 404 &&
+    transport instanceof StreamableHTTPClientTransport &&
+    transport.sessionId !== undefined
+  );
+}
+
+function promptRequest(client: Client, input: McpContextInput, options: RequestOptions) {
+  if (!client.getServerCapabilities()?.prompts) return { status: 'unsupported' };
+  if (input.action === 'prompts')
+    return client.listPrompts(input.cursor === null ? {} : { cursor: input.cursor }, options);
+  if (!input.target) throw new McpError(ErrorCode.InvalidParams, 'MCP prompt name required');
+  return client.getPrompt({ name: input.target, ...promptArguments(input.arguments) }, options);
+}
+
+function promptArguments(value: string | null): { arguments?: Record<string, string> } {
+  if (value === null) return {};
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(value);
+  } catch {
+    throw new McpError(ErrorCode.InvalidParams, 'MCP prompt arguments must be JSON');
+  }
+  if (
+    !parsed ||
+    typeof parsed !== 'object' ||
+    Array.isArray(parsed) ||
+    !Object.values(parsed).every((item) => typeof item === 'string')
+  )
+    throw new McpError(ErrorCode.InvalidParams, 'MCP prompt arguments must be string values');
+  return { arguments: parsed as Record<string, string> };
+}
+
+export async function contextRequest(
+  client: Client,
+  input: McpContextInput,
+  options: RequestOptions,
+): Promise<unknown> {
+  const capabilities = client.getServerCapabilities();
+  const cursor = input.cursor === null ? {} : { cursor: input.cursor };
+  const target = input.target;
+  if (input.action === 'prompts' || input.action === 'prompt')
+    return promptRequest(client, input, options);
+  if (!capabilities?.resources) return { status: 'unsupported' };
+  if (input.action === 'resources') return client.listResources(cursor, options);
+  if (input.action === 'templates') return client.listResourceTemplates(cursor, options);
+  if (!target) throw new McpError(ErrorCode.InvalidParams, 'MCP resource URI required');
+  if (input.action === 'resource') return client.readResource({ uri: target }, options);
+  if (!capabilities.resources.subscribe) return { status: 'unsupported' };
+  if (input.action === 'subscribe') await client.subscribeResource({ uri: target }, options);
+  else await client.unsubscribeResource({ uri: target }, options);
+  return { status: 'ready' };
+}
+
+export async function abortable<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return work;
+  signal.throwIfAborted();
+  const { promise, reject } = Promise.withResolvers<never>();
+  const abort = () => reject(signal.reason);
+  signal.addEventListener('abort', abort, { once: true });
+  try {
+    return await Promise.race([work, promise]);
+  } finally {
+    signal.removeEventListener('abort', abort);
+  }
+}

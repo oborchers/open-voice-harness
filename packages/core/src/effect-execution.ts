@@ -175,6 +175,7 @@ export class EffectExecution {
         this.start(id, name, context);
         handling = true;
         result = await entry.handler(input, context.signal, {
+          invocationId: id,
           approvalKey: target.approvalKey,
           voiceCallId: context.voice ? id : undefined,
           taskId: context.taskId,

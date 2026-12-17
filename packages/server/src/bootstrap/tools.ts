@@ -404,6 +404,9 @@ function diagnosedMcp(
       ...mcpRuntime(loaded.cwd, `${loaded.home}/state`, (source, text) => {
         if (!closed) store.diagnostic(sessionId, 'mcp.stderr', { source }, 'stderr', text);
       }),
+      observe: (event) => {
+        if (!closed) store.recordEvent(sessionId, 'mcp.observation', event);
+      },
       recordTranscriptProof: (proof) => store.remoteMcp.recordProof(proof),
     },
     remoteTasks,

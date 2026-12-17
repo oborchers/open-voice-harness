@@ -424,7 +424,11 @@ export class McpTools implements McpCall {
     context: ToolExecutionContext = {},
   ): Promise<JsonValue> {
     const route = this.routes.get(name);
-    if (!route) return { status: 'unavailable' };
+    if (!route) {
+      const server = this.serverFor(name);
+      if (server) this.servers.get(server)?.notSent(context.invocationId);
+      return { status: 'unavailable' };
+    }
     if (context.approvalKey !== undefined && route.approvalKey !== context.approvalKey)
       return { status: 'failed', reason: 'MCP tool definition changed during approval' };
     const validate = this.validator(route);
@@ -434,7 +438,10 @@ export class McpTools implements McpCall {
     const result =
       context.voiceCallId && this.tasks
         ? await this.callForVoice(route, context.voiceCallId, input, signal, userTranscript)
-        : await route.server.call(route.tool, input, signal, { userTranscript });
+        : await route.server.call(route.tool, input, signal, {
+            userTranscript,
+            callId: context.invocationId,
+          });
     return this.results.pack(result, `mcp:${route.server.source.name}/${route.tool}`);
   }
   private async callForVoice(
@@ -452,6 +459,7 @@ export class McpTools implements McpCall {
     try {
       const result = await route.server.call(route.tool, input, signal, {
         userTranscript,
+        callId,
         dispatching(supported, account) {
           if (!supported || account === undefined) return;
           target = {
