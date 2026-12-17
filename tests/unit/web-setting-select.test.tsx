@@ -48,11 +48,28 @@ test('a busy select stays focusable and cannot open or change', async () => {
   await act(async () => {
     trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', bubbles: true }));
+    trigger.dispatchEvent(new PointerEvent('pointerdown', { button: 0, bubbles: true }));
+    trigger.click();
     await Promise.resolve();
   });
   expect(trigger.getAttribute('aria-expanded')).toBe('false');
   expect(document.querySelector('[role=listbox]')).toBeNull();
   expect(changes).toEqual([]);
+});
+
+test('a select without choices stays natively disabled', async () => {
+  document.body.innerHTML = '<div id="root"></div>';
+  await act(async () => {
+    const root = mountApp(document, fakes().ports);
+    unmount = () => root.unmount();
+    root.render(
+      <SettingSelect label="Voice provider" value="" options={[]} change={() => {}} disabled />,
+    );
+    await Promise.resolve();
+  });
+  const trigger = document.querySelector<HTMLButtonElement>('[aria-label="Voice provider"]')!;
+  expect(trigger.disabled).toBe(true);
 });
 
 test('an idle select is not marked disabled', async () => {
