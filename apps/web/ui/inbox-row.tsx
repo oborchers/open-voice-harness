@@ -4,7 +4,7 @@ import { InboxItemDetail } from './inbox-item-detail';
 import { inboxTime, type OriginPrecision } from './inbox-time';
 import { InboxOriginLabel } from './inbox-origin';
 import type { InboxAccess } from '../platform/inbox-api';
-import type { InboxItem } from '@ovh/core/contracts';
+import type { InboxItem, InboxReadFilter } from '@ovh/core/contracts';
 
 const validityLabel = {
   current: 'Current notice',
@@ -36,11 +36,12 @@ function DeliverySummary({ item }: { item: InboxItem }) {
 interface RowProps {
   item: InboxItem;
   precision: OriginPrecision;
+  view: InboxReadFilter;
   showEntry: boolean;
   access: InboxAccess;
   expanded: boolean;
   inCall: boolean;
-  toggle: () => void;
+  toggle: (from: HTMLElement) => void;
   hidden: (from: HTMLElement) => void;
   openOrigin: (item: InboxItem) => void;
   changed: () => void;
@@ -66,6 +67,7 @@ export function InboxRow({
   inCall,
   toggle,
   precision,
+  view,
   showEntry,
   confirmedRead,
   ...detail
@@ -84,10 +86,10 @@ export function InboxRow({
         type="button"
         aria-expanded={expanded}
         aria-controls={id}
-        onClick={toggle}
+        onClick={(event) => toggle(event.currentTarget)}
         className="group relative block w-full min-w-0 cursor-pointer rounded-lg py-3 pr-6 text-left hover:bg-soft focus-visible:bg-soft"
       >
-        <ReadStatus item={item} />
+        <ReadStatus item={item} view={view} />
         <span className="block text-sm font-medium wrap-anywhere">
           {item.preview || (item.kind === 'result' ? item.subject : itemState(item))}
         </span>
@@ -114,24 +116,22 @@ export function InboxRow({
         />
       </button>
       <div id={id} hidden={!expanded}>
-        {expanded && (
-          <InboxItemDetail precision={precision} item={item} observed={observe} {...detail} />
-        )}
+        {expanded && <InboxItemDetail item={item} observed={observe} {...detail} />}
       </div>
     </li>
   );
 }
 
-function ReadStatus({ item }: { item: InboxItem }) {
-  return (
-    <span className="mb-1 block text-xs font-semibold text-muted">
-      {item.readState === 'unread' ? (
-        <span className="text-accent">Unread</span>
-      ) : item.readState === 'read' ? (
-        'Read'
-      ) : (
-        'Earlier item · Read status unknown'
-      )}
-    </span>
-  );
+/** The tab already says New or Read. Only a moved entry and an earlier one need a word. */
+function ReadStatus({ item, view }: { item: InboxItem; view: InboxReadFilter }) {
+  const side = item.readState === 'unread' ? 'unread' : 'read';
+  const text =
+    side !== view
+      ? side === 'read'
+        ? 'Moved to Read'
+        : 'Moved to New'
+      : item.readState === 'unknown'
+        ? 'Earlier item'
+        : undefined;
+  return text && <span className="mb-1 block text-xs font-semibold text-muted">{text}</span>;
 }

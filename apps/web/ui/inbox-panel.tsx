@@ -6,13 +6,33 @@ import { InboxFeed } from './inbox-feed';
 import type { useInboxStatus } from './use-inbox-status';
 
 import type { InboxAccess } from '../platform/inbox-api';
-import type { InboxItem, InboxKind } from '@ovh/core/contracts';
+import type { InboxItem, InboxKind, InboxReadFilter, InboxStatus } from '@ovh/core/contracts';
 
-const sections = [
-  { kind: 'notice', title: 'Notices', empty: 'No notices in the inbox.' },
-  { kind: 'question', title: 'Questions', empty: 'No open questions in the inbox.' },
-  { kind: 'result', title: 'Results', empty: 'No recorded results in the inbox.' },
+const views = [
+  { view: 'unread', title: 'New' },
+  { view: 'read', title: 'Read' },
 ] as const;
+const kinds = [
+  { kind: 'notice', title: 'Notices' },
+  { kind: 'question', title: 'Questions' },
+  { kind: 'result', title: 'Results' },
+] as const;
+const empty = {
+  notice: { unread: 'No new notices.', read: 'No read notices.' },
+  question: { unread: 'No new questions.', read: 'No read questions.' },
+  result: { unread: 'No new results.', read: 'No read results.' },
+} as const;
+
+type Counts = InboxStatus['counts'];
+const viewTotal = (counts: Counts, view: InboxReadFilter) =>
+  counts.notice[view] + counts.question[view] + counts.result[view];
+
+/** The count the server holds for exactly the entries the same filtered list returns. */
+function Count({ value }: { value: number | undefined }) {
+  return value === undefined ? null : (
+    <span className="ml-1.5 font-normal text-muted tabular-nums">{value}</span>
+  );
+}
 
 export function InboxPanel({
   access,
@@ -29,7 +49,14 @@ export function InboxPanel({
   callConversation: string | undefined;
   openOrigin: (item: InboxItem) => void;
 }) {
-  const [kind, setKind] = useState<InboxKind>('notice');
+  const [view, setView] = useState<InboxReadFilter>('unread');
+  const [chosen, setChosen] = useState<InboxKind>();
+  const { counts } = status;
+  // Start on the first category that has something new, then keep the reader's choice.
+  useEffect(() => {
+    if (chosen !== undefined || (counts === undefined && !status.failed)) return;
+    setChosen(kinds.find(({ kind }) => counts?.[kind].unread)?.kind ?? 'notice');
+  }, [chosen, counts, status.failed]);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (desktop) heading.current?.focus();
@@ -53,38 +80,61 @@ export function InboxPanel({
       </div>
       <InboxReadAll access={access} status={status} />
       <Tabs.Root
-        value={kind}
-        onValueChange={(value) => setKind(value as InboxKind)}
+        value={view}
+        onValueChange={(value) => setView(value as InboxReadFilter)}
         activationMode="manual"
         className="flex min-h-0 flex-1 flex-col"
       >
-        <Tabs.List
-          aria-label="Inbox categories"
-          className="flex shrink-0 gap-1 border-b border-line px-2 pb-2"
-        >
-          {sections.map((section) => (
-            <Tabs.Trigger key={section.kind} value={section.kind} asChild>
+        <Tabs.List aria-label="Inbox views" className="flex shrink-0 gap-1 px-2 pb-1">
+          {views.map(({ view: value, title }) => (
+            <Tabs.Trigger key={value} value={value} asChild>
               <Button
                 variant="ghost"
-                className="flex-1 px-2 data-[state=active]:bg-soft data-[state=active]:text-ink"
+                className="flex-1 px-2 font-semibold data-[state=active]:bg-soft data-[state=active]:text-ink"
               >
-                {section.title}
+                {title}
+                <Count value={counts && viewTotal(counts, value)} />
               </Button>
             </Tabs.Trigger>
           ))}
         </Tabs.List>
-        {sections.map((section) => (
-          <Tabs.Content
-            key={section.kind}
-            value={section.kind}
-            className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-5"
-          >
-            {kind === section.kind && (
-              <InboxFeed
-                {...{ access, section, openOrigin, callConversation }}
-                revision={status.revision}
-                changed={status.refresh}
-              />
+        {views.map(({ view: value }) => (
+          <Tabs.Content key={value} value={value} className="flex min-h-0 flex-1 flex-col">
+            {view === value && chosen !== undefined && (
+              <Tabs.Root
+                value={chosen}
+                onValueChange={(next) => setChosen(next as InboxKind)}
+                activationMode="manual"
+                className="flex min-h-0 flex-1 flex-col"
+              >
+                <Tabs.List
+                  aria-label="Inbox categories"
+                  className="flex shrink-0 gap-1 border-b border-line px-2 pb-2"
+                >
+                  {kinds.map(({ kind, title }) => (
+                    <Tabs.Trigger key={kind} value={kind} asChild>
+                      <Button
+                        variant="ghost"
+                        className="flex-1 px-2 text-xs data-[state=active]:bg-soft data-[state=active]:text-ink"
+                      >
+                        {title}
+                        <Count value={counts?.[kind][value]} />
+                      </Button>
+                    </Tabs.Trigger>
+                  ))}
+                </Tabs.List>
+                <Tabs.Content
+                  value={chosen}
+                  className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-5"
+                >
+                  <InboxFeed
+                    {...{ access, openOrigin, callConversation }}
+                    section={{ kind: chosen, readState: value, empty: empty[chosen][value] }}
+                    revision={status.revision}
+                    changed={status.refresh}
+                  />
+                </Tabs.Content>
+              </Tabs.Root>
             )}
           </Tabs.Content>
         ))}

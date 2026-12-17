@@ -117,6 +117,19 @@ export class InboxRows {
     return total;
   }
 
+  /** Counts per category with the same predicate the filtered pages use. */
+  counts(input: Lookup) {
+    const count = (query: Parameters<InboxPreferences['count']>[0]) => ({
+      unread: this.preferences.count(query, 'unread'),
+      read: this.preferences.count(query, 'read'),
+    });
+    return {
+      notice: count(noticesQuery({ ...input, reader: 'operator' }, undefined, true)),
+      question: count(questionsQuery(input, true)),
+      result: count(outcomesQuery(input, true)),
+    };
+  }
+
   hideNotice(id: MessageId): void {
     this.db.query('INSERT OR IGNORE INTO inbox_hidden_notices(message_id) VALUES(?)').run(id);
   }

@@ -7,6 +7,7 @@ import type {
   InboxKind,
   InboxPage,
   InboxReadInput,
+  InboxStatus,
   MessageView,
   SessionId,
 } from '@ovh/core/contracts';
@@ -60,8 +61,14 @@ function fixture() {
     request,
     lookup: (id: string, offset = 0) => request(`/v1/inbox/${id}?offset=${offset}`),
     hide: (id: string) => request(`/v1/inbox/${id}/hide`, { method: 'PUT' }),
-    async page(kind: InboxKind, cursor?: string, device = 'Desktop fixture'): Promise<InboxPage> {
+    async page(
+      kind: InboxKind,
+      cursor?: string,
+      device = 'Desktop fixture',
+      readState?: 'unread' | 'read',
+    ): Promise<InboxPage> {
       const params = new URLSearchParams({ kind });
+      if (readState) params.set('readState', readState);
       if (cursor) params.set('cursor', cursor);
       const response = await request(`/v1/inbox?${params}`, { headers: { 'User-Agent': device } });
       expect(response.headers.get('Cache-Control')).toBe('no-store');
@@ -108,11 +115,16 @@ async function body<T>(response: Response): Promise<T> {
   return json as T;
 }
 
-async function allItems(f: ReturnType<typeof fixture>, kind: InboxKind, device?: string) {
+async function allItems(
+  f: ReturnType<typeof fixture>,
+  kind: InboxKind,
+  device?: string,
+  readState?: 'unread' | 'read',
+) {
   const rows: InboxItem[] = [];
   let cursor: string | undefined;
   do {
-    const page = await f.page(kind, cursor, device);
+    const page = await f.page(kind, cursor, device, readState);
     expect(page.items.length).toBeLessThanOrEqual(5);
     rows.push(...page.items);
     cursor = page.nextCursor;
@@ -394,14 +406,14 @@ test('personal preferences synchronize across devices and restart without changi
       body: JSON.stringify({ readState, readRevision }),
     });
   const original = await sender.get(id);
-  expect(await count()).toEqual({ unreadCount: 2 });
+  expect(await count()).toMatchObject({ unreadCount: 2 });
   expect((await f.page('notice', undefined, 'Phone fixture')).items[0]).toMatchObject({
     readState: 'unread',
     readRevision: 0,
   });
   await f.recall('shared_notices');
   expect((await body<InboxDetail>(await f.lookup(id))).item.readState).toBe('unread');
-  expect(await count()).toEqual({ unreadCount: 2 });
+  expect(await count()).toMatchObject({ unreadCount: 2 });
   expect((await body<InboxItem>(await change(id, 'read'))).readState).toBe('read');
   expect((await f.page('notice', undefined, 'Desktop fixture')).items[0]?.readState).toBe('read');
   f.restart();
@@ -411,7 +423,7 @@ test('personal preferences synchronize across devices and restart without changi
   await change(question.message.id, 'read');
   expect((await sender.get(question.message.id)).message.state).not.toBe('answered');
   expect(await sender.get(id)).toEqual(original);
-  expect(await count()).toEqual({ unreadCount: 1 });
+  expect(await count()).toMatchObject({ unreadCount: 1 });
   expect(
     (
       await f.request(`/v1/inbox/${id}/read-state`, {
@@ -445,7 +457,7 @@ test('mark all covers old pages atomically while later arrivals and updated resu
   });
   const result = (await allItems(f, 'result'))[0]!;
   expect(result.readState).toBe('unread');
-  expect(await body(await f.request('/v1/inbox/read-all', { method: 'POST' }))).toEqual({
+  expect(await body(await f.request('/v1/inbox/read-all', { method: 'POST' }))).toMatchObject({
     unreadCount: 0,
   });
   const later = await sender.notice('Arrived after mark all');
@@ -475,7 +487,7 @@ test('mark all covers old pages atomically while later arrivals and updated resu
     ).status,
   ).toBe(409);
   expect((await allItems(f, 'result'))[0]?.readState).toBe('unread');
-  expect(await body(await f.request('/v1/inbox/status'))).toEqual({ unreadCount: 2 });
+  expect(await body(await f.request('/v1/inbox/status'))).toMatchObject({ unreadCount: 2 });
   expect(f.runtime.store.record(task)?.state).toBe('completed');
   expect(f.runtime.store.conversations.selected(folder)).toBe(origin);
   expect(f.modelCalls).toBe(0);
@@ -536,4 +548,50 @@ test('untitled origins remain distinct from a literal New conversation title', a
     expect(detail.item.kind !== 'result' && detail.item.sourceRef).toBe(view.details.sourceRef);
   }
   expect(f.modelCalls).toBe(0);
+});
+
+test('filters by read state before paging and counts exactly what the lists show', async () => {
+  const f = fixture();
+  const origin = f.runtime.messages.ports.sessionId;
+  const folder = f.runtime.store.session(origin).folder;
+  const sender = f.sender(origin);
+  f.runtime.store.create(folder);
+  f.restart();
+  const sent = [];
+  for (let n = 0; n < 8; n++) sent.push(await sender.notice(`Notice ${n}`));
+  const read = (id: string) =>
+    f.request(`/v1/inbox/${id}/read-state`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ readState: 'read', readRevision: 0 }),
+    });
+  // Read entries are spread over the newest and the oldest page of the unfiltered list.
+  const marked = [sent[0]!, sent[1]!, sent[7]!].map(({ message }) => message.id);
+  for (const id of marked) expect((await read(id)).status).toBe(200);
+
+  const unread = await allItems(f, 'notice', undefined, 'unread');
+  const done = await allItems(f, 'notice', undefined, 'read');
+  expect(unread).toHaveLength(5);
+  expect(unread.every((item) => item.readState === 'unread')).toBe(true);
+  expect(done.map(({ id }) => id).sort()).toEqual([...marked].sort());
+  // The first filtered page is full although the newest unfiltered entries are read.
+  expect((await f.page('notice', undefined, undefined, 'read')).items).toHaveLength(3);
+  expect((await f.page('notice', undefined, undefined, 'unread')).items).toHaveLength(5);
+
+  const status = await body<InboxStatus>(await f.request('/v1/inbox/status'));
+  expect(status).toEqual({
+    unreadCount: 5,
+    counts: {
+      notice: { unread: 5, read: 3 },
+      question: { unread: 0, read: 0 },
+      result: { unread: 0, read: 0 },
+    },
+  });
+  expect(status.counts.notice.unread).toBe(unread.length);
+  expect(status.counts.notice.read).toBe(done.length);
+
+  await f.request('/v1/inbox/read-all', { method: 'POST' });
+  expect(await allItems(f, 'notice', undefined, 'unread')).toEqual([]);
+  expect(await allItems(f, 'notice', undefined, 'read')).toHaveLength(8);
+  expect((await f.request('/v1/inbox?kind=notice&readState=seen')).status).toBe(400);
 });

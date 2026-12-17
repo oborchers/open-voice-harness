@@ -539,23 +539,31 @@ Questions and outcomes have their existing answer and history paths. Opening,
 reading or tidying the inbox leaves the selected conversation and call as they
 were and starts no work or model request.
 
-The operator routes are `GET /v1/inbox?kind=notice|question|result`,
-`GET /v1/inbox/{id}` and `PUT /v1/inbox/{id}/hide`. The list returns five
+The operator routes are `GET /v1/inbox?kind=notice|question|result`
+with an optional `readState=unread|read`, `GET /v1/inbox/{id}` and `PUT /v1/inbox/{id}/hide`. The list returns five
 items at a time and an opaque `nextCursor` when more remain. Pass it as
-`cursor` for the same category. Details return text in bounded portions.
+`cursor` for the same category and filter. The server applies `readState` before it
+pages, so a filtered page is full while later pages still match. `read` lists
+entries marked read and earlier entries of unknown status, the same rule that
+excludes them from the unread count. Without the parameter the list holds both. Details return text in bounded portions.
 Pass `nextOffset` as `offset` to read more. A missing source returns 404.
 Hiding an already hidden notice succeeds. A current notice returns 409.
-`GET /v1/inbox/status` returns `{ "unreadCount": n }` for new unread visible
-entries across all categories and pages. `PUT /v1/inbox/{id}/read-state` accepts
+`GET /v1/inbox/status` returns `{ "unreadCount": n, "counts": { notice, question, result } }`.
+`unreadCount` counts new unread visible entries across all categories and pages.
+Each category in `counts` holds `{ "unread": n, "read": n }` and is split by the
+rule of the `readState` filter, so a count equals the length of its fully
+loaded list. `PUT /v1/inbox/{id}/read-state` accepts
 `{ "readState": "read" | "unread", "readRevision": n }` and returns the item.
 Use revision zero for a message and the exact displayed outcome sequence for a
 result. A stale revision returns 409 and never marks the newer outcome.
 `POST /v1/inbox/read-all` atomically marks current visible revisions and returns
-`{ "unreadCount": 0 }`. Writes apply in server order. A lost write response is
+the status with `unreadCount` 0. Writes apply in server order. A lost write response is
 an unknown preference outcome, refresh before deciding whether to retry.
 Folder-level `inbox.changed` events contain no message text or other history.
 The browser refreshes count and list on these events, reconnection and visibility
-return, without polling. A failed preference write keeps the unread marker and
+return, without polling. The inbox shows the views **New** and **Read** with the
+categories beneath them, each with its count. An entry you mark while it is open
+stays in place, says that it moved, and leaves the list when you fold it. A failed preference write keeps the unread marker and
 shows a retry action.
 
 These routes require browser operator access or direct loopback operation

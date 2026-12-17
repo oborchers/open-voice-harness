@@ -1,5 +1,12 @@
 import { readMessageData } from './validation';
-import type { DatabasePort, InboxReadState, Record } from './contracts';
+import type { DatabasePort, InboxReadFilter, InboxReadState, Record } from './contracts';
+
+/** The one rule for list pages and counts: a preference counts only for the current content revision. */
+export function readPredicate(mode: InboxReadFilter, id: string, revision: string): string {
+  const read = `EXISTS (SELECT 1 FROM inbox_read_preferences p
+    WHERE p.record_id=${id} AND p.revision=${revision} AND p.state IN ('read','unknown'))`;
+  return mode === 'read' ? read : `NOT ${read}`;
+}
 
 /** A preference follows the single owner, not a browser or model reader. */
 export class InboxPreferences {
@@ -12,16 +19,20 @@ export class InboxPreferences {
     return row?.state ?? 'unread';
   }
 
+  count(query: { sql: string; values: (string | number | null)[] }, mode: InboxReadFilter): number {
+    const { sql, values } = query;
+    return (
+      this.db
+        .query(
+          `SELECT count(*) AS total FROM (${sql}) items WHERE ${readPredicate(mode, 'items.id', 'items.revision')}`,
+        )
+        .get(...values) as { total: number }
+    ).total;
+  }
+
   summarize(query: { sql: string; values: (string | number | null)[] }, markRead: boolean): number {
     const { sql, values } = query;
-    const unread = `NOT EXISTS (SELECT 1 FROM inbox_read_preferences p
-      WHERE p.record_id=items.id AND p.revision=items.revision AND p.state IN ('read','unknown'))`;
-    if (!markRead)
-      return (
-        this.db
-          .query(`SELECT count(*) AS total FROM (${sql}) items WHERE ${unread}`)
-          .get(...values) as { total: number }
-      ).total;
+    if (!markRead) return this.count(query, 'unread');
     this.db
       .query(
         `INSERT INTO inbox_read_preferences(record_id,revision,state)

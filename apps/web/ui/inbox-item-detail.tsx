@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from './button';
 import { InboxReadPreference } from './inbox-read-preference';
-import { inboxTime, type OriginPrecision } from './inbox-time';
-import { InboxOriginLabel } from './inbox-origin';
+import { inboxTime } from './inbox-time';
 import type { InboxAccess } from '../platform/inbox-api';
 import type { InboxDetail, InboxItem } from '@ovh/core/contracts';
 
@@ -71,18 +70,9 @@ const deliveryLabel = {
   uncertain: 'Delivery uncertain',
 };
 
-function DetailMeta({
-  item,
-  precision,
-}: Pick<InboxDetail, 'item'> & { precision: OriginPrecision }) {
+function DetailMeta({ item }: Pick<InboxDetail, 'item'>) {
   return (
     <dl className="space-y-1 text-xs wrap-anywhere text-muted">
-      <div>
-        <dt className="inline font-medium">Origin </dt>
-        <dd className="inline">
-          <InboxOriginLabel origin={item.origin} precision={precision} />
-        </dd>
-      </div>
       <div>
         <dt className="inline font-medium">Conversation reference </dt>
         <dd className="inline">{item.origin.conversationId}</dd>
@@ -136,7 +126,6 @@ function DetailMeta({
 }
 
 interface DetailProps {
-  precision: OriginPrecision;
   item: InboxItem;
   observed: (item: InboxItem) => void;
   access: InboxAccess;
@@ -154,7 +143,6 @@ export function InboxItemDetail({
   openOrigin,
   changed,
   confirmed,
-  precision,
 }: DetailProps) {
   const itemId = item.id;
   const { detail, state, stale, load } = useDetail(access, item, observed);
@@ -180,7 +168,7 @@ export function InboxItemDetail({
           The original item is no longer available.
         </p>
       )}
-      {detail && <DetailBody precision={precision} detail={detail} preview={item.preview} />}
+      {detail && <DetailBody detail={detail} preview={item.preview} />}
       {detail && (
         <InboxReadPreference
           displayed={detail.item}
@@ -233,15 +221,7 @@ function DetailActions({
   );
 }
 
-function DetailBody({
-  detail,
-  preview,
-  precision,
-}: {
-  detail: InboxDetail;
-  preview: string;
-  precision: OriginPrecision;
-}) {
+function DetailBody({ detail, preview }: { detail: InboxDetail; preview: string }) {
   return (
     <>
       {detail.text !== preview && (
@@ -257,7 +237,7 @@ function DetailBody({
           ))}
         </ul>
       )}
-      <DetailMeta item={detail.item} precision={precision} />
+      <DetailMeta item={detail.item} />
     </>
   );
 }

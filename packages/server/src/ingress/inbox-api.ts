@@ -11,6 +11,11 @@ function kindOf(url: URL) {
   if (kind === 'notice' || kind === 'question' || kind === 'result') return kind;
   throw new InputError('Invalid inbox kind');
 }
+function readStateOf(url: URL) {
+  const value = url.searchParams.get('readState');
+  if (value === null || value === 'unread' || value === 'read') return value ?? undefined;
+  throw new InputError('Invalid inbox read state');
+}
 function detailOffset(url: URL) {
   const value = url.searchParams.get('offset');
   if (value === null) return 0;
@@ -42,7 +47,12 @@ export function inboxApi(inbox: OperatorInbox) {
 
 function read(inbox: OperatorInbox, url: URL): Response | undefined {
   if (url.pathname === path)
-    return Response.json(inbox.page(kindOf(url), url.searchParams.get('cursor')), { headers });
+    return Response.json(
+      inbox.page(kindOf(url), url.searchParams.get('cursor'), readStateOf(url)),
+      {
+        headers,
+      },
+    );
   if (url.pathname === `${path}/status`) return Response.json(inbox.status(), { headers });
   const match = /^\/v1\/inbox\/([^/]+)$/.exec(url.pathname);
   if (match) return itemResponse(inbox.detail(match[1]!, detailOffset(url)));
