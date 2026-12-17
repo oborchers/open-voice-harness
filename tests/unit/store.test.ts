@@ -108,7 +108,12 @@ describe('durable state and replay', () => {
     store.recordEvent(session.id, 'inbox.changed', {});
     const inbox = store.watermark();
     store.recordEvent(other.id, 'inbox.changed', {});
-    store.transcript(session.id, { role: 'user', text: 'hello', origin: 'voice', hearing: 'received' });
+    store.transcript(session.id, {
+      role: 'user',
+      text: 'hello',
+      origin: 'voice',
+      hearing: 'received',
+    });
     const history = store.watermark();
     const snapshot = store.snapshot(session.id);
     expect(snapshot.inboxVersion).toBe(inbox);

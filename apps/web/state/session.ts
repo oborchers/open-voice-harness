@@ -120,7 +120,8 @@ function applyEvent(state: SessionState, event: Event): SessionState {
   };
 }
 export function sessionReducer(state: SessionState, action: SessionAction): SessionState {
-  if (action.type === 'selection') return {
+  if (action.type === 'selection')
+    return {
       ...emptySession,
       snapshots: state.snapshots,
       historyReloads: state.historyReloads,
