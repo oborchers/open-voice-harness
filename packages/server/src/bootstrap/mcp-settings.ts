@@ -32,6 +32,20 @@ interface ReloadRuntimes {
   use<R>(id: SessionId, operation: (runtime: McpRuntimeSettings) => R): R;
 }
 
+// One check writes to one conversation, even if the selection changes meanwhile.
+// Without an active conversation, or after it is gone, the evidence is dropped.
+function probeSink(active: () => ReloadRuntimes | undefined): ProbeSink {
+  const runtimes = active();
+  const id = runtimes?.id();
+  return (event) => {
+    try {
+      if (runtimes && id) runtimes.use(id, (runtime) => runtime.recordMcpProbe(event));
+    } catch {
+      // The conversation was removed while the check ran.
+    }
+  };
+}
+
 async function checkSavedConnection(
   loaded: Loaded,
   source: McpSource | undefined,
@@ -69,10 +83,6 @@ export function mcpSettings(
     const runtimes = active();
     return runtimes?.use(runtimes.id(), operation);
   };
-  // Without an active conversation there is no log to join, so the evidence is dropped.
-  const record: ProbeSink = (event) => {
-    runtimeUse((runtime) => runtime.recordMcpProbe(event));
-  };
   const savedChange = async (loaded: Loaded, name: string, withdraw: boolean) => {
     const tools = withdraw
       ? await runtimeUse((runtime) => runtime.withdrawMcpTools(name))
@@ -91,7 +101,7 @@ export function mcpSettings(
         ...(await listMcpSettings(current(), connections, {
           canManage,
           view: (name, enabled) => runtimeUse((runtime) => runtime.mcpStatus(name, enabled)),
-          record,
+          record: probeSink(active),
         })),
       };
     },
@@ -111,7 +121,7 @@ export function mcpSettings(
     checkSaved({ server, revision }, signal) {
       const loaded = current();
       const source = connections.saved(loaded).entries.get(server);
-      return checkSavedConnection(loaded, source, revision, signal, record);
+      return checkSavedConnection(loaded, source, revision, signal, probeSink(active));
     },
     ...login.control,
     async reloadTools(name, signal) {

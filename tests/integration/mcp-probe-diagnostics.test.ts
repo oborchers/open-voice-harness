@@ -49,9 +49,23 @@ url="http://127.0.0.1:1/mcp"`,
   expect(seen.find((event) => event['server'] === 'refused' && event['state'] === 'unavailable'))
     .toMatchObject({ previousState: 'idle', phase: 'connect', origin: 'probe' });
 
+  const sessionId = app.store.events(0).find(({ type }) => type === 'mcp.observation')!
+    .sessionId;
+  // A probe that lost a ready connection is still no failure of the conversation.
+  app.store.recordEvent(sessionId, 'mcp.observation', {
+    server: 'reachable',
+    transport: 'http',
+    previousState: 'ready',
+    state: 'unavailable',
+    phase: 'transport',
+    reason: 'connection_closed',
+    origin: 'probe',
+  });
+
   const result = report(options);
-  expect(result.findings.map(({ check }) => check)).not.toContain('mcp_initial_state');
-  expect(result.findings.map(({ check }) => check)).not.toContain('mcp_connection_failure');
+  expect(result.status).toBe('PASS');
+  expect(result.findings).toEqual([]);
+  expect(result.information.map(({ check }) => check)).not.toContain('mcp_initial_state');
   expect(
     result.timeline
       .filter(({ type }) => type === 'mcp.observation')
