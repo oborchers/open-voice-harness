@@ -17,18 +17,6 @@ async function readPages(access: InboxAccess, kind: InboxKind, count: number, si
   return { next, loaded };
 }
 
-/** Take only the confirmed read state, and only for the same content revision. */
-function confirmRead(page: InboxPage, saved: InboxItem): InboxPage {
-  return {
-    ...page,
-    items: page.items.map((item) =>
-      item.id === saved.id && item.readRevision === saved.readRevision
-        ? { ...item, readState: saved.readState ?? 'unknown' }
-        : item,
-    ),
-  };
-}
-
 function useFeed(access: InboxAccess, kind: InboxKind, revision: string) {
   const [page, setPage] = useState<InboxPage>();
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
@@ -36,6 +24,8 @@ function useFeed(access: InboxAccess, kind: InboxKind, revision: string) {
   const [failure, setFailure] = useState<'refresh' | 'more'>();
   const controller = useRef<AbortController>(undefined);
   const pages = useRef(1);
+  // Server-confirmed read states, kept per item and content revision until a refresh reconciles.
+  const [confirmed, setConfirmed] = useState<Record<string, InboxItem>>({});
   useEffect(() => {
     const current = new AbortController();
     controller.current = current;
@@ -51,6 +41,7 @@ function useFeed(access: InboxAccess, kind: InboxKind, revision: string) {
       if (signal.aborted) return;
       pages.current = loaded;
       setPage(next);
+      setConfirmed({});
       setState('ready');
     } catch {
       if (signal.aborted) return;
@@ -94,7 +85,11 @@ function useFeed(access: InboxAccess, kind: InboxKind, revision: string) {
       else void readPage(access, kind, signal, page?.nextCursor);
     },
     /** Adopt a confirmed read state at once; the background refresh reconciles the rest. */
-    confirm: (saved: InboxItem) => setPage((prior) => prior && confirmRead(prior, saved)),
+    confirm: (saved: InboxItem) => setConfirmed((prior) => ({ ...prior, [saved.id]: saved })),
+    confirmedRead: (item: InboxItem) => {
+      const saved = confirmed[item.id];
+      return saved && saved.readRevision === item.readRevision ? saved.readState : undefined;
+    },
     remove: (id: string) =>
       setPage(
         (prior) => prior && { ...prior, items: prior.items.filter((item) => item.id !== id) },
@@ -171,6 +166,7 @@ export function InboxFeed({
             access={access}
             changed={changed}
             confirmed={feed.confirm}
+            confirmedRead={feed.confirmedRead(item)}
             expanded={expanded === item.id}
             toggle={() => toggle(item.id)}
             hidden={(from) => hide(item.id, from)}

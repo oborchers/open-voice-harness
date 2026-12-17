@@ -780,6 +780,7 @@ test('retrying a failed refresh reads the shown pages again instead of an older 
   expect(button('Bremen')).toBeDefined();
   await press('Try again');
   expect(calls.slice(2)).toEqual(['first', 'first', 'next']);
+  expect(calls).not.toContain('third');
   expect(button('Aktuell')).toBeDefined();
   expect(button('Bremen')).toBeDefined();
   expect(document.body.textContent).not.toContain('Could not load');
@@ -838,4 +839,25 @@ test('a new event stream reads the inbox again for changes it never replays', as
   live = { ...live, readState: 'read' };
   await push(() => app.events().snapshot(snapshot(1)));
   expect(button('Borken').textContent).not.toContain('Unread');
+});
+
+test('a confirmed read status keeps the loaded detail of the row', async () => {
+  const app = fakes();
+  let live: InboxNotice = { ...current, readState: 'unread', readRevision: 0 };
+  let stalled = false;
+  app.ports.api.inbox.list = () =>
+    stalled ? new Promise(() => {}) : Promise.resolve({ items: [{ ...live }] });
+  app.ports.api.inbox.detail = () =>
+    Promise.resolve({ item: { ...live, validity: 'expired' }, text: live.preview });
+  app.ports.api.inbox.setRead = (_item, readState) => {
+    live = { ...live, readState };
+    stalled = true;
+    return Promise.resolve(live);
+  };
+  await render(app);
+  await press('Inbox');
+  await press('Borken');
+  expect(button('Borken').textContent).toContain('Expired notice');
+  expect(button('Borken').textContent).not.toContain('Unread');
+  expect(button('Borken').textContent).not.toContain('Current notice');
 });
