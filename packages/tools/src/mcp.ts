@@ -442,7 +442,7 @@ export class McpTools implements McpCall {
           !this.routes.has(name) ||
           this.recovery.active(previous.server))
       ) {
-        return this.recovery.recover(previous.server, signal);
+        return await this.recovery.recover(previous.server, signal);
       }
     } catch {
       signal?.throwIfAborted();

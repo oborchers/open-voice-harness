@@ -1,5 +1,6 @@
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import { join } from 'node:path';
+import { EffectGate } from '@ovh/core';
 import { cleanup, httpPeer, launch, outcome, put, workspace } from './mcp-helpers';
 import { recoveryPeer, tool } from './mcp-recovery-helper';
 import { client, provider } from './live-tool-helper';
@@ -431,6 +432,33 @@ test('a local recovery exception reports not_sent without exposing the internal 
       result: { delivery: 'not_sent', reason: 'MCP catalog recovery failed' },
     });
     expect(reply.text).not.toContain('Synthetic internal diagnostic');
+    expect(f.peer.counts.call).toBe(0);
+  } finally {
+    broken.mockRestore();
+  }
+});
+
+test('an asynchronously rejected discovery gate is explicitly not sent', async () => {
+  const f = fixture();
+  const app = launch(f.options);
+  await app.mcp.discover('remote');
+  await f.peer.expire(() => app.mcp.list());
+  const invoke = EffectGate.prototype.invoke;
+  const broken = spyOn(EffectGate.prototype, 'invoke').mockImplementation(function (
+    this: EffectGate,
+    ...args
+  ) {
+    if (args[0] === 'mcp_discover')
+      return Promise.reject(new Error('Synthetic rejected gate detail'));
+    return invoke.apply(this, args);
+  });
+  try {
+    const reply = await app.tools.invoke('mcp_call', { name: 'remote__echo', arguments: '{}' });
+    expect(outcome(reply)).toMatchObject({
+      status: 'failed',
+      result: { delivery: 'not_sent', reason: 'MCP catalog recovery failed' },
+    });
+    expect(reply.text).not.toContain('Synthetic rejected gate detail');
     expect(f.peer.counts.call).toBe(0);
   } finally {
     broken.mockRestore();
