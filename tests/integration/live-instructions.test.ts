@@ -196,7 +196,11 @@ for (const language of ['English', 'German'] as const) {
       expect(session.instructions).toContain('Speak in the language "de-DE".');
     else expect(session.instructions).not.toContain('Speak in the language');
     expect(session.instructions).toContain(instructions);
-    expect(session.instructions).toContain('latest call end is only a time filter');
+    expect(session.instructions).toContain(
+      language === 'German'
+        ? 'Ein leeres Zeitfenster sagt nichts über frühere Arbeit'
+        : 'empty recent window proves nothing about earlier work',
+    );
     expect(liveInstructionSize(gpt, session.instructions)).toBeLessThanOrEqual(gptLimit);
   });
 }
@@ -213,8 +217,7 @@ test('default GPT-Live voice and delegated model input requires proof for the ta
   for (const instructions of [session.instructions, session.delegation.responses.instructions]) {
     expect(instructions).not.toContain('Use agent_steer for follow-ups to the existing task.');
     expect(instructions).toContain('canSteer is true for that task');
-    expect(instructions).toContain('latest call end is only a time filter');
-    expect(instructions).toContain('latest call end is only a time filter');
+    expect(instructions).toContain('empty recent window proves nothing about earlier work');
   }
 });
 
@@ -323,7 +326,7 @@ test('Gemini starts with default instructions and no custom profile text or rule
   };
   const instructions = setup.systemInstruction.parts.map(({ text }) => text).join('\n');
   expect(instructions).toContain('canSteer is true for that task');
-  expect(instructions).toContain('latest call end is only a time filter');
+  expect(instructions).toContain('empty recent window proves nothing about earlier work');
   expect(instructions).not.toContain('Speak in the language');
 });
 
@@ -344,7 +347,7 @@ test('Gemini sends core system instructions and returns referenced rule pages th
   expect(liveInstructionSize(gemini, instructions)).toBeLessThan(geminiBudget);
   expect(instructions).toContain(core);
   expect(instructions).toContain('canSteer is true for that task');
-  expect(instructions).toContain('latest call end is only a time filter');
+  expect(instructions).toContain('empty recent window proves nothing about earlier work');
   expect(instructions).toContain('[Instruction source 1:');
   expect(instructions).toContain(reader);
   expect(setup.tools[0]!.functionDeclarations.map(({ name }) => name)).toContain(reader);

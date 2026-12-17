@@ -1288,15 +1288,11 @@ for (const channel of ['gpt-live', 'gemini-live', 'text'] as const) {
             toolCalls: [],
           });
         }
-        return Promise.resolve(
-          call
-            ? {
-                text: '',
-                finish: 'tools',
-                toolCalls: [{ id: `recall-${input.exchanges.length}`, ...call }],
-              }
-            : { text: summary, finish: 'stop', toolCalls: [] },
-        );
+        return Promise.resolve({
+          text: '',
+          finish: 'tools',
+          toolCalls: [{ id: `recall-${input.exchanges.length}`, ...call }],
+        });
       },
     };
     const app = setup(channel === 'gemini-live' ? channel : 'gpt-live', model, server.url);
@@ -1365,7 +1361,8 @@ for (const channel of ['gpt-live', 'gemini-live', 'text'] as const) {
     const startup = JSON.stringify(app.frames().slice(start));
     expect(startup).not.toContain(answer);
     expect(startup).not.toContain(remoteAnswer);
-    if (channel !== 'text') expect(startup).toContain('latest call end is only a time filter');
+    if (channel !== 'text')
+      expect(startup).toContain('empty recent window proves nothing about earlier work');
     expect(turns).toHaveLength(0);
     const read = async (name: string, input: JsonValue) => {
       script.push({ name, input });
@@ -1427,7 +1424,9 @@ for (const channel of ['gpt-live', 'gemini-live', 'text'] as const) {
         runtime.store.conversations.history(owner).some(({ text }) => text === summary),
       );
       expect(turns).toHaveLength(script.length + 1);
-      expect(turns[0]!.instructions).toContain('latest call end is only a time filter');
+      expect(turns[0]!.instructions).toContain(
+        'empty recent window proves nothing about earlier work',
+      );
       expect(turns.at(-1)!.exchanges.at(-1)!.results.map(outcome)).toMatchObject([
         { result: { task: { callId, state: 'completed' } } },
       ]);
