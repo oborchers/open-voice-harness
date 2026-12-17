@@ -9,6 +9,8 @@ type CallMediaSession = Omit<MediaSession, 'setActionHandler'> & {
 type MobileWindow = Window & typeof globalThis;
 export const keepAwakeKey = 'ovh.keepAwake';
 const actions = ['hangup', 'togglemicrophone'] as const;
+/** How long the system may need to restore audio after unmuting. */
+export const unmuteSettleMs = 3000;
 
 export class MobileCall {
   private phase: CallState['phase'] = 'idle';
@@ -18,6 +20,7 @@ export class MobileCall {
   private interrupted = false;
   private label = '';
   private microphone = false;
+  private unmutedAt = Number.NEGATIVE_INFINITY;
   private wakeEnabled: boolean;
   private lock: WakeLockSentinel | undefined;
   private requestingLock = false;
@@ -31,6 +34,7 @@ export class MobileCall {
     private readonly view: MobileWindow,
     private readonly record: (event: string, detail: string) => void,
     wakePreference: boolean | undefined,
+    private readonly now: () => number = () => Date.now(),
   ) {
     const navigator = view.navigator as Navigator & { audioSession?: AudioSession };
     this.audio = navigator.audioSession;
@@ -93,7 +97,17 @@ export class MobileCall {
   }
 
   audioInterrupted(): boolean {
-    return this.audio?.state === 'interrupted';
+    // Muting ends the shared recording session on iOS, which reports it as interrupted. The
+    // system restores it a moment after unmuting, so neither period counts as a lost call.
+    return (
+      this.audio?.state === 'interrupted' &&
+      !this.muted &&
+      this.now() - this.unmutedAt >= unmuteSettleMs
+    );
+  }
+
+  audioState(): string {
+    return this.audio?.state ?? 'unavailable';
   }
 
   output(speaking: boolean): void {
@@ -105,6 +119,7 @@ export class MobileCall {
   mute(muted: boolean): void {
     if (muted === this.muted) return;
     this.muted = muted;
+    if (!muted) this.unmutedAt = this.now();
     if (this.active) this.updateMedia();
   }
 
@@ -113,7 +128,9 @@ export class MobileCall {
     if (!media || !this.view.MediaMetadata) return;
     const label = this.mediaLabel();
     if (label !== this.label) this.setMetadata(media, label);
-    const microphone = this.phase !== 'reconnecting' && !this.interrupted && !this.muted;
+    // The microphone follows the call and the mute button only. A paused output or a track the
+    // system has not yet restored must not switch it off again, or unmuting never completes.
+    const microphone = this.phase !== 'reconnecting' && !this.muted;
     if (microphone === this.microphone) return;
     this.microphone = microphone;
     void this.setMicrophoneActive(microphone);

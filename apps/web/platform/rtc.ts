@@ -204,6 +204,9 @@ export class RtcMedia {
   playbackPaused(): boolean {
     return !!this.audio?.srcObject && this.audio.paused;
   }
+  pausedState(): string {
+    return this.audio ? String(this.audio.paused) : 'unavailable';
+  }
   resumePlayback(): Promise<void> | undefined {
     if (this.playbackPaused()) return this.audio!.play();
   }

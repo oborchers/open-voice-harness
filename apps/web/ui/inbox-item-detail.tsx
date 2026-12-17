@@ -143,6 +143,7 @@ interface DetailProps {
   hidden: (from: HTMLElement) => void;
   openOrigin: (item: InboxItem) => void;
   changed: () => void;
+  confirmed: (item: InboxItem) => void;
 }
 
 export function InboxItemDetail({
@@ -152,6 +153,7 @@ export function InboxItemDetail({
   hidden,
   openOrigin,
   changed,
+  confirmed,
   precision,
 }: DetailProps) {
   const itemId = item.id;
@@ -185,6 +187,7 @@ export function InboxItemDetail({
           current={item}
           access={access}
           changed={changed}
+          confirmed={confirmed}
         />
       )}
       <DetailActions {...{ detail, state, stale, load, itemId, access, hidden, openOrigin }} />

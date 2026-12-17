@@ -116,11 +116,13 @@ function localPeers() {
 function voicePeer() {
   const transport = provider();
   let modelCalls = 0;
+  let lastInstructions = '';
   let delegation = 0;
   let nextCall: { name: string; input: JsonValue };
   let resolve: (value: string) => void;
-  const turn: ModelProvider['turn'] = ({ exchanges }) => {
+  const turn: ModelProvider['turn'] = ({ exchanges, instructions }) => {
     modelCalls++;
+    lastInstructions = String(instructions);
     const result = exchanges[0]?.results[0];
     if (result) {
       resolve(result.text);
@@ -151,6 +153,7 @@ function voicePeer() {
     liveSockets: transport.factory,
     dispatcherModel: { turn },
     modelCalls: () => modelCalls,
+    instructions: () => lastInstructions,
     submit: (offset: number, agent: string | null, workingFolder?: string) =>
       run(offset, {
         name: 'agent_submit',
@@ -296,6 +299,9 @@ test('a chosen default and an explicit override reach their intended targets onc
       status: 'succeeded',
       result: { workingFolder: usual },
     });
+    expect(voice.instructions()).toContain(
+      'do not use agent_submit, another session or your own search as a substitute',
+    );
     expect(await voice.submit(3000, null, chosen)).toMatchObject({
       status: 'succeeded',
       result: { workingFolder: chosen },

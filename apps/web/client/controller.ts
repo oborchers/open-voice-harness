@@ -195,6 +195,9 @@ export class VoiceClient {
   audioInterrupted(): boolean {
     return this.device?.audioInterrupted?.() ?? false;
   }
+  audioDiagnostics(): string | undefined {
+    return this.device?.audioDiagnostics?.();
+  }
   resumeAudio(): Promise<void> | undefined {
     return this.device?.resumeAudio?.();
   }
