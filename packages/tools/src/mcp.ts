@@ -464,11 +464,10 @@ export class McpTools implements McpCall {
     signal: AbortSignal | undefined,
     scope: DispatchOptions & { callId: string },
   ): Promise<JsonValue> {
-    const { callId } = scope;
     const journal = this.tasks!;
     let target: McpTaskTarget | undefined;
     let retry = false;
-    const onAbort = () => journal.settleDispatch(callId, false);
+    const onAbort = () => journal.settleDispatch(scope.callId, false);
     signal?.addEventListener('abort', onAbort, { once: true });
     try {
       const result = await route.server.call(route.tool, input, signal, {
@@ -481,8 +480,8 @@ export class McpTools implements McpCall {
             account,
             tool: route.tool,
           };
-          const args = retryableArguments(route, input, callId);
-          if (args) journal.prepare(callId, target, args);
+          const args = retryableArguments(route, input, scope.callId);
+          if (args) journal.prepare(scope.callId, target, args);
           return args;
         },
       });
@@ -490,7 +489,7 @@ export class McpTools implements McpCall {
       if (!target || fields(result)['resultType'] !== 'task') return result;
       const receipt = mcpTaskReceipt(result);
       if (!receipt) return { status: 'failed', reason: 'Invalid MCP task receipt' };
-      const id = journal.accept(callId, target, receipt);
+      const id = journal.accept(scope.callId, target, receipt);
       const acknowledgement = receipt._meta?.['ansage'];
       return {
         ...fields(result),
@@ -499,7 +498,7 @@ export class McpTools implements McpCall {
       };
     } finally {
       signal?.removeEventListener('abort', onAbort);
-      journal.settleDispatch(callId, retry);
+      journal.settleDispatch(scope.callId, retry);
     }
   }
   private async context(input: McpContextInput, signal?: AbortSignal): Promise<JsonValue> {

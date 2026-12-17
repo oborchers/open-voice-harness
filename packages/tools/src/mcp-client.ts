@@ -451,9 +451,8 @@ export class McpClient {
     return this.source.config.transcript_proof === true;
   }
   private attempt(scope?: CallScope): DiagnosticAttempt | undefined {
-    return this.source.config.diagnostic_context === true && scope?.callId
-      ? this.diagnostics.attempt(scope.callId, scope.conversationId)
-      : undefined;
+    if (this.source.config.diagnostic_context !== true || !scope?.callId) return undefined;
+    return this.diagnostics.attempt(scope.callId, scope.conversationId);
   }
   private toolParams(
     name: string,
