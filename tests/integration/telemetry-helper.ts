@@ -53,7 +53,11 @@ export function syntheticModel(count = 1) {
                     type: 'function',
                     function: {
                       name: 'read',
-                      arguments: JSON.stringify({ path: 'missing-canary-file' }),
+                      arguments: JSON.stringify({
+                        path: 'missing-canary-file',
+                        offset: 0,
+                        limit: 1024,
+                      }),
                     },
                   })),
                 },
@@ -123,6 +127,8 @@ export async function typedRequest(url: string) {
     headers: { 'content-type': 'application/json', 'idempotency-key': 'synthetic-typed' },
     body: JSON.stringify({ text: 'Synthetic request canary-prompt' }),
   });
+  if (!response.ok)
+    throw new Error(`Synthetic typed request failed: ${response.status} ${await response.text()}`);
   expect(response.status).toBe(200);
   const submitted = (await response.json()) as TypedMessage;
   const completed = await until(
