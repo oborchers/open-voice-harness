@@ -12,6 +12,7 @@ export function recoveryPeer() {
   let descriptors = [tool('echo')];
   let listGate: Promise<void> | undefined;
   let listStarted: (() => void) | undefined;
+  let pageCycle: string[] | undefined;
   const listener = Bun.serve({
     hostname: '127.0.0.1',
     port: 0,
@@ -61,7 +62,11 @@ export function recoveryPeer() {
         await listGate;
         return reply({
           tools: [descriptors[call.params?.cursor ? 1 : 0]].filter(Boolean),
-          ...(descriptors.length > 1 && !call.params?.cursor ? { nextCursor: 'second' } : {}),
+          ...(pageCycle
+            ? { nextCursor: pageCycle[(counts.list - 2) % pageCycle.length] }
+            : descriptors.length > 1 && !call.params?.cursor
+              ? { nextCursor: 'second' }
+              : {}),
         });
       }
       counts.call++;
@@ -90,6 +95,9 @@ export function recoveryPeer() {
     },
     catalog: (tools: ReturnType<typeof tool>[]) => {
       descriptors = tools;
+    },
+    cyclePages: () => {
+      pageCycle = ['first', 'second', 'first'];
     },
     holdList: (gate: Promise<void>) => {
       listGate = gate;

@@ -458,3 +458,19 @@ test('an asynchronously rejected discovery gate is explicitly not sent', async (
     broken.mockRestore();
   }
 });
+
+test('a cyclic recovery catalog stops without dispatching the authorized action', async () => {
+  const f = fixture();
+  const app = launch(f.options);
+  await app.mcp.discover('remote');
+  await f.peer.expire(() => app.mcp.list());
+  f.peer.cyclePages();
+  const result = outcome(
+    await app.tools.invoke('mcp_call', { name: 'remote__echo', arguments: '{}' }),
+  );
+  expect(result).toMatchObject({
+    status: 'failed',
+    result: { delivery: 'not_sent', reason: 'MCP repeated cursor' },
+  });
+  expect(f.peer.counts).toMatchObject({ initialize: 2, list: 4, call: 0 });
+});
