@@ -90,18 +90,16 @@ test.each([
   },
 );
 
-test('a reload leaves the call recoverable and the next page resumes it once', async () => {
+test('a reload leaves the call recoverable and the next page resumes it once', () => {
   const log: string[] = [];
   let phase: Phase = 'active';
-  let stored: string | undefined = 'token';
   const factory: ClientFactory = (_status, claim) => ({
     get phase() {
       return phase;
     },
-    start: () => Promise.resolve(),
-    resume(token) {
+    start(_exchanged, token) {
       phase = 'starting';
-      log.push(`resume ${token}`);
+      log.push(token ? `resume ${token}` : 'start');
       void claim()();
       return Promise.resolve();
     },
@@ -118,17 +116,11 @@ test('a reload leaves the call recoverable and the next page resumes it once', a
       return Promise.resolve();
     },
   });
-  const resume = { read: () => stored, write: (token?: string) => void (stored = token) };
-  const call = createCall(() => {}, factory, { resume });
+  const call = createCall(() => {}, factory);
   call.leave?.();
   expect(log).toEqual(['leave']);
-  phase = 'idle';
-  call.resume?.();
-  call.resume?.();
-  expect(log).toEqual(['leave', 'resume token']);
-  phase = 'idle';
-  stored = undefined;
-  call.resume?.();
+  call.start(() => Promise.resolve(), undefined, 'token');
+  call.start(() => Promise.resolve(), undefined, 'token');
   expect(log).toEqual(['leave', 'resume token']);
   call.finish();
   expect(log.at(-1)).toBe('finish');

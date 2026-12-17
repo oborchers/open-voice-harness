@@ -1343,7 +1343,7 @@ test('leaving keeps the token and sends no finish; hangup clears it and finishes
 
 test('a reloaded page resumes with the stored token and no new start', async () => {
   const f = fixture();
-  const started = f.client.resume('stored-token');
+  const started = f.client.start(undefined, 'stored-token');
   await started;
   f.network.open();
   expect(JSON.parse(f.sent.at(-1) as string)).toEqual({
@@ -1363,7 +1363,7 @@ test('a reloaded page resumes with the stored token and no new start', async () 
 
 test('a refused resume clears the stored token', async () => {
   const f = fixture();
-  await f.client.resume('stale');
+  await f.client.start(undefined, 'stale');
   f.network.open();
   f.network.data(
     JSON.stringify({ type: 'connection', reason: 'resume_unavailable', providerGen: 0 }),
@@ -1376,7 +1376,7 @@ test('a refused resume clears the stored token', async () => {
 
 test('a second reload before the welcome keeps the token of the call being resumed', async () => {
   const f = fixture();
-  await f.client.resume('stored-token');
+  await f.client.start(undefined, 'stored-token');
   f.network.open();
   await f.client.leave();
   expect(f.client.phase).toBe('idle');

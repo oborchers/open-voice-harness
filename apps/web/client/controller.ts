@@ -1,4 +1,4 @@
-import { decodeAudio, encodeAudio, redactDiagnostic } from '@ovh/core/contracts';
+import { decodeAudio, encodeAudio } from '@ovh/core/contracts';
 import type {
   AudioContext,
   AudioControl,
@@ -10,6 +10,7 @@ import type {
 } from '@ovh/core/contracts';
 import type { SpeechEvent } from '../audio/detector';
 import type { WorkletEvent } from '../audio/bridge';
+import { browserErrorControls, endPlan } from './call-controls';
 import { callHello, callWarning, endTone, Reconnect, terminalBeforeWelcome } from './reconnect';
 import { CallStartup } from './call-startup';
 import { FirstExchange } from './first-exchange';
@@ -48,8 +49,9 @@ export class VoiceClient {
       this.send({ type: 'call_start', ...this.generations(), mark }),
     );
   }
-  async start(exchanged?: () => void): Promise<void> {
+  async start(exchanged?: () => void, resumeToken?: string): Promise<void> {
     if (this.phase !== 'idle') return;
+    if (resumeToken) [this.resumeToken, this.reconnecting] = [resumeToken, true];
     const token = ++this.token;
     this.exchange = exchanged && new FirstExchange(exchanged);
     this.startup.start();
@@ -224,17 +226,8 @@ export class VoiceClient {
   private diagnostic(kind: 'error' | 'unhandledrejection', message: string, id: string) {
     if (!this.socketReady || !this.welcome || this.diagnosticCount >= 20) return;
     this.diagnosticCount++;
-    const text = redactDiagnostic(message);
-    let part = 0;
-    for (let offset = 0; offset < text.length; offset += 4096)
-      this.send({
-        type: 'browser_error',
-        ...this.generations(),
-        kind,
-        id,
-        message: text.slice(offset, offset + 4096),
-        part: part++,
-      });
+    for (const control of browserErrorControls(kind, message, id, this.generations()))
+      this.send(control);
   }
   private async receive(value: string | Uint8Array, token: number): Promise<void> {
     if (typeof value !== 'string') {
@@ -548,20 +541,11 @@ export class VoiceClient {
   mute(muted: boolean): void {
     this.device?.mute?.(muted);
   }
-  /** Takes back the call of a page that was reloaded. Needs no new provider session. */
-  resume(token: string): Promise<void> {
-    if (this.phase !== 'idle') return Promise.resolve();
-    this.resumeToken = token;
-    this.reconnecting = true;
-    return this.start();
-  }
   /** The page is unloading. The server keeps the call for a short window so a reload can resume. */
   leave(): Promise<void> {
-    if (!this.resumeToken || this.phase === 'idle' || this.phase === 'ending')
-      return this.finish('ended');
-    // A second reload before the welcome keeps the token of the call that is being resumed.
-    if (this.welcome && this.socketReady) this.send({ type: 'leaving' });
-    return this.finish('leaving');
+    const live = this.resumeToken && this.phase !== 'idle' && this.phase !== 'ending';
+    if (live && this.welcome && this.socketReady) this.send({ type: 'leaving' });
+    return this.finish(live ? 'leaving' : 'ended');
   }
   keepCall(): void {
     if (this.welcome) this.send({ type: 'keep_call', ...this.generations() });
@@ -590,15 +574,16 @@ export class VoiceClient {
     this.stopDiagnostics = () => {};
     const device = this.device;
     const link = this.link;
-    const leaving = reason === 'leaving';
-    const finishLink = !leaving && (this.socketReady || reason === 'ended');
+    const { leaving, finishLink, cancelReconnect } = endPlan(
+      reason,
+      this.socketReady,
+      this.reconnecting,
+    );
     const finalPosition = this.socketReady ? device?.finalPosition?.() : undefined;
-    const cancelReconnect = reason === 'ended' && this.reconnecting;
     this.stopCapture(device, reason);
     if (!leaving) this.ports.resume?.write(undefined);
-    this.socketReady = false;
+    this.socketReady = this.reconnecting = false;
     this.resumeToken = undefined;
-    this.reconnecting = false;
     this.device = undefined;
     this.link = undefined;
     this.welcome = undefined;

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react';
 import { darkQuery } from '../platform/browser';
+import { callResume } from '../platform/call-resume';
 import { ApiError, type Api } from '../platform/api';
 import type { BrowserEnv } from '../platform/browser';
 import type { Call } from '../platform/call';
@@ -33,7 +34,8 @@ export function useCall(ports: Ports) {
     const unwatch = call.watch?.();
     // A reload keeps the call recoverable. Closing the tab ends it after the server's short window.
     const unlisten = ports.env.onPageHide(() => (call.leave ?? call.finish)());
-    call.resume?.();
+    const token = callResume.read();
+    if (token) call.start(() => Promise.resolve(), undefined, token);
     return () => {
       unwatch?.();
       unlisten();
