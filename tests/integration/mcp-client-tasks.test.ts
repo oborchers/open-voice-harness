@@ -885,6 +885,7 @@ test('a task poll that needs authentication pauses and resumes with the same acc
 
 const traceparent = /^00-[0-9a-f]{32}-[0-9a-f]{16}-00$/;
 const operationKey = 'io.github.oborchers.open-voice-harness/operationId';
+const conversationKey = 'io.github.oborchers.open-voice-harness/conversationId';
 
 function until(condition: () => boolean) {
   return new Promise<void>((resolve, reject) => {
@@ -939,6 +940,10 @@ for (const proof of [true, false]) {
     const later = afterRestart();
     expect(restarted.runtime.messages.ports.sessionId).toBe(sessionId);
     expect(later.every(({ meta }) => meta[operationKey] === callIds[1])).toBe(true);
+    expect(metas.every(({ meta }) => meta[conversationKey] === conversationId(sessionId))).toBe(
+      true,
+    );
+    expect(later.length).toBeGreaterThan(0);
 
     const spans = new Set<string>();
     const traces = new Map<string, Set<string>>();
@@ -986,6 +991,7 @@ test('diagnostic context stays off unless the server enables it', async () => {
   for (const { meta } of app.server.metas) {
     expect(meta).not.toHaveProperty('traceparent');
     expect(meta).not.toHaveProperty([operationKey]);
+    expect(meta).not.toHaveProperty([conversationKey]);
   }
   const observed = app.runtime.store.events(0).filter(({ type }) => type === 'mcp.observation');
   expect(
@@ -1011,6 +1017,8 @@ test('a lost receipt repeats the call with the same operation ID and a new span'
   const [first, second] = calls.map(({ meta }) => meta);
   expect(first![operationKey]).toMatch(/^call_/);
   expect(second![operationKey]).toBe(first![operationKey] as string);
+  expect(first![conversationKey]).toBe(conversationId(id));
+  expect(second![conversationKey]).toBe(conversationId(id));
   expect(second!['traceparent']).not.toBe(first!['traceparent']);
   expect((app.server.calls[0] as { request_id: string }).request_id).toBe(
     first![operationKey] as string,
@@ -1018,6 +1026,7 @@ test('a lost receipt repeats the call with the same operation ID and a new span'
   const polls = app.server.metas.filter(({ method }) => method === 'tasks/get');
   expect(polls.length).toBeGreaterThan(0);
   expect(polls.every(({ meta }) => meta[operationKey] === first![operationKey])).toBe(true);
+  expect(polls.every(({ meta }) => meta[conversationKey] === conversationId(id))).toBe(true);
 }, 10000);
 
 test('a stdio peer receives the diagnostic context on its status check', async () => {

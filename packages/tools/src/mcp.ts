@@ -432,10 +432,11 @@ export class McpTools implements McpCall {
     const userTranscript = route.server.transcriptProofEnabled ? context.userTranscript : undefined;
     const result =
       context.voiceCallId && this.tasks
-        ? await this.callForVoice(route, context.voiceCallId, input, signal, userTranscript)
+        ? await this.callForVoice(route, context.voiceCallId, input, signal, userTranscript, context.conversationId)
         : await route.server.call(route.tool, input, signal, {
             userTranscript,
             callId: context.invocationId,
+            conversationId: context.conversationId,
           });
     return this.results.pack(result, `mcp:${route.server.source.name}/${route.tool}`);
   }
@@ -462,6 +463,7 @@ export class McpTools implements McpCall {
     input: JsonValue,
     signal?: AbortSignal,
     userTranscript?: UserTranscriptProof,
+    conversationId?: string,
   ): Promise<JsonValue> {
     const journal = this.tasks!;
     let target: McpTaskTarget | undefined;
@@ -472,6 +474,7 @@ export class McpTools implements McpCall {
       const result = await route.server.call(route.tool, input, signal, {
         userTranscript,
         callId,
+        conversationId,
         dispatching(supported, account) {
           if (!supported || account === undefined) return;
           target = {

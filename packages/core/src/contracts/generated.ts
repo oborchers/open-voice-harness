@@ -4472,6 +4472,10 @@ export interface McpToolRequestMeta {
    * The original call_ ID, stable across tools/call, tasks/get and tasks/cancel.
    */
   "io.github.oborchers.open-voice-harness/operationId"?: string;
+  /**
+   * The public conv_ ID of the conversation that owns the call. It is stable across tools/call, tasks/get and tasks/cancel and carries no title or text.
+   */
+  "io.github.oborchers.open-voice-harness/conversationId"?: string;
   [k: string]: unknown;
 }
 /**

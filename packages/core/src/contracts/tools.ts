@@ -32,6 +32,8 @@ export interface ToolExecutionContext {
   invocationId?: string | undefined;
   approvalKey?: string | undefined;
   voiceCallId?: string | undefined;
+  /** Public ID of the conversation that owns the call. */
+  conversationId?: string | undefined;
   taskId?: TaskId | undefined;
   userTranscript?: UserTranscriptProof | undefined;
 }

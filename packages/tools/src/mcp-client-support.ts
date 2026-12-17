@@ -111,6 +111,8 @@ export async function abortable<T>(work: Promise<T>, signal?: AbortSignal): Prom
 export interface DispatchOptions {
   userTranscript?: UserTranscriptProof | undefined;
   callId?: string | undefined;
+  /** Public conv_ ID of the conversation that owns the call. */
+  conversationId?: string | undefined;
   attempt?: DiagnosticAttempt | undefined;
   dispatched?: () => void;
   dispatching?: (tasks: boolean, account: string | undefined) => JsonValue | void;
