@@ -77,7 +77,7 @@ test('simultaneous authorized accesses share one paginated recovery without shar
   await f.peer.expire(() => app.mcp.list());
   f.peer.catalog([tool('other'), tool('echo')]);
   const listed = Promise.withResolvers<void>();
-  f.peer.holdList(listed.promise);
+  void f.peer.holdList(listed.promise);
   const first = app.tools.invoke('mcp_call', { name: 'remote__echo', arguments: '{}' });
   const second = app.tools.invoke('mcp_call', { name: 'remote__echo', arguments: '{}' });
   listed.resolve();
