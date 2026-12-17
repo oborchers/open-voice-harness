@@ -761,7 +761,12 @@ test('retrying a failed refresh reads the shown pages again instead of an older 
       return Promise.reject(Error('offline'));
     }
     return Promise.resolve(
-      cursor ? { items: [deleted] } : { items: [current], nextCursor: 'next' },
+      cursor
+        ? { items: [deleted] }
+        : {
+            items: [calls.length > 2 ? { ...current, preview: 'Aktuell' } : current],
+            nextCursor: 'next',
+          },
     );
   };
   await render(app);
@@ -775,6 +780,8 @@ test('retrying a failed refresh reads the shown pages again instead of an older 
   expect(button('Bremen')).toBeDefined();
   await press('Try again');
   expect(calls.slice(2)).toEqual(['first', 'first', 'next']);
+  expect(button('Aktuell')).toBeDefined();
+  expect(button('Bremen')).toBeDefined();
   expect(document.body.textContent).not.toContain('Could not load');
 });
 

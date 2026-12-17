@@ -24,11 +24,14 @@ function useFeed(access: InboxAccess, kind: InboxKind, revision: string) {
     setFailure(undefined);
     try {
       let next = await access.list(kind, undefined, signal);
-      for (let n = 1; n < pages.current && next.nextCursor; n++) {
+      let loaded = 1;
+      for (; loaded < pages.current && next.nextCursor; loaded++) {
+        if (signal.aborted) return;
         const tail = await access.list(kind, next.nextCursor, signal);
         next = { ...tail, items: [...next.items, ...tail.items] };
       }
       if (signal.aborted) return;
+      pages.current = loaded;
       setPage(next);
       setState('ready');
     } catch {
@@ -72,11 +75,18 @@ function useFeed(access: InboxAccess, kind: InboxKind, revision: string) {
       if (failure === 'refresh') void refresh(signal);
       else void readPage(access, kind, signal, page?.nextCursor);
     },
-    /** Adopt a server-confirmed item at once; the background refresh reconciles the rest. */
-    replace: (item: InboxItem) =>
+    /** Adopt a confirmed read state at once; the background refresh reconciles the rest. */
+    confirm: (saved: InboxItem) =>
       setPage(
         (prior) =>
-          prior && { ...prior, items: prior.items.map((it) => (it.id === item.id ? item : it)) },
+          prior && {
+            ...prior,
+            items: prior.items.map((item) =>
+              item.id === saved.id && item.readRevision === saved.readRevision
+                ? { ...item, readState: saved.readState ?? 'unknown' }
+                : item,
+            ),
+          },
       ),
     remove: (id: string) =>
       setPage(
@@ -153,7 +163,7 @@ export function InboxFeed({
             inCall={item.origin.conversationId === callConversation}
             access={access}
             changed={changed}
-            confirmed={feed.replace}
+            confirmed={feed.confirm}
             expanded={expanded === item.id}
             toggle={() => toggle(item.id)}
             hidden={(from) => hide(item.id, from)}
