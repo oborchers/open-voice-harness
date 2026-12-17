@@ -1,0 +1,84 @@
+import type { DatabasePort, SessionId, TaskId, TranscriptEntry } from './contracts';
+import { outcomes } from './inbox-queries';
+import type { InboxPreferences } from './inbox-preferences';
+
+type Row = { sequence: number; value: string };
+
+/**
+ * A result counts as read once it reached Oliver: the spoken answer began or a typed
+ * answer appeared. A bare retrieval for context does not. A later revision starts unread.
+ * Reading answers no question and grants no approval.
+ */
+export class ResultReading {
+  constructor(
+    private readonly db: DatabasePort,
+    private readonly preferences: InboxPreferences,
+  ) {}
+
+  /** True when the assistant began a spoken answer in this session at or after `since`. */
+  spokeSince(session: SessionId, since: string): boolean {
+    const row = this.db
+      .query(
+        `SELECT json_extract(value,'$.time') AS time FROM transcript
+        WHERE session_id=? AND json_extract(value,'$.role')='assistant'
+          AND json_extract(value,'$.origin')='voice' ORDER BY sequence DESC LIMIT 1`,
+      )
+      .get(session) as { time: string } | null;
+    return row !== null && row.time >= since;
+  }
+
+  /** The current revision of a task result is its latest outcome entry. */
+  markRead(session: SessionId, task: TaskId): boolean {
+    const row = this.db
+      .query(
+        `SELECT max(t.sequence) AS revision FROM transcript t INDEXED BY transcript_inbox_outcomes
+        WHERE t.session_id=? AND json_extract(t.value,'$.taskId')=? AND (${outcomes})`,
+      )
+      .get(session, task) as { revision: number | null } | null;
+    return row?.revision ? this.preferences.markRead(task, row.revision) : false;
+  }
+
+  /**
+   * The first assistant entry after a retrieval of agent_result presents that result.
+   * Order is the only link, because voice answers carry no response ID. Speech about
+   * something else right after the retrieval therefore also counts.
+   */
+  afterAssistant(session: SessionId, entry: TranscriptEntry): boolean {
+    if (entry.role !== 'assistant') return false;
+    const tasks = new Set<TaskId>();
+    let before = entry.sequence;
+    for (let page = 0; page < 3; page++) {
+      const rows = this.db
+        .query(
+          'SELECT sequence,value FROM transcript WHERE session_id=? AND sequence<? ORDER BY sequence DESC LIMIT 20',
+        )
+        .all(session, before) as Row[];
+      for (const { sequence, value } of rows) {
+        before = sequence;
+        const previous = JSON.parse(value) as TranscriptEntry;
+        if (previous.role !== 'agent') return this.markAll(session, tasks);
+        const task = retrieved(previous);
+        if (task) tasks.add(task);
+      }
+      if (rows.length < 20) break;
+    }
+    return this.markAll(session, tasks);
+  }
+
+  private markAll(session: SessionId, tasks: Set<TaskId>): boolean {
+    let changed = false;
+    for (const task of tasks) changed = this.markRead(session, task) || changed;
+    return changed;
+  }
+}
+
+function retrieved(entry: TranscriptEntry): TaskId | undefined {
+  const event = entry.toolEvent;
+  if (event?.kind !== 'tool_call' || event.tool !== 'agent_result') return;
+  try {
+    const id = (JSON.parse(event.detail ?? '{}') as { task_id?: unknown }).task_id;
+    return typeof id === 'string' && /^task_[A-Z0-9]{26}$/.test(id) ? (id as TaskId) : undefined;
+  } catch {
+    return undefined;
+  }
+}
