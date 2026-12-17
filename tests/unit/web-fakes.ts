@@ -128,8 +128,11 @@ interface FakeEnv extends BrowserEnv {
   failSound: boolean;
   change: () => void;
 }
-function fakeRoute(): BrowserEnv['route'] {
+type FakeRoute = BrowserEnv['route'] & { pop: () => void };
+function fakeRoute(): FakeRoute {
   const stack = ['/'];
+  const entries: unknown[] = [];
+  let last = '/';
   const watchers = new Set<() => void>();
   const changed = () => watchers.forEach((work) => work());
   const replace = (path: string) => {
@@ -147,7 +150,27 @@ function fakeRoute(): BrowserEnv['route'] {
     replace,
     home: () => {
       stack.length = 1;
-      replace('/');
+      replace(last);
+    },
+    view: (path, mode = 'push', data) => {
+      last = path;
+      if (/^\/settings(\/|$)/.test(stack.at(-1)!)) return;
+      entries[stack.length - 1] = data;
+      if (mode === 'replace' || stack.at(-1) === path) stack[stack.length - 1] = path;
+      else {
+        stack.push(path);
+        entries[stack.length - 1] = data;
+      }
+      changed();
+    },
+    data: () => entries[stack.length - 1],
+    link: (path) => new URL(path, 'http://localhost').href,
+    /** The browser's back button. */
+    pop: () => {
+      if (stack.length > 1) stack.pop();
+      const path = stack.at(-1)!;
+      if (!/^\/settings(\/|$)/.test(path)) last = path;
+      changed();
     },
     back: (fallback) => {
       if (stack.length === 1) return replace(fallback);

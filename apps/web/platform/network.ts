@@ -1,8 +1,9 @@
 import type { ClientPorts } from '../client/ports';
 import type { ClientLink } from '@ovh/core/contracts';
+import { returnsAfterSignIn } from './paths';
 
 export function signInPath(path = ''): string {
-  return path === '/settings' || path.startsWith('/settings/')
+  return returnsAfterSignIn(path)
     ? `/auth/login?returnTo=${encodeURIComponent(path)}`
     : '/auth/login';
 }

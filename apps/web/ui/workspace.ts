@@ -17,6 +17,8 @@ import { transcriptItemId, transcriptTitle } from '@ovh/core/contracts';
 import type { Deletion } from './delete-dialog';
 import { displayTitle, emptyTitle } from './title';
 import { useCall, useConversations, useHistory, useSession } from './hooks';
+import { useConversationRoute } from './conversation-route';
+import { conversationPath } from '../platform/paths';
 import type { History, HistoryTarget, Ports } from './hooks';
 import { ApiError } from '../platform/api';
 import { useConversationTextChoice } from './conversation-text-choice';
@@ -40,7 +42,7 @@ export function useWorkspace(ports: Ports) {
   const calling = inCall(state.phase);
   const revision = `${session.sessionId} ${calling} ${spoken} ${generation} ${sentCount}`;
   const conversations = useConversations(ports, revision);
-  const { history, setViewed, ...location } = useViewedHistory(ports, session);
+  const { history, setViewed, showing, ...location } = useViewedHistory(ports, session);
   const { viewed } = location;
   const textChoice = useConversationTextChoice(ports.api, viewed);
   useEffect(() => {
@@ -62,6 +64,7 @@ export function useWorkspace(ports: Ports) {
     prepareText: textChoice.prepare,
     calling,
     setViewed,
+    showing,
     refresh,
     onSent: () => setSentCount((count) => count + 1),
   });
@@ -84,7 +87,7 @@ export function useWorkspace(ports: Ports) {
     folder: session.folder,
     autoApprove: session.approvalMode === 'auto',
     notice: notice ?? endNotice(state),
-    title,
+    title: location.unavailable ? '' : title,
     titleOf,
     rename,
     loading: !!viewed && !history,
@@ -99,6 +102,7 @@ export function useWorkspace(ports: Ports) {
     muted: state.muted === true,
     toggleMute: () => call.mute(!state.muted),
     download: (id: string) => downloadConversation(ports, id),
+    copyLink: (id: string) => copyConversationLink(ports, id),
     ...actions,
   };
 }
@@ -112,19 +116,13 @@ function useTaskBoard(session: SessionState) {
 }
 
 function useViewedHistory(ports: Ports, { sessionId, snapshots, entries }: SessionState) {
-  const [viewed, setViewedId] = useState<string>();
-  const [target, setTarget] = useState<HistoryTarget>();
+  const { viewed, unreadable, target, show, showing } = useConversationRoute(ports.env.route);
   const [fileCheck, setFileCheck] = useState(0);
   const refreshHistory = useCallback(() => setFileCheck((value) => value + 1), []);
-  const setViewed = useCallback((id: string | undefined) => {
-    setViewedId(id);
-    setTarget(undefined);
-  }, []);
-  const openTarget = (id: string, from: HistoryTarget['from'], sequence?: number) => {
-    setViewedId(id);
+  const setViewed = show;
+  const openTarget = (id: string, from: HistoryTarget['from'], sequence?: number) =>
     // Re-read even if this conversation or entry is already open.
-    setTarget({ from, ...(sequence === undefined ? {} : { sequence }) });
-  };
+    show(id, 'push', { from, ...(sequence === undefined ? {} : { sequence }) });
   const savedFile = useMemo(
     () =>
       Object.values(entries)
@@ -145,8 +143,11 @@ function useViewedHistory(ports: Ports, { sessionId, snapshots, entries }: Sessi
   return {
     viewed,
     setViewed,
+    showing,
     history,
     target,
+    unavailable: unreadable || history?.missing === true,
+    signInNeeded: history?.unauthorized === true,
     destination: historyDestination(target, history),
     openResult: (hit: ConversationSearchHit) =>
       openTarget(hit.conversation.id, 'search', hit.sequence),
@@ -172,6 +173,16 @@ function historyDestination(target: HistoryTarget | undefined, history: History 
   };
 }
 
+/** The link holds only the public ID. Opening it shows the history and starts nothing. */
+async function copyConversationLink({ env }: Ports, id: string): Promise<boolean> {
+  try {
+    await env.copy(env.route.link(conversationPath(id)));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function downloadConversation({ api, env }: Ports, id: string): Promise<void> {
   const { conversation, entries } = await api.view(id, { includeAttachmentStatus: true });
   if (conversation.id !== id || entries.some((entry) => entry.conversationId !== id))
@@ -182,6 +193,7 @@ async function downloadConversation({ api, env }: Ports, id: string): Promise<vo
   env.download(file, conversationFilename(conversation));
 }
 
+type Show = ReturnType<typeof useConversationRoute>['show'];
 type Page = ReturnType<typeof useConversations>['page'];
 const noActivity = taskBoard({}, {});
 
@@ -289,6 +301,7 @@ function useDelivery({
   prepareText,
   calling,
   setViewed,
+  showing,
   refresh,
   onSent,
 }: {
@@ -297,7 +310,8 @@ function useDelivery({
   selected: string | undefined;
   prepareText: (id: string) => Promise<unknown>;
   calling: boolean;
-  setViewed: (id: string) => void;
+  setViewed: Show;
+  showing: () => string | undefined;
   refresh: () => void;
   onSent: () => void;
 }): Deliver {
@@ -311,6 +325,7 @@ function useDelivery({
   };
   return async (content) => {
     if (!viewed && calling) throw new Error('A call is running.');
+    const origin = viewed;
     const known = viewed ?? started.current;
     const id = known ?? (started.current = (await api.create(true)).conversation.id);
     // Live updates follow the selected conversation; selecting opens no audio.
@@ -325,7 +340,8 @@ function useDelivery({
       throw error;
     }
     started.current = undefined;
-    setViewed(id);
+    // Follow the message only when the reader is still where the send began.
+    if (showing() === origin) setViewed(id, origin === undefined ? 'replace' : 'push');
     // Keep reading the stream that will deliver this message and its reply.
     if (id !== selected) refresh();
     onSent();
@@ -346,14 +362,14 @@ function conversationActions({
   phase: Phase;
   prepareText: (id: string) => Promise<unknown>;
   viewed: string | undefined;
-  setViewed: (id: string | undefined) => void;
+  setViewed: Show;
   refresh: () => void;
 }) {
   const [deletion, setDeletion] = useState<Deletion>();
   const [pendingStart, setPendingStart] = useState<string>();
   useEffect(() => {
     if (!pendingStart) return;
-    if (phase === 'active' && !viewed) setViewed(pendingStart);
+    if (phase === 'active' && !viewed) setViewed(pendingStart, 'replace');
     if (phase === 'idle' || phase === 'active') setPendingStart(undefined);
   }, [pendingStart, phase, setViewed, viewed]);
   const { api } = ports;
@@ -381,7 +397,7 @@ function conversationActions({
         ({ busy }) => {
           if (busy) return setDeletion({ conversation, busy });
           setDeletion(undefined);
-          if (viewed === conversation.id) setViewed(undefined);
+          if (viewed === conversation.id) setViewed(undefined, 'replace');
           refresh();
         },
         () => setDeletion({ conversation, failed: true }),

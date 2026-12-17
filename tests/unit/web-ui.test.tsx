@@ -3685,7 +3685,7 @@ test('a running call and the address survive the settings page', async () => {
   expect(app.ports.env.route.path()).toBe('/settings/api-keys');
   expect(app.log).not.toContain('finish');
   await click('Back to call');
-  expect(app.ports.env.route.path()).toBe('/');
+  expect(app.ports.env.route.path()).toBe('/c/conv_00000000000000000000000001');
   expect(get('End call')).toBeDefined();
 });
 

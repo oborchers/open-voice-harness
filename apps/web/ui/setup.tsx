@@ -11,6 +11,7 @@ import { SetupMicrophone } from './setup-microphone';
 import { SetupProviders, type SetupProvider } from './setup-provider';
 import { ApiKeys } from './settings/api-keys';
 import { pathOf } from './settings/pages';
+import { isWorkingView } from '../platform/paths';
 
 export type Theme = ReturnType<typeof useTheme>;
 
@@ -156,7 +157,7 @@ export function SetupGate({
   const { api, env } = ports;
   const { status, setStatus, failure, retry } = useSetupStatus(api);
   useEffect(() => {
-    if (status?.preloadVoiceDetector && env.route.path() === '/') ports.warmVoiceDetector?.();
+    if (status?.preloadVoiceDetector && isWorkingView(env.route.path())) ports.warmVoiceDetector?.();
   }, [status, env, ports]);
   const [progress, setProgress] = useState(() => env.readSetupProgress());
   const [result, setResult] = useState<SetupResult>();
@@ -170,7 +171,7 @@ export function SetupGate({
   const finish = useCallback(() => update(), [update]);
   const voiceAnswered = useCallback(() => update('agents'), [update]);
   const path = useSyncExternalStore(env.route.watch, env.route.path);
-  const currentStep = path === '/' ? progress : undefined;
+  const currentStep = isWorkingView(path) ? progress : undefined;
   const workspaceSetup = {
     step: currentStep === 'microphone' ? undefined : currentStep,
     finish,

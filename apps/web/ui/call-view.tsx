@@ -54,8 +54,8 @@ export function useCallView({
   }, [fitted]);
   const local = ws.calling && !!reported && reported.conversationId === ws.live;
   const open = (id: string) => {
-    if (inSettings) ports.env.route.home();
     ws.open(id);
+    if (inSettings) ports.env.route.home();
   };
   const openCallView = reported
     ? () => {

@@ -12,6 +12,8 @@ import { CallElsewhere } from './call-elsewhere';
 import { useCallView } from './call-view';
 import { Composer } from './composer';
 import { ConversationUsagePanel } from './conversation-usage';
+import { ConversationUnavailable } from './conversation-unavailable';
+import { signInPath } from '../platform/network';
 import { DeleteDialog } from './delete-dialog';
 import { Drawer } from './drawer';
 import { DropZone } from './drop-zone';
@@ -103,7 +105,23 @@ function callInView(ws: Workspace, activeConversation: string | undefined) {
   };
 }
 
-function Content({
+/** The conversation in view, or a quiet page when it cannot be shown. */
+function Content(props: ContentProps) {
+  const { ws, ports, setupPanel } = props;
+  const { route } = ports.env;
+  if (!setupPanel && ((ws.unavailable && !ws.target) || ws.signInNeeded))
+    return (
+      <ConversationUnavailable
+        start={ws.home}
+        {...(ws.signInNeeded
+          ? { signIn: () => route.navigate(signInPath(route.path())) }
+          : {})}
+      />
+    );
+  return <ConversationContent {...props} />;
+}
+
+function ConversationContent({
   ws,
   panels,
   ports,
@@ -321,8 +339,9 @@ function SettingsStatus({
   reported: boolean;
 }) {
   const back = () => {
-    leave();
+    // Name the view first, so leaving settings lands on it.
     if (ws.live) ws.open(ws.live);
+    leave();
   };
   return (
     <>
@@ -490,6 +509,11 @@ function WorkspaceSettings({
   );
 }
 
+/** The conversation whose usage is shown: none when it cannot be shown at all. */
+function usageOf(ws: Workspace, auth: HomeAuth): string | undefined {
+  return !ws.unavailable && auth && auth !== 'signed-out' ? ws.viewed : undefined;
+}
+
 function WorkspaceView({ ports, theme, ws, setupHint, finishAgents }: WorkspaceViewProps) {
   const panels = usePanels(ports);
   const tasksButton = useRef<HTMLButtonElement>(null);
@@ -497,6 +521,7 @@ function WorkspaceView({ ports, theme, ws, setupHint, finishAgents }: WorkspaceV
   const { auth, settings, inSettings, livePreferences, answerFeedback, answer, callView } =
     useWorkspaceView(ports, ws, panels);
   const { callStatus, activeConversation, callScreen, fitted, workspace } = callView;
+  const usage = usageOf(ws, auth);
   const inboxEnabled = Boolean(auth && auth !== 'signed-out' && !ws.signInRequired);
   const inboxStatus = useInboxStatus(ports, ws.inboxRevision, inboxEnabled);
   const inbox = inboxEnabled
@@ -530,12 +555,12 @@ function WorkspaceView({ ports, theme, ws, setupHint, finishAgents }: WorkspaceV
           {setupHint}
           <AnswerNotice {...answerFeedback} />
           <AudioRecovery state={ws.state} resume={ws.call.resumeAudio} />
-          {ws.viewed && auth && auth !== 'signed-out' && (
+          {usage && (
             <ConversationUsagePanel
-              key={`usage:${ws.viewed}`}
+              key={`usage:${usage}`}
               ports={ports}
-              id={ws.viewed}
-              calling={activeConversation === ws.viewed}
+              id={usage}
+              calling={activeConversation === usage}
               revision={ws.callStatusRevision}
             />
           )}
