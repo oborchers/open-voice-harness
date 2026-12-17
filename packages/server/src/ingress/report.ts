@@ -12,11 +12,16 @@ import { reportTimeline, interruptedOutput, eventData } from './report-data';
 import { ReportChecks } from './report-checks';
 import { reportFailures, reportToolFailures, reportToolInformation } from './report-failures';
 
+const probe = (event: Event) =>
+  event.type === 'mcp.observation' && eventData(event)['origin'] === 'probe';
+
 export function sessionReport(
-  events: Event[],
+  logged: Event[],
   profile: RuntimeConfig['profile'],
   context: { asOf?: string; metadataRate?: ReportRate } = {},
 ) {
+  // A settings status check is no part of the call: it stays in the timeline only.
+  const events = logged.filter((event) => !probe(event));
   const last = events.at(-1);
   const asOf = context.asOf ?? last?.time ?? new Date(0).toISOString();
   if (!Number.isFinite(Date.parse(asOf))) throw new Error('Invalid report time');
@@ -36,7 +41,7 @@ export function sessionReport(
   const webrtc = reportWebrtc(events, thresholds);
   checks.findings.push(...slowFirstResponses(webrtc.firstResponses, thresholds.firstWordMs));
   return {
-    sessionId: events[0]?.sessionId ?? null,
+    sessionId: logged[0]?.sessionId ?? null,
     status: checks.findings.length ? 'FAIL' : 'PASS',
     thresholds,
     webrtc,
@@ -61,7 +66,7 @@ export function sessionReport(
       note: 'Missing observations are unknown. PASS means no detected violations in the retained log and applicable tail checks.',
     },
     agentActivity: reportAgentActivity(events),
-    timeline: reportTimeline(events),
+    timeline: reportTimeline(logged),
   };
 }
 export type SessionReport = ReturnType<typeof sessionReport>;

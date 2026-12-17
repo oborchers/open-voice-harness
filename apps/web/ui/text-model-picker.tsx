@@ -1,5 +1,5 @@
-import { ChevronDown, Check } from 'lucide-react';
-import { Popover, RadioGroup } from 'radix-ui';
+import { Check } from 'lucide-react';
+import { RadioGroup } from 'radix-ui';
 import type { LivePreferences } from './live-preferences';
 import { reasoningSettings } from './reasoning-controls';
 import { Button } from './button';
@@ -23,7 +23,7 @@ function textChoices(preferences: LivePreferences) {
   }));
 }
 
-function pickerSelection(preferences: LivePreferences) {
+export function pickerSelection(preferences: LivePreferences) {
   const { settings, textChoice: choice } = preferences;
   const options = textChoices(preferences);
   const current = choice.value;
@@ -40,53 +40,18 @@ function pickerSelection(preferences: LivePreferences) {
       : !!settings?.typedInput?.selectable || options.length > 1,
   };
 }
-type Selection = ReturnType<typeof pickerSelection>;
+export type Selection = ReturnType<typeof pickerSelection>;
 
-/** Text replies choose independently from call reasoning, even on a shared connection. */
-export function TextModelPicker({
-  preferences,
-  disabled,
-  inCall,
-}: {
-  preferences: LivePreferences;
-  disabled: boolean;
-  inCall: boolean;
-}) {
-  const selection = pickerSelection(preferences);
-  const { choice, model, selectable, override } = selection;
-  if (!model && !choice.loading && !choice.problem) return null;
-  const label = `${inCall ? 'Text · ' : ''}${model ?? 'Text model'}`;
-  if (!selectable && !override && !choice.loading && !choice.problem)
-    return (
-      <p className="flex min-h-9 min-w-0 items-center px-2 text-sm text-muted">
-        <span className="truncate">{label}</span>
-      </p>
-    );
-  return (
-    <div className="min-w-0 pb-1">
-      <Popover.Root
-        onOpenChange={(open) => {
-          if (open) void preferences.loadCatalog();
-        }}
-      >
-        <Popover.Trigger
-          type="button"
-          disabled={disabled || choice.busy}
-          aria-label="Choose text model for this conversation"
-          className="inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-full px-2 text-sm font-medium text-muted hover:bg-soft hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50 pointer-coarse:min-h-11"
-        >
-          <span className="truncate">{label}</span>
-          <ChevronDown className="size-4 shrink-0" aria-hidden="true" />
-        </Popover.Trigger>
-        <Popover.Portal>
-          <TextModelMenu preferences={preferences} selection={selection} />
-        </Popover.Portal>
-      </Popover.Root>
-    </div>
-  );
+export function hasTextChoice(selection: Selection) {
+  return !!selection.model || selection.choice.loading || !!selection.choice.problem;
 }
 
-function TextModelMenu({
+export function textLabel(selection: Selection) {
+  return selection.model ?? 'Text model';
+}
+
+/** Text replies choose independently from call reasoning, even on a shared connection. */
+export function TextModelPanel({
   preferences,
   selection,
 }: {
@@ -94,15 +59,7 @@ function TextModelMenu({
   selection: Selection;
 }) {
   return (
-    <Popover.Content
-      side="top"
-      align="start"
-      sideOffset={8}
-      collisionPadding={16}
-      aria-label="Text model for this conversation"
-      className="z-[60] w-[min(21rem,calc(100vw-2rem))] space-y-3 rounded-2xl border border-line bg-raise p-4 text-ink shadow-lg max-h-[var(--radix-popover-content-available-height)] overflow-y-auto"
-    >
-      <p className="text-sm font-medium">Text model for this conversation</p>
+    <div className="space-y-3">
       <p className="text-sm text-muted">
         Applies to the next text reply, including attachments. Accepted messages keep their model.
         Calls and agent tasks keep their own models.
@@ -115,7 +72,7 @@ function TextModelMenu({
           Current conversation choice: {selection.override}
         </p>
       )}
-    </Popover.Content>
+    </div>
   );
 }
 

@@ -105,7 +105,7 @@ async function send(page: Page, withImage: boolean) {
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       return canvas.toDataURL('image/png').split(',')[1]!;
     });
-    await page.locator('input[type=file]').setInputFiles({
+    await page.getByLabel('Choose files', { exact: true }).setInputFiles({
       name: 'photo.png',
       mimeType: 'image/png',
       buffer: Buffer.from(png, 'base64'),
@@ -158,7 +158,7 @@ for (const provider of ['GPT-Live', 'Gemini Live']) {
       const releaseSnapshot = Promise.withResolvers<void>();
       let imageLoad = Promise.withResolvers<void>();
       try {
-        const page = await browser.newPage({ viewport: { width: 1100, height: 720 } });
+        const page = await browser.newPage({ viewport: { width: 1100, height: 800 } });
         page.setDefaultTimeout(5000);
         await page.addInitScript(() => {
           navigator.mediaDevices.getUserMedia = () => {

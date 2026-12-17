@@ -1,4 +1,4 @@
-import type { LiveTool, McpToolReload } from '@ovh/core/contracts';
+import type { LiveTool, McpObservation, McpToolReload } from '@ovh/core/contracts';
 import type { replaceableLive } from './replaceable-live';
 import type { toolServices } from './tools';
 
@@ -101,6 +101,7 @@ export function mcpVoiceSettings(
       const catalog = await services.reloadMcpTools(name, signal);
       return catalog?.status === 'ready' ? voice.update(name, catalog) : catalog;
     },
+    recordMcpProbe: (event: McpObservation) => services.mcp.recordProbe(event),
     withdrawMcpTools: (name: string) =>
       voice.update(name, { status: 'ready', tools: [], added: [], updated: [], removed: [] }),
   };

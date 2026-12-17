@@ -13,6 +13,7 @@ import type {
   McpTaskTarget,
   McpTasksInput,
   McpTaskCancelInput,
+  McpObservation,
   McpReloadedTool,
   ResolvedSources,
   ToolExecutionContext,
@@ -118,6 +119,10 @@ export class McpTools implements McpCall {
     // The recovered client is never an available route for new tools.
     this.disabled.add(server);
     return this.client(saved);
+  }
+  /** A status check's own short-lived client reports into this conversation's log. */
+  recordProbe(event: McpObservation): void {
+    this.runtime.observe?.({ ...event, origin: 'probe' });
   }
   warmCatalog(): void {
     for (const server of this.servers.values()) {

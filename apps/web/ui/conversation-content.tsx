@@ -17,7 +17,7 @@ import { type LivePreferences } from './live-preferences';
 import { Thread } from './thread';
 import { useInput } from './use-input';
 import type { Workspace } from './workspace';
-import { type Panels } from './workspace-panels';
+import { rareActions, type Panels } from './workspace-panels';
 
 function Waiting({ ws, panels }: { ws: Workspace; panels: Panels }) {
   const first = ws.board.loose[0] ?? ws.board.tasks.flatMap((task) => task.approvals)[0];
@@ -92,12 +92,13 @@ function callInView(ws: Workspace, activeConversation: string | undefined) {
 
 /** The conversation in view, or a quiet page when it cannot be shown. */
 export function Content(props: ContentProps) {
-  const { ws, ports, answer, livePreferences, setupPanel } = props;
+  const { ws, ports, answer, livePreferences, setupPanel, panels, auth } = props;
   const { route } = ports.env;
   // Every conversation's draft lives here, so the quiet page costs none of them.
   const { draft, attach, asked } = useInput(ports, ws, answer);
   const input = {
     draft,
+    actions: rareActions(panels, Boolean(auth && auth !== 'signed-out' && !ws.signInRequired)),
     ...(asked ? { asked } : {}),
     touch: useMedia(ports, touchQuery),
     livePreferences,
