@@ -69,7 +69,6 @@ function HomeContent({
         busy={ws.calling || reported}
         callReported={reported}
         start={() => ws.start()}
-        cancel={ws.call.finish}
       />
       <DockStack>{dock}</DockStack>
     </DropZone>

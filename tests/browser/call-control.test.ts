@@ -324,7 +324,6 @@ test('phone call dock keeps live work and routes each answer to its own request'
     await panel.getByText('Which sample should the report use?').waitFor();
     await panel.getByText('Read the sample file?').waitFor();
     expect(await panel.getByText('/test/readings.txt', { exact: false }).isVisible()).toBe(true);
-    await dock.getByRole('button', { name: 'Unmute microphone' }).isVisible();
     const reply = panel.getByRole('textbox', { name: 'Your answer' });
     await reply.fill('Use the blue sample.');
     await phone.keyboard.press('Escape');

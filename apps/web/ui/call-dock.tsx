@@ -36,7 +36,7 @@ type KeyProps = Omit<ComponentProps<'button'>, 'children'> & {
 };
 
 /** A large round key with a word under it. The word is hidden where there is no room. */
-export function DockKey({ label, text, icon: Icon, tone, className, ...props }: KeyProps) {
+function DockKey({ label, text, icon: Icon, tone, className, ...props }: KeyProps) {
   return (
     <button
       type="button"
@@ -82,6 +82,36 @@ function DockStatus({
   );
 }
 
+function CallKeys({ model, ws }: { model: DockModel; ws: Workspace }) {
+  const { muted, audio } = model;
+  const live = model.phase === 'live';
+  const resume = audio !== 'ok';
+  return (
+    <>
+      {live && (
+        <DockKey
+          label={muted ? 'Unmute microphone' : 'Mute microphone'}
+          text={muted ? 'Mic off' : 'Mic'}
+          icon={muted ? MicOff : Mic}
+          aria-pressed={muted}
+          {...(muted ? { tone: 'off' as const } : {})}
+          onClick={ws.toggleMute}
+        />
+      )}
+      {(live || resume) && (
+        <DockKey
+          label={resume ? 'Resume audio' : 'Sound'}
+          text={resume ? 'Resume' : 'Sound'}
+          icon={resume ? VolumeX : Volume2}
+          disabled={!resume}
+          {...(resume ? { tone: 'ask' as const } : {})}
+          onClick={ws.call.resumeAudio}
+        />
+      )}
+    </>
+  );
+}
+
 function Controls({
   model,
   ws,
@@ -93,34 +123,13 @@ function Controls({
   details: ((trigger: ReactNode) => ReactNode) | undefined;
   end: () => void;
 }) {
-  const { phase, muted, audio, ending } = model;
-  const live = phase === 'live';
-  const resume = audio !== 'ok';
-  const connecting = phase === 'connecting';
+  const connecting = model.phase === 'connecting';
+  const { ending } = model;
   return (
     <div role="group" aria-label="Call controls" className="call-dock-keys">
       <div className="call-dock-main">
-        {live && (
-          <>
-            <DockKey
-              label={muted ? 'Unmute microphone' : 'Mute microphone'}
-              text={muted ? 'Mic off' : 'Mic'}
-              icon={muted ? MicOff : Mic}
-              aria-pressed={muted}
-              {...(muted ? { tone: 'off' as const } : {})}
-              onClick={ws.toggleMute}
-            />
-            <DockKey
-              label={resume ? 'Resume audio' : 'Sound'}
-              text={resume ? 'Resume' : 'Sound'}
-              icon={resume ? VolumeX : Volume2}
-              disabled={!resume}
-              {...(resume ? { tone: 'ask' as const } : {})}
-              onClick={ws.call.resumeAudio}
-            />
-          </>
-        )}
-        {details?.(<DockKey label="Call time and cost" text="More" icon={Ellipsis} />)}
+        <CallKeys model={model} ws={ws} />
+        {details?.(<DockKey label="More" text="More" icon={Ellipsis} />)}
       </div>
       <DockKey
         label={connecting ? 'Cancel' : 'End call'}
@@ -144,6 +153,7 @@ export function CallDock({
   ws,
   env,
   details,
+  requests,
 }: {
   model: DockModel;
   status: Reading;
@@ -151,6 +161,8 @@ export function CallDock({
   env: BrowserEnv;
   /** The time and cost of the call's conversation, opened from a trigger. */
   details: ((trigger: ReactNode) => ReactNode) | undefined;
+  /** Opens the requests that wait in the call's conversation, from a view that does not show them. */
+  requests: { label: string; open: () => void } | undefined;
 }) {
   const { call, elsewhere, conversationId } = model;
   const failed = call !== null && status.failedEnd === call.id;
@@ -160,23 +172,21 @@ export function CallDock({
         <div className="call-dock-line">
           <DockStatus model={model} status={status} env={env} />
           {model.speaking && (
-            <Button
-              size="sm"
-              className="call-dock-stop"
-              aria-label="Interrupt"
-              onClick={() => ws.call.stopPlayback()}
-            >
+            <Button className="call-dock-stop" onClick={() => ws.call.stopPlayback()}>
               <Square className="size-4" aria-hidden="true" />
-              <span>Stop</span>
+              <span>Interrupt</span>
             </Button>
           )}
         </div>
+        {elsewhere && requests && (
+          <p className="call-dock-where">
+            <Button onClick={requests.open}>{requests.label}</Button>
+          </p>
+        )}
         {elsewhere && conversationId && (
           <p className="call-dock-where">
             <span>Your call is in another conversation</span>
-            <Button size="sm" onClick={() => ws.open(conversationId)}>
-              Go to call
-            </Button>
+            <Button onClick={() => ws.open(conversationId)}>Go to call</Button>
           </p>
         )}
         <Controls

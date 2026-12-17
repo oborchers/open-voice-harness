@@ -22,7 +22,7 @@ export interface DockReading {
   ending: boolean;
 }
 
-export type AudioHealth = 'ok' | 'paused' | 'failed';
+type AudioHealth = 'ok' | 'paused' | 'failed';
 
 export interface DockModel {
   call: DisplayedCall | null;

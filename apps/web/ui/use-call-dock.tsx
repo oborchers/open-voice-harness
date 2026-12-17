@@ -37,6 +37,20 @@ function usageDetails(ports: Ports, ws: Workspace, authorized: boolean, id: stri
   );
 }
 
+/** Questions and approvals wait in the call's conversation; one tap leads to them from anywhere. */
+function waitingRequests(ws: Workspace, id: string | undefined, showTasks: () => void) {
+  const { waiting } = ws.selectedBoard;
+  if (!id || !waiting || id !== ws.live) return undefined;
+  const first = ws.selectedBoard.loose[0] ?? ws.selectedBoard.tasks.flatMap((t) => t.approvals)[0];
+  return {
+    label: `Waiting for ${first?.kind === 'permission' ? 'approval' : 'an answer'}`,
+    open: () => {
+      ws.open(id);
+      showTasks();
+    },
+  };
+}
+
 export function useCallDock({
   ports,
   ws,
@@ -44,6 +58,7 @@ export function useCallDock({
   inSettings,
   costSettingsOpen,
   openCostSettings,
+  showTasks,
 }: {
   ports: Ports;
   ws: Workspace;
@@ -51,6 +66,7 @@ export function useCallDock({
   inSettings: boolean;
   costSettingsOpen: boolean;
   openCostSettings: (path: string) => void;
+  showTasks: () => void;
 }) {
   const authorized = !ws.signInRequired && (auth === 'signed-in' || auth === 'none');
   const activeCall = titledCall(useActiveCall(ports, authorized, ws.callStatusRevision), ws);
@@ -108,6 +124,7 @@ export function useCallDock({
         ws={ws}
         env={ports.env}
         details={usageDetails(ports, ws, authorized, model.conversationId)}
+        requests={waitingRequests(ws, model.conversationId, showTasks)}
       />
     ),
     displayedCall: activeCall.stale ? null : reported,

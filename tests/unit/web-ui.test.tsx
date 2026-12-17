@@ -177,7 +177,7 @@ test('conversation usage preserves the amount and billing route of a new source'
     });
   await render(app);
   await click('Start conversation');
-  await click('Call time and cost');
+  await click('More');
   expect(
     document.querySelector('[role="dialog"][aria-label="Call time and cost"]')?.textContent,
   ).toContain('Direct cost');
@@ -219,7 +219,7 @@ test('usage refresh waits for visibility, preserves the last reading on network 
   };
   await render(app);
   await click('Start conversation');
-  await click('Call time and cost');
+  await click('More');
   expect(page()).toContain('Loading conversation usage');
   expect(requests).toBe(0);
   visible = true;
@@ -292,7 +292,7 @@ test('partial usage keeps recorded time, tiny amounts, measured zero and gaps di
     });
   await render(app);
   await click('Start conversation');
-  await click('Call time and cost');
+  await click('More');
   expect(page()).toContain('All calls here0:42 recorded');
   expect(page()).toContain('Estimated <');
   expect(page()).toContain('(partial)');
@@ -4882,11 +4882,12 @@ test('the header carries no title and a running call shows its duration once', a
   // The title opens the history: it comes before the transcript in the same scrolling area.
   expect(title.compareDocumentPosition(log) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(title.closest('header')).toBeNull();
-  // One trigger, in the call bar while the call runs here.
-  const triggers = () => all().filter((n) => n.getAttribute('aria-label') === 'Call time and cost');
+  // One trigger, in the dock while the call runs here.
+  const triggers = () => all().filter((n) => n.getAttribute('aria-label') === 'More');
   expect(triggers()).toHaveLength(1);
   expect(triggers()[0]!.closest('section[aria-label="Current call"]')).not.toBeNull();
-  await click('Call time and cost');
+  expect(named('Call time and cost')).toBeUndefined();
+  await click('More');
   expect(page()).toContain('0:12');
   expect(document.querySelectorAll('[aria-label="Call duration"]')).toHaveLength(1);
   expect(page()).not.toContain('Total call time');

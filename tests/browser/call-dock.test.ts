@@ -65,7 +65,7 @@ const sizes = [
 ];
 
 const dock = (page: Page) => page.getByRole('region', { name: 'Current call' });
-const keyNames = ['Mute microphone', 'Sound', 'Call time and cost', 'End call'];
+const keyNames = ['Mute microphone', 'Sound', 'More', 'End call'];
 const rect = async (locator: ReturnType<Page['locator']>) => (await locator.boundingBox())!;
 const disc = (page: Page, name: string) =>
   dock(page).getByRole('button', { name, exact: true }).locator('.call-dock-disc');
@@ -96,10 +96,15 @@ test('the call dock keeps its keys, the history and the field in reach at every 
   try {
     for (const size of sizes) {
       const tag = `${size.width}x${size.height}`;
-      const page = await browser.newPage({ baseURL: runtime.url, viewport: size });
+      // The keyboard shrinks the visible area after the page has opened.
+      const page = await browser.newPage({
+        baseURL: runtime.url,
+        viewport: { width: size.width, height: size.height === 420 ? 844 : size.height },
+      });
       page.setDefaultTimeout(7500);
       await page.addInitScript(simulatedAudio);
       await start(page);
+      if (size.height === 420) await page.setViewportSize(size);
       const field = page.getByRole('textbox', { name: 'Message' });
       const phone = size.width < 700;
       const keyboard = phone && size.height < 520;
@@ -135,7 +140,7 @@ test('the call dock keeps its keys, the history and the field in reach at every 
         expect(Math.abs(inner.x - frame.x)).toBeLessThanOrEqual(1);
         expect(Math.abs(inner.x + inner.width - (frame.x + frame.width))).toBeLessThanOrEqual(1);
         expect(inner.y + inner.height).toBeLessThanOrEqual(frame.y);
-        const more = await rect(dock(page).getByRole('button', { name: 'Call time and cost' }));
+        const more = await rect(dock(page).getByRole('button', { name: 'More', exact: true }));
         const end = await rect(dock(page).getByRole('button', { name: 'End call', exact: true }));
         expect(end.x - (more.x + more.width)).toBeGreaterThanOrEqual(48);
       }
