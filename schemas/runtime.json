@@ -12166,7 +12166,7 @@
   "x-mcp": {
     "mcp_list": {
       "input": "McpListInput",
-      "description": "List configured MCP servers and their catalog revisions without connecting."
+      "description": "List configured MCP servers and their catalog revisions without connecting. This does not retry failed delivery or recover a connection."
     },
     "mcp_discover": {
       "input": "McpDiscoverInput",
@@ -12174,7 +12174,7 @@
     },
     "mcp_call": {
       "input": "McpCallInput",
-      "description": "Call a qualified name from any visited page in the active MCP catalog. Encode its schema-validated arguments as JSON. Use mcp_result to continue a large result."
+      "description": "Call a qualified MCP tool with JSON arguments. New authorized access can recover its HTTP catalog. Changed definitions or accounts require a new call. not_sent means no dispatch; unknown may have executed, never replay it. Do not promise later delivery without a saved task. Use mcp_result for large results."
     },
     "mcp_context": {
       "input": "McpContextInput",

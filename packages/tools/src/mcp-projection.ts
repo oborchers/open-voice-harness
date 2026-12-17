@@ -1,7 +1,25 @@
-import type { JsonValue } from '@ovh/core/contracts';
+import type { ValidateFunction } from 'ajv';
+import type { JsonValue, McpServerConfig } from '@ovh/core/contracts';
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { McpClient } from './mcp-client';
 import { providerSchema, type Tools } from './registry';
+
+export function selectedTool(config: McpServerConfig, name: string): boolean {
+  return (
+    (!config.enabled_tools || config.enabled_tools.includes(name)) &&
+    !config.disabled_tools?.includes(name)
+  );
+}
+export interface McpRoute {
+  server: McpClient;
+  tool: string;
+  displayName?: string;
+  description: string | undefined;
+  schema: Tool['inputSchema'];
+  approvalKey: string;
+  projectedBytes: number;
+  validate?: ValidateFunction;
+}
 
 export function mcpProjection(
   server: McpClient,
@@ -55,4 +73,37 @@ function withoutAnnotations(schema: JsonValue): JsonValue {
   const alternatives = result['anyOf'];
   if (Array.isArray(alternatives)) result['anyOf'] = alternatives.map(withoutAnnotations);
   return result;
+}
+
+/** Old direct handlers remain guarded while a paginated recovery is in progress. */
+export function forgetMcpRoutes(
+  server: McpClient,
+  routes: Map<string, McpRoute>,
+  invalidated: Map<string, McpRoute>,
+  registry: Tools | undefined,
+  recoverable: boolean,
+): void {
+  if (!recoverable) clearInvalidatedMcpRoutes(server, new Map(), invalidated, registry);
+  for (const [name, route] of routes) {
+    if (route.server !== server) continue;
+    const source = `mcp:${server.source.name}/${route.tool}`;
+    if (recoverable) {
+      registry?.withdrawTool(name, source);
+      invalidated.set(name, route);
+    } else registry?.removeTool(name, source);
+    routes.delete(name);
+  }
+}
+
+export function clearInvalidatedMcpRoutes(
+  server: McpClient,
+  routes: Map<string, McpRoute>,
+  invalidated: Map<string, McpRoute>,
+  registry?: Tools,
+): void {
+  for (const [name, route] of invalidated) {
+    if (route.server !== server) continue;
+    if (!routes.has(name)) registry?.removeTool(name, `mcp:${server.source.name}/${route.tool}`);
+    invalidated.delete(name);
+  }
 }

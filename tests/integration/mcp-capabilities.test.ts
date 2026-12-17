@@ -411,7 +411,7 @@ test('MCP cannot execute a replacement tool while approval for its previous defi
   approve.resolve();
   expect(outcome(await pending)).toMatchObject({
     status: 'failed',
-    result: { reason: 'MCP tool definition changed during approval' },
+    result: { reason: 'MCP tool definition or account changed during approval' },
   });
   expect(peer.requests.filter(({ method }) => method === 'tools/call')).toHaveLength(0);
 });

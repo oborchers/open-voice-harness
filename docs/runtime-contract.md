@@ -2355,6 +2355,28 @@ They retain the same qualified hook target and external envelope. Their
 cancellation scope is the harness session, so provider-generation changes do
 not discard a pending background result. Voice calls retain generation fencing. Include
 `mcp_call` in the profile tool allowlist for external agents.
+After a lost HTTP session, the next authorized access to a previously discovered
+function rediscovers only its server. Concurrent accesses share one catalog
+read and its discovery permission decision. Each action still passes its own
+permission check. Cancelling one caller does not cancel other waiters. The
+catalog read is cancelled when no callers remain. Discovery still requires the
+profile permission and hooks. Recovery validates the new schema and checks the
+definition, endpoint and account fingerprint against the permission decision
+for that call. OAuth token renewal within the same account preserves that
+identity. Signing in to another account requires a new action permission check. A changed definition or removed tool leaves
+the action unsent. A new call must pass the current permission checks.
+Previously offered direct functions retain a guarded recovery handler while
+their stale declarations are absent from new catalogs.
+
+Recovery never repeats `tools/call`. An action accepted before its response is
+lost remains `unknown`. A local recovery failure reports `delivery: not_sent`.
+The assistant must report missing or uncertain delivery and must not promise
+later delivery without a saved task. Recovery does not resend old answers or
+approvals, renew the voice call, select a conversation or restart other servers.
+`mcp_list` remains a local status read. Authentication failures require a valid
+grant through the existing sign-in flow. The client's reconnect backoff remains
+in force.
+
 The execution port returns
 `structuredContent` or decodes a single JSON text result for the agent adapter.
 Voice tool calls expose complete MCP results inline or through a session-local continuation.

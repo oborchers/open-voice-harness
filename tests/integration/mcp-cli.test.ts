@@ -221,12 +221,14 @@ transport="extension"
   await run('list', '--json');
   const listing = JSON.parse(String(output.mock.lastCall?.[0])) as { servers: object[] };
   expect(listing.servers[0]).toEqual({ name: 'chief', transport: 'http', status: 'ok' });
+  const callsBeforeLogout = peer.counts.call;
   await run('logout', 'chief');
   expect(existsSync(grant)).toBe(false);
-  expect(await app.mcp.invoke('chief__echo', { text: 'after logout' })).toEqual({
+  expect(await app.mcp.invoke('chief__echo', { text: 'after logout' })).toMatchObject({
     status: 'needs auth',
     delivery: 'not_sent',
   });
+  expect(peer.counts.call).toBe(callsBeforeLogout);
   await run('logout', 'chief');
   await run('list');
   expect(output).toHaveBeenLastCalledWith('"unsupported"\tunsupported\terror');

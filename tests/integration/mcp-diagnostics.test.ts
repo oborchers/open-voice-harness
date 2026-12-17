@@ -124,13 +124,14 @@ test('idle session loss and real recovery appear in the offline report without s
   await remote.resumed;
   await lost.promise;
   expect(app.mcp.list()).toMatchObject([{ status: 'unavailable' }]);
-  expect((await invoke()).status).toBe('unavailable');
+  expect(
+    outcome(await app.tools.invoke('mcp_call', { name: 'remote__absent', arguments: '{}' })).status,
+  ).toBe('unavailable');
   const before = app.store.events(0).filter(({ type }) => type === 'mcp.observation').length;
   const counts = { ...remote.counts };
   for (let i = 0; i < 3; i++) await app.tools.invoke('mcp_list', {});
   expect(remote.counts).toEqual(counts);
   expect(app.store.events(0).filter(({ type }) => type === 'mcp.observation')).toHaveLength(before);
-  await app.mcp.discover('remote');
   expect((await invoke()).status).toBe('succeeded');
   expect(remote.counts.call).toBe(2);
   expect(remote.counts.initialize).toBe(2);

@@ -1,0 +1,110 @@
+import type { JsonValue, ToolInvocation } from '@ovh/core/contracts';
+import type { Tool } from '@modelcontextprotocol/sdk/types.js';
+import type { ValidateFunction } from 'ajv';
+import type { McpClient } from './mcp-client';
+
+function fields(value: JsonValue): Record<string, JsonValue> {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+}
+
+type Discover = (server: string, signal?: AbortSignal, cursor?: string) => Promise<JsonValue>;
+interface Recovery {
+  controller: AbortController;
+  work: Promise<JsonValue | undefined>;
+  users: number;
+}
+
+/** Coalesce catalog reads only. A recovery never stores or repeats an action. */
+export class McpRecovery {
+  private readonly pending = new Map<McpClient, Recovery>();
+  constructor(
+    private readonly discover: Discover,
+    private readonly gate?: ToolInvocation,
+  ) {}
+  active(server: McpClient): boolean {
+    return this.pending.has(server);
+  }
+  async recover(server: McpClient, signal?: AbortSignal): Promise<JsonValue | undefined> {
+    signal?.throwIfAborted();
+    let pending = this.pending.get(server);
+    if (!pending || pending.controller.signal.aborted) {
+      const controller = new AbortController();
+      const recovery: Recovery = {
+        controller,
+        users: 0,
+        work: this.recoverCatalog(server, controller.signal).finally(() => {
+          if (this.pending.get(server) === recovery) this.pending.delete(server);
+        }),
+      };
+      this.pending.set(server, recovery);
+      pending = recovery;
+    }
+    return waitForRecovery(pending, signal);
+  }
+  private async recoverCatalog(server: McpClient, signal?: AbortSignal) {
+    const cursors = new Set<string>();
+    let cursor: string | null = null;
+    do {
+      const input = { server: server.source.name, cursor };
+      const result = this.gate
+        ? (JSON.parse(
+            (await this.gate.invoke('mcp_discover', input, undefined, true, signal)).text,
+          ) as {
+            status: string;
+            result: JsonValue;
+          })
+        : {
+            status: 'succeeded',
+            result: await this.discover(input.server, signal, cursor ?? undefined),
+          };
+      if (result.status !== 'succeeded')
+        return {
+          status: result.status === 'denied' ? 'failed' : result.status,
+          reason: 'MCP catalog recovery was not authorized or failed',
+        };
+      const page = fields(result.result);
+      if (page['status'] !== 'ready')
+        return { status: page['status'] === 'needs auth' ? 'needs auth' : 'unavailable' };
+      cursor = typeof page['nextCursor'] === 'string' ? page['nextCursor'] : null;
+      if (cursor !== null) {
+        if (cursors.has(cursor)) return { status: 'failed', reason: 'MCP repeated cursor' };
+        cursors.add(cursor);
+      }
+    } while (cursor !== null);
+  }
+}
+
+async function waitForRecovery(recovery: Recovery, signal?: AbortSignal) {
+  recovery.users++;
+  const cancelled = Promise.withResolvers<never>();
+  const abort = () => cancelled.reject(signal?.reason);
+  signal?.addEventListener('abort', abort, { once: true });
+  try {
+    return await Promise.race([recovery.work, cancelled.promise]);
+  } finally {
+    signal?.removeEventListener('abort', abort);
+    if (--recovery.users === 0) recovery.controller.abort();
+  }
+}
+
+interface RetryableRoute {
+  tool: string;
+  schema: Tool['inputSchema'];
+  validate?: ValidateFunction;
+}
+
+/** These tools define request_id as an idempotency key. Other MCP tools are never replayed. */
+export function retryableArguments(
+  route: RetryableRoute,
+  input: JsonValue,
+  callId: string,
+): JsonValue | undefined {
+  if (
+    !['ask_session', 'ask_chief'].includes(route.tool) ||
+    !route.schema.properties?.['request_id']
+  )
+    return;
+  const args = fields(input);
+  const effective = { ...args, request_id: args['request_id'] ?? callId };
+  return route.validate?.(effective) ? effective : undefined;
+}
