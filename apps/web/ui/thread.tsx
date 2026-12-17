@@ -122,6 +122,7 @@ export function Thread({
   sentCount,
   empty,
   footer,
+  head,
 }: {
   ports: Ports;
   files: Workspace['files'];
@@ -134,6 +135,8 @@ export function Thread({
   sentCount: number;
   empty: string;
   footer?: ReactNode;
+  /** The title and its details, at the start of the history. */
+  head?: ReactNode;
 }) {
   const { env } = ports;
   const { conversation } = files;
@@ -172,6 +175,7 @@ export function Thread({
               aria-label="Transcript"
               className="mx-auto flex w-full max-w-3xl flex-col gap-6 pt-6 pb-4"
             >
+              {head}
               {!items.length && <p className="py-8 text-center text-sm text-muted">{empty}</p>}
               <ThreadPrimitive.Messages components={{ UserMessage, AssistantMessage }} />
               {footer}

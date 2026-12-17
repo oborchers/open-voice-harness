@@ -11,7 +11,8 @@ import { AudioRecovery } from './device-options';
 import { CallElsewhere } from './call-elsewhere';
 import { useCallView } from './call-view';
 import { Composer } from './composer';
-import { ConversationUsagePanel } from './conversation-usage';
+import { ConversationDetails } from './conversation-usage';
+import { ConversationHead } from './conversation-head';
 import { DeleteDialog } from './delete-dialog';
 import { Drawer } from './drawer';
 import { DropZone } from './drop-zone';
@@ -162,6 +163,22 @@ function Content({
         sentCount={ws.sentCount}
         empty={emptyText(ws, here)}
         footer={<Waiting ws={ws} panels={panels} />}
+        head={
+          <ConversationHead
+            title={ws.title}
+            details={
+              auth && auth !== 'signed-out' ? (
+                <ConversationDetails
+                  key={`usage:${viewed}`}
+                  ports={ports}
+                  id={viewed}
+                  calling={activeConversation === viewed}
+                  revision={ws.callStatusRevision}
+                />
+              ) : undefined
+            }
+          />
+        }
       />
       {writable ? (
         <Composer
@@ -403,7 +420,6 @@ function WorkspaceHeader({
       tasksButton={tasksButton}
       {...(inbox && { inbox })}
       tasksOpen={panels.tasksOpen}
-      title={ws.title}
       board={ws.board}
       otherActivity={ws.activityElsewhere}
       context={viewedCallContext(ws)}
@@ -530,15 +546,6 @@ function WorkspaceView({ ports, theme, ws, setupHint, finishAgents }: WorkspaceV
           {setupHint}
           <AnswerNotice {...answerFeedback} />
           <AudioRecovery state={ws.state} resume={ws.call.resumeAudio} />
-          {ws.viewed && auth && auth !== 'signed-out' && (
-            <ConversationUsagePanel
-              key={`usage:${ws.viewed}`}
-              ports={ports}
-              id={ws.viewed}
-              calling={activeConversation === ws.viewed}
-              revision={ws.callStatusRevision}
-            />
-          )}
           <Content
             {...{ ws, panels, ports, answer, auth, livePreferences, activeConversation }}
             setupPanel={

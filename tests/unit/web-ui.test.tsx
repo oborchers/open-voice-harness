@@ -178,11 +178,10 @@ test('conversation usage preserves the amount and billing route of a new source'
     });
   await render(app);
   await click('Start conversation');
-  const summary = all().find(
-    (node) => node.tagName === 'SUMMARY' && node.textContent.includes('Conversation usage'),
+  await click('Call time and cost');
+  expect(document.querySelector('[aria-label="Call time and cost"]')?.textContent).toContain(
+    'Direct cost',
   );
-  expect(summary?.textContent).toContain('Direct cost unavailable');
-  await push(() => summary!.click());
   const breakdown = document.querySelector('[aria-label="Usage breakdown"]');
   expect(breakdown?.textContent).toContain('Other usage');
   expect(breakdown?.textContent).toContain('Billed separately by agent');
@@ -221,6 +220,7 @@ test('usage refresh waits for visibility, preserves the last reading on network 
   };
   await render(app);
   await click('Start conversation');
+  await click('Call time and cost');
   expect(page()).toContain('Loading conversation usage');
   expect(requests).toBe(0);
   visible = true;
@@ -228,22 +228,22 @@ test('usage refresh waits for visibility, preserves the last reading on network 
   await push(app.env.tick);
   expect(requests).toBe(1);
   await push(() => resolve(usageReading));
-  expect(page()).toContain('Total call time 0:12');
-  expect(page()).toContain('Estimated direct cost');
+  expect(page()).toContain('All calls here0:12');
+  expect(page()).toContain('Estimated');
 
   next = () => Promise.reject(new Error('Network failed'));
   await push(app.env.tick);
   expect(page()).toContain('Last available reading');
-  expect(page()).toContain('Estimated direct cost');
+  expect(page()).toContain('Estimated');
 
   next = () => Promise.reject(new ApiError(403));
   await push(app.env.tick);
   expect(page()).toContain('Conversation usage is unavailable');
-  expect(page()).not.toContain('Estimated direct cost');
+  expect(page()).not.toContain('Estimated');
 
   next = () => Promise.resolve(usageReading);
   await push(app.env.tick);
-  expect(page()).toContain('Estimated direct cost');
+  expect(page()).toContain('Estimated');
   expect(page()).not.toContain('Last available reading');
 });
 
@@ -293,8 +293,9 @@ test('partial usage keeps recorded time, tiny amounts, measured zero and gaps di
     });
   await render(app);
   await click('Start conversation');
-  expect(page()).toContain('Total call time 0:42 recorded');
-  expect(page()).toContain('Estimated direct cost <');
+  await click('Call time and cost');
+  expect(page()).toContain('All calls here0:42 recorded');
+  expect(page()).toContain('Estimated <');
   expect(page()).toContain('(partial)');
   expect(page()).toContain('Some call time could not be recovered');
   expect(page()).toContain('Some direct costs are missing');
@@ -315,8 +316,8 @@ test('partial usage keeps recorded time, tiny amounts, measured zero and gaps di
       costs: { ...usageReading.costs, knownUsd: null, complete: false },
     });
   await push(app.env.tick);
-  expect(page()).toContain('Total call time Unavailable');
-  expect(page()).toContain('Direct cost unavailable');
+  expect(page()).toContain('All calls hereUnavailable');
+  expect(page()).toContain('Direct costUnavailable');
 });
 
 test('the local call view keeps microphone, output, warnings and input with their owner', async () => {
@@ -473,11 +474,11 @@ test('a hidden workspace refreshes on return and keeps an uncertain hangup visib
   expect(app.log).not.toContain('finish');
 });
 
-test('revoked sign-in clears the call title while a network error retains it', async () => {
+test('revoked sign-in clears the call while a network error retains it', async () => {
   const app = fakes();
   app.auth = 'signed-in';
   let issue: Error | undefined;
-  const title = 'Project handover call';
+  const title = 'Call in progress';
   app.ports.api.callStatus = () =>
     issue
       ? Promise.reject(issue)
@@ -485,7 +486,7 @@ test('revoked sign-in clears the call title while a network error retains it', a
           call: {
             id: 'ongoing',
             conversationId: conversationId(2),
-            title,
+            title: 'Project handover call',
             state: 'ready',
             durationSeconds: 30,
           },
@@ -495,7 +496,7 @@ test('revoked sign-in clears the call title while a network error retains it', a
   issue = new Error('Offline');
   await push(app.env.refreshPage);
   expect(page()).toContain('Call status unavailable');
-  expect(page()).toContain(title);
+  expect(page()).toContain('0:30');
 
   for (const status of [401, 403]) {
     issue = new ApiError(status);
@@ -605,12 +606,12 @@ test('opening a conversation only reads it; Resume selects it and starts the cal
   expect(app.log).toContain('resume 2');
   expect(page()).toContain('Listening');
   await click('New conversation');
-  expect(page()).toContain('Call in progress');
+  expect(page()).toContain('Your call is in another conversation');
   expect(get('Start conversation').hasAttribute('disabled')).toBe(true);
-  await click('Back to call');
+  await click('Go to call');
   expect(page()).toContain('Write the notes');
   await click('Import test');
-  expect(page()).toContain('Call in progress');
+  expect(page()).toContain('Your call is in another conversation');
   await click('End call');
   expect(app.log).toContain('finish');
   await click('Show older');
@@ -1084,7 +1085,7 @@ test('the line in the transcript steps back while the task panel is open', async
   expect(named('An agent is waiting for approval')).toBeUndefined();
   await click('New conversation');
   expect(named('Waiting in selected conversation: Import test')).toBeDefined();
-  await click('Back to call');
+  await click('Go to call');
   await click('Waiting for approval');
   expect(named('Waiting for approval')).toBeUndefined();
 });
@@ -1528,7 +1529,8 @@ test('a saved title updates a viewed live conversation and takes precedence over
   await push(() => app.events().event(spoken(entry(1, 4, 'user', 'Further voice transcript'))));
   await push(() => publishTitle(conversation, 5));
   expect(named('Options for New conversation')).toBeDefined();
-  expect(document.querySelector('header')?.textContent).toContain('New conversation');
+  expect(document.querySelector('h1')?.textContent).toContain('New conversation');
+  expect(document.querySelector('header')?.textContent).not.toContain('New conversation');
   expect(page()).toContain('Further voice transcript');
   expect(app.log.filter((line) => line.startsWith('resume'))).toEqual([]);
 });
@@ -3680,11 +3682,11 @@ test('a running call and the address survive the settings page', async () => {
   await openMenu(get('Settings'));
   await click('Voice and preferences');
   expect(app.ports.env.route.path()).toBe('/settings');
-  expect(page()).toContain('Call in progress');
+  expect(page()).toContain('Your call is in another conversation');
   await click('API keys');
   expect(app.ports.env.route.path()).toBe('/settings/api-keys');
   expect(app.log).not.toContain('finish');
-  await click('Back to call');
+  await click('Go to call');
   expect(app.ports.env.route.path()).toBe('/');
   expect(get('End call')).toBeDefined();
 });
@@ -4836,6 +4838,34 @@ test('search retries, pages with keyboard focus and opens a saved contribution w
   expect(page()).toContain('Recent');
 });
 
+test('the header carries no title and a running call shows its duration once', async () => {
+  const app = fakes();
+  const id = conversationId(1);
+  await app.ports.api.rename(id, 'Quarterly plan');
+  let call: CallStatus['call'] = null;
+  app.ports.api.callStatus = () => Promise.resolve({ call });
+  app.ports.api.conversationUsage = () =>
+    Promise.resolve({ ...usageReading, time: { ...usageReading.time, active: true } });
+  await render(app);
+  await click('Start conversation');
+  call = {
+    id: 'ongoing',
+    conversationId: id,
+    title: 'Quarterly plan',
+    state: 'ready',
+    durationSeconds: 30,
+  };
+  await push(app.env.refreshPage);
+  expect(document.querySelector('header')?.textContent).not.toContain('Quarterly plan');
+  expect(document.querySelector('header h1')).toBeNull();
+  expect(document.querySelector('h1')?.textContent).toBe('Quarterly plan');
+  await click('Call time and cost');
+  expect(document.querySelectorAll('[aria-label="Call duration"]')).toHaveLength(1);
+  expect(page()).not.toContain('Total call time');
+  expect(page()).toContain('All calls here');
+  expect(page()).not.toContain('Your call is in another conversation');
+});
+
 test('the call bar distinguishes an archived search hit from a same-title active call', async () => {
   const app = fakes([narrowQuery]);
   const archived = conversationId(2);
@@ -4881,10 +4911,11 @@ test('the call bar distinguishes an archived search hit from a same-title active
   expect(document.activeElement?.id).toBe('transcript-2');
   expect(named('Close conversations')).toBeUndefined();
   const bar = document.querySelector('section[aria-label="Current call"]')!;
-  expect(bar.textContent).toContain('Call in another conversation');
-  await click(`Return to call: ${title}`);
+  expect(bar.textContent).toContain('Your call is in another conversation');
+  expect(bar.textContent).not.toContain(title);
+  await click('Go to call');
   expect(page()).toContain('In the active conversation');
-  expect(bar.textContent).not.toContain('Call in another conversation');
+  expect(bar.textContent).not.toContain('Your call is in another conversation');
   expect(get('Open call view')).toBeDefined();
   expect(get('End call')).toBeDefined();
   expect(app.log.filter((line) => /^(resume|start|finish)/.test(line))).toEqual([]);
