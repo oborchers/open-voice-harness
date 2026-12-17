@@ -3242,6 +3242,62 @@ test('call audio recovery remains a separate tap from starting or ending the cal
   expect(named('Resume audio')).toBeUndefined();
 });
 
+test('settings keep a slim call line, audio recovery and the way back to the call', async () => {
+  const app = fakes();
+  let call: CallStatus['call'] = null;
+  app.ports.api.callStatus = () => Promise.resolve({ call });
+  const make = app.ports.createCall;
+  let update!: Parameters<typeof make>[0];
+  let resumed = 0;
+  app.ports.createCall = (changed) => {
+    update = changed;
+    return {
+      ...make(changed),
+      resumeAudio: () => {
+        resumed++;
+      },
+    };
+  };
+  await render(app);
+  await click('Start conversation');
+  await push(() => update({ phase: 'active', status: 'interrupted', audioInterrupted: true }));
+  await push(() => app.env.route.go('/settings/api-keys'));
+  // Before the server reports the call, settings offer the way back and the way out.
+  expect(page()).toContain('Call in progress');
+  expect(dock()).toBeNull();
+  await click('Resume audio');
+  expect(resumed).toBe(1);
+  await click('Go to call');
+  expect(app.env.route.path()).toBe(`/c/${conversationId(1)}`);
+  await push(() => app.env.route.go('/settings/api-keys'));
+  call = {
+    id: 'local',
+    conversationId: conversationId(1),
+    title: 'Release notes',
+    state: 'ready',
+    durationSeconds: 10,
+  };
+  await push(app.env.tick);
+  expect(document.querySelector('section[aria-label="Current call"]')!.textContent).toContain(
+    'Call in progress',
+  );
+  await click('End call');
+  expect(app.log.filter((line) => line === 'finish')).toHaveLength(1);
+});
+
+test('the dock leads to waiting requests from a conversation that is not the call', async () => {
+  const app = fakes();
+  await render(app);
+  await click('Start conversation');
+  await push(() => app.events().event(record(permission())));
+  await click('New conversation');
+  expect(dock().textContent).toContain('Your call is in another conversation');
+  expect(dock().textContent).toContain('Waiting for approval');
+  await click('Waiting for approval');
+  expect(page()).not.toContain('Your call is in another conversation');
+  expect(named('Waiting for approval')).toBeUndefined();
+});
+
 test('browser ports show test controls on iPhone or by request and report the launch mode', () => {
   const desktop = browserPorts();
   expect(desktop.device).toBeUndefined();
