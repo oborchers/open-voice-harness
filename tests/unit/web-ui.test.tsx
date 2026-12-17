@@ -4930,9 +4930,24 @@ test('the conversation menu in the head copies the link, renames, downloads and 
   expect(document.querySelector<HTMLInputElement>('#conversation-title')?.value).toBe(
     'Release notes',
   );
-  await click('Cancel');
+  const field = document.querySelector<HTMLInputElement>('#conversation-title')!;
+  await push(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+      field,
+      'Print run',
+    );
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await click('Save');
+  expect(app.log).toContain('rename');
+  expect(document.querySelector('h1')?.textContent).toBe('Print run');
   await menu('Call time and cost');
-  expect(document.querySelector('[role="dialog"][aria-label="Call time and cost"]')).not.toBeNull();
+  const details = () => document.querySelector('[role="dialog"][aria-label="Call time and cost"]');
+  expect(details()).not.toBeNull();
+  await push(() =>
+    details()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
+  );
+  expect(details()).toBeNull();
 });
 
 test('the call bar distinguishes an archived search hit from a same-title active call', async () => {
