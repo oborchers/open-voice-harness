@@ -24,7 +24,10 @@ test('unclassified outcomes and unknown execution remain readable in history', (
       results: { sinceCallEnd: {}, earlier: {}, unclassified: { unknown: 1 } },
       openQuestions: 0,
     });
-    expect(read({ ...overview, view: 'results' })).toMatchObject({ items: [] });
+    expect(read({ ...overview, view: 'results' })).toMatchObject({
+      items: [],
+      history: { count: 1, view: 'history', offset: 0, id: null },
+    });
     expect(read({ ...overview, view: 'history' })).toMatchObject({
       items: [{ taskId: id, state: 'unknown', period: 'unclassified' }],
     });
@@ -255,6 +258,49 @@ test('notice history keeps the source and time of a notice stored before validit
       validity: 'superseded',
       text: earlier.details.text,
     });
+  } finally {
+    f.close();
+  }
+});
+
+test('an empty latest-call window still points to bounded saved history after three calls', () => {
+  const f = messagesFixture();
+  try {
+    const read = conversationUpdates(f.messages, f.inputs);
+    f.store.voice.endCall(f.sessionId);
+    const wanted = parseId('task', f.ids.next('task'));
+    const save = (id: TaskId, title: string) =>
+      f.store.putRecord({
+        id,
+        conversationId: conversationId(f.sessionId),
+        sessionId: f.sessionId,
+        state: 'completed',
+        data: { agent: 'worker', title, output: 'Saved answer.', finishedAt: f.clock.now() },
+      });
+    save(wanted, 'Check pronunciation');
+    for (let n = 0; n < 12; n++) save(parseId('task', f.ids.next('task')), `Other work ${n}`);
+    // The second call ends without reading any result. The third asks about the first job.
+    f.store.voice.endCall(f.sessionId);
+    const recent = read({ ...overview, view: 'results' });
+    expect(recent).toMatchObject({
+      items: [],
+      nextOffset: null,
+      history: { count: 13, view: 'history', offset: 0, id: null },
+    });
+    const seen: string[] = [];
+    let offset: number | null = 0;
+    while (offset !== null) {
+      const page = read({ ...overview, view: 'history', offset }) as {
+        items: { taskId: string; period: string }[];
+        nextOffset: number | null;
+      };
+      expect(page.items.length).toBeLessThanOrEqual(5);
+      expect(page.items.every(({ period }) => period === 'earlier')).toBe(true);
+      seen.push(...page.items.map(({ taskId }) => taskId));
+      offset = page.nextOffset;
+    }
+    expect(seen).toHaveLength(13);
+    expect(seen).toContain(wanted);
   } finally {
     f.close();
   }

@@ -1,4 +1,5 @@
 import { afterEach, expect, spyOn, test } from 'bun:test';
+import { join } from 'node:path';
 import { FakeAgent } from '@ovh/agents';
 import { conversationId, OperatorInbox } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
@@ -22,7 +23,8 @@ import { clock, identity } from '../../packages/server/src/platform/runtime';
 import { grantFixtureMessages } from '../fixtures/message-access';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { client, geminiPeer, provider } from './live-tool-helper';
-import { cleanup, outcome, workspace } from './mcp-helpers';
+import { cleanup, outcome, put, workspace } from './mcp-helpers';
+import { taskServer, answer as remoteAnswer } from './mcp-task-peer';
 
 afterEach(() => {
   for (const close of cleanup.splice(0).reverse()) close();
@@ -47,7 +49,7 @@ class FinishingAgent extends FakeAgent {
   }
 }
 
-function setup(adapter: 'gpt-live' | 'gemini-live', textModel?: ModelProvider) {
+function setup(adapter: 'gpt-live' | 'gemini-live', textModel?: ModelProvider, mcpUrl?: URL) {
   const google = adapter === 'gemini-live';
   const model = google
     ? 'model="gemini-4-live"'
@@ -64,6 +66,14 @@ backend="return-test"
 [profile.summary]
 adapter="responses"
 debounceSeconds=1`);
+  if (mcpUrl)
+    put(
+      join(options.home, 'mcp.toml'),
+      `config_version=1
+[servers.sessions]
+transport="http"
+url="${mcpUrl}mcp"`,
+    );
   const token = createToken(options, 'worker');
   const gpt = provider();
   const gemini = geminiPeer();
@@ -224,7 +234,12 @@ const answer = 'Tests finished with 42 passing.';
 const question = 'Which branch should receive the report?';
 const overview = { view: 'overview', offset: null, id: null };
 
-function finishAgents(app: ReturnType<typeof setup>, a: SessionId, taskId: TaskId) {
+function finishAgents(
+  app: ReturnType<typeof setup>,
+  a: SessionId,
+  taskId: TaskId,
+  output = answer,
+) {
   const state = app.runtime.store.record(taskId)!;
   const { agentId, backendGen, taskGeneration } = state.data as {
     agentId: AgentEvent['agentId'];
@@ -237,12 +252,12 @@ function finishAgents(app: ReturnType<typeof setup>, a: SessionId, taskId: TaskI
     backendGen,
     taskId,
     ...(taskGeneration ? { taskGeneration } : {}),
-    output: answer,
+    output,
   });
   expect(app.runtime.store.record(taskId)).toMatchObject({
     sessionId: a,
     state: 'completed',
-    data: { output: answer },
+    data: { output },
   });
 }
 
@@ -1249,4 +1264,189 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
       },
     });
   });
+}
+
+for (const channel of ['gpt-live', 'gemini-live', 'text'] as const) {
+  test(`${channel} recalls exact earlier outcomes after an intervening call without replaying work`, async () => {
+    const server = taskServer();
+    const turns: ModelTurn[] = [];
+    const script: { name: string; input: JsonValue }[] = [];
+    let summary = '';
+    const model: ModelProvider = {
+      turn(input) {
+        turns.push(structuredClone(input));
+        const call = script[input.exchanges.length];
+        if (!call) {
+          const agent = outcome(input.exchanges.at(-2)!.results[0]!).result as { output: string };
+          const remote = outcome(input.exchanges.at(-1)!.results[0]!).result as {
+            result: { output: string };
+          };
+          const content = JSON.parse(remote.result.output) as { content: { text: string }[] };
+          return Promise.resolve({
+            text: `${agent.output} ${content.content[0]!.text}`,
+            finish: 'stop',
+            toolCalls: [],
+          });
+        }
+        return Promise.resolve(
+          call
+            ? {
+                text: '',
+                finish: 'tools',
+                toolCalls: [{ id: `recall-${input.exchanges.length}`, ...call }],
+              }
+            : { text: summary, finish: 'stop', toolCalls: [] },
+        );
+      },
+    };
+    const app = setup(channel === 'gemini-live' ? channel : 'gpt-live', model, server.url);
+    const { runtime } = app;
+    const owner = runtime.messages.ports.sessionId;
+    grantFixtureMessages(app.options, app.token, owner);
+    const first = await client(runtime.url, cleanup);
+    const submit = async (key: string) => {
+      const accepted = outcome(
+        await runtime.tools.invoke('agent_submit', {
+          agent: 'worker',
+          prompt: 'Check the build',
+          idempotency_key: key,
+        }),
+      );
+      const task = (accepted.result as { taskId: TaskId }).taskId;
+      await until(() => runtime.store.record(task)?.state === 'running');
+      return task;
+    };
+    const previous = await submit('previous-build');
+    finishAgents(app, owner, previous, 'Earlier build had 3 failing tests.');
+    const wanted = await submit('requested-build');
+    await runtime.mcp.discover('sessions');
+    const receipt = await app.tool('initial-question', 'mcp_call', {
+      name: 'sessions__ask_session',
+      arguments: JSON.stringify({ name: 'research', text: 'Which build?' }),
+    });
+    const callId = (receipt.result as { callId: string }).callId;
+    first.ws.send(JSON.stringify({ type: 'finish' }));
+    await first.closed;
+    finishAgents(app, owner, wanted);
+    server.set('completed');
+    await until(
+      () => runtime.store.remoteMcp.read(owner, callId)?.data.remoteTask?.state === 'completed',
+    );
+    // Many unrelated completions must not flood the context or hide the requested identifiers.
+    for (let n = 0; n < 12; n++)
+      runtime.store.putRecord({
+        id: parseId('task', identity.next('task')),
+        sessionId: owner,
+        conversationId: conversationId(owner),
+        state: 'completed',
+        data: {
+          agent: 'worker',
+          title: `Unrelated work ${n}`,
+          output: 'irrelevant '.repeat(4000),
+          finishedAt: clock.now(),
+        },
+      });
+    const pending = await send(app, 'ask', {
+      sender: 'Worker',
+      question,
+      idempotency_key: 'still-open',
+    });
+    const personal = new OperatorInbox(runtime.store, app.options.cwd, clock);
+    personal.setRead(wanted, {
+      readState: 'read',
+      readRevision: personal.detail(wanted, 0)!.item.readRevision,
+    });
+    const preferences = personal.detail(wanted, 0)!.item;
+    const second = await client(runtime.url, cleanup);
+    second.ws.send(JSON.stringify({ type: 'finish' }));
+    await second.closed;
+    const start = app.frames().length;
+    if (channel !== 'text') await client(runtime.url, cleanup);
+    const startup = JSON.stringify(app.frames().slice(start));
+    expect(startup).not.toContain(answer);
+    expect(startup).not.toContain(remoteAnswer);
+    if (channel !== 'text') expect(startup).toContain('latest call end is only a time filter');
+    expect(turns).toHaveLength(0);
+    const read = async (name: string, input: JsonValue) => {
+      script.push({ name, input });
+      return channel === 'text'
+        ? outcome(await runtime.tools.invoke(name, input))
+        : app.tool(`read-${script.length}`, name, input);
+    };
+    if (channel !== 'text')
+      app.user('What happened to the build check and the build question from the first call?');
+    expect(await read('conversation_updates', overview)).toMatchObject({
+      result: { results: { sinceCallEnd: {}, earlier: { completed: 15 } }, openQuestions: 1 },
+    });
+    const recent = await read('conversation_updates', { ...overview, view: 'results' });
+    expect(recent).toMatchObject({
+      result: { items: [], history: { count: 15, view: 'history', offset: 0, id: null } },
+    });
+    let offset: number | null = 0;
+    const references: { taskId?: string; callId?: string; title: string; period: string }[] = [];
+    while (offset !== null) {
+      const saved = await read('conversation_updates', { ...overview, view: 'history', offset });
+      const page = saved.result as { items: typeof references; nextOffset: number | null };
+      expect(page.items.length).toBeLessThanOrEqual(5);
+      expect(JSON.stringify(saved).length).toBeLessThan(4000);
+      references.push(...page.items);
+      offset = page.nextOffset;
+    }
+    expect(
+      references.filter(({ title }) => title === 'Check the build').map(({ taskId }) => taskId),
+    ).toEqual([wanted, previous]);
+    expect(references.find((item) => item.callId === callId)).toMatchObject({
+      period: 'earlier',
+      title: 'ask_session',
+    });
+    const agent = await read('agent_result', {
+      task_id: wanted,
+      offset: 0,
+      length: 2000,
+      view: null,
+    });
+    expect(agent).toMatchObject({ result: { taskId: wanted, state: 'completed', output: answer } });
+    const remote = await read('mcp_tasks', { call_id: callId, offset: 0 });
+    const result = remote.result as { task: { callId: string }; result: { output: string } };
+    expect(result.task.callId).toBe(callId);
+    expect(JSON.parse(result.result.output)).toMatchObject({ content: [{ text: remoteAnswer }] });
+    summary = `${(agent.result as { output: string }).output} ${remoteAnswer}`;
+    if (channel === 'text') {
+      const response = await fetch(
+        new URL(`v1/conversations/${conversationId(owner)}/messages`, runtime.url),
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'recall' },
+          body: JSON.stringify({
+            text: 'What happened to the build check and the build question from the first call?',
+          }),
+        },
+      );
+      expect(response.status).toBe(200);
+      await until(() =>
+        runtime.store.conversations.history(owner).some(({ text }) => text === summary),
+      );
+      expect(turns).toHaveLength(script.length + 1);
+      expect(turns[0]!.instructions).toContain('latest call end is only a time filter');
+      expect(turns.at(-1)!.exchanges.at(-1)!.results.map(outcome)).toMatchObject([
+        { result: { task: { callId, state: 'completed' } } },
+      ]);
+    } else {
+      app.playRecap(summary);
+      await until(() =>
+        runtime.store.conversations.history(owner).some(({ text }) => text === summary),
+      );
+    }
+    expect(runtime.store.record(pending.message.id)?.state).toBe('queued');
+    expect(personal.detail(wanted, 0)!.item).toMatchObject({
+      id: wanted,
+      readState: preferences.readState,
+      readRevision: preferences.readRevision,
+      origin: { conversationId: conversationId(owner) },
+    });
+    expect(runtime.store.conversations.selected(app.options.cwd)).toBe(owner);
+    expect(app.agents.reduce((total, backend) => total + backend.submissions, 0)).toBe(2);
+    expect(server.calls).toHaveLength(1);
+    expect(app.summaryRequests()).toBe(0);
+  }, 10000);
 }
