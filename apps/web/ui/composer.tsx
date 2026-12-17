@@ -217,6 +217,62 @@ export function Composer(props: ComposerProps) {
   );
 }
 
+function AttachmentNote({ composer }: { composer: ComposerProps }) {
+  const { draft, inCall, livePreferences } = composer;
+  const goesToText =
+    inCall && !!draft.files.length && livePreferences?.settings?.typedInput?.direct === true;
+  return goesToText ? (
+    <p className="px-3 pb-1 text-sm text-muted">
+      With an attachment, this message goes to the text model, not into the call.
+    </p>
+  ) : null;
+}
+
+function ToolRow({
+  composer,
+  direct,
+  noAttachments,
+  sendDisabled,
+}: {
+  composer: ComposerProps;
+  direct: boolean;
+  noAttachments: boolean;
+  sendDisabled: boolean;
+}) {
+  const { draft, busy = false, touch, asked, inCall, livePreferences, actions } = composer;
+  const content = !!draft.text.trim() || !!draft.files.length;
+  return (
+    <div className="flex items-center gap-1">
+      <AttachMenu
+        touch={touch}
+        accept={draft.accept}
+        disabled={busy || draft.sending || !!asked || noAttachments}
+        add={draft.add}
+        {...(actions ? { actions } : {})}
+      />
+      {livePreferences && !asked && (
+        <ModelChoice
+          preferences={livePreferences}
+          inCall={inCall}
+          direct={direct}
+          disabled={busy || draft.sending}
+        />
+      )}
+      {content && (
+        <IconButton
+          label="Send"
+          variant="primary"
+          className="ml-auto"
+          onClick={draft.send}
+          disabled={sendDisabled}
+        >
+          <ArrowUp className="size-5" />
+        </IconButton>
+      )}
+    </div>
+  );
+}
+
 function MessageEntry({
   composer,
   blocked,
@@ -228,53 +284,25 @@ function MessageEntry({
   noAttachments: boolean;
   direct: boolean;
 }) {
-  const { draft, busy = false, touch, asked, inCall, livePreferences } = composer;
-  const content = !!draft.text.trim() || !!draft.files.length;
+  const { draft, busy = false, asked, livePreferences } = composer;
   const sendDisabled =
-    busy || draft.sending || blocked || !!livePreferences?.textChoice.busy || !!livePreferences?.textChoice.loading;
-  const attached = inCall && !!draft.files.length && livePreferences?.settings?.typedInput?.direct === true;
+    busy ||
+    draft.sending ||
+    blocked ||
+    !!livePreferences?.textChoice.busy ||
+    !!livePreferences?.textChoice.loading;
+  const placeholder = asked ? 'Answer the agent' : direct ? 'Write to the call' : 'Message';
   return (
     <>
       <DraftFiles files={draft.files} disabled={draft.sending} remove={draft.remove} />
-      {attached && (
-        <p className="px-3 pb-1 text-sm text-muted">
-          With an attachment, this message goes to the text model, not into the call.
-        </p>
-      )}
-      <Field
-        draft={draft}
-        disabled={busy}
-        placeholder={asked ? 'Answer the agent' : direct ? 'Write to the call' : 'Message'}
+      <AttachmentNote composer={composer} />
+      <Field draft={draft} disabled={busy} placeholder={placeholder} sendDisabled={sendDisabled} />
+      <ToolRow
+        composer={composer}
+        direct={direct}
+        noAttachments={noAttachments}
         sendDisabled={sendDisabled}
       />
-      <div className="flex items-center gap-1">
-        <AttachMenu
-          touch={touch}
-          accept={draft.accept}
-          disabled={busy || draft.sending || !!asked || noAttachments}
-          add={draft.add}
-          {...(composer.actions ? { actions: composer.actions } : {})}
-        />
-        {livePreferences && !asked && (
-          <ModelChoice
-            preferences={livePreferences}
-            inCall={inCall}
-            direct={direct}
-            disabled={!!busy || draft.sending}
-          />
-        )}
-        {content && (
-          <IconButton
-            label="Send"
-            variant="primary"
-            className="ml-auto"
-            onClick={draft.send}
-            disabled={sendDisabled}
-          >
-            <ArrowUp className="size-5" />
-          </IconButton>
-        )}
-      </div>
     </>
   );
 }

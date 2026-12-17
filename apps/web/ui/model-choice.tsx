@@ -20,6 +20,50 @@ function fixedCall(preferences: LivePreferences, inCall: boolean) {
 const tab =
   'min-h-11 flex-1 rounded-full px-3 text-sm font-medium text-muted outline-none focus-visible:outline-2 focus-visible:outline-accent data-[state=active]:bg-raise data-[state=active]:text-ink data-[state=active]:shadow-sm';
 
+type Selection = ReturnType<typeof pickerSelection>;
+type Fixed = ReturnType<typeof fixedCall>;
+
+interface MenuView {
+  selection: Selection;
+  fixed: Fixed;
+  hasMessages: boolean;
+  hasCalls: boolean;
+  callLabel: string | undefined;
+  target: Tab;
+  label: string;
+}
+
+/** What the button shows when there is nothing to choose: plain text, or nothing at all. */
+function plainText(
+  preferences: LivePreferences,
+  inCall: boolean,
+  direct: boolean,
+  view: Pick<MenuView, 'selection' | 'hasMessages' | 'hasCalls'>,
+): string | undefined | null {
+  const { selection, hasMessages, hasCalls } = view;
+  const prefix = inCall ? 'Text · ' : '';
+  const voice = preferences.displayedCall?.voice?.model;
+  if (direct && !hasCalls) return voice ? `Call · ${voice}` : 'Call';
+  if (!hasMessages && !hasCalls) return null;
+  const { selectable, override, choice } = selection;
+  const fixedText = !selectable && !override && !choice.loading && !choice.problem;
+  return !hasCalls && fixedText ? prefix + textLabel(selection) : undefined;
+}
+
+function menuView(
+  inCall: boolean,
+  direct: boolean,
+  view: Pick<MenuView, 'selection' | 'hasMessages' | 'hasCalls' | 'callLabel' | 'fixed'>,
+): MenuView {
+  const { selection, hasMessages, hasCalls, callLabel, fixed } = view;
+  const target: Tab = (direct && hasCalls) || !hasMessages ? 'calls' : 'messages';
+  const label =
+    target === 'calls'
+      ? `Call · ${fixed ? fixed.model : callLabel}`
+      : `${inCall ? 'Text · ' : ''}${textLabel(selection)}`;
+  return { ...view, target, label };
+}
+
 /**
  * One compact button for the model and its thinking level. Its tabs say what a choice applies to:
  * "Messages" for typed replies, "Calls" for the voice call and its reasoning.
@@ -38,35 +82,48 @@ export function ModelChoice({
 }) {
   const selection = pickerSelection(preferences);
   const fixed = fixedCall(preferences, inCall);
-  const hasMessages = hasTextChoice(selection);
   const callLabel = fixed
     ? `${fixed.usesVoiceModel ? 'Call model' : 'Call reasoning'} · ${fixed.model}`
     : callTriggerLabel(preferences, inCall);
-  const hasCalls = callLabel !== undefined;
-  const target: Tab = (direct && hasCalls) || !hasMessages ? 'calls' : 'messages';
+  const base = {
+    selection,
+    fixed,
+    callLabel,
+    hasMessages: hasTextChoice(selection),
+    hasCalls: callLabel !== undefined,
+  };
+  const plain = plainText(preferences, inCall, direct, base);
+  if (plain === null) return null;
+  if (plain !== undefined)
+    return (
+      <p className="flex min-h-11 min-w-0 items-center px-3 text-sm text-muted">
+        <span className="truncate">{plain}</span>
+      </p>
+    );
+  return (
+    <ModelMenu
+      preferences={preferences}
+      inCall={inCall}
+      disabled={disabled || selection.choice.busy}
+      view={menuView(inCall, direct, base)}
+    />
+  );
+}
+
+function ModelMenu({
+  preferences,
+  inCall,
+  disabled,
+  view,
+}: {
+  preferences: LivePreferences;
+  inCall: boolean;
+  disabled: boolean;
+  view: MenuView;
+}) {
+  const { selection, fixed, hasMessages, hasCalls, callLabel, target, label } = view;
   const [picked, setPicked] = useState<Tab>(target);
-  if (direct && !hasCalls)
-    return (
-      <p className="flex min-h-11 min-w-0 items-center px-3 text-sm text-muted">
-        <span className="truncate">
-          Call{preferences.displayedCall?.voice?.model ? ` · ${preferences.displayedCall.voice.model}` : ''}
-        </span>
-      </p>
-    );
-  if (!hasMessages && !hasCalls) return null;
-  const { selectable, override, choice } = selection;
-  if (!hasCalls && !selectable && !override && !choice.loading && !choice.problem)
-    return (
-      <p className="flex min-h-11 min-w-0 items-center px-3 text-sm text-muted">
-        <span className="truncate">{`${inCall ? 'Text · ' : ''}${textLabel(selection)}`}</span>
-      </p>
-    );
   const shown: Tab = (picked === 'calls' ? hasCalls : hasMessages) ? picked : target;
-  const callName = fixed ? fixed.model : callLabel;
-  const label =
-    target === 'calls'
-      ? `Call · ${callName}`
-      : `${inCall ? 'Text · ' : ''}${textLabel(selection)}`;
   return (
     <Popover.Root
       onOpenChange={(open) => {
@@ -77,7 +134,7 @@ export function ModelChoice({
     >
       <Popover.Trigger
         type="button"
-        disabled={disabled || selection.choice.busy}
+        disabled={disabled}
         aria-label="Model and reasoning"
         className="inline-flex min-h-11 min-w-0 max-w-full items-center gap-1.5 rounded-full px-3 text-sm font-medium text-muted hover:bg-soft hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"
       >
@@ -96,7 +153,10 @@ export function ModelChoice({
           <Tabs.Root value={shown} onValueChange={(value) => setPicked(value as Tab)}>
             <Tabs.List
               aria-label="Applies to"
-              className={cn('flex gap-1 rounded-full bg-soft p-1', !(hasMessages && hasCalls) && 'hidden')}
+              className={cn(
+                'flex gap-1 rounded-full bg-soft p-1',
+                !(hasMessages && hasCalls) && 'hidden',
+              )}
             >
               <Tabs.Trigger value="messages" className={tab}>
                 Messages

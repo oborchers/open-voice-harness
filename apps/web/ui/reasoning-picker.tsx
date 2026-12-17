@@ -31,7 +31,8 @@ function pickerLabel(
 export function callTriggerLabel(preferences: LivePreferences, inCall: boolean) {
   const reasoning = reasoningSettings(preferences.settings);
   if (!reasoning) return undefined;
-  const switching = preferences.status.busy || (inCall && preferences.settings?.call?.status === 'pending');
+  const switching =
+    preferences.status.busy || (inCall && preferences.settings?.call?.status === 'pending');
   if (preferences.catalog === 'loading') return 'Loading models…';
   return switching ? 'Switching…' : pickerLabel(reasoning, preferences.settings, inCall);
 }
@@ -52,7 +53,10 @@ export function ReasoningPanel({
     <div className="space-y-3">
       <ReasoningControls settings={reasoning} save={save} disabled={status.busy} />
       <CatalogNotice preferences={preferences} empty={!reasoning.model.options?.length} />
-      <ReasoningTiming nextAnswer={inCall && timing.nextAnswer} deferred={inCall && timing.deferred} />
+      <ReasoningTiming
+        nextAnswer={inCall && timing.nextAnswer}
+        deferred={inCall && timing.deferred}
+      />
       {status.failed && (
         <p role="alert" className="text-xs text-bad">
           {status.notice}

@@ -2857,9 +2857,7 @@ test('the call picker polls briefly, reads provider status again after reconnect
   f.set({ ...change, status: 'applied' });
   await push(() => app.env.tick());
   expect(page()).not.toContain('Switching…');
-  expect(get('Model and reasoning').textContent).toContain(
-    'Call · GPT-6.1 Terra · High',
-  );
+  expect(get('Model and reasoning').textContent).toContain('Call · GPT-6.1 Terra · High');
   f.set({
     ...change,
     status: 'rejected',
@@ -5329,9 +5327,7 @@ test('Home text choice is applied before the first message and remains local to 
   expect(app.log).not.toContain('create');
   expect(f.saves).toEqual([]);
   await closeTextPicker();
-  expect(document.activeElement?.getAttribute('aria-label')).toBe(
-    'Model and reasoning',
-  );
+  expect(document.activeElement?.getAttribute('aria-label')).toBe('Model and reasoning');
   await composerText('First message');
   await click('Send');
   expect(f.writes).toEqual([{ id: conversationId(1), model: 'text-other' }]);
@@ -5423,9 +5419,7 @@ test('a late conversation text read cannot replace the choice in another viewed 
   await click('Release notes');
   expect(get('Model and reasoning').textContent).toContain('second-model');
   await push(() => late.resolve({ model: 'wrong-conversation', selectable: true }));
-  expect(get('Model and reasoning').textContent).not.toContain(
-    'wrong-conversation',
-  );
+  expect(get('Model and reasoning').textContent).not.toContain('wrong-conversation');
 });
 
 test('adapter text catalog failure keeps retry and the effective model visible without a dispatcher', async () => {

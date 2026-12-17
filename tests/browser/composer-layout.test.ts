@@ -36,8 +36,11 @@ const providers: LiveSocketFactory = {
       send(raw) {
         const frame = JSON.parse(raw) as { type?: string; setup?: object };
         if (frame.type === 'session.start')
-          queueMicrotask(() => events.message(JSON.stringify({ type: 'session.started', session: {} })));
-        if (frame.setup) queueMicrotask(() => events.message(JSON.stringify({ setupComplete: {} })));
+          queueMicrotask(() =>
+            events.message(JSON.stringify({ type: 'session.started', session: {} })),
+          );
+        if (frame.setup)
+          queueMicrotask(() => events.message(JSON.stringify({ setupComplete: {} })));
         return true;
       },
       close: () => events.closed(),
@@ -77,7 +80,9 @@ test('the composer field spans the width, send stays right and the target is rea
       await page.goto('/');
       const field = page.getByRole('textbox', { name: 'Message' });
       await field.fill('A long message that needs several lines in the narrow field. '.repeat(4));
-      const frame = (await field.locator('xpath=ancestor::div[contains(@class,"rounded-")][1]').boundingBox())!;
+      const frame = (await field
+        .locator('xpath=ancestor::div[contains(@class,"rounded-")][1]')
+        .boundingBox())!;
       const text = (await field.boundingBox())!;
       const send = await box(page, 'Send');
       const plus = await box(page, 'Add attachment');
@@ -111,7 +116,9 @@ test('the composer field spans the width, send stays right and the target is rea
         mimeType: 'text/plain',
         buffer: Buffer.from('hello'),
       });
-      const note = page.getByText('With an attachment, this message goes to the text model, not into the call.');
+      const note = page.getByText(
+        'With an attachment, this message goes to the text model, not into the call.',
+      );
       await note.waitFor();
       expect(await note.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
       expect(await field.getAttribute('placeholder')).toBe('Message');
@@ -125,7 +132,7 @@ test('the composer field spans the width, send stays right and the target is rea
     }
   } finally {
     await browser.close();
-    await runtime.close();
+    runtime.close();
     rmSync(cwd, { force: true, recursive: true });
   }
 }, 60_000);

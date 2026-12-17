@@ -94,10 +94,18 @@ export function AttachMenu({
                 <Camera className="size-5 text-muted" /> Camera
               </DropdownMenu.Item>
             )}
-            <DropdownMenu.Item className={item} disabled={off} onSelect={() => photos.current!.click()}>
+            <DropdownMenu.Item
+              className={item}
+              disabled={off}
+              onSelect={() => photos.current!.click()}
+            >
               <Image className="size-5 text-muted" /> Photos
             </DropdownMenu.Item>
-            <DropdownMenu.Item className={item} disabled={off} onSelect={() => files.current!.click()}>
+            <DropdownMenu.Item
+              className={item}
+              disabled={off}
+              onSelect={() => files.current!.click()}
+            >
               <FileText className="size-5 text-muted" /> Files
             </DropdownMenu.Item>
             {actions.length > 0 && <DropdownMenu.Separator className="my-1 h-px bg-line" />}

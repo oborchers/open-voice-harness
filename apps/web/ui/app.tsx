@@ -103,6 +103,14 @@ function callInView(ws: Workspace, activeConversation: string | undefined) {
   };
 }
 
+/** Actions that sit under the attachments in the plus menu. */
+function rareActions(panels: Panels, inboxEnabled: boolean) {
+  return [
+    { label: 'Show tasks', icon: ListTodo, run: panels.showTasks },
+    ...(inboxEnabled ? [{ label: 'Open inbox', icon: Inbox, run: panels.toggleInbox }] : []),
+  ];
+}
+
 function Content({
   ws,
   panels,
@@ -124,11 +132,7 @@ function Content({
       setStopError('The message could not be stopped. Try again.');
     });
   };
-  const inboxEnabled = Boolean(auth && auth !== 'signed-out' && !ws.signInRequired);
-  const actions = [
-    { label: 'Show tasks', icon: ListTodo, run: panels.showTasks },
-    ...(inboxEnabled ? [{ label: 'Open inbox', icon: Inbox, run: panels.toggleInbox }] : []),
-  ];
+  const actions = rareActions(panels, Boolean(auth && auth !== 'signed-out' && !ws.signInRequired));
   const input = {
     draft,
     ...(asked ? { asked } : {}),
