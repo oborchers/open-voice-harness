@@ -310,6 +310,26 @@ test('REST selection and audio restore early decisions and typed history after h
   }
 });
 
+test('listing conversations after deleting the stored selection returns the remaining ones with a valid selection', async () => {
+  const f = fixture();
+  try {
+    const { store } = f.runtime;
+    const kept = ((await (await f.request('/v1/session')).json()) as Snapshot).session.id;
+    // A conversation created outside the runtime selection becomes the stored selection.
+    const stored = store.create(f.cwd).id;
+    expect(store.conversations.selected(f.cwd)).toBe(stored);
+    const removed = await f.request(`/v1/conversations/${conversationId(stored)}`, 'DELETE', 'del');
+    expect(removed.status).toBe(200);
+    const list = await f.request('/v1/conversations');
+    expect(list.status).toBe(200);
+    const page = (await list.json()) as { conversations: { id: string }[]; selectedId: string };
+    expect(page.conversations.map((c) => c.id)).toEqual([conversationId(kept)]);
+    expect(page.selectedId).toBe(conversationId(kept));
+    expect(store.conversations.selected(f.cwd)).toBe(kept);
+  } finally {
+    f.close();
+  }
+});
 test('voice contribution IDs survive recording and drive the saved conversation title', async () => {
   const f = fixture();
   try {

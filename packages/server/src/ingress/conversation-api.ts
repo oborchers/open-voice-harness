@@ -265,6 +265,9 @@ function mutateConversation(
         if (control.current() === conversation.sessionId) replacement = store.create(folder).id;
         removed = conversation.sessionId;
         store.conversations.remove(conversation.sessionId);
+        // The stored selection can differ from the runtime selection; never leave a folder without one.
+        if (replacement === undefined && store.conversations.selected(folder) === undefined)
+          store.conversations.select(folder, control.current());
         store.recordEvent(replacement ?? control.current(), 'inbox.changed', {});
         return { deletedId: id!, selectedId: conversationId(replacement ?? control.current()) };
       },
