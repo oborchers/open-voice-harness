@@ -122,6 +122,66 @@ function focusRow(list: HTMLUListElement | null, index: number, fallback: HTMLEl
   (row ?? fallback)?.focus();
 }
 
+type Focus = { index: number; from: HTMLElement; immediate?: true };
+
+/**
+ * The entry the reader has open. An entry the reader moved to the other view by marking it stays
+ * open, outside the page, until the reader folds it or opens another one. A refresh that lists it
+ * again takes it back.
+ */
+function useOpenEntry(
+  feed: ReturnType<typeof useFeed>,
+  section: Section,
+  nextFocus: React.RefObject<Focus | undefined>,
+) {
+  const [expanded, setExpanded] = useState<string>();
+  const [pinned, setPinned] = useState<{
+    item: InboxItem;
+    index: number;
+    read: InboxItem['readState'];
+  }>();
+  const pinnedShown = pinned && !feed.items.some((item) => item.id === pinned.item.id);
+  const shown = pinnedShown
+    ? [...feed.items.slice(0, pinned.index), pinned.item, ...feed.items.slice(pinned.index)]
+    : feed.items;
+  useCollapseMissing(shown, feed.state, expanded, setExpanded);
+  return {
+    expanded,
+    shown,
+    readOf: (item: InboxItem) =>
+      pinnedShown && pinned.item.id === item.id ? pinned.read : feed.confirmedRead(item),
+    toggle: (id: string, from: HTMLElement) => {
+      const open = expanded === id;
+      if (pinned) {
+        // Folding the moved entry takes it out of the list; keep the focus in the list.
+        if (open && pinnedShown) {
+          const index = shown.findIndex((item) => item.id === id);
+          nextFocus.current = { index: Math.min(index, shown.length - 2), from, immediate: true };
+        }
+        setPinned(undefined);
+      }
+      setExpanded(open ? undefined : id);
+    },
+    confirm: (saved: InboxItem) => {
+      feed.confirm(saved);
+      const side = saved.readState === 'unread' ? 'unread' : 'read';
+      const at = shown.findIndex((item) => item.id === saved.id);
+      if (at < 0 || expanded !== saved.id || (side === section.readState && !pinned)) return;
+      if (side !== section.readState) feed.remove(saved.id);
+      const same = pinned?.item.id === saved.id;
+      setPinned({
+        item: same ? pinned.item : shown[at]!,
+        index: same ? pinned.index : at,
+        read: saved.readState,
+      });
+    },
+    drop: (id: string) => {
+      setPinned((prior) => (prior?.item.id === id ? undefined : prior));
+      setExpanded((prior) => (prior === id ? undefined : prior));
+    },
+  };
+}
+
 export function InboxFeed({
   access,
   section,
@@ -138,23 +198,12 @@ export function InboxFeed({
   changed: () => void;
 }) {
   const feed = useFeed(access, section, revision);
-  const [expanded, setExpanded] = useState<string>();
-  // An entry the reader moved to the other view by marking it stays open, outside the page, until
-  // the reader folds it or opens another one. A refresh that lists it again takes it back.
-  const [pinned, setPinned] = useState<{
-    item: InboxItem;
-    index: number;
-    read: InboxItem['readState'];
-  }>();
-  const pinnedShown = pinned && !feed.items.some((item) => item.id === pinned.item.id);
-  const shown = pinnedShown
-    ? [...feed.items.slice(0, pinned.index), pinned.item, ...feed.items.slice(pinned.index)]
-    : feed.items;
-  useCollapseMissing(shown, feed.state, expanded, setExpanded);
+  const nextFocus = useRef<Focus>(undefined);
+  const open = useOpenEntry(feed, section, nextFocus);
+  const { shown } = open;
   const [notice, setNotice] = useState('');
   const list = useRef<HTMLUListElement>(null);
   const more = useRef<HTMLButtonElement>(null);
-  const nextFocus = useRef<{ index: number; from: HTMLElement; immediate?: true }>(undefined);
 
   useEffect(() => {
     const next = nextFocus.current;
@@ -165,41 +214,10 @@ export function InboxFeed({
       focusRow(list.current, next.index, more.current ?? list.current);
   }, [shown.length, feed.items, feed.state]);
 
-  const toggle = (id: string, from: HTMLElement) => {
-    const open = expanded === id;
-    if (pinned) {
-      // Folding the moved entry takes it out of the list; keep the focus in the list.
-      if (open && pinnedShown)
-        nextFocus.current = {
-          index: Math.min(
-            shown.findIndex((item) => item.id === id),
-            shown.length - 2,
-          ),
-          from,
-          immediate: true,
-        };
-      setPinned(undefined);
-    }
-    setExpanded(open ? undefined : id);
-  };
-  const confirm = (saved: InboxItem) => {
-    feed.confirm(saved);
-    const side = saved.readState === 'unread' ? 'unread' : 'read';
-    const at = shown.findIndex((item) => item.id === saved.id);
-    if (at < 0 || expanded !== saved.id || (side === section.readState && !pinned)) return;
-    if (side !== section.readState) feed.remove(saved.id);
-    setPinned({
-      item: pinned?.item.id === saved.id ? pinned.item : shown[at]!,
-      index: pinned?.item.id === saved.id ? pinned.index : at,
-      read: saved.readState,
-    });
-  };
-
   const hide = (id: string, from: HTMLElement) => {
     const index = shown.findIndex((item) => item.id === id);
     nextFocus.current = { index: Math.min(index, shown.length - 2), from };
-    setPinned((prior) => (prior?.item.id === id ? undefined : prior));
-    setExpanded((prior) => (prior === id ? undefined : prior));
+    open.drop(id);
     feed.remove(id);
     setNotice('Notice removed from the inbox.');
     changed();
@@ -219,12 +237,10 @@ export function InboxFeed({
             inCall={item.origin.conversationId === callConversation}
             access={access}
             changed={changed}
-            confirmed={confirm}
-            confirmedRead={
-              pinnedShown && pinned.item.id === item.id ? pinned.read : feed.confirmedRead(item)
-            }
-            expanded={expanded === item.id}
-            toggle={(from) => toggle(item.id, from)}
+            confirmed={open.confirm}
+            confirmedRead={open.readOf(item)}
+            expanded={open.expanded === item.id}
+            toggle={(from) => open.toggle(item.id, from)}
             hidden={(from) => hide(item.id, from)}
             openOrigin={openOrigin}
           />
