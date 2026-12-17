@@ -8,6 +8,8 @@ import type { InboxItem, InboxKind, InboxPage } from '@ovh/core/contracts';
 function useFeed(access: InboxAccess, kind: InboxKind, revision: string) {
   const [page, setPage] = useState<InboxPage>();
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
+  // Refreshing the shown pages and reading an older page fail and retry separately.
+  const [failure, setFailure] = useState<'refresh' | 'more'>();
   const controller = useRef<AbortController>(undefined);
   const pages = useRef(1);
   useEffect(() => {
@@ -19,6 +21,7 @@ function useFeed(access: InboxAccess, kind: InboxKind, revision: string) {
 
   async function refresh(signal: AbortSignal) {
     setState('loading');
+    setFailure(undefined);
     try {
       let next = await access.list(kind, undefined, signal);
       for (let n = 1; n < pages.current && next.nextCursor; n++) {
@@ -29,7 +32,9 @@ function useFeed(access: InboxAccess, kind: InboxKind, revision: string) {
       setPage(next);
       setState('ready');
     } catch {
-      if (!signal.aborted) setState('failed');
+      if (signal.aborted) return;
+      setFailure('refresh');
+      setState('failed');
     }
   }
 
@@ -40,6 +45,7 @@ function useFeed(access: InboxAccess, kind: InboxKind, revision: string) {
     cursor?: string,
   ) {
     setState('loading');
+    setFailure(undefined);
     try {
       const next = await source.list(category, cursor, signal);
       if (signal.aborted) return;
@@ -49,7 +55,9 @@ function useFeed(access: InboxAccess, kind: InboxKind, revision: string) {
       if (cursor) pages.current++;
       setState('ready');
     } catch {
-      if (!signal.aborted) setState('failed');
+      if (signal.aborted) return;
+      setFailure('more');
+      setState('failed');
     }
   }
 
@@ -57,10 +65,19 @@ function useFeed(access: InboxAccess, kind: InboxKind, revision: string) {
     items: page?.items ?? [],
     more: page?.nextCursor !== undefined,
     state,
+    failure,
     load: () => {
       const signal = controller.current?.signal;
-      if (signal && state !== 'loading') void readPage(access, kind, signal, page?.nextCursor);
+      if (!signal || state === 'loading') return;
+      if (failure === 'refresh') void refresh(signal);
+      else void readPage(access, kind, signal, page?.nextCursor);
     },
+    /** Adopt a server-confirmed item at once; the background refresh reconciles the rest. */
+    replace: (item: InboxItem) =>
+      setPage(
+        (prior) =>
+          prior && { ...prior, items: prior.items.map((it) => (it.id === item.id ? item : it)) },
+      ),
     remove: (id: string) =>
       setPage(
         (prior) => prior && { ...prior, items: prior.items.filter((item) => item.id !== id) },
@@ -136,6 +153,7 @@ export function InboxFeed({
             inCall={item.origin.conversationId === callConversation}
             access={access}
             changed={changed}
+            confirmed={feed.replace}
             expanded={expanded === item.id}
             toggle={() => toggle(item.id)}
             hidden={(from) => hide(item.id, from)}
@@ -145,7 +163,9 @@ export function InboxFeed({
       </ul>
       {feed.state === 'failed' && (
         <p role="alert" className="mt-3 text-sm text-bad">
-          Could not load inbox items.
+          {feed.failure === 'more'
+            ? 'Could not load more inbox items.'
+            : 'Could not load inbox items.'}
         </p>
       )}
       {(feed.more || feed.state === 'failed') && (

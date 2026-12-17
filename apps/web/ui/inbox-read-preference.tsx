@@ -9,19 +9,22 @@ export function InboxReadPreference({
   current,
   access,
   changed,
+  confirmed,
 }: {
   displayed: InboxItem;
   current: InboxItem;
   access: InboxAccess;
   changed: () => void;
+  confirmed: (item: InboxItem) => void;
 }) {
   const attempted = useRef(false);
   const [state, setState] = useState<'saving' | 'failed'>();
   const save = async (readState: 'read' | 'unread') => {
     setState('saving');
     try {
-      await access.setRead(displayed, readState);
+      const saved = await access.setRead(displayed, readState);
       setState(undefined);
+      confirmed(saved);
       changed();
     } catch {
       setState('failed');

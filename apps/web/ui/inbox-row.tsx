@@ -44,6 +44,7 @@ interface RowProps {
   hidden: (from: HTMLElement) => void;
   openOrigin: (item: InboxItem) => void;
   changed: () => void;
+  confirmed: (item: InboxItem) => void;
 }
 
 export function InboxRow({

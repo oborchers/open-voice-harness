@@ -9,7 +9,7 @@ import type {
   TranscriptEntry,
 } from '@ovh/core/contracts';
 import { registerDom, unregisterDom } from './web-dom';
-import { conversationId, entry, fakes, session } from './web-fakes';
+import { conversationId, entry, fakes, session, snapshot } from './web-fakes';
 import type { Fakes } from './web-fakes';
 
 const { act } = await import('react');
@@ -748,4 +748,87 @@ test('unread count recovers on demand and visibility return while ignoring late 
   expect(button('Inbox').getAttribute('aria-label')).toBe('Inbox, 1 unread');
   await settle();
   expect(signals).toHaveLength(5);
+});
+
+test('retrying a failed refresh reads the shown pages again instead of an older page', async () => {
+  const app = fakes();
+  const calls: string[] = [];
+  let failing = false;
+  app.ports.api.inbox.list = (_kind, cursor) => {
+    calls.push(cursor ?? 'first');
+    if (failing && !cursor) {
+      failing = false;
+      return Promise.reject(Error('offline'));
+    }
+    return Promise.resolve(
+      cursor ? { items: [deleted] } : { items: [current], nextCursor: 'next' },
+    );
+  };
+  await render(app);
+  await press('Inbox');
+  await press('Load more');
+  expect(calls).toEqual(['first', 'next']);
+  failing = true;
+  await push(() => app.events().reconnected?.());
+  expect(document.body.textContent).toContain('Could not load inbox items.');
+  expect(button('Borken')).toBeDefined();
+  expect(button('Bremen')).toBeDefined();
+  await press('Try again');
+  expect(calls.slice(2)).toEqual(['first', 'first', 'next']);
+  expect(document.body.textContent).not.toContain('Could not load');
+});
+
+test('a failed older page keeps its own error and retries only that page', async () => {
+  const app = fakes();
+  const calls: string[] = [];
+  let failing = true;
+  app.ports.api.inbox.list = (_kind, cursor) => {
+    calls.push(cursor ?? 'first');
+    if (cursor && failing) {
+      failing = false;
+      return Promise.reject(Error('offline'));
+    }
+    return Promise.resolve(
+      cursor ? { items: [deleted] } : { items: [current], nextCursor: 'next' },
+    );
+  };
+  await render(app);
+  await press('Inbox');
+  await press('Load more');
+  expect(document.body.textContent).toContain('Could not load more inbox items.');
+  await press('Try again');
+  expect(calls).toEqual(['first', 'next', 'next']);
+  expect(button('Bremen')).toBeDefined();
+});
+
+test('a confirmed read status shows at once without waiting for the refreshed list', async () => {
+  const app = fakes();
+  let live: InboxNotice = { ...current, readState: 'unread', readRevision: 0 };
+  let stalled = false;
+  app.ports.api.inbox.list = () =>
+    stalled ? new Promise(() => {}) : Promise.resolve({ items: [{ ...live }] });
+  app.ports.api.inbox.detail = () => Promise.resolve({ item: { ...live }, text: live.preview });
+  app.ports.api.inbox.setRead = (_item, readState) => {
+    live = { ...live, readState };
+    stalled = true;
+    return Promise.resolve(live);
+  };
+  await render(app);
+  await press('Inbox');
+  expect(button('Borken').textContent).toContain('Unread');
+  await press('Borken');
+  expect(button('Borken').textContent).not.toContain('Unread');
+  expect(button('Mark as unread')).toBeDefined();
+});
+
+test('a new event stream reads the inbox again for changes it never replays', async () => {
+  const app = fakes();
+  let live: InboxNotice = { ...current, readState: 'unread', readRevision: 0 };
+  app.ports.api.inbox.list = () => Promise.resolve({ items: [{ ...live }] });
+  await render(app);
+  await press('Inbox');
+  expect(button('Borken').textContent).toContain('Unread');
+  live = { ...live, readState: 'read' };
+  await push(() => app.events().snapshot(snapshot(1)));
+  expect(button('Borken').textContent).not.toContain('Unread');
 });
