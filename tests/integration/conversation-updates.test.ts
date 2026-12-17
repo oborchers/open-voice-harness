@@ -1354,7 +1354,7 @@ for (const channel of ['gpt-live', 'gemini-live', 'text'] as const) {
     const personal = new OperatorInbox(runtime.store, app.options.cwd, clock);
     personal.setRead(wanted, {
       readState: 'read',
-      readRevision: personal.detail(wanted, 0)!.item.readRevision,
+      readRevision: personal.detail(wanted, 0)!.item.readRevision!,
     });
     const preferences = personal.detail(wanted, 0)!.item;
     const second = await client(runtime.url, cleanup);
