@@ -178,7 +178,7 @@ export class OperatorInbox {
 
   readAll(): InboxStatus {
     return this.store.transaction(() => {
-      const changed = this.rows.summarize(this.lookup(null), true);
+      const changed = this.rows.markAllRead(this.lookup(null));
       const session = this.store.conversations.selected(this.folder);
       if (changed && session) this.store.recordEvent(session, 'inbox.changed', {});
       return this.statusNow();

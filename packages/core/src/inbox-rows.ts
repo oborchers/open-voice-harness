@@ -105,14 +105,14 @@ export class InboxRows {
     return this.db.query(sql).all(...values) as NoticeRow[];
   }
 
-  summarize(input: Lookup, markRead = false): number {
+  markAllRead(input: Lookup): number {
     let total = 0;
     for (const query of [
       noticesQuery({ ...input, reader: 'operator' }, undefined, true),
       questionsQuery(input, true),
       outcomesQuery(input, true),
     ]) {
-      total += this.preferences.summarize(query, markRead);
+      total += this.preferences.markAllRead(query);
     }
     return total;
   }

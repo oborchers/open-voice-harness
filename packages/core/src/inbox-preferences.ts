@@ -30,9 +30,9 @@ export class InboxPreferences {
     ).total;
   }
 
-  summarize(query: { sql: string; values: (string | number | null)[] }, markRead: boolean): number {
+  /** Marks every entry of the query read at its current revision and returns how many changed. */
+  markAllRead(query: { sql: string; values: (string | number | null)[] }): number {
     const { sql, values } = query;
-    if (!markRead) return this.count(query, 'unread');
     this.db
       .query(
         `INSERT INTO inbox_read_preferences(record_id,revision,state)
