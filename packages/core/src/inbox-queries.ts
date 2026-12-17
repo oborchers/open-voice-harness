@@ -21,7 +21,7 @@ const olderMessage = (input: InboxLookup) => (input.before ? '(time,r.id)<(?7,?8
 const visibleNotice = 'NOT EXISTS (SELECT 1 FROM inbox_hidden_notices h WHERE h.message_id=r.id)';
 const quote = (column: string) =>
   `CASE WHEN ?3 IS NULL THEN substr(${column},1,160) ELSE ${column} END`;
-const outcomes = `json_extract(t.value,'$.toolEvent.kind')='agent_result'
+export const outcomes = `json_extract(t.value,'$.toolEvent.kind')='agent_result'
   OR (json_extract(t.value,'$.toolEvent.kind')='task_reply'
       AND json_extract(t.value,'$.toolEvent.state') IN ('completed','failed','cancelled','unknown'))`;
 const callEnd = "json_extract(v.value,'$.lastCallEnd.sequence')";
