@@ -86,6 +86,8 @@ port=0
 ${enabled === undefined ? '' : `[server.telemetry]\nenabled=${enabled}\nendpoint="${collector}"\n[server.telemetry.authorization]\nstore="env"\nname="OVH_TEST_TELEMETRY_AUTH"`}
 [profile.live]
 adapter="gpt-live"
+[profile.live.adapters.gpt-live]
+responsesModel="gpt-6-luna"
 [profile.dispatcher]
 adapter="openai-compatible"
 model="synthetic"
