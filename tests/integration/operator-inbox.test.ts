@@ -595,6 +595,7 @@ test('filters by read state before paging and counts exactly what the lists show
   expect(await allItems(f, 'notice', undefined, 'read')).toHaveLength(8);
   expect((await f.request('/v1/inbox?kind=notice&readState=seen')).status).toBe(400);
   expect((await f.request('/v1/inbox?kind=notice&readState=read&readState=seen')).status).toBe(400);
+  expect((await f.request('/v1/inbox?kind=notice&readState=read&readState=read')).status).toBe(400);
 });
 
 test('filters questions and results by read state with the counts of their lists', async () => {

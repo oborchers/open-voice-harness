@@ -139,40 +139,26 @@ export function InboxFeed({
 }) {
   const feed = useFeed(access, section, revision);
   const [expanded, setExpanded] = useState<string>();
-  // An entry the reader moved to the other view by marking it stays open until the reader folds it.
-  const held = useRef<{ item: InboxItem; index: number; moved: boolean }>(undefined);
-  const index = feed.items.findIndex((item) => item.id === expanded);
-  // A moved entry the reader folded leaves at once, even while the refresh is still pending.
-  const gone = useRef(new Set<string>());
-  const listed = useRef(feed.items);
-  if (listed.current !== feed.items) {
-    listed.current = feed.items;
-    gone.current.clear();
-  }
-  const visible = gone.current.size
-    ? feed.items.filter((item) => !gone.current.has(item.id))
+  // An entry the reader moved to the other view by marking it stays open, outside the page, until
+  // the reader folds it or opens another one. A refresh that lists it again takes it back.
+  const [pinned, setPinned] = useState<{
+    item: InboxItem;
+    index: number;
+    read: InboxItem['readState'];
+  }>();
+  const pinnedShown = pinned && !feed.items.some((item) => item.id === pinned.item.id);
+  const shown = pinnedShown
+    ? [...feed.items.slice(0, pinned.index), pinned.item, ...feed.items.slice(pinned.index)]
     : feed.items;
-  const hold = held.current?.moved && held.current.item.id === expanded ? held.current : undefined;
-  const shown =
-    hold && index < 0
-      ? [...visible.slice(0, hold.index), hold.item, ...visible.slice(hold.index)]
-      : visible;
-  useEffect(() => {
-    if (!expanded || index < 0) return;
-    const prior = held.current;
-    // After the reader's own change the confirmed entry outranks the list's older copy.
-    if (prior?.moved && prior.item.id === expanded) return;
-    held.current = { item: feed.items[index]!, index, moved: false };
-  });
   useCollapseMissing(shown, feed.state, expanded, setExpanded);
   const [notice, setNotice] = useState('');
   const list = useRef<HTMLUListElement>(null);
   const more = useRef<HTMLButtonElement>(null);
-  const nextFocus = useRef<{ index: number; from: HTMLElement }>(undefined);
+  const nextFocus = useRef<{ index: number; from: HTMLElement; immediate?: true }>(undefined);
 
   useEffect(() => {
     const next = nextFocus.current;
-    if (!next || feed.state !== 'ready') return;
+    if (!next || (feed.state !== 'ready' && !next.immediate)) return;
     nextFocus.current = undefined;
     const { activeElement, body } = next.from.ownerDocument;
     if (activeElement === next.from || (!next.from.isConnected && activeElement === body))
@@ -181,40 +167,44 @@ export function InboxFeed({
 
   const toggle = (id: string, from: HTMLElement) => {
     const open = expanded === id;
-    // Closing an entry that no longer belongs to this view removes it; keep the focus in the list.
-    if (open && held.current?.moved && held.current.item.id === id) {
-      gone.current.add(id);
-      held.current = undefined;
-      nextFocus.current = {
-        index: Math.min(
-          shown.findIndex((item) => item.id === id),
-          shown.length - 2,
-        ),
-        from,
-      };
+    if (pinned) {
+      // Folding the moved entry takes it out of the list; keep the focus in the list.
+      if (open && pinnedShown)
+        nextFocus.current = {
+          index: Math.min(
+            shown.findIndex((item) => item.id === id),
+            shown.length - 2,
+          ),
+          from,
+          immediate: true,
+        };
+      setPinned(undefined);
     }
     setExpanded(open ? undefined : id);
   };
   const confirm = (saved: InboxItem) => {
     feed.confirm(saved);
     const side = saved.readState === 'unread' ? 'unread' : 'read';
-    if (held.current?.item.id === saved.id)
-      held.current = {
-        ...held.current,
-        item: { ...held.current.item, ...(saved.readState && { readState: saved.readState }) },
-        moved: side !== section.readState,
-      };
+    const at = shown.findIndex((item) => item.id === saved.id);
+    if (at < 0 || expanded !== saved.id || (side === section.readState && !pinned)) return;
+    if (side !== section.readState) feed.remove(saved.id);
+    setPinned({
+      item: pinned?.item.id === saved.id ? pinned.item : shown[at]!,
+      index: pinned?.item.id === saved.id ? pinned.index : at,
+      read: saved.readState,
+    });
   };
 
   const hide = (id: string, from: HTMLElement) => {
     const index = shown.findIndex((item) => item.id === id);
     nextFocus.current = { index: Math.min(index, shown.length - 2), from };
-    held.current = undefined;
-    setExpanded(undefined);
+    setPinned((prior) => (prior?.item.id === id ? undefined : prior));
+    setExpanded((prior) => (prior === id ? undefined : prior));
     feed.remove(id);
     setNotice('Notice removed from the inbox.');
     changed();
   };
+
   return (
     <>
       <FeedStatus feed={feed} shown={shown.length} empty={section.empty} notice={notice} />
@@ -230,7 +220,9 @@ export function InboxFeed({
             access={access}
             changed={changed}
             confirmed={confirm}
-            confirmedRead={feed.confirmedRead(item)}
+            confirmedRead={
+              pinnedShown && pinned.item.id === item.id ? pinned.read : feed.confirmedRead(item)
+            }
             expanded={expanded === item.id}
             toggle={(from) => toggle(item.id, from)}
             hidden={(from) => hide(item.id, from)}

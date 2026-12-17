@@ -968,28 +968,35 @@ test('New and Read list only what the server filtered and show the counts it rep
 
 test('another category never shows the previous category rows while it loads or after it fails', async () => {
   const app = fakes();
+  const pending = Promise.withResolvers<{ items: InboxNotice[] }>();
   app.ports.api.inbox.status = () => Promise.resolve(inboxStatus(1));
   app.ports.api.inbox.list = (kind) =>
     kind === 'notice'
       ? Promise.resolve({ items: [{ ...current, readState: 'unread', readRevision: 0 }] })
-      : Promise.reject(new Error('Offline'));
+      : pending.promise;
   await render(app);
   await press('Inbox');
   expect(rows()).toHaveLength(1);
   await press('Questions');
   expect(rows()).toHaveLength(0);
+  expect(document.body.textContent).not.toContain('Borken');
+  await push(() => pending.reject(new Error('Offline')));
+  expect(rows()).toHaveLength(0);
   expect(document.body.textContent).toContain('Could not load inbox items.');
   expect(document.body.textContent).not.toContain('Borken');
 });
 
-test('folding an entry that moved leaves the list at once while the refresh is still pending', async () => {
+test('folding an entry that moved leaves the list at once, keeps the focus and yields to the server', async () => {
   const app = fakes();
+  const other: InboxNotice = { ...old, readState: 'unread', readRevision: 0 };
   let live: InboxNotice = { ...current, readState: 'unread', readRevision: 0 };
+  let refresh = Promise.withResolvers<{ items: InboxNotice[] }>();
   let stalled = false;
-  app.ports.api.inbox.status = () => Promise.resolve(statusOf([live]));
+  app.ports.api.inbox.status = () => Promise.resolve(statusOf([live, other]));
   app.ports.api.inbox.list = () =>
-    stalled ? new Promise(() => {}) : Promise.resolve({ items: [{ ...live }] });
-  app.ports.api.inbox.detail = () => Promise.resolve({ item: { ...live }, text: live.preview });
+    stalled ? refresh.promise : Promise.resolve({ items: [{ ...live }, other] });
+  app.ports.api.inbox.detail = (id) =>
+    Promise.resolve({ item: id === live.id ? { ...live } : other, text: 'Details' });
   app.ports.api.inbox.setRead = (_item, readState) => {
     live = { ...live, readState };
     stalled = true;
@@ -999,7 +1006,36 @@ test('folding an entry that moved leaves the list at once while the refresh is s
   await press('Inbox');
   await press('Borken');
   expect(button('Borken').textContent).toContain('Moved to Read');
-  expect(rows()).toHaveLength(1);
+  expect(rows()).toHaveLength(2);
   await press('Borken');
-  expect(rows()).toHaveLength(0);
+  expect(rows()).toHaveLength(1);
+  expect(document.activeElement).toBe(button('Berlin'));
+  // The pending refresh lists the entry again as new content, so the server has the last word.
+  live = { ...live, readState: 'unread', readRevision: 1 };
+  await push(() => refresh.resolve({ items: [{ ...live }, other] }));
+  expect(rows()).toHaveLength(2);
+  expect(button('Borken').textContent).not.toContain('Moved to');
+
+  // Opening another entry also lets go of a moved one.
+  refresh = Promise.withResolvers();
+  await press('Borken');
+  expect(button('Borken').textContent).toContain('Moved to Read');
+  await press('Berlin');
+  expect(rows()).toHaveLength(1);
+  expect(button('Berlin').getAttribute('aria-expanded')).toBe('true');
+});
+
+test('tab counts disappear when the status can no longer be refreshed', async () => {
+  const app = fakes();
+  let failing = false;
+  app.ports.api.inbox.status = () =>
+    failing ? Promise.reject(new Error('Offline')) : Promise.resolve(inboxStatus(3));
+  await render(app);
+  await press('Inbox');
+  expect(button('New3')).toBeDefined();
+  failing = true;
+  await push(() => app.events().reconnected?.());
+  expect(document.body.textContent).toContain('Unread count unavailable.');
+  expect(() => button('New3')).toThrow();
+  expect(button('New')).toBeDefined();
 });
