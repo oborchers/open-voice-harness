@@ -1,6 +1,20 @@
 # Changelog
 
-## Unreleased
+## v0.9.0
+
+Give an agent a task by voice, hang up, and ask for the result in a new conversation. The result stays with the original conversation. Open Inbox to see what finished, what needs an answer, and who sent each update.
+
+### Try it
+
+- Start a conversation and choose a working folder for a local coding task.
+- End the call while the agent works. Later, ask “What finished while I was away?” in another conversation in the same working folder.
+- Open the result in Inbox to return to the original conversation. Marking an item as read leaves open questions unanswered.
+
+You can also choose a text model per conversation, organize and export conversations, and set daily or monthly cost warnings. Signed-in browsers can end a call on another device. Resuming the conversation starts a new call. Testing on a physical iPhone is still pending.
+
+### Upgrading from v0.8.1
+
+OVH backs up the runtime database before upgrading it from schema 4 to 15. Keep the backup. To return to v0.8.1, restore a compatible backup before starting the older binary. Changes made after the backup will be missing from the restored copy.
 
 ### Added
 
