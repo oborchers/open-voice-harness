@@ -178,6 +178,7 @@ test('one unavailable or unknown MCP action fails an otherwise healthy audio rep
         delivery,
         affectsStatus: true,
         server: 'remote',
+        reason: status === 'unavailable' ? 'not_sent' : 'unknown',
       },
     ]);
     expect(formatReport(result)).toContain(`"delivery":"${delivery}"`);

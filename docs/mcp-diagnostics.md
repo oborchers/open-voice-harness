@@ -3,8 +3,8 @@
 `ovh report` and `ovh report --json` retain `mcp.observation` events in the
 owning conversation's timeline, including periods without voice output. Each
 observation has a timestamp, configured server name, transport, previous and
-current cached state, phase and observed reason. Failures also carry a fixed
-error class and an HTTP or protocol code when available.
+current cached state, phase and observed reason. Observed exceptions carry a fixed error class and an
+HTTP or protocol code when available. Closure alone has neither.
 
 | Observation | Evidence |
 | --- | --- |
@@ -28,21 +28,25 @@ when the failure was observed locally, not proof of the exact network loss time.
 observations carry the local invocation ID, never the remote session ID. The
 report joins that ID to the terminal tool event. Concurrent calls never inherit
 the last server's delivery state. Missing evidence stays unknown. Pre-dispatch
-login refusal, local backoff, and missing routes are `not_sent`. A failure after
+login refusal, local backoff, and missing routes with a known client are
+`not_sent` when an observation establishes it. Other early validation errors
+without observations stay unknown. A failure after
 dispatch remains `unknown` unless a response was observed. Never repeat an action
-merely to discover an unknown outcome.
+merely to discover an unknown outcome. `dispatch_started` is the handoff to the
+SDK, not a network receipt. Even a local SDK failure after handoff stays unknown.
 
 Blocked or uncertain MCP actions and observed connection state failures make the
-report FAIL, even with healthy audio. A normal tool error remains informational.
+report FAIL, even with healthy audio. Initial idle-to-unavailable or needs-auth
+observations are information until an action is blocked. A normal tool error and
+a user cancellation remain informational.
 Individual failures outside MCP are visible without delivery claims. The existing
 repeated-tool-failure rule still applies. Later recovery remains visible and does
 not erase the earlier failure. This patch does not initiate recovery. A quiet,
 unavailable client stays unavailable until another operation attempts connection.
 Older logs without observations cannot reconstruct the missing cause or dispatch.
 
-Older logs without these observations cannot reconstruct the missing cause.
 
-These events contain no tool arguments, results, endpoints, headers, session
+These events contain no tool arguments, results, endpoints, headers, remote session
 identifiers, credentials or exception messages. The observer is optional and
 cannot change transport behavior. This adds no reconnect policy and no external
 monitoring. The deterministic proof uses only a synthetic loopback peer:

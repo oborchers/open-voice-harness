@@ -2,13 +2,8 @@ import { isRuntimeFailure } from '@ovh/core';
 import { eventData } from './report-data';
 import { plainMcpServer, voiceToolName, type Event } from '@ovh/core/contracts';
 
-const failedTool = new Set([
-  'tool.failed',
-  'tool.timeout',
-  'tool.unavailable',
-  'tool.needs auth',
-  'tool.unknown',
-]);
+const failedTool = new Set(['tool.failed', 'tool.timeout', 'tool.unavailable', 'tool.needs auth']);
+const individualFailure = new Set([...failedTool, 'tool.unknown']);
 type FailureStreak = { first: number; last: number; count: number };
 
 function toolRecord({ data }: Event) {
@@ -83,7 +78,7 @@ export function reportToolFailures(events: Event[]) {
       calls.set(data['callId'], data);
   }
   return events
-    .filter(({ type }) => failedTool.has(type))
+    .filter(({ type }) => individualFailure.has(type))
     .map((event) => toolFailure(event, requested, calls));
 }
 
@@ -94,6 +89,7 @@ type ToolFailure = {
   affectsStatus: boolean;
   delivery?: string;
   server?: string;
+  reason?: string;
 };
 
 function toolFailure(
@@ -109,11 +105,13 @@ function toolFailure(
   const server = mcpServer(evidence, target);
   const reason = evidence?.['reason'];
   const affectsStatus =
-    event.type !== 'tool.failed' ||
-    (evidence !== undefined && reason !== 'protocol_error' && reason !== 'response_received');
+    reason !== 'cancelled' &&
+    (event.type !== 'tool.failed' ||
+      (evidence !== undefined && reason !== 'protocol_error' && reason !== 'response_received'));
   return {
     ...row,
     affectsStatus,
+    ...(typeof reason === 'string' ? { reason } : {}),
     delivery: typeof evidence?.['delivery'] === 'string' ? evidence['delivery'] : 'unknown',
     ...(server ? { server } : {}),
   };
@@ -125,13 +123,32 @@ function mcpServer(evidence: ReturnType<typeof eventData> | undefined, target: s
 }
 
 export function reportToolInformation(events: Event[]) {
-  return reportToolFailures(events)
+  const tools = reportToolFailures(events)
     .filter(({ affectsStatus }) => !affectsStatus)
-    .map(({ seq, status }) => ({
+    .map(({ seq, status, reason }) => ({
       check: 'tool_failure',
       seq,
-      detail: `A tool returned ${status}. See toolFailures for local evidence.`,
+      detail:
+        reason === 'cancelled'
+          ? 'The user cancelled the MCP action. See toolFailures for local evidence.'
+          : `A tool returned ${status}. See toolFailures for local evidence.`,
     }));
+  const initial = events
+    .filter((event) => {
+      const data = eventData(event);
+      return (
+        event.type === 'mcp.observation' &&
+        data['previousState'] === 'idle' &&
+        (data['state'] === 'needs auth' || data['state'] === 'unavailable')
+      );
+    })
+    .map(({ seq }) => ({
+      check: 'mcp_initial_state',
+      seq,
+      detail:
+        'An MCP client has not connected. See its server, phase and observed reason in the timeline.',
+    }));
+  return [...tools, ...initial];
 }
 
 export function reportFailures(events: Event[]) {
@@ -150,7 +167,7 @@ export function reportFailures(events: Event[]) {
         if (type !== 'mcp.observation' || !data || typeof data !== 'object' || Array.isArray(data))
           return false;
         return (
-          data['previousState'] !== data['state'] &&
+          data['previousState'] === 'ready' &&
           (data['state'] === 'unavailable' || data['state'] === 'needs auth')
         );
       })

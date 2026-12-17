@@ -305,6 +305,16 @@ test('stdio closure has no invented protocol code, and backoff and cancellation 
     delivery: 'not_sent',
     callId: 'cancelled-call',
   });
+  const timeout = new AbortController();
+  timeout.abort(new DOMException('synthetic runner timeout', 'TimeoutError'));
+  await rejects(
+    client.call('echo', {}, timeout.signal, { callId: 'runner-timeout' }),
+    'synthetic runner timeout',
+  );
+  expect(events.find(({ callId }) => callId === 'runner-timeout')).toMatchObject({
+    reason: 'timeout',
+    delivery: 'not_sent',
+  });
   client.close();
   expect(events.at(-1)?.reason).toBe('client_closed');
 });

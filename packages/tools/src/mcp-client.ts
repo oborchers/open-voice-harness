@@ -438,7 +438,10 @@ export class McpClient {
     client: Client | undefined,
     signal: AbortSignal | undefined,
   ) {
-    if (signal?.aborted) return { reason: 'cancelled' as const };
+    if (signal?.aborted) {
+      const evidence = mcpFailureEvidence(signal.reason);
+      return evidence.reason === 'timeout' ? evidence : { reason: 'cancelled' as const };
+    }
     return mcpFailureEvidence(error, !!client && this.expired.has(client));
   }
   notSent(callId?: string): void {

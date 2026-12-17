@@ -113,3 +113,55 @@ test('idle MCP connection failure produces its own finding and later recovery do
     'remote',
   ]);
 });
+
+test('unknown outcomes do not change the existing repeated-failure rule', () => {
+  const result = sessionReport(
+    [
+      event('tool.unknown', 1, { id: 'a', name: 'mcp_call' }),
+      event('tool.unknown', 2, { id: 'b', name: 'mcp_call' }),
+    ],
+    profile,
+  );
+  expect(result.findings.map(({ check }) => check)).toEqual(['tool_failure', 'tool_failure']);
+});
+
+test('an unused server that needs login or cannot connect is information, while a blocked action fails', () => {
+  for (const state of ['needs auth', 'unavailable']) {
+    const initial = event('mcp.observation', 1, {
+      server: 'remote',
+      transport: 'http',
+      phase: 'connect',
+      previousState: 'idle',
+      state,
+      reason: 'auth_required',
+    });
+    const unused = sessionReport([initial], profile);
+    expect(unused.status).toBe('PASS');
+    expect(unused.information.map(({ check }) => check)).toEqual(['mcp_initial_state']);
+    const used = sessionReport(
+      [
+        initial,
+        observation(2, 'a', 'not_sent'),
+        event('tool.needs auth', 3, { id: 'a', name: 'mcp_call' }),
+      ],
+      profile,
+    );
+    expect(used.status).toBe('FAIL');
+    expect(used.findings.map(({ check }) => check)).toEqual(['tool_failure']);
+    expect(used.toolFailures[0]?.delivery).toBe('not_sent');
+  }
+});
+
+test('user cancellation remains distinct from failure even when a tool emits failed', () => {
+  const result = sessionReport(
+    [
+      observation(1, 'a', 'unknown', 'cancelled'),
+      event('tool.failed', 2, { id: 'a', name: 'mcp_call' }),
+    ],
+    profile,
+  );
+  expect(result.status).toBe('PASS');
+  expect(result.toolFailures[0]?.reason).toBe('cancelled');
+  expect(result.toolFailures[0]?.delivery).toBe('unknown');
+  expect(result.information[0]?.detail).toContain('cancelled');
+});
