@@ -179,7 +179,8 @@ cases live in [`mcp-handoff.test.ts`](../tests/integration/mcp-handoff.test.ts).
 - **Barge-in while the journal stores the result.** The model withdrew the call,
   so the result is announced in the sending conversation and not submitted.
 - **Orderly shutdown after the hand-over.** The recovery entry stays. The next
-  start repeats the request with the same key, so the peer sees one effect.
+  start repeats the request with the same key, so the peer sees one effect. A
+  peer that already finished it returns its result, which arrives once.
 - **Plain MCP call without Tasks.** The journal ends `succeeded` and the
   result arrives once as a message.
 - **Provider change between journal result and delivery.** The result is

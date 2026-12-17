@@ -478,33 +478,39 @@ test('a withdrawn call announces its result when the model cannot take it any mo
     join(options.home, 'config.toml'),
     await Bun.file('examples/gemini-live/profile.toml').text(),
   );
-  const server = taskServer();
+  const release = Promise.withResolvers<void>();
+  const entered = Promise.withResolvers<void>();
+  const remote = httpPeer({ callGate: release.promise, onCall: () => entered.resolve() });
+  cleanup.push(() => release.resolve());
   put(
     join(options.home, 'mcp.toml'),
-    `config_version=1\n[servers.sessions]\ntransport="http"\ntranscript_proof=true\nurl="${server.url}mcp"\n`,
+    `config_version=1\n[servers.remote]\ntransport="http"\nurl="${remote.url}"`,
   );
   const peer = geminiPeer();
-  const time = virtualTime();
-  const runtime = start(options, { liveSockets: peer.factory, liveScheduler: time.scheduler });
+  const runtime = start(options, {
+    liveSockets: peer.factory,
+    liveScheduler: virtualTime().scheduler,
+  });
   cleanup.push(() => runtime.close());
-  await runtime.mcp.discover('sessions');
+  await runtime.mcp.discover('remote');
   await client(runtime.url, cleanup);
   const id = runtime.messages.ports.sessionId;
-  // The model withdraws the call while the journal stores the acceptance.
+  // The model withdraws the call while the journal stores the result.
   onceWhen(
     runtime,
     () => callState(runtime, id) === 'succeeded',
     () => peer.emit({ toolCallCancellation: { ids: ['withdrawn'] } }),
   );
-  peer.call({ id: 'withdrawn', name: 'mcp_call', args: ask });
-  const done = when(runtime, () => replies(runtime, id).length === 1);
-  await when(runtime, () => remoteTask(runtime, id)?.state === 'working');
-  server.set('completed');
+  peer.call({ id: 'withdrawn', name: 'mcp_call', args: echo(late) });
+  await entered.promise;
+  const done = when(runtime, () => lateMessages(runtime, id).length === 1);
+  release.resolve();
   await done;
+  await Bun.sleep(50);
   const answers = peer.frames.flatMap(({ toolResponse }) => toolResponse?.functionResponses ?? []);
   expect(answers.filter(({ id: callId }) => callId === 'withdrawn')).toHaveLength(0);
-  expect(toolCalls(server)).toHaveLength(1);
-  expect(taskReplies(runtime, id)).toHaveLength(1);
+  expect(lateMessages(runtime, id)).toHaveLength(1);
+  expect(remote.counts.call).toBe(1);
 });
 
 test('a directly projected MCP tool also outlives the provider', async () => {
@@ -521,4 +527,21 @@ test('a directly projected MCP tool also outlives the provider', async () => {
   expect(app.remote.counts.call).toBe(1);
   expect(callState(app.runtime, id)).toBe('succeeded');
   expect(outputs(app.peer, 'direct')).toHaveLength(0);
+});
+
+test('an orderly shutdown after the hand-over recovers a directly completed answer once', async () => {
+  const app = taskApp({ immediate: true });
+  const held = app.server.hold();
+  await app.runtime.mcp.discover('sessions');
+  await client(app.runtime.url, cleanup);
+  const id = app.runtime.messages.ports.sessionId;
+  app.peer.call('direct-complete', 'mcp_call', ask);
+  await held.called;
+  app.close();
+  held.release();
+  const { runtime } = app.launch();
+  await when(runtime, () => replies(runtime, id).length === 1);
+  expect(app.server.effects()).toBe(1);
+  expect(runtime.store.remoteMcp.pending(id)).toHaveLength(0);
+  expect(replies(runtime, id)).toHaveLength(1);
 });

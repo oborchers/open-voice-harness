@@ -1886,9 +1886,11 @@ to speak the result at most once and keeps it available in the transcript.
 An unfinished detached effect cannot resume after a server restart. Its
 journal entry becomes `unknown`, and its result is no longer available. A
 start marks the unfinished voice calls of every conversation in the folder
-`unknown`, also when no runtime has loaded that conversation. A conversation
-with an open remote MCP task loads its runtime at start, and recovery repeats
-that request with its own key.
+`unknown`, also when no runtime has loaded that conversation. A call that never
+started becomes `cancelled`. A conversation with an open remote MCP task loads
+its runtime at start. Recovery repeats a request that has no task ID yet with its
+own key and polls a task that has one. A peer that already finished the request
+answers the repeat with its stored result, and OVH delivers that result once.
 
 **Sent MCP requests.** An outbound MCP call has a lifecycle of its own, apart
 from the provider session. The effect gate asks for a hand-over in the last
