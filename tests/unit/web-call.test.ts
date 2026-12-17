@@ -89,3 +89,39 @@ test.each([
     expect(endNotice(states.at(-1)!)).toContain(nextStep);
   },
 );
+
+test('a reload leaves the call recoverable and the next page resumes it once', () => {
+  const log: string[] = [];
+  let phase: Phase = 'active';
+  const factory: ClientFactory = (_status, claim) => ({
+    get phase() {
+      return phase;
+    },
+    start(_exchanged, token) {
+      phase = 'starting';
+      log.push(token ? `resume ${token}` : 'start');
+      void claim()();
+      return Promise.resolve();
+    },
+    leave() {
+      phase = 'idle';
+      log.push('leave');
+      return Promise.resolve();
+    },
+    stopPlayback() {},
+    mute() {},
+    finish() {
+      phase = 'idle';
+      log.push('finish');
+      return Promise.resolve();
+    },
+  });
+  const call = createCall(() => {}, factory);
+  call.leave?.();
+  expect(log).toEqual(['leave']);
+  call.start(() => Promise.resolve(), undefined, 'token');
+  call.start(() => Promise.resolve(), undefined, 'token');
+  expect(log).toEqual(['leave', 'resume token']);
+  call.finish();
+  expect(log.at(-1)).toBe('finish');
+});

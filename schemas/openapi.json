@@ -12580,6 +12580,19 @@
           {
             "type": "object",
             "additionalProperties": false,
+            "description": "The page is unloading. The call stays recoverable for recovery.leaveSeconds, then ends as tab_closed.",
+            "properties": {
+              "type": {
+                "const": "leaving"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
             "properties": {
               "type": {
                 "const": "call_start"
@@ -14334,6 +14347,12 @@
             "minimum": 0,
             "maximum": 3600,
             "description": "Close the upstream connection after this much time without a browser. Zero disables the local deadline (default)."
+          },
+          "leaveSeconds": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 600,
+            "description": "Seconds a call stays recoverable after its page signals that it is unloading, so a reload resumes it. The call ends when no browser returns in time. Zero turns this off: unloading ends the call at once. Default 20."
           },
           "renewalMinSeconds": {
             "type": "number",
@@ -17027,7 +17046,8 @@
           "client_replaced",
           "provider_expired",
           "silence_timeout",
-          "cost_limit"
+          "cost_limit",
+          "tab_closed"
         ]
       },
       "ConversationId": {
