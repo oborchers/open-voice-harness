@@ -92,6 +92,8 @@ ${enabled === undefined ? '' : `[server.telemetry]\nenabled=${enabled}\nendpoint
 adapter="gpt-live"
 [profile.live.adapters.gpt-live]
 responsesModel="gpt-6-luna"
+[profile.live.adapters.gpt-live.secrets]
+api_key="env:OVH_TEST_LIVE_KEY"
 [profile.dispatcher]
 adapter="openai-compatible"
 model="synthetic"

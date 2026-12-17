@@ -134,6 +134,7 @@ for (const mode of ['absent', 'disabled', 'enabled', 'stalled'] as const) {
         OTEL_EXPORTER_OTLP_ENDPOINT: collector.url.origin,
         OTEL_EXPORTER_OTLP_HEADERS: 'authorization=ambient-canary',
         OVH_TEST_TELEMETRY_AUTH: 'Bearer synthetic-secret-canary',
+        OVH_TEST_LIVE_KEY: 'synthetic-live-key',
       },
       stdout: 'pipe',
       stderr: 'pipe',
