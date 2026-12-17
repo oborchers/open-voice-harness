@@ -22,6 +22,7 @@ export function RuntimeFailure(data: unknown): data is import('../contracts/gene
 export function Event(data: unknown): data is import('../contracts/generated').Event;
 export function Snapshot(data: unknown): data is import('../contracts/generated').Snapshot;
 export function ActiveVoiceTool(data: unknown): data is import('../contracts/generated').ActiveVoiceTool;
+export function TelemetryConfig(data: unknown): data is import('../contracts/generated').TelemetryConfig;
 export function ConfigLayer(data: unknown): data is import('../contracts/generated').ConfigLayer;
 export function EffectiveConfig(data: unknown): data is import('../contracts/generated').EffectiveConfig;
 export function ConnectionRequest(data: unknown): data is import('../contracts/generated').ConnectionRequest;

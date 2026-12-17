@@ -1387,6 +1387,27 @@ export interface TypedMessageInput {
       ];
 }
 /**
+ * Server-only explicit opt-in. Restart to apply. Ambient OTEL variables never activate export.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "TelemetryConfig".
+ */
+export interface TelemetryConfig {
+  enabled?: boolean;
+  /**
+   * OTLP/HTTP base URL, without credentials, query or fragment. HTTPS, or HTTP on loopback only.
+   */
+  endpoint?: string;
+  authorization?: SecretReference;
+}
+/**
+ * Reference to the complete Authorization header. Resolved by the server secret store, separate from agent authentication.
+ */
+export interface SecretReference {
+  store: string;
+  name: string;
+}
+/**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "ConfigLayer".
  */
@@ -1396,6 +1417,7 @@ export interface ConfigLayer {
   trusted_folders?: string[];
   state_path?: string;
   server?: {
+    telemetry?: TelemetryConfig;
     host?: string;
     port?: number;
     public_url?: string;
@@ -1481,7 +1503,7 @@ export interface ConfigLayer {
     report?: ReportConfig;
     minimum_effect_guarantee?: EffectGuarantee;
     credentials?: {
-      [k: string]: SecretReference;
+      [k: string]: SecretReference1;
     };
     secret_store?: string;
     base_url?: string;
@@ -2099,7 +2121,7 @@ export interface ReportConfig {
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "SecretReference".
  */
-export interface SecretReference {
+export interface SecretReference1 {
   store: string;
   name: string;
 }
@@ -2148,6 +2170,7 @@ export interface RuntimeConfig {
   trusted_folders: string[];
   state_path?: string;
   server: {
+    telemetry?: TelemetryConfig;
     host: string;
     port: number;
     public_url?: string;
@@ -2233,7 +2256,7 @@ export interface RuntimeConfig {
     report?: ReportConfig;
     minimum_effect_guarantee?: EffectGuarantee;
     credentials?: {
-      [k: string]: SecretReference;
+      [k: string]: SecretReference1;
     };
     secret_store?: string;
     base_url?: string;

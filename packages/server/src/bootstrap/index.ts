@@ -54,6 +54,8 @@ import { mcpSettings } from './mcp-settings';
 import { releaseSettings } from '../platform/release-settings';
 import { costWarningSettings } from './cost-warnings';
 import { workspaceMcpConnections, type McpConnections } from './mcp-connections';
+import { startTelemetry } from './telemetry';
+import { telemetryEndpoint } from '../platform/telemetry';
 
 interface BrowserResources {
   browserAuth: BrowserAuth | undefined;
@@ -90,7 +92,11 @@ function startLocked(
   store.usage.restart();
   const browserAuth = browserLogin(loaded.config.values)(browserSessions);
   const origins = new Set<string>();
-  const resources = [retention, browserAuth, registry, store];
+  const telemetry = startTelemetry(store, loaded.config.values.server.telemetry, {
+    ...ports.secrets,
+    home: loaded.home,
+  });
+  const resources = [telemetry, retention, browserAuth, registry, store];
   const hearingCapture = optionalHearingCapture(loaded.home, seconds);
   const preferredAgent: NonNullable<RuntimePorts['preferredAgent']> = { name: null };
   const voicePorts = {
@@ -522,6 +528,8 @@ function secureConfiguration(options: LaunchOptions) {
   assertWebBuild();
   const loaded = configuration(options);
   bindPolicy(loaded.config.values);
+  if (loaded.config.values.server.telemetry)
+    telemetryEndpoint(loaded.config.values.server.telemetry);
   return loaded;
 }
 
