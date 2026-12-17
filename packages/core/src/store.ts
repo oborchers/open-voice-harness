@@ -431,11 +431,7 @@ export class Store {
         this.conversation.append(id, input.role, input.text);
       }
       this.append(session, 'conversation.transcript', 'runtime', [id], entry);
-      if (
-        entry.toolEvent?.kind === 'agent_result' ||
-        entry.toolEvent?.kind === 'task_reply' ||
-        this.resultReading.afterAssistant(id, entry)
-      )
+      if (this.resultReading.changesInbox(id, entry))
         this.append(session, 'inbox.changed', 'runtime', [], {});
       return entry;
     });

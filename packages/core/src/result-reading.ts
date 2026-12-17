@@ -38,6 +38,12 @@ export class ResultReading {
     return row?.revision ? this.preferences.markRead(task, row.revision) : false;
   }
 
+  /** Outcome entries add an inbox row. An assistant answer may mark one read. */
+  changesInbox(session: SessionId, entry: TranscriptEntry): boolean {
+    const kind = entry.toolEvent?.kind;
+    return kind === 'agent_result' || kind === 'task_reply' || this.afterAssistant(session, entry);
+  }
+
   /**
    * The first assistant entry after a retrieval of agent_result presents that result.
    * Order is the only link, because voice answers carry no response ID. Speech about
