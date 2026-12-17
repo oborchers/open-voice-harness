@@ -237,11 +237,11 @@ test('default browser retry is cancelled when the page closes after a network fa
 test('an expired event position takes a new snapshot instead of asking for a reload', async () => {
   const snapshots: number[] = [];
   const flags: boolean[] = [];
-  let reconnects = 0;
   const delays: number[] = [];
   const retries: (() => void)[] = [];
+  let reconnects = 0;
   let reload = 0;
-  let expired = 2;
+  let streams = 0;
   const requests: string[] = [];
   const close = connectEvents(
     {
@@ -260,8 +260,10 @@ test('an expired event position takes a new snapshot instead of asking for a rel
         requests.push(`${path} ${last ?? ''}`.trim());
         if (path === '/v1/session')
           return Response.json({ session: { id: 'mine' }, watermark: 10 + snapshots.length });
-        if (expired-- > 0) return new Response(null, { status: 410 });
-        return new Response(': connected\n\n');
+        // The first stream opens and ends. The next two reconnects find the position expired.
+        return ++streams > 1 && streams < 4
+          ? new Response(null, { status: 410 })
+          : new Response(': connected\n\n');
       }) as unknown as typeof fetch,
       after(milliseconds, work) {
         delays.push(milliseconds);
@@ -271,20 +273,24 @@ test('an expired event position takes a new snapshot instead of asking for a rel
     },
   );
   await settle();
-  // The first 410 does not loop: no further request is made until the retry fires.
   expect(requests).toEqual(['/v1/session', '/v1/events 10']);
   retries.shift()!();
   await settle();
-  expect(requests.slice(2)).toEqual(['/v1/session', '/v1/events 11']);
+  // The first 410 does not loop: no further request is made until the retry fires.
+  expect(requests.slice(2)).toEqual(['/v1/events 10']);
+  expect(reconnects).toBe(0);
   retries.shift()!();
   await settle();
-  expect(requests.slice(4)).toEqual(['/v1/session', '/v1/events 12']);
+  expect(requests.slice(3)).toEqual(['/v1/session', '/v1/events 11']);
+  retries.shift()!();
+  await settle();
+  expect(requests.slice(5)).toEqual(['/v1/session', '/v1/events 12']);
   expect(snapshots).toEqual([10, 11, 12]);
   // Only a snapshot that replaces an expired position is marked as recovered.
   expect(flags).toEqual([false, true, true]);
   // A stream opened after a fresh snapshot is not a reconnect with a kept cursor.
   expect(reconnects).toBe(0);
-  expect(delays.slice(0, 2)).toEqual([1000, 2000]);
+  expect(delays.slice(0, 3)).toEqual([1000, 2000, 4000]);
   expect(reload).toBe(0);
   close();
 });

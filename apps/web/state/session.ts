@@ -62,6 +62,15 @@ function typedSettled(state: SessionState, snapshot: Snapshot): boolean {
   );
 }
 
+/** Messages the server no longer lists as active are read again from the history. */
+function retainedTyped(state: SessionState, snapshot: Snapshot) {
+  if (!snapshot.typed) return state.typed;
+  const active = new Set<string>(snapshot.typed.map(({ id }) => id));
+  return Object.fromEntries(
+    Object.entries(state.typed).filter(([id, message]) => !unfinished(message) || active.has(id)),
+  );
+}
+
 function applySnapshot(state: SessionState, snapshot: Snapshot, recovered = false): SessionState {
   const { id, folder, conversationId } = snapshot.session;
   // An expired position may have dropped the latest change, and a message that ended while no
@@ -84,7 +93,7 @@ function applySnapshot(state: SessionState, snapshot: Snapshot, recovered = fals
     activeVoiceTools: byId(snapshot.activeVoiceTools ?? []),
     entries: state.sessionId === id ? state.entries : {},
     typed: {
-      ...(state.sessionId === id ? state.typed : {}),
+      ...(state.sessionId === id ? retainedTyped(state, snapshot) : {}),
       ...byId(snapshot.typed ?? []),
     },
   };

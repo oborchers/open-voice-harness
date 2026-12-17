@@ -852,6 +852,23 @@ test('a new event stream reads the inbox again only when its version moved', asy
   expect(reads).toBe(before + 1);
 });
 
+test('a snapshot that replaces an expired position reads the inbox even with an unchanged version', async () => {
+  const app = fakes();
+  let live: InboxNotice = { ...current, readState: 'unread', readRevision: 0 };
+  let reads = 0;
+  app.ports.api.inbox.list = () => {
+    reads++;
+    return Promise.resolve({ items: [{ ...live }] });
+  };
+  await render(app);
+  await press('Inbox');
+  const before = reads;
+  live = { ...live, readState: 'read' };
+  await push(() => app.events().snapshot(snapshot(1), true));
+  expect(reads).toBe(before + 1);
+  expect(button('Borken').textContent).not.toContain('Unread');
+});
+
 test('an applied inbox change counts as confirmed, so the next snapshot does not read again', async () => {
   const app = fakes();
   let reads = 0;
