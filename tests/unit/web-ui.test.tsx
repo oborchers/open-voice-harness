@@ -5701,6 +5701,9 @@ test('a conversation has its own address: opening pushes it, back and forward on
   await push(() => app.env.route.pop());
   expect(app.env.route.path()).toBe('/');
   expect(page()).toContain('What can I do for you?');
+  await push(() => app.env.route.forward());
+  await push(() => app.env.route.forward());
+  expect(app.env.route.path()).toBe(`/c/${conversationId(1)}`);
   // Moving through history reads only: nothing was resumed, started, ended or saved.
   expect(app.log.filter((line) => /^(resume|finish|create)/.test(line))).toEqual([]);
   expect(saved).toEqual([]);
@@ -5815,4 +5818,25 @@ test('settings keep the conversation in the address and leaving returns to it', 
   await click('Back to app');
   expect(app.env.route.path()).toBe(path);
   expect(page()).toContain('Write the notes');
+});
+
+test('a late answer to a delete leaves the view the reader moved to', async () => {
+  const app = fakes();
+  const release = Promise.withResolvers<void>();
+  const remove = app.ports.api.remove.bind(app.ports.api);
+  app.ports.api.remove = async (id) => {
+    await release.promise;
+    return remove(id);
+  };
+  await render(app);
+  await click('Release notes');
+  await openOptions('Release notes');
+  await click('Delete');
+  await click('Delete');
+  await click('Import test');
+  const opened = `/c/${conversationId(1)}`;
+  expect(app.env.route.path()).toBe(opened);
+  await push(() => release.resolve());
+  expect(app.env.route.path()).toBe(opened);
+  expect(page()).toContain('Import test');
 });

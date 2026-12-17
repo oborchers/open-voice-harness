@@ -656,7 +656,7 @@ function historyWindow(start: string) {
     removeEventListener: (_name: string, work: () => void) => popped.delete(work),
   };
   const { route } = browserEnv(view as unknown as Window);
-  return { route, entries, index: () => index };
+  return { route, entries, view, index: () => index };
 }
 
 test('working views get an entry each and settings return to the view they were opened from', () => {
@@ -708,4 +708,18 @@ test('settings opened by a direct visit lead home to the start view or the view 
     'https://example.test/',
   ])
     expect(signInPath(path)).toBe('/auth/login');
+});
+
+test('a reload inside settings still leads back to the view they were opened from', () => {
+  const a = '/c/conv_00000000000000000000000001';
+  const window = historyWindow(a);
+  window.route.view(a, 'replace', { from: 'search', sequence: 9 });
+  window.route.go('/settings');
+  window.route.go('/settings/tools');
+  // A reload keeps the history entries but forgets everything the page remembered.
+  const reloaded = browserEnv(window.view as unknown as Window).route;
+  reloaded.watch(() => {});
+  reloaded.home();
+  expect([reloaded.path(), window.index()]).toEqual([a, 0]);
+  expect(reloaded.data()).toEqual({ from: 'search', sequence: 9 });
 });

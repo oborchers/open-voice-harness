@@ -49,10 +49,16 @@ function browserRoute(view: Window): Route {
   const entry = () => (view.history.state as Entry | null) ?? {};
   const working = (path: string) => !isSettingsPath(path);
   // The working view shown last, so leaving settings has one clear place to go.
-  let remembered: string | undefined;
-  const last = () => remembered ?? (working(view.location.pathname) ? view.location.pathname : '/');
+  let remembered: { path: string; data?: unknown } | undefined;
+  // After a reload inside settings the entry still knows where it was opened from.
+  const last = () =>
+    remembered?.path ??
+    (working(view.location.pathname) ? view.location.pathname : (entry().from ?? '/'));
+  const remember = (path: string, data?: unknown) => {
+    remembered = data === undefined ? { path } : { path, data };
+  };
   const changed = () => {
-    if (working(view.location.pathname)) remembered = view.location.pathname;
+    if (working(view.location.pathname)) remember(view.location.pathname, entry().data);
     watchers.forEach((watcher) => watcher());
   };
   const replace = (path: string) => {
@@ -72,7 +78,7 @@ function browserRoute(view: Window): Route {
             ...(home === undefined ? {} : { home }),
             ...(from === undefined ? {} : { from }),
           }
-        : { ovh: 1, home: working(here), from: here };
+        : { ovh: 1, home: working(here), ...(working(here) ? { from: here } : {}) };
       view.history.pushState(state, '', path);
       changed();
     },
@@ -85,12 +91,13 @@ function browserRoute(view: Window): Route {
       const { ovh, home, from } = entry();
       if (ovh && home && from === last()) view.history.go(-ovh);
       else {
-        view.history.replaceState({ ovh: 0 }, '', last());
+        const data = remembered?.data;
+        view.history.replaceState({ ovh: 0, ...(data === undefined ? {} : { data }) }, '', last());
         changed();
       }
     },
     view(path, mode = 'push', data) {
-      remembered = path;
+      remember(path, data);
       if (!working(view.location.pathname)) return;
       const state: Entry = { ovh: 0, ...(data === undefined ? {} : { data }) };
       if (mode === 'replace' || view.location.pathname === path)
@@ -102,7 +109,7 @@ function browserRoute(view: Window): Route {
     link: (path) => new URL(path, view.location.origin).href,
     watch(watcher) {
       const popped = () => {
-        if (working(view.location.pathname)) remembered = view.location.pathname;
+        if (working(view.location.pathname)) remember(view.location.pathname, entry().data);
         watcher();
       };
       watchers.add(watcher);

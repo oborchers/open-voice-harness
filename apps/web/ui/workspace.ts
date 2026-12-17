@@ -42,7 +42,7 @@ export function useWorkspace(ports: Ports) {
   const calling = inCall(state.phase);
   const revision = `${session.sessionId} ${calling} ${spoken} ${generation} ${sentCount}`;
   const conversations = useConversations(ports, revision);
-  const { history, setViewed, showing, ...location } = useViewedHistory(ports, session);
+  const { history, view, ...location } = useViewedHistory(ports, session);
   const { viewed } = location;
   const textChoice = useConversationTextChoice(ports.api, viewed);
   useEffect(() => {
@@ -54,7 +54,7 @@ export function useWorkspace(ports: Ports) {
     phase: state.phase,
     prepareText: textChoice.prepare,
     viewed,
-    setViewed,
+    view,
     refresh,
   });
   const deliver = useDelivery({
@@ -63,8 +63,7 @@ export function useWorkspace(ports: Ports) {
     selected: session.conversationId,
     prepareText: textChoice.prepare,
     calling,
-    setViewed,
-    showing,
+    view,
     refresh,
     onSent: () => setSentCount((count) => count + 1),
   });
@@ -119,7 +118,6 @@ function useViewedHistory(ports: Ports, { sessionId, snapshots, entries }: Sessi
   const { viewed, unreadable, target, show, showing } = useConversationRoute(ports.env.route);
   const [fileCheck, setFileCheck] = useState(0);
   const refreshHistory = useCallback(() => setFileCheck((value) => value + 1), []);
-  const setViewed = show;
   const openTarget = (id: string, from: HistoryTarget['from'], sequence?: number) =>
     // Re-read even if this conversation or entry is already open.
     show(id, 'push', { from, ...(sequence === undefined ? {} : { sequence }) });
@@ -142,8 +140,7 @@ function useViewedHistory(ports: Ports, { sessionId, snapshots, entries }: Sessi
   );
   return {
     viewed,
-    setViewed,
-    showing,
+    view: { show, showing },
     history,
     target,
     unavailable: unreadable || history?.missing === true,
@@ -193,7 +190,7 @@ async function downloadConversation({ api, env }: Ports, id: string): Promise<vo
   env.download(file, conversationFilename(conversation));
 }
 
-type Show = ReturnType<typeof useConversationRoute>['show'];
+type View = Pick<ReturnType<typeof useConversationRoute>, 'show' | 'showing'>;
 type Page = ReturnType<typeof useConversations>['page'];
 const noActivity = taskBoard({}, {});
 
@@ -300,8 +297,7 @@ function useDelivery({
   selected,
   prepareText,
   calling,
-  setViewed,
-  showing,
+  view,
   refresh,
   onSent,
 }: {
@@ -310,13 +306,21 @@ function useDelivery({
   selected: string | undefined;
   prepareText: (id: string) => Promise<unknown>;
   calling: boolean;
-  setViewed: Show;
-  showing: () => string | undefined;
+  view: View;
   refresh: () => void;
   onSent: () => void;
 }): Deliver {
   // Kept until a send succeeds: the server recognises a retry only in the same conversation.
   const started = useRef<string>(undefined);
+  const follow = (id: string, origin: string | undefined) => {
+    // A conversation that already has its address keeps it. Only a new one takes the start
+    // view's place, and only while the reader has not moved on.
+    if (origin === undefined && view.showing() === undefined) view.show(id, 'replace');
+    // Keep reading the stream that will deliver this message and its reply.
+    if (id !== selected) refresh();
+    // Scrolling follows the conversation that was written to, not the one now in view.
+    if (view.showing() === id) onSent();
+  };
   const post = async (id: string, { text, files, key }: Parameters<Deliver>[0]) => {
     const attachments = [];
     for (const file of files) attachments.push(await api.upload(id, file, file.key));
@@ -340,11 +344,7 @@ function useDelivery({
       throw error;
     }
     started.current = undefined;
-    // Follow the message only when the reader is still where the send began.
-    if (showing() === origin) setViewed(id, origin === undefined ? 'replace' : 'push');
-    // Keep reading the stream that will deliver this message and its reply.
-    if (id !== selected) refresh();
-    onSent();
+    follow(id, origin);
   };
 }
 
@@ -354,7 +354,7 @@ function conversationActions({
   phase,
   prepareText,
   viewed,
-  setViewed,
+  view,
   refresh,
 }: {
   ports: Ports;
@@ -362,22 +362,22 @@ function conversationActions({
   phase: Phase;
   prepareText: (id: string) => Promise<unknown>;
   viewed: string | undefined;
-  setViewed: Show;
+  view: View;
   refresh: () => void;
 }) {
   const [deletion, setDeletion] = useState<Deletion>();
   const [pendingStart, setPendingStart] = useState<string>();
   useEffect(() => {
     if (!pendingStart) return;
-    if (phase === 'active' && !viewed) setViewed(pendingStart, 'replace');
+    if (phase === 'active' && !viewed) view.show(pendingStart, 'replace');
     if (phase === 'idle' || phase === 'active') setPendingStart(undefined);
-  }, [pendingStart, phase, setViewed, viewed]);
+  }, [pendingStart, phase, view.show, viewed]);
   const { api } = ports;
   return {
     deletion,
     awaitingCall: pendingStart !== undefined,
-    open: (id: string) => setViewed(id),
-    home: () => setViewed(undefined),
+    open: (id: string) => view.show(id),
+    home: () => view.show(undefined),
     start: (exchanged?: () => void) =>
       call.start(async (current) => {
         const id = (await api.create(true)).conversation.id;
@@ -397,7 +397,8 @@ function conversationActions({
         ({ busy }) => {
           if (busy) return setDeletion({ conversation, busy });
           setDeletion(undefined);
-          if (viewed === conversation.id) setViewed(undefined, 'replace');
+          // The answer can come late: replace only the entry that still shows this conversation.
+          if (view.showing() === conversation.id) view.show(undefined, 'replace');
           refresh();
         },
         () => setDeletion({ conversation, failed: true }),

@@ -210,8 +210,8 @@ function ConversationMenu({
         openingDialog={openingDialog}
         quiet
       >
-        <CopyLinkItem copy={() => copyLink(conversation.id)} />
         <DownloadItem id={conversation.id} download={download} />
+        <CopyLinkItem copy={() => copyLink(conversation.id)} />
         <DropdownMenu.Item className={optionItem} onSelect={() => edit('rename')}>
           <Pencil aria-hidden="true" className="size-4 shrink-0" /> Rename
         </DropdownMenu.Item>

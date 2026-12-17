@@ -47,6 +47,7 @@ function start() {
   return { runtime, cwd, home, a, b, gone, foreign, close, id: conversationId };
 }
 
+const transcript = (page: Page) => page.getByRole('log');
 const sidebar = (page: Page) => page.getByRole('navigation', { name: 'Conversations' });
 
 async function screenshots(browser: Browser, origin: string, path: string, name: string) {
@@ -87,27 +88,27 @@ test('a conversation address shows only its history, survives a reload and follo
     const b = f.id(f.b);
     const response = await page.goto(`${origin}/c/${a}`);
     expect(response?.status()).toBe(200);
-    await page.getByText(alpha).first().waitFor();
+    await transcript(page).getByText(alpha).waitFor();
     expect(new URL(page.url()).pathname).toBe(`/c/${a}`);
     await screenshots(browser, origin, `/c/${a}`, 'link-open');
 
     await page.reload();
-    await page.getByText(alpha).first().waitFor();
+    await transcript(page).getByText(alpha).waitFor();
     expect(new URL(page.url()).pathname).toBe(`/c/${a}`);
 
     const list = sidebar(page);
     await list.getByRole('button', { name: beta, exact: true }).click();
     await page.waitForURL(`**/c/${b}`);
-    await page.getByText(beta).first().waitFor();
+    await transcript(page).getByText(beta).waitFor();
     await page.goBack();
     await page.waitForURL(`**/c/${a}`);
-    await page.getByText(alpha).first().waitFor();
+    await transcript(page).getByText(alpha).waitFor();
     await page.goForward();
     await page.waitForURL(`**/c/${b}`);
-    await page.getByText(beta).first().waitFor();
+    await transcript(page).getByText(beta).waitFor();
     await page.goBack();
     await page.waitForURL(`**/c/${a}`);
-    await page.getByText(alpha).first().waitFor();
+    await transcript(page).getByText(alpha).waitFor();
     // Only reading happened: nothing was resumed, written or called.
     expect(writes.filter((line) => !/\/v1\/(events|audio)/.test(line))).toEqual([]);
     expect(sockets.filter((url) => url.includes('/v1/audio'))).toEqual([]);
@@ -123,7 +124,8 @@ test('a running call in another conversation continues while a link is opened', 
   const browser = await chromium.launch();
   try {
     const origin = f.runtime.url.replace(/\/$/, '');
-    const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const page = await context.newPage();
     await page.addInitScript(() => {
       navigator.mediaDevices.getUserMedia = () =>
         Promise.resolve(new AudioContext().createMediaStreamDestination().stream);
@@ -133,7 +135,11 @@ test('a running call in another conversation continues while a link is opened', 
     await page.getByText('Listening', { exact: true }).waitFor();
     await sidebar(page).getByRole('button', { name: beta, exact: true }).click();
     await page.waitForURL(`**/c/${f.id(f.b)}`);
-    await page.getByText(beta).first().waitFor();
+    await transcript(page).getByText(beta).waitFor();
+    // A second tab opens the other conversation by its link while the first tab keeps the call.
+    const second = await context.newPage();
+    await second.goto(`${origin}/c/${f.id(f.b)}`);
+    await transcript(second).getByText(beta).waitFor();
     const call = page.getByRole('region', { name: 'Current call' });
     await call.getByRole('button', { name: 'End call', exact: true }).waitFor();
     // Opening the other conversation only shows its history; the call belongs to the first one.
@@ -225,7 +231,7 @@ test('Copy link in the conversation menu copies a link with only the public ID',
     // The copied link opens the same conversation in a fresh page.
     const fresh = await context.newPage();
     await fresh.goto(link);
-    await fresh.getByText(beta).first().waitFor();
+    await transcript(fresh).getByText(beta).waitFor();
   } finally {
     await browser.close();
     f.close();
@@ -285,11 +291,20 @@ allowed_users=[{claim="sub",value="allowed"}]`,
     expect(await page.content()).not.toContain(alpha);
     await page.getByRole('link', { name: 'Sign in' }).click();
     await page.waitForURL(origin + path);
-    await page.getByText(alpha).first().waitFor();
+    await transcript(page).getByText(alpha).waitFor();
     // A return target that is not one well-formed conversation falls back to the start view.
     const other = await browser.newPage({ ignoreHTTPSErrors: true });
-    await other.goto(`${origin}/auth/login?returnTo=${encodeURIComponent('/c/short')}`);
-    await other.waitForURL(origin + '/');
+    for (const bad of [
+      '/c/short',
+      `/c/${conversationId(a).slice(0, -1)}`,
+      `/c/${conversationId(a).toLowerCase()}`,
+    ]) {
+      await other.goto(`${origin}/auth/login?returnTo=${encodeURIComponent(bad)}`);
+      await other.waitForURL(origin + '/');
+    }
+    // The same login with the well-formed ID returns to it.
+    await other.goto(`${origin}/auth/login?returnTo=${encodeURIComponent(path)}`);
+    await other.waitForURL(origin + path);
   } finally {
     for (const close of cleanup) await close();
   }

@@ -129,54 +129,60 @@ interface FakeEnv extends BrowserEnv {
   failSound: boolean;
   change: () => void;
 }
-type FakeRoute = BrowserEnv['route'] & { pop: () => void };
+type FakeRoute = BrowserEnv['route'] & { pop: () => void; forward: () => void };
+/** An address history with a position, so back and forward behave like a browser's. */
 function fakeRoute(): FakeRoute {
-  const stack = ['/'];
-  const entries: unknown[] = [];
+  const entries: { path: string; data?: unknown }[] = [{ path: '/' }];
+  let at = 0;
   let last = '/';
   const watchers = new Set<() => void>();
-  const changed = () => watchers.forEach((work) => work());
+  const settings = (path: string) => /^\/settings(\/|$)/.test(path);
+  const here = () => entries[at]!;
+  const changed = () => {
+    if (!settings(here().path)) last = here().path;
+    watchers.forEach((work) => work());
+  };
+  const push = (path: string, data?: unknown) => {
+    entries.length = at + 1;
+    entries.push({ path, ...(data === undefined ? {} : { data }) });
+    at++;
+    changed();
+  };
   const replace = (path: string) => {
-    stack[stack.length - 1] = path;
+    entries[at] = { path };
+    changed();
+  };
+  const move = (delta: number) => {
+    const next = at + delta;
+    if (next < 0 || next >= entries.length) return;
+    at = next;
     changed();
   };
   return {
-    path: () => new URL(stack.at(-1)!, 'http://localhost').pathname,
-    search: () => new URL(stack.at(-1)!, 'http://localhost').search,
+    path: () => new URL(here().path, 'http://localhost').pathname,
+    search: () => new URL(here().path, 'http://localhost').search,
     navigate: replace,
-    go: (path) => {
-      stack.push(path);
-      changed();
-    },
+    go: push,
     replace,
     home: () => {
-      stack.length = 1;
+      entries.length = at + 1;
       replace(last);
     },
     view: (path, mode = 'push', data) => {
       last = path;
-      if (/^\/settings(\/|$)/.test(stack.at(-1)!)) return;
-      entries[stack.length - 1] = data;
-      if (mode === 'replace' || stack.at(-1) === path) stack[stack.length - 1] = path;
-      else {
-        stack.push(path);
-        entries[stack.length - 1] = data;
-      }
+      if (settings(here().path)) return;
+      if (mode === 'replace' || here().path === path)
+        entries[at] = { path, ...(data === undefined ? {} : { data }) };
+      else return push(path, data);
       changed();
     },
-    data: () => entries[stack.length - 1],
+    data: () => here().data,
     link: (path) => new URL(path, 'http://localhost').href,
-    /** The browser's back button. */
-    pop: () => {
-      if (stack.length > 1) stack.pop();
-      const path = stack.at(-1)!;
-      if (!/^\/settings(\/|$)/.test(path)) last = path;
-      changed();
-    },
+    pop: () => move(-1),
+    forward: () => move(1),
     back: (fallback) => {
-      if (stack.length === 1) return replace(fallback);
-      stack.pop();
-      changed();
+      if (at === 0) return replace(fallback);
+      move(-1);
     },
     watch: (work) => {
       watchers.add(work);
