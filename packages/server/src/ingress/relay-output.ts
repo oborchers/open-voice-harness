@@ -196,7 +196,9 @@ export function reserveProvider(
     : store.voice.reserveProvider(id, profile.recovery?.maxRenewals);
 }
 
-export function controlGeneration(control: Exclude<AudioControl, { type: 'hello' | 'finish' | 'leaving' }>) {
+export function controlGeneration(
+  control: Exclude<AudioControl, { type: 'hello' | 'finish' | 'leaving' }>,
+) {
   return control.type === 'receipt' ? control.progress : control;
 }
 

@@ -557,9 +557,10 @@ export class VoiceClient {
   }
   /** The page is unloading. The server keeps the call for a short window so a reload can resume. */
   leave(): Promise<void> {
-    if (!this.welcome || !this.resumeToken || this.phase === 'idle' || this.phase === 'ending')
+    if (!this.resumeToken || this.phase === 'idle' || this.phase === 'ending')
       return this.finish('ended');
-    this.send({ type: 'leaving' });
+    // A second reload before the welcome keeps the token of the call that is being resumed.
+    if (this.welcome && this.socketReady) this.send({ type: 'leaving' });
     return this.finish('leaving');
   }
   keepCall(): void {

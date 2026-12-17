@@ -1374,6 +1374,18 @@ test('a refused resume clears the stored token', async () => {
   expect(f.stored.length).toBe(1);
 });
 
+test('a second reload before the welcome keeps the token of the call being resumed', async () => {
+  const f = fixture();
+  await f.client.resume('stored-token');
+  f.network.open();
+  await f.client.leave();
+  expect(f.client.phase).toBe('idle');
+  expect(f.stored).toEqual([]);
+  expect(f.sent.some((data) => typeof data === 'string' && /"(finish|leaving)"/.test(data))).toBe(
+    false,
+  );
+});
+
 test('leaving before the first welcome ends the call like hangup', async () => {
   const f = fixture();
   await f.client.start();

@@ -491,7 +491,9 @@ deadline off.
 
 A page that unloads sends `leaving` instead of `finish` and keeps its resume token in the
 tab's session storage. A reload reads the token and resumes the same call with a
-`resume-only` hello, so it needs no second provider session. Closing the tab clears the
+`resume-only` hello and keeps the call ID and conversation. Over the relayed socket transport it
+keeps the provider session. A direct WebRTC peer cannot be resumed, so that transport replaces
+its provider session once, as after any client replacement. Closing the tab clears the
 storage. The relay keeps a call that signalled `leaving` recoverable for
 `recovery.leaveSeconds` (default 20) after the socket closes. When no browser returns in that
 window, the call ends with reason `tab_closed`. Zero turns the window off and `leaving`
