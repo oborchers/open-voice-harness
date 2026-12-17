@@ -76,3 +76,44 @@ test('an idle select is not marked disabled', async () => {
   const trigger = await render(false, []);
   expect(trigger.hasAttribute('aria-disabled')).toBe(false);
 });
+
+test('busy closes an open list and it stays closed afterwards', async () => {
+  document.body.innerHTML = '<div id="root"></div>';
+  const element = (disabled: boolean) => (
+    <SettingSelect
+      label="Voice provider"
+      value="a"
+      options={[
+        { value: 'a', label: 'A' },
+        { value: 'b', label: 'B' },
+      ]}
+      change={() => {}}
+      disabled={disabled}
+    />
+  );
+  let root!: ReturnType<typeof mountApp>;
+  await act(async () => {
+    root = mountApp(document, fakes().ports);
+    unmount = () => root.unmount();
+    root.render(element(false));
+    await Promise.resolve();
+  });
+  const trigger = document.querySelector<HTMLButtonElement>('[aria-label="Voice provider"]')!;
+  trigger.focus();
+  await act(async () => {
+    trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await Promise.resolve();
+  });
+  expect(trigger.getAttribute('aria-expanded')).toBe('true');
+  await act(async () => {
+    root.render(element(true));
+    await Promise.resolve();
+  });
+  expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  await act(async () => {
+    root.render(element(false));
+    await Promise.resolve();
+  });
+  expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  expect(document.querySelector('[role=listbox]')).toBeNull();
+});

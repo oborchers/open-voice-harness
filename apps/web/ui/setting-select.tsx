@@ -10,9 +10,10 @@ function useBusyGuard(disabled: boolean | undefined, choices: number) {
   const [open, setOpen] = useState(false);
   const unavailable = disabled === true && choices === 0;
   const busy = disabled === true && !unavailable;
+  const blocked = disabled === true;
   useEffect(() => {
-    if (busy) setOpen(false);
-  }, [busy]);
+    if (blocked) setOpen(false);
+  }, [blocked]);
   const guard = (event: { preventDefault: () => void }) => {
     if (busy) event.preventDefault();
   };
@@ -20,8 +21,8 @@ function useBusyGuard(disabled: boolean | undefined, choices: number) {
     unavailable,
     busy,
     root: {
-      open: open && !busy,
-      onOpenChange: (next: boolean) => setOpen(next && !busy),
+      open: open && !blocked,
+      onOpenChange: (next: boolean) => setOpen(next && !blocked),
       disabled: unavailable,
     },
     trigger: {
