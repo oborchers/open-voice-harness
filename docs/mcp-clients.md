@@ -55,6 +55,41 @@ and reports it in the runtime log and `ovh doctor`. The runtime drops the old
 question table. Previously delivered answers remain in the conversation. Send any
 unanswered questions again through Tasks.
 
+## Correlate a tool call with the other side's observation
+
+Set `diagnostic_context = true` in the receiving server's table in `mcp.toml`
+to let the other side attribute its own observation to the same action. The
+switch defaults to off for every server. It changes nothing about approval,
+arguments or duplicate detection.
+
+For `tools/call`, `tasks/get` and `tasks/cancel` the request then carries
+two keys in `params._meta`:
+
+| Key                                                  | Value                                                                                                     |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `traceparent`                                        | W3C Trace Context, version `00`, trace flags `00`. A new span ID for every request attempt.               |
+| `io.github.oborchers.open-voice-harness/operationId` | The original `call_` ID. It stays the same for every status check and for a cancel, also after a restart. |
+
+The trace ID is stable for one operation while the process runs. A restart can
+begin a new trace, but the operation ID stays the original call ID. A
+`request_id` argument is never used as the operation ID. Keys that are not
+enabled for a server are never sent. The keys and `ovh/userTranscript` can
+appear together and are independent of each other.
+
+With the switch on, each of these requests also records a local
+`mcp.observation` with its `method`, `traceId`, `spanId` and `callId`
+(phase `call` for the first request, `task` for a status check or cancel).
+The `dispatch_started` and `response_received` reasons keep their meaning:
+handoff to the SDK, and a response seen. Neither proves that the other side
+ran the work. Compare the span ID with the other side's own record to see which
+side holds the last evidence. A server that does not read the keys can ignore
+them. OVH exports its own tool spans (`docs/telemetry.md`) under a separate
+trace ID; join them by operation ID, not by trace ID.
+
+Status checks run at the interval the server asks for, so a long task on an
+enabled server records two observations for each check. Leave the switch off
+when that volume matters.
+
 ## Verify the user's words on inbound voice tool calls
 
 Set `transcript_proof = true` in the receiving server's table in `mcp.toml` to

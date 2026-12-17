@@ -20,7 +20,6 @@ import type {
   McpRuntime,
   McpObservation,
   McpSource,
-  McpToolRequestMeta,
   UserTranscriptProof,
 } from '@ovh/core/contracts';
 import {
@@ -33,6 +32,7 @@ import {
   McpBackoff,
 } from './mcp-client-support';
 import { mcpFailureEvidence } from './mcp-observation';
+import { DiagnosticContext, type DiagnosticAttempt } from './mcp-diagnostic-context';
 import { mcpMessageBytes } from './mcp-limits';
 import { McpOAuth, type McpLogin } from './mcp-oauth';
 import { JulyClient, julyHeaders, reuseStdio } from './mcp-july';
@@ -41,11 +41,16 @@ import {
   GetTaskResultV2Schema,
 } from '@modelcontextprotocol/ext-tasks/core/v2';
 
+function fields(value: JsonValue | undefined): Record<string, JsonValue> {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+}
+
 const transportErrors = new Set<number>([ErrorCode.ConnectionClosed, ErrorCode.RequestTimeout]);
 
 interface DispatchOptions {
   userTranscript?: UserTranscriptProof | undefined;
   callId?: string | undefined;
+  attempt?: DiagnosticAttempt | undefined;
   dispatched?: () => void;
   dispatching?: (tasks: boolean, account: string | undefined) => JsonValue | void;
 }
@@ -62,6 +67,7 @@ export class McpClient {
   private oauth: McpOAuth | undefined;
   private loginFlow: McpOAuth | undefined;
   private secrets: string[] = [];
+  private readonly diagnostics = new DiagnosticContext();
   private stderr: (() => void) | undefined;
   private readonly requestFetch: McpRuntime['fetch'];
   private readonly timeout: number;
@@ -81,7 +87,10 @@ export class McpClient {
   }
   private observation(
     phase: McpObservation['phase'],
-    evidence: Pick<McpObservation, 'reason' | 'delivery' | 'code' | 'errorClass' | 'callId'>,
+    evidence: Pick<
+      McpObservation,
+      'reason' | 'delivery' | 'code' | 'errorClass' | 'callId' | 'method' | 'traceId' | 'spanId'
+    >,
     previousState = this.status,
   ): void {
     try {
@@ -393,12 +402,17 @@ export class McpClient {
   ): Promise<JsonValue> {
     let client: Client | undefined;
     let dispatched = false;
-    const correlation = options?.callId ? { callId: options.callId } : {};
+    const attempt = this.attempt(options?.callId);
+    const correlation = {
+      ...(options?.callId ? { callId: options.callId } : {}),
+      ...this.attemptEvidence('tools/call', attempt),
+    };
     try {
       client = await this.connect(signal);
       signal?.throwIfAborted();
       const result = await this.dispatch(client, name, input, signal, {
         ...options,
+        attempt,
         dispatched: () => {
           dispatched = true;
           this.observation('call', {
@@ -454,11 +468,32 @@ export class McpClient {
   get transcriptProofEnabled(): boolean {
     return this.source.config.transcript_proof === true;
   }
-  private toolParams(name: string, input: JsonValue, proof?: UserTranscriptProof) {
+  get diagnosticContextEnabled(): boolean {
+    return this.source.config.diagnostic_context === true;
+  }
+  /** A new span for one request attempt, only for a server that was explicitly enabled. */
+  private attempt(callId: string | undefined): DiagnosticAttempt | undefined {
+    return this.diagnosticContextEnabled && callId ? this.diagnostics.attempt(callId) : undefined;
+  }
+  private attemptEvidence(
+    method: NonNullable<McpObservation['method']>,
+    attempt?: DiagnosticAttempt,
+  ) {
+    return attempt ? { method, traceId: attempt.traceId, spanId: attempt.spanId } : {};
+  }
+  private toolParams(
+    name: string,
+    input: JsonValue,
+    proof?: UserTranscriptProof,
+    attempt?: DiagnosticAttempt,
+  ) {
     const params = { name, arguments: input as Record<string, JsonValue> };
-    if (!this.transcriptProofEnabled || !proof) return params;
-    this.runtime.recordTranscriptProof?.(proof);
-    return { ...params, _meta: { 'ovh/userTranscript': proof } satisfies McpToolRequestMeta };
+    const meta: Record<string, JsonValue> = {
+      ...(this.transcriptProofEnabled && proof ? { 'ovh/userTranscript': proof } : {}),
+      ...attempt?.meta,
+    };
+    if (this.transcriptProofEnabled && proof) this.runtime.recordTranscriptProof?.(proof);
+    return Object.keys(meta).length ? { ...params, _meta: meta } : params;
   }
   private dispatch(
     client: Client,
@@ -470,7 +505,7 @@ export class McpClient {
     const july = client instanceof JulyClient && client.supportsTasks ? client : undefined;
     const account = options?.dispatching && this.taskAccount();
     const args = options?.dispatching?.(!!july, account) ?? input;
-    const params = this.toolParams(name, args, options?.userTranscript);
+    const params = this.toolParams(name, args, options?.userTranscript, options?.attempt);
     options?.dispatched?.();
     if (july && account) return july.taskRequest('tools/call', params, this.options(signal));
     return client.callTool(params, undefined, this.options(signal));
@@ -499,7 +534,14 @@ export class McpClient {
     method: string,
     params: Record<string, JsonValue>,
     signal: AbortSignal,
+    callId?: string,
   ) {
+    const attempt = this.attempt(callId);
+    const evidence = {
+      ...(callId ? { callId } : {}),
+      ...this.attemptEvidence(method as 'tasks/get', attempt),
+    };
+    let dispatched = false;
     try {
       if (this.status === 'needs auth' && this.taskAccount() !== undefined) {
         const previousState = this.status;
@@ -510,10 +552,33 @@ export class McpClient {
       const reply = await this.read((client, options) => {
         if (!(client instanceof JulyClient) || !client.supportsTasks)
           throw new McpError(ErrorCode.MethodNotFound, 'MCP Tasks unavailable');
-        return client.taskRequest(method, params, options);
+        dispatched = true;
+        if (attempt)
+          this.observation('task', {
+            reason: 'dispatch_started',
+            delivery: 'unknown',
+            ...evidence,
+          });
+        return client.taskRequest(
+          method,
+          attempt ? { ...params, _meta: { ...fields(params['_meta']), ...attempt.meta } } : params,
+          options,
+        );
       }, signal);
+      if (attempt)
+        this.observation('task', {
+          reason: 'response_received',
+          delivery: 'responded',
+          ...evidence,
+        });
       return { status: 'ok' as const, reply };
     } catch (error) {
+      if (attempt)
+        this.observation('task', {
+          ...this.callEvidence(error, this.client, signal),
+          delivery: dispatched ? 'unknown' : 'not_sent',
+          ...evidence,
+        });
       signal.throwIfAborted();
       if (authError(error) || this.status === 'needs auth')
         return { status: 'needs auth' as const };
@@ -533,20 +598,20 @@ export class McpClient {
     proof: UserTranscriptProof,
   ) {
     const params = this.toolParams(name, input, proof);
-    const response = await this.taskRequest('tools/call', params, signal);
+    const response = await this.taskRequest('tools/call', params, signal, proof.callId);
     return response.status === 'ok'
       ? { ...response, reply: this.redact(response.reply) }
       : response;
   }
-  async getTask(taskId: string, signal: AbortSignal) {
-    const response = await this.taskRequest('tasks/get', { taskId }, signal);
+  async getTask(taskId: string, signal: AbortSignal, callId?: string) {
+    const response = await this.taskRequest('tasks/get', { taskId }, signal, callId);
     if (response.status !== 'ok') return response;
     const parsed = GetTaskResultV2Schema.safeParse(response.reply);
     if (!parsed.success || parsed.data.taskId !== taskId) return { status: 'invalid' as const };
     return { status: 'ok' as const, task: parsed.data };
   }
-  async cancelTask(taskId: string, signal: AbortSignal) {
-    const response = await this.taskRequest('tasks/cancel', { taskId }, signal);
+  async cancelTask(taskId: string, signal: AbortSignal, callId?: string) {
+    const response = await this.taskRequest('tasks/cancel', { taskId }, signal, callId);
     if (response.status !== 'ok') return response.status;
     return CancelTaskResultV2Schema.safeParse(response.reply).success ? 'ok' : 'invalid';
   }
