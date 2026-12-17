@@ -18,7 +18,10 @@ export function ConversationHead({
   const { viewed } = ws;
   if (!viewed) return null;
   // While a call runs here, the call bar offers the details.
-  const details = auth && auth !== 'signed-out' && activeConversation !== viewed;
+  const details =
+    !ws.signInRequired &&
+    (auth === 'signed-in' || auth === 'none') &&
+    activeConversation !== viewed;
   return (
     <div className="flex items-start justify-between gap-3">
       <h1 className="min-w-0 flex-1 text-lg font-semibold wrap-anywhere">{ws.title}</h1>

@@ -4862,9 +4862,15 @@ test('the header carries no title and a running call shows its duration once', a
   // The total of all calls (0:12) stays out of sight until the details open.
   expect(page()).not.toContain('0:12');
   expect(document.querySelector('[role="log"]')?.textContent).not.toContain('Quarterly plan');
-  expect(
-    document.querySelector('h1')?.parentElement?.contains(document.querySelector('[role="log"]')),
-  ).toBe(false);
+  const title = document.querySelector('h1')!;
+  const log = document.querySelector('[role="log"]')!;
+  // The title opens the history: it comes before the transcript in the same scrolling area.
+  expect(title.compareDocumentPosition(log) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(title.closest('header')).toBeNull();
+  // One trigger, in the call bar while the call runs here.
+  const triggers = () => all().filter((n) => n.getAttribute('aria-label') === 'Call time and cost');
+  expect(triggers()).toHaveLength(1);
+  expect(triggers()[0]!.closest('section[aria-label="Current call"]')).not.toBeNull();
   await click('Call time and cost');
   expect(page()).toContain('0:12');
   expect(document.querySelectorAll('[aria-label="Call duration"]')).toHaveLength(1);
