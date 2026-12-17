@@ -15,6 +15,10 @@ import { fields } from './json';
 export interface SessionState {
   /** Counts stream (re)connections; history read before one of them may have gaps. */
   snapshots: number;
+  /** Counts snapshots whose transcript version differs from the last confirmed one. */
+  historyReloads: number;
+  /** Last confirmed transcript version of the selected conversation. */
+  historyVersion?: number;
   sessionId?: string;
   conversationId?: string;
   folder?: string;
@@ -28,13 +32,14 @@ export interface SessionState {
   typed: Record<string, TypedMessage>;
 }
 export type SessionAction =
-  | { type: 'snapshot'; snapshot: Snapshot }
+  | { type: 'snapshot'; snapshot: Snapshot; recovered?: boolean }
   | { type: 'selection' }
   | { type: 'event'; event: Event }
   | { type: 'mode'; mode: 'ask' | 'auto' };
 
 export const emptySession: SessionState = {
   snapshots: 0,
+  historyReloads: 0,
   tasks: {},
   requests: {},
   activeVoiceTools: {},
@@ -45,11 +50,41 @@ export const emptySession: SessionState = {
 const byId = <T extends { id: string }>(values: T[]) =>
   Object.fromEntries(values.map((value) => [value.id, value]));
 
-function applySnapshot(state: SessionState, snapshot: Snapshot): SessionState {
+const unfinished = (message: TypedMessage) => ['queued', 'running'].includes(message.state);
+
+/** A message the stream showed as unfinished but the server no longer lists as active. */
+function typedSettled(state: SessionState, snapshot: Snapshot): boolean {
+  const active = new Set((snapshot.typed ?? []).map(({ id }) => id));
+  return (
+    state.sessionId === snapshot.session.id &&
+    snapshot.typed !== undefined &&
+    Object.values(state.typed).some((message) => unfinished(message) && !active.has(message.id))
+  );
+}
+
+/** Messages the server no longer lists as active are read again from the history. */
+function retainedTyped(state: SessionState, snapshot: Snapshot) {
+  if (!snapshot.typed) return state.typed;
+  const active = new Set<string>(snapshot.typed.map(({ id }) => id));
+  return Object.fromEntries(
+    Object.entries(state.typed).filter(([id, message]) => !unfinished(message) || active.has(id)),
+  );
+}
+
+function applySnapshot(state: SessionState, snapshot: Snapshot, recovered = false): SessionState {
   const { id, folder, conversationId } = snapshot.session;
+  // An expired position may have dropped the latest change, and a message that ended while no
+  // stream was open has no transcript change to reveal it. Both read the history again.
+  const reread =
+    recovered ||
+    state.sessionId !== id ||
+    state.historyVersion !== snapshot.historyVersion ||
+    typedSettled(state, snapshot);
   return {
     ...state,
     snapshots: state.snapshots + 1,
+    historyReloads: reread ? state.historyReloads + 1 : state.historyReloads,
+    historyVersion: snapshot.historyVersion,
     sessionId: id,
     conversationId,
     folder,
@@ -58,7 +93,7 @@ function applySnapshot(state: SessionState, snapshot: Snapshot): SessionState {
     activeVoiceTools: byId(snapshot.activeVoiceTools ?? []),
     entries: state.sessionId === id ? state.entries : {},
     typed: {
-      ...(state.sessionId === id ? state.typed : {}),
+      ...(state.sessionId === id ? retainedTyped(state, snapshot) : {}),
       ...byId(snapshot.typed ?? []),
     },
   };
@@ -103,12 +138,21 @@ function applyEvent(state: SessionState, event: Event): SessionState {
   }
   if (event.type !== 'conversation.transcript') return state;
   const entry = event.data as unknown as TranscriptEntry;
-  return { ...state, entries: { ...state.entries, [entry.sequence]: entry } };
+  return {
+    ...state,
+    historyVersion: event.seq,
+    entries: { ...state.entries, [entry.sequence]: entry },
+  };
 }
 export function sessionReducer(state: SessionState, action: SessionAction): SessionState {
-  if (action.type === 'selection') return { ...emptySession, snapshots: state.snapshots };
+  if (action.type === 'selection')
+    return {
+      ...emptySession,
+      snapshots: state.snapshots,
+      historyReloads: state.historyReloads,
+    };
   if (action.type === 'mode') return { ...state, approvalMode: action.mode };
   return action.type === 'snapshot'
-    ? applySnapshot(state, action.snapshot)
+    ? applySnapshot(state, action.snapshot, action.recovered)
     : applyEvent(state, action.event);
 }

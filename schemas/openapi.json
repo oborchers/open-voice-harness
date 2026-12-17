@@ -10179,6 +10179,16 @@
           "watermark": {
             "type": "integer",
             "minimum": 0
+          },
+          "inboxVersion": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Sequence of the latest inbox change visible in the session's folder. A browser that reconnects compares it with its last confirmed value and reads the inbox again when they differ."
+          },
+          "historyVersion": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Sequence of the latest transcript change of the snapshot's conversation. A browser compares it with its last confirmed value and reads that conversation's history again when they differ."
           }
         },
         "required": [
@@ -10186,7 +10196,9 @@
           "tasks",
           "requests",
           "messages",
-          "watermark"
+          "watermark",
+          "inboxVersion",
+          "historyVersion"
         ]
       },
       "ActiveVoiceTool": {

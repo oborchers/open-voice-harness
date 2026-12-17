@@ -54,6 +54,7 @@ import { AcpOutput } from './acp-output';
 import { RuntimeFailures } from './runtime-failures';
 import { RemoteMcpJournal } from './remote-mcp';
 import { agentTranscript, callTranscript } from './tool-transcript';
+import { eventCount, snapshotVersions } from './event-versions';
 import { ConversationOutcomes } from './conversation-outcomes';
 import { MessageAccess } from './message-access';
 import { ResultReading } from './result-reading';
@@ -533,16 +534,11 @@ export class Store {
         ? { typed: this.typed.active(id), activeVoiceTools: this.voice.activeTools(id) }
         : {}),
       watermark: this.watermark(),
+      ...snapshotVersions(this.db, id),
     }));
   }
   eventCount(id: SessionId, type: string): number {
-    return (
-      this.db
-        .query(
-          "SELECT count(*) AS count FROM events INDEXED BY events_session_type WHERE session_id=? AND json_extract(value,'$.type')=?",
-        )
-        .get(id, type) as { count: number }
-    ).count;
+    return eventCount(this.db, id, type);
   }
   validateCursor(after: number): void {
     const { floor } = this.db.query('SELECT floor FROM retention').get() as { floor: number };

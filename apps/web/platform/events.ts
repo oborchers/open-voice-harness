@@ -1,7 +1,8 @@
 import type { Event, Snapshot } from '@ovh/core/contracts';
 
 export interface EventConsumer {
-  snapshot(value: Snapshot): void;
+  /** `recovered` is true when the previous event position expired and this snapshot replaces it. */
+  snapshot(value: Snapshot, recovered?: boolean): void;
   event(value: Event): void;
   reload(): void;
   signIn?(): void;
@@ -23,6 +24,7 @@ export function connectEvents(
   const abort = new AbortController();
   let retryMs = 1000;
   let connected = false;
+  let expired = false;
   let cursor: number | undefined;
   let session: string | undefined;
   let cancelRetry: (() => void) | undefined;
@@ -33,22 +35,31 @@ export function connectEvents(
       ...(headers ? { headers } : {}),
     });
   async function connect() {
+    const fresh = cursor === undefined;
     try {
-      if (cursor === undefined) {
+      if (fresh) {
         const response = await request('/v1/session');
         if (terminal(response)) return;
         if (!response.ok) throw new Error('Snapshot unavailable');
         const snapshot = (await response.json()) as Snapshot;
         if (abort.signal.aborted) return;
-        consumer.snapshot(snapshot);
+        consumer.snapshot(snapshot, expired);
+        expired = false;
         cursor = snapshot.watermark;
         session = snapshot.session.id;
       }
       const response = await request('/v1/events', { 'Last-Event-ID': String(cursor) });
       if (abort.signal.aborted) return;
+      if (response.status === 410) {
+        // The position expired. Take a new snapshot; the backoff below stops a tight loop.
+        cursor = undefined;
+        expired = true;
+        throw new Error('Event position expired');
+      }
       if (terminal(response)) return;
       if (!response.ok || !response.body) throw new Error('Events unavailable');
-      if (connected) consumer.reconnected?.();
+      // A fresh snapshot already decided what to read again; only a kept cursor may have gaps.
+      if (connected && !fresh) consumer.reconnected?.();
       connected = true;
       await consume(response.body, abort.signal, (event) => {
         if (!Number.isSafeInteger(event.seq) || event.seq <= cursor!) return;
