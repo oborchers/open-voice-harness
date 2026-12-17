@@ -415,9 +415,7 @@ export class McpClient {
       });
       return this.redact(result);
     } catch (error) {
-      const evidence = signal?.aborted
-        ? { reason: 'cancelled' as const }
-        : mcpFailureEvidence(error, !!client && this.expired.has(client));
+      const evidence = this.callEvidence(error, client, signal);
       this.observation('call', {
         ...evidence,
         delivery: dispatched ? 'unknown' : 'not_sent',
@@ -434,6 +432,14 @@ export class McpClient {
         reason: this.expired.has(client) ? 'session_expired' : failureReason(error),
       };
     }
+  }
+  private callEvidence(
+    error: unknown,
+    client: Client | undefined,
+    signal: AbortSignal | undefined,
+  ) {
+    if (signal?.aborted) return { reason: 'cancelled' as const };
+    return mcpFailureEvidence(error, !!client && this.expired.has(client));
   }
   notSent(callId?: string): void {
     this.observation('call', {

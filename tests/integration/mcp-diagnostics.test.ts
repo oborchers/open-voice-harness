@@ -1,3 +1,4 @@
+import { rejects } from '../rejections';
 import { afterEach, expect, test } from 'bun:test';
 import { join } from 'node:path';
 import { definition } from '@ovh/tools';
@@ -296,7 +297,8 @@ test('stdio closure has no invented protocol code, and backoff and cancellation 
   });
   const abort = new AbortController();
   abort.abort(new Error('synthetic cancellation'));
-  await expect(client.call('echo', {}, abort.signal, { callId: 'cancelled-call' })).rejects.toThrow(
+  await rejects(
+    client.call('echo', {}, abort.signal, { callId: 'cancelled-call' }),
     'synthetic cancellation',
   );
   expect(events.find(({ reason }) => reason === 'cancelled')).toMatchObject({
