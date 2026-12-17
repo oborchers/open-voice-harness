@@ -48,6 +48,7 @@ export function clientDispatcherPorts(options: {
         'Use folderChoice only when the current user order answers that folder question. Carry out its earlier order only for folderChoice.workingFolder. If the choice is unclear, ask again. Leave it aside for a different order.',
         profile.backend_prompt ?? profile.prompt ?? '',
         profile.strings['agent_task_instructions'] ?? '',
+        profile.strings['result_recall_instructions'] ?? '',
       ].join('\n'),
     ),
     task: taskText('Interpret the current user order in the quoted internal envelope.'),

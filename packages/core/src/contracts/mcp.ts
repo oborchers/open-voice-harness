@@ -1,4 +1,4 @@
-import type { JsonValue, ToolCallData, UserTranscriptProof } from './generated';
+import type { JsonValue, McpObservation, ToolCallData, UserTranscriptProof } from './generated';
 import type { Digest, Scheduler } from './ports';
 
 export const mcpGrantLockTimeoutMessage =
@@ -15,6 +15,7 @@ export interface McpRuntime {
   scheduler: Scheduler;
   now(): number;
   nonce(): string;
+  observe?(event: McpObservation): void;
   stderr?(source: string, text: string): void;
   recordTranscriptProof?(proof: UserTranscriptProof): void;
   environment(names: string[]): { [name: string]: string };

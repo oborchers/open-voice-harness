@@ -29,6 +29,7 @@ export type ToolHandler = (
   context?: ToolExecutionContext,
 ) => Promise<JsonValue>;
 export interface ToolExecutionContext {
+  invocationId?: string | undefined;
   approvalKey?: string | undefined;
   voiceCallId?: string | undefined;
   taskId?: TaskId | undefined;

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Local reports show MCP connection loss and recovery per server, including idle session expiry. Correlate dispatch evidence with its tool call without recording payloads or secrets. A blocked or uncertain MCP action makes the report fail even when audio is healthy. Individual errors from other tools remain visible without changing the existing repeated-failure rule.
+
 ## v0.9.0
 
 Give an agent a task by voice, hang up, and ask for the result in a new conversation. The result stays with the original conversation. Open Inbox to see what finished, what needs an answer, and who sent each update.

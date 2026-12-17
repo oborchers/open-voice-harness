@@ -18,6 +18,7 @@ export function Item(data: unknown): data is import('../contracts/generated').It
 export function Attempt(data: unknown): data is import('../contracts/generated').Attempt;
 export function Agent(data: unknown): data is import('../contracts/generated').Agent;
 export function Record(data: unknown): data is import('../contracts/generated').Record;
+export function McpObservation(data: unknown): data is import('../contracts/generated').McpObservation;
 export function RuntimeFailure(data: unknown): data is import('../contracts/generated').RuntimeFailure;
 export function Event(data: unknown): data is import('../contracts/generated').Event;
 export function Snapshot(data: unknown): data is import('../contracts/generated').Snapshot;

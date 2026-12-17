@@ -225,6 +225,7 @@ transport="extension"
   expect(existsSync(grant)).toBe(false);
   expect(await app.mcp.invoke('chief__echo', { text: 'after logout' })).toEqual({
     status: 'needs auth',
+    delivery: 'not_sent',
   });
   await run('logout', 'chief');
   await run('list');
