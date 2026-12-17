@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from 'bun:test';
+import { afterEach, expect, spyOn, test } from 'bun:test';
 import { join } from 'node:path';
 import { cleanup, httpPeer, launch, outcome, put, workspace } from './mcp-helpers';
 import { recoveryPeer, tool } from './mcp-recovery-helper';
@@ -236,7 +236,6 @@ test('a direct call joining on page two keeps its handler and its own permission
   const discovery = app.mcp.discover.bind(app.mcp);
   const started = Promise.withResolvers<void>();
   // Hold page two after page one has replaced the active catalog.
-  const { spyOn } = await import('bun:test');
   const held = spyOn(app.mcp, 'discover').mockImplementation(async (...args) => {
     if (++page === 2) {
       started.resolve();
@@ -415,4 +414,25 @@ test('cancelling every recovery waiter prevents dispatch and allows a later fres
     outcome(await app.tools.invoke('mcp_call', { name: 'remote__echo', arguments: '{}' })).status,
   ).toBe('succeeded');
   expect(f.peer.counts.call).toBe(1);
+});
+
+test('a local recovery exception reports not_sent without exposing the internal error', async () => {
+  const f = fixture();
+  const app = launch(f.options);
+  await app.mcp.discover('remote');
+  await f.peer.expire(() => app.mcp.list());
+  const broken = spyOn(app.mcp.taskClient('remote')!, 'grantStatus').mockImplementation(() => {
+    throw new Error('Synthetic internal diagnostic, never model-facing');
+  });
+  try {
+    const reply = await app.tools.invoke('mcp_call', { name: 'remote__echo', arguments: '{}' });
+    expect(outcome(reply)).toMatchObject({
+      status: 'failed',
+      result: { delivery: 'not_sent', reason: 'MCP catalog recovery failed' },
+    });
+    expect(reply.text).not.toContain('Synthetic internal diagnostic');
+    expect(f.peer.counts.call).toBe(0);
+  } finally {
+    broken.mockRestore();
+  }
 });

@@ -433,15 +433,20 @@ export class McpTools implements McpCall {
     return this.results.pack(result, `mcp:${route.server.source.name}/${route.tool}`);
   }
   private async recoverRoute(previous: Route | undefined, name: string, signal?: AbortSignal) {
-    previous?.server.grantStatus();
-    if (
-      previous?.server.source.config.transport === 'http' &&
-      this.available(previous.server.source.name) === previous.server &&
-      (previous.server.status !== 'ready' ||
-        !this.routes.has(name) ||
-        this.recovery.active(previous.server))
-    ) {
-      return this.recovery.recover(previous.server, signal);
+    try {
+      previous?.server.grantStatus();
+      if (
+        previous?.server.source.config.transport === 'http' &&
+        this.available(previous.server.source.name) === previous.server &&
+        (previous.server.status !== 'ready' ||
+          !this.routes.has(name) ||
+          this.recovery.active(previous.server))
+      ) {
+        return this.recovery.recover(previous.server, signal);
+      }
+    } catch {
+      signal?.throwIfAborted();
+      return { status: 'failed', reason: 'MCP catalog recovery failed' };
     }
   }
   private async callForVoice(
