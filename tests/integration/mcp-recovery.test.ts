@@ -361,3 +361,58 @@ oauth=true`,
     }
   },
 );
+
+test('standalone execution port recovers a lost session without a voice registry', async () => {
+  const { McpTools } = await import('@ovh/tools');
+  const { mcpRuntime } = await import('../../packages/server/src/platform/mcp-runtime');
+  const peer = recoveryPeer();
+  const options = workspace();
+  const mcp = new McpTools(
+    {
+      instructions: [],
+      skills: [],
+      hooks: [],
+      origins: {},
+      mcpServers: [
+        { name: 'remote', source: 'global', config: { transport: 'http', url: peer.url } },
+      ],
+    },
+    mcpRuntime(options.cwd, join(options.home, 'state')),
+  );
+  cleanup.push(() => mcp.close());
+  await mcp.discover('remote');
+  await peer.expire(() => mcp.list());
+  expect(await mcp.invoke('remote__echo', {})).toBe('delivered');
+  expect(peer.counts).toMatchObject({ initialize: 2, list: 2, call: 1 });
+});
+
+test('cancelling every recovery waiter prevents dispatch and allows a later fresh access', async () => {
+  const f = fixture();
+  const app = launch(f.options);
+  await app.mcp.discover('remote');
+  await f.peer.expire(() => app.mcp.list());
+  const release = Promise.withResolvers<void>();
+  const started = f.peer.holdList(release.promise);
+  const controller = new AbortController();
+  const first = app.tools
+    .invoke(
+      'mcp_call',
+      { name: 'remote__echo', arguments: '{}' },
+      undefined,
+      true,
+      controller.signal,
+    )
+    .then(
+      () => 'unexpected success',
+      () => 'cancelled',
+    );
+  await started;
+  controller.abort();
+  expect(await first).toBe('cancelled');
+  release.resolve();
+  expect(f.peer.counts.call).toBe(0);
+  expect(
+    outcome(await app.tools.invoke('mcp_call', { name: 'remote__echo', arguments: '{}' })).status,
+  ).toBe('succeeded');
+  expect(f.peer.counts.call).toBe(1);
+});
