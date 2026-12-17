@@ -1,3 +1,4 @@
+import { McpBackoff } from './mcp-client-support';
 import type { McpObservation } from '@ovh/core/contracts';
 import { McpError, ErrorCode } from '@modelcontextprotocol/sdk/types.js';
 import { StreamableHTTPError } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
@@ -11,7 +12,8 @@ export function mcpFailureEvidence(
   const code =
     error instanceof McpError || error instanceof StreamableHTTPError ? error.code : undefined;
   let reason: McpObservation['reason'] = 'unknown';
-  if (expired) reason = 'session_expired';
+  if (error instanceof McpBackoff) reason = 'backoff';
+  else if (expired) reason = 'session_expired';
   else if (
     error instanceof UnauthorizedError ||
     (error instanceof StreamableHTTPError && code === 401)

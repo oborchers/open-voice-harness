@@ -1,10 +1,19 @@
 import { afterEach, expect, test } from 'bun:test';
 import { join } from 'node:path';
+import { definition } from '@ovh/tools';
 import { report, formatReport } from '@ovh/server';
 import type { McpObservation } from '@ovh/core/contracts';
 import { McpClient } from '../../packages/tools/src/mcp-client';
 import { mcpRuntime } from '../../packages/server/src/platform/mcp-runtime';
-import { classicDiscovery, cleanup, launch, outcome, put, workspace } from './mcp-helpers';
+import {
+  classicDiscovery,
+  cleanup,
+  launch,
+  outcome,
+  put,
+  workspace,
+  stdioFixture,
+} from './mcp-helpers';
 
 afterEach(() => {
   cleanup.reverse().forEach((fn) => fn());
@@ -112,8 +121,7 @@ test('idle session loss and real recovery appear in the offline report without s
   );
   remote.expire();
   await remote.resumed;
-  // The old implementation has no observation. A bounded race keeps the baseline failure readable.
-  await Promise.race([lost.promise, Bun.sleep(100)]);
+  await lost.promise;
   expect(app.mcp.list()).toMatchObject([{ status: 'unavailable' }]);
   expect((await invoke()).status).toBe('unavailable');
   const before = app.store.events(0).filter(({ type }) => type === 'mcp.observation').length;
@@ -129,9 +137,11 @@ test('idle session loss and real recovery appear in the offline report without s
 
   const result = report(opts);
   expect(result.status).toBe('FAIL');
-  expect(result.toolFailures).toContainEqual(
-    expect.objectContaining({ server: 'remote', status: 'unavailable', delivery: 'not_sent' }),
-  );
+  expect(result.toolFailures.find(({ server }) => server === 'remote')).toMatchObject({
+    server: 'remote',
+    status: 'unavailable',
+    delivery: 'not_sent',
+  });
   expect(result.findings.some(({ check }) => check === 'tool_failure')).toBe(true);
   const observations = result.timeline.filter(({ type }) => type === 'mcp.observation');
   expect(observations.map(({ observations: data }) => data['reason'])).toEqual([
@@ -142,6 +152,7 @@ test('idle session loss and real recovery appear in the offline report without s
     'dispatch_started',
     'response_received',
     'session_expired',
+    'not_sent',
     'connecting',
     'connected',
     'catalog_requested',
@@ -150,7 +161,6 @@ test('idle session loss and real recovery appear in the offline report without s
     'response_received',
   ]);
   expect(observations[6]).toMatchObject({
-    time: expect.any(String),
     observations: {
       server: 'remote',
       transport: 'http',
@@ -161,6 +171,8 @@ test('idle session loss and real recovery appear in the offline report without s
       code: 404,
     },
   });
+  expect(typeof observations[6]?.time).toBe('string');
+  expect(result.findings.some(({ check }) => check === 'mcp_connection_failure')).toBe(true);
   expect(formatReport(result)).toContain('"delivery":"not_sent"');
   const encoded = JSON.stringify(observations);
   for (const secret of ['fixture-session-secret', 'fixture-content-secret', remote.url])
@@ -191,8 +203,8 @@ for (const [mode, reason] of [
     await client.discover();
     remote.mode(mode);
     await client.call('echo', {});
-    expect(events).toContainEqual(
-      expect.objectContaining({ phase: 'call', reason, delivery: 'unknown' }),
+    expect(events.find((event) => event.phase === 'call' && event.reason === reason)).toMatchObject(
+      { delivery: 'unknown' },
     );
     expect(remote.counts.call).toBe(1);
     expect(JSON.stringify(events)).not.toContain('fixture-response-secret');
@@ -223,15 +235,113 @@ test('missing login is locally not sent and a failing observer cannot change con
   );
   cleanup.push(() => client.close());
   expect(await client.call('echo', {})).toEqual({ status: 'needs auth' });
-  expect(events).toContainEqual(
-    expect.objectContaining({
-      phase: 'connect',
-      reason: 'auth_required',
-      previousState: 'idle',
-      state: 'needs auth',
-    }),
+  expect(
+    events.find(({ phase, reason }) => phase === 'connect' && reason === 'auth_required'),
+  ).toMatchObject({
+    phase: 'connect',
+    reason: 'auth_required',
+    previousState: 'idle',
+    state: 'needs auth',
+  });
+  expect(events.find(({ phase }) => phase === 'call')).toMatchObject({
+    reason: 'auth_required',
+    delivery: 'not_sent',
+  });
+});
+
+test('stdio closure has no invented protocol code, and backoff and cancellation remain local', async () => {
+  const opts = workspace();
+  const events: McpObservation[] = [];
+  const closed = Promise.withResolvers<void>();
+  const client = new McpClient(
+    {
+      name: 'local',
+      source: 'global',
+      config: {
+        transport: 'stdio',
+        command: process.execPath,
+        args: [stdioFixture, 'synthetic', '', 'close'],
+      },
+    },
+    {
+      ...mcpRuntime(opts.cwd, join(opts.home, 'state')),
+      now: () => 1000,
+      observe(event) {
+        events.push(event);
+        if (event.reason === 'connection_closed') closed.resolve();
+        throw new Error('synthetic observer failure');
+      },
+    },
   );
-  expect(events).toContainEqual(
-    expect.objectContaining({ phase: 'call', reason: 'auth_required', delivery: 'not_sent' }),
+  cleanup.push(() => client.close());
+  await client.discover();
+  await client.call('echo', { text: 'synthetic' }, undefined, { callId: 'stdio-call' });
+  await closed.promise;
+  const closure = events.find(({ reason }) => reason === 'connection_closed');
+  expect(closure).toMatchObject({
+    transport: 'stdio',
+    previousState: 'ready',
+    state: 'unavailable',
+  });
+  expect(closure?.code).toBeUndefined();
+  expect(closure?.errorClass).toBeUndefined();
+  expect(events.some(({ reason }) => reason === 'catalog_changed')).toBe(true);
+  expect(events.find(({ reason }) => reason === 'response_received')?.callId).toBe('stdio-call');
+  expect(await client.call('echo', {}, undefined, { callId: 'backoff-call' })).toEqual({
+    status: 'unavailable',
+  });
+  expect(events.find(({ reason }) => reason === 'backoff')).toMatchObject({
+    callId: 'backoff-call',
+    delivery: 'not_sent',
+  });
+  const abort = new AbortController();
+  abort.abort(new Error('synthetic cancellation'));
+  await expect(client.call('echo', {}, abort.signal, { callId: 'cancelled-call' })).rejects.toThrow(
+    'synthetic cancellation',
   );
+  expect(events.find(({ reason }) => reason === 'cancelled')).toMatchObject({
+    delivery: 'not_sent',
+    callId: 'cancelled-call',
+  });
+  client.close();
+  expect(events.at(-1)?.reason).toBe('client_closed');
+});
+
+test('pre-dispatch login refusal reaches the report under its exact invocation ID', async () => {
+  const remote = peer();
+  const opts = workspace();
+  const app = launch(opts);
+  const sessionId = app.store.events(0)[0]!.sessionId;
+  const client = new McpClient(
+    {
+      name: 'remote',
+      source: 'global',
+      config: {
+        transport: 'http',
+        url: remote.url,
+        bearer_token_env_var: 'SYNTHETIC_MISSING_TOKEN',
+      },
+    },
+    {
+      ...mcpRuntime(opts.cwd, join(opts.home, 'state')),
+      environment: () => ({}),
+      observe: (event) => app.store.recordEvent(sessionId, 'mcp.observation', event),
+    },
+  );
+  cleanup.push(() => client.close());
+  app.tools.register(
+    definition('synthetic_action', 'Synthetic MCP action', {}),
+    (_input, signal, context) => client.call('echo', {}, signal, { callId: context?.invocationId }),
+  );
+  const result = outcome(await app.tools.invoke('synthetic_action', {}, 'synthetic-invocation'));
+  expect(result.status).toBe('needs auth');
+  const diagnostic = report(opts);
+  expect(diagnostic.toolFailures[0]).toMatchObject({
+    server: 'remote',
+    status: 'needs auth',
+    delivery: 'not_sent',
+    affectsStatus: true,
+  });
+  expect(remote.counts.initialize).toBe(0);
+  expect(remote.counts.call).toBe(0);
 });

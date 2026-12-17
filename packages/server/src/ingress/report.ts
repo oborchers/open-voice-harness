@@ -10,7 +10,7 @@ import { reportCosts } from './report-costs';
 import type { ReportRate } from './report-costs';
 import { reportTimeline, interruptedOutput, eventData } from './report-data';
 import { ReportChecks } from './report-checks';
-import { reportFailures, reportToolFailures } from './report-failures';
+import { reportFailures, reportToolFailures, reportToolInformation } from './report-failures';
 
 export function sessionReport(
   events: Event[],
@@ -44,7 +44,7 @@ export function sessionReport(
     call: reportCall(events, asOf),
     tail,
     findings: checks.findings,
-    information: interruptions.information,
+    information: [...interruptions.information, ...reportToolInformation(events)],
     context: reportContext(events),
     toolFailures: reportToolFailures(events),
     transportRenewals: events

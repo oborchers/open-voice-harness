@@ -1095,12 +1095,14 @@ export interface Agent {
  * via the `definition` "McpObservation".
  */
 export interface McpObservation {
+  callId?: string;
   server: string;
   transport: string;
   previousState: string;
   state: string;
   phase: "connect" | "transport" | "catalog" | "call" | "authorization" | "shutdown";
   reason:
+    | "backoff"
     | "connecting"
     | "connected"
     | "connection_closed"

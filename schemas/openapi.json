@@ -9935,6 +9935,9 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "callId": {
+            "type": "string"
+          },
           "server": {
             "type": "string"
           },
@@ -9959,6 +9962,7 @@
           },
           "reason": {
             "enum": [
+              "backoff",
               "connecting",
               "connected",
               "connection_closed",

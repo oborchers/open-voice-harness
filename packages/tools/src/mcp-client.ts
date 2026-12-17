@@ -1,10 +1,7 @@
 import { redactDiagnostic } from '@ovh/core/contracts';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-import {
-  StreamableHTTPClientTransport,
-  StreamableHTTPError,
-} from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { UnauthorizedError } from '@modelcontextprotocol/sdk/client/auth.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import type { RequestOptions } from '@modelcontextprotocol/sdk/shared/protocol.js';
@@ -26,6 +23,15 @@ import type {
   McpToolRequestMeta,
   UserTranscriptProof,
 } from '@ovh/core/contracts';
+import {
+  abortable,
+  authError,
+  contextRequest,
+  failureReason,
+  sessionExpired,
+  unsupportedDiscovery,
+  McpBackoff,
+} from './mcp-client-support';
 import { mcpFailureEvidence } from './mcp-observation';
 import { mcpMessageBytes } from './mcp-limits';
 import { McpOAuth, type McpLogin } from './mcp-oauth';
@@ -39,6 +45,7 @@ const transportErrors = new Set<number>([ErrorCode.ConnectionClosed, ErrorCode.R
 
 interface DispatchOptions {
   userTranscript?: UserTranscriptProof | undefined;
+  callId?: string | undefined;
   dispatched?: () => void;
   dispatching?: (tasks: boolean, account: string | undefined) => JsonValue | void;
 }
@@ -74,7 +81,7 @@ export class McpClient {
   }
   private observation(
     phase: McpObservation['phase'],
-    evidence: Pick<McpObservation, 'reason' | 'delivery' | 'code' | 'errorClass'>,
+    evidence: Pick<McpObservation, 'reason' | 'delivery' | 'code' | 'errorClass' | 'callId'>,
     previousState = this.status,
   ): void {
     try {
@@ -200,10 +207,9 @@ export class McpClient {
   private observe(client: Client, transport: Transport): void {
     client.onclose = () => {
       if (this.client === client)
-        this.failure(
-          new McpError(ErrorCode.ConnectionClosed, 'MCP connection closed'),
-          'transport',
-        );
+        this.failure(new Error('MCP connection closed'), 'transport', {
+          reason: 'connection_closed',
+        });
     };
     client.onerror = (error) => {
       if (this.client === client && sessionExpired(error, transport)) {
@@ -211,7 +217,7 @@ export class McpClient {
         this.changes.tools++;
         this.warmed = undefined;
         this.onToolsChanged?.();
-        this.failure(error, 'transport', true);
+        this.failure(error, 'transport', mcpFailureEvidence(error, true));
         this.retryAt = 0;
       } else if (this.client === client) {
         this.observation('transport', mcpFailureEvidence(error));
@@ -224,7 +230,7 @@ export class McpClient {
     if (this.client) return this.client;
     if (!this.connecting) {
       if (this.status === 'needs auth') throw new UnauthorizedError();
-      if (this.runtime.now() < this.retryAt) throw new Error('MCP backoff');
+      if (this.runtime.now() < this.retryAt) throw new McpBackoff('MCP backoff');
       this.connecting = this.open().finally(() => {
         this.connecting = undefined;
       });
@@ -280,12 +286,12 @@ export class McpClient {
   private failure(
     error: unknown,
     phase: McpObservation['phase'] = 'connect',
-    expired = false,
+    evidence = mcpFailureEvidence(error),
   ): void {
     const previousState = this.status;
     const unauthorized = authError(error);
     this.status = unauthorized ? 'needs auth' : 'unavailable';
-    this.observation(phase, mcpFailureEvidence(error, expired), previousState);
+    this.observation(phase, evidence, previousState);
     this.retryAt = this.runtime.now() + Math.min(60000, 1000 * 2 ** this.failures++);
     this.disconnect();
   }
@@ -387,6 +393,7 @@ export class McpClient {
   ): Promise<JsonValue> {
     let client: Client | undefined;
     let dispatched = false;
+    const correlation = options?.callId ? { callId: options.callId } : {};
     try {
       client = await this.connect(signal);
       signal?.throwIfAborted();
@@ -394,16 +401,28 @@ export class McpClient {
         ...options,
         dispatched: () => {
           dispatched = true;
-          this.observation('call', { reason: 'dispatch_started', delivery: 'unknown' });
+          this.observation('call', {
+            reason: 'dispatch_started',
+            delivery: 'unknown',
+            ...correlation,
+          });
         },
       });
-      this.observation('call', { reason: 'response_received', delivery: 'responded' });
+      this.observation('call', {
+        reason: 'response_received',
+        delivery: 'responded',
+        ...correlation,
+      });
       return this.redact(result);
     } catch (error) {
       const evidence = signal?.aborted
         ? { reason: 'cancelled' as const }
         : mcpFailureEvidence(error, !!client && this.expired.has(client));
-      this.observation('call', { ...evidence, delivery: dispatched ? 'unknown' : 'not_sent' });
+      this.observation('call', {
+        ...evidence,
+        delivery: dispatched ? 'unknown' : 'not_sent',
+        ...correlation,
+      });
       signal?.throwIfAborted();
       if (!client) return { status: this.status };
       if (error instanceof McpError && !transportErrors.has(error.code))
@@ -415,6 +434,13 @@ export class McpClient {
         reason: this.expired.has(client) ? 'session_expired' : failureReason(error),
       };
     }
+  }
+  notSent(callId?: string): void {
+    this.observation('call', {
+      reason: 'not_sent',
+      delivery: 'not_sent',
+      ...(callId ? { callId } : {}),
+    });
   }
   get transcriptProofEnabled(): boolean {
     return this.source.config.transcript_proof === true;
@@ -536,101 +562,5 @@ export class McpClient {
     this.observation('shutdown', { reason: 'client_closed' });
     this.disconnect();
     this.loginFlow?.close();
-  }
-}
-
-function unsupportedDiscovery(error: unknown): boolean {
-  if (error instanceof McpError)
-    return [
-      ErrorCode.MethodNotFound,
-      ErrorCode.InvalidRequest,
-      ErrorCode.InvalidParams,
-      -32022,
-    ].includes(error.code);
-  return (
-    error instanceof StreamableHTTPError && [400, 404, 405, 415, 422].includes(error.code ?? 0)
-  );
-}
-
-function failureReason(error: unknown): string {
-  return (error instanceof McpError && error.code === Number(ErrorCode.RequestTimeout)) ||
-    (error instanceof Error && error.name === 'TimeoutError')
-    ? 'idle_timeout'
-    : 'connection_lost';
-}
-
-function authError(error: unknown): boolean {
-  return (
-    error instanceof UnauthorizedError ||
-    (error instanceof StreamableHTTPError && error.code === 401)
-  );
-}
-
-function sessionExpired(error: unknown, transport: Transport): boolean {
-  return (
-    error instanceof StreamableHTTPError &&
-    error.code === 404 &&
-    transport instanceof StreamableHTTPClientTransport &&
-    transport.sessionId !== undefined
-  );
-}
-
-function promptRequest(client: Client, input: McpContextInput, options: RequestOptions) {
-  if (!client.getServerCapabilities()?.prompts) return { status: 'unsupported' };
-  if (input.action === 'prompts')
-    return client.listPrompts(input.cursor === null ? {} : { cursor: input.cursor }, options);
-  if (!input.target) throw new McpError(ErrorCode.InvalidParams, 'MCP prompt name required');
-  return client.getPrompt({ name: input.target, ...promptArguments(input.arguments) }, options);
-}
-
-function promptArguments(value: string | null): { arguments?: Record<string, string> } {
-  if (value === null) return {};
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(value);
-  } catch {
-    throw new McpError(ErrorCode.InvalidParams, 'MCP prompt arguments must be JSON');
-  }
-  if (
-    !parsed ||
-    typeof parsed !== 'object' ||
-    Array.isArray(parsed) ||
-    !Object.values(parsed).every((item) => typeof item === 'string')
-  )
-    throw new McpError(ErrorCode.InvalidParams, 'MCP prompt arguments must be string values');
-  return { arguments: parsed as Record<string, string> };
-}
-
-async function contextRequest(
-  client: Client,
-  input: McpContextInput,
-  options: RequestOptions,
-): Promise<unknown> {
-  const capabilities = client.getServerCapabilities();
-  const cursor = input.cursor === null ? {} : { cursor: input.cursor };
-  const target = input.target;
-  if (input.action === 'prompts' || input.action === 'prompt')
-    return promptRequest(client, input, options);
-  if (!capabilities?.resources) return { status: 'unsupported' };
-  if (input.action === 'resources') return client.listResources(cursor, options);
-  if (input.action === 'templates') return client.listResourceTemplates(cursor, options);
-  if (!target) throw new McpError(ErrorCode.InvalidParams, 'MCP resource URI required');
-  if (input.action === 'resource') return client.readResource({ uri: target }, options);
-  if (!capabilities.resources.subscribe) return { status: 'unsupported' };
-  if (input.action === 'subscribe') await client.subscribeResource({ uri: target }, options);
-  else await client.unsubscribeResource({ uri: target }, options);
-  return { status: 'ready' };
-}
-
-async function abortable<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
-  if (!signal) return work;
-  signal.throwIfAborted();
-  const { promise, reject } = Promise.withResolvers<never>();
-  const abort = () => reject(signal.reason);
-  signal.addEventListener('abort', abort, { once: true });
-  try {
-    return await Promise.race([work, promise]);
-  } finally {
-    signal.removeEventListener('abort', abort);
   }
 }

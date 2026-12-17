@@ -1,4 +1,5 @@
 import { isRuntimeFailure } from '@ovh/core';
+import { eventData } from './report-data';
 import { plainMcpServer, voiceToolName, type Event } from '@ovh/core/contracts';
 
 const failedTool = new Set([
@@ -68,45 +69,89 @@ function internalFailure({ type, data, seq }: Event) {
 
 export function reportToolFailures(events: Event[]) {
   const requested = new Map<string, string>();
+  const calls = new Map<string, ReturnType<typeof eventData>>();
   for (const event of events) {
     const tool = toolRecord(event);
     if (event.type === 'tool.requested' && tool?.id)
       requested.set(tool.id, voiceToolName(tool.name, tool.input));
+    const data = eventData(event);
+    if (
+      event.type === 'mcp.observation' &&
+      data['phase'] === 'call' &&
+      typeof data['callId'] === 'string'
+    )
+      calls.set(data['callId'], data);
   }
   return events
     .filter(({ type }) => failedTool.has(type))
-    .map((event) => {
-      const tool = toolRecord(event);
-      const target = tool?.id ? requested.get(tool.id) : tool?.name;
-      const server = target ? plainMcpServer(target) : undefined;
-      return {
-        seq: event.seq,
-        time: event.time,
-        ...(server ? { server } : {}),
-        status: event.type.slice('tool.'.length),
-        // Only the MCP wrapper documents unavailable as a pre-dispatch failure.
-        delivery:
-          event.type === 'tool.unavailable' && tool?.name === 'mcp_call' ? 'not_sent' : 'unknown',
-      };
-    });
+    .map((event) => toolFailure(event, requested, calls));
+}
+
+type ToolFailure = {
+  seq: number;
+  time: string;
+  status: string;
+  affectsStatus: boolean;
+  delivery?: string;
+  server?: string;
+};
+
+function toolFailure(
+  event: Event,
+  requested: Map<string, string>,
+  calls: Map<string, ReturnType<typeof eventData>>,
+): ToolFailure {
+  const tool = toolRecord(event);
+  const evidence = tool?.id ? calls.get(tool.id) : undefined;
+  const row = { seq: event.seq, time: event.time, status: event.type.slice('tool.'.length) };
+  if (tool?.name !== 'mcp_call' && evidence === undefined) return { ...row, affectsStatus: false };
+  const target = tool?.id ? requested.get(tool.id) : undefined;
+  const server = mcpServer(evidence, target);
+  const reason = evidence?.['reason'];
+  const affectsStatus =
+    event.type !== 'tool.failed' ||
+    (evidence !== undefined && reason !== 'protocol_error' && reason !== 'response_received');
+  return {
+    ...row,
+    affectsStatus,
+    delivery: typeof evidence?.['delivery'] === 'string' ? evidence['delivery'] : 'unknown',
+    ...(server ? { server } : {}),
+  };
+}
+
+function mcpServer(evidence: ReturnType<typeof eventData> | undefined, target: string | undefined) {
+  if (typeof evidence?.['server'] === 'string') return evidence['server'];
+  return target ? plainMcpServer(target) : undefined;
+}
+
+export function reportToolInformation(events: Event[]) {
+  return reportToolFailures(events)
+    .filter(({ affectsStatus }) => !affectsStatus)
+    .map(({ seq, status }) => ({
+      check: 'tool_failure',
+      seq,
+      detail: `A tool returned ${status}. See toolFailures for local evidence.`,
+    }));
 }
 
 export function reportFailures(events: Event[]) {
   return [
     ...events.map(internalFailure).filter((finding) => finding !== undefined),
     ...repeatedToolFailures(events),
-    ...reportToolFailures(events).map(({ seq, status, delivery }) => ({
-      check: 'tool_failure',
-      seq,
-      detail: `Tool ${status}; local dispatch evidence: ${delivery}. No remote delivery proof is implied.`,
-    })),
+    ...reportToolFailures(events)
+      .filter(({ affectsStatus }) => affectsStatus)
+      .map(({ seq, status, delivery }) => ({
+        check: 'tool_failure',
+        seq,
+        detail: `Tool ${status}; local dispatch evidence: ${delivery}. No remote delivery proof is implied.`,
+      })),
     ...events
       .filter(({ type, data }) => {
         if (type !== 'mcp.observation' || !data || typeof data !== 'object' || Array.isArray(data))
           return false;
         return (
           data['previousState'] !== data['state'] &&
-          ['unavailable', 'needs auth'].includes(String(data['state']))
+          (data['state'] === 'unavailable' || data['state'] === 'needs auth')
         );
       })
       .map(({ seq }) => ({

@@ -24,17 +24,22 @@ records a new connection. An error notification that leaves the cached state
 unchanged is an observation, not an asserted connection loss. The timestamp is
 when the failure was observed locally, not proof of the exact network loss time.
 
-`toolFailures` lists individual failures, including unknown outcomes. An
-unavailable `mcp_call` is `not_sent`, because this wrapper returns unavailable
-before dispatch. Other terminal statuses alone are `unknown` delivery evidence.
-The report groups failures by server when the requested qualified name identifies
-it. It does not guess the server from an opaque hashed name. A call observation
-can establish `not_sent`, `unknown` after dispatch, or `responded`. Never repeat
-an action merely to discover an unknown outcome.
+`toolFailures` lists individual failures, including unknown outcomes. MCP call
+observations carry the local invocation ID, never the remote session ID. The
+report joins that ID to the terminal tool event. Concurrent calls never inherit
+the last server's delivery state. Missing evidence stays unknown. Pre-dispatch
+login refusal, local backoff, and missing routes are `not_sent`. A failure after
+dispatch remains `unknown` unless a response was observed. Never repeat an action
+merely to discover an unknown outcome.
 
-A single failed or unknown tool call makes the report FAIL, even with healthy
-audio. Connection state changes to unavailable or needs auth also produce a
-finding. Later recovery remains visible and does not erase the earlier failure.
+Blocked or uncertain MCP actions and observed connection state failures make the
+report FAIL, even with healthy audio. A normal tool error remains informational.
+Individual failures outside MCP are visible without delivery claims. The existing
+repeated-tool-failure rule still applies. Later recovery remains visible and does
+not erase the earlier failure. This patch does not initiate recovery. A quiet,
+unavailable client stays unavailable until another operation attempts connection.
+Older logs without observations cannot reconstruct the missing cause or dispatch.
+
 Older logs without these observations cannot reconstruct the missing cause.
 
 These events contain no tool arguments, results, endpoints, headers, session

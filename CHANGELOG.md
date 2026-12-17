@@ -71,6 +71,8 @@ OVH backs up the runtime database before upgrading it from schema 4 to 15. Keep 
 
 ### Fixed
 
+- Local reports show MCP connection loss and recovery per server, including idle session expiry. Correlate dispatch evidence with its tool call without recording payloads or secrets. A blocked or uncertain MCP action makes the report fail even when audio is healthy. Individual errors from other tools remain visible without changing the existing repeated-failure rule.
+
 - Inbox rows separate sender and receipt or outcome time from the original conversation and its start time. Use existing local conversation titles, label untitled origins clearly, and keep source references in expanded details.
 
 - Select and use Gemini Live with existing conversation rules when the profile has no separate prompt.

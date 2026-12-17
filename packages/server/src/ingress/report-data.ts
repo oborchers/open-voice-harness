@@ -5,9 +5,6 @@ export function eventData(event: Event): { [key: string]: unknown } {
 }
 
 const timelineFields = new Set([
-  'server',
-  'previousState',
-  'delivery',
   'category',
   'count',
   'errorClass',
@@ -114,6 +111,8 @@ const timelineFields = new Set([
   'fields',
 ]);
 
+const mcpFields = new Set(['server', 'previousState', 'delivery', 'callId']);
+
 export function reportTimeline(events: Event[]) {
   return events.map((e) => ({
     seq: e.seq,
@@ -123,7 +122,9 @@ export function reportTimeline(events: Event[]) {
     clientGen: e.clientGen,
     providerGen: e.providerGen,
     observations: Object.fromEntries(
-      Object.entries(eventData(e)).filter(([key]) => timelineFields.has(key)),
+      Object.entries(eventData(e)).filter(
+        ([key]) => timelineFields.has(key) || (e.type === 'mcp.observation' && mcpFields.has(key)),
+      ),
     ),
   }));
 }

@@ -52,7 +52,7 @@ test('only repeated failures of the same tool trigger a repeated failure finding
       location: 'tool.result_delivery',
     }),
   ];
-  expect(sessionReport(log, defaults).status).toBe('FAIL');
+  expect(sessionReport(log, defaults).status).toBe('PASS');
   expect(
     sessionReport(log, defaults).findings.some(({ check }) => check === 'repeated_tool_failure'),
   ).toBe(false);
@@ -77,7 +77,7 @@ test('a successful call ends its tool failure streak', () => {
     event('tool.succeeded', 2, { name }),
     event('tool.failed', 3, { name }),
   ];
-  expect(sessionReport(calls, defaults).status).toBe('FAIL');
+  expect(sessionReport(calls, defaults).status).toBe('PASS');
   expect(
     sessionReport(calls, defaults).findings.some(({ check }) => check === 'repeated_tool_failure'),
   ).toBe(false);
@@ -140,13 +140,28 @@ test('one unavailable or unknown MCP action fails an otherwise healthy audio rep
     ['unavailable', 'not_sent'],
     ['unknown', 'unknown'],
   ] as const) {
-    const failed = {
+    const observation = {
       ...last,
       seq: last.seq + 1,
+      type: 'mcp.observation',
+      data: {
+        server: 'remote',
+        transport: 'http',
+        phase: 'call',
+        callId: 'synthetic-call',
+        previousState: 'unavailable',
+        state: 'unavailable',
+        reason: status === 'unavailable' ? 'not_sent' : 'unknown',
+        delivery,
+      },
+    };
+    const failed = {
+      ...last,
+      seq: last.seq + 2,
       type: `tool.${status}`,
       data: { id: 'synthetic-call', name: 'mcp_call' },
     };
-    const result = sessionReport([...healthyLog, failed], profile);
+    const result = sessionReport([...healthyLog, observation, failed], profile);
     expect(result.status).toBe('FAIL');
     expect(result.findings).toEqual([
       {
@@ -155,7 +170,16 @@ test('one unavailable or unknown MCP action fails an otherwise healthy audio rep
         detail: `Tool ${status}; local dispatch evidence: ${delivery}. No remote delivery proof is implied.`,
       },
     ]);
-    expect(result.toolFailures).toEqual([{ seq: failed.seq, time: failed.time, status, delivery }]);
+    expect(result.toolFailures).toEqual([
+      {
+        seq: failed.seq,
+        time: failed.time,
+        status,
+        delivery,
+        affectsStatus: true,
+        server: 'remote',
+      },
+    ]);
     expect(formatReport(result)).toContain(`"delivery":"${delivery}"`);
   }
 });
