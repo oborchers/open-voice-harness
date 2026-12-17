@@ -119,6 +119,7 @@ export function ConversationHead({
           ports={ports}
           id={viewed}
           calling={false}
+          compact
           revision={ws.callStatusRevision}
           open={open}
           onOpenChange={setOpen}
