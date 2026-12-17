@@ -739,6 +739,47 @@
         }
       ]
     },
+    "McpObservation": {
+      "description": "Local MCP evidence only. No payloads, endpoints, headers, session identifiers or exception text. State is cached client state, not a connectivity probe. Dispatch evidence is not remote delivery proof.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "server": { "type": "string" },
+        "transport": { "type": "string" },
+        "previousState": { "type": "string" },
+        "state": { "type": "string" },
+        "phase": {
+          "enum": ["connect", "transport", "catalog", "call", "authorization", "shutdown"]
+        },
+        "reason": {
+          "enum": [
+            "connecting",
+            "connected",
+            "connection_closed",
+            "session_expired",
+            "auth_required",
+            "timeout",
+            "unknown",
+            "protocol_error",
+            "catalog_requested",
+            "catalog_received",
+            "catalog_changed",
+            "dispatch_started",
+            "response_received",
+            "not_sent",
+            "cancelled",
+            "grant_changed",
+            "client_closed"
+          ]
+        },
+        "delivery": { "enum": ["not_sent", "unknown", "responded"] },
+        "errorClass": {
+          "enum": ["http", "protocol", "authorization", "timeout", "exception", "unknown"]
+        },
+        "code": { "type": "integer" }
+      },
+      "required": ["server", "transport", "previousState", "state", "phase", "reason"]
+    },
     "RuntimeFailure": {
       "description": "Metadata for a runtime.failure event. It contains no request, tool, or exception text.",
       "type": "object",

@@ -52,13 +52,16 @@ test('only repeated failures of the same tool trigger a repeated failure finding
       location: 'tool.result_delivery',
     }),
   ];
-  expect(sessionReport(log, defaults).status).toBe('PASS');
+  expect(sessionReport(log, defaults).status).toBe('FAIL');
+  expect(
+    sessionReport(log, defaults).findings.some(({ check }) => check === 'repeated_tool_failure'),
+  ).toBe(false);
   const report = sessionReport(
     [...log, event('tool.timeout', 8, { id: 'e', name: 'peer__first' })],
     defaults,
   );
   expect(report.status).toBe('FAIL');
-  expect(report.findings).toEqual([
+  expect(report.findings.filter(({ check }) => check === 'repeated_tool_failure')).toEqual([
     {
       check: 'repeated_tool_failure',
       seq: 8001,
@@ -74,12 +77,15 @@ test('a successful call ends its tool failure streak', () => {
     event('tool.succeeded', 2, { name }),
     event('tool.failed', 3, { name }),
   ];
-  expect(sessionReport(calls, defaults).status).toBe('PASS');
+  expect(sessionReport(calls, defaults).status).toBe('FAIL');
+  expect(
+    sessionReport(calls, defaults).findings.some(({ check }) => check === 'repeated_tool_failure'),
+  ).toBe(false);
   const report = sessionReport(
     [...calls, event('tool.failed', 4, { name }), event('tool.succeeded', 5, { name })],
     defaults,
   );
-  expect(report.findings).toEqual([
+  expect(report.findings.filter(({ check }) => check === 'repeated_tool_failure')).toEqual([
     {
       check: 'repeated_tool_failure',
       seq: 4001,
@@ -126,6 +132,34 @@ test('owner-log excerpts detect restart output and idle failures without treatin
   expect(passed.evidence.mediaOutput).toBe(true);
   expect(passed.timeline.length).toBe(healthy.length);
 });
+test('one unavailable or unknown MCP action fails an otherwise healthy audio report', () => {
+  const healthyLog = healthy.map(parseEvent);
+  expect(sessionReport(healthyLog, profile).status).toBe('PASS');
+  const last = healthyLog.at(-1)!;
+  for (const [status, delivery] of [
+    ['unavailable', 'not_sent'],
+    ['unknown', 'unknown'],
+  ] as const) {
+    const failed = {
+      ...last,
+      seq: last.seq + 1,
+      type: `tool.${status}`,
+      data: { id: 'synthetic-call', name: 'mcp_call' },
+    };
+    const result = sessionReport([...healthyLog, failed], profile);
+    expect(result.status).toBe('FAIL');
+    expect(result.findings).toEqual([
+      {
+        check: 'tool_failure',
+        seq: failed.seq,
+        detail: `Tool ${status}; local dispatch evidence: ${delivery}. No remote delivery proof is implied.`,
+      },
+    ]);
+    expect(result.toolFailures).toEqual([{ seq: failed.seq, time: failed.time, status, delivery }]);
+    expect(formatReport(result)).toContain(`"delivery":"${delivery}"`);
+  }
+});
+
 test('wake readiness and first output use separate configurable limits', () => {
   const events = [
     ...start(),

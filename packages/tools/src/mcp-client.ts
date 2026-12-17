@@ -21,10 +21,12 @@ import type {
   JsonValue,
   McpContextInput,
   McpRuntime,
+  McpObservation,
   McpSource,
   McpToolRequestMeta,
   UserTranscriptProof,
 } from '@ovh/core/contracts';
+import { mcpFailureEvidence } from './mcp-observation';
 import { mcpMessageBytes } from './mcp-limits';
 import { McpOAuth, type McpLogin } from './mcp-oauth';
 import { JulyClient, julyHeaders, reuseStdio } from './mcp-july';
@@ -37,6 +39,7 @@ const transportErrors = new Set<number>([ErrorCode.ConnectionClosed, ErrorCode.R
 
 interface DispatchOptions {
   userTranscript?: UserTranscriptProof | undefined;
+  dispatched?: () => void;
   dispatching?: (tasks: boolean, account: string | undefined) => JsonValue | void;
 }
 
@@ -69,6 +72,24 @@ export class McpClient {
         timeoutMs: this.timeout,
       });
   }
+  private observation(
+    phase: McpObservation['phase'],
+    evidence: Pick<McpObservation, 'reason' | 'delivery' | 'code' | 'errorClass'>,
+    previousState = this.status,
+  ): void {
+    try {
+      this.runtime.observe?.({
+        server: this.source.name,
+        transport: this.source.config.transport,
+        previousState,
+        state: this.status,
+        phase,
+        ...evidence,
+      });
+    } catch {
+      // Diagnostics cannot change connection behavior or cause a remote action to repeat.
+    }
+  }
   private options(signal?: AbortSignal): RequestOptions {
     return {
       ...(signal ? { signal } : {}),
@@ -87,7 +108,9 @@ export class McpClient {
     } else if (!this.oauth.isCurrent()) {
       this.disconnect();
       this.oauth = this.authorization();
+      const previousState = this.status;
       this.status = 'idle';
+      this.observation('authorization', { reason: 'grant_changed' }, previousState);
       this.retryAt = 0;
       this.failures = 0;
     }
@@ -157,6 +180,7 @@ export class McpClient {
     if (capabilities?.tools?.listChanged)
       client.setNotificationHandler(ToolListChangedNotificationSchema, () => {
         this.changes.tools++;
+        this.observation('catalog', { reason: 'catalog_changed' });
         this.warmed = undefined;
         this.onToolsChanged?.();
       });
@@ -175,7 +199,11 @@ export class McpClient {
   }
   private observe(client: Client, transport: Transport): void {
     client.onclose = () => {
-      if (this.client === client) this.failure(new Error('MCP connection closed'));
+      if (this.client === client)
+        this.failure(
+          new McpError(ErrorCode.ConnectionClosed, 'MCP connection closed'),
+          'transport',
+        );
     };
     client.onerror = (error) => {
       if (this.client === client && sessionExpired(error, transport)) {
@@ -183,8 +211,10 @@ export class McpClient {
         this.changes.tools++;
         this.warmed = undefined;
         this.onToolsChanged?.();
-        this.failure(error);
+        this.failure(error, 'transport', true);
         this.retryAt = 0;
+      } else if (this.client === client) {
+        this.observation('transport', mcpFailureEvidence(error));
       }
     };
   }
@@ -203,6 +233,7 @@ export class McpClient {
   }
   private async open(): Promise<Client> {
     const epoch = this.epoch;
+    this.observation('connect', { reason: 'connecting' });
     try {
       const client = await this.negotiate();
       const transport = this.transport!;
@@ -210,7 +241,9 @@ export class McpClient {
       this.watch(client);
       this.observe(client, transport);
       this.client = client;
+      const previousState = this.status;
       this.status = 'ready';
+      this.observation('connect', { reason: 'connected' }, previousState);
       this.failures = 0;
       return client;
     } catch (error) {
@@ -244,9 +277,15 @@ export class McpClient {
     for (const secret of this.secrets) encoded = encoded.split(secret).join('[credential]');
     return JSON.parse(this.oauth?.redact(encoded) ?? encoded) as JsonValue;
   }
-  private failure(error: unknown): void {
+  private failure(
+    error: unknown,
+    phase: McpObservation['phase'] = 'connect',
+    expired = false,
+  ): void {
+    const previousState = this.status;
     const unauthorized = authError(error);
     this.status = unauthorized ? 'needs auth' : 'unavailable';
+    this.observation(phase, mcpFailureEvidence(error, expired), previousState);
     this.retryAt = this.runtime.now() + Math.min(60000, 1000 * 2 ** this.failures++);
     this.disconnect();
   }
@@ -295,10 +334,14 @@ export class McpClient {
     try {
       return await this.read(async (client, options) => {
         if (!client.getServerCapabilities()?.tools) return { status: 'unsupported' };
-        return client.listTools(cursor === undefined ? {} : { cursor }, options);
+        this.observation('catalog', { reason: 'catalog_requested' });
+        const page = await client.listTools(cursor === undefined ? {} : { cursor }, options);
+        this.observation('catalog', { reason: 'catalog_received' });
+        return page;
       }, signal);
     } catch (error) {
       signal?.throwIfAborted();
+      this.observation('catalog', mcpFailureEvidence(error));
       return this.readError(error);
     }
   }
@@ -311,7 +354,7 @@ export class McpClient {
       return await work(client, this.options(signal));
     } catch (error) {
       signal?.throwIfAborted();
-      if (this.client === client && authError(error)) this.failure(error);
+      if (this.client === client && authError(error)) this.failure(error, 'authorization');
       throw error;
     }
   }
@@ -343,16 +386,29 @@ export class McpClient {
     options?: DispatchOptions,
   ): Promise<JsonValue> {
     let client: Client | undefined;
+    let dispatched = false;
     try {
       client = await this.connect(signal);
       signal?.throwIfAborted();
-      return this.redact(await this.dispatch(client, name, input, signal, options));
+      const result = await this.dispatch(client, name, input, signal, {
+        ...options,
+        dispatched: () => {
+          dispatched = true;
+          this.observation('call', { reason: 'dispatch_started', delivery: 'unknown' });
+        },
+      });
+      this.observation('call', { reason: 'response_received', delivery: 'responded' });
+      return this.redact(result);
     } catch (error) {
+      const evidence = signal?.aborted
+        ? { reason: 'cancelled' as const }
+        : mcpFailureEvidence(error, !!client && this.expired.has(client));
+      this.observation('call', { ...evidence, delivery: dispatched ? 'unknown' : 'not_sent' });
       signal?.throwIfAborted();
       if (!client) return { status: this.status };
       if (error instanceof McpError && !transportErrors.has(error.code))
         return this.redact({ status: 'failed', reason: error.message });
-      if (this.client === client && authError(error)) this.failure(error);
+      if (this.client === client && authError(error)) this.failure(error, 'authorization');
       if (this.status === 'needs auth') return { status: this.status };
       return {
         status: 'unknown',
@@ -380,6 +436,7 @@ export class McpClient {
     const account = options?.dispatching && this.taskAccount();
     const args = options?.dispatching?.(!!july, account) ?? input;
     const params = this.toolParams(name, args, options?.userTranscript);
+    options?.dispatched?.();
     if (july && account) return july.taskRequest('tools/call', params, this.options(signal));
     return client.callTool(params, undefined, this.options(signal));
   }
@@ -410,7 +467,9 @@ export class McpClient {
   ) {
     try {
       if (this.status === 'needs auth' && this.taskAccount() !== undefined) {
+        const previousState = this.status;
         this.status = 'idle';
+        this.observation('authorization', { reason: 'grant_changed' }, previousState);
         this.retryAt = 0;
       }
       const reply = await this.read((client, options) => {
@@ -474,6 +533,7 @@ export class McpClient {
     if (transport) void transport.close().catch(() => {});
   }
   close(): void {
+    this.observation('shutdown', { reason: 'client_closed' });
     this.disconnect();
     this.loginFlow?.close();
   }

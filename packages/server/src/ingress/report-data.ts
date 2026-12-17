@@ -5,6 +5,9 @@ export function eventData(event: Event): { [key: string]: unknown } {
 }
 
 const timelineFields = new Set([
+  'server',
+  'previousState',
+  'delivery',
   'category',
   'count',
   'errorClass',

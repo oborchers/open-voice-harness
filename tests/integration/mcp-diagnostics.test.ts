@@ -1,0 +1,237 @@
+import { afterEach, expect, test } from 'bun:test';
+import { join } from 'node:path';
+import { report, formatReport } from '@ovh/server';
+import type { McpObservation } from '@ovh/core/contracts';
+import { McpClient } from '../../packages/tools/src/mcp-client';
+import { mcpRuntime } from '../../packages/server/src/platform/mcp-runtime';
+import { classicDiscovery, cleanup, launch, outcome, put, workspace } from './mcp-helpers';
+
+afterEach(() => {
+  cleanup.reverse().forEach((fn) => fn());
+  cleanup.length = 0;
+});
+
+function peer() {
+  let expire = () => {};
+  let mode = 'ok';
+  const resumed = Promise.withResolvers<void>();
+  const counts = { initialize: 0, list: 0, call: 0, get: 0 };
+  const server = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    async fetch(request) {
+      if (request.method === 'GET') {
+        counts.get++;
+        if (counts.get === 1)
+          return new Response(
+            new ReadableStream<Uint8Array>({
+              start(controller) {
+                expire = () => controller.close();
+                controller.enqueue(new TextEncoder().encode('retry: 15\n\n'));
+              },
+            }),
+            { headers: { 'content-type': 'text/event-stream' } },
+          );
+        if (counts.get === 2) {
+          resumed.resolve();
+          return new Response(null, { status: 404 });
+        }
+        return new Response(null, { status: 405 });
+      }
+      if (request.method !== 'POST') return new Response(null, { status: 405 });
+      const message = (await request.json()) as {
+        id?: number;
+        method: string;
+        params: { protocolVersion: string };
+      };
+      if (message.method === 'server/discover') return classicDiscovery(message.id!);
+      if (message.id === undefined) return new Response(null, { status: 202 });
+      const reply = (result: unknown) =>
+        Response.json(
+          { jsonrpc: '2.0', id: message.id, result },
+          {
+            headers: { 'Mcp-Session-Id': `fixture-session-secret-${counts.initialize}` },
+          },
+        );
+      if (message.method === 'initialize') {
+        counts.initialize++;
+        return reply({
+          protocolVersion: message.params.protocolVersion,
+          capabilities: { tools: {} },
+          serverInfo: { name: 'synthetic', version: '1' },
+        });
+      }
+      if (message.method === 'tools/list') {
+        counts.list++;
+        return reply({
+          tools: [{ name: 'echo', inputSchema: { type: 'object', properties: {} } }],
+        });
+      }
+      counts.call++;
+      if (mode === 'auth') return new Response('fixture-response-secret', { status: 401 });
+      if (mode === 'timeout') return new Response(null, { status: 202 });
+      if (mode === 'unknown') return new Response('fixture-response-secret', { status: 503 });
+      return reply({ content: [{ type: 'text', text: 'fixture-content-secret' }] });
+    },
+  });
+  cleanup.push(() => {
+    void server.stop(true);
+  });
+  return {
+    counts,
+    url: server.url.href,
+    expire: () => expire(),
+    resumed: resumed.promise,
+    mode: (value: string) => {
+      mode = value;
+    },
+  };
+}
+
+test('idle session loss and real recovery appear in the offline report without status reads inventing attempts', async () => {
+  const remote = peer();
+  const opts = workspace();
+  put(
+    join(opts.home, 'mcp.toml'),
+    `config_version=1\n[servers.remote]\ntransport="http"\nurl="${remote.url}"`,
+  );
+  const app = launch(opts);
+  const invoke = async () =>
+    outcome(await app.tools.invoke('mcp_call', { name: 'remote__echo', arguments: '{}' }));
+  await app.mcp.discover('remote');
+  expect((await invoke()).status).toBe('succeeded');
+  const lost = Promise.withResolvers<void>();
+  cleanup.push(
+    app.store.subscribe((event) => {
+      if (
+        event.type === 'mcp.observation' &&
+        (event.data as { reason?: string } | null)?.reason === 'session_expired'
+      )
+        lost.resolve();
+    }),
+  );
+  remote.expire();
+  await remote.resumed;
+  // The old implementation has no observation. A bounded race keeps the baseline failure readable.
+  await Promise.race([lost.promise, Bun.sleep(100)]);
+  expect(app.mcp.list()).toMatchObject([{ status: 'unavailable' }]);
+  expect((await invoke()).status).toBe('unavailable');
+  const before = app.store.events(0).filter(({ type }) => type === 'mcp.observation').length;
+  const counts = { ...remote.counts };
+  for (let i = 0; i < 3; i++) await app.tools.invoke('mcp_list', {});
+  expect(remote.counts).toEqual(counts);
+  expect(app.store.events(0).filter(({ type }) => type === 'mcp.observation')).toHaveLength(before);
+  await app.mcp.discover('remote');
+  expect((await invoke()).status).toBe('succeeded');
+  expect(remote.counts.call).toBe(2);
+  expect(remote.counts.initialize).toBe(2);
+  expect(remote.counts.list).toBe(2);
+
+  const result = report(opts);
+  expect(result.status).toBe('FAIL');
+  expect(result.toolFailures).toContainEqual(
+    expect.objectContaining({ server: 'remote', status: 'unavailable', delivery: 'not_sent' }),
+  );
+  expect(result.findings.some(({ check }) => check === 'tool_failure')).toBe(true);
+  const observations = result.timeline.filter(({ type }) => type === 'mcp.observation');
+  expect(observations.map(({ observations: data }) => data['reason'])).toEqual([
+    'connecting',
+    'connected',
+    'catalog_requested',
+    'catalog_received',
+    'dispatch_started',
+    'response_received',
+    'session_expired',
+    'connecting',
+    'connected',
+    'catalog_requested',
+    'catalog_received',
+    'dispatch_started',
+    'response_received',
+  ]);
+  expect(observations[6]).toMatchObject({
+    time: expect.any(String),
+    observations: {
+      server: 'remote',
+      transport: 'http',
+      previousState: 'ready',
+      state: 'unavailable',
+      phase: 'transport',
+      reason: 'session_expired',
+      code: 404,
+    },
+  });
+  expect(formatReport(result)).toContain('"delivery":"not_sent"');
+  const encoded = JSON.stringify(observations);
+  for (const secret of ['fixture-session-secret', 'fixture-content-secret', remote.url])
+    expect(encoded).not.toContain(secret);
+});
+
+for (const [mode, reason] of [
+  ['auth', 'auth_required'],
+  ['timeout', 'timeout'],
+  ['unknown', 'unknown'],
+] as const) {
+  test(`dispatch failure records ${reason} without claiming remote delivery`, async () => {
+    const remote = peer();
+    const opts = workspace();
+    const events: McpObservation[] = [];
+    const client = new McpClient(
+      {
+        name: 'remote',
+        source: 'global',
+        config: { transport: 'http', url: remote.url, timeout_ms: 100 },
+      },
+      {
+        ...mcpRuntime(opts.cwd, join(opts.home, 'state')),
+        observe: (event) => events.push(event),
+      },
+    );
+    cleanup.push(() => client.close());
+    await client.discover();
+    remote.mode(mode);
+    await client.call('echo', {});
+    expect(events).toContainEqual(
+      expect.objectContaining({ phase: 'call', reason, delivery: 'unknown' }),
+    );
+    expect(remote.counts.call).toBe(1);
+    expect(JSON.stringify(events)).not.toContain('fixture-response-secret');
+  });
+}
+
+test('missing login is locally not sent and a failing observer cannot change connection behavior', async () => {
+  const opts = workspace();
+  const events: McpObservation[] = [];
+  const client = new McpClient(
+    {
+      name: 'remote',
+      source: 'global',
+      config: {
+        transport: 'http',
+        url: 'http://127.0.0.1:1',
+        bearer_token_env_var: 'MISSING_SYNTHETIC_TOKEN',
+      },
+    },
+    {
+      ...mcpRuntime(opts.cwd, join(opts.home, 'state')),
+      environment: () => ({}),
+      observe: (event) => {
+        events.push(event);
+        throw new Error('observer failure');
+      },
+    },
+  );
+  cleanup.push(() => client.close());
+  expect(await client.call('echo', {})).toEqual({ status: 'needs auth' });
+  expect(events).toContainEqual(
+    expect.objectContaining({
+      phase: 'connect',
+      reason: 'auth_required',
+      previousState: 'idle',
+      state: 'needs auth',
+    }),
+  );
+  expect(events).toContainEqual(
+    expect.objectContaining({ phase: 'call', reason: 'auth_required', delivery: 'not_sent' }),
+  );
+});
