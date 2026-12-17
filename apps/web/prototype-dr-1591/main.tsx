@@ -498,9 +498,9 @@ function VariantA({ p }: { p: Proto }) {
     <main className={`a ${p.dock && `d${p.dock}`} ${s.call ? 'on-call' : ''} ${s.typing ? 'typing' : ''}`}>
       <Header p={p} middle={s.call && <div className="rail-status"><Status p={p} /><StopButton p={p} /></div>} />
       <Transcript p={p} />
-      {away && p.dock !== '2' && <Elsewhere p={p} />}
+      {away && !(p.dock === '2' && innerWidth >= 900) && <Elsewhere p={p} />}
       <div className="bottom">
-        {away && p.dock === '2' && <Elsewhere p={p} />}
+        {away && p.dock === '2' && innerWidth >= 900 && <Elsewhere p={p} />}
         {(!s.call || here) && (p.viewed || !p.id) && <>
           <Composer p={p} />
           {s.call && !s.typing && <button type="button" className="write" onClick={() => set({ typing: true })}><Plus /><span>Write to the call</span></button>}
