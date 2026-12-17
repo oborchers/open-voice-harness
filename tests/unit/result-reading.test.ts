@@ -28,7 +28,7 @@ function fixture() {
       text: 'text',
       ...input,
     });
-  const retrieve = () => {
+  const retrieve = (result: 'completed' | 'failed' = 'completed') => {
     const toolEvent = {
       kind: 'tool_call' as const,
       callId: parseId('call', f.ids.next('call')),
@@ -49,7 +49,7 @@ function fixture() {
       origin: 'agent',
       hearing: 'received',
       text: '',
-      toolEvent: { ...toolEvent, kind: 'tool_result', state: 'completed' },
+      toolEvent: { ...toolEvent, kind: 'tool_result', state: result },
     });
   };
   const read = () => inbox.page('result', null).items[0]!.readState;
@@ -173,6 +173,32 @@ test('a user turn between retrieval and answer keeps the result unread', () => {
     f.say({ role: 'user', origin: 'voice' });
     f.say({ role: 'assistant', origin: 'voice' });
     expect(f.read()).toBe('unread');
+  } finally {
+    f.close();
+  }
+});
+
+test('a failed retrieval does not mark the result read', () => {
+  const f = fixture();
+  try {
+    f.retrieve('failed');
+    f.say({ role: 'assistant', origin: 'voice', text: 'Der Abruf ist fehlgeschlagen' });
+    expect(f.read()).toBe('unread');
+  } finally {
+    f.close();
+  }
+});
+
+test('an earlier unknown status becomes read when the same revision is delivered', () => {
+  const f = fixture();
+  try {
+    const item = f.inbox.page('result', null).items[0]!;
+    f.db
+      .query("INSERT INTO inbox_read_preferences(record_id,revision,state) VALUES(?,?,'unknown')")
+      .run(item.id, item.readRevision!);
+    expect(f.read()).toBe('unknown');
+    f.settleSpoken('uncertain', true);
+    expect(f.read()).toBe('read');
   } finally {
     f.close();
   }

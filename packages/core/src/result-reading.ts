@@ -51,8 +51,20 @@ export class ResultReading {
    */
   afterAssistant(session: SessionId, entry: TranscriptEntry): boolean {
     if (entry.role !== 'assistant') return false;
+    const last = this.db
+      .query(
+        "SELECT json_extract(value,'$.role') AS role FROM transcript WHERE session_id=? AND sequence<? ORDER BY sequence DESC LIMIT 1",
+      )
+      .get(session, entry.sequence) as { role: string } | null;
+    if (last?.role !== 'agent') return false;
+    return this.markAll(session, this.retrievals(session, entry.sequence));
+  }
+
+  /** Successful agent_result retrievals since the last user or assistant entry. */
+  private retrievals(session: SessionId, end: number): Set<TaskId> {
     const tasks = new Set<TaskId>();
-    let before = entry.sequence;
+    const failed = new Set<string>();
+    let before = end;
     for (let page = 0; page < 3; page++) {
       const rows = this.db
         .query(
@@ -62,13 +74,16 @@ export class ResultReading {
       for (const { sequence, value } of rows) {
         before = sequence;
         const previous = JSON.parse(value) as TranscriptEntry;
-        if (previous.role !== 'agent') return this.markAll(session, tasks);
+        if (previous.role !== 'agent') return tasks;
+        const event = previous.toolEvent;
+        if (event?.kind === 'tool_result' && event.state !== 'completed' && event.callId)
+          failed.add(event.callId);
         const task = retrieved(previous);
-        if (task) tasks.add(task);
+        if (task && !failed.has(event?.callId ?? '')) tasks.add(task);
       }
       if (rows.length < 20) break;
     }
-    return this.markAll(session, tasks);
+    return tasks;
   }
 
   private markAll(session: SessionId, tasks: Set<TaskId>): boolean {

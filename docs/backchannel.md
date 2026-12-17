@@ -108,7 +108,7 @@ Send JSON to these routes on the running harness:
 
 | Route                      | Request                                                                                   | Result                                                   |
 | -------------------------- | ----------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| `POST /v1/messages/notify` | `text`, `priority`, `sender`, optional `key`, `idempotency_key`, `expires_in` | `MessageView`                                            |
+| `POST /v1/messages/notify` | `text`, `priority`, `sender`, optional `key`, `idempotency_key`, `expires_in`             | `MessageView`                                            |
 | `POST /v1/messages/ask`    | `question`, `sender`, `idempotency_key`, optional `options`, `wait_seconds`, `expires_in` | `MessageView`                                            |
 | `POST /v1/messages/get`    | `message_id`                                                                              | The current `MessageView`, including attempts and answer |
 | `POST /v1/messages/cancel` | `message_id`                                                                              | The current `MessageView` after withdrawal               |
@@ -336,13 +336,13 @@ without that capability. `silent` injects context without speaking or waking a
 closed provider. Startup and reconnect restore pending state through the same
 attention path.
 
-| Observation                                                                                                                                                | Durable outcome                                                     |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| Accepted silent injection                                                                                                                                  | `context_accepted`                                                  |
-| Accepted injection, observed complete content attribution, confirmed end, exact sample position and uninterrupted current-client rendering of every sample | `heard`                                                             |
+| Observation                                                                                                                                                | Durable outcome                                                                                                          |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Accepted silent injection                                                                                                                                  | `context_accepted`                                                                                                       |
+| Accepted injection, observed complete content attribution, confirmed end, exact sample position and uninterrupted current-client rendering of every sample | `heard`                                                                                                                  |
 | Manual clear or speech clear confirmed by a subsequent user transcript                                                                                     | Attempt `interrupted`, message `uncertain`. A question or notice interrupted by speech gets one retry at the next pause. |
-| Unconfirmed device interruption                                                                                                                            | Attempt `interrupted`, message available for a later eligible pause |
-| Playback ends or the connection is lost before hearing is proven                                                                                           | Attempt and message `uncertain`, available on request in a later call |
+| Unconfirmed device interruption                                                                                                                            | Attempt `interrupted`, message available for a later eligible pause                                                      |
+| Playback ends or the connection is lost before hearing is proven                                                                                           | Attempt and message `uncertain`, available on request in a later call                                                    |
 
 GPT-Live does not supply reliable content-to-audio attribution or a content-end
 signal. Its production delivery therefore remains `uncertain`. Transcript text,
@@ -523,9 +523,9 @@ proven. Two events mark the current revision of a task result:
   before playback, the result stays unread.
 - The first assistant answer, spoken or typed, after the model retrieved the
   result with `agent_result`. A retrieval alone, or a user turn in between,
-  leaves it unread. The link is order only, because spoken answers carry no
-  response ID, so speech about something else right after a retrieval also
-  counts.
+  leaves it unread. A failed retrieval does not count. The link is order only,
+  because no response ID reliably ties a spoken answer to the retrieval, so
+  speech about something else right after a retrieval also counts.
 
 The server records both with `inbox.changed`, so every device shows the same
 state. It never replaces a choice already stored for that revision, such as
