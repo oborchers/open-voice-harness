@@ -144,9 +144,41 @@ test('malformed, oversize, non-success and redirect responses fail once with no 
     { partialSuccess: [] },
     { partialSuccess: { rejectedSpans: -1 } },
     { partialSuccess: { rejectedSpans: '9007199254740992' } },
+    { partialSuccess: { rejectedSpans: { canary: 'value' } } },
   ]) {
     expect(() => telemetryRejected(value, 'traces', 1)).toThrow('Invalid OTLP');
   }
+});
+
+test('deadline covers a stalled body after headers, then another batch can succeed', async () => {
+  let requests = 0;
+  const exporter = telemetryExporter(config, secrets, {
+    deadlineMs: 10,
+    diagnostic: () => {},
+    fetch: http((_url, init) => {
+      requests++;
+      if (requests > 1) return Promise.resolve(new Response('{}'));
+      return Promise.resolve(
+        new Response(
+          new ReadableStream({
+            start(stream) {
+              init.signal!.addEventListener('abort', () => stream.error(new Error('canary')), {
+                once: true,
+              });
+            },
+          }),
+        ),
+      );
+    }),
+  });
+  exporter.offer('traces', {});
+  await new Promise((resolve) => setTimeout(resolve, 25));
+  expect(exporter.snapshot()).toMatchObject({ inFlight: 0, failed: 1 });
+  exporter.offer('traces', {});
+  await tick();
+  expect(exporter.snapshot()).toMatchObject({ inFlight: 0, exported: 1, failed: 1 });
+  expect(requests).toBe(2);
+  exporter.close();
 });
 
 test('one blocked request across signals, byte/count caps, and shutdown drops remain local', async () => {

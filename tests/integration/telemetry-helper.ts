@@ -118,7 +118,7 @@ export async function typedRequest(url: string) {
     headers: { 'content-type': 'application/json', 'idempotency-key': 'synthetic-typed' },
     body: JSON.stringify({ text: 'Synthetic request canary-prompt' }),
   });
-  expect(response.status).toBe(202);
+  expect(response.status).toBe(200);
   const submitted = (await response.json()) as TypedMessage;
   const completed = await until(
     async () =>

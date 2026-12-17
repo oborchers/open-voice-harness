@@ -40,6 +40,10 @@ It never copies tool arguments, results, prompts, transcript text, arbitrary
 tool/server names, error messages, headers, device IDs or audio. A tool name
 outside the built-in allowlist becomes `external`. A phase without an observed
 request has `ovh.tool.start_observed=false`, with no invented duration or parent.
+Only the explicit `typed` scope becomes `text`. HTTP and built-in task paths
+remain distinct. Other scopes stay unknown. Timeout, unavailability and required
+authentication retain their specific terminal reason and have an error status.
+User cancellation, policy denial and unknown outcomes remain separate from errors.
 
 There is one post-commit listener per Store, across conversations and calls.
 The listener only projects and queues small records. Export runs in a later
