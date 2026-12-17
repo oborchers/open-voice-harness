@@ -4,11 +4,11 @@ import type { ComponentProps, ReactNode } from 'react';
 import { touchQuery } from '../platform/browser';
 import type { Answer } from './approval-card';
 import { Button } from './button';
-import { CallElsewhere } from './call-elsewhere';
 import { Composer } from './composer';
 import { ConversationHead } from './conversation-head';
 import { ConversationUnavailable } from './conversation-unavailable';
 import { signInPath } from '../platform/network';
+import { DockStack } from './dock-stack';
 import { DropZone } from './drop-zone';
 import { Home, type HomeAuth } from './home';
 import { useMedia } from './hooks';
@@ -47,14 +47,14 @@ function HomeContent({
   auth,
   input,
   attach,
-  elsewhere,
+  dock,
   reported,
 }: {
   ws: Workspace;
   auth: HomeAuth;
   input: ComponentProps<typeof Home>['input'];
   attach: ComponentProps<typeof DropZone>['add'];
-  elsewhere: ReactNode;
+  dock: ReactNode;
   reported: boolean;
 }) {
   const connecting =
@@ -69,24 +69,20 @@ function HomeContent({
         busy={ws.calling || reported}
         callReported={reported}
         start={() => ws.start()}
-        cancel={ws.call.finish}
       />
-      {!connecting && elsewhere}
+      <DockStack>{dock}</DockStack>
     </DropZone>
   );
 }
 
 function callInView(ws: Workspace, activeConversation: string | undefined) {
-  const { calling, viewed, live, state, call } = ws;
+  const { calling, viewed, live, state } = ws;
   const here = calling && (viewed === live || state.phase === 'starting');
   return {
     here,
     writable:
       !ws.destination?.unavailable &&
       (here || (!calling && (!activeConversation || viewed === activeConversation))),
-    elsewhere: calling && live && !activeConversation && (
-      <CallElsewhere back={() => ws.open(live)} finish={call.finish} />
-    ),
   };
 }
 
@@ -105,10 +101,13 @@ export function Content(props: ContentProps) {
   };
   if (!setupPanel && ((ws.unavailable && !ws.target) || ws.signInNeeded))
     return (
-      <ConversationUnavailable
-        start={ws.home}
-        {...(ws.signInNeeded ? { signIn: () => route.navigate(signInPath(route.path())) } : {})}
-      />
+      <DropZone add={undefined}>
+        <ConversationUnavailable
+          start={ws.home}
+          {...(ws.signInNeeded ? { signIn: () => route.navigate(signInPath(route.path())) } : {})}
+        />
+        <DockStack>{props.dock}</DockStack>
+      </DropZone>
     );
   return <ConversationContent {...props} input={input} attach={attach} />;
 }
@@ -120,6 +119,7 @@ function ConversationContent({
   auth,
   activeConversation,
   setupPanel,
+  dock,
   input,
   attach,
 }: ContentProps & {
@@ -127,7 +127,9 @@ function ConversationContent({
   attach: ComponentProps<typeof DropZone>['add'];
 }) {
   const { state, call, viewed, currentTyped } = ws;
-  const { here, writable, elsewhere } = callInView(ws, activeConversation);
+  const { here, writable } = callInView(ws, activeConversation);
+  // The dock offers the details of the call's conversation; the head offers every other's.
+  const callConversation = activeConversation ?? (ws.calling ? ws.live : undefined);
   const [stopError, setStopError] = useState<string>();
   const stopMessage = () => {
     if (!viewed || !currentTyped) return;
@@ -143,7 +145,7 @@ function ConversationContent({
       <>
         {warning}
         <HomeContent
-          {...{ ws, auth, input, attach, elsewhere }}
+          {...{ ws, auth, input, attach, dock }}
           reported={activeConversation !== undefined}
         />
       </>
@@ -168,23 +170,19 @@ function ConversationContent({
         sentCount={ws.sentCount}
         empty={emptyText(ws, here)}
         footer={<Waiting ws={ws} panels={panels} />}
-        head={<ConversationHead {...{ ports, ws, auth, activeConversation }} />}
+        head={<ConversationHead {...{ ports, ws, auth }} activeConversation={callConversation} />}
       />
-      {writable ? (
-        <Composer
-          {...input}
-          state={state}
-          inCall={here}
-          interrupt={() => call.stopPlayback()}
-          muted={ws.muted}
-          toggleMute={ws.toggleMute}
-          {...(currentTyped ? { stopMessage } : {})}
-          {...(!activeConversation ? { start: () => ws.resume(viewed) } : {})}
-          {...(!activeConversation ? { finish: call.finish } : {})}
-        />
-      ) : (
-        elsewhere
-      )}
+      <DockStack>
+        {writable && (
+          <Composer
+            {...input}
+            inCall={here}
+            {...(currentTyped ? { stopMessage } : {})}
+            {...(!activeConversation ? { start: () => ws.resume(viewed) } : {})}
+          />
+        )}
+        {dock}
+      </DockStack>
     </DropZone>
   );
 }
@@ -213,6 +211,8 @@ export interface ContentProps {
   livePreferences: LivePreferences;
   activeConversation: string | undefined;
   setupPanel: ReactNode;
+  /** The call buttons, kept next to the field whichever view is open. */
+  dock: ReactNode;
 }
 function emptyText(ws: Workspace, here: boolean): string {
   if (ws.destination?.unavailable)

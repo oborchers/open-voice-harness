@@ -15,20 +15,10 @@ interface HomeProps {
   busy: boolean;
   callReported: boolean;
   start: () => void;
-  cancel: () => void;
   input: Pick<ComposerProps, 'draft' | 'asked' | 'touch' | 'livePreferences' | 'actions'>;
 }
 
-export function Home({
-  auth,
-  notice,
-  connecting,
-  busy,
-  callReported,
-  start,
-  cancel,
-  input,
-}: HomeProps) {
+export function Home({ auth, notice, connecting, busy, callReported, start, input }: HomeProps) {
   const status = connecting ? 'Connecting' : busy ? 'Conversation in progress' : 'Ready to start';
   return (
     <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-5">
@@ -44,9 +34,7 @@ export function Home({
           </p>
         )}
         <div className="mt-6 flex flex-col items-center">
-          {connecting ? (
-            <Button onClick={cancel}>Cancel</Button>
-          ) : (
+          {connecting ? null : (
             <Button variant="primary" onClick={start} disabled={busy}>
               <Phone className="size-4" aria-hidden="true" /> Start conversation
             </Button>
@@ -62,13 +50,7 @@ export function Home({
           )}
         </div>
         <div className="mt-6 w-full">
-          <Composer
-            {...input}
-            bare
-            busy={busy || connecting}
-            state={{ phase: 'idle', status: '' }}
-            inCall={false}
-          />
+          <Composer {...input} bare busy={busy || connecting} inCall={false} />
         </div>
         {auth === 'signed-out' && (
           <a

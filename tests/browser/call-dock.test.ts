@@ -1,0 +1,251 @@
+import { expect, test } from 'bun:test';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { LiveSocketFactory } from '@ovh/core/contracts';
+import { chromium, type Page } from 'playwright';
+import { startTestRuntime } from '../fixtures/runtime';
+
+const config = `config_version=1
+[profile.live]
+adapter="gpt-live"
+[profile.live.adapters.gpt-live]
+model="gpt-live-1.1"
+voice="nuri"
+transport="websocket"
+responsesModel="fake"
+[profile.dispatcher]
+adapter="openai"
+model="text-route-2026"
+api_key="env:OPENAI_API_KEY"
+`;
+const screenshots = process.env['OVH_SCREENSHOT_DIR'];
+
+/** A provider that accepts every session, so a call can start without a network. */
+const providers: LiveSocketFactory = {
+  open(events) {
+    queueMicrotask(() => events.open());
+    return {
+      send(raw) {
+        const frame = JSON.parse(raw) as { type?: string; setup?: object };
+        if (frame.type === 'session.start')
+          queueMicrotask(() =>
+            events.message(JSON.stringify({ type: 'session.started', session: {} })),
+          );
+        if (frame.setup)
+          queueMicrotask(() => events.message(JSON.stringify({ setupComplete: {} })));
+        return true;
+      },
+      close: () => events.closed(),
+    };
+  },
+};
+
+/** A microphone without hardware, and a record of every audio context the page creates. */
+function simulatedAudio() {
+  const contexts: AudioContext[] = [];
+  const Original = window.AudioContext;
+  window.AudioContext = class extends Original {
+    constructor(options?: AudioContextOptions) {
+      super(options);
+      contexts.push(this);
+    }
+  };
+  Object.assign(window, { testContexts: contexts });
+  navigator.mediaDevices.getUserMedia = () =>
+    Promise.resolve(new AudioContext().createMediaStreamDestination().stream);
+}
+
+const sizes = [
+  { width: 390, height: 844 },
+  { width: 390, height: 420 },
+  { width: 844, height: 390 },
+  { width: 1440, height: 900 },
+  { width: 1280, height: 720 },
+];
+
+const dock = (page: Page) => page.getByRole('region', { name: 'Current call' });
+const keyNames = ['Mute microphone', 'Sound', 'More', 'End call'];
+const rect = async (locator: ReturnType<Page['locator']>) => (await locator.boundingBox())!;
+const disc = (page: Page, name: string) =>
+  dock(page).getByRole('button', { name, exact: true }).locator('.call-dock-disc');
+
+/** The part of the history the reader can see, not the scrollable height behind it. */
+const visibleHistory = (page: Page) =>
+  page.locator('.fade-top').evaluate((node) => {
+    const box = node.getBoundingClientRect();
+    return Math.min(box.bottom, innerHeight) - Math.max(box.top, 0);
+  });
+
+async function start(page: Page) {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Start conversation', exact: true }).click();
+  await dock(page).getByText('Listening', { exact: true }).waitFor();
+}
+
+test('the call dock keeps its keys, the history and the field in reach at every size', async () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'ovh-browser-dock-'));
+  const home = join(cwd, 'home');
+  mkdirSync(home);
+  writeFileSync(join(home, 'config.toml'), config);
+  const runtime = startTestRuntime(
+    { home, cwd, port: 0 },
+    { liveSockets: providers, liveModelGet: () => Promise.resolve({ data: [] }) },
+  );
+  const browser = await chromium.launch();
+  try {
+    for (const size of sizes) {
+      const tag = `${size.width}x${size.height}`;
+      // The keyboard shrinks the visible area after the page has opened.
+      const page = await browser.newPage({
+        baseURL: runtime.url,
+        viewport: { width: size.width, height: size.height === 420 ? 844 : size.height },
+      });
+      page.setDefaultTimeout(7500);
+      await page.addInitScript(simulatedAudio);
+      await start(page);
+      if (size.height === 420) await page.setViewportSize(size);
+      const field = page.getByRole('textbox', { name: 'Message' });
+      const phone = size.width < 700;
+      const keyboard = phone && size.height < 520;
+      const landscape = size.width >= 560 && size.height <= 480;
+      for (const name of keyNames) {
+        const key = await rect(dock(page).getByRole('button', { name, exact: true }));
+        expect(key.height).toBeGreaterThanOrEqual(44);
+        expect(key.width).toBeGreaterThanOrEqual(44);
+      }
+      if (!keyboard && !landscape && phone) {
+        for (const name of keyNames)
+          expect((await rect(disc(page, name))).height).toBeGreaterThanOrEqual(60);
+        for (const word of ['Mute', 'Sound', 'More', 'End'])
+          expect(await dock(page).getByText(word, { exact: true }).isVisible()).toBe(true);
+      }
+      expect(await visibleHistory(page)).toBeGreaterThanOrEqual(200);
+      if (screenshots) await page.screenshot({ path: join(screenshots, `dock-call-${tag}.png`) });
+      await field.fill('A long draft that fills the field and keeps it focused. '.repeat(6));
+      await field.focus();
+      expect(await visibleHistory(page)).toBeGreaterThanOrEqual(200);
+      const bar = await rect(dock(page));
+      const frame = await rect(
+        field.locator('xpath=ancestor::div[contains(@class,"rounded-")][1]'),
+      );
+      if (keyboard) expect(bar.height).toBeLessThanOrEqual(60);
+      if (landscape) {
+        const end = await rect(dock(page).getByRole('button', { name: 'End call', exact: true }));
+        expect(end.x).toBeGreaterThanOrEqual(frame.x + frame.width);
+        expect(end.x + end.width).toBeLessThanOrEqual(size.width);
+      }
+      if (size.width >= 1280) {
+        const inner = await rect(dock(page).locator('.call-dock-inner'));
+        expect(Math.abs(inner.x - frame.x)).toBeLessThanOrEqual(1);
+        expect(Math.abs(inner.x + inner.width - (frame.x + frame.width))).toBeLessThanOrEqual(1);
+        expect(inner.y + inner.height).toBeLessThanOrEqual(frame.y);
+        const more = await rect(dock(page).getByRole('button', { name: 'More', exact: true }));
+        const end = await rect(dock(page).getByRole('button', { name: 'End call', exact: true }));
+        expect(end.x - (more.x + more.width)).toBeGreaterThanOrEqual(48);
+      }
+      if (screenshots) await page.screenshot({ path: join(screenshots, `dock-${tag}.png`) });
+      await dock(page).getByRole('button', { name: 'End call', exact: true }).click();
+      await page.getByRole('button', { name: 'Resume conversation', exact: true }).waitFor();
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+    runtime.close();
+    rmSync(cwd, { force: true, recursive: true });
+  }
+}, 60_000);
+
+test('a narrow reading column keeps the round keys even in a wide window', async () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'ovh-browser-dock-narrow-'));
+  const home = join(cwd, 'home');
+  mkdirSync(home);
+  writeFileSync(join(home, 'config.toml'), config);
+  const runtime = startTestRuntime(
+    { home, cwd, port: 0 },
+    { liveSockets: providers, liveModelGet: () => Promise.resolve({ data: [] }) },
+  );
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({
+      baseURL: runtime.url,
+      viewport: { width: 1000, height: 800 },
+    });
+    page.setDefaultTimeout(7500);
+    await page.addInitScript(simulatedAudio);
+    await start(page);
+    const wide = await rect(dock(page).locator('.call-dock-inner'));
+    expect(wide.width).toBeGreaterThanOrEqual(640);
+    expect((await rect(disc(page, 'Mute microphone'))).height).toBeLessThan(60);
+    // The task list takes the room that the pill needs.
+    await page.getByRole('button', { name: /^Tasks/ }).click();
+    await page.getByRole('complementary', { name: 'Tasks' }).waitFor();
+    const narrow = await rect(dock(page).locator('.call-dock-inner'));
+    expect(narrow.width).toBeLessThan(640);
+    for (const name of keyNames)
+      expect((await rect(disc(page, name))).height).toBeGreaterThanOrEqual(60);
+    const column = await rect(page.getByRole('textbox', { name: 'Message' }));
+    expect(narrow.x + narrow.width).toBeLessThanOrEqual(column.x + column.width + 40);
+    await dock(page).getByRole('button', { name: 'End call', exact: true }).click();
+    await page.getByRole('button', { name: 'Resume conversation', exact: true }).waitFor();
+  } finally {
+    await browser.close();
+    runtime.close();
+    rmSync(cwd, { force: true, recursive: true });
+  }
+}, 60_000);
+
+test('the sound key resumes paused audio and leaves the muted microphone alone', async () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'ovh-browser-dock-sound-'));
+  const home = join(cwd, 'home');
+  mkdirSync(home);
+  writeFileSync(join(home, 'config.toml'), config);
+  const runtime = startTestRuntime(
+    { home, cwd, port: 0 },
+    { liveSockets: providers, liveModelGet: () => Promise.resolve({ data: [] }) },
+  );
+  const browser = await chromium.launch();
+  try {
+    // Only the iPhone path watches for paused audio.
+    const page = await browser.newPage({
+      baseURL: runtime.url,
+      viewport: { width: 390, height: 844 },
+      isMobile: true,
+      hasTouch: true,
+      userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15',
+    });
+    page.setDefaultTimeout(7500);
+    await page.addInitScript(simulatedAudio);
+    await start(page);
+    const sound = dock(page).getByRole('button', { name: 'Sound', exact: true });
+    expect(await sound.isDisabled()).toBe(true);
+    await dock(page).getByRole('button', { name: 'Mute microphone' }).click();
+    const muted = dock(page).getByRole('button', { name: 'Unmute microphone' });
+    expect(await muted.getAttribute('aria-pressed')).toBe('true');
+    await page.evaluate(() =>
+      Promise.all(
+        (window as unknown as { testContexts: AudioContext[] }).testContexts.map((context) =>
+          context.suspend(),
+        ),
+      ),
+    );
+    const resume = dock(page).getByRole('button', { name: 'Resume audio', exact: true });
+    await resume.waitFor();
+    await dock(page).getByText('Audio paused. Tap to resume your call.').waitFor();
+    await page.waitForTimeout(400);
+    if (screenshots)
+      await page.screenshot({ path: join(screenshots, 'dock-sound-paused-390x844.png') });
+    await resume.click();
+    await resume.waitFor({ state: 'detached' });
+    expect(
+      await dock(page)
+        .getByRole('button', { name: 'Unmute microphone' })
+        .getAttribute('aria-pressed'),
+    ).toBe('true');
+    expect(await sound.isDisabled()).toBe(true);
+  } finally {
+    await browser.close();
+    runtime.close();
+    rmSync(cwd, { force: true, recursive: true });
+  }
+}, 60_000);

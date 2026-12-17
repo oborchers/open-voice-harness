@@ -109,12 +109,11 @@ async function openMenu(trigger: HTMLElement) {
 }
 const openOptions = (title: string) => openMenu(get(`Options for ${title}`));
 
-const phoneCallView = () =>
-  document.querySelector<HTMLDialogElement>('dialog[aria-label="Call view"]')!;
-const phoneAction = (name: string) =>
-  [...phoneCallView().querySelectorAll('button')].find(
+const dock = () => document.querySelector('section[aria-label="Current call"]')!;
+const dockAction = (name: string) =>
+  [...dock().querySelectorAll('button')].find(
     (button) => (button.getAttribute('aria-label') ?? button.textContent.trim()) === name,
-  )!;
+  );
 
 test('the call layout fits the visual viewport with a keyboard and respects pinch zoom', () => {
   const element = document.createElement('div');
@@ -178,7 +177,7 @@ test('conversation usage preserves the amount and billing route of a new source'
     });
   await render(app);
   await click('Start conversation');
-  await click('Call time and cost');
+  await click('More');
   expect(
     document.querySelector('[role="dialog"][aria-label="Call time and cost"]')?.textContent,
   ).toContain('Direct cost');
@@ -220,7 +219,7 @@ test('usage refresh waits for visibility, preserves the last reading on network 
   };
   await render(app);
   await click('Start conversation');
-  await click('Call time and cost');
+  await click('More');
   expect(page()).toContain('Loading conversation usage');
   expect(requests).toBe(0);
   visible = true;
@@ -293,7 +292,7 @@ test('partial usage keeps recorded time, tiny amounts, measured zero and gaps di
     });
   await render(app);
   await click('Start conversation');
-  await click('Call time and cost');
+  await click('More');
   expect(page()).toContain('All calls here0:42 recorded');
   expect(page()).toContain('Estimated <');
   expect(page()).toContain('(partial)');
@@ -320,7 +319,7 @@ test('partial usage keeps recorded time, tiny amounts, measured zero and gaps di
   expect(page()).toContain('Direct costUnavailable');
 });
 
-test('the local call view keeps microphone, output, warnings and input with their owner', async () => {
+test('the call dock keeps microphone, sound, warnings and input with their owner', async () => {
   const app = fakes([narrowQuery]);
   let call: CallStatus['call'] = null;
   app.ports.api.callStatus = () => Promise.resolve({ call });
@@ -334,51 +333,40 @@ test('the local call view keeps microphone, output, warnings and input with thei
     durationSeconds: 10,
   };
   await push(app.env.tick);
-  await click('Open call view');
-  expect(phoneCallView().open).toBe(true);
+  expect(document.querySelector('dialog')).toBeNull();
+  expect(named('Open call view')).toBeUndefined();
   await push(() => {
     app.playing(true);
     app.events().event(record(task()));
     app.events().event(record(permission()));
-    app.events().event(
-      record({
-        ...permission(),
-        id: 'req_00000000000000000000000002',
-        kind: 'input',
-        data: { input: { question: 'Which day?' } },
-      }),
-    );
   });
-  expect(phoneCallView().textContent).toContain('Assistant speaking');
-  expect(phoneCallView().textContent).toContain('From an agent');
-  expect(phoneCallView().textContent).toContain('For Fix the import test');
-  await push(() => phoneAction('Mute microphone').click());
-  expect(phoneCallView().textContent).toContain('Assistant speaking');
-  expect(phoneCallView().textContent).toContain('Microphone muted');
-  await push(() => phoneAction('Interrupt').click());
-  await push(() => phoneAction('Unmute microphone').click());
+  expect(dock().textContent).toContain('Assistant speaking');
+  await push(() => dockAction('Mute microphone')!.click());
+  expect(dock().textContent).toContain('Assistant speaking');
+  expect(dock().textContent).toContain('Microphone muted');
+  await push(() => dockAction('Interrupt')!.click());
+  await push(() => dockAction('Unmute microphone')!.click());
   await push(() => app.status('provider_expiring'));
-  expect(phoneCallView().textContent).toContain('The voice provider is about to disconnect.');
+  expect(page()).toContain('The voice provider is about to disconnect.');
   await push(() => app.status('idle_warning', 'active', 'Quiet call ending soon.'));
-  expect(phoneCallView().textContent).toContain('Quiet call ending soon.');
-  await push(() => phoneAction('Continue').click());
-  await push(() => phoneCallView().dispatchEvent(new Event('cancel', { cancelable: true })));
-  expect(phoneCallView().open).toBe(false);
+  expect(page()).toContain('Quiet call ending soon.');
+  await click('Continue');
   expect(app.log.filter((line) => /^(mute|stop|finish|continue call)/.test(line))).toEqual([
     'mute true',
     'stop',
     'mute false',
     'continue call',
   ]);
-  await click('Open call view');
-  await push(() => phoneAction('End call').click());
+  // The open requests wait in the task list, not in the dock.
+  expect(dock().textContent).not.toContain('Fix the import test');
+  await push(() => dockAction('End call')!.click());
   call = null;
   await push(app.env.tick);
-  expect(phoneCallView().textContent).toContain('Call ended');
+  expect(dock()).toBeNull();
   expect(app.log.filter((line) => line === 'finish')).toHaveLength(1);
 });
 
-test('the observed call view keeps its target while an end request is uncertain', async () => {
+test('the dock of a call elsewhere keeps its target while an end request is uncertain', async () => {
   const app = fakes();
   app.auth = 'signed-in';
   let offline = false;
@@ -399,28 +387,26 @@ test('the observed call view keeps its target while an end request is uncertain'
     return end.promise;
   };
   await render(app);
-  await click('Open call view');
-  expect(phoneCallView().textContent).toContain('Call connection lost');
-  expect(phoneAction('Mute microphone')).toBeUndefined();
+  expect(dock().textContent).toContain('Call connection lost');
+  expect(dock().textContent).toContain('iPhone');
+  expect(dockAction('Mute microphone')).toBeUndefined();
+  expect(dockAction('Sound')).toBeUndefined();
   offline = true;
   await push(app.env.tick);
-  expect(phoneCallView().textContent).toContain('Call status unavailable');
-  expect(phoneAction('End call').disabled).toBe(true);
+  expect(dock().textContent).toContain('Call status unavailable');
+  expect(dockAction('End call')!.disabled).toBe(true);
   offline = false;
   await push(app.env.tick);
-  await push(() => phoneAction('End call').click());
-  expect(phoneCallView().textContent).toContain('Ending call');
+  await push(() => dockAction('End call')!.click());
+  expect(dock().textContent).toContain('Ending call');
   await push(() => end.reject(new Error('Lost response')));
-  expect(phoneCallView().textContent).toContain('Could not confirm that the call ended.');
-  expect(phoneAction('End call').disabled).toBe(false);
+  expect(dock().textContent).toContain('Could not confirm that the call ended.');
+  expect(dockAction('End call')!.disabled).toBe(false);
   call = { ...call, id: 'successor', title: 'Successor call' };
   await push(app.env.tick);
-  expect(phoneCallView().textContent).toContain('Call ended');
-  expect(phoneCallView().textContent).not.toContain('Successor call');
-  expect(phoneAction('End call')).toBeUndefined();
+  // The warning belongs to the call it was raised for.
+  expect(dock().textContent).not.toContain('Could not confirm that the call ended.');
   expect(targets).toEqual(['original']);
-  await push(() => phoneAction('History').click());
-  expect(phoneCallView().open).toBe(false);
   expect(app.log).not.toContain('finish');
 });
 
@@ -522,6 +508,8 @@ test('start, interrupt and end run one call and failures are explained', async (
   expect(page()).toContain('Listening');
   expect(page()).toContain('Speak after the tone.');
   expect(named('Resume conversation')).toBeUndefined();
+  expect(named('Interrupt')).toBeUndefined();
+  await push(() => app.playing(true));
   await click('Interrupt');
   await click('End call');
   expect(app.log.filter((line) => line === 'stop' || line === 'finish')).toEqual([
@@ -3254,6 +3242,74 @@ test('call audio recovery remains a separate tap from starting or ending the cal
   expect(named('Resume audio')).toBeUndefined();
 });
 
+test('settings keep a slim call line, audio recovery and the way back to the call', async () => {
+  const app = fakes();
+  let call: CallStatus['call'] = null;
+  app.ports.api.callStatus = () => Promise.resolve({ call });
+  const make = app.ports.createCall;
+  let update!: Parameters<typeof make>[0];
+  let resumed = 0;
+  app.ports.createCall = (changed) => {
+    update = changed;
+    return {
+      ...make(changed),
+      resumeAudio: () => {
+        resumed++;
+      },
+    };
+  };
+  await render(app);
+  await click('Start conversation');
+  await push(() => update({ phase: 'active', status: 'interrupted', audioInterrupted: true }));
+  await push(() => app.env.route.go('/settings/api-keys'));
+  // Before the server reports the call, settings offer the way back and the way out.
+  expect(page()).toContain('Call in progress');
+  expect(dock()).toBeNull();
+  await click('Resume audio');
+  expect(resumed).toBe(1);
+  await click('Go to call');
+  expect(app.env.route.path()).toBe(`/c/${conversationId(1)}`);
+  await push(() => app.env.route.go('/settings/api-keys'));
+  call = {
+    id: 'local',
+    conversationId: conversationId(1),
+    title: 'Release notes',
+    state: 'ready',
+    durationSeconds: 10,
+  };
+  await push(app.env.tick);
+  expect(document.querySelector('section[aria-label="Current call"]')!.textContent).toContain(
+    'Call in progress',
+  );
+  await click('End call');
+  expect(app.log.filter((line) => line === 'finish')).toHaveLength(1);
+});
+
+test('settings can end a call that the server has not reported yet', async () => {
+  const app = fakes();
+  await render(app);
+  await click('Start conversation');
+  await push(() => app.env.route.go('/settings/api-keys'));
+  await click('End call');
+  expect(app.log.filter((line) => line === 'finish')).toHaveLength(1);
+});
+
+test('the dock leads to waiting requests from a conversation that is not the call', async () => {
+  const app = fakes();
+  await render(app);
+  await click('Start conversation');
+  await push(() => app.events().event(record(permission())));
+  await click('New conversation');
+  expect(dock().textContent).toContain('Your call is in another conversation');
+  expect(dock().textContent).toContain('Waiting for approval');
+  await click('Waiting for approval');
+  // The call's conversation opens and its open requests are listed.
+  expect(page()).not.toContain('Your call is in another conversation');
+  expect(document.querySelector('aside[aria-label="Tasks"]')?.textContent).toContain(
+    'Run a command?',
+  );
+});
+
 test('browser ports show test controls on iPhone or by request and report the launch mode', () => {
   const desktop = browserPorts();
   expect(desktop.device).toBeUndefined();
@@ -3388,6 +3444,7 @@ test('setup validates the chosen source and optional limit then starts the regul
   expect(app.env.readSetupProgress()).toBe('call');
   await click('Mute microphone');
   await click('Unmute microphone');
+  await push(() => app.playing(true));
   await click('Interrupt');
   await push(() => app.status('reconnecting', 'reconnecting'));
   expect(named('Cancel')).toBeUndefined();
@@ -3694,7 +3751,7 @@ test('a provider failure before the first audio keeps Home available for retry',
   expect(named('Mute microphone')).toBeUndefined();
   app.fail.delete('provider');
   await click('Start conversation');
-  expect(named('Interrupt')).toBeDefined();
+  expect(named('Mute microphone')).toBeDefined();
   await click('End call');
   await click('New conversation');
   expect(get('Start conversation').closest('[role=group]')).toBeNull();
@@ -4893,11 +4950,12 @@ test('the header carries no title and a running call shows its duration once', a
   // The title opens the history: it comes before the transcript in the same scrolling area.
   expect(title.compareDocumentPosition(log) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(title.closest('header')).toBeNull();
-  // One trigger, in the call bar while the call runs here.
-  const triggers = () => all().filter((n) => n.getAttribute('aria-label') === 'Call time and cost');
+  // One trigger, in the dock while the call runs here.
+  const triggers = () => all().filter((n) => n.getAttribute('aria-label') === 'More');
   expect(triggers()).toHaveLength(1);
   expect(triggers()[0]!.closest('section[aria-label="Current call"]')).not.toBeNull();
-  await click('Call time and cost');
+  expect(named('Call time and cost')).toBeUndefined();
+  await click('More');
   expect(page()).toContain('0:12');
   expect(document.querySelectorAll('[aria-label="Call duration"]')).toHaveLength(1);
   expect(page()).not.toContain('Total call time');
@@ -5002,7 +5060,7 @@ test('the call bar distinguishes an archived search hit from a same-title active
   await click('Go to call');
   expect(page()).toContain('In the active conversation');
   expect(bar.textContent).not.toContain('Your call is in another conversation');
-  expect(get('Open call view')).toBeDefined();
+  expect(named('Open call view')).toBeUndefined();
   expect(get('End call')).toBeDefined();
   expect(app.log.filter((line) => /^(resume|start|finish)/.test(line))).toEqual([]);
 });

@@ -1,7 +1,5 @@
-import { ArrowUp, Mic, MicOff, Phone, PhoneOff, Square, X } from 'lucide-react';
+import { ArrowUp, Phone, X } from 'lucide-react';
 import { useLayoutEffect, useRef } from 'react';
-import { callLabel } from '../state/call';
-import type { CallState } from '../state/call';
 import { AttachMenu } from './attach-menu';
 import type { RareAction } from './attach-menu';
 import { ModelChoice } from './model-choice';
@@ -13,19 +11,15 @@ import type { LivePreferences } from './live-preferences';
 import type { Draft } from './use-draft';
 
 export interface ComposerProps {
-  state: CallState;
   /** The agent question that the field currently answers. */
   asked?: { question: string; cancel: () => void };
   inCall: boolean;
   draft: Draft;
   touch: boolean;
   livePreferences?: LivePreferences;
-  muted?: boolean;
-  toggleMute?: () => void;
-  interrupt?: () => void;
   stopMessage?: () => void;
+  /** Resumes the conversation by call, offered while no call runs. */
   start?: () => void;
-  finish?: () => void;
   /** Placed inside a page instead of docked at its bottom. */
   bare?: boolean;
   /** A start is under way, or a call runs elsewhere. */
@@ -78,50 +72,6 @@ function Field({
   );
 }
 
-function CallControls({
-  state,
-  inCall,
-  muted,
-  toggleMute,
-  interrupt,
-  start,
-  finish,
-  busy,
-}: ComposerProps) {
-  if (!inCall)
-    return start ? (
-      <Button variant="primary" onClick={start} disabled={busy}>
-        <Phone className="size-4" aria-hidden="true" /> Resume conversation
-      </Button>
-    ) : null;
-  const active = state.phase === 'active' && state.status !== 'reconnecting';
-  const starting = state.phase === 'starting';
-  const reconnecting = state.phase === 'reconnecting' || state.status === 'reconnecting';
-  return (
-    <>
-      {active && (
-        <Button onClick={interrupt}>
-          <Square className="size-4" aria-hidden="true" /> Interrupt
-        </Button>
-      )}
-      {active && <Mute muted={muted === true} toggle={toggleMute} />}
-      {finish && (
-        <Button
-          variant={starting ? 'outline' : 'danger'}
-          size={starting || reconnecting ? 'md' : 'icon'}
-          aria-label={starting ? 'Cancel' : 'End call'}
-          disabled={state.phase === 'ending'}
-          onClick={finish}
-        >
-          <PhoneOff className="size-4" aria-hidden="true" />
-          {starting && 'Cancel'}
-          {reconnecting && 'End call'}
-        </Button>
-      )}
-    </>
-  );
-}
-
 /** One line above the field that says where the typed text will go. */
 function Question({ asked }: { asked: NonNullable<ComposerProps['asked']> }) {
   return (
@@ -134,20 +84,10 @@ function Question({ asked }: { asked: NonNullable<ComposerProps['asked']> }) {
   );
 }
 
-/** What stands above the row: the call state, a refusal and the question being answered. */
-function Status({ state, inCall, muted, draft, asked }: ComposerProps) {
-  const label = inCall && !state.audioInterrupted ? callLabel(state) : '';
-  const shown =
-    muted && inCall && state.phase !== 'reconnecting' && state.status !== 'reconnecting'
-      ? 'Microphone muted'
-      : label;
+/** What stands above the field: a refusal and the question being answered. */
+function Status({ draft, asked }: ComposerProps) {
   return (
     <>
-      {inCall && (
-        <p role="status" className="text-center text-sm text-muted">
-          {shown}
-        </p>
-      )}
       {draft.problem && (
         <p role="alert" className="mx-auto max-w-3xl px-2 pb-1 text-sm text-bad">
           {draft.problem}
@@ -158,31 +98,21 @@ function Status({ state, inCall, muted, draft, asked }: ComposerProps) {
   );
 }
 
-function Mute({ muted, toggle }: { muted: boolean; toggle: (() => void) | undefined }) {
-  const Icon = muted ? MicOff : Mic;
-  return (
-    <Button
-      aria-label={muted ? 'Unmute microphone' : 'Mute microphone'}
-      aria-pressed={muted}
-      className={cn(muted && 'border-warn bg-soft text-warn')}
-      onClick={toggle}
-    >
-      <Icon className="size-4" aria-hidden="true" />
-      {muted ? 'Unmute' : 'Mute'}
-    </Button>
-  );
-}
-
-function ConversationControls(props: ComposerProps) {
-  if (!props.inCall && !props.start && !props.stopMessage) return null;
+function ConversationControls({ inCall, start, stopMessage, busy }: ComposerProps) {
+  const resume = !inCall && start;
+  if (!resume && !stopMessage) return null;
   return (
     <div
       className="flex flex-wrap justify-center gap-2"
       role="group"
       aria-label="Conversation controls"
     >
-      <CallControls {...props} />
-      {props.stopMessage && <Button onClick={props.stopMessage}>Stop message</Button>}
+      {resume && (
+        <Button variant="primary" onClick={start} disabled={busy}>
+          <Phone className="size-4" aria-hidden="true" /> Resume conversation
+        </Button>
+      )}
+      {stopMessage && <Button onClick={stopMessage}>Stop message</Button>}
     </div>
   );
 }
@@ -195,7 +125,7 @@ export function Composer(props: ComposerProps) {
   return (
     <div
       className={cn(
-        'space-y-2 text-left',
+        'composer space-y-2 text-left',
         props.bare ? 'w-full' : 'shrink-0 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]',
       )}
     >

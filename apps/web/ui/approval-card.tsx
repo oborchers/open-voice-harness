@@ -49,14 +49,24 @@ function Choices({ approval, answer }: { approval: ApprovalView; answer: Answer 
   );
 }
 
+/** A written answer survives closing the task list until it is sent. */
+const drafts = new Map<string, string>();
+
 function Reply({ approval, answer }: { approval: ApprovalView; answer: Answer }) {
-  const [text, setText] = useState('');
+  const [text, write] = useState(() => drafts.get(approval.id) ?? '');
+  const setText = (value: string) => {
+    if (value) drafts.set(approval.id, value);
+    else drafts.delete(approval.id);
+    write(value);
+  };
   const [state, setState] = useState<'ready' | 'sending' | 'failed'>('ready');
   const submit = () => {
     const value = text.trim();
     if (!value || state === 'sending') return;
     setState('sending');
-    void answer(written(approval, value)).catch(() => setState('failed'));
+    void answer(written(approval, value))
+      .then(() => drafts.delete(approval.id))
+      .catch(() => setState('failed'));
   };
   return (
     <form

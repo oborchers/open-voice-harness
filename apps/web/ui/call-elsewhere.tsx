@@ -4,12 +4,12 @@ import { Button } from './button';
 export function CallElsewhere({
   back,
   finish,
-  label = 'Your call is in another conversation',
+  label,
 }: {
   back: () => void;
   finish: () => void;
   /** What the view says: the settings page is no conversation. */
-  label?: string;
+  label: string;
 }) {
   return (
     <div className="flex shrink-0 flex-wrap items-center justify-center gap-2 border-t border-line px-4 py-3 text-sm">
