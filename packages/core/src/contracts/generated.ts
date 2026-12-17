@@ -1123,6 +1123,10 @@ export interface McpObservation {
   delivery?: "not_sent" | "unknown" | "responded";
   errorClass?: "http" | "protocol" | "authorization" | "timeout" | "exception" | "unknown";
   code?: number;
+  /**
+   * Set only for a status check made by the settings page or a saved-connection check. Such a check uses its own short-lived client, not the conversation's connection.
+   */
+  origin?: "probe";
 }
 /**
  * Metadata for a runtime.failure event. It contains no request, tool, or exception text.

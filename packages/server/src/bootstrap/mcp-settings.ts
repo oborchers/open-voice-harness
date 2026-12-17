@@ -10,7 +10,7 @@ import type { RequestIdentity } from '../ingress/credentials';
 import { mcpRuntime } from '../platform/mcp-runtime';
 import { mcpGrantProbeWaitMs } from '../platform/mcp-grant-lock';
 import type { configuration } from './configuration';
-import { probeMcp } from './mcp-account';
+import { probeMcp, type ProbeSink } from './mcp-account';
 import { browserMcpLogin } from './mcp-browser-login';
 import { mcpConnectionRevision, sameMcpSource, type McpConnections } from './mcp-connections';
 import { listMcpSettings, mcpTarget } from './mcp-settings-list';
@@ -25,10 +25,27 @@ interface McpRuntimeSettings {
     enabled: boolean,
   ): { status: string | undefined; tools: McpReloadedTool[] | undefined };
   withdrawMcpTools(name: string): ReturnType<Reload>;
+  recordMcpProbe: ProbeSink;
 }
 interface ReloadRuntimes {
   id(): SessionId;
   use<R>(id: SessionId, operation: (runtime: McpRuntimeSettings) => R): R;
+}
+
+// One check writes to one conversation, even if the selection changes meanwhile.
+// Without an active conversation, or after it is gone, the evidence is dropped.
+function probeSink(active: () => ReloadRuntimes | undefined): ProbeSink {
+  const runtimes = active();
+  const id = runtimes?.id();
+  return (event) => {
+    try {
+      // use() would build a runtime again for a conversation that is no longer selected.
+      if (runtimes && id && runtimes.id() === id)
+        runtimes.use(id, (runtime) => runtime.recordMcpProbe(event));
+    } catch {
+      // The conversation was removed while the check ran.
+    }
+  };
 }
 
 async function checkSavedConnection(
@@ -36,6 +53,7 @@ async function checkSavedConnection(
   source: McpSource | undefined,
   revision: string,
   signal: AbortSignal,
+  record?: ProbeSink,
 ) {
   const target = mcpTarget(source);
   if (
@@ -50,6 +68,7 @@ async function checkSavedConnection(
     source,
     runtime,
     AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+    record,
   );
   return { status, target };
 }
@@ -84,6 +103,7 @@ export function mcpSettings(
         ...(await listMcpSettings(current(), connections, {
           canManage,
           view: (name, enabled) => runtimeUse((runtime) => runtime.mcpStatus(name, enabled)),
+          record: probeSink(active),
         })),
       };
     },
@@ -103,7 +123,7 @@ export function mcpSettings(
     checkSaved({ server, revision }, signal) {
       const loaded = current();
       const source = connections.saved(loaded).entries.get(server);
-      return checkSavedConnection(loaded, source, revision, signal);
+      return checkSavedConnection(loaded, source, revision, signal, probeSink(active));
     },
     ...login.control,
     async reloadTools(name, signal) {
