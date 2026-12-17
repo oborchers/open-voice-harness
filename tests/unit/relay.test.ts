@@ -831,3 +831,44 @@ test('the replay safety cap retains the last packets and marks earlier unplayed 
   expect(replay[0]?.header.position).toBe(frames * samples.length - 16 * 1024 * 1024);
   f.done();
 });
+
+test('leaving opens the reload window: a return resumes, silence ends the call as tab_closed', () => {
+  const f = fixture({ recovery: { leaveSeconds: 20 } });
+  const a = f.client();
+  f.hello(a);
+  f.relay.receive(a.link, JSON.stringify({ type: 'leaving' }));
+  expect(f.live.accepts(1)).toBe(true);
+  f.relay.detach(a.link);
+  f.time.advance(19000);
+  expect(f.live.accepts(1)).toBe(true);
+  const b = f.client();
+  f.hello(b, { resumeToken: a.controls()[0]!.resumeToken });
+  expect(f.state().providerGen).toBe(1);
+  f.time.advance(60000);
+  expect(f.live.accepts(1)).toBe(true);
+  f.done();
+  const g = fixture({ recovery: { leaveSeconds: 20 } });
+  const c = g.client();
+  g.hello(c);
+  g.relay.receive(c.link, JSON.stringify({ type: 'leaving' }));
+  g.relay.detach(c.link);
+  g.time.advance(20001);
+  expect(g.live.accepts(1)).toBe(false);
+  g.done();
+});
+test('leaving with the window off ends the call at once, like finish; a lost link without it keeps the grace rules', () => {
+  const f = fixture({ recovery: { leaveSeconds: 0 } });
+  const a = f.client();
+  f.hello(a);
+  f.relay.receive(a.link, JSON.stringify({ type: 'leaving' }));
+  expect(a.closes).toBe(1);
+  expect(f.live.accepts(1)).toBe(false);
+  f.done();
+  const g = fixture({ recovery: { leaveSeconds: 20 } });
+  const b = g.client();
+  g.hello(b);
+  g.relay.detach(b.link);
+  g.time.advance(60000);
+  expect(g.live.accepts(1)).toBe(true);
+  g.done();
+});
