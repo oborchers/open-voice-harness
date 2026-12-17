@@ -321,6 +321,7 @@ test('phone call dock keeps live work and routes each answer to its own request'
     const { replyId, permissionId, answers } = requests(fixture, taskId);
     await openRequests(phone);
     const panel = phone.getByRole('complementary', { name: 'Tasks' });
+    await panel.getByText('From Test sender').waitFor();
     await panel.getByText('Which sample should the report use?').waitFor();
     await panel.getByText('Read the sample file?').waitFor();
     expect(await panel.getByText('/test/readings.txt', { exact: false }).isVisible()).toBe(true);

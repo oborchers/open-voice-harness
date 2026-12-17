@@ -81,7 +81,8 @@ function describe(
       warn: reading.stale || call?.state === 'disconnected',
     };
   if (audio !== 'ok') return { label: audioNotice[audio], note: undefined, warn: true };
-  if (speaking)
+  // A warning about the connection outranks the plain statement that the assistant speaks.
+  if (speaking && callLabel(input.state) === callLabel({ phase: 'active', status: '' }))
     return {
       label: 'Assistant speaking',
       note: muted ? 'Microphone muted' : undefined,

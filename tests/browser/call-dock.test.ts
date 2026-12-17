@@ -117,7 +117,7 @@ test('the call dock keeps its keys, the history and the field in reach at every 
       if (!keyboard && !landscape && phone) {
         for (const name of keyNames)
           expect((await rect(disc(page, name))).height).toBeGreaterThanOrEqual(60);
-        for (const word of ['Mic', 'Sound', 'More', 'End'])
+        for (const word of ['Mute', 'Sound', 'More', 'End'])
           expect(await dock(page).getByText(word, { exact: true }).isVisible()).toBe(true);
       }
       expect(await visibleHistory(page)).toBeGreaterThanOrEqual(200);
@@ -149,6 +149,45 @@ test('the call dock keeps its keys, the history and the field in reach at every 
       await page.getByRole('button', { name: 'Resume conversation', exact: true }).waitFor();
       await page.close();
     }
+  } finally {
+    await browser.close();
+    runtime.close();
+    rmSync(cwd, { force: true, recursive: true });
+  }
+}, 60_000);
+
+test('a narrow reading column keeps the round keys even in a wide window', async () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'ovh-browser-dock-narrow-'));
+  const home = join(cwd, 'home');
+  mkdirSync(home);
+  writeFileSync(join(home, 'config.toml'), config);
+  const runtime = startTestRuntime(
+    { home, cwd, port: 0 },
+    { liveSockets: providers, liveModelGet: () => Promise.resolve({ data: [] }) },
+  );
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({
+      baseURL: runtime.url,
+      viewport: { width: 1000, height: 800 },
+    });
+    page.setDefaultTimeout(7500);
+    await page.addInitScript(simulatedAudio);
+    await start(page);
+    const wide = await rect(dock(page).locator('.call-dock-inner'));
+    expect(wide.width).toBeGreaterThanOrEqual(640);
+    expect((await rect(disc(page, 'Mute microphone'))).height).toBeLessThan(60);
+    // The task list takes the room that the pill needs.
+    await page.getByRole('button', { name: /^Tasks/ }).click();
+    await page.getByRole('complementary', { name: 'Tasks' }).waitFor();
+    const narrow = await rect(dock(page).locator('.call-dock-inner'));
+    expect(narrow.width).toBeLessThan(640);
+    for (const name of keyNames)
+      expect((await rect(disc(page, name))).height).toBeGreaterThanOrEqual(60);
+    const column = await rect(page.getByRole('textbox', { name: 'Message' }));
+    expect(narrow.x + narrow.width).toBeLessThanOrEqual(column.x + column.width + 40);
+    await dock(page).getByRole('button', { name: 'End call', exact: true }).click();
+    await page.getByRole('button', { name: 'Resume conversation', exact: true }).waitFor();
   } finally {
     await browser.close();
     runtime.close();

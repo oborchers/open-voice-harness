@@ -91,7 +91,7 @@ function CallKeys({ model, ws }: { model: DockModel; ws: Workspace }) {
       {live && (
         <DockKey
           label={muted ? 'Unmute microphone' : 'Mute microphone'}
-          text={muted ? 'Mic off' : 'Mic'}
+          text={muted ? 'Unmute' : 'Mute'}
           icon={muted ? MicOff : Mic}
           aria-pressed={muted}
           {...(muted ? { tone: 'off' as const } : {})}
@@ -172,21 +172,21 @@ export function CallDock({
         <div className="call-dock-line">
           <DockStatus model={model} status={status} env={env} />
           {model.speaking && (
-            <Button className="call-dock-stop" onClick={() => ws.call.stopPlayback()}>
+            <Button
+              className="call-dock-stop"
+              aria-label="Interrupt"
+              onClick={() => ws.call.stopPlayback()}
+            >
               <Square className="size-4" aria-hidden="true" />
               <span>Interrupt</span>
             </Button>
           )}
         </div>
-        {elsewhere && requests && (
-          <p className="call-dock-where">
-            <Button onClick={requests.open}>{requests.label}</Button>
-          </p>
-        )}
         {elsewhere && conversationId && (
           <p className="call-dock-where">
             <span>Your call is in another conversation</span>
             <Button onClick={() => ws.open(conversationId)}>Go to call</Button>
+            {requests && <Button onClick={requests.open}>{requests.label}</Button>}
           </p>
         )}
         <Controls

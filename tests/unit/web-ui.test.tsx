@@ -3303,8 +3303,11 @@ test('the dock leads to waiting requests from a conversation that is not the cal
   expect(dock().textContent).toContain('Your call is in another conversation');
   expect(dock().textContent).toContain('Waiting for approval');
   await click('Waiting for approval');
+  // The call's conversation opens and its open requests are listed.
   expect(page()).not.toContain('Your call is in another conversation');
-  expect(named('Waiting for approval')).toBeUndefined();
+  expect(document.querySelector('aside[aria-label="Tasks"]')?.textContent).toContain(
+    'Run a command?',
+  );
 });
 
 test('browser ports show test controls on iPhone or by request and report the launch mode', () => {
