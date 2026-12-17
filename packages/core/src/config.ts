@@ -164,6 +164,11 @@ export function resolveLanguage(
 function isObject(value: unknown): value is { [key: string]: unknown } {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
+function clearOrigins(origins: { [key: string]: string }, path: string): void {
+  for (const origin of Object.keys(origins)) {
+    if (origin.startsWith(`${path}.`)) delete origins[origin];
+  }
+}
 function overlay(
   target: { [key: string]: unknown },
   input: { [key: string]: unknown },
@@ -178,9 +183,7 @@ function overlay(
     if (isObject(value)) {
       if (path === 'server.telemetry') {
         delete target[key];
-        for (const origin of Object.keys(origins)) {
-          if (origin.startsWith(`${path}.`)) delete origins[origin];
-        }
+        clearOrigins(origins, path);
       }
       const existing = Object.hasOwn(target, key) ? target[key] : undefined;
       const nested = isObject(existing) ? existing : {};
