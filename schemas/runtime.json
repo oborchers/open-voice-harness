@@ -922,6 +922,27 @@
       },
       "required": ["id", "name", "startedAt"]
     },
+    "TelemetryConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Server-only explicit opt-in. Restart to apply. Ambient OTEL variables never activate export.",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": false
+        },
+        "endpoint": {
+          "type": "string",
+          "maxLength": 2048,
+          "description": "OTLP/HTTP base URL, without credentials, query or fragment. HTTPS, or HTTP on loopback only."
+        },
+        "authorization": {
+          "$ref": "#/$defs/SecretReference",
+          "description": "Reference to the complete Authorization header. Resolved by the server secret store, separate from agent authentication."
+        }
+      },
+      "required": []
+    },
     "ConfigLayer": {
       "type": "object",
       "additionalProperties": false,
@@ -945,6 +966,9 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
+            "telemetry": {
+              "$ref": "#/$defs/TelemetryConfig"
+            },
             "host": {
               "type": "string"
             },
@@ -1362,6 +1386,9 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
+            "telemetry": {
+              "$ref": "#/$defs/TelemetryConfig"
+            },
             "host": {
               "type": "string"
             },
