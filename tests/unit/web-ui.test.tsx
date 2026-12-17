@@ -705,7 +705,7 @@ test('clipboard denial keeps the growing raw answer available for manual selecti
   expect(app.env.values.get('clipboard')).toBe(first.text + continuation);
 });
 
-test('a playback update never shows an unconfirmed hint, and an interruption stays visible', async () => {
+test('an uncertain answer and its later played update never show a playback hint', async () => {
   const app = fakes();
   await render(app);
   await click('Start conversation');
@@ -844,6 +844,7 @@ test('an interrupted answer says where it was cut and offers no playback hint', 
   await click('Start conversation');
   const first = { ...entry(1, 3, 'assistant', 'A long answer'), responseId: 'cut' };
   await push(() => app.events().event({ ...spoken(first), seq: 1 }));
+  expect(named('About playback of this answer')).toBeUndefined();
   expect(page()).not.toContain('Full playback was not confirmed');
   await push(() => app.events().event({ ...spoken({ ...first, hearing: 'interrupted' }), seq: 2 }));
   // A trailing fragment of the same answer does not make it whole again.
