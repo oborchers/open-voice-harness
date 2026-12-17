@@ -668,10 +668,8 @@ test('working views get an entry each and settings return to the view they were 
   route.view(b, 'push', { from: 'search', sequence: 4 });
   expect(entries.map((entry) => entry.path)).toEqual([a, b]);
   expect(route.data()).toEqual({ from: 'search', sequence: 4 });
-  // The same address is one entry: it is replaced, not repeated.
-  route.view(b);
+  route.view(b, 'push', { from: 'search', sequence: 4 });
   expect(entries).toHaveLength(2);
-  expect(route.data()).toBeUndefined();
   route.view('/', 'replace');
   expect(entries.map((entry) => entry.path)).toEqual([a, '/']);
   route.view(b, 'replace');
@@ -722,4 +720,20 @@ test('a reload inside settings still leads back to the view they were opened fro
   reloaded.home();
   expect([reloaded.path(), window.index()]).toEqual([a, 0]);
   expect(reloaded.data()).toEqual({ from: 'search', sequence: 9 });
+});
+
+test('another target in the same conversation is a view of its own', () => {
+  const a = '/c/conv_00000000000000000000000001';
+  const { route, entries } = historyWindow(a);
+  route.view(a, 'push', { from: 'search', sequence: 4 });
+  expect(entries).toHaveLength(2);
+  route.view(a, 'push', { from: 'search', sequence: 4 });
+  expect(entries).toHaveLength(2);
+  route.view(a, 'push', { from: 'search', sequence: 8 });
+  expect(entries).toHaveLength(3);
+  route.view(a);
+  expect(entries).toHaveLength(4);
+  route.view(a);
+  expect(entries).toHaveLength(4);
+  expect(route.data()).toBeUndefined();
 });

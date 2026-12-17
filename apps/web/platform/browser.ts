@@ -44,6 +44,8 @@ interface Entry {
   data?: unknown;
 }
 
+const sameData = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
 function browserRoute(view: Window): Route {
   const watchers = new Set<() => void>();
   const entry = () => (view.history.state as Entry | null) ?? {};
@@ -100,8 +102,9 @@ function browserRoute(view: Window): Route {
       remember(path, data);
       if (!working(view.location.pathname)) return;
       const state: Entry = { ovh: 0, ...(data === undefined ? {} : { data }) };
-      if (mode === 'replace' || view.location.pathname === path)
-        view.history.replaceState(state, '', path);
+      // The same view again is one entry; another target in it, such as a second search hit, is new.
+      const same = view.location.pathname === path && sameData(entry().data, data);
+      if (mode === 'replace' || same) view.history.replaceState(state, '', path);
       else view.history.pushState(state, '', path);
       changed();
     },
