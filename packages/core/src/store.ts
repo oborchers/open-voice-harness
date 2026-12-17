@@ -56,6 +56,7 @@ import { RemoteMcpJournal } from './remote-mcp';
 import { agentTranscript, callTranscript } from './tool-transcript';
 import { ConversationOutcomes } from './conversation-outcomes';
 import { MessageAccess } from './message-access';
+import { ResultReading } from './result-reading';
 
 export class Conflict extends Error {}
 export class CursorExpired extends Error {}
@@ -75,6 +76,7 @@ export class Store {
   readonly conversations: Conversations;
   readonly textModels: ConversationTextModels;
   readonly messageAccess: MessageAccess;
+  readonly resultReading: ResultReading;
   readonly acpOutput: AcpOutput;
   readonly remoteMcp: RemoteMcpJournal;
   readonly outcomes: ConversationOutcomes;
@@ -95,6 +97,7 @@ export class Store {
     this.conversations = new Conversations(db, clock, options.digest);
     this.textModels = new ConversationTextModels(db);
     this.messageAccess = new MessageAccess(db);
+    this.resultReading = new ResultReading(db, this.conversations.inbox.preferences);
     this.conversation = new ConversationMemory(db, clock);
     this.voice = new VoiceState(db, clock);
     this.acpOutput = new AcpOutput(db);
@@ -428,7 +431,7 @@ export class Store {
         this.conversation.append(id, input.role, input.text);
       }
       this.append(session, 'conversation.transcript', 'runtime', [id], entry);
-      if (entry.toolEvent?.kind === 'agent_result' || entry.toolEvent?.kind === 'task_reply')
+      if (this.resultReading.changesInbox(id, entry))
         this.append(session, 'inbox.changed', 'runtime', [], {});
       return entry;
     });

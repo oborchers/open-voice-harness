@@ -122,6 +122,7 @@ export function Thread({
   sentCount,
   empty,
   footer,
+  head,
 }: {
   ports: Ports;
   files: Workspace['files'];
@@ -134,6 +135,8 @@ export function Thread({
   sentCount: number;
   empty: string;
   footer?: ReactNode;
+  /** The title and its details, at the start of the history. */
+  head?: ReactNode;
 }) {
   const { env } = ports;
   const { conversation } = files;
@@ -165,6 +168,7 @@ export function Thread({
             scrollToBottomOnThreadSwitch={!openingResult}
           >
             <FollowSentMessage sentCount={sentCount} />
+            {head && <div className="mx-auto w-full max-w-3xl pt-6">{head}</div>}
             <div
               ref={log}
               tabIndex={-1}

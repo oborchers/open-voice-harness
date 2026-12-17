@@ -87,8 +87,6 @@ function playback(contribution: TranscriptEntry[]): string {
   if (first.role === 'user' || first.toolEvent) return '';
   if (contribution.some(({ hearing }) => hearing === 'interrupted'))
     return '> Playback interrupted. Some of the text may not have been heard.';
-  if (contribution.some(({ hearing }) => hearing === 'uncertain'))
-    return '> Full playback was not confirmed.';
   return '';
 }
 

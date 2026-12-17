@@ -330,6 +330,7 @@ export class MessageDelivery implements AttentionDelivery {
           view,
           state === 'interrupted' ? (data.interruptionReason ? 'uncertain' : 'queued') : state,
         );
+      this.presented(attempt, data, view, state);
       if (state === 'heard' && !data.beforeResume && view.details.originId?.startsWith('task_')) {
         const origin = store.record(view.details.originId);
         if (origin && 'conversationId' in origin && JSON.stringify(origin) === view.details.text)
@@ -340,6 +341,27 @@ export class MessageDelivery implements AttentionDelivery {
       }
     });
     attention.ready('pause');
+  }
+  /** A spoken notice that began playing presents the task result, even when playback ended early. */
+  private presented(
+    attempt: Attempt,
+    data: AttemptData,
+    view: MessageView,
+    state: 'heard' | 'context_accepted' | 'interrupted' | 'uncertain',
+  ): void {
+    const { store } = this.messages.ports;
+    const origin = view.details.originId;
+    if (
+      state === 'context_accepted' ||
+      data.beforeResume ||
+      view.details.priority === 'silent' ||
+      !origin?.startsWith('task_') ||
+      !(state === 'heard' || data.accepted === true) ||
+      !store.resultReading.spokeSince(attempt.sessionId, data.createdAt)
+    )
+      return;
+    if (store.resultReading.markRead(attempt.sessionId, parseId('task', origin)))
+      store.recordEvent(attempt.sessionId, 'inbox.changed', {});
   }
   private materialize(): void {
     const { store, sessionId } = this.messages.ports;

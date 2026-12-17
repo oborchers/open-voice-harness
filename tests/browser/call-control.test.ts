@@ -482,6 +482,12 @@ test('another signed-in browser can see and end exactly the call on the phone', 
     await phone.bringToFront();
     await phone.getByRole('button', { name: 'Start conversation', exact: true }).tap();
     await banner(phone).getByText('This browser').waitFor();
+    // The phone reads the conversation: its title opens the history, not the header,
+    // and the call duration appears once.
+    await phone.getByRole('heading', { level: 1 }).waitFor();
+    expect(await phone.getByRole('heading', { level: 1 }).count()).toBe(1);
+    expect(await phone.locator('header h1').count()).toBe(0);
+    expect(await phone.getByLabel('Call duration').count()).toBe(1);
     await openCallView(phone).tap();
     const phoneCall = callView(phone);
     await phoneCall.getByRole('button', { name: 'End call' }).waitFor();

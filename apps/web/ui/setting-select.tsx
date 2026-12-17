@@ -1,6 +1,40 @@
 import { Select } from 'radix-ui';
 import { Check, ChevronDown } from 'lucide-react';
-import { useId } from 'react';
+import { useEffect, useId, useState } from 'react';
+
+/**
+ * A busy field stays focusable and keeps focus, but cannot open or change. A field
+ * without choices stays natively disabled.
+ */
+function useBusyGuard(disabled: boolean | undefined, choices: number) {
+  const [open, setOpen] = useState(false);
+  const unavailable = disabled === true && choices === 0;
+  const busy = disabled === true && !unavailable;
+  const blocked = disabled === true;
+  useEffect(() => {
+    if (blocked) setOpen(false);
+  }, [blocked]);
+  const guard = (event: { preventDefault: () => void }) => {
+    if (busy) event.preventDefault();
+  };
+  return {
+    unavailable,
+    busy,
+    root: {
+      open: open && !blocked,
+      onOpenChange: (next: boolean) => setOpen(next && !blocked),
+      disabled: unavailable,
+    },
+    trigger: {
+      'aria-disabled': busy || undefined,
+      onKeyDown: (event: { key: string; preventDefault: () => void }) => {
+        if (event.key !== 'Tab') guard(event);
+      },
+      onPointerDown: guard,
+      onClick: guard,
+    },
+  };
+}
 
 export function SettingSelect({
   label,
@@ -20,18 +54,26 @@ export function SettingSelect({
   valueLabel?: string;
 }) {
   const id = useId();
+  const { busy, root, trigger } = useBusyGuard(disabled, options.length);
   const selected = options.find((option) => option.value === value);
   return (
     <div className={hideLabel ? 'min-w-0' : 'min-w-0 space-y-2'}>
       <label htmlFor={id} className={hideLabel ? 'sr-only' : 'block text-sm font-medium'}>
         {label}
       </label>
-      <Select.Root value={value} onValueChange={change} disabled={disabled}>
+      <Select.Root
+        value={value}
+        onValueChange={(next) => {
+          if (!busy) change(next);
+        }}
+        {...root}
+      >
         <Select.Trigger
           id={id}
           aria-label={label}
           data-value={value}
-          className="flex h-11 w-full min-w-0 items-center justify-between gap-2 rounded-xl border border-line bg-raise px-3 text-left text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset disabled:opacity-50"
+          {...trigger}
+          className="flex h-11 w-full min-w-0 items-center justify-between gap-2 rounded-xl border border-line bg-raise px-3 text-left text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset disabled:opacity-50 aria-disabled:opacity-50"
         >
           <span className="truncate">
             <Select.Value>

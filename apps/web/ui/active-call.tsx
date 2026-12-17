@@ -1,11 +1,11 @@
 import { Maximize2, Phone } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 import type { CallStatus } from '@ovh/core/contracts';
 import { ApiError } from '../platform/api';
 import type { BrowserEnv } from '../platform/browser';
 import { Button, IconButton } from './button';
 import type { Ports } from './hooks';
-import { displayTitle } from './title';
 
 export type DisplayedCall = NonNullable<CallStatus['call']>;
 interface Reading {
@@ -118,6 +118,7 @@ export function CallElapsed({
   );
 }
 
+/** Names where the call is, only while it is not in the conversation the person reads. */
 function CallConversation({
   call,
   viewed,
@@ -127,19 +128,14 @@ function CallConversation({
   viewed: string | undefined;
   open: (id: string) => void;
 }) {
-  const elsewhere = viewed !== undefined && viewed !== call.conversationId;
-  const title = displayTitle(call.title, call.titleSource);
+  if (viewed === call.conversationId) return null;
   return (
-    <button
-      type="button"
-      className="flex min-h-11 max-w-full cursor-pointer flex-col items-start justify-center text-left text-muted hover:text-ink"
-      aria-label={elsewhere ? `Return to call: ${title}` : undefined}
-      onClick={() => open(call.conversationId)}
-      title={title}
-    >
-      {elsewhere && <span className="text-xs font-medium">Call in another conversation</span>}
-      <span className="line-clamp-2 wrap-anywhere underline underline-offset-2">{title}</span>
-    </button>
+    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1 text-muted">
+      <span>Your call is in another conversation</span>
+      <Button size="sm" onClick={() => open(call.conversationId)}>
+        Go to call
+      </Button>
+    </p>
   );
 }
 
@@ -151,6 +147,7 @@ export function ActiveCall({
   open,
   openCallView,
   hangUpLocal,
+  details,
 }: {
   env: BrowserEnv;
   status: ReturnType<typeof useActiveCall>;
@@ -159,6 +156,8 @@ export function ActiveCall({
   open: (id: string) => void;
   openCallView: (() => void) | undefined;
   hangUpLocal: { finish: () => void; ending: boolean } | undefined;
+  /** Call time and cost of the conversation this call belongs to. */
+  details?: ReactNode;
 }) {
   const { call, stale, ending, failedEnd, finish } = status;
   if (!call) return null;
@@ -183,6 +182,7 @@ export function ActiveCall({
           <CallConversation call={call} viewed={viewed} open={open} />
         </div>
         <div className="flex items-center gap-1">
+          {details}
           {openCallView && (
             <IconButton label="Open call view" onClick={openCallView}>
               <Maximize2 className="size-4" aria-hidden="true" />

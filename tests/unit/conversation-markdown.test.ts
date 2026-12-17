@@ -55,7 +55,7 @@ test('Markdown keeps literal text, orders entries and distinguishes playback unc
   expect(saved).toContain(`~~~~\n${first}~~~~`);
   expect(saved).toContain('~~~\nKornblumenblau\n~~~');
   expect(saved).toContain('> Playback interrupted.');
-  expect(saved).toContain('> Full playback was not confirmed.');
+  expect(saved).not.toContain('Full playback was not confirmed');
   expect(saved).toContain('Details from the saved result.');
   expect(saved).toContain('Call: ` call_');
   expect(saved).toContain(`Änderungen.txt (file) \` ${location} \` (file unavailable)`);
