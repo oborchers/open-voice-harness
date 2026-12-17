@@ -111,7 +111,16 @@ const timelineFields = new Set([
   'fields',
 ]);
 
-const mcpFields = new Set(['server', 'previousState', 'delivery', 'callId', 'origin']);
+const mcpFields = new Set([
+  'server',
+  'previousState',
+  'delivery',
+  'callId',
+  'origin',
+  'method',
+  'traceId',
+  'spanId',
+]);
 
 export function reportTimeline(events: Event[]) {
   return events.map((e) => ({

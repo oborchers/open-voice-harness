@@ -70,7 +70,12 @@ two keys in `params._meta`:
 | `traceparent`                                        | W3C Trace Context, version `00`, trace flags `00`. A new span ID for every request attempt.               |
 | `io.github.oborchers.open-voice-harness/operationId` | The original `call_` ID. It stays the same for every status check and for a cancel, also after a restart. |
 
-The trace ID is stable for one operation while the process runs. A restart can
+The trace ID is stable for one operation while the process runs, for up to 256
+recent operations. An attempt is one handoff to the protocol SDK, so an SDK
+retry of the same request after an OAuth refresh keeps its span ID. A repeat of
+a call after a lost receipt is a new attempt with a new span ID and the same
+operation ID. If two calls resolve to the same remote task, status checks use
+the journal entry that was kept, with its own call ID. A restart can
 begin a new trace, but the operation ID stays the original call ID. A
 `request_id` argument is never used as the operation ID. Keys that are not
 enabled for a server are never sent. The keys and `ovh/userTranscript` can

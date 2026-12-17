@@ -6,8 +6,11 @@ const base = {
   createdAt: new Date().toISOString(),
   lastUpdatedAt: new Date().toISOString(),
 };
+const operationKey = 'io.github.oborchers.open-voice-harness/operationId';
 function respond(method, params) {
   const meta = params._meta;
+  const seen = meta.traceparent && meta[operationKey] ? ` [${meta[operationKey]} ${meta.traceparent}]` : '';
+  if (method === 'tasks/get') globalThis.lastSeen = seen;
   if (meta['io.modelcontextprotocol/protocolVersion'] !== fixture.protocolVersion)
     throw new Error('Wrong MCP revision');
   if (method === 'server/discover') return {
@@ -27,7 +30,7 @@ function respond(method, params) {
     return { ...base, ...fixture.create, pollIntervalMs: 120, _meta: { ansage: 'Question sent.' } };
   if (method === 'tasks/get' && params.taskId === base.taskId) return {
     ...base, ...fixture.poll, status: 'completed',
-    result: { resultType: 'complete', content: [{ type: 'text', text: 'Use the debug build.' }] },
+    result: { resultType: 'complete', content: [{ type: 'text', text: 'Use the debug build.' + seen }] },
   };
   throw new Error('Unsupported request');
 }

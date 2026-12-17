@@ -57,7 +57,8 @@ api_key="env:OPENAI_API_KEY"
 [servers.sessions]
 transport="stdio"
 command=${JSON.stringify(process.execPath)}
-args=${JSON.stringify([resolve('tests/fixtures/mcp/tasks-stdio.mjs')])}`,
+args=${JSON.stringify([resolve('tests/fixtures/mcp/tasks-stdio.mjs')])}
+${serverConfig === 'transcript_proof=true' ? '' : serverConfig}`,
     );
   else if (connection === 'http') configure(options.home, server.url, serverConfig);
   const launch = () => {
@@ -926,19 +927,18 @@ for (const proof of [true, false]) {
     await connection.closed;
     // A restart ends the first process. The later status request keeps the call ID.
     const sessionId = app.runtime.messages.ports.sessionId;
+    const beforeRestart = metas.length;
     app.close();
     const restarted = app.launch();
-    const done = delivered(restarted.runtime, sessionId);
     app.server.set('completed');
-    await done;
-    const later = metas.length;
-    await until(() =>
-      metas.some(
-        ({ method, taskId: id }, index) =>
-          index > 0 && method === 'tasks/get' && id === `${taskId}-2`,
-      ),
-    );
-    expect(later).toBeGreaterThan(4);
+    const afterRestart = () =>
+      metas
+        .slice(beforeRestart)
+        .filter(({ method, taskId: id }) => method === 'tasks/get' && id === `${taskId}-2`);
+    await until(() => afterRestart().length > 0);
+    const later = afterRestart();
+    expect(restarted.runtime.messages.ports.sessionId).toBe(sessionId);
+    expect(later.every(({ meta }) => meta[operationKey] === callIds[1])).toBe(true);
 
     const spans = new Set<string>();
     const traces = new Map<string, Set<string>>();
@@ -992,3 +992,41 @@ test('diagnostic context stays off unless the server enables it', async () => {
     observed.some(({ data }) => 'traceId' in (data as object) || 'method' in (data as object)),
   ).toBe(false);
 });
+
+test('a lost receipt repeats the call with the same operation ID and a new span', async () => {
+  const app = setup({}, 'http', undefined, 'diagnostic_context=true');
+  app.server.loseReceipt();
+  await app.runtime.mcp.discover('sessions');
+  await client(app.runtime.url, cleanup);
+  const receipt = await question(app.peer, 'question');
+  expect(receipt.status).toBe('unknown');
+  const id = app.runtime.messages.ports.sessionId;
+  app.close();
+  const next = app.launch();
+  const done = delivered(next.runtime, id);
+  app.server.set('completed');
+  await done;
+  const calls = app.server.metas.filter(({ method }) => method === 'tools/call');
+  expect(calls).toHaveLength(2);
+  const [first, second] = calls.map(({ meta }) => meta);
+  expect(first![operationKey]).toMatch(/^call_/);
+  expect(second![operationKey]).toBe(first![operationKey] as string);
+  expect(second!['traceparent']).not.toBe(first!['traceparent']);
+  expect((app.server.calls[0] as { request_id: string }).request_id).toBe(
+    first![operationKey] as string,
+  );
+  const polls = app.server.metas.filter(({ method }) => method === 'tasks/get');
+  expect(polls.length).toBeGreaterThan(0);
+  expect(polls.every(({ meta }) => meta[operationKey] === first![operationKey])).toBe(true);
+}, 10000);
+
+test('a stdio peer receives the diagnostic context on its status check', async () => {
+  const app = setup(undefined, 'stdio', undefined, 'diagnostic_context=true');
+  const id = app.runtime.messages.ports.sessionId;
+  const { receipt } = await ask(app);
+  const done = delivered(app.runtime, id);
+  await done;
+  const text = notices(app.runtime, id)[0]!.data.text;
+  const callId = receiptId(receipt);
+  expect(text).toMatch(new RegExp(`^${answer} \\[${callId} 00-[0-9a-f]{32}-[0-9a-f]{16}-00\\]$`));
+}, 10000);
