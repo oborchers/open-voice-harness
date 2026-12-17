@@ -10,6 +10,7 @@ import type {
 } from './contracts';
 import { ToolCallData as validData } from './generated/validators.js';
 
+const unfinished = "kind='call' AND state IN ('requested','running','waiting_input')";
 const open = `kind='call' AND json_extract(value,'$.data.remoteTask.state') IN ('dispatching','working','input_required')`;
 
 type JournaledCall = Omit<Call, 'data'> & { data: ToolCallData };
@@ -73,6 +74,17 @@ export class RemoteMcpJournal {
       )
       .all(sessionId, limit, offset) as { value: string }[];
     return rows.map(({ value }) => decode(JSON.parse(value) as Call));
+  }
+  /** Unfinished voice calls of conversations outside `loaded` that no open remote task recovers. */
+  orphans(folder: string, loaded: readonly SessionId[]): Call[] {
+    const rows = this.db
+      .query(
+        `SELECT value FROM records WHERE ${unfinished} AND json_extract(value,'$.data.scope') LIKE 'live:%'
+      AND coalesce((${open}),0)=0 AND session_id IN (SELECT id FROM sessions WHERE folder=?)
+      AND session_id NOT IN (SELECT value FROM json_each(?))`,
+      )
+      .all(folder, JSON.stringify(loaded)) as { value: string }[];
+    return rows.map(({ value }) => JSON.parse(value) as Call);
   }
   hasRunning(sessionId: SessionId): boolean {
     return !!this.db

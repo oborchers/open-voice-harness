@@ -80,12 +80,24 @@ export class EffectGate {
     signal?.throwIfAborted();
     const { call, fresh } = this.prepare(input);
     if (!fresh) return this.repeat(call, input);
+    // Before the hand-over an MCP call sent nothing, so its abort cancels it. Afterwards it is unknown.
+    let handed = false;
+    const effect = {
+      ...options,
+      onHandOver: () => {
+        handed = true;
+        options.onHandOver?.();
+      },
+    };
     const cancel = () => {
-      if (!this.closed) this.journal.cancel(call.id);
+      if (this.closed) return;
+      if (handed || !this.journal.data(call).source?.startsWith('mcp:'))
+        this.journal.cancel(call.id);
+      else this.notSent(call);
     };
     signal?.addEventListener('abort', cancel, { once: true });
     try {
-      const result = await this.execute(call, options);
+      const result = await this.execute(call, effect);
       if (this.closed) return;
       if (!result || !acceptsResult()) {
         cancel();
@@ -131,6 +143,7 @@ export class EffectGate {
           throw new Error('Tool execution interrupted');
         options.onStarted?.();
       },
+      handOver: () => this.handOver(call, options),
     };
     const approval = this.options.approval;
     let approvalDenial: string | undefined;
@@ -152,6 +165,34 @@ export class EffectGate {
       }
     };
     return !approvalDenial && options.schedule ? options.schedule(run) : run();
+  }
+  /**
+   * The last synchronous check before a request leaves. An abandoned call is cancelled with a
+   * recorded delivery of not_sent. Once handed over, provider events no longer cancel the call.
+   */
+  private handOver(call: Call, options: EffectRunOptions): boolean {
+    if (this.closed || options.signal?.aborted) {
+      this.notSent(call);
+      return false;
+    }
+    options.onHandOver?.();
+    return true;
+  }
+  private notSent(call: Call): void {
+    if ((this.options.store.record(call.id) as Call | undefined)?.state === 'cancelled') return;
+    const { boundary } = this.options;
+    const envelope = boundary.envelope({
+      id: call.id,
+      source: `tool:${this.journal.data(call).name}`,
+      kind: 'tool_result',
+      time: boundary.now(),
+      text: JSON.stringify({
+        status: 'cancelled',
+        delivery: 'not_sent',
+        reason: 'abandoned_before_dispatch',
+      }),
+    });
+    this.journal.finish(call, envelope, 'cancelled', true);
   }
   private repeat(call: Call, input: Omit<ToolCallData, 'result'>): ExternalEnvelope | undefined {
     const data = this.journal.data(call);

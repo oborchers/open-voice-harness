@@ -10,7 +10,6 @@ import type {
   ToolInvocation,
   McpRuntime,
   McpTaskPort,
-  McpTaskTarget,
   McpTasksInput,
   McpTaskCancelInput,
   McpObservation,
@@ -31,8 +30,8 @@ import {
 } from './mcp-projection';
 import { McpResults, mcpValue } from './mcp-limits';
 import { McpClient } from './mcp-client';
-import { mcpTaskReceipt } from './mcp-july';
-import { McpRecovery, retryableArguments } from './mcp-recovery';
+import { McpRecovery } from './mcp-recovery';
+import { callForVoice, fields } from './mcp-voice-call';
 import { McpValidation } from './mcp-validation';
 
 function mcpNameHash(value: string, digest: Digest): string {
@@ -45,10 +44,6 @@ export function qualifiedMcpName(server: string, tool: string, digest: Digest): 
   return `${name.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 21)}___${mcpNameHash(server, digest)}${mcpNameHash(tool, digest)}`;
 }
 type CatalogTool = Pick<McpReloadedTool, 'name' | 'qualifiedName'>;
-
-function fields(value: JsonValue | undefined): Record<string, JsonValue> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
-}
 
 /** No connection on construction. Routing never parses or reverses a provider name. */
 export class McpTools implements McpCall {
@@ -430,12 +425,20 @@ export class McpTools implements McpCall {
     if (!validate(input))
       return { status: 'failed', delivery: notSent(), reason: 'Invalid MCP arguments' };
     const userTranscript = route.server.transcriptProofEnabled ? context.userTranscript : undefined;
+    const { handOver } = context;
     const result =
       context.voiceCallId && this.tasks
-        ? await this.callForVoice(route, context.voiceCallId, input, signal, userTranscript)
+        ? await callForVoice(this.tasks, route, {
+            callId: context.voiceCallId,
+            input,
+            signal,
+            userTranscript,
+            handOver,
+          })
         : await route.server.call(route.tool, input, signal, {
             userTranscript,
             callId: context.invocationId,
+            handOver,
           });
     return this.results.pack(result, `mcp:${route.server.source.name}/${route.tool}`);
   }
@@ -454,51 +457,6 @@ export class McpTools implements McpCall {
     } catch {
       signal?.throwIfAborted();
       return { status: 'failed', reason: 'MCP catalog recovery failed' };
-    }
-  }
-  private async callForVoice(
-    route: Route,
-    callId: string,
-    input: JsonValue,
-    signal?: AbortSignal,
-    userTranscript?: UserTranscriptProof,
-  ): Promise<JsonValue> {
-    const journal = this.tasks!;
-    let target: McpTaskTarget | undefined;
-    let retry = false;
-    const onAbort = () => journal.settleDispatch(callId, false);
-    signal?.addEventListener('abort', onAbort, { once: true });
-    try {
-      const result = await route.server.call(route.tool, input, signal, {
-        userTranscript,
-        callId,
-        dispatching(supported, account) {
-          if (!supported || account === undefined) return;
-          target = {
-            server: route.server.source.name,
-            endpoint: route.server.taskEndpoint(),
-            account,
-            tool: route.tool,
-          };
-          const args = retryableArguments(route, input, callId);
-          if (args) journal.prepare(callId, target, args);
-          return args;
-        },
-      });
-      retry = !signal?.aborted && fields(result)['status'] === 'unknown';
-      if (!target || fields(result)['resultType'] !== 'task') return result;
-      const receipt = mcpTaskReceipt(result);
-      if (!receipt) return { status: 'failed', reason: 'Invalid MCP task receipt' };
-      const id = journal.accept(callId, target, receipt);
-      const acknowledgement = receipt._meta?.['ansage'];
-      return {
-        ...fields(result),
-        callId: id,
-        ...(typeof acknowledgement === 'string' ? { acknowledgement } : {}),
-      };
-    } finally {
-      signal?.removeEventListener('abort', onAbort);
-      journal.settleDispatch(callId, retry);
     }
   }
   private async context(input: McpContextInput, signal?: AbortSignal): Promise<JsonValue> {

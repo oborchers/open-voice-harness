@@ -27,6 +27,7 @@ import {
   authError,
   contextRequest,
   failureReason,
+  handOff,
   sessionExpired,
   unsupportedDiscovery,
   McpBackoff,
@@ -479,7 +480,7 @@ export class McpClient {
     const account = options?.dispatching && this.taskAccount();
     const args = options?.dispatching?.(!!july, account) ?? input;
     const params = this.toolParams(name, args, options?.userTranscript, options?.attempt);
-    options?.dispatched?.();
+    handOff(options, signal);
     if (july && account) return july.taskRequest('tools/call', params, this.options(signal));
     return client.callTool(params, undefined, this.options(signal));
   }

@@ -25,6 +25,13 @@ export class ToolCalls {
   ) {
     this.interrupt(true);
   }
+  /** A crash can leave voice calls in conversations whose runtime is not loaded at start. */
+  static interruptOrphans(store: Store, folder: string, loaded: readonly SessionId[]): void {
+    for (const call of store.remoteMcp.orphans(folder, loaded)) {
+      const state = interruptedState(call.state);
+      if (state) store.putRecord({ ...call, state });
+    }
+  }
   data(call: Call): ToolCallData {
     if (!validData(call.data)) throw new Error('Invalid persisted tool call');
     return call.data;
@@ -76,9 +83,17 @@ export class ToolCalls {
     if (call?.sessionId !== this.sessionId) return;
     this.markInterrupted(call);
   }
-  finish(call: Call, result: ExternalEnvelope | undefined, state: Call['state']): boolean {
+  /** An abandoned call never sent anything, so its abort may already have marked it unknown. */
+  finish(
+    call: Call,
+    result: ExternalEnvelope | undefined,
+    state: Call['state'],
+    abandoned = false,
+  ): boolean {
     const current = this.store.record(call.id) as Call | undefined;
-    if (current?.sessionId !== this.sessionId || !interruptedState(current.state)) return false;
+    if (current?.sessionId !== this.sessionId) return false;
+    if (!interruptedState(current.state) && !(abandoned && current.state === 'unknown'))
+      return false;
     call.data = result
       ? {
           ...this.data(current),

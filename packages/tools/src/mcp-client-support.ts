@@ -108,10 +108,20 @@ export async function abortable<T>(work: Promise<T>, signal?: AbortSignal): Prom
   }
 }
 
+/** The last synchronous step before a request leaves. Nothing may await between it and the send. */
+export function handOff(options: DispatchOptions | undefined, signal?: AbortSignal): void {
+  if (options?.handOver && !options.handOver()) {
+    signal?.throwIfAborted();
+    throw new DOMException('MCP call abandoned before dispatch', 'AbortError');
+  }
+  options?.dispatched?.();
+}
+
 export interface DispatchOptions {
   userTranscript?: UserTranscriptProof | undefined;
   callId?: string | undefined;
   attempt?: DiagnosticAttempt | undefined;
   dispatched?: () => void;
+  handOver?: (() => boolean) | undefined;
   dispatching?: (tasks: boolean, account: string | undefined) => JsonValue | void;
 }
