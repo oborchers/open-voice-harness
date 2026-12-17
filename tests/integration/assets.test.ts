@@ -21,6 +21,11 @@ test('static surface serves exact local bytes and refuses arbitrary paths or mis
     for (const path of ['/settings', '/settings/tools', '/settings/api-keys'])
       expect(await (await webAsset(request(path), root))?.text()).toContain('Voice client');
     expect(await webAsset(request('/settings/tools/extra'), root)).toBeUndefined();
+    // Any well-formed conversation address gets the app; the app decides what it shows.
+    for (const path of ['/c/conv_01J8Z3Q4M5N6P7R8S9T0V1W2X3', '/c/unknown', '/c/conv_deleted-1'])
+      expect(await (await webAsset(request(path), root))?.text()).toContain('Voice client');
+    for (const path of ['/c', '/c/', '/c/a/b', '/c/a%2Fb', '/c/' + 'x'.repeat(65)])
+      expect(await webAsset(request(path), root)).toBeUndefined();
     const client = await webAsset(request('/client.js?v=1'), root);
     expect(await client?.text()).toBe('export const ready = true;');
     expect(client?.headers.get('content-type')).toContain('javascript');

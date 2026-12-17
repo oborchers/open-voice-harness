@@ -207,6 +207,8 @@ export interface History {
   entries: TranscriptEntry[];
   failed: boolean;
   missing?: boolean;
+  /** The session ended, so nothing can be said about this conversation yet. */
+  unauthorized?: boolean;
   target: HistoryTarget | undefined;
 }
 export function useHistory(
@@ -223,13 +225,16 @@ export function useHistory(
       (view) => current && setHistory({ id, target, ...view, failed: false }),
       (error: unknown) => {
         if (!current) return;
-        const missing = error instanceof ApiError && error.status === 404;
+        const status = error instanceof ApiError ? error.status : undefined;
+        // Unknown and not allowed look alike, and neither keeps content that was shown before.
+        const missing = status === 404 || status === 403;
         setHistory((previous) => ({
           ...(previous?.id === id && !missing ? previous : { entries: [] }),
           id,
           target,
           failed: true,
           missing,
+          unauthorized: status === 401,
         }));
       },
     );

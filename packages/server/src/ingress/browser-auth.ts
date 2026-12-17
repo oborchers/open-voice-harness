@@ -1,4 +1,4 @@
-import { isSettingsPath } from './access';
+import { isReturnPath } from './access';
 import { pages, signInLabel } from './auth-pages';
 import { htmlPage } from './html-page';
 import { isConversationPath } from './conversation-api';
@@ -96,7 +96,7 @@ export class BrowserAuth {
       );
     if (status === 403) return htmlPage(pages.notAllowed(`${this.origin}/`), status);
     const page = cookie(request, sessionCookie) ? pages.sessionExpired : pages.signIn;
-    return htmlPage(page(this.label, isSettingsPath(path) ? path : undefined), status);
+    return htmlPage(page(this.label, isReturnPath(path) ? path : undefined), status);
   }
   private session(request: Request): BrowserSession | undefined {
     const id = cookie(request, sessionCookie);
@@ -169,7 +169,7 @@ export class BrowserAuth {
     switch (`${request.method} ${url.pathname}`) {
       case 'GET /auth/login': {
         const path = url.searchParams.get('returnTo');
-        return this.login(path && isSettingsPath(path) ? () => path : undefined);
+        return this.login(path && isReturnPath(path) ? () => path : undefined);
       }
       case 'GET /auth/callback':
         return this.callback(request, url);

@@ -1,10 +1,12 @@
 import { useRef, useState } from 'react';
+import type { RefObject } from 'react';
 import { DropdownMenu } from 'radix-ui';
 import {
   Archive,
   ArchiveRestore,
   Download,
   FolderInput,
+  Link,
   Pencil,
   Pin,
   PinOff,
@@ -49,6 +51,8 @@ export function useConversationDownload(download: (id: string) => Promise<void>)
 export interface ConversationRowActions {
   download: ReturnType<typeof useConversationDownload>;
   remove: (conversation: Conversation) => void;
+  /** Copies the link to one conversation; true when it was copied. */
+  copyLink: (id: string) => Promise<boolean>;
   rename: (id: string, title: string) => Promise<void>;
   folders: ConversationFolder[] | undefined;
   move: (id: string, folderId: number | null) => Promise<void>;
@@ -110,9 +114,71 @@ function OrganizationItems({
   );
 }
 
+type MenuAction = Omit<RowAction, 'copyLink'> & { copyLink: (id: string) => void };
+
+function CopyLinkItem({ copy }: { copy: () => void }) {
+  return (
+    <DropdownMenu.Item className={optionItem} onSelect={copy}>
+      <Link aria-hidden="true" className="size-4 shrink-0" /> Copy link
+    </DropdownMenu.Item>
+  );
+}
+
+function ConversationDialogs({
+  editing,
+  close,
+  conversation,
+  folders,
+  move,
+  rename,
+  moved,
+  trigger,
+  restoreAfterMove,
+}: {
+  editing: 'move' | 'rename' | undefined;
+  close: () => void;
+  conversation: Conversation;
+  folders: ConversationFolder[] | undefined;
+  move: RowAction['move'];
+  rename: RowAction['rename'];
+  moved: RefObject<boolean>;
+  trigger: RefObject<HTMLButtonElement | null>;
+  restoreAfterMove: (() => void) | undefined;
+}) {
+  if (editing === 'move')
+    return (
+      <MoveConversationDialog
+        action={{
+          close,
+          restoreFocus: () => {
+            if (moved.current && restoreAfterMove) restoreAfterMove();
+            else trigger.current?.focus();
+          },
+        }}
+        conversation={conversation}
+        folders={folders ?? []}
+        move={async (id, folderId) => {
+          await move(id, folderId);
+          moved.current = true;
+        }}
+      />
+    );
+  if (editing === 'rename')
+    return (
+      <RenameDialog
+        initial={displayTitle(conversation.title, conversation.titleSource)}
+        save={(title) => rename(conversation.id, title)}
+        close={close}
+        trigger={trigger}
+      />
+    );
+  return null;
+}
+
 function ConversationMenu({
   conversation,
   download,
+  copyLink,
   remove,
   rename,
   folders,
@@ -121,7 +187,7 @@ function ConversationMenu({
   restoreAfterMove,
   organize,
   organizing,
-}: RowAction) {
+}: MenuAction) {
   const trigger = useRef<HTMLButtonElement>(null);
   const openingDialog = useRef(false);
   const moved = useRef(false);
@@ -145,6 +211,7 @@ function ConversationMenu({
         quiet
       >
         <DownloadItem id={conversation.id} download={download} />
+        <CopyLinkItem copy={() => copyLink(conversation.id)} />
         <DropdownMenu.Item className={optionItem} onSelect={() => edit('rename')}>
           <Pencil aria-hidden="true" className="size-4 shrink-0" /> Rename
         </DropdownMenu.Item>
@@ -162,31 +229,10 @@ function ConversationMenu({
           <Trash2 className="size-4" /> Delete
         </DropdownMenu.Item>
       </ConversationOptions>
-      {editing === 'move' && (
-        <MoveConversationDialog
-          action={{
-            close: () => setEditing(undefined),
-            restoreFocus: () => {
-              if (moved.current && restoreAfterMove) restoreAfterMove();
-              else trigger.current?.focus();
-            },
-          }}
-          conversation={conversation}
-          folders={folders ?? []}
-          move={async (id, folderId) => {
-            await move(id, folderId);
-            moved.current = true;
-          }}
-        />
-      )}
-      {editing === 'rename' && (
-        <RenameDialog
-          initial={displayTitle(conversation.title, conversation.titleSource)}
-          save={(title) => rename(conversation.id, title)}
-          close={() => setEditing(undefined)}
-          trigger={trigger}
-        />
-      )}
+      <ConversationDialogs
+        {...{ editing, conversation, folders, move, rename, moved, trigger, restoreAfterMove }}
+        close={() => setEditing(undefined)}
+      />
     </>
   );
 }
@@ -201,6 +247,9 @@ export function ConversationRow({
   open: (id: string) => void;
 }) {
   const status = actions.download.statuses[conversation.id] ?? 'idle';
+  const [copied, setCopied] = useState<'done' | 'failed'>();
+  const copyLink = async (id: string) =>
+    setCopied((await actions.copyLink(id)) ? 'done' : 'failed');
   return (
     <li>
       <div className={cn('group flex items-center rounded-lg hover:bg-soft', current && 'bg-soft')}>
@@ -227,7 +276,11 @@ export function ConversationRow({
             )}
           </span>
         </button>
-        <ConversationMenu conversation={conversation} {...actions} />
+        <ConversationMenu
+          conversation={conversation}
+          {...actions}
+          copyLink={(id) => void copyLink(id)}
+        />
       </div>
       <p
         role="status"
@@ -237,6 +290,10 @@ export function ConversationRow({
         )}
       >
         {downloadStatus[status]}
+      </p>
+      <p role="status" className={copied === 'failed' ? 'px-3 pb-2 text-xs text-bad' : 'sr-only'}>
+        {copied === 'done' && 'Link copied.'}
+        {copied === 'failed' && 'Could not copy the link. Try Copy link again.'}
       </p>
     </li>
   );
