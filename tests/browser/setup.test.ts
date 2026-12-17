@@ -15,6 +15,7 @@ import { chromium, type Page } from 'playwright';
 import { LiveCatalogError } from '../../packages/server/src/platform/provider';
 import { geminiPeer } from '../integration/live-tool-helper';
 import { waitAgentTask } from '../integration/agent-wait';
+import { callConnectLimitMs } from '../../apps/web/state/call';
 
 const key = 'fixture-browser-setup-key';
 const fixtureFile = 'setup-probe.txt';
@@ -432,10 +433,22 @@ async function testMicrophone(page: Page, name: string) {
 type SetupRuntime = ReturnType<typeof setupRuntime>;
 const progress = (page: Page) => page.evaluate(() => localStorage.getItem('ovh.setup-progress'));
 
+/**
+ * Starting a call loads audio worklets, opens the socket and negotiates WebRTC. A loaded runner
+ * can need several seconds. The page itself gives up after `callConnectLimitMs` and then shows
+ * an alert, so wait for that outcome instead of a shorter arbitrary limit.
+ */
 async function beginCall(page: Page, name = 'Start conversation') {
   await page.getByRole('button', { name, exact: true }).click();
-  await page.getByRole('button', { name: 'End call', exact: true }).waitFor();
-  await page.getByText('Listening', { exact: true }).waitFor();
+  const end = page.getByRole('button', { name: 'End call', exact: true });
+  const alert = page.getByRole('alert');
+  await end
+    .or(alert)
+    .first()
+    .waitFor({ timeout: callConnectLimitMs + 2000 });
+  if (!(await end.isVisible()))
+    throw new Error(`The call did not start: ${await alert.innerText()}`);
+  await page.getByText('Listening', { exact: true }).waitFor({ timeout: callConnectLimitMs });
 }
 
 async function endCall(page: Page) {
@@ -796,5 +809,5 @@ for (const { name, scenario, ...layout } of layouts) {
       if (previous === undefined) delete process.env['GEMINI_API_KEY'];
       else process.env['GEMINI_API_KEY'] = previous;
     }
-  }, 30_000);
+  }, 60_000);
 }
