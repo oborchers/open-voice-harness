@@ -213,7 +213,7 @@ export class BrowserDevice implements VoiceDevice {
     return this.context.currentTime * 1000 < this.settleUntil;
   }
   audioDiagnostics(): string {
-    return `audio.paused=${this.rtc?.playbackPaused() ?? false}, context.state=${this.context.state}`;
+    return `audio.paused=${this.rtc?.pausedState() ?? 'unavailable'}, context.state=${this.context.state}`;
   }
   audioInterrupted(): boolean {
     return (

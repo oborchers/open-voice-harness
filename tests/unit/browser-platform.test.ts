@@ -931,7 +931,7 @@ test('a track the system has not restored after unmuting is not a lost microphon
   expect(device.audioInterrupted()).toBe(false);
   device.mute(false);
   expect(device.audioInterrupted()).toBe(false);
-  expect(device.audioDiagnostics()).toBe('audio.paused=false, context.state=running');
+  expect(device.audioDiagnostics()).toBe('audio.paused=unavailable, context.state=running');
   f.context.currentTime = 5;
   expect(device.audioInterrupted()).toBe(true);
   await device.close();

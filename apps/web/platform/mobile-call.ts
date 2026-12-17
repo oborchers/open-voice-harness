@@ -9,6 +9,8 @@ type CallMediaSession = Omit<MediaSession, 'setActionHandler'> & {
 type MobileWindow = Window & typeof globalThis;
 export const keepAwakeKey = 'ovh.keepAwake';
 const actions = ['hangup', 'togglemicrophone'] as const;
+/** How long the system may need to restore audio after unmuting. */
+export const unmuteSettleMs = 3000;
 
 export class MobileCall {
   private phase: CallState['phase'] = 'idle';
@@ -18,6 +20,7 @@ export class MobileCall {
   private interrupted = false;
   private label = '';
   private microphone = false;
+  private unmutedAt = Number.NEGATIVE_INFINITY;
   private wakeEnabled: boolean;
   private lock: WakeLockSentinel | undefined;
   private requestingLock = false;
@@ -31,6 +34,7 @@ export class MobileCall {
     private readonly view: MobileWindow,
     private readonly record: (event: string, detail: string) => void,
     wakePreference: boolean | undefined,
+    private readonly now: () => number = () => Date.now(),
   ) {
     const navigator = view.navigator as Navigator & { audioSession?: AudioSession };
     this.audio = navigator.audioSession;
@@ -93,8 +97,13 @@ export class MobileCall {
   }
 
   audioInterrupted(): boolean {
-    // Muting ends the shared recording session on iOS, which reports it as interrupted.
-    return this.audio?.state === 'interrupted' && !this.muted;
+    // Muting ends the shared recording session on iOS, which reports it as interrupted. The
+    // system restores it a moment after unmuting, so neither period counts as a lost call.
+    return (
+      this.audio?.state === 'interrupted' &&
+      !this.muted &&
+      this.now() - this.unmutedAt >= unmuteSettleMs
+    );
   }
 
   audioState(): string {
@@ -110,6 +119,7 @@ export class MobileCall {
   mute(muted: boolean): void {
     if (muted === this.muted) return;
     this.muted = muted;
+    if (!muted) this.unmutedAt = this.now();
     if (this.active) this.updateMedia();
   }
 

@@ -6,6 +6,7 @@ import type { CallState, Phase } from '../state/call';
 import { BrowserDevice, deviceEnvironment } from './device';
 import { ApiError } from './api';
 import { connectBrowser, browserScheduler } from './network';
+import { unmuteSettleMs } from './mobile-call';
 import type { MobileCall } from './mobile-call';
 
 export interface Call {
@@ -31,6 +32,8 @@ interface CallClient {
 }
 type RecordEvent = (event: string, detail: string) => void;
 interface CallEffects {
+  /** Pause before a restored microphone is judged again after unmuting. */
+  settleMs?: number;
   mobile?: MobileCall;
   record?: RecordEvent;
   microphone?: () => string | undefined;
@@ -155,6 +158,7 @@ export function createCall(
   let notice: Pick<CallState, 'status' | 'message'> = { status: '' };
   let muted = false;
   let interrupted = false;
+  let settling: ReturnType<typeof setTimeout> | undefined;
   const publish = () => {
     const state = callState(client.phase, notice, muted, interrupted, values);
     mobile?.update(state);
@@ -196,20 +200,12 @@ export function createCall(
       muted = next;
       mobile?.mute(next);
       client.mute(next);
-      record?.(
-        'microphone mute',
-        [
-          `muted=${next}`,
-          client.audioDiagnostics?.(),
-          mobile && `audioSession.state=${mobile.audioState()}`,
-        ]
-          .filter(Boolean)
-          .join(', '),
-      );
+      record?.('microphone mute', muteDetail(next, client, mobile));
       publish();
-      if (!next) health();
+      settling = judgeAgain(next, health, settling, options.settleMs);
     },
     finish() {
+      settling = judgeAgain(true, health, settling);
       attempt++;
       recovering = false;
       void client.finish().catch(() => report('audio_close_failed'));
@@ -229,6 +225,27 @@ export function createCall(
     ...(mobile ? { watch: () => mobile.watch(health) } : {}),
   };
   return { ...call, keepCall: () => client.keepCall?.() };
+}
+
+function muteDetail(muted: boolean, client: CallClient, mobile: MobileCall | undefined): string {
+  return [
+    `muted=${muted}`,
+    client.audioDiagnostics?.(),
+    mobile && `audioSession.state=${mobile.audioState()}`,
+  ]
+    .filter(Boolean)
+    .join(', ');
+}
+
+/** After unmuting, the audio system gets time to restore the microphone before it is judged. */
+function judgeAgain(
+  muted: boolean,
+  health: () => void,
+  previous: ReturnType<typeof setTimeout> | undefined,
+  settleMs = unmuteSettleMs + 500,
+): ReturnType<typeof setTimeout> | undefined {
+  clearTimeout(previous);
+  return muted ? undefined : setTimeout(health, settleMs);
 }
 
 function resumeAudio(client: CallClient): Promise<boolean> {
