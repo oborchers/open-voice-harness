@@ -6,6 +6,7 @@ import type { Answer } from './approval-card';
 import { Button } from './button';
 import { CallElsewhere } from './call-elsewhere';
 import { Composer } from './composer';
+import { ConversationHead } from './conversation-head';
 import { ConversationUnavailable } from './conversation-unavailable';
 import { signInPath } from '../platform/network';
 import { DropZone } from './drop-zone';
@@ -167,6 +168,7 @@ function ConversationContent({
         sentCount={ws.sentCount}
         empty={emptyText(ws, here)}
         footer={<Waiting ws={ws} panels={panels} />}
+        head={<ConversationHead {...{ ports, ws, auth, activeConversation }} />}
       />
       {writable ? (
         <Composer

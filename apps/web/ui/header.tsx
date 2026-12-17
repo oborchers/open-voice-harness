@@ -26,7 +26,6 @@ export interface HeaderProps {
     narrow: boolean;
     toggle: () => void;
   };
-  title: string;
   board: Board;
   otherActivity: { label: string; waiting: boolean } | undefined;
   tasksOpen: boolean;
@@ -169,23 +168,12 @@ export function Header(props: HeaderProps) {
             <Brand className="col-start-2 justify-self-center" />
           </>
         )}
-        {props.title ? (
-          <h1 className="hidden min-w-0 flex-1 truncate px-2 text-sm font-semibold md:block">
-            {props.title}
-          </h1>
-        ) : (
-          <span className="hidden flex-1 md:block" />
-        )}
+        <span className="hidden flex-1 md:block" />
         {summary && !props.quiet && (
           <StatusLine label={summary} waiting={waiting} toggle={props.toggleTasks} />
         )}
         <HeaderControls {...props} />
       </div>
-      {props.title && (
-        <p className="truncate px-6 py-1 text-center text-sm font-semibold md:hidden">
-          {props.title}
-        </p>
-      )}
       {/* Present from the start, so that a new request is announced. */}
       <p role="status" className="sr-only">
         {waiting ? summary : ''}

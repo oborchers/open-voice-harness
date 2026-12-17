@@ -8,7 +8,6 @@ import { Button } from './button';
 import { AudioRecovery } from './device-options';
 import { CallElsewhere } from './call-elsewhere';
 import { useCallView } from './call-view';
-import { ConversationUsagePanel } from './conversation-usage';
 import { DeleteDialog } from './delete-dialog';
 import { Drawer } from './drawer';
 import { Header } from './header';
@@ -146,7 +145,9 @@ function SettingsStatus({
           </button>
         </p>
       )}
-      {ws.calling && !reported && <CallElsewhere back={back} finish={() => ws.call.finish()} />}
+      {ws.calling && !reported && (
+        <CallElsewhere back={back} finish={() => ws.call.finish()} label="Call in progress" />
+      )}
     </>
   );
 }
@@ -214,7 +215,6 @@ function WorkspaceHeader({
       tasksButton={tasksButton}
       {...(inbox && { inbox })}
       tasksOpen={panels.tasksOpen}
-      title={ws.title}
       board={ws.board}
       otherActivity={ws.activityElsewhere}
       context={viewedCallContext(ws)}
@@ -301,11 +301,6 @@ function WorkspaceSettings({
   );
 }
 
-/** The conversation whose usage is shown: none when it cannot be shown at all. */
-function usageOf(ws: Workspace, auth: HomeAuth): string | undefined {
-  return !ws.unavailable && auth && auth !== 'signed-out' ? ws.viewed : undefined;
-}
-
 function WorkspaceView({ ports, theme, ws, setupHint, finishAgents }: WorkspaceViewProps) {
   const panels = usePanels(ports);
   const tasksButton = useRef<HTMLButtonElement>(null);
@@ -313,7 +308,6 @@ function WorkspaceView({ ports, theme, ws, setupHint, finishAgents }: WorkspaceV
   const { auth, settings, inSettings, livePreferences, answerFeedback, answer, callView } =
     useWorkspaceView(ports, ws, panels);
   const { callStatus, activeConversation, callScreen, fitted, workspace } = callView;
-  const usage = usageOf(ws, auth);
   const inboxEnabled = Boolean(auth && auth !== 'signed-out' && !ws.signInRequired);
   const inboxStatus = useInboxStatus(ports, ws.inboxRevision, inboxEnabled);
   const inbox = inboxEnabled
@@ -347,15 +341,6 @@ function WorkspaceView({ ports, theme, ws, setupHint, finishAgents }: WorkspaceV
           {setupHint}
           <AnswerNotice {...answerFeedback} />
           <AudioRecovery state={ws.state} resume={ws.call.resumeAudio} />
-          {usage && (
-            <ConversationUsagePanel
-              key={`usage:${usage}`}
-              ports={ports}
-              id={usage}
-              calling={activeConversation === usage}
-              revision={ws.callStatusRevision}
-            />
-          )}
           <Content
             {...{ ws, panels, ports, answer, auth, livePreferences, activeConversation }}
             setupPanel={
