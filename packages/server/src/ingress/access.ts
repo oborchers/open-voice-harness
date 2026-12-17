@@ -1,3 +1,5 @@
+import { parseId } from '@ovh/core/contracts';
+
 export type ListenerAccess = 'shared' | 'browser' | 'api';
 export type Operation =
   | 'operator'
@@ -113,6 +115,28 @@ export function isSettingsPath(path: string): boolean {
   return /^\/settings(?:\/[a-z-]+)?$/.exec(path)?.[0] === path;
 }
 
+/** Any well-formed conversation address gets the app, so an unreadable one looks like an unknown one. */
+export function isConversationViewPath(path: string): boolean {
+  return /^\/c\/[A-Za-z0-9_-]{1,64}$/.test(path);
+}
+
+/** Pages of the app that a browser address can open directly. */
+export function isAppViewPath(path: string): boolean {
+  return isSettingsPath(path) || isConversationViewPath(path);
+}
+
+/** Where sign-in may send the browser back to: settings, or one well-formed conversation ID. */
+export function isReturnPath(path: string): boolean {
+  if (isSettingsPath(path)) return true;
+  if (!isConversationViewPath(path)) return false;
+  try {
+    parseId('conv', path.slice(3));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export const displayedCallEnd = /^\/v1\/call\/([A-Za-z0-9_-]+)\/end$/;
 
 const patterns: readonly [RegExp, Operation][] = [
@@ -145,7 +169,7 @@ export function operationFor(request: Request): Operation | undefined {
   return (
     operations.get(operation) ??
     (request.method === 'POST' && displayedCallEnd.test(path) ? 'call-control' : undefined) ??
-    (request.method === 'GET' && isSettingsPath(path) ? 'assets' : undefined) ??
+    (request.method === 'GET' && isAppViewPath(path) ? 'assets' : undefined) ??
     patterns.find(([pattern]) => pattern.test(operation))?.[1]
   );
 }
