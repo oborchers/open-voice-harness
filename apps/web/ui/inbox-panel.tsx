@@ -52,6 +52,8 @@ export function InboxPanel({
   const [view, setView] = useState<InboxReadFilter>('unread');
   const [chosen, setChosen] = useState<InboxKind>();
   const { counts } = status;
+  // Numbers from before a failed refresh would sit next to a newer list.
+  const shownCounts = status.failed ? undefined : counts;
   // Start on the first category that has something new, then keep the reader's choice.
   useEffect(() => {
     if (chosen !== undefined || (counts === undefined && !status.failed)) return;
@@ -93,7 +95,7 @@ export function InboxPanel({
                 className="flex-1 px-2 font-semibold data-[state=active]:bg-soft data-[state=active]:text-ink"
               >
                 {title}
-                <Count value={counts && viewTotal(counts, value)} />
+                <Count value={shownCounts && viewTotal(shownCounts, value)} />
               </Button>
             </Tabs.Trigger>
           ))}
@@ -118,7 +120,7 @@ export function InboxPanel({
                         className="flex-1 px-2 text-xs data-[state=active]:bg-soft data-[state=active]:text-ink"
                       >
                         {title}
-                        <Count value={counts?.[kind][value]} />
+                        <Count value={shownCounts?.[kind][value]} />
                       </Button>
                     </Tabs.Trigger>
                   ))}
@@ -128,6 +130,7 @@ export function InboxPanel({
                   className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-5"
                 >
                   <InboxFeed
+                    key={`${value}:${chosen}`}
                     {...{ access, openOrigin, callConversation }}
                     section={{ kind: chosen, readState: value, empty: empty[chosen][value] }}
                     revision={status.revision}

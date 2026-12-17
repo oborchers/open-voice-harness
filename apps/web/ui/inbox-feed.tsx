@@ -142,11 +142,21 @@ export function InboxFeed({
   // An entry the reader moved to the other view by marking it stays open until the reader folds it.
   const held = useRef<{ item: InboxItem; index: number; moved: boolean }>(undefined);
   const index = feed.items.findIndex((item) => item.id === expanded);
+  // A moved entry the reader folded leaves at once, even while the refresh is still pending.
+  const gone = useRef(new Set<string>());
+  const listed = useRef(feed.items);
+  if (listed.current !== feed.items) {
+    listed.current = feed.items;
+    gone.current.clear();
+  }
+  const visible = gone.current.size
+    ? feed.items.filter((item) => !gone.current.has(item.id))
+    : feed.items;
   const hold = held.current?.moved && held.current.item.id === expanded ? held.current : undefined;
   const shown =
     hold && index < 0
-      ? [...feed.items.slice(0, hold.index), hold.item, ...feed.items.slice(hold.index)]
-      : feed.items;
+      ? [...visible.slice(0, hold.index), hold.item, ...visible.slice(hold.index)]
+      : visible;
   useEffect(() => {
     if (!expanded || index < 0) return;
     const prior = held.current;
@@ -172,7 +182,9 @@ export function InboxFeed({
   const toggle = (id: string, from: HTMLElement) => {
     const open = expanded === id;
     // Closing an entry that no longer belongs to this view removes it; keep the focus in the list.
-    if (open && !feed.items.some((item) => item.id === id)) {
+    if (open && held.current?.moved && held.current.item.id === id) {
+      gone.current.add(id);
+      held.current = undefined;
       nextFocus.current = {
         index: Math.min(
           shown.findIndex((item) => item.id === id),
@@ -195,8 +207,8 @@ export function InboxFeed({
   };
 
   const hide = (id: string, from: HTMLElement) => {
-    const index = feed.items.findIndex((item) => item.id === id);
-    nextFocus.current = { index: Math.min(index, feed.items.length - 2), from };
+    const index = shown.findIndex((item) => item.id === id);
+    nextFocus.current = { index: Math.min(index, shown.length - 2), from };
     held.current = undefined;
     setExpanded(undefined);
     feed.remove(id);

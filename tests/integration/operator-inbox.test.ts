@@ -594,4 +594,57 @@ test('filters by read state before paging and counts exactly what the lists show
   expect(await allItems(f, 'notice', undefined, 'unread')).toEqual([]);
   expect(await allItems(f, 'notice', undefined, 'read')).toHaveLength(8);
   expect((await f.request('/v1/inbox?kind=notice&readState=seen')).status).toBe(400);
+  expect((await f.request('/v1/inbox?kind=notice&readState=read&readState=seen')).status).toBe(400);
+});
+
+test('filters questions and results by read state with the counts of their lists', async () => {
+  const f = fixture();
+  const { store, messages } = f.runtime;
+  const origin = messages.ports.sessionId;
+  const sender = f.sender(origin);
+  const question = await sender.question('filter-question');
+  const task = parseId('task', messages.ports.ids.next('task'));
+  const finish = (output: string) =>
+    store.putRecord({
+      id: task,
+      sessionId: origin,
+      conversationId: conversationId(origin),
+      state: 'completed',
+      data: { agent: 'Worker', title: 'Checks', output, finishedAt: clock.now() },
+    });
+  finish('First');
+  const read = (id: string, readRevision: number) =>
+    f.request(`/v1/inbox/${id}/read-state`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ readState: 'read', readRevision }),
+    });
+  const counts = async () => (await body<InboxStatus>(await f.request('/v1/inbox/status'))).counts;
+  expect(await counts()).toMatchObject({
+    question: { unread: 1, read: 0 },
+    result: { unread: 1, read: 0 },
+  });
+  const first = (await allItems(f, 'result', undefined, 'unread'))[0]!;
+  expect((await read(task, first.readRevision!)).status).toBe(200);
+  expect((await read(question.message.id, 0)).status).toBe(200);
+  expect(await allItems(f, 'result', undefined, 'unread')).toEqual([]);
+  expect((await allItems(f, 'result', undefined, 'read')).map(({ id }) => id)).toEqual([task]);
+  expect(await allItems(f, 'question', undefined, 'unread')).toEqual([]);
+  expect((await allItems(f, 'question', undefined, 'read')).map(({ id }) => id)).toEqual([
+    question.message.id,
+  ]);
+  // New content for the same task is unread again and leaves the read view.
+  store.putRecord({
+    id: task,
+    sessionId: origin,
+    conversationId: conversationId(origin),
+    state: 'failed',
+    data: { agent: 'Worker', title: 'Checks', output: 'Second', finishedAt: clock.now() },
+  });
+  expect((await allItems(f, 'result', undefined, 'unread')).map(({ id }) => id)).toEqual([task]);
+  expect(await allItems(f, 'result', undefined, 'read')).toEqual([]);
+  expect(await counts()).toMatchObject({
+    question: { unread: 0, read: 1 },
+    result: { unread: 1, read: 0 },
+  });
 });

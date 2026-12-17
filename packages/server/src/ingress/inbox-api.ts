@@ -12,8 +12,10 @@ function kindOf(url: URL) {
   throw new InputError('Invalid inbox kind');
 }
 function readStateOf(url: URL) {
-  const value = url.searchParams.get('readState');
-  if (value === null || value === 'unread' || value === 'read') return value ?? undefined;
+  const values = url.searchParams.getAll('readState');
+  if (!values.length) return;
+  const [value] = values;
+  if (values.length === 1 && (value === 'unread' || value === 'read')) return value;
   throw new InputError('Invalid inbox read state');
 }
 function detailOffset(url: URL) {

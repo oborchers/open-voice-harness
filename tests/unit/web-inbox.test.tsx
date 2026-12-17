@@ -965,3 +965,41 @@ test('New and Read list only what the server filtered and show the counts it rep
   expect(rows()).toHaveLength(0);
   expect(document.body.textContent).toContain('No new notices.');
 });
+
+test('another category never shows the previous category rows while it loads or after it fails', async () => {
+  const app = fakes();
+  app.ports.api.inbox.status = () => Promise.resolve(inboxStatus(1));
+  app.ports.api.inbox.list = (kind) =>
+    kind === 'notice'
+      ? Promise.resolve({ items: [{ ...current, readState: 'unread', readRevision: 0 }] })
+      : Promise.reject(new Error('Offline'));
+  await render(app);
+  await press('Inbox');
+  expect(rows()).toHaveLength(1);
+  await press('Questions');
+  expect(rows()).toHaveLength(0);
+  expect(document.body.textContent).toContain('Could not load inbox items.');
+  expect(document.body.textContent).not.toContain('Borken');
+});
+
+test('folding an entry that moved leaves the list at once while the refresh is still pending', async () => {
+  const app = fakes();
+  let live: InboxNotice = { ...current, readState: 'unread', readRevision: 0 };
+  let stalled = false;
+  app.ports.api.inbox.status = () => Promise.resolve(statusOf([live]));
+  app.ports.api.inbox.list = () =>
+    stalled ? new Promise(() => {}) : Promise.resolve({ items: [{ ...live }] });
+  app.ports.api.inbox.detail = () => Promise.resolve({ item: { ...live }, text: live.preview });
+  app.ports.api.inbox.setRead = (_item, readState) => {
+    live = { ...live, readState };
+    stalled = true;
+    return Promise.resolve(live);
+  };
+  await render(app);
+  await press('Inbox');
+  await press('Borken');
+  expect(button('Borken').textContent).toContain('Moved to Read');
+  expect(rows()).toHaveLength(1);
+  await press('Borken');
+  expect(rows()).toHaveLength(0);
+});

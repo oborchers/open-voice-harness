@@ -93,7 +93,7 @@ export function InboxRow({
         <span className="block text-sm font-medium wrap-anywhere">
           {item.preview || (item.kind === 'result' ? item.subject : itemState(item))}
         </span>
-        <span className="mt-1 block text-xs text-muted">
+        <span className="mt-1 block text-xs wrap-anywhere text-muted">
           <span className="font-semibold text-ink">{itemState(item)}</span>
           <DeliverySummary item={item} />
           {showEntry && item.origin.sequence !== undefined && ` · Entry ${item.origin.sequence}`}
