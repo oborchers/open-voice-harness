@@ -28,3 +28,12 @@ function mcpErrorClass(error: unknown): NonNullable<McpObservation['errorClass']
   if (error instanceof Error) return error.name === 'TimeoutError' ? 'timeout' : 'exception';
   return 'unknown';
 }
+
+/** Evidence for a failed request. An aborted request is a timeout or a cancellation, never an error. */
+export function mcpCallEvidence(error: unknown, signal: AbortSignal | undefined, expired: boolean) {
+  if (signal?.aborted) {
+    const evidence = mcpFailureEvidence(signal.reason);
+    return evidence.reason === 'timeout' ? evidence : { reason: 'cancelled' as const };
+  }
+  return mcpFailureEvidence(error, expired);
+}

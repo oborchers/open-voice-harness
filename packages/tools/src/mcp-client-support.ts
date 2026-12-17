@@ -7,7 +7,8 @@ import {
 } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { UnauthorizedError } from '@modelcontextprotocol/sdk/client/auth.js';
 import { McpError, ErrorCode } from '@modelcontextprotocol/sdk/types.js';
-import type { McpContextInput } from '@ovh/core/contracts';
+import type { JsonValue, McpContextInput, UserTranscriptProof } from '@ovh/core/contracts';
+import type { DiagnosticAttempt } from './mcp-diagnostic-context';
 
 export class McpBackoff extends Error {}
 
@@ -105,4 +106,12 @@ export async function abortable<T>(work: Promise<T>, signal?: AbortSignal): Prom
   } finally {
     signal.removeEventListener('abort', abort);
   }
+}
+
+export interface DispatchOptions {
+  userTranscript?: UserTranscriptProof | undefined;
+  callId?: string | undefined;
+  attempt?: DiagnosticAttempt | undefined;
+  dispatched?: () => void;
+  dispatching?: (tasks: boolean, account: string | undefined) => JsonValue | void;
 }

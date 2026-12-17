@@ -100,6 +100,10 @@ transcript_proof=true
 url="${remote.url}"
 [servers.unconfigured]
 transport="http"
+url="${remote.url}"
+[servers.diagnostic]
+transport="http"
+diagnostic_context=true
 url="${remote.url}"`,
     );
     const token = createToken(config, 'transcript-checker', false, true);
@@ -115,6 +119,7 @@ url="${remote.url}"`,
     });
     await runtime.mcp.discover('fixture');
     await runtime.mcp.discover('unconfigured');
+    await runtime.mcp.discover('diagnostic');
     await client(runtime.url, cleanup);
     await peer.invoke('fresh-call', 'fixture__echo', { text: invented });
     expect(requests[0]!._meta!['ovh/userTranscript']).toMatchObject({
@@ -221,6 +226,11 @@ url="${remote.url}"`,
       references: [{ id: String(longEntry.sequence), sequence: longEntry.sequence }],
     });
     expect(await (await lookup(id, overflow.callId)).json()).toEqual({ proof: overflow });
+    await peer.invoke('diagnostic', 'diagnostic__echo', { text: invented });
+    const diagnostic = requests.at(-1)!._meta as unknown as Record<string, unknown>;
+    expect(diagnostic['traceparent']).toMatch(/^00-[0-9a-f]{32}-[0-9a-f]{16}-00$/);
+    expect(diagnostic['io.github.oborchers.open-voice-harness/operationId']).toMatch(/^call_/);
+    expect(diagnostic).not.toHaveProperty(['ovh/userTranscript']);
     expect(
       await (
         await fetch(

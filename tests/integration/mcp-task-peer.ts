@@ -27,6 +27,8 @@ export interface ServerOptions {
   omitStructured?: boolean;
   ttlMs?: number;
   refuseCancel?: boolean;
+  /** Give every tools/call its own task ID, suffixed with the call count. */
+  distinctTasks?: boolean;
   immediate?: boolean;
   syncTool?: () => { name: string; text: string } | undefined;
 }
@@ -43,6 +45,7 @@ export function taskServer(options: ServerOptions = {}) {
   let rejectRepeat = false;
   const calls: unknown[] = [];
   const proofs: unknown[] = [];
+  const metas: { method: string; taskId?: string; meta: Record<string, unknown> }[] = [];
   const requests: { method: string; at: number; state?: State }[] = [];
   const listener = Bun.serve({
     hostname: '127.0.0.1',
@@ -64,6 +67,12 @@ export function taskServer(options: ServerOptions = {}) {
         Response.json({ jsonrpc: '2.0', id, error: { code, message } });
       const syncTool = options.syncTool?.();
       requests.push({ method, at: Date.now(), ...(method === 'tasks/get' && { state }) });
+      if (['tools/call', 'tasks/get', 'tasks/cancel'].includes(method))
+        metas.push({
+          method,
+          ...(params.taskId ? { taskId: params.taskId } : {}),
+          meta: params._meta,
+        });
       expect(request.headers.get('mcp-protocol-version')).toBe(fixture.protocolVersion);
       expect(request.headers.get('mcp-method')).toBe(method);
       expect(params._meta['io.modelcontextprotocol/protocolVersion']).toBe(fixture.protocolVersion);
@@ -131,7 +140,7 @@ export function taskServer(options: ServerOptions = {}) {
         return success({
           ...base,
           ...fixture.create,
-          taskId,
+          taskId: options.distinctTasks ? `${taskId}-${calls.length}` : taskId,
           createdAt,
           lastUpdatedAt: createdAt,
           ttlMs: options.ttlMs ?? null,
@@ -150,7 +159,7 @@ export function taskServer(options: ServerOptions = {}) {
       if (state === 'invalid') return success({ resultType: 'complete', taskId: 'wrong' });
       const task = {
         ...fixture.poll,
-        taskId,
+        taskId: params.taskId ?? taskId,
         createdAt,
         lastUpdatedAt: options.now?.() ?? createdAt,
         ttlMs: options.ttlMs ?? null,
@@ -193,6 +202,7 @@ export function taskServer(options: ServerOptions = {}) {
     url: listener.url,
     calls,
     proofs,
+    metas,
     requests,
     hold() {
       holdReceipt = true;

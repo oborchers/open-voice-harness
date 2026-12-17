@@ -9956,9 +9956,26 @@
               "transport",
               "catalog",
               "call",
+              "task",
               "authorization",
               "shutdown"
             ]
+          },
+          "method": {
+            "description": "Request method of a call or task observation. Set only when diagnostic context is enabled for the server.",
+            "enum": [
+              "tools/call",
+              "tasks/get",
+              "tasks/cancel"
+            ]
+          },
+          "traceId": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$"
+          },
+          "spanId": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{16}$"
           },
           "reason": {
             "enum": [
@@ -14395,6 +14412,11 @@
             "type": "boolean",
             "default": false,
             "description": "Include user transcript proof on conversation tool calls to this server."
+          },
+          "diagnostic_context": {
+            "type": "boolean",
+            "default": false,
+            "description": "Send a W3C traceparent and the original call ID in params._meta of tools/call, tasks/get and tasks/cancel to this server."
           },
           "enabled_tools": {
             "type": "array",
@@ -19078,15 +19100,23 @@
         }
       },
       "McpToolRequestMeta": {
+        "description": "Optional request metadata that Open Voice Harness adds to an MCP request. Each key is sent only when its own switch is on for the server.",
         "type": "object",
         "properties": {
           "ovh/userTranscript": {
             "$ref": "#/components/schemas/UserTranscriptProof"
+          },
+          "traceparent": {
+            "description": "W3C Trace Context, version 00, one new span ID for every request attempt.",
+            "type": "string",
+            "pattern": "^00-[0-9a-f]{32}-[0-9a-f]{16}-0[01]$"
+          },
+          "io.github.oborchers.open-voice-harness/operationId": {
+            "description": "The original call_ ID, stable across tools/call, tasks/get and tasks/cancel.",
+            "type": "string",
+            "pattern": "^call_[0-9A-HJKMNP-TV-Z]{26}$"
           }
-        },
-        "required": [
-          "ovh/userTranscript"
-        ]
+        }
       },
       "VerifiedTranscriptEntry": {
         "type": "object",
