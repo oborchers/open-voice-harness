@@ -111,17 +111,17 @@ const operations = new Map<string, Operation>([
   ['GET /.well-known/oauth-protected-resource/mcp', 'oauth'],
 ]);
 
-export function isSettingsPath(path: string): boolean {
+function isSettingsPath(path: string): boolean {
   return /^\/settings(?:\/[a-z-]+)?$/.exec(path)?.[0] === path;
 }
 
 /** Any well-formed conversation address gets the app, so an unreadable one looks like an unknown one. */
-export function isConversationViewPath(path: string): boolean {
+function isConversationViewPath(path: string): boolean {
   return /^\/c\/[A-Za-z0-9_-]{1,64}$/.test(path);
 }
 
 /** Pages of the app that a browser address can open directly. */
-export function isAppViewPath(path: string): boolean {
+function isAppViewPath(path: string): boolean {
   return isSettingsPath(path) || isConversationViewPath(path);
 }
 
