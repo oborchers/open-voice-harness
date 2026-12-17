@@ -1,11 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useReducer,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react';
 import { darkQuery } from '../platform/browser';
 import { ApiError, type Api } from '../platform/api';
 import type { BrowserEnv } from '../platform/browser';
