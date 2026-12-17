@@ -88,6 +88,7 @@ export function instructionCore(loaded: Workspace, timestamp?: string) {
       line('backchannel_instructions'),
       line('notice_context'),
       line('session_reply_instructions'),
+      line('session_failure_instructions'),
       line('agent_task_instructions'),
       line('result_recall_instructions'),
       ...(language

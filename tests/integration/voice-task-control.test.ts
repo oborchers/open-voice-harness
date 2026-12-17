@@ -324,6 +324,10 @@ test('voice reads real task state, steers once, and cancels only after target re
       expect(instructions).toContain('Ist er nicht konfiguriert');
       expect(instructions).toContain('nicht zusätzlich selbst im Web');
       expect(instructions).toContain('Nutzerantwort');
+      expect(instructions).toContain(
+        'If ask_session or ask_chief fails, state the failure and wait.',
+      );
+      expect(instructions).toContain('local agents (kind local_agent), not sessions');
     }
   } finally {
     s.close();

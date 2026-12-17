@@ -160,12 +160,30 @@ function UsageDetails({ usage, failed }: Reading) {
   );
 }
 
+function UsageTotals({ usage, elapsed }: { usage: ConversationUsage; elapsed: number }) {
+  const amount = usage.costs.knownUsd;
+  return (
+    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 tabular-nums">
+      <dt className="text-muted">All calls here</dt>
+      <dd>{duration(usage.time, elapsed)}</dd>
+      <dt className="text-muted">Direct cost</dt>
+      <dd>
+        {amount === null || amount === undefined
+          ? 'Unavailable'
+          : `Estimated ${money(amount)}${usage.costs.complete ? '' : ' (partial)'}`}
+      </dd>
+    </dl>
+  );
+}
+
 export function ConversationDetails({
   ports,
   id,
   calling,
   revision,
   compact = false,
+  open,
+  onOpenChange,
 }: {
   ports: Ports;
   id: string;
@@ -173,16 +191,20 @@ export function ConversationDetails({
   revision: string;
   /** An icon alone, for a row that has no room for words. */
   compact?: boolean;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const reading = useConversationUsage(ports, id, calling, revision);
   const usage = reading.usage;
-  const amount = usage?.costs.knownUsd;
   const elapsed = useElapsedSeconds(
     ports.env,
     usage?.time.active && !reading.failed ? reading.observedAt : undefined,
   );
   return (
-    <Popover.Root>
+    <Popover.Root
+      {...(open === undefined ? {} : { open })}
+      {...(onOpenChange ? { onOpenChange } : {})}
+    >
       <Popover.Trigger asChild>
         <Button
           size={compact ? 'icon' : 'sm'}
@@ -204,18 +226,7 @@ export function ConversationDetails({
           className="z-[60] max-h-[min(26rem,70dvh)] w-[min(24rem,calc(100vw-1.5rem))] space-y-3 overflow-auto rounded-2xl border border-line bg-raise p-4 text-sm text-ink shadow-lg"
         >
           <h2 className="font-semibold">Call time and cost</h2>
-          {usage && (
-            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 tabular-nums">
-              <dt className="text-muted">All calls here</dt>
-              <dd>{duration(usage.time, elapsed)}</dd>
-              <dt className="text-muted">Direct cost</dt>
-              <dd>
-                {amount === null || amount === undefined
-                  ? 'Unavailable'
-                  : `Estimated ${money(amount)}${usage.costs.complete ? '' : ' (partial)'}`}
-              </dd>
-            </dl>
-          )}
+          {usage && <UsageTotals usage={usage} elapsed={elapsed} />}
           {reading.failed && (
             <p className="text-muted">{usage ? 'Last available reading' : 'Unavailable'}</p>
           )}

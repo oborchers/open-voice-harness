@@ -79,6 +79,8 @@ test('only explicit browser methods and paths escape API isolation', () => {
     ['GET', '/v1/settings/secrets'],
     ['GET', '/settings'],
     ['GET', '/settings/api-keys'],
+    ['GET', '/c/conv_01J8Z3Q4M5N6P7R8S9T0V1W2X3'],
+    ['GET', '/c/unknown'],
     ['GET', '/v1/audio'],
     ['GET', '/v1/session'],
     ['GET', '/v1/events'],
@@ -122,6 +124,9 @@ test('only explicit browser methods and paths escape API isolation', () => {
   const unknown = [
     ['GET', '/v1'],
     ['GET', '/v1/'],
+    ['GET', '/c'],
+    ['GET', '/c/a/b'],
+    ['POST', '/c/conv_01J8Z3Q4M5N6P7R8S9T0V1W2X3'],
     ['GET', '/mcp/new'],
     ['POST', '/v1/session'],
     ['POST', '/v1/agents/jobs'],

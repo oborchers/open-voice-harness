@@ -265,7 +265,7 @@ test('agent tool definitions register without a second dispatcher and forward ex
   });
   const call = (name: string, args: JsonValue = {}) => tools.get(name)!.handler(args);
   expect(tools.size).toBe(9);
-  expect(await call('agent_list')).toMatchObject([{ name: 'worker' }]);
+  expect(await call('agent_list')).toMatchObject([{ name: 'worker', kind: 'local_agent' }]);
   await call('agent_start', { agent: 'worker' });
   const accepted = (await call('agent_submit', {
     agent: 'worker',
