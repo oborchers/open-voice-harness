@@ -1,6 +1,6 @@
 import { Select } from 'radix-ui';
 import { Check, ChevronDown } from 'lucide-react';
-import { useId } from 'react';
+import { useId, useState } from 'react';
 
 export function SettingSelect({
   label,
@@ -20,18 +20,28 @@ export function SettingSelect({
   valueLabel?: string;
 }) {
   const id = useId();
+  const [open, setOpen] = useState(false);
   const selected = options.find((option) => option.value === value);
   return (
     <div className={hideLabel ? 'min-w-0' : 'min-w-0 space-y-2'}>
       <label htmlFor={id} className={hideLabel ? 'sr-only' : 'block text-sm font-medium'}>
         {label}
       </label>
-      <Select.Root value={value} onValueChange={change} disabled={disabled}>
+      {/* aria-disabled, not disabled: a busy field stays focusable and keeps focus. */}
+      <Select.Root
+        value={value}
+        onValueChange={(next) => {
+          if (!disabled) change(next);
+        }}
+        open={open && !disabled}
+        onOpenChange={(next) => setOpen(next && !disabled)}
+      >
         <Select.Trigger
           id={id}
           aria-label={label}
           data-value={value}
-          className="flex h-11 w-full min-w-0 items-center justify-between gap-2 rounded-xl border border-line bg-raise px-3 text-left text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset disabled:opacity-50"
+          aria-disabled={disabled || undefined}
+          className="flex h-11 w-full min-w-0 items-center justify-between gap-2 rounded-xl border border-line bg-raise px-3 text-left text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset aria-disabled:opacity-50"
         >
           <span className="truncate">
             <Select.Value>
