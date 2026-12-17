@@ -13,7 +13,7 @@ test('session failure text stops, asks and forbids a silent replacement', () => 
   expect(text).toContain('If ask_session or ask_chief fails, state the failure and wait.');
   expect(text).toContain('For unavailable or failed, offer to ask again.');
   expect(text).toContain(
-    'For an unknown outcome, say that the request may have arrived, never repeat it on your own',
+    'For an unknown outcome, say that the request may have arrived, do not send the original request again, and ask whether to wait or check the status.',
   );
   expect(text).toContain(
     'do not use agent_submit, another session or your own search as a substitute',
