@@ -168,6 +168,7 @@ export function Thread({
             scrollToBottomOnThreadSwitch={!openingResult}
           >
             <FollowSentMessage sentCount={sentCount} />
+            {head && <div className="mx-auto w-full max-w-3xl pt-6">{head}</div>}
             <div
               ref={log}
               tabIndex={-1}
@@ -175,7 +176,6 @@ export function Thread({
               aria-label="Transcript"
               className="mx-auto flex w-full max-w-3xl flex-col gap-6 pt-6 pb-4"
             >
-              {head}
               {!items.length && <p className="py-8 text-center text-sm text-muted">{empty}</p>}
               <ThreadPrimitive.Messages components={{ UserMessage, AssistantMessage }} />
               {footer}
