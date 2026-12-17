@@ -54,6 +54,7 @@ import { AcpOutput } from './acp-output';
 import { RuntimeFailures } from './runtime-failures';
 import { RemoteMcpJournal } from './remote-mcp';
 import { agentTranscript, callTranscript } from './tool-transcript';
+import { eventCount, snapshotVersions } from './event-versions';
 import { ConversationOutcomes } from './conversation-outcomes';
 import { MessageAccess } from './message-access';
 import { ResultReading } from './result-reading';
@@ -533,39 +534,11 @@ export class Store {
         ? { typed: this.typed.active(id), activeVoiceTools: this.voice.activeTools(id) }
         : {}),
       watermark: this.watermark(),
-      inboxVersion: this.inboxVersion(id),
-      historyVersion: this.latestEvent(id, 'conversation.transcript'),
+      ...snapshotVersions(this.db, id),
     }));
   }
-  private latestEvent(id: SessionId, type: string): number {
-    return (
-      this.db
-        .query(
-          "SELECT coalesce(max(seq),0) AS seq FROM events INDEXED BY events_session_type WHERE session_id=? AND json_extract(value,'$.type')=?",
-        )
-        .get(id, type) as { seq: number }
-    ).seq;
-  }
-  private inboxVersion(id: SessionId): number {
-    return (
-      this.db
-        .query(
-          `SELECT coalesce(max(seq),0) AS seq FROM events INDEXED BY events_type_seq
-           WHERE json_extract(value,'$.type')='inbox.changed'
-             AND EXISTS (SELECT 1 FROM sessions WHERE sessions.id=events.session_id
-               AND folder=(SELECT folder FROM sessions WHERE id=?))`,
-        )
-        .get(id) as { seq: number }
-    ).seq;
-  }
   eventCount(id: SessionId, type: string): number {
-    return (
-      this.db
-        .query(
-          "SELECT count(*) AS count FROM events INDEXED BY events_session_type WHERE session_id=? AND json_extract(value,'$.type')=?",
-        )
-        .get(id, type) as { count: number }
-    ).count;
+    return eventCount(this.db, id, type);
   }
   validateCursor(after: number): void {
     const { floor } = this.db.query('SELECT floor FROM retention').get() as { floor: number };
