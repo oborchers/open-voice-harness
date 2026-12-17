@@ -3285,6 +3285,15 @@ test('settings keep a slim call line, audio recovery and the way back to the cal
   expect(app.log.filter((line) => line === 'finish')).toHaveLength(1);
 });
 
+test('settings can end a call that the server has not reported yet', async () => {
+  const app = fakes();
+  await render(app);
+  await click('Start conversation');
+  await push(() => app.env.route.go('/settings/api-keys'));
+  await click('End call');
+  expect(app.log.filter((line) => line === 'finish')).toHaveLength(1);
+});
+
 test('the dock leads to waiting requests from a conversation that is not the call', async () => {
   const app = fakes();
   await render(app);
