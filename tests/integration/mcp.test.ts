@@ -322,7 +322,7 @@ test('standalone MCP port can discover and route without a voice registry', asyn
   expect(await mcp.invoke('standalone__echo', { text: 'direct port' })).toMatchObject({
     label: 'http',
   });
-  expect(await mcp.invoke('missing', {})).toEqual({ status: 'unavailable' });
+  expect(await mcp.invoke('missing', {})).toEqual({ status: 'unavailable', delivery: 'not_sent' });
   expect(mcp.source('missing')).toBe('mcp:catalog');
 });
 
