@@ -436,26 +436,33 @@ type SetupRuntime = ReturnType<typeof setupRuntime>;
 const progress = (page: Page) => page.evaluate(() => localStorage.getItem('ovh.setup-progress'));
 
 /**
- * Starting a call loads audio worklets, opens the socket and negotiates WebRTC. The slow step
- * varies on a loaded runner, but the page is correct while it waits: it shows "Connecting…" and
- * gives up itself after `callConnectLimitMs`. One budget covers success and the page's own error.
+ * Starting a call loads audio worklets, opens the socket and negotiates WebRTC. On a loaded
+ * runner this takes several seconds, while the page shows "Connecting…". The page gives up
+ * itself after `callConnectLimitMs`, so one budget covers success and the page's own error.
  */
 async function beginCall(page: Page, name = 'Start conversation') {
   await page.getByRole('button', { name, exact: true }).click();
   const listening = page.getByText('Listening', { exact: true });
   // Only the first-call step shows the page's own start error; the workspace has other alerts.
-  const failure = name === 'Start conversation' ? page.getByRole('alert').first() : undefined;
-  const outcome = failure ? listening.or(failure) : listening;
+  const failure =
+    name === 'Start conversation'
+      ? page
+          .getByRole('main')
+          .filter({ has: page.getByRole('heading', { name: 'Start your first conversation' }) })
+          .getByRole('alert')
+      : undefined;
   try {
-    await outcome.first().waitFor({ timeout: callStartBudgetMs });
+    await (failure ? listening.or(failure) : listening)
+      .first()
+      .waitFor({ timeout: callStartBudgetMs });
   } catch (error) {
     const status = (await page.getByRole('status').allInnerTexts()).join(' | ');
     throw new Error(`The call did not start within ${callStartBudgetMs} ms. Status: ${status}`, {
       cause: error,
     });
   }
-  if (!(await listening.isVisible()))
-    throw new Error(`The call did not start: ${await failure!.innerText()}`);
+  const problem = failure && !(await listening.isVisible()) ? await failure.allInnerTexts() : [];
+  if (problem.length) throw new Error(`The call did not start: ${problem.join(' | ')}`);
   await page.getByRole('button', { name: 'End call', exact: true }).waitFor();
 }
 
@@ -772,7 +779,7 @@ async function testAgentStep(
   else await connectAgent(page, name, app, scenario === 'failed-check', conversation);
 }
 
-// The test timeout covers four call starts at the full budget, more than any scenario makes.
+// The timeout fits three call starts at the full budget plus the rest of the flow.
 for (const { name, scenario, ...layout } of layouts) {
   test(`fresh browser setup reaches an answered voice question and handles ${scenario} on ${name}`, async () => {
     const useEnvironment = name === 'mobile-dark';
