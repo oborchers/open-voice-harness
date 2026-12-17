@@ -18,6 +18,7 @@ import type {
   SessionId,
 } from '@ovh/core/contracts';
 import { TurnPlayback } from './turn-playback';
+import { AwayDeadline } from './away-deadline';
 import { RtcRelay } from './rtc-relay';
 import {
   controlGeneration,
@@ -96,14 +97,15 @@ export class VoiceRelay implements AudioRelay {
   private readonly limits: VoiceLimits;
   private readonly guard: CallGuard;
   private readonly recovery: ProviderRecovery;
-  private cancelGrace: (() => void) | undefined;
+  private readonly away: AwayDeadline;
   private readonly unsubscribe: () => void;
   private readonly rtc: RtcRelay;
   private readonly turnPlayback: TurnPlayback;
   constructor(private readonly options: RelayOptions) {
     this.channel = new AudioChannel(options, {
       status: () => ({ active: this.active, ready: this.ready }),
-      control: (control, link) => this.control(control, link),
+      control: (control, link) =>
+        control.type === 'leaving' ? this.leave(link) : this.control(control, link),
       packet: (frame) =>
         forwardAudio(
           frame,
@@ -116,6 +118,7 @@ export class VoiceRelay implements AudioRelay {
       retry: (error, path) => this.recovery.retry(error, path),
       exhausted: () => this.endRecovery('invalid_audio_control', 'audio_reconnects_exhausted'),
     });
+    this.away = new AwayDeadline(options.scheduler, options.profile.recovery);
     this.limits = new VoiceLimits(options, (reason) => this.limit(reason));
     this.guard = new CallGuard(options, {
       signal: (reason, message) => this.signal(reason, message),
@@ -217,17 +220,20 @@ export class VoiceRelay implements AudioRelay {
     this.awayProviderGen = this.session.providerGen;
     this.options.store.voice.away(this.session.id);
     this.options.store.voiceStatus(this.session.id, 'client_away');
-    this.cancelGrace?.();
-    const grace = this.options.profile.recovery?.graceSeconds ?? 0;
-    if (grace > 0)
-      this.cancelGrace = this.options.scheduler.after(grace * 1000, () => {
-        this.options.expireVoiceMessages?.();
-        this.options.endSession?.();
-        this.closeProvider('client_away');
-        this.options.store.voiceStatus(this.session.id, 'detached');
-        this.options.callState?.(false);
-      });
-    else if (reason === 'transport_lost') this.options.expireVoiceMessages?.();
+    const timed = this.away.start((tab) => {
+      if (tab) return this.finish('tab_closed', 'leave.expired');
+      this.options.expireVoiceMessages?.();
+      this.options.endSession?.();
+      this.closeProvider('client_away');
+      this.options.store.voiceStatus(this.session.id, 'detached');
+      this.options.callState?.(false);
+    });
+    if (!timed && reason === 'transport_lost') this.options.expireVoiceMessages?.();
+  }
+  /** The page is unloading. A short window lets a reload resume; with the window off the call ends. */
+  private leave(link: ClientLink): void {
+    if (link === this.options.lease.current && !this.away.leave())
+      this.finish('user_ended', 'receive.control.leaving');
   }
   private signal(reason: string, message?: string): void {
     this.channel.send(JSON.stringify(connectionSignal(this.session, reason, message)));
@@ -235,7 +241,7 @@ export class VoiceRelay implements AudioRelay {
   receive(link: ClientLink, data: string | Uint8Array): void {
     this.channel.receive(link, data);
   }
-  private control(control: AudioControl, link: ClientLink): void {
+  private control(control: Exclude<AudioControl, { type: 'leaving' }>, link: ClientLink): void {
     if (control.type === 'hello') return this.hello(control, link);
     if (!this.started || link !== this.options.lease.current)
       throw new AudioFrameError('Control before hello');
@@ -327,7 +333,7 @@ export class VoiceRelay implements AudioRelay {
     this.started = true;
     const idleClosed = this.idle.power === 'closed';
     this.idle.start();
-    this.cancelGrace?.();
+    this.away.clear();
     const replay = this.active && canReplay(claim, this.session.providerGen, this.awayProviderGen);
     const gap = claim.resumed && (!replay || !this.buffer.covers(control.lastPlayed));
     this.prepareReplay(claim.gap, replay, gap);
@@ -557,8 +563,7 @@ export class VoiceRelay implements AudioRelay {
     this.idle.close();
     this.started = false;
     this.closeProvider(reason);
-    this.cancelGrace?.();
-    this.cancelGrace = undefined;
+    this.away.clear();
     this.readyWaiters.settle(false);
     this.buffer.clear();
     this.channel.finish();

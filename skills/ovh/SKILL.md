@@ -1,6 +1,6 @@
 ---
 name: ovh
-description: Use when the user asks to configure Open Voice Harness (OVH) or to send a notice or question to the OVH voice session through its MCP back channel. Not for diagnosis (ovh-debug).
+description: Use from a coding or agent session outside Open Voice Harness when the user asks to configure Open Voice Harness (OVH) or to send a notice or question to the OVH voice session through its MCP back channel. The voice model inside an OVH call skips this skill; to forward a message to a project's session it uses the session tools of its back channel. Not for diagnosis (ovh-debug).
 ---
 
 # Open Voice Harness

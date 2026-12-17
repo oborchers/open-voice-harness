@@ -750,8 +750,14 @@
         "previousState": { "type": "string" },
         "state": { "type": "string" },
         "phase": {
-          "enum": ["connect", "transport", "catalog", "call", "authorization", "shutdown"]
+          "enum": ["connect", "transport", "catalog", "call", "task", "authorization", "shutdown"]
         },
+        "method": {
+          "description": "Request method of a call or task observation. Set only when diagnostic context is enabled for the server.",
+          "enum": ["tools/call", "tasks/get", "tasks/cancel"]
+        },
+        "traceId": { "type": "string", "pattern": "^[0-9a-f]{32}$" },
+        "spanId": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
         "reason": {
           "enum": [
             "backoff",
@@ -2886,6 +2892,15 @@
         {
           "type": "object",
           "additionalProperties": false,
+          "description": "The page is unloading. The call stays recoverable for recovery.leaveSeconds, then ends as tab_closed.",
+          "properties": {
+            "type": { "const": "leaving" }
+          },
+          "required": ["type"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
           "properties": {
             "type": { "const": "call_start" },
             "clientGen": { "type": "integer", "minimum": 0 },
@@ -4313,6 +4328,12 @@
           "maximum": 3600,
           "description": "Close the upstream connection after this much time without a browser. Zero disables the local deadline (default)."
         },
+        "leaveSeconds": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 600,
+          "description": "Seconds a call stays recoverable after its page signals that it is unloading, so a reload resumes it. The call ends when no browser returns in time. Zero turns this off: unloading ends the call at once. Default 20."
+        },
         "renewalMinSeconds": {
           "type": "number",
           "minimum": 0,
@@ -4371,6 +4392,11 @@
           "type": "boolean",
           "default": false,
           "description": "Include user transcript proof on conversation tool calls to this server."
+        },
+        "diagnostic_context": {
+          "type": "boolean",
+          "default": false,
+          "description": "Send a W3C traceparent and the original call ID in params._meta of tools/call, tasks/get and tasks/cancel to this server."
         },
         "enabled_tools": {
           "type": "array",
@@ -6562,7 +6588,8 @@
         "client_replaced",
         "provider_expired",
         "silence_timeout",
-        "cost_limit"
+        "cost_limit",
+        "tab_closed"
       ]
     },
     "ConversationId": {
@@ -8054,11 +8081,21 @@
       }
     },
     "McpToolRequestMeta": {
+      "description": "Optional request metadata that Open Voice Harness adds to an MCP request. Each key is sent only when its own switch is on for the server.",
       "type": "object",
       "properties": {
-        "ovh/userTranscript": { "$ref": "#/$defs/UserTranscriptProof" }
-      },
-      "required": ["ovh/userTranscript"]
+        "ovh/userTranscript": { "$ref": "#/$defs/UserTranscriptProof" },
+        "traceparent": {
+          "description": "W3C Trace Context, version 00, one new span ID for every request attempt.",
+          "type": "string",
+          "pattern": "^00-[0-9a-f]{32}-[0-9a-f]{16}-0[01]$"
+        },
+        "io.github.oborchers.open-voice-harness/operationId": {
+          "description": "The original call_ ID, stable across tools/call, tasks/get and tasks/cancel.",
+          "type": "string",
+          "pattern": "^call_[0-9A-HJKMNP-TV-Z]{26}$"
+        }
+      }
     },
     "VerifiedTranscriptEntry": {
       "type": "object",

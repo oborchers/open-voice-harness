@@ -186,6 +186,9 @@ export type AudioControl =
       playbackEpoch: number;
     }
   | {
+      type: "leaving";
+    }
+  | {
       type: "call_start";
       clientGen: number;
       providerGen: number;
@@ -726,7 +729,8 @@ export type ProviderCloseReason =
   | "client_replaced"
   | "provider_expired"
   | "silence_timeout"
-  | "cost_limit";
+  | "cost_limit"
+  | "tab_closed";
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "ConversationFolderKey".
@@ -1100,7 +1104,13 @@ export interface McpObservation {
   transport: string;
   previousState: string;
   state: string;
-  phase: "connect" | "transport" | "catalog" | "call" | "authorization" | "shutdown";
+  phase: "connect" | "transport" | "catalog" | "call" | "task" | "authorization" | "shutdown";
+  /**
+   * Request method of a call or task observation. Set only when diagnostic context is enabled for the server.
+   */
+  method?: "tools/call" | "tasks/get" | "tasks/cancel";
+  traceId?: string;
+  spanId?: string;
   reason:
     | "backoff"
     | "connecting"
@@ -1808,6 +1818,10 @@ export interface RecoveryConfig {
    */
   graceSeconds?: number;
   /**
+   * Seconds a call stays recoverable after its page signals that it is unloading, so a reload resumes it. The call ends when no browser returns in time. Zero turns this off: unloading ends the call at once. Default 20.
+   */
+  leaveSeconds?: number;
+  /**
    * Minimum spacing between new provider sessions. Zero disables this extra delay (default).
    */
   renewalMinSeconds?: number;
@@ -2390,6 +2404,10 @@ export interface McpServerConfig {
    * Include user transcript proof on conversation tool calls to this server.
    */
   transcript_proof?: boolean;
+  /**
+   * Send a W3C traceparent and the original call ID in params._meta of tools/call, tasks/get and tasks/cancel to this server.
+   */
+  diagnostic_context?: boolean;
   enabled_tools?: string[];
   disabled_tools?: string[];
   oauth?: boolean;
@@ -4439,11 +4457,21 @@ export interface TranscriptEntry {
   providerGen?: number;
 }
 /**
+ * Optional request metadata that Open Voice Harness adds to an MCP request. Each key is sent only when its own switch is on for the server.
+ *
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "McpToolRequestMeta".
  */
 export interface McpToolRequestMeta {
-  "ovh/userTranscript": UserTranscriptProof;
+  "ovh/userTranscript"?: UserTranscriptProof;
+  /**
+   * W3C Trace Context, version 00, one new span ID for every request attempt.
+   */
+  traceparent?: string;
+  /**
+   * The original call_ ID, stable across tools/call, tasks/get and tasks/cancel.
+   */
+  "io.github.oborchers.open-voice-harness/operationId"?: string;
   [k: string]: unknown;
 }
 /**
