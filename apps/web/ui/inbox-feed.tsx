@@ -5,6 +5,30 @@ import { needsEntryLabel, originPrecision } from './inbox-time';
 import type { InboxAccess } from '../platform/inbox-api';
 import type { InboxItem, InboxKind, InboxPage } from '@ovh/core/contracts';
 
+/** Read the first page and as many following pages as are currently shown. */
+async function readPages(access: InboxAccess, kind: InboxKind, count: number, signal: AbortSignal) {
+  let next = await access.list(kind, undefined, signal);
+  let loaded = 1;
+  for (; loaded < count && next.nextCursor; loaded++) {
+    if (signal.aborted) break;
+    const tail = await access.list(kind, next.nextCursor, signal);
+    next = { ...tail, items: [...next.items, ...tail.items] };
+  }
+  return { next, loaded };
+}
+
+/** Take only the confirmed read state, and only for the same content revision. */
+function confirmRead(page: InboxPage, saved: InboxItem): InboxPage {
+  return {
+    ...page,
+    items: page.items.map((item) =>
+      item.id === saved.id && item.readRevision === saved.readRevision
+        ? { ...item, readState: saved.readState ?? 'unknown' }
+        : item,
+    ),
+  };
+}
+
 function useFeed(access: InboxAccess, kind: InboxKind, revision: string) {
   const [page, setPage] = useState<InboxPage>();
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
@@ -23,13 +47,7 @@ function useFeed(access: InboxAccess, kind: InboxKind, revision: string) {
     setState('loading');
     setFailure(undefined);
     try {
-      let next = await access.list(kind, undefined, signal);
-      let loaded = 1;
-      for (; loaded < pages.current && next.nextCursor; loaded++) {
-        if (signal.aborted) return;
-        const tail = await access.list(kind, next.nextCursor, signal);
-        next = { ...tail, items: [...next.items, ...tail.items] };
-      }
+      const { next, loaded } = await readPages(access, kind, pages.current, signal);
       if (signal.aborted) return;
       pages.current = loaded;
       setPage(next);
@@ -76,18 +94,7 @@ function useFeed(access: InboxAccess, kind: InboxKind, revision: string) {
       else void readPage(access, kind, signal, page?.nextCursor);
     },
     /** Adopt a confirmed read state at once; the background refresh reconciles the rest. */
-    confirm: (saved: InboxItem) =>
-      setPage(
-        (prior) =>
-          prior && {
-            ...prior,
-            items: prior.items.map((item) =>
-              item.id === saved.id && item.readRevision === saved.readRevision
-                ? { ...item, readState: saved.readState ?? 'unknown' }
-                : item,
-            ),
-          },
-      ),
+    confirm: (saved: InboxItem) => setPage((prior) => prior && confirmRead(prior, saved)),
     remove: (id: string) =>
       setPage(
         (prior) => prior && { ...prior, items: prior.items.filter((item) => item.id !== id) },
@@ -171,28 +178,15 @@ export function InboxFeed({
           />
         ))}
       </ul>
-      {feed.state === 'failed' && (
-        <p role="alert" className="mt-3 text-sm text-bad">
-          {feed.failure === 'more'
-            ? 'Could not load more inbox items.'
-            : 'Could not load inbox items.'}
-        </p>
-      )}
-      {(feed.more || feed.state === 'failed') && (
-        <Button
-          ref={more}
-          className="mt-3"
-          aria-disabled={feed.state === 'loading'}
-          onClick={(event) => {
-            if (feed.state === 'loading') return;
-            nextFocus.current = { index: feed.items.length, from: event.currentTarget };
-            setNotice('');
-            feed.load();
-          }}
-        >
-          {feed.state === 'failed' ? 'Try again' : 'Load more'}
-        </Button>
-      )}
+      <FeedFooter
+        feed={feed}
+        more={more}
+        retry={(from) => {
+          nextFocus.current = { index: feed.items.length, from };
+          setNotice('');
+          feed.load();
+        }}
+      />
     </>
   );
 }
@@ -214,5 +208,39 @@ function FeedStatus({
     <p role="status" className="py-2 text-sm text-muted empty:hidden">
       {text}
     </p>
+  );
+}
+
+function FeedFooter({
+  feed,
+  more,
+  retry,
+}: {
+  feed: ReturnType<typeof useFeed>;
+  more: React.Ref<HTMLButtonElement>;
+  retry: (from: HTMLElement) => void;
+}) {
+  return (
+    <>
+      {feed.state === 'failed' && (
+        <p role="alert" className="mt-3 text-sm text-bad">
+          {feed.failure === 'more'
+            ? 'Could not load more inbox items.'
+            : 'Could not load inbox items.'}
+        </p>
+      )}
+      {(feed.more || feed.state === 'failed') && (
+        <Button
+          ref={more}
+          className="mt-3"
+          aria-disabled={feed.state === 'loading'}
+          onClick={(event) => {
+            if (feed.state !== 'loading') retry(event.currentTarget);
+          }}
+        >
+          {feed.state === 'failed' ? 'Try again' : 'Load more'}
+        </Button>
+      )}
+    </>
   );
 }
