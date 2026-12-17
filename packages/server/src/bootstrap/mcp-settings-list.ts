@@ -3,7 +3,7 @@ import { mcpRuntime } from '../platform/mcp-runtime';
 import { mcpGrantProbeWaitMs } from '../platform/mcp-grant-lock';
 import { settingsDisplayPath, sourceDisplayPath } from '../platform/source-locations';
 import type { configuration } from './configuration';
-import { accountStatus } from './mcp-account';
+import { accountStatus, type ProbeSink } from './mcp-account';
 import { mcpConnectionRevision, sameMcpSource, type McpConnections } from './mcp-connections';
 
 type Loaded = ReturnType<typeof configuration>;
@@ -59,7 +59,11 @@ function selectionState(
 export async function listMcpSettings(
   loaded: Loaded,
   connections: McpConnections,
-  browser: { canManage: boolean; view(name: string, enabled: boolean): McpView | undefined },
+  browser: {
+    canManage: boolean;
+    view(name: string, enabled: boolean): McpView | undefined;
+    record?: ProbeSink;
+  },
 ): Promise<McpSettings> {
   const saved = connections.saved(loaded);
   const active = connections.sources(loaded);
@@ -92,6 +96,7 @@ export async function listMcpSettings(
       selected && enabled && running?.source !== 'settings'
         ? undefined
         : { status: enabled ? view?.status : undefined },
+      browser.record,
     );
     const editable =
       browser.canManage && source === 'settings' ? connections.editable(name) : undefined;

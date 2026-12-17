@@ -1,0 +1,60 @@
+import { afterEach, expect, test } from 'bun:test';
+import { join } from 'node:path';
+import type { McpSettings } from '@ovh/core/contracts';
+import { report } from '@ovh/server';
+import { startTestRuntime as start } from '../fixtures/runtime';
+import { cleanup, httpPeer, put, workspace } from './mcp-helpers';
+
+afterEach(() => {
+  cleanup.reverse().forEach((fn) => fn());
+  cleanup.length = 0;
+});
+
+test('a settings status check leaves its own evidence in the conversation log without failing the report', async () => {
+  const peer = httpPeer();
+  const options = workspace();
+  put(
+    join(options.home, 'mcp.toml'),
+    `config_version=1
+[servers.reachable]
+transport="http"
+url="${peer.url}"
+[servers.refused]
+transport="http"
+url="http://127.0.0.1:1/mcp"`,
+  );
+  const app = start(options);
+  cleanup.push(() => app.close());
+  const before = app.store.events(0).filter(({ type }) => type === 'mcp.observation').length;
+
+  const response = await fetch(new URL('/v1/settings/mcp', app.url));
+  expect(response.status).toBe(200);
+  const settings = (await response.json()) as McpSettings;
+  expect(settings.servers.map(({ name, status }) => [name, status])).toEqual([
+    ['reachable', 'ok'],
+    ['refused', 'error'],
+  ]);
+
+  const seen = app.store
+    .events(0)
+    .filter(({ type }) => type === 'mcp.observation')
+    .slice(before)
+    .map(({ data }) => data as Record<string, string>);
+  expect(seen.length).toBeGreaterThan(0);
+  expect(seen.every(({ origin }) => origin === 'probe')).toBe(true);
+  const reasons = (server: string) =>
+    seen.filter((event) => event['server'] === server).map((event) => event['reason']);
+  expect(reasons('reachable')).toEqual(['connecting', 'connected', 'client_closed']);
+  expect(reasons('refused').slice(0, 2)).toEqual(['connecting', expect.any(String) as string]);
+  expect(seen.find((event) => event['server'] === 'refused' && event['state'] === 'unavailable'))
+    .toMatchObject({ previousState: 'idle', phase: 'connect', origin: 'probe' });
+
+  const result = report(options);
+  expect(result.findings.map(({ check }) => check)).not.toContain('mcp_initial_state');
+  expect(result.findings.map(({ check }) => check)).not.toContain('mcp_connection_failure');
+  expect(
+    result.timeline
+      .filter(({ type }) => type === 'mcp.observation')
+      .every(({ observations }) => observations['origin'] === 'probe'),
+  ).toBe(true);
+});

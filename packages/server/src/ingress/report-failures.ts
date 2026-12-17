@@ -147,6 +147,7 @@ export function reportToolInformation(events: Event[]) {
       const data = eventData(event);
       return (
         event.type === 'mcp.observation' &&
+        data['origin'] !== 'probe' &&
         data['previousState'] === 'idle' &&
         (data['state'] === 'needs auth' || data['state'] === 'unavailable')
       );
@@ -176,6 +177,7 @@ export function reportFailures(events: Event[]) {
         if (type !== 'mcp.observation' || !data || typeof data !== 'object' || Array.isArray(data))
           return false;
         return (
+          data['origin'] !== 'probe' &&
           data['previousState'] === 'ready' &&
           (data['state'] === 'unavailable' || data['state'] === 'needs auth')
         );

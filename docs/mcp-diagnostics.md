@@ -18,6 +18,14 @@ HTTP or protocol code when available. Closure alone has neither.
 | `call / response_received` | The SDK returned a response. This alone does not establish a successful tool outcome. |
 | `shutdown / client_closed` | The local owner closed the client. The cached state is not a new connectivity claim. |
 
+A settings status check (the settings page, a saved-connection check) opens its
+own short-lived client. Its observations carry `origin: "probe"` and join the
+log of the active conversation, so a probe is never mistaken for a reconnect of
+the conversation's own connection. A probe starts from `idle`, ends with
+`shutdown / client_closed`, and never makes a report FAIL. Without an active
+conversation the evidence is dropped. `ovh mcp list` has no conversation and
+stays unlogged.
+
 Status reads and cached catalogs do not create connection attempts. A successful
 read can show activity on an existing connection, but only completed negotiation
 records a new connection. An error notification that leaves the cached state

@@ -10,7 +10,7 @@ import type { RequestIdentity } from '../ingress/credentials';
 import { mcpRuntime } from '../platform/mcp-runtime';
 import { mcpGrantProbeWaitMs } from '../platform/mcp-grant-lock';
 import type { configuration } from './configuration';
-import { probeMcp } from './mcp-account';
+import { probeMcp, type ProbeSink } from './mcp-account';
 import { browserMcpLogin } from './mcp-browser-login';
 import { mcpConnectionRevision, sameMcpSource, type McpConnections } from './mcp-connections';
 import { listMcpSettings, mcpTarget } from './mcp-settings-list';
@@ -25,6 +25,7 @@ interface McpRuntimeSettings {
     enabled: boolean,
   ): { status: string | undefined; tools: McpReloadedTool[] | undefined };
   withdrawMcpTools(name: string): ReturnType<Reload>;
+  recordMcpProbe: ProbeSink;
 }
 interface ReloadRuntimes {
   id(): SessionId;
@@ -36,6 +37,7 @@ async function checkSavedConnection(
   source: McpSource | undefined,
   revision: string,
   signal: AbortSignal,
+  record?: ProbeSink,
 ) {
   const target = mcpTarget(source);
   if (
@@ -50,6 +52,7 @@ async function checkSavedConnection(
     source,
     runtime,
     AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+    record,
   );
   return { status, target };
 }
@@ -65,6 +68,10 @@ export function mcpSettings(
   const runtimeUse = <R>(operation: (runtime: McpRuntimeSettings) => R) => {
     const runtimes = active();
     return runtimes?.use(runtimes.id(), operation);
+  };
+  // Without an active conversation there is no log to join, so the evidence is dropped.
+  const record: ProbeSink = (event) => {
+    runtimeUse((runtime) => runtime.recordMcpProbe(event));
   };
   const savedChange = async (loaded: Loaded, name: string, withdraw: boolean) => {
     const tools = withdraw
@@ -84,6 +91,7 @@ export function mcpSettings(
         ...(await listMcpSettings(current(), connections, {
           canManage,
           view: (name, enabled) => runtimeUse((runtime) => runtime.mcpStatus(name, enabled)),
+          record,
         })),
       };
     },
@@ -103,7 +111,7 @@ export function mcpSettings(
     checkSaved({ server, revision }, signal) {
       const loaded = current();
       const source = connections.saved(loaded).entries.get(server);
-      return checkSavedConnection(loaded, source, revision, signal);
+      return checkSavedConnection(loaded, source, revision, signal, record);
     },
     ...login.control,
     async reloadTools(name, signal) {
