@@ -157,7 +157,8 @@ export function SetupGate({
   const { api, env } = ports;
   const { status, setStatus, failure, retry } = useSetupStatus(api);
   useEffect(() => {
-    if (status?.preloadVoiceDetector && isWorkingView(env.route.path())) ports.warmVoiceDetector?.();
+    if (status?.preloadVoiceDetector && isWorkingView(env.route.path()))
+      ports.warmVoiceDetector?.();
   }, [status, env, ports]);
   const [progress, setProgress] = useState(() => env.readSetupProgress());
   const [result, setResult] = useState<SetupResult>();

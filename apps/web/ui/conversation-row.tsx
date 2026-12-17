@@ -248,7 +248,8 @@ export function ConversationRow({
 }) {
   const status = actions.download.statuses[conversation.id] ?? 'idle';
   const [copied, setCopied] = useState<'done' | 'failed'>();
-  const copyLink = async (id: string) => setCopied((await actions.copyLink(id)) ? 'done' : 'failed');
+  const copyLink = async (id: string) =>
+    setCopied((await actions.copyLink(id)) ? 'done' : 'failed');
   return (
     <li>
       <div className={cn('group flex items-center rounded-lg hover:bg-soft', current && 'bg-soft')}>
@@ -290,10 +291,7 @@ export function ConversationRow({
       >
         {downloadStatus[status]}
       </p>
-      <p
-        role="status"
-        className={copied === 'failed' ? 'px-3 pb-2 text-xs text-bad' : 'sr-only'}
-      >
+      <p role="status" className={copied === 'failed' ? 'px-3 pb-2 text-xs text-bad' : 'sr-only'}>
         {copied === 'done' && 'Link copied.'}
         {copied === 'failed' && 'Could not copy the link. Try Copy link again.'}
       </p>

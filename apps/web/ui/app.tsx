@@ -113,9 +113,7 @@ function Content(props: ContentProps) {
     return (
       <ConversationUnavailable
         start={ws.home}
-        {...(ws.signInNeeded
-          ? { signIn: () => route.navigate(signInPath(route.path())) }
-          : {})}
+        {...(ws.signInNeeded ? { signIn: () => route.navigate(signInPath(route.path())) } : {})}
       />
     );
   return <ConversationContent {...props} />;

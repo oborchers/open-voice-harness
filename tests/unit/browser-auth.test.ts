@@ -105,7 +105,12 @@ test('sign-in returns to the settings page that started it', async () => {
     expect(page).toContain(`href="/auth/login?returnTo=${encodeURIComponent(conversation)}"`);
     expect(await locationAfterSignIn(conversation)).toBe(conversation);
     // Only a well-formed conversation ID is a place to return to.
-    for (const target of ["/c/conv_01J8Z3Q4M5N6P7R8S9T0V1W2X","/c/conv_01j8z3q4m5n6p7r8s9t0v1w2x3","/c/conv_01J8Z3Q4M5N6P7R8S9T0V1W2X3/x","/c/"]) {
+    for (const target of [
+      '/c/conv_01J8Z3Q4M5N6P7R8S9T0V1W2X',
+      '/c/conv_01j8z3q4m5n6p7r8s9t0v1w2x3',
+      '/c/conv_01J8Z3Q4M5N6P7R8S9T0V1W2X3/x',
+      '/c/',
+    ]) {
       expect(await locationAfterSignIn(target)).toBe('/');
       expect(await f.auth.authorize(f.request(target))!.text()).not.toContain('returnTo=');
     }

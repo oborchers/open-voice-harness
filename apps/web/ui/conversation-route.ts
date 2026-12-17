@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BrowserEnv } from '../platform/browser';
-import { conversationAt, conversationPath, isConversationId, isSettingsPath } from '../platform/paths';
+import {
+  conversationAt,
+  conversationPath,
+  isConversationId,
+  isSettingsPath,
+} from '../platform/paths';
 import type { HistoryTarget } from './hooks';
 
 type Route = BrowserEnv['route'];

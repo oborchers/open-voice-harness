@@ -26,7 +26,9 @@ export async function webAsset(request: Request, root?: string): Promise<Respons
   if (request.method !== 'GET') return undefined;
   const path = new URL(request.url).pathname;
   const view =
-    path === '/' || /^\/settings(\/[a-z-]+)?$/.test(path) || /^\/c\/[A-Za-z0-9_-]{1,64}$/.test(path);
+    path === '/' ||
+    /^\/settings(\/[a-z-]+)?$/.test(path) ||
+    /^\/c\/[A-Za-z0-9_-]{1,64}$/.test(path);
   const name = view ? 'index.html' : path.slice(1);
   if (
     !/^(index\.html|manifest\.webmanifest|icons\/ovh-(180|192|512)\.png|client\.js|client\.css|worklet\.js|ASSET-LICENSES\.txt|vad\/silero_vad_v6\.3\.onnx|ort\/ort-wasm-simd-threaded\.(mjs|wasm)|earcons\/(ready|ended|lost|restored|standby|wake)\.wav)$/.test(

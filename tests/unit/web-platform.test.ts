@@ -701,6 +701,11 @@ test('settings opened by a direct visit lead home to the start view or the view 
   expect(signInPath('/c/conv_00000000000000000000000003')).toBe(
     '/auth/login?returnTo=%2Fc%2Fconv_00000000000000000000000003',
   );
-  for (const path of ['/c/short', '/c/conv_00000000000000000000000003/x', '/c/', 'https://example.test/'])
+  for (const path of [
+    '/c/short',
+    '/c/conv_00000000000000000000000003/x',
+    '/c/',
+    'https://example.test/',
+  ])
     expect(signInPath(path)).toBe('/auth/login');
 });
