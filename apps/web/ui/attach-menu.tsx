@@ -1,10 +1,17 @@
 import { Camera, FileText, Image, Plus } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
 import { useRef } from 'react';
-import { IconButton } from './button';
 
 const item =
-  'flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-3 text-sm outline-none data-highlighted:bg-line';
+  'flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-3 text-sm outline-none data-disabled:cursor-default data-disabled:opacity-50 data-highlighted:bg-line';
+
+/** An action that does not attach anything and is needed rarely. */
+export interface RareAction {
+  label: string;
+  icon: LucideIcon;
+  run: () => void;
+}
 
 function Picker({
   input,
@@ -37,72 +44,79 @@ function Picker({
   );
 }
 
-/** A touch device offers camera, photos and files; elsewhere the file dialog opens at once. */
+/** The plus opens a menu with camera (touch only), photos, files and the rare actions. */
 export function AttachMenu({
   touch,
   accept,
   disabled,
   add,
+  actions = [],
 }: {
   touch: boolean;
   accept: string | undefined;
   disabled: boolean;
   add: (files: File[]) => void;
+  actions?: RareAction[];
 }) {
   const files = useRef<HTMLInputElement>(null);
   const photos = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
   const off = disabled || !accept;
-  const trigger = (
-    <IconButton
-      label="Add attachment"
-      disabled={off}
-      {...(touch ? {} : { onClick: () => files.current!.click() })}
-    >
-      <Plus className="size-5" />
-    </IconButton>
-  );
   return (
     <>
       <Picker input={files} label="Choose files" accept={accept ?? ''} add={add} />
-      {touch ? (
-        <>
-          <Picker input={photos} label="Choose photos" accept="image/*" add={add} />
-          <Picker input={camera} label="Take a photo" accept="image/*" camera add={add} />
-          <DropdownMenu.Root>
-            <DropdownMenu.Trigger asChild disabled={off}>
-              <button
-                type="button"
-                aria-label="Add attachment"
-                className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted hover:bg-soft hover:text-ink disabled:cursor-default disabled:opacity-50"
+      <Picker input={photos} label="Choose photos" accept="image/*" add={add} />
+      <Picker input={camera} label="Take a photo" accept="image/*" camera add={add} />
+      <DropdownMenu.Root>
+        <DropdownMenu.Trigger asChild disabled={off && !actions.length}>
+          <button
+            type="button"
+            aria-label="Add attachment"
+            className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted hover:bg-soft hover:text-ink disabled:cursor-default disabled:opacity-50"
+          >
+            <Plus className="size-5" />
+          </button>
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content
+            side="top"
+            align="start"
+            sideOffset={8}
+            collisionPadding={16}
+            className="z-50 min-w-52 rounded-xl border border-line bg-menu p-1 shadow-lg"
+          >
+            {touch && (
+              <DropdownMenu.Item
+                className={item}
+                disabled={off}
+                onSelect={() => camera.current!.click()}
               >
-                <Plus className="size-5" />
-              </button>
-            </DropdownMenu.Trigger>
-            <DropdownMenu.Portal>
-              <DropdownMenu.Content
-                side="top"
-                align="start"
-                // Clears the input row, which reaches above the plus itself.
-                sideOffset={16}
-                className="z-50 min-w-48 rounded-xl border border-line bg-menu p-1 shadow-lg"
-              >
-                <DropdownMenu.Item className={item} onSelect={() => camera.current!.click()}>
-                  <Camera className="size-5 text-muted" /> Camera
-                </DropdownMenu.Item>
-                <DropdownMenu.Item className={item} onSelect={() => photos.current!.click()}>
-                  <Image className="size-5 text-muted" /> Photos
-                </DropdownMenu.Item>
-                <DropdownMenu.Item className={item} onSelect={() => files.current!.click()}>
-                  <FileText className="size-5 text-muted" /> Files
-                </DropdownMenu.Item>
-              </DropdownMenu.Content>
-            </DropdownMenu.Portal>
-          </DropdownMenu.Root>
-        </>
-      ) : (
-        trigger
-      )}
+                <Camera className="size-5 text-muted" /> Camera
+              </DropdownMenu.Item>
+            )}
+            <DropdownMenu.Item
+              className={item}
+              disabled={off}
+              onSelect={() => photos.current!.click()}
+            >
+              <Image className="size-5 text-muted" /> Photos
+            </DropdownMenu.Item>
+            <DropdownMenu.Item
+              className={item}
+              disabled={off}
+              onSelect={() => files.current!.click()}
+            >
+              <FileText className="size-5 text-muted" /> Files
+            </DropdownMenu.Item>
+            {actions.length > 0 && <DropdownMenu.Separator className="my-1 h-px bg-line" />}
+            {actions.map(({ label, icon: Icon, run }) => (
+              <DropdownMenu.Item key={label} className={item} onSelect={run}>
+                <Icon className="size-5 text-muted" /> {label}
+              </DropdownMenu.Item>
+            ))}
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>
     </>
   );
 }
