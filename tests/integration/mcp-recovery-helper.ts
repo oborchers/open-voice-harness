@@ -11,6 +11,7 @@ export function recoveryPeer() {
   let dropReply = false;
   let descriptors = [tool('echo')];
   let listGate: Promise<void> | undefined;
+  let listStarted: (() => void) | undefined;
   const listener = Bun.serve({
     hostname: '127.0.0.1',
     port: 0,
@@ -56,6 +57,7 @@ export function recoveryPeer() {
       }
       if (call.method === 'tools/list') {
         counts.list++;
+        listStarted?.();
         await listGate;
         return reply({
           tools: [descriptors[call.params?.cursor ? 1 : 0]].filter(Boolean),
@@ -91,6 +93,9 @@ export function recoveryPeer() {
     },
     holdList: (gate: Promise<void>) => {
       listGate = gate;
+      const started = Promise.withResolvers<void>();
+      listStarted = started.resolve;
+      return started.promise;
     },
     async expire(status: () => JsonValue) {
       expect(closeStream).toBeDefined();

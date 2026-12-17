@@ -223,3 +223,141 @@ responsesModel="fixture"`,
   expect(f.healthy.counts.call).toBe(1);
   expect(f.peer.counts.call).toBe(1);
 });
+
+test('a direct call joining on page two keeps its handler and its own permission check', async () => {
+  const f = fixture();
+  const app = launch(f.options);
+  await app.mcp.discover('remote');
+  await f.peer.expire(() => app.mcp.list());
+  expect(app.tools.definitions().map(({ name }) => name)).not.toContain('remote__echo');
+  f.peer.catalog([tool('first'), tool('echo')]);
+  const release = Promise.withResolvers<void>();
+  let page = 0;
+  const discovery = app.mcp.discover.bind(app.mcp);
+  const started = Promise.withResolvers<void>();
+  // Hold page two after page one has replaced the active catalog.
+  const { spyOn } = await import('bun:test');
+  const held = spyOn(app.mcp, 'discover').mockImplementation(async (...args) => {
+    if (++page === 2) {
+      started.resolve();
+      await release.promise;
+    }
+    return discovery(...args);
+  });
+  try {
+    const first = app.tools.invoke('mcp_call', { name: 'remote__echo', arguments: '{}' });
+    await started.promise;
+    const second = app.tools.invoke('remote__echo', {});
+    release.resolve();
+    expect((await Promise.all([first, second])).map(outcome)).toMatchObject([
+      { status: 'succeeded' },
+      { status: 'succeeded' },
+    ]);
+    expect(f.peer.counts).toMatchObject({ initialize: 2, list: 3, call: 2 });
+  } finally {
+    held.mockRestore();
+    release.resolve();
+  }
+});
+
+test('cancelling the first caller does not cancel another authorized recovery waiter', async () => {
+  const f = fixture();
+  const app = launch(f.options);
+  await app.mcp.discover('remote');
+  await f.peer.expire(() => app.mcp.list());
+  const release = Promise.withResolvers<void>();
+  const started = f.peer.holdList(release.promise);
+  const firstSignal = new AbortController();
+  const first = app.tools
+    .invoke(
+      'mcp_call',
+      { name: 'remote__echo', arguments: '{}' },
+      undefined,
+      true,
+      firstSignal.signal,
+    )
+    .then(
+      () => 'unexpected success',
+      () => 'cancelled',
+    );
+  await started;
+  const second = app.tools.invoke('mcp_call', { name: 'remote__echo', arguments: '{}' });
+  // Allow the second caller's independent action permission check to complete.
+  await Bun.sleep(5);
+  firstSignal.abort();
+  expect(await first).toBe('cancelled');
+  release.resolve();
+  expect(outcome(await second).status).toBe('succeeded');
+  expect(f.peer.counts).toMatchObject({ initialize: 2, list: 2, call: 1 });
+});
+
+test.each(['arguments', 'schema'])(
+  'invalid local %s are explicitly not sent after recovery',
+  async (invalid) => {
+    const f = fixture();
+    const app = launch(f.options);
+    if (invalid === 'schema') {
+      const descriptor = tool('echo');
+      Object.assign(descriptor.inputSchema, {
+        type: 'object',
+        $schema: 'https://invalid.example/schema',
+      });
+      f.peer.catalog([descriptor]);
+    }
+    await app.mcp.discover('remote');
+    await f.peer.expire(() => app.mcp.list());
+    const result = outcome(
+      await app.tools.invoke('mcp_call', {
+        name: 'remote__echo',
+        arguments: invalid === 'arguments' ? '{"extra":true}' : '{}',
+      }),
+    );
+    expect(result).toMatchObject({ status: 'failed', result: { delivery: 'not_sent' } });
+    expect(f.peer.counts).toMatchObject({ initialize: 2, list: 2, call: 0 });
+  },
+);
+
+test.each(['same account', 'different account'])(
+  'OAuth recovery with %s preserves only the matching permission identity',
+  async (account) => {
+    const options = workspace();
+    const peer = httpPeer({ oauth: true, tools: [tool('echo')] });
+    put(
+      join(options.home, 'mcp.toml'),
+      `config_version=1
+[servers.remote]
+transport="http"
+url="${peer.url}"
+oauth=true`,
+    );
+    const app = launch(options);
+    expect(await app.mcp.discover('remote')).toMatchObject({ status: 'needs auth' });
+    const login = (await app.mcp.login('remote')) as { authorizationUrl: string };
+    await fetch(login.authorizationUrl);
+    await app.mcp.discover('remote');
+    const { mcpRuntime } = await import('../../packages/server/src/platform/mcp-runtime');
+    const runtime = mcpRuntime(options.cwd, join(options.home, 'state'));
+    const grant = runtime.readGrant('remote') as Record<
+      string,
+      import('@ovh/core/contracts').JsonValue
+    >;
+    // Simulate externally renewed tokens or a newly signed-in account before the new access.
+    runtime.writeGrant('remote', {
+      ...grant,
+      ...(account === 'different account'
+        ? { accountId: 'other-fixture-account' }
+        : { expiresAt: 1 }),
+    });
+    const result = outcome(await app.tools.invoke('remote__echo', {}));
+    expect(peer.counts.list).toBe(2);
+    if (account === 'same account') {
+      expect(result.status).toBe('succeeded');
+      expect(peer.counts.call).toBe(1);
+    } else {
+      expect(result).toMatchObject({ status: 'failed', result: { delivery: 'not_sent' } });
+      expect(peer.counts.call).toBe(0);
+      expect(outcome(await app.tools.invoke('remote__echo', {})).status).toBe('succeeded');
+      expect(peer.counts.call).toBe(1);
+    }
+  },
+);

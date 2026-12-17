@@ -1,5 +1,4 @@
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
-import type { ValidateFunction } from 'ajv';
 import type {
   Digest,
   JsonValue,
@@ -23,7 +22,12 @@ import type {
 import { plainMcpServer } from '@ovh/core/contracts';
 import { mcpDefinitions } from './generated/mcp';
 import type { Tools } from './registry';
-import { mcpProjection } from './mcp-projection';
+import {
+  mcpProjection,
+  forgetMcpRoutes,
+  clearInvalidatedMcpRoutes,
+  type McpRoute as Route,
+} from './mcp-projection';
 import { McpResults, mcpValue } from './mcp-limits';
 import { McpClient } from './mcp-client';
 import { mcpTaskReceipt } from './mcp-july';
@@ -44,16 +48,6 @@ function selectedTool(config: McpServerConfig, name: string): boolean {
     (!config.enabled_tools || config.enabled_tools.includes(name)) &&
     !config.disabled_tools?.includes(name)
   );
-}
-interface Route {
-  server: McpClient;
-  tool: string;
-  displayName?: string;
-  description: string | undefined;
-  schema: Tool['inputSchema'];
-  approvalKey: string;
-  projectedBytes: number;
-  validate?: ValidateFunction;
 }
 type CatalogTool = Pick<McpReloadedTool, 'name' | 'qualifiedName'>;
 
@@ -158,21 +152,7 @@ export class McpTools implements McpCall {
     this.completeCatalogs.delete(server);
     this.directBytes.delete(server);
     server.source.qualifiedNames = [];
-    if (!recoverable) {
-      for (const [name, route] of this.invalidated) {
-        if (route.server !== server) continue;
-        this.registry?.removeTool(name, this.source(name));
-        this.invalidated.delete(name);
-      }
-    }
-    for (const [name, route] of this.routes) {
-      if (route.server !== server) continue;
-      if (recoverable) {
-        this.registry?.withdrawTool(name, this.source(name));
-        this.invalidated.set(name, route);
-      } else this.registry?.removeTool(name, this.source(name));
-      this.routes.delete(name);
-    }
+    forgetMcpRoutes(server, this.routes, this.invalidated, this.registry, recoverable);
   }
   private publish(server: McpClient, descriptors: Tool[], previousRoutes = this.routes): JsonValue {
     const tools: JsonValue[] = [];
@@ -189,7 +169,7 @@ export class McpTools implements McpCall {
         this.registry?.removeTool(name, this.source(name));
         projectedNames.delete(name);
       }
-      const approvalKey = `${name}@${this.runtime.digest.hash(JSON.stringify(tool))}`;
+      const approvalKey = `${name}@${this.runtime.digest.hash(JSON.stringify([tool, server.taskEndpoint(), server.taskAccount()]))}`;
       const source = `mcp:${server.source.name}/${tool.name}`;
       const { descriptor, displayName, externalDescription, native, bytes, supported } =
         mcpProjection(server, tool, name, this.registry, {
@@ -243,8 +223,10 @@ export class McpTools implements McpCall {
     const nextCursor = page.nextCursor;
     if (cursor !== undefined && nextCursor === cursor)
       return { status: 'failed', reason: 'MCP repeated cursor' };
-    if (cursor === undefined) this.forget(server);
+    if (cursor === undefined) this.forget(server, this.recovery.active(server));
     const catalog = this.publish(server, page.tools);
+    if (!nextCursor)
+      clearInvalidatedMcpRoutes(server, this.routes, this.invalidated, this.registry);
     return {
       ...(this.results.pack(catalog, `mcp:${name}/tools/list`) as Record<string, JsonValue>),
       server: name,
@@ -432,11 +414,17 @@ export class McpTools implements McpCall {
       return {
         status: 'failed',
         delivery: 'not_sent',
-        reason: 'MCP tool definition changed during approval',
+        reason: 'MCP tool definition or account changed during approval',
       };
     const validate = this.validation.get(route);
-    if (!validate) return { status: 'failed', reason: 'Invalid or unsupported MCP input schema' };
-    if (!validate(input)) return { status: 'failed', reason: 'Invalid MCP arguments' };
+    if (!validate)
+      return {
+        status: 'failed',
+        delivery: 'not_sent',
+        reason: 'Invalid or unsupported MCP input schema',
+      };
+    if (!validate(input))
+      return { status: 'failed', delivery: 'not_sent', reason: 'Invalid MCP arguments' };
     const userTranscript = route.server.transcriptProofEnabled ? context.userTranscript : undefined;
     const result =
       context.voiceCallId && this.tasks

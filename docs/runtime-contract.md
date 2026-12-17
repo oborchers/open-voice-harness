@@ -2356,10 +2356,14 @@ cancellation scope is the harness session, so provider-generation changes do
 not discard a pending background result. Voice calls retain generation fencing. Include
 `mcp_call` in the profile tool allowlist for external agents.
 After a lost HTTP session, the next authorized access to a previously discovered
-function rediscovers only its server. Concurrent accesses share that catalog
-read. Discovery still requires the profile permission and hooks. Recovery
-validates the new schema and checks the definition fingerprint against the
-permission decision for that call. A changed definition or removed tool leaves
+function rediscovers only its server. Concurrent accesses share one catalog
+read and its discovery permission decision. Each action still passes its own
+permission check. Cancelling one caller does not cancel other waiters. The
+catalog read is cancelled when no callers remain. Discovery still requires the
+profile permission and hooks. Recovery validates the new schema and checks the
+definition, endpoint and account fingerprint against the permission decision
+for that call. OAuth token renewal within the same account preserves that
+identity. Signing in to another account requires a new action permission check. A changed definition or removed tool leaves
 the action unsent. A new call must pass the current permission checks.
 Previously offered direct functions retain a guarded recovery handler while
 their stale declarations are absent from new catalogs.

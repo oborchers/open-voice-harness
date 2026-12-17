@@ -8,10 +8,15 @@ function fields(value: JsonValue): Record<string, JsonValue> {
 }
 
 type Discover = (server: string, signal?: AbortSignal, cursor?: string) => Promise<JsonValue>;
+interface Recovery {
+  controller: AbortController;
+  work: Promise<JsonValue | undefined>;
+  users: number;
+}
 
 /** Coalesce catalog reads only. A recovery never stores or repeats an action. */
 export class McpRecovery {
-  private readonly pending = new Map<McpClient, Promise<JsonValue | undefined>>();
+  private readonly pending = new Map<McpClient, Recovery>();
   constructor(
     private readonly discover: Discover,
     private readonly gate?: ToolInvocation,
@@ -19,14 +24,22 @@ export class McpRecovery {
   active(server: McpClient): boolean {
     return this.pending.has(server);
   }
-  recover(server: McpClient, signal?: AbortSignal): Promise<JsonValue | undefined> {
-    const pending = this.pending.get(server);
-    if (pending) return pending;
-    const recovery = this.recoverCatalog(server, signal).finally(() => {
-      this.pending.delete(server);
-    });
-    this.pending.set(server, recovery);
-    return recovery;
+  async recover(server: McpClient, signal?: AbortSignal): Promise<JsonValue | undefined> {
+    signal?.throwIfAborted();
+    let pending = this.pending.get(server);
+    if (!pending || pending.controller.signal.aborted) {
+      const controller = new AbortController();
+      const recovery: Recovery = {
+        controller,
+        users: 0,
+        work: this.recoverCatalog(server, controller.signal).finally(() => {
+          if (this.pending.get(server) === recovery) this.pending.delete(server);
+        }),
+      };
+      this.pending.set(server, recovery);
+      pending = recovery;
+    }
+    return waitForRecovery(pending, signal);
   }
   private async recoverCatalog(server: McpClient, signal?: AbortSignal) {
     const cursors = new Set<string>();
@@ -58,6 +71,19 @@ export class McpRecovery {
         cursors.add(cursor);
       }
     } while (cursor !== null);
+  }
+}
+
+async function waitForRecovery(recovery: Recovery, signal?: AbortSignal) {
+  recovery.users++;
+  const cancelled = Promise.withResolvers<never>();
+  const abort = () => cancelled.reject(signal?.reason);
+  signal?.addEventListener('abort', abort, { once: true });
+  try {
+    return await Promise.race([recovery.work, cancelled.promise]);
+  } finally {
+    signal?.removeEventListener('abort', abort);
+    if (--recovery.users === 0) recovery.controller.abort();
   }
 }
 
