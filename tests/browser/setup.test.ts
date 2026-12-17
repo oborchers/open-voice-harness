@@ -499,7 +499,7 @@ async function testFirstExchange(page: Page, name: string, app: SetupRuntime) {
   await screenshot(page, name, '07-answered');
   await page.getByRole('button', { name: 'Mute microphone' }).click();
   await page.getByRole('button', { name: 'Unmute microphone' }).click();
-  await page.getByRole('button', { name: 'Interrupt' }).waitFor();
+  await page.getByRole('button', { name: 'Sound', exact: true }).waitFor();
   await endCall(page);
   await page.getByRole('heading', { name: 'Add your coding agents' }).waitFor();
   await page.reload();

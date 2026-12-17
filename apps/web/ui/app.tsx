@@ -339,7 +339,8 @@ function WorkspaceView({ ports, theme, ws, setupHint, finishAgents }: WorkspaceV
           {setupHint}
           <AnswerNotice {...answerFeedback} />
           <Content
-            {...{ ws, panels, ports, answer, auth, livePreferences, activeConversation, dock }}
+            {...{ ws, panels, ports, answer, auth, livePreferences, activeConversation }}
+            dock={inSettings ? null : dock}
             setupPanel={
               finishAgents && !fitted && <SetupAgents ports={ports} finish={finishAgents} />
             }

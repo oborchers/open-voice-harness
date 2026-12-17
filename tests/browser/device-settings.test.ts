@@ -290,7 +290,15 @@ async function exerciseLocalTools(page: Page) {
 async function startCallFromSettings(page: Page) {
   await page.getByRole('button', { name: 'Back to app', exact: true }).click();
   await page.getByRole('button', { name: 'Start conversation', exact: true }).click();
-  await page.getByRole('region', { name: 'Current call' }).getByText('Call in progress').waitFor();
+  await page
+    .getByRole('region', { name: 'Current call' })
+    .getByRole('button', { name: /^(End call|Cancel)$/ })
+    .waitFor();
+  // The server reports the call ready once the provider has opened.
+  for (let tries = 0; (await currentCall(page))?.state !== 'ready'; tries++) {
+    if (tries > 75) throw new Error('The call never became ready');
+    await page.waitForTimeout(100);
+  }
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Voice and preferences', exact: true }).click();
   await page.getByRole('link', { name: 'Device', exact: true }).click();
@@ -418,11 +426,10 @@ implementation="manual"
       expect((await currentCall(main))?.id).toBe(call.id);
       expect(provider.evidence()).toMatchObject({ opens: 1, starts: 1, providerErrors: [] });
 
-      await main.getByRole('button', { name: 'Open call view' }).click();
-      const callView = main.getByRole('dialog', { name: 'Call view' });
-      await callView.getByRole('button', { name: 'End call', exact: true }).click();
-      await callView.getByText('Call ended', { exact: true }).waitFor();
-      await callView.getByRole('button', { name: 'History', exact: true }).click();
+      await main.getByRole('button', { name: 'End call', exact: true }).click();
+      await main
+        .getByRole('button', { name: 'End call', exact: true })
+        .waitFor({ state: 'hidden' });
       await main.goto(runtime.url + 'settings/device');
       await devicesChanged(main, true, true);
       await microphone.filter({ hasText: 'Saved microphone unavailable' }).waitFor();

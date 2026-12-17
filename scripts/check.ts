@@ -112,6 +112,7 @@ run(['bun', 'test', 'tests/browser/remote-oauth.test.ts']);
 run(['bun', 'test', 'tests/browser/setup.test.ts']);
 run(['bun', 'test', 'tests/browser/context-ring.test.ts']);
 run(['bun', 'test', 'tests/browser/call-control.test.ts']);
+run(['bun', 'test', 'tests/browser/call-dock.test.ts']);
 run(['bun', 'test', 'tests/browser/tool-groups.test.ts']);
 run(['bun', 'test', 'tests/browser/settings.test.ts']);
 run(['bun', 'test', 'tests/browser/live-model-selection.test.ts']);

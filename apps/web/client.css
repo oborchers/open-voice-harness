@@ -308,6 +308,15 @@
   .call-dock-stop span {
     display: none;
   }
+  .dock-stack:has(.call-dock) textarea {
+    max-height: 3rem;
+  }
+  .dock-stack:has(.call-dock) .composer {
+    padding-top: 0.25rem;
+  }
+  .call-dock {
+    padding-bottom: max(0.25rem, env(safe-area-inset-bottom));
+  }
   .call-dock-disc {
     width: 2.75rem;
     height: 2.75rem;
@@ -322,6 +331,15 @@
 @container call-workspace (min-width: 35rem) and (max-height: 30rem) {
   [data-drop]:has(.call-dock) {
     padding-right: 7rem;
+  }
+  .dock-stack:has(.call-dock) textarea {
+    max-height: 3rem;
+  }
+  .dock-stack:has(.call-dock) .composer {
+    padding-top: 0.25rem;
+  }
+  .call-dock {
+    padding-bottom: max(0.25rem, env(safe-area-inset-bottom));
   }
   .call-dock {
     position: absolute;
