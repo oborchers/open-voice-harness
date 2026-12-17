@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import { callConversation, inbox as inboxSeed, otherConversation, seed } from './data';
 import type { Conversation, Item } from './data';
-import { Overview } from './overview';
+import { DesktopOverview, Overview } from './overview';
 
 type Variant = 'a' | 'b' | 'c';
 type Pop = { kind: 'plus' | 'model' | 'more' | 'usage'; rect: DOMRect | null } | null;
@@ -69,8 +69,9 @@ function preset(name: string | null, variant: Variant): Partial<State> {
 }
 
 function parse() {
-  const [, variant, c, id] = location.pathname.split('/');
-  return { variant: variant as Variant, id: c === 'c' ? id : undefined };
+  const [, base = 'a', c, id] = location.pathname.split('/');
+  // /a1, /a2 and /a3 place the call buttons of variant A differently on desktop. Phones stay the same.
+  return { base, variant: base[0] as Variant, dock: base[1] ?? '', id: c === 'c' ? id : undefined };
 }
 
 function useProto() {
@@ -87,12 +88,12 @@ function useProto() {
     addEventListener('popstate', back);
     return () => removeEventListener('popstate', back);
   }, []);
-  const { variant, id } = route;
+  const { base, variant, dock, id } = route;
   const viewed = s.conversations.find((entry) => entry.id === id);
   const here = !!s.call && s.call.conversation === id;
   /** Reading another conversation changes the address only. The call and the selection stay. */
   const open = (next: string | undefined, patch: Partial<State> = {}) => {
-    history.pushState(null, '', next ? `/${variant}/c/${next}` : `/${variant}`);
+    history.pushState(null, '', next ? `/${base}/c/${next}` : `/${base}`);
     setRoute(parse());
     set({ pop: null, panel: null, draft: '', image: false, ...patch });
   };
@@ -114,7 +115,7 @@ function useProto() {
   };
   const toggle = (kind: NonNullable<Pop>['kind']) => (event: { currentTarget: HTMLElement }) =>
     set({ pop: s.pop?.kind === kind ? null : { kind, rect: event.currentTarget.getBoundingClientRect() } });
-  return { s, set, variant, id, viewed, here, open, start, end, goToCall, send, toggle };
+  return { s, set, variant, dock, id, viewed, here, open, start, end, goToCall, send, toggle };
 }
 type Proto = ReturnType<typeof useProto>;
 
@@ -494,11 +495,12 @@ function VariantA({ p }: { p: Proto }) {
   const { s, set, here } = p;
   const away = !!s.call && !here;
   return (
-    <main className={`a ${s.call ? 'on-call' : ''} ${s.typing ? 'typing' : ''}`}>
+    <main className={`a ${p.dock && `d${p.dock}`} ${s.call ? 'on-call' : ''} ${s.typing ? 'typing' : ''}`}>
       <Header p={p} middle={s.call && <div className="rail-status"><Status p={p} /><StopButton p={p} /></div>} />
       <Transcript p={p} />
-      {away && <Elsewhere p={p} />}
+      {away && p.dock !== '2' && <Elsewhere p={p} />}
       <div className="bottom">
+        {away && p.dock === '2' && <Elsewhere p={p} />}
         {(!s.call || here) && (p.viewed || !p.id) && <>
           <Composer p={p} />
           {s.call && !s.typing && <button type="button" className="write" onClick={() => set({ typing: true })}><Plus /><span>Write to the call</span></button>}
@@ -506,7 +508,7 @@ function VariantA({ p }: { p: Proto }) {
         {s.call && (
           <section className="dock" aria-label="Call">
             <StopButton p={p} />
-            <div className="dock-line"><Status p={p} short={s.typing} /></div>
+            <div className="dock-line"><Status p={p} short={s.typing || (innerWidth >= 900 && (p.dock === '1' || p.dock === '2'))} /></div>
             <div className="bigs">
               <MicButton p={p} /><SoundButton p={p} />
               {s.typing ? <span className="only-phone"><Big label="Hide message field" text="Done" icon={<KeyboardOff />} onClick={() => set({ typing: false })} /></span> : null}
@@ -517,6 +519,21 @@ function VariantA({ p }: { p: Proto }) {
         )}
       </div>
     </main>
+  );
+}
+
+/** Desktop position 3: one bar for the whole window. It names the conversation the call belongs to. */
+function CallBar({ p }: { p: Proto }) {
+  return (
+    <section className="callbar" aria-label="Call">
+      <div className="callbar-left">
+        <Status p={p} />
+        {p.here ? <span className="callbar-title">{shortTitle(p)}</span>
+          : <button type="button" className="callbar-title link" onClick={p.goToCall}><span>{shortTitle(p)}</span><b>Go to call</b></button>}
+      </div>
+      <div className="bigs"><MicButton p={p} /><SoundButton p={p} /><span className="more" data-pop="usage"><MoreButton p={p} /></span><EndButton p={p} /></div>
+      <div className="callbar-right"><StopButton p={p} /></div>
+    </section>
   );
 }
 
@@ -618,6 +635,7 @@ function App() {
         <View p={p} />
         <Panels p={p} />
       </div>
+      {p.dock === '3' && p.s.call && <CallBar p={p} />}
       <Popover p={p} />
     </div>
   );
@@ -625,4 +643,4 @@ function App() {
 
 const theme = new URLSearchParams(location.search).get('theme');
 if (theme) document.documentElement.dataset['theme'] = theme;
-createRoot(document.getElementById('root')!).render(/^\/[abc](\/|$)/.test(location.pathname) ? <App /> : <Overview />);
+createRoot(document.getElementById('root')!).render(/^\/[abc][123]?(\/|$)/.test(location.pathname) ? <App /> : location.pathname === '/a-desktop' ? <DesktopOverview /> : <Overview />);
