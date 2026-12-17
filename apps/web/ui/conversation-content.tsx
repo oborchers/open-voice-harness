@@ -1,0 +1,223 @@
+import { ShieldQuestion } from 'lucide-react';
+import { useState } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
+import { touchQuery } from '../platform/browser';
+import type { Answer } from './approval-card';
+import { Button } from './button';
+import { CallElsewhere } from './call-elsewhere';
+import { Composer } from './composer';
+import { ConversationUnavailable } from './conversation-unavailable';
+import { signInPath } from '../platform/network';
+import { DropZone } from './drop-zone';
+import { Home, type HomeAuth } from './home';
+import { useMedia } from './hooks';
+import type { Ports } from './hooks';
+import { type LivePreferences } from './live-preferences';
+import { Thread } from './thread';
+import { useInput } from './use-input';
+import type { Workspace } from './workspace';
+import { rareActions, type Panels } from './workspace-panels';
+
+function Waiting({ ws, panels }: { ws: Workspace; panels: Panels }) {
+  const first = ws.board.loose[0] ?? ws.board.tasks.flatMap((task) => task.approvals)[0];
+  return (
+    <>
+      {ws.working && (
+        <p role="status" className="self-start text-sm text-muted motion-safe:animate-pulse">
+          Working on it
+        </p>
+      )}
+      {first && !panels.tasksOpen && (
+        <button
+          type="button"
+          className="flex cursor-pointer items-center gap-2 self-start text-sm text-muted hover:text-ink"
+          onClick={panels.showTasks}
+        >
+          <ShieldQuestion className="size-4" /> Waiting for{' '}
+          {first.kind === 'permission' ? 'approval' : 'an answer'}
+        </button>
+      )}
+    </>
+  );
+}
+
+function HomeContent({
+  ws,
+  auth,
+  input,
+  attach,
+  elsewhere,
+  reported,
+}: {
+  ws: Workspace;
+  auth: HomeAuth;
+  input: ComponentProps<typeof Home>['input'];
+  attach: ComponentProps<typeof DropZone>['add'];
+  elsewhere: ReactNode;
+  reported: boolean;
+}) {
+  const connecting =
+    ws.state.phase === 'starting' || (ws.state.phase === 'reconnecting' && ws.awaitingCall);
+  return (
+    <DropZone add={ws.calling || reported ? undefined : attach}>
+      <Home
+        auth={auth}
+        input={input}
+        notice={ws.notice}
+        connecting={connecting}
+        busy={ws.calling || reported}
+        callReported={reported}
+        start={() => ws.start()}
+        cancel={ws.call.finish}
+      />
+      {!connecting && elsewhere}
+    </DropZone>
+  );
+}
+
+function callInView(ws: Workspace, activeConversation: string | undefined) {
+  const { calling, viewed, live, state, call } = ws;
+  const here = calling && (viewed === live || state.phase === 'starting');
+  return {
+    here,
+    writable:
+      !ws.destination?.unavailable &&
+      (here || (!calling && (!activeConversation || viewed === activeConversation))),
+    elsewhere: calling && live && !activeConversation && (
+      <CallElsewhere back={() => ws.open(live)} finish={call.finish} />
+    ),
+  };
+}
+
+/** The conversation in view, or a quiet page when it cannot be shown. */
+export function Content(props: ContentProps) {
+  const { ws, ports, answer, livePreferences, setupPanel, panels, auth } = props;
+  const { route } = ports.env;
+  // Every conversation's draft lives here, so the quiet page costs none of them.
+  const { draft, attach, asked } = useInput(ports, ws, answer);
+  const input = {
+    draft,
+    actions: rareActions(panels, Boolean(auth && auth !== 'signed-out' && !ws.signInRequired)),
+    ...(asked ? { asked } : {}),
+    touch: useMedia(ports, touchQuery),
+    livePreferences,
+  };
+  if (!setupPanel && ((ws.unavailable && !ws.target) || ws.signInNeeded))
+    return (
+      <ConversationUnavailable
+        start={ws.home}
+        {...(ws.signInNeeded ? { signIn: () => route.navigate(signInPath(route.path())) } : {})}
+      />
+    );
+  return <ConversationContent {...props} input={input} attach={attach} />;
+}
+
+function ConversationContent({
+  ws,
+  panels,
+  ports,
+  auth,
+  activeConversation,
+  setupPanel,
+  input,
+  attach,
+}: ContentProps & {
+  input: ComponentProps<typeof Home>['input'];
+  attach: ComponentProps<typeof DropZone>['add'];
+}) {
+  const { state, call, viewed, currentTyped } = ws;
+  const { here, writable, elsewhere } = callInView(ws, activeConversation);
+  const [stopError, setStopError] = useState<string>();
+  const stopMessage = () => {
+    if (!viewed || !currentTyped) return;
+    setStopError(undefined);
+    void ports.api.cancelMessage(viewed, currentTyped.id).catch(() => {
+      setStopError('The message could not be stopped. Try again.');
+    });
+  };
+  if (setupPanel) return setupPanel;
+  const warning = <CallWarning state={state} keepCall={call.keepCall} />;
+  if (!viewed)
+    return (
+      <>
+        {warning}
+        <HomeContent
+          {...{ ws, auth, input, attach, elsewhere }}
+          reported={activeConversation !== undefined}
+        />
+      </>
+    );
+  return (
+    <DropZone add={writable ? attach : undefined}>
+      {warning}
+      {(stopError ?? ws.notice) && (
+        <p role="alert" className="px-4 py-1 text-center text-sm text-warn">
+          {stopError ?? ws.notice}
+        </p>
+      )}
+      <Thread
+        key={viewed}
+        ports={ports}
+        files={ws.files}
+        items={ws.items}
+        destination={ws.destination}
+        openingResult={ws.target !== undefined}
+        inCall={here}
+        playing={state.playing === true}
+        sentCount={ws.sentCount}
+        empty={emptyText(ws, here)}
+        footer={<Waiting ws={ws} panels={panels} />}
+      />
+      {writable ? (
+        <Composer
+          {...input}
+          state={state}
+          inCall={here}
+          interrupt={() => call.stopPlayback()}
+          muted={ws.muted}
+          toggleMute={ws.toggleMute}
+          {...(currentTyped ? { stopMessage } : {})}
+          {...(!activeConversation ? { start: () => ws.resume(viewed) } : {})}
+          {...(!activeConversation ? { finish: call.finish } : {})}
+        />
+      ) : (
+        elsewhere
+      )}
+    </DropZone>
+  );
+}
+function CallWarning({
+  state,
+  keepCall,
+}: {
+  state: Workspace['state'];
+  keepCall: (() => void) | undefined;
+}) {
+  const message = state.idleWarning ?? state.providerWarning;
+  if (!message) return null;
+  return (
+    <div className="flex items-center justify-center gap-2 px-4 py-1 text-sm text-warn">
+      <p role="status">{message}</p>
+      {state.idleWarning && <Button onClick={keepCall}>Continue</Button>}
+    </div>
+  );
+}
+export interface ContentProps {
+  auth: HomeAuth;
+  ws: Workspace;
+  panels: Panels;
+  ports: Ports;
+  answer: Answer | undefined;
+  livePreferences: LivePreferences;
+  activeConversation: string | undefined;
+  setupPanel: ReactNode;
+}
+function emptyText(ws: Workspace, here: boolean): string {
+  if (ws.destination?.unavailable)
+    return ws.target?.from === 'inbox'
+      ? 'This inbox source is no longer available.'
+      : 'This search result is no longer available.';
+  if (ws.historyFailed) return 'This conversation could not be loaded.';
+  if (ws.loading) return 'Loading';
+  return here ? 'Speak after the tone.' : 'Nothing here yet.';
+}

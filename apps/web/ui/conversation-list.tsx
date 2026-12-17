@@ -40,6 +40,7 @@ export interface ConversationListProps {
   home: () => void;
   loadMore: () => void;
   download: ConversationRowActions['download'];
+  copyLink: ConversationRowActions['copyLink'];
   remove: (conversation: Conversation) => void;
   rename: (id: string, title: string) => Promise<void>;
   collapse?: () => void;
@@ -167,6 +168,7 @@ function useListActions(props: ConversationListProps) {
   };
   const actions = {
     download: props.download,
+    copyLink: props.copyLink,
     remove: props.remove,
     rename: props.rename,
     folders: props.catalog.folders,

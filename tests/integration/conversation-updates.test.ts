@@ -1194,6 +1194,9 @@ test('a typed request discovers untagged inbox notices without storing the tool 
   expect(turns[0]!.tools.map(({ name }) => name)).toContain('inbox_read');
   expect(turns[0]!.tools.map(({ name }) => name)).not.toContain('inbox_answer');
   expect(turns[0]!.instructions).toContain('topic null');
+  expect(turns[0]!.instructions).toContain(
+    'do not use agent_submit, another session or your own search as a substitute',
+  );
   const quote = turns[1]!.exchanges[0]!.results[0]!;
   expect(outcome(quote)).toMatchObject({
     result: {

@@ -119,6 +119,7 @@ run(['bun', 'test', 'tests/browser/composer-layout.test.ts']);
 run(['bun', 'test', 'tests/browser/device-settings.test.ts']);
 run(['bun', 'test', 'tests/browser/typed-after-call.test.ts']);
 run(['bun', 'test', 'tests/browser/conversation-export.test.ts']);
+run(['bun', 'test', 'tests/browser/conversation-link.test.ts']);
 run(['bun', 'run', 'test:browser-burst']);
 run(
   [

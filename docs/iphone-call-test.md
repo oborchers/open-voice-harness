@@ -64,6 +64,24 @@ End the call, set Gemini Live **Start sensitivity** to **Low** under **Turn
 detection**, then start a new approved call with that setting in effect.
 Repeat the same sentence on the loudspeaker and record the difference.
 
+## Check mute and unmute without a provider call
+
+This probe needs no paid call. Use the call test log from **Settings → Device**
+and a call view that does not reach a provider, or a test profile approved for it.
+
+1. Under **Call test log**, tap **Start recording**. Start a call and wait for
+   **Listening**.
+2. Tap **Mute**, wait five seconds, then tap **Unmute**. Do not tap
+   **Resume audio** at any point.
+3. Pass: the call view returns to **Listening** without **Audio paused** and the
+   **Resume audio** button, and speech reaches the call again after one tap on **Unmute**.
+4. In the log, find two **microphone mute** events with `muted=true` and
+   `muted=false`. Each holds `audio.paused`, `audioSession.state` and
+   `context.state`. Record them with any **audio session** and
+   **audio recovery** events that follow.
+5. Fail: **Audio paused** appears after unmute, or the **Microphone muted** and
+   **Listening** labels alternate.
+
 ## End the iPhone call from a computer and call again
 
 1. On the iPhone, return to **Current call** and tap **Open call view**.

@@ -143,6 +143,7 @@ export function Navigation({
       home={then(ws.home)}
       loadMore={ws.conversations.loadMore}
       download={download}
+      copyLink={ws.copyLink}
       rename={ws.rename}
       remove={(conversation) => then(() => ws.askDelete(conversation))()}
       {...(panels.narrow ? { close: panels.close } : { collapse: panels.hideNav })}

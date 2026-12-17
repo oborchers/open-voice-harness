@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react';
 import { darkQuery } from '../platform/browser';
 import { ApiError, type Api } from '../platform/api';
 import type { BrowserEnv } from '../platform/browser';
@@ -63,6 +63,7 @@ export function useSession(
   const [notice, setNotice] = useState<string>();
   const [callRevision, setCallRevision] = useState(0);
   const [inboxRevision, setInboxRevision] = useState(0);
+  const snapshots = useRef(0);
   useEffect(() => {
     let active = true;
     let sessionId: string | undefined;
@@ -71,6 +72,9 @@ export function useSession(
         if (!active) return;
         sessionId = snapshot.session.id;
         dispatch({ type: 'snapshot', snapshot });
+        // A new stream starts at the server's current event, so changes made while no
+        // stream was open are never replayed. Read the inbox again after every later snapshot.
+        if (snapshots.current++) setInboxRevision((value) => value + 1);
         setNotice((previous) => (previous === signInNotice ? undefined : previous));
         // Read on every connection; changes arrive as events afterwards.
         ports.api.approvalMode().then(
@@ -203,6 +207,8 @@ export interface History {
   entries: TranscriptEntry[];
   failed: boolean;
   missing?: boolean;
+  /** The session ended, so nothing can be said about this conversation yet. */
+  unauthorized?: boolean;
   target: HistoryTarget | undefined;
 }
 export function useHistory(
@@ -219,13 +225,16 @@ export function useHistory(
       (view) => current && setHistory({ id, target, ...view, failed: false }),
       (error: unknown) => {
         if (!current) return;
-        const missing = error instanceof ApiError && error.status === 404;
+        const status = error instanceof ApiError ? error.status : undefined;
+        // Unknown and not allowed look alike, and neither keeps content that was shown before.
+        const missing = status === 404 || status === 403;
         setHistory((previous) => ({
           ...(previous?.id === id && !missing ? previous : { entries: [] }),
           id,
           target,
           failed: true,
           missing,
+          unauthorized: status === 401,
         }));
       },
     );

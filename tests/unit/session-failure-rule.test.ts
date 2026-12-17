@@ -1,0 +1,39 @@
+import { expect, test } from 'bun:test';
+import { effectiveConfig } from '@ovh/core';
+import { readFileSync } from 'node:fs';
+
+const strings = effectiveConfig([], false).values.profile.strings;
+const schema = JSON.parse(readFileSync('schemas/runtime.json', 'utf8')) as {
+  'x-agent-tools': { [tool: string]: { description: string } };
+};
+const tools = schema['x-agent-tools'];
+
+test('session failure text stops, asks and forbids a silent replacement', () => {
+  const text = strings['session_failure_instructions']!;
+  expect(text).toContain('If ask_session or ask_chief fails, state the failure and wait.');
+  expect(text).toContain('For unavailable or failed, offer to ask again.');
+  expect(text).toContain(
+    'For an unknown outcome, say that the request may have arrived, do not send the original request again, and ask whether to wait or check the status.',
+  );
+  expect(text).toContain(
+    'do not use agent_submit, another session or your own search as a substitute',
+  );
+  expect(text).toContain('local agents (kind local_agent), not sessions');
+  expect(text).toContain('say explicitly that you are switching to a local agent');
+});
+
+test('the success rule no longer applies after a failed ask', () => {
+  expect(strings['session_reply_instructions']).toContain(
+    'After asking another session successfully',
+  );
+});
+
+test('tool descriptions separate local agents from sessions', () => {
+  expect(tools['agent_list']!.description).toContain(
+    'List configured local agents with kind local_agent',
+  );
+  expect(tools['agent_list']!.description).toContain('These are not sessions');
+  expect(tools['agent_submit']!.description).toContain(
+    'If ask_session or ask_chief failed, never use this tool as a substitute without the user’s agreement',
+  );
+});

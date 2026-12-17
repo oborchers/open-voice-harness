@@ -920,6 +920,22 @@ test('a muted microphone stays muted until it is opened again', async () => {
   expect(f.states.at(-1)?.microphoneState).toBe('on');
   await device.close();
 });
+test('a track the system has not restored after unmuting is not a lost microphone', async () => {
+  const f = fixture();
+  const device = new BrowserDevice(f.events, f.environment, true);
+  await device.prepare();
+  await device.configure(welcome);
+  device.mute(true);
+  f.track.muted = true;
+  f.track.onmute?.();
+  expect(device.audioInterrupted()).toBe(false);
+  device.mute(false);
+  expect(device.audioInterrupted()).toBe(false);
+  expect(device.audioDiagnostics()).toBe('audio.paused=unavailable, context.state=running');
+  f.context.currentTime = 5;
+  expect(device.audioInterrupted()).toBe(true);
+  await device.close();
+});
 test('a WebRTC offer keeps its input muted through the answer until the provider is ready', async () => {
   const f = fixture();
   const rtc = rtcFixture(f.stream);

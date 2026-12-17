@@ -82,10 +82,12 @@ test('iPhone call metadata, native actions and screen lock follow the active cal
   const f = phone();
   const events: string[] = [];
   const controls: string[] = [];
+  let clock = 0;
   const mobile = new MobileCall(
     f.window,
     (event, detail) => events.push(event + ' ' + detail),
     undefined,
+    () => clock,
   );
   const unwatch = mobile.watch(() => controls.push('returned'));
   mobile.begin({ finish: () => controls.push('finish'), toggleMute: () => controls.push('mute') });
@@ -121,6 +123,7 @@ test('iPhone call metadata, native actions and screen lock follow the active cal
   f.view.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
   await Bun.sleep(0);
   expect(f.locks).toHaveLength(2);
+  clock = 5000;
   f.session.state = 'interrupted';
   f.session.dispatchEvent(new Event('statechange'));
   expect(mobile.audioInterrupted()).toBe(true);
@@ -325,4 +328,113 @@ test('the local test log keeps the last 500 single-line events', () => {
   expect(lines).toHaveLength(500);
   expect(lines[0]).toEndWith('start phrase 2');
   expect(lines.at(-1)).toEndWith('start phrase 501');
+});
+
+test('unmuting resumes the microphone without Resume audio while the system restores the audio', async () => {
+  const f = phone();
+  let clock = 0;
+  const mobile = new MobileCall(
+    f.window,
+    () => {},
+    undefined,
+    () => clock,
+  );
+  f.media.setMicrophoneActive = (active: boolean) => {
+    f.microphone.push(active);
+    // iOS interrupts the session at once when the microphone is switched off.
+    if (!active) f.session.state = 'interrupted';
+    return Promise.resolve();
+  };
+  let phase: Phase = 'idle';
+  const factory: ClientFactory = (status) => ({
+    get phase() {
+      return phase;
+    },
+    start() {
+      phase = 'active';
+      status('active');
+      return Promise.resolve();
+    },
+    mute() {},
+    finish() {
+      phase = 'idle';
+      return Promise.resolve();
+    },
+    stopPlayback() {},
+    audioDiagnostics: () => 'audio.paused=false, context.state=running',
+  });
+  const trace = new CallDiagnostics(() => 'Home Screen app / test browser');
+  trace.start();
+  const states: CallState[] = [];
+  const call = createCall((state) => states.push(state), factory, {
+    mobile,
+    record: trace.record,
+    settleMs: 10,
+  });
+  call.watch!();
+  call.start(() => Promise.resolve());
+  await Bun.sleep(0);
+  call.mute(true);
+  f.session.dispatchEvent(new Event('statechange'));
+  await Bun.sleep(0);
+  expect(states.at(-1)).toEqual({ phase: 'active', status: 'active', muted: true });
+  call.mute(false);
+  f.session.dispatchEvent(new Event('statechange'));
+  await Bun.sleep(0);
+  expect(f.microphone).toEqual([true, false, true]);
+  expect(states.at(-1)).toEqual({ phase: 'active', status: 'active' });
+  // The system restores the track and the session while the call settles.
+  f.session.state = 'active';
+  f.session.dispatchEvent(new Event('statechange'));
+  clock = 5000;
+  await Bun.sleep(20);
+  expect(f.microphone).toEqual([true, false, true]);
+  expect(states.some((state) => state.audioInterrupted)).toBe(false);
+  const log = trace.snapshot();
+  expect(log).toContain(
+    'microphone mute: muted=true, audio.paused=false, context.state=running, audioSession.state=interrupted',
+  );
+  expect(log).toContain('microphone mute: muted=false');
+  call.finish();
+});
+
+test('an interruption that outlasts unmuting still offers Resume audio', async () => {
+  const f = phone();
+  let clock = 0;
+  const mobile = new MobileCall(
+    f.window,
+    () => {},
+    undefined,
+    () => clock,
+  );
+  let phase: Phase = 'idle';
+  const factory: ClientFactory = (status) => ({
+    get phase() {
+      return phase;
+    },
+    start() {
+      phase = 'active';
+      status('active');
+      return Promise.resolve();
+    },
+    mute() {},
+    finish() {
+      phase = 'idle';
+      return Promise.resolve();
+    },
+    stopPlayback() {},
+  });
+  let last: CallState = { phase, status: '' };
+  const call = createCall((state) => (last = state), factory, { mobile, settleMs: 10 });
+  call.watch!();
+  call.start(() => Promise.resolve());
+  call.mute(true);
+  call.mute(false);
+  f.session.state = 'interrupted';
+  f.session.dispatchEvent(new Event('statechange'));
+  expect(last.audioInterrupted).toBeUndefined();
+  clock = 5000;
+  await Bun.sleep(20);
+  expect(last.audioInterrupted).toBe(true);
+  call.finish();
 });
