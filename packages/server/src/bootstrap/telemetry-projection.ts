@@ -13,7 +13,7 @@ const phases = [
   'timeout',
   'needs_auth',
 ] as const;
-export type ToolPhase = (typeof phases)[number];
+type ToolPhase = (typeof phases)[number];
 export interface ToolObservation {
   operationId: string;
   phase: ToolPhase;

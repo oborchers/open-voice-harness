@@ -90,14 +90,25 @@ for (const mode of ['absent', 'disabled', 'enabled', 'stalled'] as const) {
     const root = mkdtempSync(join(tmpdir(), 'ovh-telemetry-native-'));
     const bodies: ExportBody[] = [];
     let requests = 0;
+    let active = 0;
+    let maximumActive = 0;
     const released = Promise.withResolvers<Response>();
     const collector = Bun.serve({
       hostname: '127.0.0.1',
       port: 0,
       async fetch(request) {
         requests++;
-        bodies.push((await request.json()) as ExportBody);
-        return mode === 'stalled' ? released.promise : Response.json({});
+        active++;
+        maximumActive = Math.max(maximumActive, active);
+        try {
+          const disconnected = Promise.withResolvers<void>();
+          request.signal.addEventListener('abort', () => disconnected.resolve(), { once: true });
+          bodies.push((await request.json()) as ExportBody);
+          if (mode === 'stalled') await Promise.race([released.promise, disconnected.promise]);
+          return Response.json({});
+        } finally {
+          active--;
+        }
       },
     });
     const model = syntheticModel(mode === 'stalled' ? 100 : 1);
@@ -160,12 +171,17 @@ for (const mode of ['absent', 'disabled', 'enabled', 'stalled'] as const) {
           },
           (value) => /OVH telemetry losses/.test(value),
         );
-        const entry = JSON.parse(log.trim().split('\n').at(-1)!) as { message: string };
+        const lossLine = log.split('\n').find((line) => line.includes('OVH telemetry losses'))!;
+        const entry = JSON.parse(lossLine) as { message: string };
         const counters = JSON.parse(
           /OVH telemetry losses (\{[^\n]+?\})/.exec(entry.message)![1]!,
         ) as { dropped: number };
         expect(counters.dropped).toBeGreaterThan(0);
-        expect(requests).toBe(1);
+        await until(
+          () => requests,
+          (value) => value >= 2,
+        );
+        expect(maximumActive).toBe(1);
         expect((await fetch(new URL('/v1/session', url))).status).toBe(200);
       } else {
         expect(requests).toBe(0);

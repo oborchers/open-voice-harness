@@ -24,6 +24,10 @@ credential uses the existing secret-store adapters, independently of agent
 authentication. It is resolved once per server lifetime. Restart after rotation.
 Set `enabled = false` or remove the section to disable export, then restart.
 No listener or network work is installed when disabled.
+Each configuration layer replaces the complete `server.telemetry` block.
+A new endpoint therefore inherits neither activation nor authorization from
+another layer. Repeat the explicit activation and credential reference when
+changing targets. An empty block also disables export.
 
 Search the receiver for `ovh.operation.id`, the original durable `call_` ID.
 For example, a typed tool request that fails produces `tool.requested`,
@@ -65,7 +69,10 @@ Limits per process:
 Queue overflow, oversize records, failed batches, partial rejection and lost
 unfinished correlations are counted locally. `OVH telemetry losses` in the
 existing process log reports cumulative counters at most once per second,
-and on shutdown. Exporter diagnostics never enter the Store or export queue.
+and on shutdown when counters changed. Exporter diagnostics never enter the
+Store or export queue. Failed credential resolution can be attempted for a
+new batch after a one-second cooldown. Failed batches are never retried. A
+hanging resolution remains single-flight, even after an export deadline.
 Losses are possible even when the receiver succeeds. A process crash loses
 queued records and in-memory counters. Restart can start a new trace for the
 same operation ID. This first slice exports tool spans only. External tasks,

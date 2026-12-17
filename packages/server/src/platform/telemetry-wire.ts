@@ -1,6 +1,9 @@
 /** The deliberately small OTLP/HTTP JSON surface used by the manual exporter. */
 export type TelemetrySignal = 'traces' | 'logs' | 'metrics';
-export type TelemetryAttribute = { key: string; value: { stringValue: string } };
+type TelemetryAttribute = {
+  key: string;
+  value: { stringValue: string } | { boolValue: boolean } | { doubleValue: number };
+};
 export interface TelemetrySpan {
   traceId: string;
   spanId: string;

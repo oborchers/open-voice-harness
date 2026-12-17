@@ -41,13 +41,17 @@ export function startTelemetry(
   const exporter = create(config, secrets);
   const operations = new Map<string, Operation>();
   const unsubscribe = store.subscribe((event) => {
-    const observation = toolObservation(event);
-    if (!observation) return;
-    const operation = observe(operations, observation, exporter);
-    if (operation.terminal || operation.phases.has(observation.phase)) return;
-    operation.phases.add(observation.phase);
-    operation.terminal = terminals.has(observation.phase);
-    exporter.offer('traces', toolSpan(observation, operation));
+    try {
+      const observation = toolObservation(event);
+      if (!observation) return;
+      const operation = observe(operations, observation, exporter);
+      if (operation.terminal || operation.phases.has(observation.phase)) return;
+      operation.phases.add(observation.phase);
+      operation.terminal = terminals.has(observation.phase);
+      exporter.offer('traces', toolSpan(observation, operation));
+    } catch {
+      exporter.loss();
+    }
   });
   const handle = {
     close() {
@@ -65,7 +69,9 @@ function observe(operations: Map<string, Operation>, value: ToolObservation, exp
   const prior = operations.get(value.operationId);
   if (prior) return prior;
   if (operations.size === operationLimit) {
-    const first = operations.entries().next().value!;
+    const first =
+      [...operations].find(([, operation]) => operation.terminal) ??
+      operations.entries().next().value!;
     operations.delete(first[0]);
     if (!first[1].terminal) exporter.loss();
   }
@@ -91,7 +97,6 @@ function toolSpan(value: ToolObservation, operation: Operation): TelemetrySpan {
     'ovh.tool.class': value.tool,
     'ovh.input.mode': operation.mode,
     'ovh.evidence': 'persisted',
-    'ovh.tool.start_observed': String(knownStart),
   };
   return {
     traceId: operation.traceId,
@@ -102,12 +107,13 @@ function toolSpan(value: ToolObservation, operation: Operation): TelemetrySpan {
     endTimeUnixNano: String(BigInt(Math.trunc(Math.max(start, value.timeMs))) * 1_000_000n),
     attributes: [
       ...Object.entries(attributes).map(([key, stringValue]) => ({ key, value: { stringValue } })),
+      { key: 'ovh.tool.start_observed', value: { boolValue: knownStart } },
       ...(value.durationMs === undefined
         ? []
         : [
             {
               key: 'ovh.tool.execution_duration_ms',
-              value: { stringValue: String(value.durationMs) },
+              value: { doubleValue: value.durationMs },
             },
           ]),
     ],

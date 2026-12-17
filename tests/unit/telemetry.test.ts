@@ -11,7 +11,7 @@ import {
 } from '../../packages/server/src/platform/telemetry-wire';
 import { startTelemetry } from '../../packages/server/src/bootstrap/telemetry';
 import { toolObservation } from '../../packages/server/src/bootstrap/telemetry-projection';
-import { EffectGate, externalEnvelope } from '@ovh/core';
+import { EffectGate, externalEnvelope, effectiveConfig } from '@ovh/core';
 import { Tools, definition } from '@ovh/tools';
 import type { Event, ToolBoundary } from '@ovh/core/contracts';
 import { harness } from './helpers';
@@ -508,6 +508,18 @@ for (const outcome of [
     expect(terminal.status.code).toBe(
       ['timeout', 'needs auth', 'unavailable'].includes(outcome) ? 2 : 0,
     );
+    expect(terminal.attributes).toContainEqual({
+      key: 'ovh.input.mode',
+      value: { stringValue: 'text' },
+    });
+    expect(terminal.attributes).toContainEqual({
+      key: 'ovh.tool.start_observed',
+      value: { boolValue: true },
+    });
+    expect(terminal.attributes).toContainEqual({
+      key: 'ovh.tool.execution_duration_ms',
+      value: { doubleValue: outcome === 'denied' ? 0 : 125 },
+    });
     expect(BigInt(terminal.endTimeUnixNano) - BigInt(terminal.startTimeUnixNano)).toBe(
       outcome === 'denied' ? 0n : 125000000n,
     );
@@ -534,4 +546,183 @@ test('only explicit typed scope is text and other invocation paths remain distin
     } as unknown as Event);
     expect(value?.mode).toBe(mode);
   }
+});
+
+test('telemetry configuration replaces activation, destination, credentials and origins together', () => {
+  const global = {
+    config_version: 1,
+    server: {
+      telemetry: {
+        enabled: true,
+        endpoint: 'https://receiver-a.invalid',
+        authorization: { store: 'env', name: 'SYNTHETIC_A' },
+      },
+    },
+  };
+  for (const telemetry of [
+    { endpoint: 'https://receiver-b.invalid' },
+    { enabled: true, endpoint: 'https://receiver-b.invalid' },
+    { enabled: false },
+    {},
+  ]) {
+    const config = effectiveConfig(
+      [
+        { name: 'global', value: global },
+        { name: 'project', value: { config_version: 1, server: { telemetry } } },
+      ],
+      true,
+    );
+    expect(config.values.server.telemetry).toEqual(telemetry);
+    expect(config.values.server.telemetry?.authorization).toBeUndefined();
+    expect(config.origins['server.telemetry.authorization.store']).toBeUndefined();
+    expect(config.origins['server.telemetry.authorization.name']).toBeUndefined();
+    expect(config.origins['server.telemetry.enabled']).toBe(
+      'enabled' in telemetry ? 'project' : undefined,
+    );
+    expect(config.origins['server.telemetry.endpoint']).toBe(
+      'endpoint' in telemetry ? 'project' : undefined,
+    );
+  }
+  const config = effectiveConfig(
+    [
+      { name: 'global', value: global },
+      { name: 'project', value: { config_version: 1, server: { port: 0 } } },
+    ],
+    true,
+  );
+  expect(config.values.server.telemetry).toEqual(global.server.telemetry);
+  expect(config.origins['server.telemetry.authorization.store']).toBe('global');
+});
+
+test('failed credentials recover for new batches after cooldown without replaying failed data', async () => {
+  let reads = 0;
+  let requests = 0;
+  const bodies: string[] = [];
+  const exporter = telemetryExporter(
+    { ...config, authorization: { store: 'fixture', name: 'synthetic' } },
+    {
+      ...secrets,
+      registry: new Map([
+        [
+          'fixture',
+          {
+            get: () => {
+              reads++;
+              return reads === 1
+                ? Promise.reject(new Error('canary'))
+                : Promise.resolve('Bearer synthetic');
+            },
+            set: () => Promise.resolve(),
+          },
+        ],
+      ]),
+    },
+    {
+      credentialBackoffMs: 10,
+      diagnostic: () => {},
+      fetch: http((_url, init) => {
+        requests++;
+        bodies.push(init.body as string);
+        return Promise.resolve(new Response('{}'));
+      }),
+    },
+  );
+  exporter.offer('traces', { name: 'failed' });
+  await tick();
+  exporter.offer('traces', { name: 'cooldown' });
+  await tick();
+  expect(reads).toBe(1);
+  expect(requests).toBe(0);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  exporter.offer('traces', { name: 'new' });
+  await tick();
+  exporter.offer('traces', { name: 'cached' });
+  await tick();
+  expect(reads).toBe(2);
+  expect(requests).toBe(2);
+  expect(bodies.join()).not.toContain('failed');
+  expect(bodies.join()).not.toContain('cooldown');
+  expect(exporter.snapshot()).toMatchObject({ failed: 2, exported: 2 });
+  exporter.close();
+  const unknown = telemetryExporter(
+    { ...config, authorization: { store: 'unknown-fixture', name: 'synthetic' } },
+    secrets,
+    { diagnostic: () => {} },
+  );
+  unknown.offer('traces', {});
+  await tick();
+  expect(unknown.snapshot().failed).toBe(1);
+  unknown.close();
+});
+
+test('listener counts projection failures, stays subscribed and ignores its own diagnostics', async () => {
+  const { store } = harness();
+  const session = store.create('/fixture').id;
+  let offers = 0;
+  const exporter = telemetryExporter(config, secrets, {
+    fetch: http(() => Promise.resolve(new Response('{}'))),
+    diagnostic: () => store.recordEvent(session, 'telemetry.losses', {}),
+  });
+  const original = exporter.offer.bind(exporter);
+  exporter.offer = (signal, record) => {
+    offers++;
+    if (offers === 1) throw new Error('synthetic');
+    original(signal, record);
+  };
+  const handle = startTelemetry(store, config, secrets, () => exporter)!;
+  store.recordEvent(session, 'tool.requested', { id: operation(), name: 'agent_list' });
+  store.recordEvent(session, 'tool.running', { id: operation(), name: 'agent_list' });
+  await tick();
+  expect(offers).toBe(2);
+  expect(exporter.snapshot()).toMatchObject({ dropped: 1, exported: 1 });
+  handle.close();
+  expect(offers).toBe(2);
+  expect(store.events(0).at(-1)?.type).toBe('telemetry.losses');
+  store.close();
+});
+
+test('finished correlations are evicted before a long-running operation', () => {
+  const { store } = harness();
+  const session = store.create('/fixture').id;
+  const spans: { name: string; traceId: string; attributes: unknown[] }[] = [];
+  let losses = 0;
+  const handle = startTelemetry(store, config, secrets, () => ({
+    offer: (_signal, value) => spans.push(value as (typeof spans)[number]),
+    loss: () => {
+      losses++;
+    },
+    snapshot: () => ({
+      exported: 0,
+      dropped: 0,
+      failed: 0,
+      rejected: 0,
+      queuedRecords: 0,
+      queuedBytes: 0,
+      inFlight: 0,
+      inFlightBytes: 0,
+    }),
+    close: () => {},
+  }))!;
+  store.recordEvent(session, 'tool.requested', { id: operation(999), name: 'agent_list' });
+  for (let i = 0; i < 260; i++) {
+    store.recordEvent(session, 'tool.requested', { id: operation(i), name: 'agent_list' });
+    store.recordEvent(session, 'tool.succeeded', {
+      id: operation(i),
+      name: 'agent_list',
+      durationMs: 0,
+    });
+  }
+  store.recordEvent(session, 'tool.failed', {
+    id: operation(999),
+    name: 'agent_list',
+    durationMs: 10,
+  });
+  expect(spans.at(-1)?.traceId).toBe(spans[0]?.traceId);
+  expect(losses).toBe(0);
+  expect(spans.at(-1)?.attributes).toContainEqual({
+    key: 'ovh.tool.start_observed',
+    value: { boolValue: true },
+  });
+  handle.close();
+  store.close();
 });

@@ -37,6 +37,7 @@ interface ExportPorts {
   fetch?: typeof fetch;
   diagnostic?: (value: string) => void;
   deadlineMs?: number;
+  credentialBackoffMs?: number;
 }
 export function telemetryExporter(
   config: TelemetryConfig,
@@ -57,6 +58,7 @@ class TelemetryExporter {
   private scheduled = false;
   private dirty = false;
   private credentials: Promise<Headers> | undefined;
+  private credentialRetryAt = 0;
   private readonly timer: ReturnType<typeof setInterval> | undefined;
   constructor(
     private readonly config: TelemetryConfig,
@@ -107,8 +109,7 @@ class TelemetryExporter {
       this.ports.deadlineMs ?? telemetryLimits.deadlineMs,
     );
     try {
-      this.credentials ??= telemetryHeaders(this.config, this.secrets);
-      const headers = await abortableCredentials(this.credentials, controller.signal);
+      const headers = await abortableCredentials(this.headers(), controller.signal);
       controller.signal.throwIfAborted();
       const response = await (this.ports.fetch ?? fetch)(`${this.endpoint}/v1/${signal}`, {
         method: 'POST',
@@ -131,6 +132,16 @@ class TelemetryExporter {
       if (this.closed) this.report();
       this.schedule();
     }
+  }
+  private headers() {
+    if (Date.now() < this.credentialRetryAt)
+      return Promise.reject(new Error('Telemetry credential cooldown'));
+    this.credentials ??= telemetryHeaders(this.config, this.secrets).catch(() => {
+      this.credentials = undefined;
+      this.credentialRetryAt = Date.now() + (this.ports.credentialBackoffMs ?? 1000);
+      throw new Error('Telemetry credential unavailable');
+    });
+    return this.credentials;
   }
   offer(signal: TelemetrySignal, record: object) {
     if (!this.endpoint || this.closed) return;

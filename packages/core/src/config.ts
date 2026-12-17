@@ -176,6 +176,12 @@ function overlay(
       throw new Error('Invalid configuration key');
     const path = prefix ? `${prefix}.${key}` : key;
     if (isObject(value)) {
+      if (path === 'server.telemetry') {
+        delete target[key];
+        for (const origin of Object.keys(origins)) {
+          if (origin.startsWith(`${path}.`)) delete origins[origin];
+        }
+      }
       const existing = Object.hasOwn(target, key) ? target[key] : undefined;
       const nested = isObject(existing) ? existing : {};
       target[key] = nested;

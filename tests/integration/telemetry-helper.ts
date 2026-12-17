@@ -12,7 +12,10 @@ export type ExportBody = {
         spanId: string;
         startTimeUnixNano: string;
         endTimeUnixNano: string;
-        attributes: { key: string; value: { stringValue: string } }[];
+        attributes: {
+          key: string;
+          value: { stringValue?: string; boolValue?: boolean; doubleValue?: number };
+        }[];
       }[];
     }[];
   }[];
