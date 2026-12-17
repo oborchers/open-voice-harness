@@ -14,6 +14,8 @@ export interface CallState {
   playing?: boolean;
   audioInterrupted?: boolean;
 }
+/** How long a call may stay in the connecting phase before the page gives up on it. */
+export const callConnectLimitMs = 20_000;
 const phaseLabels: Record<Phase, string> = {
   idle: '',
   starting: 'Connecting',

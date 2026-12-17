@@ -381,7 +381,7 @@ test('typing and muting work during a call; hanging up stays beside send', async
   await click('Start conversation');
   expect(page()).toContain('Listening');
   await click('Mute microphone');
-  expect(named('Interrupt')!.hasAttribute('disabled')).toBe(false);
+  expect(named('Interrupt')).toBeUndefined();
   expect(page()).toContain('Microphone muted');
   expect(labelled<HTMLTextAreaElement>('Message').placeholder).toBe('Message');
   expect(named('Unmute microphone')?.getAttribute('aria-pressed')).toBe('true');

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { endNotice } from '../state/call';
+import { callConnectLimitMs, endNotice } from '../state/call';
 import type { Ports } from './hooks';
 import type { Theme, WorkspaceProgress } from './setup';
 import { useWorkspace, type Workspace } from './workspace';
@@ -132,7 +132,7 @@ function SetupCall({
   const connecting = state.phase === 'starting' || state.phase === 'reconnecting';
   useEffect(() => {
     if (!connecting) return;
-    return ports.env.every(20000, () => {
+    return ports.env.every(callConnectLimitMs, () => {
       setProblem('The connection took too long. Check your network and try again.');
       call.finish();
     });

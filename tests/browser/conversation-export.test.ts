@@ -344,12 +344,8 @@ for (const phone of [false, true]) {
 
       await page.getByRole('log').getByText(onlyB, { exact: true }).waitFor();
       if (phone) {
-        await pressButton(page, 'Open call view');
-        const view = page.getByRole('dialog', { name: 'Call view' });
-        await view.getByText('Listening', { exact: true }).waitFor();
-        await screenshot(page, device, 'active-call-view');
-        await view.getByRole('button', { name: 'History', exact: true }).click();
-        await page.getByRole('log').getByText(onlyB, { exact: true }).waitFor();
+        await page.getByText('Listening', { exact: true }).waitFor();
+        await screenshot(page, device, 'active-call-dock');
         expect(live.active).toBe(true);
         expect(live.generations).toEqual(generations);
       }

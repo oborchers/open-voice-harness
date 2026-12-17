@@ -1,6 +1,7 @@
 import { Timer } from 'lucide-react';
 import { Popover } from 'radix-ui';
 import { useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 import type { ConversationUsage, ConversationUsageGroup } from '@ovh/core/contracts';
 import { ApiError } from '../platform/api';
 import { Button } from './button';
@@ -184,6 +185,7 @@ export function ConversationDetails({
   compact = false,
   open,
   onOpenChange,
+  trigger,
 }: {
   ports: Ports;
   id: string;
@@ -191,6 +193,8 @@ export function ConversationDetails({
   revision: string;
   /** An icon alone, for a row that has no room for words. */
   compact?: boolean;
+  /** Replaces the button, for a place that has its own control. */
+  trigger?: ReactNode;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
 }) {
@@ -206,16 +210,18 @@ export function ConversationDetails({
       {...(onOpenChange ? { onOpenChange } : {})}
     >
       <Popover.Trigger asChild>
-        <Button
-          size={compact ? 'icon' : 'sm'}
-          variant="ghost"
-          className="shrink-0 text-muted focus-visible:outline-2 focus-visible:outline-accent"
-          aria-label="Call time and cost"
-          title="Call time and cost"
-        >
-          <Timer className="size-4" aria-hidden="true" />
-          {!compact && <span aria-hidden="true">Call time and cost</span>}
-        </Button>
+        {trigger ?? (
+          <Button
+            size={compact ? 'icon' : 'sm'}
+            variant="ghost"
+            className="shrink-0 text-muted focus-visible:outline-2 focus-visible:outline-accent"
+            aria-label="Call time and cost"
+            title="Call time and cost"
+          >
+            <Timer className="size-4" aria-hidden="true" />
+            {!compact && <span aria-hidden="true">Call time and cost</span>}
+          </Button>
+        )}
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content

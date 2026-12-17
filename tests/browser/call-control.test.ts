@@ -209,12 +209,9 @@ async function phonePage(browser: Awaited<ReturnType<typeof chromium.launch>>, u
   return phone;
 }
 
-function openCallView(page: Page) {
-  return page.getByRole('button', { name: 'Open call view' });
-}
-
-function callView(page: Page) {
-  return page.getByRole('dialog', { name: 'Call view' });
+/** One tap from the hint under the history opens the open requests. */
+async function openRequests(page: Page) {
+  await page.getByRole('button', { name: /^Waiting for/ }).tap();
 }
 
 function playbackInterrupted(fixture: ReturnType<typeof callFixture>) {
@@ -277,47 +274,42 @@ function requests(fixture: ReturnType<typeof callFixture>, taskId: ReturnType<ty
   return { replyId, permissionId, answers };
 }
 
-test('phone call view keeps live work and routes each answer to its own request', async () => {
+test('phone call dock keeps live work and routes each answer to its own request', async () => {
   const fixture = callFixture();
   try {
     const browser = await chromium.launch();
     fixture.cleanup.unshift(() => browser.close());
     const phone = await phonePage(browser, fixture.url);
     await phone.getByRole('button', { name: 'Start conversation', exact: true }).tap();
-    await banner(phone).getByText('This browser').waitFor();
-    await openCallView(phone).tap();
-    const view = callView(phone);
-    await view.getByText('Listening', { exact: true }).waitFor();
+    const dock = banner(phone);
+    await dock.getByText('Listening', { exact: true }).waitFor();
     const original = (await status(phone))!;
     const title = 'The blue cup is on the table. '.repeat(5).trim();
     fixture.live.say(title);
-    await view
+    await phone
       .getByRole('heading', { level: 1 })
       .filter({ hasText: /The blue cup/ })
       .waitFor();
     const taskId = runningTask(fixture, original);
 
     fixture.live.play();
-    await view.getByText('Assistant speaking', { exact: true }).waitFor();
-    await view.getByRole('button', { name: 'Mute microphone' }).tap();
-    await view.getByText('Microphone muted').waitFor();
+    await dock.getByText('Assistant speaking', { exact: true }).waitFor();
+    await dock.getByRole('button', { name: 'Mute microphone' }).tap();
+    await dock.getByText('Microphone muted').waitFor();
     const store = fixture.runtime.store;
     const interruptions = () =>
       store.events(0).filter((event) => event.type === 'playback.interrupted').length;
     const before = interruptions();
     await Promise.all([
       playbackInterrupted(fixture),
-      view.getByRole('button', { name: 'Interrupt' }).tap(),
+      dock.getByRole('button', { name: 'Interrupt' }).tap(),
     ]);
     expect(interruptions()).toBe(before + 1);
-    await view.getByText('Microphone muted').waitFor();
+    await dock.getByText('Microphone muted').waitFor();
 
     const workBefore = store.record(taskId);
     const requestsBefore = fixture.live.received.length;
-    await view.getByRole('button', { name: 'History' }).tap();
     await phone.getByRole('log').getByText(title, { exact: true }).waitFor();
-    await openCallView(phone).tap();
-    await view.getByText('Microphone muted').waitFor();
     expect(await status(phone)).toMatchObject({
       id: original.id,
       conversationId: original.conversationId,
@@ -327,35 +319,37 @@ test('phone call view keeps live work and routes each answer to its own request'
     expect(fixture.live.received).toHaveLength(requestsBefore);
 
     const { replyId, permissionId, answers } = requests(fixture, taskId);
-    await view.getByText(/From Test sender/).waitFor();
-    await view.getByText(/From Report worker.*For Summarize sample readings/).waitFor();
-    expect(await view.getByText('/test/readings.txt', { exact: false }).isVisible()).toBe(true);
-    await view.getByRole('button', { name: 'Unmute microphone' }).tap();
-    await view.getByText('Listening', { exact: true }).waitFor();
-    const reply = view.getByRole('textbox', { name: 'Your answer' });
+    await openRequests(phone);
+    const panel = phone.getByRole('complementary', { name: 'Tasks' });
+    await panel.getByText('From Test sender').waitFor();
+    await panel.getByText('Which sample should the report use?').waitFor();
+    await panel.getByText('Read the sample file?').waitFor();
+    expect(await panel.getByText('/test/readings.txt', { exact: false }).isVisible()).toBe(true);
+    const reply = panel.getByRole('textbox', { name: 'Your answer' });
     await reply.fill('Use the blue sample.');
-    await view.getByRole('button', { name: 'History' }).tap();
-    await openCallView(phone).tap();
+    await phone.keyboard.press('Escape');
+    await openRequests(phone);
     expect(await reply.inputValue()).toBe('Use the blue sample.');
     expect(await reply.evaluate((element) => element === document.activeElement)).toBe(false);
-    await view.getByRole('button', { name: 'Send answer' }).tap();
-    await view.getByText('Which sample should the report use?').waitFor({ state: 'hidden' });
+    await panel.getByRole('button', { name: 'Send answer' }).tap();
+    await panel.getByText('Which sample should the report use?').waitFor({ state: 'hidden' });
     expect(answers).toEqual([
       { requestId: replyId, outcome: 'answered', text: 'Use the blue sample.' },
     ]);
-    await view.getByRole('button', { name: 'Allow once' }).tap();
-    await view.getByText('Read the sample file?').waitFor({ state: 'hidden' });
+    await panel.getByRole('button', { name: 'Allow once' }).tap();
+    await panel.getByText('Read the sample file?').waitFor({ state: 'hidden' });
     expect(answers[1]).toMatchObject({
       requestId: permissionId,
       optionId: 'read-once',
       scope: 'once',
     });
-    await view.getByRole('button', { name: 'End call' }).tap();
-    await view.getByText('Call ended', { exact: true }).waitFor();
+    await phone.keyboard.press('Escape');
+    await dock.getByRole('button', { name: 'Unmute microphone' }).tap();
+    await dock.getByText('Listening', { exact: true }).waitFor();
+    await dock.getByRole('button', { name: 'End call' }).tap();
+    await phone.getByRole('button', { name: 'Resume conversation', exact: true }).waitFor();
     expect(await status(phone)).toBeNull();
     expect(store.record(taskId)?.state).toBe('running');
-    await view.getByRole('button', { name: 'History' }).tap();
-    await phone.getByRole('button', { name: 'Resume conversation', exact: true }).waitFor();
   } finally {
     for (const close of fixture.cleanup) await close();
   }
@@ -380,9 +374,7 @@ test('a returning phone leaves the newer desktop call and its running task intac
 
     await phone.bringToFront();
     await phone.getByRole('button', { name: 'Start conversation', exact: true }).tap();
-    await banner(phone).getByText('This browser').waitFor();
-    await openCallView(phone).tap();
-    const phoneCall = callView(phone);
+    const phoneCall = banner(phone);
     await phoneCall.getByText('Listening', { exact: true }).waitFor();
     const microphone = await phone.evaluateHandle(
       () =>
@@ -397,19 +389,15 @@ test('a returning phone leaves the newer desktop call and its running task intac
     fixture.audio.lose();
     await phoneCall.getByText('Restoring connection', { exact: true }).waitFor();
     await desktop.bringToFront();
-    await banner(desktop).getByText('Call connection lost').waitFor();
-    await openCallView(desktop).click();
-    const desktopCall = callView(desktop);
+    const desktopCall = banner(desktop);
+    await desktopCall.getByText('Call connection lost').waitFor();
+    await desktopCall.getByRole('button', { name: 'Go to call' }).click();
     const end = desktop.waitForResponse(
       (response) => response.request().method() === 'POST' && response.url().endsWith(endPath),
     );
     await desktopCall.getByRole('button', { name: 'End call', exact: true }).click();
     expect(await (await end).json()).toEqual({ ended: true });
-    await desktopCall.getByText('Call ended', { exact: true }).waitFor();
-    await desktopCall.getByRole('button', { name: 'History' }).click();
     await desktop.getByRole('button', { name: 'Resume conversation', exact: true }).click();
-    await banner(desktop).getByText('This browser').waitFor();
-    await openCallView(desktop).click();
     await desktopCall.getByText('Listening', { exact: true }).waitFor();
     const successor = (await status(desktop))!;
     expect(successor.conversationId).toBe(original.conversationId);
@@ -418,14 +406,12 @@ test('a returning phone leaves the newer desktop call and its running task intac
 
     fixture.audio.restore();
     await phone.bringToFront();
-    await phoneCall.getByText('Call ended', { exact: true }).waitFor();
-    await phoneCall
+    await phone
       .getByText('The previous connection could not be restored. Start a call to continue.', {
         exact: true,
       })
       .waitFor();
     expect(await microphone.evaluate((track) => track.readyState)).toBe('ended');
-    await phoneCall.getByRole('button', { name: 'History' }).tap();
     expect((await status(desktop))?.id).toBe(successor.id);
     expect(fixture.live.connections).toBe(connections);
 
@@ -442,10 +428,10 @@ test('a returning phone leaves the newer desktop call and its running task intac
     // The existing UI offers Resume conversation once there is no active call.
     await desktop.bringToFront();
     await desktopCall.getByRole('button', { name: 'End call', exact: true }).click();
-    await desktopCall.getByText('Call ended', { exact: true }).waitFor();
+    await desktop.getByRole('button', { name: 'Resume conversation', exact: true }).waitFor();
     await phone.bringToFront();
     await phone.getByRole('button', { name: 'Resume conversation', exact: true }).tap();
-    await banner(phone).getByText('This browser').waitFor();
+    await banner(phone).getByRole('button', { name: 'End call' }).waitFor();
     const restarted = (await status(phone))!;
     expect(restarted.conversationId).toBe(original.conversationId);
     expect(restarted.id).not.toBe(successor.id);
@@ -481,15 +467,14 @@ test('another signed-in browser can see and end exactly the call on the phone', 
 
     await phone.bringToFront();
     await phone.getByRole('button', { name: 'Start conversation', exact: true }).tap();
-    await banner(phone).getByText('This browser').waitFor();
+    await banner(phone).getByRole('button', { name: 'End call' }).waitFor();
     // The phone reads the conversation: its title opens the history, not the header,
     // and the call duration appears once.
     await phone.getByRole('heading', { level: 1 }).waitFor();
     expect(await phone.getByRole('heading', { level: 1 }).count()).toBe(1);
     expect(await phone.locator('header h1').count()).toBe(0);
     expect(await phone.getByLabel('Call duration').count()).toBe(1);
-    await openCallView(phone).tap();
-    const phoneCall = callView(phone);
+    const phoneCall = banner(phone);
     await phoneCall.getByRole('button', { name: 'End call' }).waitFor();
     await desktop.bringToFront();
     const onDesktop = banner(desktop);
@@ -517,8 +502,7 @@ test('another signed-in browser can see and end exactly the call on the phone', 
     expect(fixture.live.connections).toBe(1);
 
     await desktop.goto(new URL('/settings', fixture.url).href);
-    await openCallView(desktop).click();
-    const observed = callView(desktop);
+    const observed = banner(desktop);
     await observed.getByText('iPhone', { exact: true }).waitFor();
     expect(await observed.getByRole('button', { name: /microphone|Interrupt/ }).count()).toBe(0);
     const end = desktop.waitForResponse(
@@ -527,10 +511,7 @@ test('another signed-in browser can see and end exactly the call on the phone', 
     await observed.getByRole('button', { name: 'End call', exact: true }).click();
     expect(await (await end).json()).toEqual({ ended: true });
     await phone.bringToFront();
-    await phoneCall.getByText('Call ended', { exact: true }).waitFor();
-    await phoneCall.getByText('The call was ended on the server.', { exact: true }).waitFor();
-    await phoneCall.getByRole('button', { name: 'History' }).tap();
-    await observed.getByRole('button', { name: 'History' }).click();
+    await phone.getByText('The call was ended on the server.', { exact: true }).waitFor();
     await Promise.all([
       banner(phone).waitFor({ state: 'hidden' }),
       onDesktop.waitFor({ state: 'hidden' }),

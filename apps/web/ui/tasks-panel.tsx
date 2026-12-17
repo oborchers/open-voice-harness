@@ -255,7 +255,10 @@ export function TasksPanel({
           </p>
         )}
         {board.loose.map((approval) => (
-          <ApprovalCard key={approval.id} approval={approval} {...(answer ? { answer } : {})} />
+          <div key={approval.id} className="space-y-1.5">
+            <p className="text-sm wrap-anywhere text-muted">From {approval.source || 'an agent'}</p>
+            <ApprovalCard approval={approval} {...(answer ? { answer } : {})} />
+          </div>
         ))}
         {board.voiceTools.length > 0 && <VoiceTools tools={board.voiceTools} every={every} />}
         {board.tasks.map((task) => {

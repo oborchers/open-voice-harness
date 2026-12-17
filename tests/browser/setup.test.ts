@@ -15,7 +15,10 @@ import { chromium, type Page } from 'playwright';
 import { LiveCatalogError } from '../../packages/server/src/platform/provider';
 import { geminiPeer } from '../integration/live-tool-helper';
 import { waitAgentTask } from '../integration/agent-wait';
+import { callConnectLimitMs } from '../../apps/web/state/call';
 
+/** The page gives up on a call after `callConnectLimitMs`; leave it a margin to show why. */
+const callStartBudgetMs = callConnectLimitMs + 5000;
 const key = 'fixture-browser-setup-key';
 const fixtureFile = 'setup-probe.txt';
 const fixtureText = 'The first setup task read its file in the selected workspace.';
@@ -432,10 +435,35 @@ async function testMicrophone(page: Page, name: string) {
 type SetupRuntime = ReturnType<typeof setupRuntime>;
 const progress = (page: Page) => page.evaluate(() => localStorage.getItem('ovh.setup-progress'));
 
+/**
+ * Starting a call loads audio worklets, opens the socket and negotiates WebRTC. On a loaded
+ * runner this takes several seconds, while the page shows "Connecting…". The page gives up
+ * itself after `callConnectLimitMs`, so one budget covers success and the page's own error.
+ */
 async function beginCall(page: Page, name = 'Start conversation') {
   await page.getByRole('button', { name, exact: true }).click();
+  const listening = page.getByText('Listening', { exact: true });
+  // Only the first-call step shows the page's own start error; the workspace has other alerts.
+  const failure =
+    name === 'Start conversation'
+      ? page
+          .getByRole('main')
+          .filter({ has: page.getByRole('heading', { name: 'Start your first conversation' }) })
+          .getByRole('alert')
+      : undefined;
+  try {
+    await (failure ? listening.or(failure) : listening)
+      .first()
+      .waitFor({ timeout: callStartBudgetMs });
+  } catch (error) {
+    const status = (await page.getByRole('status').allInnerTexts()).join(' | ');
+    throw new Error(`The call did not start within ${callStartBudgetMs} ms. Status: ${status}`, {
+      cause: error,
+    });
+  }
+  const problem = failure && !(await listening.isVisible()) ? await failure.allInnerTexts() : [];
+  if (problem.length) throw new Error(`The call did not start: ${problem.join(' | ')}`);
   await page.getByRole('button', { name: 'End call', exact: true }).waitFor();
-  await page.getByText('Listening', { exact: true }).waitFor();
 }
 
 async function endCall(page: Page) {
@@ -499,7 +527,7 @@ async function testFirstExchange(page: Page, name: string, app: SetupRuntime) {
   await screenshot(page, name, '07-answered');
   await page.getByRole('button', { name: 'Mute microphone' }).click();
   await page.getByRole('button', { name: 'Unmute microphone' }).click();
-  await page.getByRole('button', { name: 'Interrupt' }).waitFor();
+  await page.getByRole('button', { name: 'Sound', exact: true }).waitFor();
   await endCall(page);
   await page.getByRole('heading', { name: 'Add your coding agents' }).waitFor();
   await page.reload();
@@ -751,6 +779,7 @@ async function testAgentStep(
   else await connectAgent(page, name, app, scenario === 'failed-check', conversation);
 }
 
+// The timeout fits three call starts at the full budget plus the rest of the flow.
 for (const { name, scenario, ...layout } of layouts) {
   test(`fresh browser setup reaches an answered voice question and handles ${scenario} on ${name}`, async () => {
     const useEnvironment = name === 'mobile-dark';
@@ -796,5 +825,5 @@ for (const { name, scenario, ...layout } of layouts) {
       if (previous === undefined) delete process.env['GEMINI_API_KEY'];
       else process.env['GEMINI_API_KEY'] = previous;
     }
-  }, 30_000);
+  }, 100_000);
 }

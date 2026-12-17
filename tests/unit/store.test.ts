@@ -100,6 +100,29 @@ describe('durable state and replay', () => {
     expect(store.watermark()).toBe(1);
     store.close();
   });
+  test('snapshot versions follow the latest inbox change of the folder and the latest transcript change', () => {
+    const { store } = harness();
+    const session = store.resume('/project');
+    const other = store.resume('/elsewhere');
+    expect(store.snapshot(session.id)).toMatchObject({ inboxVersion: 0, historyVersion: 0 });
+    store.recordEvent(session.id, 'inbox.changed', {});
+    const inbox = store.watermark();
+    store.recordEvent(other.id, 'inbox.changed', {});
+    store.transcript(session.id, {
+      role: 'user',
+      text: 'hello',
+      origin: 'voice',
+      hearing: 'received',
+    });
+    const history = store.watermark();
+    const snapshot = store.snapshot(session.id);
+    expect(snapshot.inboxVersion).toBe(inbox);
+    expect(snapshot.historyVersion).toBeGreaterThanOrEqual(inbox + 1);
+    expect(snapshot.historyVersion).toBeLessThanOrEqual(history);
+    expect(store.snapshot(other.id).historyVersion).toBe(0);
+    expect(store.snapshot(other.id).inboxVersion).toBe(inbox + 1);
+    store.close();
+  });
   test('snapshot watermark and subscription expose only committed events', () => {
     const { store } = harness();
     const session = store.resume('/project');

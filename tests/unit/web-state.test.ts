@@ -498,3 +498,58 @@ test('typed reply deltas append and correct the draft loaded at an event waterma
   state = sessionReducer(state, { type: 'snapshot', snapshot: snapshot(2) });
   expect(state.typed).toEqual({});
 });
+
+test('a snapshot asks for a history reload only when the transcript version moved', () => {
+  const first = sessionReducer(emptySession, {
+    type: 'snapshot',
+    snapshot: { ...snapshot(1), historyVersion: 4 },
+  });
+  const reloads = first.historyReloads;
+  const same = sessionReducer(first, {
+    type: 'snapshot',
+    snapshot: { ...snapshot(1), historyVersion: 4 },
+  });
+  expect(same.historyReloads).toBe(reloads);
+  const moved = sessionReducer(first, {
+    type: 'snapshot',
+    snapshot: { ...snapshot(1), historyVersion: 6 },
+  });
+  expect(moved.historyReloads).toBe(reloads + 1);
+  // A transcript event seen on the stream is confirmed, so the matching snapshot needs no reload.
+  const seen = sessionReducer(first, {
+    type: 'event',
+    event: { ...spoken(entry(1, 7, 'user', 'hello')), seq: 8 },
+  });
+  const after = sessionReducer(seen, {
+    type: 'snapshot',
+    snapshot: { ...snapshot(1), historyVersion: 8 },
+  });
+  expect(after.historyReloads).toBe(seen.historyReloads);
+  const other = sessionReducer(first, { type: 'snapshot', snapshot: snapshot(2) });
+  expect(other.historyReloads).toBe(reloads + 1);
+  expect(sessionReducer(moved, { type: 'selection' }).historyReloads).toBe(moved.historyReloads);
+});
+
+test('a recovered snapshot and a message that ended unseen both ask for a history reload', () => {
+  const first = sessionReducer(emptySession, { type: 'snapshot', snapshot: snapshot(1) });
+  const recovered = sessionReducer(first, {
+    type: 'snapshot',
+    snapshot: snapshot(1),
+    recovered: true,
+  });
+  expect(recovered.historyReloads).toBe(first.historyReloads + 1);
+  const typed = {
+    id: 'msg_1',
+    state: 'running',
+  } as unknown as TypedMessage;
+  const running = sessionReducer(first, {
+    type: 'snapshot',
+    snapshot: { ...snapshot(1), typed: [typed] },
+  });
+  expect(running.historyReloads).toBe(first.historyReloads);
+  const ended = sessionReducer(running, {
+    type: 'snapshot',
+    snapshot: { ...snapshot(1), typed: [] },
+  });
+  expect(ended.historyReloads).toBe(running.historyReloads + 1);
+});
