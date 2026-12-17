@@ -28,6 +28,7 @@ export interface DeviceEvents {
 export interface VoiceDevice {
   prepare(): Promise<void>;
   audioInterrupted?(): boolean;
+  audioDiagnostics?(): string;
   resumeAudio?(): Promise<void>;
   configure(welcome: AudioWelcome): Promise<void>;
   receive(packet: AudioPacket): void;

@@ -80,6 +80,7 @@ export class BrowserDevice implements VoiceDevice {
   private recovering: Promise<void> = Promise.resolve();
   private capturing = false;
   private muted = false;
+  private settleUntil = 0;
   private awaitingProvider = false;
   private contextState: AudioContextState;
   private language = 'en';
@@ -203,8 +204,16 @@ export class BrowserDevice implements VoiceDevice {
       this.capturing &&
       !this.stream
         ?.getAudioTracks()
-        .some((track) => track.readyState === 'live' && (!track.muted || this.muted))
+        .some(
+          (track) => track.readyState === 'live' && (!track.muted || this.muted || this.settling()),
+        )
     );
+  }
+  private settling(): boolean {
+    return this.context.currentTime * 1000 < this.settleUntil;
+  }
+  audioDiagnostics(): string {
+    return `audio.paused=${this.rtc?.playbackPaused() ?? false}, context.state=${this.context.state}`;
   }
   audioInterrupted(): boolean {
     return (
@@ -353,6 +362,8 @@ export class BrowserDevice implements VoiceDevice {
     return this.rtc?.answer(sdp) ?? Promise.resolve();
   }
   mute(muted: boolean): void {
+    // After unmuting the system restores the track on its own time. Until then it is not lost.
+    if (this.muted && !muted) this.settleUntil = this.context.currentTime * 1000 + 3000;
     this.muted = muted;
     this.refreshCaptureMute();
   }

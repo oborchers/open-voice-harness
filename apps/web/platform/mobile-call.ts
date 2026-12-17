@@ -93,7 +93,12 @@ export class MobileCall {
   }
 
   audioInterrupted(): boolean {
-    return this.audio?.state === 'interrupted';
+    // Muting ends the shared recording session on iOS, which reports it as interrupted.
+    return this.audio?.state === 'interrupted' && !this.muted;
+  }
+
+  audioState(): string {
+    return this.audio?.state ?? 'unavailable';
   }
 
   output(speaking: boolean): void {
@@ -113,7 +118,9 @@ export class MobileCall {
     if (!media || !this.view.MediaMetadata) return;
     const label = this.mediaLabel();
     if (label !== this.label) this.setMetadata(media, label);
-    const microphone = this.phase !== 'reconnecting' && !this.interrupted && !this.muted;
+    // The microphone follows the call and the mute button only. A paused output or a track the
+    // system has not yet restored must not switch it off again, or unmuting never completes.
+    const microphone = this.phase !== 'reconnecting' && !this.muted;
     if (microphone === this.microphone) return;
     this.microphone = microphone;
     void this.setMicrophoneActive(microphone);

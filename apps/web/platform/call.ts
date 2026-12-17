@@ -26,6 +26,7 @@ interface CallClient {
   finish(): Promise<void>;
   keepCall?(): void;
   audioInterrupted?(): boolean;
+  audioDiagnostics?(): string | undefined;
   resumeAudio?(): Promise<void> | undefined;
 }
 type RecordEvent = (event: string, detail: string) => void;
@@ -195,7 +196,18 @@ export function createCall(
       muted = next;
       mobile?.mute(next);
       client.mute(next);
+      record?.(
+        'microphone mute',
+        [
+          `muted=${next}`,
+          client.audioDiagnostics?.(),
+          mobile && `audioSession.state=${mobile.audioState()}`,
+        ]
+          .filter(Boolean)
+          .join(', '),
+      );
       publish();
+      if (!next) health();
     },
     finish() {
       attempt++;

@@ -326,3 +326,64 @@ test('the local test log keeps the last 500 single-line events', () => {
   expect(lines[0]).toEndWith('start phrase 2');
   expect(lines.at(-1)).toEndWith('start phrase 501');
 });
+
+test('unmuting resumes the microphone without Resume audio while the system restores the track', async () => {
+  const f = phone();
+  const mobile = new MobileCall(f.window, () => {}, undefined);
+  let trackMuted = false;
+  f.media.setMicrophoneActive = (active: boolean) => {
+    f.microphone.push(active);
+    // iOS mutes the track and interrupts the session at once, but unmutes the track later.
+    if (!active) {
+      trackMuted = true;
+      f.session.state = 'interrupted';
+    } else f.session.state = 'active';
+    return Promise.resolve();
+  };
+  let phase: Phase = 'idle';
+  const factory: ClientFactory = (status) => ({
+    get phase() {
+      return phase;
+    },
+    start() {
+      phase = 'active';
+      status('active');
+      return Promise.resolve();
+    },
+    mute() {},
+    finish() {
+      phase = 'idle';
+      return Promise.resolve();
+    },
+    stopPlayback() {},
+    audioInterrupted: () => trackMuted,
+    audioDiagnostics: () => 'audio.paused=false, context.state=running',
+  });
+  const trace = new CallDiagnostics(() => 'Home Screen app / test browser');
+  trace.start();
+  let last: CallState = { phase, status: '' };
+  const call = createCall((state) => (last = state), factory, { mobile, record: trace.record });
+  call.watch!();
+  call.start(() => Promise.resolve());
+  await Bun.sleep(0);
+  call.mute(true);
+  await Bun.sleep(0);
+  expect(last).toEqual({ phase: 'active', status: 'active', muted: true });
+  call.mute(false);
+  await Bun.sleep(0);
+  f.session.dispatchEvent(new Event('statechange'));
+  await Bun.sleep(0);
+  expect(f.microphone).toEqual([true, false, true]);
+  expect(last.muted).toBeUndefined();
+  trackMuted = false;
+  f.session.dispatchEvent(new Event('statechange'));
+  await Bun.sleep(0);
+  expect(f.microphone).toEqual([true, false, true]);
+  expect(last).toEqual({ phase: 'active', status: 'active' });
+  const log = trace.snapshot();
+  expect(log).toContain(
+    'microphone mute: muted=true, audio.paused=false, context.state=running, audioSession.state=interrupted',
+  );
+  expect(log).toContain('microphone mute: muted=false');
+  call.finish();
+});
