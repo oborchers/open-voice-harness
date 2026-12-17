@@ -12123,7 +12123,7 @@
   "x-mcp": {
     "mcp_list": {
       "input": "McpListInput",
-      "description": "List configured MCP servers and their catalog revisions without connecting."
+      "description": "List configured MCP servers and their catalog revisions without connecting. This does not retry failed delivery or recover a connection."
     },
     "mcp_discover": {
       "input": "McpDiscoverInput",
@@ -12131,7 +12131,7 @@
     },
     "mcp_call": {
       "input": "McpCallInput",
-      "description": "Call a qualified name from any visited page in the active MCP catalog. Encode its schema-validated arguments as JSON. Use mcp_result to continue a large result."
+      "description": "Call a qualified name from any visited page in the active MCP catalog. Encode its schema-validated arguments as JSON. After a lost HTTP connection, a new authorized access rediscovers only that server through the discovery permission gate. A changed definition requires a new call and permission check. Recovery never repeats a dispatched action. delivery not_sent means this action was not sent. An unknown outcome may have reached the server; do not repeat it or infer failure. Report missing or uncertain delivery. Do not promise later delivery without a saved task. Never replay an old answer or approval. Use mcp_result to continue a large result."
     },
     "mcp_context": {
       "input": "McpContextInput",

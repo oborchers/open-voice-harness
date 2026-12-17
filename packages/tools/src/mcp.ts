@@ -1,8 +1,5 @@
-import Ajv from 'ajv';
-import addFormats from 'ajv-formats';
-import Ajv2020 from 'ajv/dist/2020.js';
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
-import type { ValidateFunction, AnySchema } from 'ajv';
+import type { ValidateFunction } from 'ajv';
 import type {
   Digest,
   JsonValue,
@@ -30,6 +27,8 @@ import { mcpProjection } from './mcp-projection';
 import { McpResults, mcpValue } from './mcp-limits';
 import { McpClient } from './mcp-client';
 import { mcpTaskReceipt } from './mcp-july';
+import { McpRecovery, retryableArguments } from './mcp-recovery';
+import { McpValidation } from './mcp-validation';
 
 function mcpNameHash(value: string, digest: Digest): string {
   return digest.hash(value).slice(0, 20);
@@ -69,24 +68,24 @@ export class McpTools implements McpCall {
   private readonly disabledCatalogs = new Map<McpClient, CatalogTool[]>();
   private results: McpResults;
   private readonly routes = new Map<string, Route>();
+  private readonly invalidated = new Map<string, Route>();
+  private recovery: McpRecovery;
   private readonly directBytes = new Map<McpClient, number>();
   private readonly completeCatalogs = new Set<McpClient>();
   private registry: Tools | undefined;
   private gate: ToolInvocation | undefined;
   private attachmentGate: ToolInvocation | undefined;
   private selected = new Set<string>();
-  private readonly draft07 = addFormats(
-    new Ajv({ strict: false, strictSchema: true, addUsedSchema: false }),
-  );
-  private readonly draft2020 = addFormats(
-    new Ajv2020({ strict: false, strictSchema: true, addUsedSchema: false }),
-  );
+  private readonly validation = new McpValidation();
   constructor(
     sources: ResolvedSources,
     private readonly runtime: McpRuntime,
     private readonly tasks?: McpTaskPort,
   ) {
     this.results = new McpResults(() => runtime.nonce());
+    this.recovery = new McpRecovery({
+      discover: (name, signal, cursor) => this.discover(name, signal, cursor),
+    });
     this.syncSources(sources.mcpServers, () => true);
   }
   syncSources(sources: ResolvedSources['mcpServers'], enabled: (name: string) => boolean): void {
@@ -109,7 +108,9 @@ export class McpTools implements McpCall {
   private client(source: ResolvedSources['mcpServers'][number]): McpClient {
     const current = this.servers.get(source.name);
     if (current) return current;
-    const added = new McpClient({ ...source }, this.runtime, () => this.forget(added));
+    const added = new McpClient({ ...source }, this.runtime, () =>
+      this.forget(added, added.source.config.transport === 'http'),
+    );
     this.servers.set(source.name, added);
     return added;
   }
@@ -155,13 +156,23 @@ export class McpTools implements McpCall {
           server.source.source === 'codex' && server.source.config.transport === 'stdio',
       }));
   }
-  private forget(server: McpClient): void {
+  private forget(server: McpClient, recoverable = false): void {
     this.completeCatalogs.delete(server);
     this.directBytes.delete(server);
     server.source.qualifiedNames = [];
+    if (!recoverable) {
+      for (const [name, route] of this.invalidated) {
+        if (route.server !== server) continue;
+        this.registry?.removeTool(name, this.source(name));
+        this.invalidated.delete(name);
+      }
+    }
     for (const [name, route] of this.routes) {
       if (route.server !== server) continue;
-      this.registry?.removeTool(name, this.source(name));
+      if (recoverable) {
+        this.registry?.withdrawTool(name, this.source(name));
+        this.invalidated.set(name, route);
+      } else this.registry?.removeTool(name, this.source(name));
       this.routes.delete(name);
     }
   }
@@ -229,6 +240,7 @@ export class McpTools implements McpCall {
     const revision = server.changes.tools;
     const page = await server.discover(cursor, signal);
     if (!('tools' in page)) return page;
+    if (this.available(name) !== server) return { status: 'unavailable' };
     if (revision !== server.changes.tools) return { status: 'catalog changed', nextCursor: null };
     const nextCursor = page.nextCursor;
     if (cursor !== undefined && nextCursor === cursor)
@@ -305,26 +317,14 @@ export class McpTools implements McpCall {
     );
   }
   source(name: string): string {
-    const route = this.routes.get(name);
+    const route = this.knownRoute(name);
     return route ? `mcp:${route.server.source.name}/${route.tool}` : 'mcp:catalog';
   }
   displayName(name: string): string | undefined {
-    return this.routes.get(name)?.displayName;
+    return this.knownRoute(name)?.displayName;
   }
-  private validator(route: Route): ValidateFunction | undefined {
-    if (route.validate) return route.validate;
-    const schema = route.schema as AnySchema;
-    const dialect = route.schema['$schema'];
-    const ajv =
-      dialect === 'http://json-schema.org/draft-07/schema#' ? this.draft07 : this.draft2020;
-    try {
-      route.validate = ajv.compile(schema);
-      return route.validate;
-    } catch {
-      return;
-    } finally {
-      ajv.removeSchema(schema);
-    }
+  private knownRoute(name: string): Route | undefined {
+    return this.routes.get(name) ?? this.invalidated.get(name);
   }
   private async prepare(name: string, signal?: AbortSignal): Promise<Route | undefined> {
     const existing = this.routes.get(name);
@@ -351,7 +351,7 @@ export class McpTools implements McpCall {
   }
   async accepts(name: string, input: JsonValue): Promise<boolean> {
     const route = await this.prepare(name);
-    return route !== undefined && this.validator(route)?.(input) === true;
+    return route !== undefined && this.validation.get(route)?.(input) === true;
   }
   async invoke(
     name: string,
@@ -423,11 +423,20 @@ export class McpTools implements McpCall {
     signal?: AbortSignal,
     context: ToolExecutionContext = {},
   ): Promise<JsonValue> {
+    const previous = this.knownRoute(name);
+    const failure = await this.recoverRoute(previous, name, signal);
+    if (failure) return { ...fields(failure), delivery: 'not_sent' };
+    signal?.throwIfAborted();
     const route = this.routes.get(name);
-    if (!route) return { status: 'unavailable' };
-    if (context.approvalKey !== undefined && route.approvalKey !== context.approvalKey)
-      return { status: 'failed', reason: 'MCP tool definition changed during approval' };
-    const validate = this.validator(route);
+    if (!route) return { status: 'unavailable', delivery: 'not_sent' };
+    const approvalKey = context.approvalKey ?? previous?.approvalKey;
+    if (approvalKey !== undefined && route.approvalKey !== approvalKey)
+      return {
+        status: 'failed',
+        delivery: 'not_sent',
+        reason: 'MCP tool definition changed during approval',
+      };
+    const validate = this.validation.get(route);
     if (!validate) return { status: 'failed', reason: 'Invalid or unsupported MCP input schema' };
     if (!validate(input)) return { status: 'failed', reason: 'Invalid MCP arguments' };
     const userTranscript = route.server.transcriptProofEnabled ? context.userTranscript : undefined;
@@ -436,6 +445,18 @@ export class McpTools implements McpCall {
         ? await this.callForVoice(route, context.voiceCallId, input, signal, userTranscript)
         : await route.server.call(route.tool, input, signal, { userTranscript });
     return this.results.pack(result, `mcp:${route.server.source.name}/${route.tool}`);
+  }
+  private async recoverRoute(previous: Route | undefined, name: string, signal?: AbortSignal) {
+    previous?.server.grantStatus();
+    if (
+      previous?.server.source.config.transport === 'http' &&
+      this.available(previous.server.source.name) === previous.server &&
+      (previous.server.status !== 'ready' ||
+        !this.routes.has(name) ||
+        this.recovery.active(previous.server))
+    ) {
+      return this.recovery.recover(previous.server, signal);
+    }
   }
   private async callForVoice(
     route: Route,
@@ -505,6 +526,10 @@ export class McpTools implements McpCall {
   install(tools: Tools, gate: ToolInvocation, attachmentGate?: ToolInvocation): void {
     this.registry = tools;
     this.gate = gate;
+    this.recovery = new McpRecovery({
+      gate,
+      discover: (name, signal, cursor) => this.discover(name, signal, cursor),
+    });
     this.attachmentGate = attachmentGate;
     tools.registerTool(mcpDefinitions.mcp_list, () => Promise.resolve(this.list()), 'mcp:catalog');
     tools.registerTool(
@@ -525,7 +550,7 @@ export class McpTools implements McpCall {
         dispatchSource ?? this.source((input as { name: string }).name),
       (input) => {
         const args = input as { name: string; arguments: string };
-        const approvalKey = this.routes.get(args.name)?.approvalKey ?? 'mcp:unavailable';
+        const approvalKey = this.knownRoute(args.name)?.approvalKey ?? 'mcp:unavailable';
         return { name: args.name, input: JSON.parse(args.arguments) as JsonValue, approvalKey };
       },
     );
@@ -584,18 +609,6 @@ export class McpTools implements McpCall {
       replacement.results = results;
     };
   }
-}
-
-/** These tools define request_id as an idempotency key. Other MCP tools are never replayed. */
-function retryableArguments(route: Route, input: JsonValue, callId: string): JsonValue | undefined {
-  if (
-    !['ask_session', 'ask_chief'].includes(route.tool) ||
-    !route.schema.properties?.['request_id']
-  )
-    return;
-  const args = fields(input);
-  const effective = { ...args, request_id: args['request_id'] ?? callId };
-  return route.validate?.(effective) ? effective : undefined;
 }
 
 function contextSource(input: McpContextInput): string {

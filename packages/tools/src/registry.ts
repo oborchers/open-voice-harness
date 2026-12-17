@@ -91,6 +91,7 @@ function nullable(schema: JsonValue | undefined): boolean {
 }
 export class Tools implements ToolRegistration, EffectExecutor {
   private readonly entries = new Map<string, Entry>();
+  private readonly withdrawn = new Map<string, Entry>();
   private readonly ajv = addFormats(new Ajv({ strict: false, strictSchema: true }));
   readonly unavailable: { name: string; reason: string }[] = [];
   constructor(
@@ -147,10 +148,18 @@ export class Tools implements ToolRegistration, EffectExecutor {
     );
   }
   removeTool(name: string, source: string): void {
+    if (this.withdrawn.get(name)?.source === source) this.withdrawn.delete(name);
     const entry = this.entries.get(name);
     if (entry?.source !== source) return;
     this.entries.delete(name);
     this.ajv.removeSchema(entry.definition.parameters as AnySchema);
+  }
+  /** Keep an old call's guarded handler reachable without advertising its stale declaration. */
+  withdrawTool(name: string, source: string): void {
+    const entry = this.entries.get(name);
+    if (entry?.source !== source) return;
+    this.removeTool(name, source);
+    this.withdrawn.set(name, entry);
   }
   replaceTool(
     definition: LiveTool,
@@ -176,7 +185,7 @@ export class Tools implements ToolRegistration, EffectExecutor {
     return this.entries.get(name)?.validate(input) === true;
   }
   lookup(_permit: EffectPermit, name: string, model = false, task = false): Entry | undefined {
-    const entry = this.entries.get(name);
+    const entry = this.entries.get(name) ?? this.withdrawn.get(name);
     return entry &&
       (task || !entry.taskOnly) &&
       (model || providerSchema(strictProjection(entry.definition).parameters))

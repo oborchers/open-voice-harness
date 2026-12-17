@@ -320,7 +320,7 @@ function callInventory(
       `Callable tools at the start of this call, including through delegation: ${JSON.stringify([...names])}.`,
       ...(names.has('mcp_discover')
         ? [
-            'MCP tools can change during the call. Use the current declarations and MCP discovery to check availability.',
+            'MCP tools can change during the call. Use the current declarations and MCP discovery to check availability. After connection loss, a new authorized tool access can recover that server. Recovery never repeats a dispatched action. Report not_sent as not delivered and unknown as uncertain. Never repeat an uncertain action, old answer or approval. Do not promise later delivery without a saved task.',
           ]
         : []),
       `Configured agents: ${JSON.stringify(input.agents)}. When asked which tools you have, list configured agents separately.`,
