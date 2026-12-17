@@ -1,4 +1,4 @@
-import type { McpToolRequestMeta } from '@ovh/core/contracts';
+import type { JsonValue, McpObservation, McpToolRequestMeta } from '@ovh/core/contracts';
 
 export const operationIdKey = 'io.github.oborchers.open-voice-harness/operationId';
 const operationLimit = 256;
@@ -6,6 +6,10 @@ const operationLimit = 256;
 export interface DiagnosticAttempt {
   traceId: string;
   spanId: string;
+  /** Observation fields that tie a local record to this request attempt. */
+  evidence(
+    method: NonNullable<McpObservation['method']>,
+  ): Pick<McpObservation, 'method' | 'traceId' | 'spanId'>;
   /** Keys to merge into params._meta. Add further diagnostic keys here. */
   meta: Pick<McpToolRequestMeta, 'traceparent' | typeof operationIdKey>;
 }
@@ -37,7 +41,30 @@ export class DiagnosticContext {
     return {
       traceId,
       spanId,
+      evidence: (method) => ({ method, traceId, spanId }),
       meta: { traceparent: `00-${traceId}-${spanId}-00`, [operationIdKey]: operationId },
     };
   }
+}
+
+export function jsonObject(value: JsonValue | undefined): Record<string, JsonValue> {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+}
+
+/** Merge the optional request metadata. Returns the params unchanged when there is none. */
+export function withMeta<T extends object>(
+  params: T,
+  ...sources: (Record<string, JsonValue> | undefined)[]
+) {
+  const meta = Object.assign({}, ...sources) as Record<string, JsonValue>;
+  return Object.keys(meta).length ? { ...params, _meta: meta } : params;
+}
+
+/** Fields that tie one observation to its call and, when enabled, to its request attempt. */
+export function correlation(
+  method: NonNullable<McpObservation['method']>,
+  callId?: string,
+  attempt?: DiagnosticAttempt,
+): Pick<McpObservation, 'callId' | 'method' | 'traceId' | 'spanId'> {
+  return { ...(callId ? { callId } : {}), ...attempt?.evidence(method) };
 }

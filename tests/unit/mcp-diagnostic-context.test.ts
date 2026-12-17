@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
 import { DiagnosticContext, operationIdKey } from '../../packages/tools/src/mcp-diagnostic-context';
 
 const call = 'call_01HZX3QY8K9V6M2N4P5R7S8T9W';
@@ -22,15 +22,13 @@ test('the trace table stays bounded and a forgotten operation starts a new trace
 });
 
 test('an all-zero random value is never used', () => {
-  const original = crypto.getRandomValues.bind(crypto);
-  let zeros = 2;
-  crypto.getRandomValues = ((array: Uint8Array) => {
-    if (zeros-- > 0) return array.fill(0);
-    return original(array);
-  }) as typeof crypto.getRandomValues;
+  // A fresh Uint8Array is all zeros, so an untouched buffer simulates a zero draw.
+  const spy = spyOn(crypto, 'getRandomValues')
+    .mockImplementationOnce(<T extends ArrayBufferView | null>(array: T) => array)
+    .mockImplementationOnce(<T extends ArrayBufferView | null>(array: T) => array);
   try {
     expect(new DiagnosticContext().attempt(call).meta.traceparent).not.toMatch(/-0{16}-|-0{32}-/);
   } finally {
-    crypto.getRandomValues = original;
+    spy.mockRestore();
   }
 });

@@ -30,9 +30,16 @@ import {
   sessionExpired,
   unsupportedDiscovery,
   McpBackoff,
+  type DispatchOptions,
 } from './mcp-client-support';
-import { mcpFailureEvidence } from './mcp-observation';
-import { DiagnosticContext, type DiagnosticAttempt } from './mcp-diagnostic-context';
+import { mcpCallEvidence, mcpFailureEvidence } from './mcp-observation';
+import {
+  DiagnosticContext,
+  correlation,
+  jsonObject,
+  withMeta,
+  type DiagnosticAttempt,
+} from './mcp-diagnostic-context';
 import { mcpMessageBytes } from './mcp-limits';
 import { McpOAuth, type McpLogin } from './mcp-oauth';
 import { JulyClient, julyHeaders, reuseStdio } from './mcp-july';
@@ -41,19 +48,7 @@ import {
   GetTaskResultV2Schema,
 } from '@modelcontextprotocol/ext-tasks/core/v2';
 
-function fields(value: JsonValue | undefined): Record<string, JsonValue> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
-}
-
 const transportErrors = new Set<number>([ErrorCode.ConnectionClosed, ErrorCode.RequestTimeout]);
-
-interface DispatchOptions {
-  userTranscript?: UserTranscriptProof | undefined;
-  callId?: string | undefined;
-  attempt?: DiagnosticAttempt | undefined;
-  dispatched?: () => void;
-  dispatching?: (tasks: boolean, account: string | undefined) => JsonValue | void;
-}
 
 export class McpClient {
   private client: Client | undefined;
@@ -403,10 +398,7 @@ export class McpClient {
     let client: Client | undefined;
     let dispatched = false;
     const attempt = this.attempt(options?.callId);
-    const correlation = {
-      ...(options?.callId ? { callId: options.callId } : {}),
-      ...this.attemptEvidence('tools/call', attempt),
-    };
+    const tied = correlation('tools/call', options?.callId, attempt);
     try {
       client = await this.connect(signal);
       signal?.throwIfAborted();
@@ -418,22 +410,22 @@ export class McpClient {
           this.observation('call', {
             reason: 'dispatch_started',
             delivery: 'unknown',
-            ...correlation,
+            ...tied,
           });
         },
       });
       this.observation('call', {
         reason: 'response_received',
         delivery: 'responded',
-        ...correlation,
+        ...tied,
       });
       return this.redact(result);
     } catch (error) {
-      const evidence = this.callEvidence(error, client, signal);
+      const evidence = mcpCallEvidence(error, signal, !!client && this.expired.has(client));
       this.observation('call', {
         ...evidence,
         delivery: dispatched ? 'unknown' : 'not_sent',
-        ...correlation,
+        ...tied,
       });
       signal?.throwIfAborted();
       if (!client) return { status: this.status, delivery: 'not_sent' };
@@ -447,17 +439,6 @@ export class McpClient {
       };
     }
   }
-  private callEvidence(
-    error: unknown,
-    client: Client | undefined,
-    signal: AbortSignal | undefined,
-  ) {
-    if (signal?.aborted) {
-      const evidence = mcpFailureEvidence(signal.reason);
-      return evidence.reason === 'timeout' ? evidence : { reason: 'cancelled' as const };
-    }
-    return mcpFailureEvidence(error, !!client && this.expired.has(client));
-  }
   notSent(callId?: string): void {
     this.observation('call', {
       reason: 'not_sent',
@@ -468,18 +449,10 @@ export class McpClient {
   get transcriptProofEnabled(): boolean {
     return this.source.config.transcript_proof === true;
   }
-  get diagnosticContextEnabled(): boolean {
-    return this.source.config.diagnostic_context === true;
-  }
-  /** A new span for one request attempt, only for a server that was explicitly enabled. */
   private attempt(callId: string | undefined): DiagnosticAttempt | undefined {
-    return this.diagnosticContextEnabled && callId ? this.diagnostics.attempt(callId) : undefined;
-  }
-  private attemptEvidence(
-    method: NonNullable<McpObservation['method']>,
-    attempt?: DiagnosticAttempt,
-  ) {
-    return attempt ? { method, traceId: attempt.traceId, spanId: attempt.spanId } : {};
+    return this.source.config.diagnostic_context === true && callId
+      ? this.diagnostics.attempt(callId)
+      : undefined;
   }
   private toolParams(
     name: string,
@@ -487,13 +460,13 @@ export class McpClient {
     proof?: UserTranscriptProof,
     attempt?: DiagnosticAttempt,
   ) {
-    const params = { name, arguments: input as Record<string, JsonValue> };
-    const meta: Record<string, JsonValue> = {
-      ...(this.transcriptProofEnabled && proof ? { 'ovh/userTranscript': proof } : {}),
-      ...attempt?.meta,
-    };
-    if (this.transcriptProofEnabled && proof) this.runtime.recordTranscriptProof?.(proof);
-    return Object.keys(meta).length ? { ...params, _meta: meta } : params;
+    const proven = this.transcriptProofEnabled ? proof : undefined;
+    if (proven) this.runtime.recordTranscriptProof?.(proven);
+    return withMeta(
+      { name, arguments: input as Record<string, JsonValue> },
+      proven && { 'ovh/userTranscript': proven },
+      attempt?.meta,
+    );
   }
   private dispatch(
     client: Client,
@@ -537,9 +510,9 @@ export class McpClient {
     callId?: string,
   ) {
     const attempt = this.attempt(callId);
-    const evidence = {
-      ...(callId ? { callId } : {}),
-      ...this.attemptEvidence(method as 'tasks/get', attempt),
+    const evidence = correlation(method as 'tasks/get', callId, attempt);
+    const note = (fields: Pick<McpObservation, 'reason' | 'delivery' | 'code' | 'errorClass'>) => {
+      if (attempt) this.observation('task', { ...fields, ...evidence });
     };
     let dispatched = false;
     try {
@@ -553,32 +526,20 @@ export class McpClient {
         if (!(client instanceof JulyClient) || !client.supportsTasks)
           throw new McpError(ErrorCode.MethodNotFound, 'MCP Tasks unavailable');
         dispatched = true;
-        if (attempt)
-          this.observation('task', {
-            reason: 'dispatch_started',
-            delivery: 'unknown',
-            ...evidence,
-          });
+        note({ reason: 'dispatch_started', delivery: 'unknown' });
         return client.taskRequest(
           method,
-          attempt ? { ...params, _meta: { ...fields(params['_meta']), ...attempt.meta } } : params,
+          withMeta<Record<string, JsonValue>>(params, jsonObject(params['_meta']), attempt?.meta),
           options,
         );
       }, signal);
-      if (attempt)
-        this.observation('task', {
-          reason: 'response_received',
-          delivery: 'responded',
-          ...evidence,
-        });
+      note({ reason: 'response_received', delivery: 'responded' });
       return { status: 'ok' as const, reply };
     } catch (error) {
-      if (attempt)
-        this.observation('task', {
-          ...this.callEvidence(error, this.client, signal),
-          delivery: dispatched ? 'unknown' : 'not_sent',
-          ...evidence,
-        });
+      note({
+        ...mcpCallEvidence(error, signal, !!this.client && this.expired.has(this.client)),
+        delivery: dispatched ? 'unknown' : 'not_sent',
+      });
       signal.throwIfAborted();
       if (authError(error) || this.status === 'needs auth')
         return { status: 'needs auth' as const };

@@ -955,8 +955,8 @@ for (const proof of [true, false]) {
       expect('ovh/userTranscript' in meta).toBe(proof && method === 'tools/call');
     }
     expect([...traces.keys()].sort()).toEqual([...callIds].sort());
-    expect(metas.map(({ method }) => method)).toEqual(
-      expect.arrayContaining(['tools/call', 'tasks/get', 'tasks/cancel']),
+    expect(new Set(metas.map(({ method }) => method))).toEqual(
+      new Set(['tools/call', 'tasks/get', 'tasks/cancel']),
     );
     const first_ = traces.get(callIds[0]!)!;
     const second_ = traces.get(callIds[1]!)!;
