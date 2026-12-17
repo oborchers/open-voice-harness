@@ -5,6 +5,7 @@ import type { CallState } from '../state/call';
 import { AttachMenu } from './attach-menu';
 import type { RareAction } from './attach-menu';
 import { ModelChoice } from './model-choice';
+import { CallNotices } from './reasoning-picker';
 import { Button, IconButton } from './button';
 import { cn } from './cn';
 import { DraftFiles } from './draft-files';
@@ -242,34 +243,37 @@ function ToolRow({
   const { draft, busy = false, touch, asked, inCall, livePreferences, actions } = composer;
   const content = !!draft.text.trim() || !!draft.files.length;
   return (
-    <div className="flex flex-wrap items-center gap-1">
-      <AttachMenu
-        touch={touch}
-        accept={draft.accept}
-        disabled={busy || draft.sending || !!asked || noAttachments}
-        add={draft.add}
-        {...(actions ? { actions } : {})}
-      />
-      {livePreferences && !asked && (
-        <ModelChoice
-          preferences={livePreferences}
-          inCall={inCall}
-          direct={direct}
-          disabled={busy || draft.sending}
+    <>
+      <div className="flex items-center gap-1">
+        <AttachMenu
+          touch={touch}
+          accept={draft.accept}
+          disabled={busy || draft.sending || !!asked || noAttachments}
+          add={draft.add}
+          {...(actions ? { actions } : {})}
         />
-      )}
-      {content && (
-        <IconButton
-          label="Send"
-          variant="primary"
-          className="ml-auto"
-          onClick={draft.send}
-          disabled={sendDisabled}
-        >
-          <ArrowUp className="size-5" />
-        </IconButton>
-      )}
-    </div>
+        {livePreferences && !asked && (
+          <ModelChoice
+            preferences={livePreferences}
+            inCall={inCall}
+            direct={direct}
+            disabled={busy || draft.sending}
+          />
+        )}
+        {content && (
+          <IconButton
+            label="Send"
+            variant="primary"
+            className="ml-auto"
+            onClick={draft.send}
+            disabled={sendDisabled}
+          >
+            <ArrowUp className="size-5" />
+          </IconButton>
+        )}
+      </div>
+      {livePreferences && !asked && <CallNotices preferences={livePreferences} inCall={inCall} />}
+    </>
   );
 }
 

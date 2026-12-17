@@ -2,7 +2,7 @@ import { ChevronDown } from 'lucide-react';
 import { Popover, Tabs } from 'radix-ui';
 import { useId, useState } from 'react';
 import type { LivePreferences } from './live-preferences';
-import { callTriggerLabel, CallNotices, ReasoningPanel } from './reasoning-picker';
+import { callTriggerLabel, ReasoningPanel } from './reasoning-picker';
 import { reasoningSettings } from './reasoning-controls';
 import { hasTextChoice, pickerSelection, TextModelPanel, textLabel } from './text-model-picker';
 
@@ -100,15 +100,12 @@ export function ModelChoice({
       </p>
     );
   return (
-    <>
-      <ModelMenu
-        preferences={preferences}
-        inCall={inCall}
-        disabled={disabled || selection.choice.busy}
-        view={menuView(inCall, direct, base)}
-      />
-      <CallNotices preferences={preferences} inCall={inCall} />
-    </>
+    <ModelMenu
+      preferences={preferences}
+      inCall={inCall}
+      disabled={disabled || selection.choice.busy}
+      view={menuView(inCall, direct, base)}
+    />
   );
 }
 

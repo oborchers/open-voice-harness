@@ -16,7 +16,7 @@ transport="websocket"
 responsesModel="fake"
 [profile.dispatcher]
 adapter="openai"
-model="fake"
+model="a-very-long-unbroken-model-identifier-for-the-text-route-2026"
 api_key="env:OPENAI_API_KEY"
 `;
 const screenshots = process.env['OVH_SCREENSHOT_DIR'];
@@ -69,7 +69,10 @@ test('the composer field spans the width, send stays right and the target is rea
   const home = join(cwd, 'home');
   mkdirSync(home);
   writeFileSync(join(home, 'config.toml'), config);
-  const runtime = startTestRuntime({ home, cwd, port: 0 }, { liveSockets: providers });
+  const runtime = startTestRuntime(
+    { home, cwd, port: 0 },
+    { liveSockets: providers, liveModelGet: () => Promise.resolve({ data: [] }) },
+  );
   const browser = await chromium.launch();
   try {
     for (const size of sizes) {
