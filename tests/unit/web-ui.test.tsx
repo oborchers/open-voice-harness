@@ -4879,14 +4879,35 @@ test('the header carries no title and a running call shows its duration once', a
   expect(page()).not.toContain('Your call is in another conversation');
 });
 
-test('the conversation menu in the head copies the link, renames and opens the details', async () => {
+test('the conversation menu in the head copies the link, renames, downloads and opens the details', async () => {
   const app = fakes();
+  const downloads: string[] = [];
+  app.env.download = (_file, name) => downloads.push(name);
   await render(app);
-  await click('Start conversation');
-  await openMenu(get('Conversation menu'));
-  expect(named('Copy link')).toBeDefined();
-  expect(named('Download Markdown')).toBeDefined();
-  await click('Call time and cost');
+  await click('Release notes');
+  const menu = async (item: string) => {
+    await openMenu(get('Conversation menu'));
+    await click(item);
+  };
+  await menu('Copy link');
+  expect(app.env.values.get('clipboard')).toBe(`http://localhost/c/${conversationId(2)}`);
+  expect(page()).toContain('Link copied.');
+  app.env.copy = () => Promise.reject(new Error('Blocked'));
+  await menu('Copy link');
+  expect(page()).toContain('Could not copy the link.');
+  await menu('Download Markdown');
+  expect(downloads).toHaveLength(1);
+  const view = app.ports.api.view.bind(app.ports.api);
+  app.ports.api.view = () => Promise.reject(new Error('Offline'));
+  await menu('Download Markdown');
+  expect(page()).toContain('Could not download. Try Download Markdown again.');
+  app.ports.api.view = view;
+  await menu('Rename');
+  expect(document.querySelector<HTMLInputElement>('#conversation-title')?.value).toBe(
+    'Release notes',
+  );
+  await click('Cancel');
+  await menu('Call time and cost');
   expect(document.querySelector('[role="dialog"][aria-label="Call time and cost"]')).not.toBeNull();
 });
 
