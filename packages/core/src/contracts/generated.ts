@@ -1089,6 +1089,42 @@ export interface Agent {
   data: JsonValue;
 }
 /**
+ * Local MCP evidence only. No payloads, endpoints, headers, session identifiers or exception text. State is cached client state, not a connectivity probe. Dispatch evidence is not remote delivery proof.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "McpObservation".
+ */
+export interface McpObservation {
+  callId?: string;
+  server: string;
+  transport: string;
+  previousState: string;
+  state: string;
+  phase: "connect" | "transport" | "catalog" | "call" | "authorization" | "shutdown";
+  reason:
+    | "backoff"
+    | "connecting"
+    | "connected"
+    | "connection_closed"
+    | "session_expired"
+    | "auth_required"
+    | "timeout"
+    | "unknown"
+    | "protocol_error"
+    | "catalog_requested"
+    | "catalog_received"
+    | "catalog_changed"
+    | "dispatch_started"
+    | "response_received"
+    | "not_sent"
+    | "cancelled"
+    | "grant_changed"
+    | "client_closed";
+  delivery?: "not_sent" | "unknown" | "responded";
+  errorClass?: "http" | "protocol" | "authorization" | "timeout" | "exception" | "unknown";
+  code?: number;
+}
+/**
  * Metadata for a runtime.failure event. It contains no request, tool, or exception text.
  *
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

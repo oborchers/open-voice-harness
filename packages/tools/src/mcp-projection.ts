@@ -1,9 +1,15 @@
 import type { ValidateFunction } from 'ajv';
-import type { JsonValue } from '@ovh/core/contracts';
+import type { JsonValue, McpServerConfig } from '@ovh/core/contracts';
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { McpClient } from './mcp-client';
 import { providerSchema, type Tools } from './registry';
 
+export function selectedTool(config: McpServerConfig, name: string): boolean {
+  return (
+    (!config.enabled_tools || config.enabled_tools.includes(name)) &&
+    !config.disabled_tools?.includes(name)
+  );
+}
 export interface McpRoute {
   server: McpClient;
   tool: string;

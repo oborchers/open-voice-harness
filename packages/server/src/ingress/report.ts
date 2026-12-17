@@ -10,7 +10,7 @@ import { reportCosts } from './report-costs';
 import type { ReportRate } from './report-costs';
 import { reportTimeline, interruptedOutput, eventData } from './report-data';
 import { ReportChecks } from './report-checks';
-import { reportFailures } from './report-failures';
+import { reportFailures, reportToolFailures, reportToolInformation } from './report-failures';
 
 export function sessionReport(
   events: Event[],
@@ -44,8 +44,9 @@ export function sessionReport(
     call: reportCall(events, asOf),
     tail,
     findings: checks.findings,
-    information: interruptions.information,
+    information: [...interruptions.information, ...reportToolInformation(events)],
     context: reportContext(events),
+    toolFailures: reportToolFailures(events),
     transportRenewals: events
       .filter((event) => event.type === 'live.transportRenewed')
       .map((event) => ({ seq: event.seq, time: event.time, ...eventData(event) })),
@@ -56,6 +57,7 @@ export function sessionReport(
       mediaOutput: events.some((e) => e.type === 'playback.media_output'),
       closeReason: events.some((e) => e.type === 'provider.close_requested'),
       webrtcStats: events.some((e) => e.type === 'playback.webrtc_stats'),
+      mcp: 'MCP states are cached. Only connecting, catalog_requested and dispatch_started record new operations. Dispatch started is not remote delivery proof. Missing observations cannot establish connectivity or an exact loss time.',
       note: 'Missing observations are unknown. PASS means no detected violations in the retained log and applicable tail checks.',
     },
     agentActivity: reportAgentActivity(events),

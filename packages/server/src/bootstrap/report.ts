@@ -55,6 +55,7 @@ export function formatReport(result: SessionReport): string {
     'Call startup:',
     result.callStartup.note,
     ...result.callStartup.phases.map((phase) => JSON.stringify(phase)),
+    `Tool failures: ${JSON.stringify(result.toolFailures)}`,
     `Transport renewals: ${JSON.stringify(result.transportRenewals)}`,
     `Log tail: ${JSON.stringify(result.tail)}`,
     `Evidence: ${JSON.stringify(result.evidence)}`,

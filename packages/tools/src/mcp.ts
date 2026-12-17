@@ -15,7 +15,6 @@ import type {
   McpTaskCancelInput,
   McpReloadedTool,
   ResolvedSources,
-  McpServerConfig,
   ToolExecutionContext,
   UserTranscriptProof,
 } from '@ovh/core/contracts';
@@ -24,6 +23,7 @@ import { mcpDefinitions } from './generated/mcp';
 import type { Tools } from './registry';
 import {
   mcpProjection,
+  selectedTool,
   forgetMcpRoutes,
   clearInvalidatedMcpRoutes,
   type McpRoute as Route,
@@ -42,12 +42,6 @@ export function qualifiedMcpName(server: string, tool: string, digest: Digest): 
   const name = `${server}__${tool}`;
   if (name.length <= 64 && plainMcpServer(name) === server) return name;
   return `${name.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 21)}___${mcpNameHash(server, digest)}${mcpNameHash(tool, digest)}`;
-}
-function selectedTool(config: McpServerConfig, name: string): boolean {
-  return (
-    (!config.enabled_tools || config.enabled_tools.includes(name)) &&
-    !config.disabled_tools?.includes(name)
-  );
 }
 type CatalogTool = Pick<McpReloadedTool, 'name' | 'qualifiedName'>;
 
@@ -405,31 +399,39 @@ export class McpTools implements McpCall {
   ): Promise<JsonValue> {
     const previous = this.knownRoute(name);
     const failure = await this.recoverRoute(previous, name, signal);
-    if (failure) return { ...fields(failure), delivery: 'not_sent' };
+    const notSent = () => {
+      const server = this.serverFor(name);
+      if (server) this.servers.get(server)?.notSent(context.invocationId);
+      return 'not_sent' as const;
+    };
+    if (failure) return { ...fields(failure), delivery: notSent() };
     signal?.throwIfAborted();
     const route = this.routes.get(name);
-    if (!route) return { status: 'unavailable', delivery: 'not_sent' };
+    if (!route) return { status: 'unavailable', delivery: notSent() };
     const approvalKey = context.approvalKey ?? previous?.approvalKey;
     if (approvalKey !== undefined && route.approvalKey !== approvalKey)
       return {
         status: 'failed',
-        delivery: 'not_sent',
+        delivery: notSent(),
         reason: 'MCP tool definition or account changed during approval',
       };
     const validate = this.validation.get(route);
     if (!validate)
       return {
         status: 'failed',
-        delivery: 'not_sent',
+        delivery: notSent(),
         reason: 'Invalid or unsupported MCP input schema',
       };
     if (!validate(input))
-      return { status: 'failed', delivery: 'not_sent', reason: 'Invalid MCP arguments' };
+      return { status: 'failed', delivery: notSent(), reason: 'Invalid MCP arguments' };
     const userTranscript = route.server.transcriptProofEnabled ? context.userTranscript : undefined;
     const result =
       context.voiceCallId && this.tasks
         ? await this.callForVoice(route, context.voiceCallId, input, signal, userTranscript)
-        : await route.server.call(route.tool, input, signal, { userTranscript });
+        : await route.server.call(route.tool, input, signal, {
+            userTranscript,
+            callId: context.invocationId,
+          });
     return this.results.pack(result, `mcp:${route.server.source.name}/${route.tool}`);
   }
   private async recoverRoute(previous: Route | undefined, name: string, signal?: AbortSignal) {
@@ -464,6 +466,7 @@ export class McpTools implements McpCall {
     try {
       const result = await route.server.call(route.tool, input, signal, {
         userTranscript,
+        callId,
         dispatching(supported, account) {
           if (!supported || account === undefined) return;
           target = {
