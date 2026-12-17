@@ -1,5 +1,9 @@
 import { expect, spyOn, test } from 'bun:test';
-import { DiagnosticContext, operationIdKey } from '../../packages/tools/src/mcp-diagnostic-context';
+import {
+  conversationIdKey,
+  DiagnosticContext,
+  operationIdKey,
+} from '../../packages/tools/src/mcp-diagnostic-context';
 
 const call = 'call_01HZX3QY8K9V6M2N4P5R7S8T9W';
 
@@ -31,4 +35,16 @@ test('an all-zero random value is never used', () => {
   } finally {
     spy.mockRestore();
   }
+});
+
+test('the conversation ID is added only when the caller knows it', () => {
+  const context = new DiagnosticContext();
+  const conversation = 'conv_01HZX3QY8K9V6M2N4P5R7S8T9W';
+  expect(context.attempt(call).meta).not.toHaveProperty([conversationIdKey]);
+  const attempt = context.attempt(call, conversation);
+  expect(attempt.meta[conversationIdKey]).toBe(conversation);
+  expect(attempt.meta[operationIdKey]).toBe(call);
+  expect(Object.keys(attempt.meta).sort()).toEqual(
+    ['traceparent', operationIdKey, conversationIdKey].sort(),
+  );
 });

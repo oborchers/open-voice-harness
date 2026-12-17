@@ -21,6 +21,7 @@ import type {
 } from '@ovh/core/contracts';
 import { plainMcpServer } from '@ovh/core/contracts';
 import { mcpDefinitions } from './generated/mcp';
+import type { DispatchOptions } from './mcp-client-support';
 import type { Tools } from './registry';
 import {
   mcpProjection,
@@ -430,11 +431,12 @@ export class McpTools implements McpCall {
     if (!validate(input))
       return { status: 'failed', delivery: notSent(), reason: 'Invalid MCP arguments' };
     const userTranscript = route.server.transcriptProofEnabled ? context.userTranscript : undefined;
+    const options = { userTranscript, conversationId: context.conversationId };
     const result =
       context.voiceCallId && this.tasks
-        ? await this.callForVoice(route, context.voiceCallId, input, signal, userTranscript)
+        ? await this.callForVoice(route, input, signal, { ...options, callId: context.voiceCallId })
         : await route.server.call(route.tool, input, signal, {
-            userTranscript,
+            ...options,
             callId: context.invocationId,
           });
     return this.results.pack(result, `mcp:${route.server.source.name}/${route.tool}`);
@@ -458,20 +460,18 @@ export class McpTools implements McpCall {
   }
   private async callForVoice(
     route: Route,
-    callId: string,
     input: JsonValue,
-    signal?: AbortSignal,
-    userTranscript?: UserTranscriptProof,
+    signal: AbortSignal | undefined,
+    scope: DispatchOptions & { callId: string },
   ): Promise<JsonValue> {
     const journal = this.tasks!;
     let target: McpTaskTarget | undefined;
     let retry = false;
-    const onAbort = () => journal.settleDispatch(callId, false);
+    const onAbort = () => journal.settleDispatch(scope.callId, false);
     signal?.addEventListener('abort', onAbort, { once: true });
     try {
       const result = await route.server.call(route.tool, input, signal, {
-        userTranscript,
-        callId,
+        ...scope,
         dispatching(supported, account) {
           if (!supported || account === undefined) return;
           target = {
@@ -480,8 +480,8 @@ export class McpTools implements McpCall {
             account,
             tool: route.tool,
           };
-          const args = retryableArguments(route, input, callId);
-          if (args) journal.prepare(callId, target, args);
+          const args = retryableArguments(route, input, scope.callId);
+          if (args) journal.prepare(scope.callId, target, args);
           return args;
         },
       });
@@ -489,7 +489,7 @@ export class McpTools implements McpCall {
       if (!target || fields(result)['resultType'] !== 'task') return result;
       const receipt = mcpTaskReceipt(result);
       if (!receipt) return { status: 'failed', reason: 'Invalid MCP task receipt' };
-      const id = journal.accept(callId, target, receipt);
+      const id = journal.accept(scope.callId, target, receipt);
       const acknowledgement = receipt._meta?.['ansage'];
       return {
         ...fields(result),
@@ -498,7 +498,7 @@ export class McpTools implements McpCall {
       };
     } finally {
       signal?.removeEventListener('abort', onAbort);
-      journal.settleDispatch(callId, retry);
+      journal.settleDispatch(scope.callId, retry);
     }
   }
   private async context(input: McpContextInput, signal?: AbortSignal): Promise<JsonValue> {

@@ -30,6 +30,7 @@ import {
   sessionExpired,
   unsupportedDiscovery,
   McpBackoff,
+  type CallScope,
   type DispatchOptions,
 } from './mcp-client-support';
 import { mcpCallEvidence, mcpFailureEvidence } from './mcp-observation';
@@ -397,7 +398,7 @@ export class McpClient {
   ): Promise<JsonValue> {
     let client: Client | undefined;
     let dispatched = false;
-    const attempt = this.attempt(options?.callId);
+    const attempt = this.attempt(options);
     const tied = correlation('tools/call', options?.callId, attempt);
     try {
       client = await this.connect(signal);
@@ -449,10 +450,9 @@ export class McpClient {
   get transcriptProofEnabled(): boolean {
     return this.source.config.transcript_proof === true;
   }
-  private attempt(callId: string | undefined): DiagnosticAttempt | undefined {
-    return this.source.config.diagnostic_context === true && callId
-      ? this.diagnostics.attempt(callId)
-      : undefined;
+  private attempt(scope?: CallScope): DiagnosticAttempt | undefined {
+    if (this.source.config.diagnostic_context !== true || !scope?.callId) return undefined;
+    return this.diagnostics.attempt(scope.callId, scope.conversationId);
   }
   private toolParams(
     name: string,
@@ -507,10 +507,10 @@ export class McpClient {
     method: string,
     params: Record<string, JsonValue>,
     signal: AbortSignal,
-    callId?: string,
+    scope?: CallScope,
   ) {
-    const attempt = this.attempt(callId);
-    const evidence = correlation(method as 'tasks/get', callId, attempt);
+    const attempt = this.attempt(scope);
+    const evidence = correlation(method as 'tasks/get', scope?.callId, attempt);
     const note = (fields: Pick<McpObservation, 'reason' | 'delivery' | 'code' | 'errorClass'>) => {
       if (attempt) this.observation('task', { ...fields, ...evidence });
     };
@@ -557,22 +557,24 @@ export class McpClient {
     input: JsonValue,
     signal: AbortSignal,
     proof: UserTranscriptProof,
+    conversationId?: string,
   ) {
     const params = this.toolParams(name, input, proof);
-    const response = await this.taskRequest('tools/call', params, signal, proof.callId);
+    const scope = { callId: proof.callId, conversationId };
+    const response = await this.taskRequest('tools/call', params, signal, scope);
     return response.status === 'ok'
       ? { ...response, reply: this.redact(response.reply) }
       : response;
   }
-  async getTask(taskId: string, signal: AbortSignal, callId?: string) {
-    const response = await this.taskRequest('tasks/get', { taskId }, signal, callId);
+  async getTask(taskId: string, signal: AbortSignal, scope?: CallScope) {
+    const response = await this.taskRequest('tasks/get', { taskId }, signal, scope);
     if (response.status !== 'ok') return response;
     const parsed = GetTaskResultV2Schema.safeParse(response.reply);
     if (!parsed.success || parsed.data.taskId !== taskId) return { status: 'invalid' as const };
     return { status: 'ok' as const, task: parsed.data };
   }
-  async cancelTask(taskId: string, signal: AbortSignal, callId?: string) {
-    const response = await this.taskRequest('tasks/cancel', { taskId }, signal, callId);
+  async cancelTask(taskId: string, signal: AbortSignal, scope?: CallScope) {
+    const response = await this.taskRequest('tasks/cancel', { taskId }, signal, scope);
     if (response.status !== 'ok') return response.status;
     return CancelTaskResultV2Schema.safeParse(response.reply).success ? 'ok' : 'invalid';
   }
