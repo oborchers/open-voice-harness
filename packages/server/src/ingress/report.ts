@@ -41,7 +41,7 @@ export function sessionReport(
   const webrtc = reportWebrtc(events, thresholds);
   checks.findings.push(...slowFirstResponses(webrtc.firstResponses, thresholds.firstWordMs));
   return {
-    sessionId: events[0]?.sessionId ?? null,
+    sessionId: logged[0]?.sessionId ?? null,
     status: checks.findings.length ? 'FAIL' : 'PASS',
     thresholds,
     webrtc,

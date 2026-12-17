@@ -66,9 +66,13 @@ url="http://127.0.0.1:1/mcp"`,
   expect(result.status).toBe('PASS');
   expect(result.findings).toEqual([]);
   expect(result.information.map(({ check }) => check)).not.toContain('mcp_initial_state');
-  expect(
-    result.timeline
-      .filter(({ type }) => type === 'mcp.observation')
-      .every(({ observations }) => observations['origin'] === 'probe'),
-  ).toBe(true);
+  const stored = app.store
+    .events(0)
+    .filter(({ type }) => type === 'mcp.observation')
+    .map(({ seq }) => seq);
+  const shown = result.timeline.filter(({ type }) => type === 'mcp.observation');
+  expect(shown.map(({ seq }) => seq)).toEqual(stored);
+  expect(shown.length).toBeGreaterThan(seen.length);
+  expect(shown.every(({ observations }) => observations['origin'] === 'probe')).toBe(true);
+  expect(result.sessionId).toBe(sessionId);
 });

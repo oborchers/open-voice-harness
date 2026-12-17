@@ -39,7 +39,9 @@ function probeSink(active: () => ReloadRuntimes | undefined): ProbeSink {
   const id = runtimes?.id();
   return (event) => {
     try {
-      if (runtimes && id) runtimes.use(id, (runtime) => runtime.recordMcpProbe(event));
+      // use() would build a runtime again for a conversation that is no longer selected.
+      if (runtimes && id && runtimes.id() === id)
+        runtimes.use(id, (runtime) => runtime.recordMcpProbe(event));
     } catch {
       // The conversation was removed while the check ran.
     }
