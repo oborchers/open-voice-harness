@@ -44,6 +44,20 @@ interface RowProps {
   hidden: (from: HTMLElement) => void;
   openOrigin: (item: InboxItem) => void;
   changed: () => void;
+  confirmed: (item: InboxItem) => void;
+  confirmedRead: InboxItem['readState'];
+}
+
+/** A confirmed read state outranks the list's until the next refresh reconciles them. */
+function displayed(
+  summary: InboxItem,
+  observed: { item: InboxItem; base: InboxItem } | undefined,
+  confirmedRead: InboxItem['readState'],
+): InboxItem {
+  const readState = confirmedRead ?? summary.readState;
+  if (observed && observed.base === summary)
+    return { ...observed.item, readState: readState ?? 'unknown' };
+  return confirmedRead ? { ...summary, readState: confirmedRead } : summary;
 }
 
 export function InboxRow({
@@ -53,6 +67,7 @@ export function InboxRow({
   toggle,
   precision,
   showEntry,
+  confirmedRead,
   ...detail
 }: RowProps) {
   const id = useId();
@@ -62,10 +77,7 @@ export function InboxRow({
     [summary],
   );
   // Detail metadata can outlive a fold. The server summary owns the personal preference.
-  const item =
-    observed && observed.base === summary
-      ? { ...observed.item, readState: summary.readState ?? 'unknown' }
-      : summary;
+  const item = displayed(summary, observed, confirmedRead);
   return (
     <li className="border-b border-line">
       <button

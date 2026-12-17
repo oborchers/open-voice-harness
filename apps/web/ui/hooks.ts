@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react';
 import { darkQuery } from '../platform/browser';
 import { ApiError, type Api } from '../platform/api';
 import type { BrowserEnv } from '../platform/browser';
@@ -63,6 +63,7 @@ export function useSession(
   const [notice, setNotice] = useState<string>();
   const [callRevision, setCallRevision] = useState(0);
   const [inboxRevision, setInboxRevision] = useState(0);
+  const snapshots = useRef(0);
   useEffect(() => {
     let active = true;
     let sessionId: string | undefined;
@@ -71,6 +72,9 @@ export function useSession(
         if (!active) return;
         sessionId = snapshot.session.id;
         dispatch({ type: 'snapshot', snapshot });
+        // A new stream starts at the server's current event, so changes made while no
+        // stream was open are never replayed. Read the inbox again after every later snapshot.
+        if (snapshots.current++) setInboxRevision((value) => value + 1);
         setNotice((previous) => (previous === signInNotice ? undefined : previous));
         // Read on every connection; changes arrive as events afterwards.
         ports.api.approvalMode().then(
