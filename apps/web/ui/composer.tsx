@@ -222,7 +222,7 @@ function AttachmentNote({ composer }: { composer: ComposerProps }) {
   const goesToText =
     inCall && !!draft.files.length && livePreferences?.settings?.typedInput?.direct === true;
   return goesToText ? (
-    <p className="px-3 pb-1 text-sm text-muted">
+    <p role="status" className="px-3 pb-1 text-sm text-muted">
       With an attachment, this message goes to the text model, not into the call.
     </p>
   ) : null;
@@ -242,7 +242,7 @@ function ToolRow({
   const { draft, busy = false, touch, asked, inCall, livePreferences, actions } = composer;
   const content = !!draft.text.trim() || !!draft.files.length;
   return (
-    <div className="flex items-center gap-1">
+    <div className="flex flex-wrap items-center gap-1">
       <AttachMenu
         touch={touch}
         accept={draft.accept}

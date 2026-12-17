@@ -47,7 +47,6 @@ export function ReasoningPanel({
   const { settings, save, status } = preferences;
   const reasoning = reasoningSettings(settings);
   if (!reasoning) return null;
-  const result = inCall ? settings?.call : undefined;
   const timing = reasoningTiming(settings);
   return (
     <div className="space-y-3">
@@ -57,12 +56,29 @@ export function ReasoningPanel({
         nextAnswer={inCall && timing.nextAnswer}
         deferred={inCall && timing.deferred}
       />
+    </div>
+  );
+}
+
+/** Results of a change stay visible beside the button after the menu closes. */
+export function CallNotices({
+  preferences,
+  inCall,
+}: {
+  preferences: LivePreferences;
+  inCall: boolean;
+}) {
+  const { settings, status } = preferences;
+  const reasoning = reasoningSettings(settings);
+  if (!reasoning) return null;
+  return (
+    <div className="basis-full space-y-1 px-3 empty:hidden">
       {status.failed && (
         <p role="alert" className="text-xs text-bad">
           {status.notice}
         </p>
       )}
-      <ReasoningStatus result={result} settings={reasoning} />
+      <ReasoningStatus result={inCall ? settings?.call : undefined} settings={reasoning} />
     </div>
   );
 }
@@ -70,6 +86,11 @@ export function ReasoningPanel({
 function CatalogNotice({ preferences, empty }: { preferences: LivePreferences; empty: boolean }) {
   return (
     <>
+      {preferences.catalog === 'loading' && (
+        <p role="status" className="text-xs text-muted">
+          Loading available models…
+        </p>
+      )}
       {empty && preferences.catalog !== 'loading' && (
         <p role="status" className="text-xs text-muted">
           This connection lists no suitable reasoning models.

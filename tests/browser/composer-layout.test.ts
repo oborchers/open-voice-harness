@@ -91,6 +91,10 @@ test('the composer field spans the width, send stays right and the target is rea
       expect(send.x).toBeGreaterThan(plus.x);
       expect(send.y).toBeGreaterThanOrEqual(text.y + text.height - 1);
       await shot(page, `home-long-${tag}.png`);
+      await field.fill('Hi');
+      const short = await box(page, 'Send');
+      expect(short.x + short.width).toBeGreaterThan(frame.x + frame.width - 16);
+      await field.fill('A long message that needs several lines in the narrow field. '.repeat(4));
 
       await page.getByRole('button', { name: 'Add attachment', exact: true }).click();
       await page.getByRole('menuitem', { name: 'Files', exact: true }).waitFor();
@@ -124,7 +128,12 @@ test('the composer field spans the width, send stays right and the target is rea
       expect(await field.getAttribute('placeholder')).toBe('Message');
       const model = page.getByRole('button', { name: 'Model and reasoning' });
       expect(await model.innerText()).toContain('Text ·');
-      expect(await model.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+      expect(
+        await model
+          .locator('span')
+          .first()
+          .evaluate((node) => node.scrollWidth <= node.clientWidth),
+      ).toBe(true);
       await shot(page, `call-image-${tag}.png`);
       await page.getByRole('button', { name: 'End call', exact: true }).click();
       await page.getByRole('button', { name: 'Resume conversation', exact: true }).waitFor();

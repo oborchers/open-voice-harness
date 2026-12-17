@@ -1,5 +1,5 @@
 import { useInboxStatus } from './use-inbox-status';
-import { Inbox, ListTodo, ShieldQuestion } from 'lucide-react';
+import { ShieldQuestion } from 'lucide-react';
 import { Tooltip } from 'radix-ui';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ComponentProps, MouseEvent, ReactNode, RefObject } from 'react';
@@ -30,7 +30,7 @@ import { useInput } from './use-input';
 import { focusTranscriptItem } from './message';
 import { TasksPanel } from './tasks-panel';
 import type { Workspace } from './workspace';
-import { InboxActivity, Navigation, usePanels, type Panels } from './workspace-panels';
+import { InboxActivity, Navigation, rareActions, usePanels, type Panels } from './workspace-panels';
 
 function Waiting({ ws, panels }: { ws: Workspace; panels: Panels }) {
   const first = ws.board.loose[0] ?? ws.board.tasks.flatMap((task) => task.approvals)[0];
@@ -103,14 +103,6 @@ function callInView(ws: Workspace, activeConversation: string | undefined) {
   };
 }
 
-/** Actions that sit under the attachments in the plus menu. */
-function rareActions(panels: Panels, inboxEnabled: boolean) {
-  return [
-    { label: 'Show tasks', icon: ListTodo, run: panels.showTasks },
-    ...(inboxEnabled ? [{ label: 'Open inbox', icon: Inbox, run: panels.toggleInbox }] : []),
-  ];
-}
-
 function Content({
   ws,
   panels,
@@ -132,9 +124,9 @@ function Content({
       setStopError('The message could not be stopped. Try again.');
     });
   };
-  const actions = rareActions(panels, Boolean(auth && auth !== 'signed-out' && !ws.signInRequired));
   const input = {
     draft,
+    actions: rareActions(panels, Boolean(auth && auth !== 'signed-out' && !ws.signInRequired)),
     ...(asked ? { asked } : {}),
     touch: useMedia(ports, touchQuery),
     livePreferences,
@@ -175,7 +167,6 @@ function Content({
       {writable ? (
         <Composer
           {...input}
-          actions={actions}
           state={state}
           inCall={here}
           interrupt={() => call.stopPlayback()}

@@ -2695,7 +2695,6 @@ test('the call composer keeps compatible reasoning model and effort choices sepa
   expect(named('Model and reasoning')).toBeDefined();
   await click('Start conversation');
   await click('Model and reasoning');
-  await click('Calls');
   expect(page()).toContain('Changes apply when you start the next call.');
   await chooseFrom(reasonSelect('Model'), 'model:gpt-6.3-astra');
   expect(f.saves.at(-1)).toEqual(

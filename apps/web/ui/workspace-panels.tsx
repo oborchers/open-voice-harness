@@ -1,3 +1,4 @@
+import { Inbox, ListTodo } from 'lucide-react';
 import { useState } from 'react';
 import type { Ref, RefObject } from 'react';
 import { narrowQuery } from '../platform/browser';
@@ -50,6 +51,14 @@ export function usePanels(ports: Ports) {
   };
 }
 export type Panels = ReturnType<typeof usePanels>;
+
+/** Actions that sit under the attachments in the plus menu. */
+export function rareActions(panels: Panels, inboxEnabled: boolean) {
+  return [
+    { label: 'Show tasks', icon: ListTodo, run: panels.showTasks },
+    ...(inboxEnabled ? [{ label: 'Open inbox', icon: Inbox, run: panels.toggleInbox }] : []),
+  ];
+}
 
 export function InboxActivity({
   panels,
