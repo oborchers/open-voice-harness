@@ -493,6 +493,9 @@ test('another signed-in browser can see and end exactly the call on the phone', 
       .getByLabel('Call duration')
       .filter({ hasNotText: /^0:00$/ })
       .waitFor();
+    // The duration appears once and the header carries no conversation title.
+    expect(await desktop.getByLabel('Call duration').count()).toBe(1);
+    expect(await desktop.locator('header h1').count()).toBe(0);
     const original = (await status(desktop))!;
     const endPath = `/v1/call/${original.id}/end`;
     expect(

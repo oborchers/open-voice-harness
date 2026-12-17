@@ -11,7 +11,6 @@ import { AudioRecovery } from './device-options';
 import { CallElsewhere } from './call-elsewhere';
 import { useCallView } from './call-view';
 import { Composer } from './composer';
-import { ConversationDetails } from './conversation-usage';
 import { ConversationHead } from './conversation-head';
 import { DeleteDialog } from './delete-dialog';
 import { Drawer } from './drawer';
@@ -104,6 +103,22 @@ function callInView(ws: Workspace, activeConversation: string | undefined) {
   };
 }
 
+function useStopMessage(
+  ports: Ports,
+  viewed: string | undefined,
+  currentTyped: Workspace['currentTyped'],
+) {
+  const [stopError, setStopError] = useState<string>();
+  const stopMessage = () => {
+    if (!viewed || !currentTyped) return;
+    setStopError(undefined);
+    void ports.api.cancelMessage(viewed, currentTyped.id).catch(() => {
+      setStopError('The message could not be stopped. Try again.');
+    });
+  };
+  return { stopError, stopMessage };
+}
+
 function Content({
   ws,
   panels,
@@ -117,14 +132,7 @@ function Content({
   const { state, call, viewed, currentTyped } = ws;
   const { here, writable, elsewhere } = callInView(ws, activeConversation);
   const { draft, attach, asked } = useInput(ports, ws, answer);
-  const [stopError, setStopError] = useState<string>();
-  const stopMessage = () => {
-    if (!viewed || !currentTyped) return;
-    setStopError(undefined);
-    void ports.api.cancelMessage(viewed, currentTyped.id).catch(() => {
-      setStopError('The message could not be stopped. Try again.');
-    });
-  };
+  const { stopError, stopMessage } = useStopMessage(ports, viewed, currentTyped);
   const input = {
     draft,
     ...(asked ? { asked } : {}),
@@ -163,22 +171,7 @@ function Content({
         sentCount={ws.sentCount}
         empty={emptyText(ws, here)}
         footer={<Waiting ws={ws} panels={panels} />}
-        head={
-          <ConversationHead
-            title={ws.title}
-            details={
-              auth && auth !== 'signed-out' ? (
-                <ConversationDetails
-                  key={`usage:${viewed}`}
-                  ports={ports}
-                  id={viewed}
-                  calling={activeConversation === viewed}
-                  revision={ws.callStatusRevision}
-                />
-              ) : undefined
-            }
-          />
-        }
+        head={<ConversationHead {...{ ports, ws, auth, activeConversation }} />}
       />
       {writable ? (
         <Composer
