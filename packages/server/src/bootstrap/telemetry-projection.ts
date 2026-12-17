@@ -10,6 +10,8 @@ const phases = [
   'cancelled',
   'unknown',
   'unavailable',
+  'timeout',
+  'needs_auth',
 ] as const;
 export type ToolPhase = (typeof phases)[number];
 export interface ToolObservation {
@@ -17,7 +19,7 @@ export interface ToolObservation {
   phase: ToolPhase;
   timeMs: number;
   tool: 'builtin' | 'external';
-  mode: 'voice' | 'text' | 'unknown';
+  mode: 'voice' | 'text' | 'http' | 'builtin' | 'unknown';
   durationMs?: number;
 }
 
@@ -47,7 +49,8 @@ function object(value: unknown): Record<string, unknown> {
 export function toolObservation(event: Event): ToolObservation | undefined {
   const data = object(event.data);
   const record = event.type === 'record.changed';
-  const phase = record ? data['state'] : event.type.slice(5);
+  const rawPhase = record ? data['state'] : event.type.slice(5);
+  const phase = rawPhase === 'needs auth' ? 'needs_auth' : rawPhase;
   if ((!record && !event.type.startsWith('tool.')) || !phases.includes(phase as ToolPhase)) return;
   const operationId = data['id'];
   if (typeof operationId !== 'string' || !/^call_[0-9A-HJKMNP-TV-Z]{26}$/.test(operationId)) return;
@@ -63,9 +66,16 @@ export function toolObservation(event: Event): ToolObservation | undefined {
     phase: phase as ToolPhase,
     timeMs,
     tool: builtins.has(name) ? 'builtin' : 'external',
-    mode: typeof scope === 'string' ? (scope.startsWith('live:') ? 'voice' : 'text') : 'unknown',
+    mode: inputMode(scope),
     ...(typeof durationMs === 'number' && Number.isFinite(durationMs) && durationMs >= 0
       ? { durationMs }
       : {}),
   };
+}
+
+function inputMode(scope: unknown): ToolObservation['mode'] {
+  if (typeof scope !== 'string') return 'unknown';
+  if (scope.startsWith('live:')) return 'voice';
+  if (scope === 'typed') return 'text';
+  return scope === 'http' || scope === 'builtin' ? scope : 'unknown';
 }

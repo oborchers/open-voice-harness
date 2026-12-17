@@ -12,10 +12,20 @@ type Operation = {
   started: number;
   phases: Set<string>;
   mode: ToolObservation['mode'];
+  terminal: boolean;
 };
 const subscriptions = new WeakMap<Store, { close(): void }>();
 const operationLimit = 256;
-const terminals = new Set(['succeeded', 'failed', 'denied', 'cancelled', 'unknown', 'unavailable']);
+const terminals = new Set([
+  'succeeded',
+  'failed',
+  'denied',
+  'cancelled',
+  'unknown',
+  'unavailable',
+  'timeout',
+  'needs_auth',
+]);
 
 /** One listener per Store, independent of selected conversation and call presence. */
 export function startTelemetry(
@@ -33,8 +43,9 @@ export function startTelemetry(
     const observation = toolObservation(event);
     if (!observation) return;
     const operation = observe(operations, observation, exporter);
-    if (!operation || operation.phases.has(observation.phase)) return;
+    if (operation.terminal || operation.phases.has(observation.phase)) return;
     operation.phases.add(observation.phase);
+    operation.terminal = terminals.has(observation.phase);
     exporter.offer('traces', toolSpan(observation, operation));
   });
   const handle = {
@@ -55,13 +66,14 @@ function observe(operations: Map<string, Operation>, value: ToolObservation, exp
   if (operations.size === operationLimit) {
     const first = operations.entries().next().value!;
     operations.delete(first[0]);
-    if (![...first[1].phases].some((phase) => terminals.has(phase))) exporter.loss();
+    if (!first[1].terminal) exporter.loss();
   }
   const operation: Operation = {
     traceId: telemetryIdentity(16),
     started: value.timeMs,
     phases: new Set(),
     mode: value.mode,
+    terminal: false,
   };
   operations.set(value.operationId, operation);
   return operation;

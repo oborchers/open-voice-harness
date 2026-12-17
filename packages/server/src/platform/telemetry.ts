@@ -33,66 +33,84 @@ export function telemetryEndpoint(config: TelemetryConfig): string | undefined {
 }
 
 type Entry = { signal: TelemetrySignal; record: object; bytes: number };
+interface ExportPorts {
+  fetch?: typeof fetch;
+  diagnostic?: (value: string) => void;
+  deadlineMs?: number;
+}
 export function telemetryExporter(
   config: TelemetryConfig,
   secrets: SecretOptions,
-  ports: { fetch?: typeof fetch; diagnostic?: (value: string) => void; deadlineMs?: number } = {},
-) {
-  const endpoint = telemetryEndpoint(config);
-  const queue: Entry[] = [];
-  const counts = { exported: 0, dropped: 0, failed: 0, rejected: 0 };
-  let queuedBytes = 0;
-  let active: AbortController | undefined;
-  let inFlightBytes = 0;
-  let closed = false;
-  let scheduled = false;
-  let dirty = false;
-  let credentials: Promise<Headers> | undefined;
-  const diagnostic = ports.diagnostic ?? ((value: string) => console.warn(value));
-  const report = () => {
-    if (!dirty) return;
-    dirty = false;
-    diagnostic(`OVH telemetry losses ${JSON.stringify(counts)}`);
-  };
-  const timer = endpoint ? setInterval(report, 1000) : undefined;
-  timer?.unref();
-  function schedule() {
-    if (scheduled || active || closed || !endpoint || !queue.length) return;
-    scheduled = true;
+  ports: ExportPorts = {},
+): Pick<TelemetryExporter, 'offer' | 'loss' | 'snapshot' | 'close'> {
+  return new TelemetryExporter(config, secrets, ports);
+}
+
+class TelemetryExporter {
+  private readonly endpoint: string | undefined;
+  private readonly queue: Entry[] = [];
+  private readonly counts = { exported: 0, dropped: 0, failed: 0, rejected: 0 };
+  private queuedBytes = 0;
+  private active: AbortController | undefined;
+  private inFlightBytes = 0;
+  private closed = false;
+  private scheduled = false;
+  private dirty = false;
+  private credentials: Promise<Headers> | undefined;
+  private readonly timer: ReturnType<typeof setInterval> | undefined;
+  constructor(
+    private readonly config: TelemetryConfig,
+    private readonly secrets: SecretOptions,
+    private readonly ports: ExportPorts,
+  ) {
+    this.endpoint = telemetryEndpoint(config);
+    this.timer = this.endpoint ? setInterval(() => this.report(), 1000) : undefined;
+    this.timer?.unref();
+  }
+  private report() {
+    if (!this.dirty) return;
+    this.dirty = false;
+    const diagnostic = this.ports.diagnostic ?? ((value: string) => console.warn(value));
+    diagnostic(`OVH telemetry losses ${JSON.stringify(this.counts)}`);
+  }
+  private schedule() {
+    if (this.scheduled || this.active || this.closed || !this.endpoint || !this.queue.length)
+      return;
+    this.scheduled = true;
     queueMicrotask(() => {
-      scheduled = false;
-      void send();
+      this.scheduled = false;
+      void this.send();
     });
   }
-  function take() {
-    const signal = queue[0]!.signal;
+  private take() {
+    const signal = this.queue[0]!.signal;
     const batch: object[] = [];
     let bytes = 1024;
-    while (queue[0]?.signal === signal && batch.length < telemetryLimits.batchRecords) {
-      const next = queue[0]!;
+    while (this.queue[0]?.signal === signal && batch.length < telemetryLimits.batchRecords) {
+      const next = this.queue[0];
       if (bytes + next.bytes > telemetryLimits.batchBytes) break;
-      queue.shift();
-      queuedBytes -= next.bytes;
+      this.queue.shift();
+      this.queuedBytes -= next.bytes;
       bytes += next.bytes;
       batch.push(next.record);
     }
     return { signal, batch, body: telemetryBatch(signal, batch) };
   }
-  async function send() {
-    if (closed || active || !queue.length) return;
-    const { signal, batch, body } = take();
+  private async send() {
+    if (this.closed || this.active || !this.queue.length) return;
+    const { signal, batch, body } = this.take();
     const controller = new AbortController();
-    active = controller;
-    inFlightBytes = new TextEncoder().encode(body).length;
+    this.active = controller;
+    this.inFlightBytes = new TextEncoder().encode(body).length;
     const timeout = setTimeout(
       () => controller.abort(),
-      ports.deadlineMs ?? telemetryLimits.deadlineMs,
+      this.ports.deadlineMs ?? telemetryLimits.deadlineMs,
     );
     try {
-      credentials ??= telemetryHeaders(config, secrets);
-      const headers = await abortableCredentials(credentials, controller.signal);
+      this.credentials ??= telemetryHeaders(this.config, this.secrets);
+      const headers = await abortableCredentials(this.credentials, controller.signal);
       controller.signal.throwIfAborted();
-      const response = await (ports.fetch ?? fetch)(`${endpoint}/v1/${signal}`, {
+      const response = await (this.ports.fetch ?? fetch)(`${this.endpoint}/v1/${signal}`, {
         method: 'POST',
         headers,
         body,
@@ -100,62 +118,59 @@ export function telemetryExporter(
         redirect: 'manual',
       });
       const rejected = await readResponse(response, signal, batch.length);
-      counts.rejected += rejected;
-      counts.exported += batch.length - rejected;
-      dirty ||= rejected > 0;
+      this.counts.rejected += rejected;
+      this.counts.exported += batch.length - rejected;
+      this.dirty ||= rejected > 0;
     } catch {
-      counts.failed += batch.length;
-      dirty = true;
+      this.counts.failed += batch.length;
+      this.dirty = true;
     } finally {
       clearTimeout(timeout);
-      active = undefined;
-      inFlightBytes = 0;
-      if (closed) report();
-      schedule();
+      this.active = undefined;
+      this.inFlightBytes = 0;
+      if (this.closed) this.report();
+      this.schedule();
     }
   }
-  return {
-    offer(signal: TelemetrySignal, record: object) {
-      if (!endpoint || closed) return;
-      const bytes = new TextEncoder().encode(JSON.stringify(record)).length;
-      if (
-        bytes > telemetryLimits.batchBytes - 1024 ||
-        queue.length >= telemetryLimits.queuedRecords ||
-        queuedBytes + bytes > telemetryLimits.queuedBytes
-      ) {
-        counts.dropped++;
-        dirty = true;
-        return;
-      }
-      queue.push({ signal, record, bytes });
-      queuedBytes += bytes;
-      schedule();
-    },
-    loss() {
-      counts.dropped++;
-      dirty = true;
-    },
-    snapshot() {
-      return {
-        ...counts,
-        queuedRecords: queue.length,
-        queuedBytes,
-        inFlight: active ? 1 : 0,
-        inFlightBytes,
-      };
-    },
-    close() {
-      if (closed) return;
-      closed = true;
-      if (timer) clearInterval(timer);
-      counts.dropped += queue.length;
-      dirty ||= queue.length > 0;
-      queue.length = 0;
-      queuedBytes = 0;
-      active?.abort();
-      report();
-    },
-  };
+  offer(signal: TelemetrySignal, record: object) {
+    if (!this.endpoint || this.closed) return;
+    const bytes = new TextEncoder().encode(JSON.stringify(record)).length;
+    if (
+      bytes > telemetryLimits.batchBytes - 1024 ||
+      this.queue.length >= telemetryLimits.queuedRecords ||
+      this.queuedBytes + bytes > telemetryLimits.queuedBytes
+    ) {
+      this.loss();
+      return;
+    }
+    this.queue.push({ signal, record, bytes });
+    this.queuedBytes += bytes;
+    this.schedule();
+  }
+  loss() {
+    this.counts.dropped++;
+    this.dirty = true;
+  }
+  snapshot() {
+    return {
+      ...this.counts,
+      queuedRecords: this.queue.length,
+      queuedBytes: this.queuedBytes,
+      inFlight: this.active ? 1 : 0,
+      inFlightBytes: this.inFlightBytes,
+    };
+  }
+  close() {
+    if (this.closed) return;
+    this.closed = true;
+    if (this.timer) clearInterval(this.timer);
+    this.counts.dropped += this.queue.length;
+    this.dirty ||= this.queue.length > 0;
+    this.queue.length = 0;
+    this.queuedBytes = 0;
+    this.active?.abort();
+    this.report();
+  }
 }
 
 async function abortableCredentials(credentials: Promise<Headers>, signal: AbortSignal) {

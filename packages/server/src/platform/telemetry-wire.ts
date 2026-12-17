@@ -46,6 +46,8 @@ export function telemetryRejected(value: unknown, signal: TelemetrySignal, count
     metrics: 'rejectedDataPoints',
   };
   const rejected = (partial as Record<string, unknown>)[field[signal]] ?? 0;
+  if (typeof rejected !== 'string' && typeof rejected !== 'number')
+    throw new Error('Invalid OTLP rejection count');
   if (!/^[0-9]+$/.test(String(rejected))) throw new Error('Invalid OTLP rejection count');
   const result = Number(rejected);
   if (!Number.isSafeInteger(result) || result > count)
