@@ -51,7 +51,17 @@ function outcomes(
     limit: pageSize + 1,
     offset,
   });
-  return { since: end?.time ?? null, ...page(items, offset) };
+  const result = { since: end?.time ?? null, ...page(items, offset) };
+  if (view === 'history') return result;
+  const counts = store.outcomes.counts(sessionId, end?.sequence ?? null);
+  const count = Object.values(counts).reduce(
+    (total, states) => total + Object.values(states).reduce((sum, value) => sum + value, 0),
+    0,
+  );
+  return {
+    ...result,
+    history: { count, view: 'history', offset: 0, id: null },
+  };
 }
 
 function questionDetail(messages: Messages, pending: PendingInput[], id: string, offset: number) {

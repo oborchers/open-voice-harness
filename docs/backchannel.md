@@ -385,6 +385,17 @@ saved outcomes of any age. When the call end is unavailable, the overview
 reports saved outcomes without classifying them by time. Reconnecting to the
 same call keeps its previous boundary.
 
+Every `results` page includes a `history` reference with the total saved outcome
+count and arguments for the first history page. This reference remains available
+when the recent window is empty. A short intervening call can move an earlier
+answer outside that window. An empty window never proves that work is pending.
+For a question about earlier work, follow history pages, identify the relevant
+source, time and task or call ID, and read that exact saved result. Distinguish
+similar job titles by their identifiers. If no match is found, describe the
+search and its uncertainty. Do not execute the work again to discover its result.
+History is fetched only on request, never injected or spoken at call startup.
+Reading leaves personal read marks, conversation selection and questions intact.
+
 Use `questions` for answer targets that remain open, or `notices` for relevant
 back-channel notices that are current at the read time. Use `notice_history`
 when the caller asks about earlier notices. Its pages and exact-ID reads

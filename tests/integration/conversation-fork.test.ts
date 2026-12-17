@@ -346,6 +346,7 @@ test('the fork appends the prefix that the provider never received at the previo
       session: { input: { role: string; content: [{ text: string }] }[] };
     };
     const retained = body.session.input.find(({ role }) => role === 'user')!.content[0].text;
+    expect(JSON.stringify(body)).toContain('empty recent window proves nothing about earlier work');
     expect(retained.length).toBeLessThan(history.length);
     expect(history.endsWith(retained)).toBe(true);
     f.peer.receive({ type: 'session.started', session: { id: 'provider-session' } });
