@@ -1,4 +1,4 @@
-import { ChevronDown } from 'lucide-react';
+import { Timer } from 'lucide-react';
 import { Popover } from 'radix-ui';
 import { useEffect, useState } from 'react';
 import type { ConversationUsage, ConversationUsageGroup } from '@ovh/core/contracts';
@@ -165,11 +165,14 @@ export function ConversationDetails({
   id,
   calling,
   revision,
+  compact = false,
 }: {
   ports: Ports;
   id: string;
   calling: boolean;
   revision: string;
+  /** An icon alone, for a row that has no room for words. */
+  compact?: boolean;
 }) {
   const reading = useConversationUsage(ports, id, calling, revision);
   const usage = reading.usage;
@@ -181,9 +184,15 @@ export function ConversationDetails({
   return (
     <Popover.Root>
       <Popover.Trigger asChild>
-        <Button size="sm" variant="ghost" className="shrink-0 text-muted">
-          Call time and cost
-          <ChevronDown className="size-4" aria-hidden="true" />
+        <Button
+          size={compact ? 'icon' : 'sm'}
+          variant="ghost"
+          className="shrink-0 text-muted focus-visible:outline-2 focus-visible:outline-accent"
+          aria-label="Call time and cost"
+          title="Call time and cost"
+        >
+          <Timer className="size-4" aria-hidden="true" />
+          {!compact && <span aria-hidden="true">Call time and cost</span>}
         </Button>
       </Popover.Trigger>
       <Popover.Portal>

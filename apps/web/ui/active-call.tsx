@@ -1,5 +1,6 @@
 import { Maximize2, Phone } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 import type { CallStatus } from '@ovh/core/contracts';
 import { ApiError } from '../platform/api';
 import type { BrowserEnv } from '../platform/browser';
@@ -127,7 +128,7 @@ function CallConversation({
   viewed: string | undefined;
   open: (id: string) => void;
 }) {
-  if (viewed === undefined || viewed === call.conversationId) return null;
+  if (viewed === call.conversationId) return null;
   return (
     <p className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1 text-muted">
       <span>Your call is in another conversation</span>
@@ -146,6 +147,7 @@ export function ActiveCall({
   open,
   openCallView,
   hangUpLocal,
+  details,
 }: {
   env: BrowserEnv;
   status: ReturnType<typeof useActiveCall>;
@@ -154,6 +156,8 @@ export function ActiveCall({
   open: (id: string) => void;
   openCallView: (() => void) | undefined;
   hangUpLocal: { finish: () => void; ending: boolean } | undefined;
+  /** Call time and cost of the conversation this call belongs to. */
+  details?: ReactNode;
 }) {
   const { call, stale, ending, failedEnd, finish } = status;
   if (!call) return null;
@@ -178,6 +182,7 @@ export function ActiveCall({
           <CallConversation call={call} viewed={viewed} open={open} />
         </div>
         <div className="flex items-center gap-1">
+          {details}
           {openCallView && (
             <IconButton label="Open call view" onClick={openCallView}>
               <Maximize2 className="size-4" aria-hidden="true" />

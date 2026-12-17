@@ -179,9 +179,9 @@ test('conversation usage preserves the amount and billing route of a new source'
   await render(app);
   await click('Start conversation');
   await click('Call time and cost');
-  expect(document.querySelector('[aria-label="Call time and cost"]')?.textContent).toContain(
-    'Direct cost',
-  );
+  expect(
+    document.querySelector('[role="dialog"][aria-label="Call time and cost"]')?.textContent,
+  ).toContain('Direct cost');
   const breakdown = document.querySelector('[aria-label="Usage breakdown"]');
   expect(breakdown?.textContent).toContain('Other usage');
   expect(breakdown?.textContent).toContain('Billed separately by agent');
@@ -3682,7 +3682,7 @@ test('a running call and the address survive the settings page', async () => {
   await openMenu(get('Settings'));
   await click('Voice and preferences');
   expect(app.ports.env.route.path()).toBe('/settings');
-  expect(page()).toContain('Your call is in another conversation');
+  expect(page()).toContain('Call in progress');
   await click('API keys');
   expect(app.ports.env.route.path()).toBe('/settings/api-keys');
   expect(app.log).not.toContain('finish');
@@ -4859,7 +4859,14 @@ test('the header carries no title and a running call shows its duration once', a
   expect(document.querySelector('header')?.textContent).not.toContain('Quarterly plan');
   expect(document.querySelector('header h1')).toBeNull();
   expect(document.querySelector('h1')?.textContent).toBe('Quarterly plan');
+  // The total of all calls (0:12) stays out of sight until the details open.
+  expect(page()).not.toContain('0:12');
+  expect(document.querySelector('[role="log"]')?.textContent).not.toContain('Quarterly plan');
+  expect(
+    document.querySelector('h1')?.parentElement?.contains(document.querySelector('[role="log"]')),
+  ).toBe(false);
   await click('Call time and cost');
+  expect(page()).toContain('0:12');
   expect(document.querySelectorAll('[aria-label="Call duration"]')).toHaveLength(1);
   expect(page()).not.toContain('Total call time');
   expect(page()).toContain('All calls here');

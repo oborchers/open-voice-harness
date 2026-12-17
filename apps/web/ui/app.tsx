@@ -345,7 +345,9 @@ function SettingsStatus({
           </button>
         </p>
       )}
-      {ws.calling && !reported && <CallElsewhere back={back} finish={() => ws.call.finish()} />}
+      {ws.calling && !reported && (
+        <CallElsewhere back={back} finish={() => ws.call.finish()} label="Call in progress" />
+      )}
     </>
   );
 }

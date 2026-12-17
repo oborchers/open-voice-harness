@@ -17,15 +17,17 @@ export function ConversationHead({
 }) {
   const { viewed } = ws;
   if (!viewed) return null;
+  // While a call runs here, the call bar offers the details.
+  const details = auth && auth !== 'signed-out' && activeConversation !== viewed;
   return (
     <div className="flex items-start justify-between gap-3">
       <h1 className="min-w-0 flex-1 text-lg font-semibold wrap-anywhere">{ws.title}</h1>
-      {auth && auth !== 'signed-out' && (
+      {details && (
         <ConversationDetails
           key={`usage:${viewed}`}
           ports={ports}
           id={viewed}
-          calling={activeConversation === viewed}
+          calling={false}
           revision={ws.callStatusRevision}
         />
       )}

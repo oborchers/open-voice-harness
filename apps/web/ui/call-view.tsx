@@ -9,6 +9,7 @@ import { ActiveCall, CallElapsed, displayedCallLabel, useActiveCall } from './ac
 import type { DisplayedCall } from './active-call';
 import { ApprovalCard, type Answer } from './approval-card';
 import { Button } from './button';
+import { ConversationDetails } from './conversation-usage';
 import { CostWarningNotice, costWarningNotice, useCostWarnings } from './cost-warnings';
 import { AudioRecovery } from './device-options';
 import type { HomeAuth } from './home';
@@ -74,6 +75,7 @@ export function useCallView({
           openCallView={openCallView}
           hangUpLocal={local ? localHangUp(reported, activeCall, ws) : undefined}
           open={open}
+          details={usageDetails(ports, ws, authorized, reported)}
         />
         <CostWarningNotice reading={costs} open={openCostSettings} />
       </>
@@ -96,6 +98,26 @@ export function useCallView({
       />
     ),
   };
+}
+
+/** The call bar offers the time and cost of the conversation its call belongs to. */
+function usageDetails(
+  ports: Ports,
+  ws: Workspace,
+  authorized: boolean,
+  call: DisplayedCall | null,
+) {
+  if (!authorized || !ws.viewed || call?.conversationId !== ws.viewed) return undefined;
+  return (
+    <ConversationDetails
+      key={`usage:${ws.viewed}`}
+      compact
+      ports={ports}
+      id={ws.viewed}
+      calling
+      revision={ws.callStatusRevision}
+    />
+  );
 }
 
 function localHangUp(call: DisplayedCall, status: Reading, ws: Workspace) {
