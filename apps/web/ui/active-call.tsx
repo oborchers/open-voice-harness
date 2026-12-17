@@ -1,10 +1,10 @@
-import { Maximize2, Phone } from 'lucide-react';
+import { Phone } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { CallStatus } from '@ovh/core/contracts';
 import { ApiError } from '../platform/api';
 import type { BrowserEnv } from '../platform/browser';
-import { Button, IconButton } from './button';
+import { Button } from './button';
 import type { Ports } from './hooks';
 
 export type DisplayedCall = NonNullable<CallStatus['call']>;
@@ -145,7 +145,6 @@ export function ActiveCall({
   local,
   viewed,
   open,
-  openCallView,
   hangUpLocal,
   details,
 }: {
@@ -154,7 +153,6 @@ export function ActiveCall({
   local: boolean;
   viewed: string | undefined;
   open: (id: string) => void;
-  openCallView: (() => void) | undefined;
   hangUpLocal: { finish: () => void; ending: boolean } | undefined;
   /** Call time and cost of the conversation this call belongs to. */
   details?: ReactNode;
@@ -183,11 +181,6 @@ export function ActiveCall({
         </div>
         <div className="flex items-center gap-1">
           {details}
-          {openCallView && (
-            <IconButton label="Open call view" onClick={openCallView}>
-              <Maximize2 className="size-4" aria-hidden="true" />
-            </IconButton>
-          )}
           <Button
             variant="danger"
             className="hover:bg-danger-hover hover:opacity-100 focus-visible:outline-accent"

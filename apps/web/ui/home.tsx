@@ -62,13 +62,7 @@ export function Home({
           )}
         </div>
         <div className="mt-6 w-full">
-          <Composer
-            {...input}
-            bare
-            busy={busy || connecting}
-            state={{ phase: 'idle', status: '' }}
-            inCall={false}
-          />
+          <Composer {...input} bare busy={busy || connecting} inCall={false} />
         </div>
         {auth === 'signed-out' && (
           <a

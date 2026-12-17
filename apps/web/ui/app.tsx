@@ -7,7 +7,6 @@ import type { Answer } from './approval-card';
 import { Button } from './button';
 import { AudioRecovery } from './device-options';
 import { CallElsewhere } from './call-elsewhere';
-import { useCallView } from './call-view';
 import { DeleteDialog } from './delete-dialog';
 import { Drawer } from './drawer';
 import { Header } from './header';
@@ -21,6 +20,7 @@ import { sectionOf } from './settings/pages';
 import { SettingsPage } from './settings/settings-page';
 import { WorkspaceSetup } from './setup-call';
 import { Content } from './conversation-content';
+import { useCallDock } from './use-call-dock';
 import { focusTranscriptItem } from './message';
 import { TasksPanel } from './tasks-panel';
 import type { Workspace } from './workspace';
@@ -235,13 +235,11 @@ function useWorkspaceView(ports: Ports, ws: Workspace, panels: Panels) {
   const answerFeedback = useAnswerFeedback(ports, panels.close, ws.viewed);
   const answer: Answer | undefined =
     ws.viewedSelected && auth && auth !== 'signed-out' ? answerFeedback.send : undefined;
-  const callView = useCallView({
+  const callView = useCallDock({
     ports,
     ws,
     auth,
     inSettings,
-    answer,
-    answerNotice: answerFeedback.notice && <AnswerNotice {...answerFeedback} />,
     costSettingsOpen: settings.section === 'cost-warnings',
     openCostSettings: inSettings ? ports.env.route.replace : ports.env.route.go,
   });
@@ -267,7 +265,7 @@ function WorkspaceSettings({
   auth,
   settings,
   livePreferences,
-  callStatus,
+  settingsStatus,
   activeConversation,
 }: {
   ports: Ports;
@@ -275,7 +273,7 @@ function WorkspaceSettings({
   auth: HomeAuth;
   settings: ReturnType<typeof useSettingsEntry>;
   livePreferences: LivePreferences;
-  callStatus: ReactNode;
+  settingsStatus: ReactNode;
   activeConversation: string | undefined;
 }) {
   if (settings.section === undefined) return null;
@@ -289,7 +287,7 @@ function WorkspaceSettings({
       livePreferences={livePreferences}
       status={
         <>
-          {callStatus}
+          {settingsStatus}
           <SettingsStatus
             ws={ws}
             leave={ports.env.route.home}
@@ -307,7 +305,7 @@ function WorkspaceView({ ports, theme, ws, setupHint, finishAgents }: WorkspaceV
   const inboxButton = useRef<HTMLButtonElement>(null);
   const { auth, settings, inSettings, livePreferences, answerFeedback, answer, callView } =
     useWorkspaceView(ports, ws, panels);
-  const { callStatus, activeConversation, callScreen, fitted, workspace } = callView;
+  const { settingsStatus, notice, dock, activeConversation, fitted, workspace } = callView;
   const inboxEnabled = Boolean(auth && auth !== 'signed-out' && !ws.signInRequired);
   const inboxStatus = useInboxStatus(ports, ws.inboxRevision, inboxEnabled);
   const inbox = inboxEnabled
@@ -337,12 +335,11 @@ function WorkspaceView({ ports, theme, ws, setupHint, finishAgents }: WorkspaceV
         />
         <main className="flex min-w-0 flex-1 flex-col">
           <WorkspaceHeader {...{ ws, panels, settings, tasksButton, theme, inbox }} />
-          {!inSettings && callStatus}
+          {!inSettings && notice}
           {setupHint}
           <AnswerNotice {...answerFeedback} />
-          <AudioRecovery state={ws.state} resume={ws.call.resumeAudio} />
           <Content
-            {...{ ws, panels, ports, answer, auth, livePreferences, activeConversation }}
+            {...{ ws, panels, ports, answer, auth, livePreferences, activeConversation, dock }}
             setupPanel={
               finishAgents && !fitted && <SetupAgents ports={ports} finish={finishAgents} />
             }
@@ -360,9 +357,8 @@ function WorkspaceView({ ports, theme, ws, setupHint, finishAgents }: WorkspaceV
         <DeleteDialog deletion={ws.deletion} confirm={ws.remove} close={ws.cancelDelete} />
       </div>
       <WorkspaceSettings
-        {...{ ports, ws, auth, settings, livePreferences, callStatus, activeConversation }}
+        {...{ ports, ws, auth, settings, livePreferences, settingsStatus, activeConversation }}
       />
-      {callScreen}
     </Tooltip.Provider>
   );
 }
