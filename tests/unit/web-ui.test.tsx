@@ -1920,6 +1920,8 @@ function voiceSettings(value: Fakes) {
   return { initial, saves };
 }
 const activePanel = () => [...document.querySelectorAll('main')].at(-1)!;
+/** A busy select stays focusable, so it is aria-disabled instead of disabled. */
+const busy = (node: HTMLElement) => node.getAttribute('aria-disabled') === 'true';
 function combo(label: string): HTMLElement {
   const node = [...activePanel().querySelectorAll<HTMLElement>('[role=combobox]')].find(
     (item) => item.getAttribute('aria-label') === label,
@@ -2283,9 +2285,9 @@ test('switching between Models and Voice & audio waits for the current save', as
   await settings(app);
   await choose('Live model', 'next-model');
   await click('Voice & audio');
-  expect(combo('Voice').hasAttribute('disabled')).toBe(true);
+  expect(busy(combo('Voice'))).toBe(true);
   await push(() => pending.resolve());
-  expect(combo('Voice').hasAttribute('disabled')).toBe(false);
+  expect(busy(combo('Voice'))).toBe(false);
   await choose('Voice', 'juni');
   expect(saves).toEqual([
     changed({ model: 'next-model' }),
@@ -2464,7 +2466,7 @@ test('Settings explains load failures, retains the old choice on failed writes a
     });
   await choose('Voice', 'juni');
   expect(activePanel().querySelector('footer')!.textContent).toContain('Saving');
-  expect((combo('Voice') as HTMLButtonElement).disabled).toBe(true);
+  expect(busy(combo('Voice'))).toBe(true);
   expect(combo('Voice').dataset['value']).toBe('nuri');
   await push(() =>
     resolve({
@@ -2956,7 +2958,7 @@ test('Sounds saves choices and switch changes immediately, previews one clip at 
   expect(saves.at(-1)).toEqual({});
   await click('Play sounds during calls');
   expect(saves.at(-1)).toEqual({ enabled: false });
-  expect((combo('Call started') as HTMLButtonElement).disabled).toBe(true);
+  expect(busy(combo('Call started'))).toBe(true);
   await click('Reset sounds');
   expect(saves.at(-1)).toEqual({});
   expect(get('Play sounds during calls').getAttribute('aria-checked')).toBe('true');
