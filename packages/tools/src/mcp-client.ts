@@ -408,18 +408,10 @@ export class McpClient {
         attempt,
         dispatched: () => {
           dispatched = true;
-          this.observation('call', {
-            reason: 'dispatch_started',
-            delivery: 'unknown',
-            ...tied,
-          });
+          this.observation('call', { reason: 'dispatch_started', delivery: 'unknown', ...tied });
         },
       });
-      this.observation('call', {
-        reason: 'response_received',
-        delivery: 'responded',
-        ...tied,
-      });
+      this.observation('call', { reason: 'response_received', delivery: 'responded', ...tied });
       return this.redact(result);
     } catch (error) {
       const evidence = mcpCallEvidence(error, signal, !!client && this.expired.has(client));
@@ -480,9 +472,11 @@ export class McpClient {
     const account = options?.dispatching && this.taskAccount();
     const args = options?.dispatching?.(!!july, account) ?? input;
     const params = this.toolParams(name, args, options?.userTranscript, options?.attempt);
-    handOff(options, signal);
-    if (july && account) return july.taskRequest('tools/call', params, this.options(signal));
-    return client.callTool(params, undefined, this.options(signal));
+    return handOff(options, signal, () =>
+      july && account
+        ? july.taskRequest('tools/call', params, this.options(signal))
+        : client.callTool(params, undefined, this.options(signal)),
+    );
   }
   taskEndpoint(): string {
     const { transport, url, command, args } = this.source.config;

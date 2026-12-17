@@ -175,13 +175,18 @@ cases live in [`mcp-handoff.test.ts`](../tests/integration/mcp-handoff.test.ts).
 - **Switch to another conversation.** The result lands in the first
   conversation. The second conversation receives nothing.
 - **Switch while the dispatch is announced.** The announcement comes after the
-  hand-over, so the request still goes out exactly once.
+  SDK call, so the request still goes out exactly once.
+- **Barge-in while the journal stores the result.** The model withdrew the call,
+  so the result is announced in the sending conversation and not submitted.
+- **Orderly shutdown after the hand-over.** The recovery entry stays. The next
+  start repeats the request with the same key, so the peer sees one effect.
 - **Plain MCP call without Tasks.** The journal ends `succeeded` and the
   result arrives once as a message.
 - **Provider change between journal result and delivery.** The result is
   announced once in the sending conversation instead of being dropped.
-- **Provider change at the prepared journal entry, before the hand-over.** The
-  call is `cancelled` with delivery `not_sent`. The peer sees zero requests.
+- **Provider change at the prepared journal entry, or before the connection is
+  up.** The call is `cancelled` with delivery `not_sent`. The peer sees zero
+  requests.
 - **Start after a crash with another conversation selected.** A voice call left
   unfinished in a conversation without a loaded runtime becomes `unknown`.
 

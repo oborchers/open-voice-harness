@@ -27,6 +27,8 @@ interface PendingCall {
   deferred?: true;
   /** The request left for its peer. No provider event cancels it from then on. */
   sent?: true;
+  /** The model withdrew a sent call. Its result goes to the conversation, not to the model. */
+  cancelled?: true;
   approvalReceipt?: true;
   slot: { promise: Promise<void>; resolve(): void };
   clearTimers?: () => void;
@@ -96,7 +98,10 @@ export class ToolDispatcher {
       for (const entry of this.pending.values()) {
         if (entry.event.providerGen !== event.providerGen || entry.event.callId !== event.callId)
           continue;
-        if (this.handedOver(entry)) continue;
+        if (this.handedOver(entry)) {
+          entry.cancelled = true;
+          continue;
+        }
         entry.abort.abort();
         this.release(entry);
       }
@@ -310,8 +315,9 @@ export class ToolDispatcher {
     entry.slot.resolve();
     return true;
   }
+  /** A sent request outlives the call, so it holds the runtime until its result is placed. */
   get hasDeferred(): boolean {
-    return [...this.pending.values()].some(({ deferred }) => deferred);
+    return [...this.pending.values()].some(({ deferred, sent }) => deferred || sent);
   }
   private current(event: ToolRequest): boolean {
     return (
@@ -323,7 +329,7 @@ export class ToolDispatcher {
   /** A finished result goes to its model. A sent call that lost its model announces it once instead. */
   private deliver(entry: PendingCall, input: JsonValue, result: ExternalEnvelope): void {
     const { event } = entry;
-    if (this.current(event)) this.submit(event, result);
+    if (this.current(event) && !entry.cancelled) this.submit(event, result);
     else if (entry.sent) this.options.background?.result(voiceToolName(event.name, input), result);
   }
   /** A sent request is never cancelled by a provider event. It continues unattached. */

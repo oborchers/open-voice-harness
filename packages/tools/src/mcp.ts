@@ -391,7 +391,26 @@ export class McpTools implements McpCall {
     } while (cursor !== null);
     throw new Error('MCP search discovery unavailable');
   }
+  /** An abort before the hand-over means the request never left, which the journal records. */
   private async execute(
+    name: string,
+    input: JsonValue,
+    signal?: AbortSignal,
+    context: ToolExecutionContext = {},
+  ): Promise<JsonValue> {
+    const { handOver } = context;
+    let sent = false;
+    try {
+      return await this.send(name, input, signal, {
+        ...context,
+        ...(handOver ? { handOver: () => (sent = handOver()) } : {}),
+      });
+    } catch (error) {
+      if (signal?.aborted && !sent) handOver?.();
+      throw error;
+    }
+  }
+  private async send(
     name: string,
     input: JsonValue,
     signal?: AbortSignal,

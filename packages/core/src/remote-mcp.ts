@@ -75,12 +75,12 @@ export class RemoteMcpJournal {
       .all(sessionId, limit, offset) as { value: string }[];
     return rows.map(({ value }) => decode(JSON.parse(value) as Call));
   }
-  /** Unfinished voice calls of conversations outside `loaded` that no open remote task recovers. */
+  /** Unfinished voice calls of conversations outside `loaded`. Open remote tasks load their owner. */
   orphans(folder: string, loaded: readonly SessionId[]): Call[] {
     const rows = this.db
       .query(
         `SELECT value FROM records WHERE ${unfinished} AND json_extract(value,'$.data.scope') LIKE 'live:%'
-      AND coalesce((${open}),0)=0 AND session_id IN (SELECT id FROM sessions WHERE folder=?)
+      AND session_id IN (SELECT id FROM sessions WHERE folder=?)
       AND session_id NOT IN (SELECT value FROM json_each(?))`,
       )
       .all(folder, JSON.stringify(loaded)) as { value: string }[];

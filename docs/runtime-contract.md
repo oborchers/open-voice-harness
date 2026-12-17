@@ -1886,14 +1886,17 @@ to speak the result at most once and keeps it available in the transcript.
 An unfinished detached effect cannot resume after a server restart. Its
 journal entry becomes `unknown`, and its result is no longer available. A
 start marks the unfinished voice calls of every conversation in the folder
-`unknown`, also when no runtime has loaded that conversation. Open remote MCP
-tasks are the exception, because recovery repeats them with their own key.
+`unknown`, also when no runtime has loaded that conversation. A conversation
+with an open remote MCP task loads its runtime at start, and recovery repeats
+that request with its own key.
 
 **Sent MCP requests.** An outbound MCP call has a lifecycle of its own, apart
 from the provider session. The effect gate asks for a hand-over in the last
 synchronous step before the request goes to the MCP SDK, after the journal
-entry, the transcript proof and the observations. Before that step, a provider
-change cancels the call. The journal records `cancelled` with delivery
+entry and the transcript proof. The check and the SDK call share one turn. The
+`dispatch_started` observation follows the SDK call, so no provider event can
+fall between the hand-over and the request. Before that step, a provider
+change cancels the call, also while it still connects or discovers. The journal records `cancelled` with delivery
 `not_sent`, the peer sees zero requests, and no recovery entry stays open.
 After that step, no provider event cancels the request. This covers a close for
 any reason, a new provider connection, a model-side cancellation such as a
@@ -1908,7 +1911,8 @@ still ends a Task that has a handle. Before the handle exists, it reports
 interrupt rules.
 
 A new provider session learns about open calls from the state brief, which the
-startup context admits before any history. The core profile tells the model not
+startup context admits before any history. It lists unfinished calls and every
+Task that the peer still works on. The core profile tells the model not
 to send such a call again but to say its status. OVH has no server-side rule
 that blocks a repeated request. If a model ignores that instruction, the peer
 can receive a second message. OVH accepts this rare risk. It also does not

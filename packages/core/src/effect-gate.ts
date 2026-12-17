@@ -80,24 +80,12 @@ export class EffectGate {
     signal?.throwIfAborted();
     const { call, fresh } = this.prepare(input);
     if (!fresh) return this.repeat(call, input);
-    // Before the hand-over an MCP call sent nothing, so its abort cancels it. Afterwards it is unknown.
-    let handed = false;
-    const effect = {
-      ...options,
-      onHandOver: () => {
-        handed = true;
-        options.onHandOver?.();
-      },
-    };
     const cancel = () => {
-      if (this.closed) return;
-      if (handed || !this.journal.data(call).source?.startsWith('mcp:'))
-        this.journal.cancel(call.id);
-      else this.notSent(call);
+      if (!this.closed) this.journal.cancel(call.id);
     };
     signal?.addEventListener('abort', cancel, { once: true });
     try {
-      const result = await this.execute(call, effect);
+      const result = await this.execute(call, options);
       if (this.closed) return;
       if (!result || !acceptsResult()) {
         cancel();

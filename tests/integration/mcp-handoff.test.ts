@@ -195,6 +195,7 @@ test('a final provider loss after the request left keeps the Task', async () => 
   await voice.closed;
   held.release();
   await when(app.runtime, () => remoteTask(app.runtime, id)?.state === 'working');
+  await when(app.runtime, () => callState(app.runtime, id) === 'succeeded');
   const done = when(app.runtime, () => replies(app.runtime, id).length === 1);
   app.server.set('completed');
   await done;
@@ -215,6 +216,7 @@ test('hanging up with the request in flight keeps the Task and answers once in t
   await voice.closed;
   held.release();
   await when(app.runtime, () => remoteTask(app.runtime, id)?.state === 'working');
+  await when(app.runtime, () => callState(app.runtime, id) === 'succeeded');
   const done = when(app.runtime, () => replies(app.runtime, id).length === 1);
   app.server.set('completed');
   await done;
@@ -268,7 +270,7 @@ test('a switch while the journal entry is prepared cancels the call before anyth
   expect(observations(app.runtime).some(({ reason }) => reason === 'dispatch_started')).toBe(false);
 });
 
-test('a switch while the dispatch is announced comes after the handover and keeps the request', async () => {
+test('a switch while the dispatch is announced comes after the SDK call and keeps the request', async () => {
   const app = taskApp();
   const held = app.server.hold();
   await app.runtime.mcp.discover('sessions');
@@ -419,6 +421,9 @@ test('an orderly shutdown after the hand-over keeps the recovery entry and repea
   await done;
   expect(app.server.effects()).toBe(1);
   expect(toolCalls(app.server)).toHaveLength(2);
+  const keys = app.server.calls.map((args) => (args as { request_id: string }).request_id);
+  expect(keys[1]).toBe(keys[0]);
+  expect(keys[0]).toBe(runtime.store.calls(id)[0]!.id);
   expect(replies(runtime, id)).toHaveLength(1);
 });
 
@@ -442,4 +447,62 @@ test('an explicit cancellation still ends a Task that outlived the hangup', asyn
   });
   expect(app.runtime.store.remoteMcp.pending(id)).toHaveLength(0);
   expect(replies(app.runtime, id)).toHaveLength(0);
+});
+
+test('an abort before the connection is up cancels the call as not sent', async () => {
+  const app = plainApp();
+  await client(app.runtime.url, cleanup);
+  const id = app.runtime.messages.ports.sessionId;
+  onceWhen(
+    app.runtime,
+    () => callState(app.runtime, id) === 'running',
+    () => switchProvider(app.runtime, id),
+  );
+  app.peer.call('early', 'mcp_call', echo(late));
+  await when(app.runtime, () =>
+    ['cancelled', 'unknown'].includes(callState(app.runtime, id) ?? ''),
+  );
+  await Bun.sleep(50);
+  expect(callState(app.runtime, id)).toBe('cancelled');
+  expect(app.remote.counts.call).toBe(0);
+  const stored = app.runtime.store.calls(id)[0]!.data as { result: { text: string } };
+  expect(JSON.parse(stored.result.text)).toMatchObject({
+    status: 'cancelled',
+    delivery: 'not_sent',
+  });
+});
+
+test('a withdrawn call announces its result when the model cannot take it any more', async () => {
+  const options = workspace('');
+  put(
+    join(options.home, 'config.toml'),
+    await Bun.file('examples/gemini-live/profile.toml').text(),
+  );
+  const server = taskServer();
+  put(
+    join(options.home, 'mcp.toml'),
+    `config_version=1\n[servers.sessions]\ntransport="http"\ntranscript_proof=true\nurl="${server.url}mcp"\n`,
+  );
+  const peer = geminiPeer();
+  const time = virtualTime();
+  const runtime = start(options, { liveSockets: peer.factory, liveScheduler: time.scheduler });
+  cleanup.push(() => runtime.close());
+  await runtime.mcp.discover('sessions');
+  await client(runtime.url, cleanup);
+  const id = runtime.messages.ports.sessionId;
+  // The model withdraws the call while the journal stores the acceptance.
+  onceWhen(
+    runtime,
+    () => callState(runtime, id) === 'succeeded',
+    () => peer.emit({ toolCallCancellation: { ids: ['withdrawn'] } }),
+  );
+  peer.call({ id: 'withdrawn', name: 'mcp_call', args: ask });
+  const done = when(runtime, () => replies(runtime, id).length === 1);
+  await when(runtime, () => remoteTask(runtime, id)?.state === 'working');
+  server.set('completed');
+  await done;
+  const answers = peer.frames.flatMap(({ toolResponse }) => toolResponse?.functionResponses ?? []);
+  expect(answers.filter(({ id: callId }) => callId === 'withdrawn')).toHaveLength(0);
+  expect(toolCalls(server)).toHaveLength(1);
+  expect(taskReplies(runtime, id)).toHaveLength(1);
 });

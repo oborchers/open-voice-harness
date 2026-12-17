@@ -10,8 +10,9 @@ const strings = effectiveConfig([], false).values.profile.strings;
 
 test('the core profile tells a new model not to send an open call again', () => {
   const text = strings['result_recall_instructions']!;
-  expect(text).toContain('was already sent, even if an earlier model sent it');
+  expect(text).toContain('was already sent, even by an earlier model');
   expect(text).toContain('Do not send it again. Say its status.');
+  expect(text).toContain('An unknown call may have arrived.');
 });
 
 // Controls: these already hold on main and guard the safety of the startup context.
