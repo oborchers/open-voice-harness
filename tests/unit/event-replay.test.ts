@@ -128,7 +128,7 @@ test('browser retains cursor across duplicates, chunk boundaries, errors, empty 
     call++;
     if (call === 1) return Response.json(snapshot);
     if (call === 2) throw new Error('offline');
-    if (call === 4) return new Response(null, { status: 410 });
+    if (call === 4) return new Response(null, { status: 400 });
     const wire = `: connected\n\ndata: ${JSON.stringify(event)}\n\ndata: ${JSON.stringify(event)}\n\ndata: ${JSON.stringify({ ...event, sessionId: 'foreign' })}\n\n`;
     return new Response(
       new ReadableStream({
@@ -231,6 +231,51 @@ test('default browser retry is cancelled when the page closes after a network fa
   // The unit network guard fails the default fetch, exercising the real retry cleanup.
   const close = connectEvents({ snapshot() {}, event() {}, reload() {} });
   await settle();
+  close();
+});
+
+test('an expired event position takes a new snapshot instead of asking for a reload', async () => {
+  const snapshots: number[] = [];
+  const delays: number[] = [];
+  const retries: (() => void)[] = [];
+  let reload = 0;
+  let expired = 2;
+  const requests: string[] = [];
+  const close = connectEvents(
+    {
+      snapshot: (value) => snapshots.push(value.watermark),
+      event() {},
+      reload: () => reload++,
+    },
+    {
+      fetch: (async (path: string, init?: RequestInit) => {
+        await Promise.resolve();
+        const last = (init?.headers as Record<string, string> | undefined)?.['Last-Event-ID'];
+        requests.push(`${path} ${last ?? ''}`.trim());
+        if (path === '/v1/session')
+          return Response.json({ session: { id: 'mine' }, watermark: 10 + snapshots.length });
+        if (expired-- > 0) return new Response(null, { status: 410 });
+        return new Response(': connected\n\n');
+      }) as unknown as typeof fetch,
+      after(milliseconds, work) {
+        delays.push(milliseconds);
+        retries.push(work);
+        return () => {};
+      },
+    },
+  );
+  await settle();
+  // The first 410 does not loop: no further request is made until the retry fires.
+  expect(requests).toEqual(['/v1/session', '/v1/events 10']);
+  retries.shift()!();
+  await settle();
+  expect(requests.slice(2)).toEqual(['/v1/session', '/v1/events 11']);
+  retries.shift()!();
+  await settle();
+  expect(requests.slice(4)).toEqual(['/v1/session', '/v1/events 12']);
+  expect(snapshots).toEqual([10, 11, 12]);
+  expect(delays.slice(0, 2)).toEqual([1000, 2000]);
+  expect(reload).toBe(0);
   close();
 });
 

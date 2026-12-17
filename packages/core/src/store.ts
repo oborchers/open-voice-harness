@@ -533,7 +533,30 @@ export class Store {
         ? { typed: this.typed.active(id), activeVoiceTools: this.voice.activeTools(id) }
         : {}),
       watermark: this.watermark(),
+      inboxVersion: this.inboxVersion(id),
+      historyVersion: this.latestEvent(id, 'conversation.transcript'),
     }));
+  }
+  private latestEvent(id: SessionId, type: string): number {
+    return (
+      this.db
+        .query(
+          "SELECT coalesce(max(seq),0) AS seq FROM events INDEXED BY events_session_type WHERE session_id=? AND json_extract(value,'$.type')=?",
+        )
+        .get(id, type) as { seq: number }
+    ).seq;
+  }
+  private inboxVersion(id: SessionId): number {
+    return (
+      this.db
+        .query(
+          `SELECT coalesce(max(seq),0) AS seq FROM events INDEXED BY events_type_seq
+           WHERE json_extract(value,'$.type')='inbox.changed'
+             AND EXISTS (SELECT 1 FROM sessions WHERE sessions.id=events.session_id
+               AND folder=(SELECT folder FROM sessions WHERE id=?))`,
+        )
+        .get(id) as { seq: number }
+    ).seq;
   }
   eventCount(id: SessionId, type: string): number {
     return (

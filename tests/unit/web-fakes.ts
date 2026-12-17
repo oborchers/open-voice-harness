@@ -63,6 +63,8 @@ export const snapshot = (n: number, tasks: Task[] = []): Snapshot =>
     requests: [],
     messages: [],
     watermark: 0,
+    inboxVersion: 0,
+    historyVersion: 0,
   }) as unknown as Snapshot;
 export const record = (data: unknown) =>
   ({ type: 'record.changed', sessionId: session(1), data }) as unknown as Event;

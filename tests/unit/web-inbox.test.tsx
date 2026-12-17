@@ -829,16 +829,44 @@ test('a confirmed read status shows at once without waiting for the refreshed li
   expect(button('Mark as unread')).toBeDefined();
 });
 
-test('a new event stream reads the inbox again for changes it never replays', async () => {
+test('a new event stream reads the inbox again only when its version moved', async () => {
   const app = fakes();
   let live: InboxNotice = { ...current, readState: 'unread', readRevision: 0 };
-  app.ports.api.inbox.list = () => Promise.resolve({ items: [{ ...live }] });
+  let reads = 0;
+  app.ports.api.inbox.list = () => {
+    reads++;
+    return Promise.resolve({ items: [{ ...live }] });
+  };
   await render(app);
   await press('Inbox');
   expect(button('Borken').textContent).toContain('Unread');
+  const before = reads;
   live = { ...live, readState: 'read' };
   await push(() => app.events().snapshot(snapshot(1)));
+  expect(reads).toBe(before);
+  expect(button('Borken').textContent).toContain('Unread');
+  await push(() => app.events().snapshot({ ...snapshot(1), inboxVersion: 7 }));
   expect(button('Borken').textContent).not.toContain('Unread');
+  expect(reads).toBe(before + 1);
+  await push(() => app.events().snapshot({ ...snapshot(1), inboxVersion: 7 }));
+  expect(reads).toBe(before + 1);
+});
+
+test('an applied inbox change counts as confirmed, so the next snapshot does not read again', async () => {
+  const app = fakes();
+  let reads = 0;
+  app.ports.api.inbox.list = () => {
+    reads++;
+    return Promise.resolve({ items: [{ ...current }] });
+  };
+  await render(app);
+  await press('Inbox');
+  await push(() =>
+    app.events().event({ seq: 9, sessionId: session(1), type: 'inbox.changed', data: {} } as never),
+  );
+  const before = reads;
+  await push(() => app.events().snapshot({ ...snapshot(1), inboxVersion: 9 }));
+  expect(reads).toBe(before);
 });
 
 test('a confirmed read status keeps the loaded detail of the row', async () => {

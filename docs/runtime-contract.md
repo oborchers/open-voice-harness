@@ -914,7 +914,15 @@ Server-sent events carry `id: <seq>` and a JSON event in `data`. The
 with the last processed sequence. A connection without a cursor starts live at
 the current watermark. Malformed or future cursors return 400. A pruned cursor
 or a replay larger than `profile.event_replay_limit` returns 410. The default
-limit is 10000 visible events.
+limit is 10000 visible events. The browser answers 410 by dropping its cursor and
+taking a new snapshot, with the existing retry backoff.
+
+The snapshot carries `inboxVersion` (sequence of the latest inbox change in the
+session's folder) and `historyVersion` (sequence of the latest transcript change
+of its conversation). A browser compares both with its last confirmed values after
+every new stream and reads the inbox or the history again only when they differ.
+A viewed conversation other than the snapshot's has no version and is read once per
+new snapshot.
 
 The operator starts with the watermark from `GET /v1/session`. OIDC operator
 events follow the selected audio session. The unauthenticated loopback operator

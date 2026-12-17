@@ -15,6 +15,10 @@ import { fields } from './json';
 export interface SessionState {
   /** Counts stream (re)connections; history read before one of them may have gaps. */
   snapshots: number;
+  /** Counts snapshots whose transcript version differs from the last confirmed one. */
+  historyReloads: number;
+  /** Last confirmed transcript version of the selected conversation. */
+  historyVersion?: number;
   sessionId?: string;
   conversationId?: string;
   folder?: string;
@@ -35,6 +39,7 @@ export type SessionAction =
 
 export const emptySession: SessionState = {
   snapshots: 0,
+  historyReloads: 0,
   tasks: {},
   requests: {},
   activeVoiceTools: {},
@@ -50,6 +55,11 @@ function applySnapshot(state: SessionState, snapshot: Snapshot): SessionState {
   return {
     ...state,
     snapshots: state.snapshots + 1,
+    historyReloads:
+      state.sessionId === id && state.historyVersion === snapshot.historyVersion
+        ? state.historyReloads
+        : state.historyReloads + 1,
+    historyVersion: snapshot.historyVersion,
     sessionId: id,
     conversationId,
     folder,
@@ -103,10 +113,18 @@ function applyEvent(state: SessionState, event: Event): SessionState {
   }
   if (event.type !== 'conversation.transcript') return state;
   const entry = event.data as unknown as TranscriptEntry;
-  return { ...state, entries: { ...state.entries, [entry.sequence]: entry } };
+  return {
+    ...state,
+    historyVersion: event.seq,
+    entries: { ...state.entries, [entry.sequence]: entry },
+  };
 }
 export function sessionReducer(state: SessionState, action: SessionAction): SessionState {
-  if (action.type === 'selection') return { ...emptySession, snapshots: state.snapshots };
+  if (action.type === 'selection') return {
+      ...emptySession,
+      snapshots: state.snapshots,
+      historyReloads: state.historyReloads,
+    };
   if (action.type === 'mode') return { ...state, approvalMode: action.mode };
   return action.type === 'snapshot'
     ? applySnapshot(state, action.snapshot)

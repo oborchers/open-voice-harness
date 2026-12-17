@@ -114,7 +114,10 @@ function useTaskBoard(session: SessionState) {
   );
 }
 
-function useViewedHistory(ports: Ports, { sessionId, snapshots, entries }: SessionState) {
+function useViewedHistory(
+  ports: Ports,
+  { sessionId, conversationId, snapshots, historyReloads, entries }: SessionState,
+) {
   const { viewed, unreadable, target, show, showing } = useConversationRoute(ports.env.route);
   const [fileCheck, setFileCheck] = useState(0);
   const refreshHistory = useCallback(() => setFileCheck((value) => value + 1), []);
@@ -135,7 +138,9 @@ function useViewedHistory(ports: Ports, { sessionId, snapshots, entries }: Sessi
   const history = useHistory(
     ports,
     viewed,
-    `${sessionId} ${snapshots} ${fileCheck} ${savedFile?.sequence}`,
+    // A conversation other than the selected one has no version to compare, so every new
+    // snapshot reads it once more. The selected one reads again only after its version moved.
+    `${sessionId} ${viewed === conversationId ? historyReloads : snapshots} ${fileCheck} ${savedFile?.sequence}`,
     target,
   );
   return {

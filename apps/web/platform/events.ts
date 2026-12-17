@@ -46,6 +46,11 @@ export function connectEvents(
       }
       const response = await request('/v1/events', { 'Last-Event-ID': String(cursor) });
       if (abort.signal.aborted) return;
+      if (response.status === 410) {
+        // The position expired. Take a new snapshot; the backoff below stops a tight loop.
+        cursor = undefined;
+        throw new Error('Event position expired');
+      }
       if (terminal(response)) return;
       if (!response.ok || !response.body) throw new Error('Events unavailable');
       if (connected) consumer.reconnected?.();

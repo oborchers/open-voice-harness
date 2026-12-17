@@ -1193,6 +1193,14 @@ export interface Snapshot {
   activeVoiceTools?: ActiveVoiceTool[];
   typed?: TypedMessage[];
   watermark: number;
+  /**
+   * Sequence of the latest inbox change visible in the session's folder. A browser that reconnects compares it with its last confirmed value and reads the inbox again when they differ.
+   */
+  inboxVersion: number;
+  /**
+   * Sequence of the latest transcript change of the snapshot's conversation. A browser compares it with its last confirmed value and reads that conversation's history again when they differ.
+   */
+  historyVersion: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

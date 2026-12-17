@@ -67,7 +67,7 @@ export function useSession(
   const [notice, setNotice] = useState<string>();
   const [callRevision, setCallRevision] = useState(0);
   const [inboxRevision, setInboxRevision] = useState(0);
-  const snapshots = useRef(0);
+  const inboxVersion = useRef<number | undefined>(undefined);
   useEffect(() => {
     let active = true;
     let sessionId: string | undefined;
@@ -77,8 +77,11 @@ export function useSession(
         sessionId = snapshot.session.id;
         dispatch({ type: 'snapshot', snapshot });
         // A new stream starts at the server's current event, so changes made while no
-        // stream was open are never replayed. Read the inbox again after every later snapshot.
-        if (snapshots.current++) setInboxRevision((value) => value + 1);
+        // stream was open are never replayed. Read the inbox again when its version moved.
+        const previous = inboxVersion.current;
+        inboxVersion.current = snapshot.inboxVersion;
+        if (previous !== undefined && previous !== snapshot.inboxVersion)
+          setInboxRevision((value) => value + 1);
         setNotice((previous) => (previous === signInNotice ? undefined : previous));
         // Read on every connection; changes arrive as events afterwards.
         ports.api.approvalMode().then(
@@ -90,6 +93,7 @@ export function useSession(
       event: (event) => {
         if (!active) return;
         if (event.type === 'inbox.changed') {
+          inboxVersion.current = event.seq;
           setInboxRevision((value) => value + 1);
           return;
         }
