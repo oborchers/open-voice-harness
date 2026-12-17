@@ -1,8 +1,7 @@
 import { groupPartByType, MessagePrimitive, useAuiState } from '@assistant-ui/react';
 import type { ToolCallMessagePartProps } from '@assistant-ui/react';
 import { MarkdownTextPrimitive } from '@assistant-ui/react-markdown';
-import { ChevronRight, FileText, Info, Scissors } from 'lucide-react';
-import { Popover } from 'radix-ui';
+import { ChevronRight, FileText, Scissors } from 'lucide-react';
 import { createContext, useContext, useState } from 'react';
 import type { ComponentProps } from 'react';
 import { localAttachmentId } from '@ovh/core/contracts';
@@ -85,29 +84,6 @@ function useMeta(): MessageMeta {
 function clock(time: string): string {
   return new Date(time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
-/** Not a warning: no receipt came that the whole answer left the speaker. Opens on tap. */
-function Unconfirmed() {
-  return (
-    <Popover.Root>
-      <Popover.Trigger
-        aria-label="About playback of this answer"
-        className="-my-2.5 flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted hover:text-ink"
-      >
-        <Info className="size-3.5" />
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Content
-          side="top"
-          collisionPadding={8}
-          className="z-50 max-w-64 rounded-lg bg-ink px-3 py-2 text-xs text-bg"
-        >
-          Full playback was not confirmed. You may have heard all of it.
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover.Root>
-  );
-}
-
 /** Where the answer was cut. Text and audio are not aligned, so no word can be named. */
 function Interrupted() {
   return (
@@ -389,7 +365,6 @@ function AnswerHeader({ meta }: { meta: MessageMeta }) {
             Speaking
           </span>
         )}
-        {meta.playback === 'unconfirmed' && !meta.speaking && <Unconfirmed />}
         {answerText && (
           <Button
             variant="ghost"
