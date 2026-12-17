@@ -108,11 +108,15 @@ export async function abortable<T>(work: Promise<T>, signal?: AbortSignal): Prom
   }
 }
 
-export interface DispatchOptions {
-  userTranscript?: UserTranscriptProof | undefined;
+/** Who owns a request: the original call and the conversation that started it. */
+export interface CallScope {
   callId?: string | undefined;
   /** Public conv_ ID of the conversation that owns the call. */
   conversationId?: string | undefined;
+}
+
+export interface DispatchOptions extends CallScope {
+  userTranscript?: UserTranscriptProof | undefined;
   attempt?: DiagnosticAttempt | undefined;
   dispatched?: () => void;
   dispatching?: (tasks: boolean, account: string | undefined) => JsonValue | void;

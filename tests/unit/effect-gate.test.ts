@@ -193,10 +193,13 @@ test('a call carries the conversation of its own session, not the selected one',
   const h = setup();
   const other = h.store.create('/other').id;
   const seen: (string | undefined)[] = [];
-  h.registry.register(definition('probe', 'Records the conversation', {}), (_input, _signal, context) => {
-    seen.push(context?.conversationId);
-    return Promise.resolve('done');
-  });
+  h.registry.register(
+    definition('probe', 'Records the conversation', {}),
+    (_input, _signal, context) => {
+      seen.push(context?.conversationId);
+      return Promise.resolve('done');
+    },
+  );
   const otherGate = new EffectGate({
     store: h.store,
     sessionId: other,

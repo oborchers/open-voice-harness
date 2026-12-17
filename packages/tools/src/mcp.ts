@@ -21,6 +21,7 @@ import type {
 } from '@ovh/core/contracts';
 import { plainMcpServer } from '@ovh/core/contracts';
 import { mcpDefinitions } from './generated/mcp';
+import type { DispatchOptions } from './mcp-client-support';
 import type { Tools } from './registry';
 import {
   mcpProjection,
@@ -430,13 +431,13 @@ export class McpTools implements McpCall {
     if (!validate(input))
       return { status: 'failed', delivery: notSent(), reason: 'Invalid MCP arguments' };
     const userTranscript = route.server.transcriptProofEnabled ? context.userTranscript : undefined;
+    const options = { userTranscript, conversationId: context.conversationId };
     const result =
       context.voiceCallId && this.tasks
-        ? await this.callForVoice(route, context.voiceCallId, input, signal, userTranscript, context.conversationId)
+        ? await this.callForVoice(route, input, signal, { ...options, callId: context.voiceCallId })
         : await route.server.call(route.tool, input, signal, {
-            userTranscript,
+            ...options,
             callId: context.invocationId,
-            conversationId: context.conversationId,
           });
     return this.results.pack(result, `mcp:${route.server.source.name}/${route.tool}`);
   }
@@ -459,12 +460,11 @@ export class McpTools implements McpCall {
   }
   private async callForVoice(
     route: Route,
-    callId: string,
     input: JsonValue,
-    signal?: AbortSignal,
-    userTranscript?: UserTranscriptProof,
-    conversationId?: string,
+    signal: AbortSignal | undefined,
+    scope: DispatchOptions & { callId: string },
   ): Promise<JsonValue> {
+    const { callId } = scope;
     const journal = this.tasks!;
     let target: McpTaskTarget | undefined;
     let retry = false;
@@ -472,9 +472,7 @@ export class McpTools implements McpCall {
     signal?.addEventListener('abort', onAbort, { once: true });
     try {
       const result = await route.server.call(route.tool, input, signal, {
-        userTranscript,
-        callId,
-        conversationId,
+        ...scope,
         dispatching(supported, account) {
           if (!supported || account === undefined) return;
           target = {

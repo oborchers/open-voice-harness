@@ -2405,7 +2405,7 @@ export interface McpServerConfig {
    */
   transcript_proof?: boolean;
   /**
-   * Send a W3C traceparent and the original call ID in params._meta of tools/call, tasks/get and tasks/cancel to this server.
+   * Send a W3C traceparent, the original call ID and the public conv_ ID of the owning conversation in params._meta of tools/call, tasks/get and tasks/cancel to this server.
    */
   diagnostic_context?: boolean;
   enabled_tools?: string[];

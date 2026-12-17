@@ -46,6 +46,9 @@ export class RemoteMcpTasks implements McpTaskPort {
   private conversation(): string {
     return conversationId(this.options.sessionId);
   }
+  private scope(callId: string) {
+    return { callId, conversationId: this.conversation() };
+  }
   private get journal() {
     return this.options.store.remoteMcp;
   }
@@ -127,12 +130,7 @@ export class RemoteMcpTasks implements McpTaskPort {
     const client = this.options.client(task.server);
     if (client?.taskAccount() !== task.account)
       return { status: 'unavailable', reason: 'MCP task account is unavailable' };
-    const status = await client.cancelTask(
-      task.taskId,
-      this.abort.signal,
-      callId,
-      this.conversation(),
-    );
+    const status = await client.cancelTask(task.taskId, this.abort.signal, this.scope(callId));
     this.abort.signal.throwIfAborted();
     if (status !== 'ok') return { status: 'failed', reason: `MCP task cancellation ${status}` };
     this.finish(callId, 'cancelled');
@@ -235,7 +233,7 @@ export class RemoteMcpTasks implements McpTaskPort {
     }
     const signal = AbortSignal.any([this.abort.signal, AbortSignal.timeout(timeout)]);
     if (!task.taskId) return this.recover(callId, client, task, signal);
-    const response = await client.getTask(task.taskId, signal, callId, this.conversation());
+    const response = await client.getTask(task.taskId, signal, this.scope(callId));
     this.abort.signal.throwIfAborted();
     this.settlePoll(callId, task, client, response, account);
   }

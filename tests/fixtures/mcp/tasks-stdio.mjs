@@ -7,9 +7,11 @@ const base = {
   lastUpdatedAt: new Date().toISOString(),
 };
 const operationKey = 'io.github.oborchers.open-voice-harness/operationId';
+const conversationKey = 'io.github.oborchers.open-voice-harness/conversationId';
 function respond(method, params) {
   const meta = params._meta;
-  const seen = meta.traceparent && meta[operationKey] ? ` [${meta[operationKey]} ${meta.traceparent}]` : '';
+  const seen = meta.traceparent && meta[operationKey]
+    ? ` [${meta[operationKey]} ${meta[conversationKey]} ${meta.traceparent}]` : '';
   if (method === 'tasks/get') globalThis.lastSeen = seen;
   if (meta['io.modelcontextprotocol/protocolVersion'] !== fixture.protocolVersion)
     throw new Error('Wrong MCP revision');
