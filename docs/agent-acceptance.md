@@ -73,7 +73,7 @@ The voice tools share the existing effect gate and durable call journal:
 | ---------------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------- |
 | What is running?       | `agent_tasks`    | Ten session tasks per page, active first, then recent finished tasks, with agent, title and observed state.      |
 | Has that task started? | `agent_status`   | Reads that task before answering. `starting` and `accepted` do not prove a running agent.                        |
-| Include another detail | `agent_steer`    | Requests a follow-up on the exact task only when a current read confirms `canSteer: true`.            |
+| Include another detail | `agent_steer`    | Requests a follow-up on the exact task only when a current read confirms `canSteer: true`.                       |
 | Cancel that task       | `agent_cancel`   | Returns a permission question containing the agent and task title. No cancellation yet.                          |
 | Yes, cancel it         | `request_answer` | The exact confirmation option requests cancellation once. `cancel_requested` does not prove the backend stopped. |
 
@@ -102,7 +102,7 @@ Profiles own the spoken text through `agent_cancel_question` (with `{agent}` and
 `{title}`), `agent_cancel_confirm`, and `agent_cancel_decline`. Shared
 `agent_task_instructions` reach both the voice model and its dispatcher. They
 require reading real status, naming an unavailable requested agent before any
-switch, and avoiding duplicate delegated research. If the voice model already
+switch, and avoiding duplicate delegated research. When `ask_session` or `ask_chief` fails, the model names the failure, offers a retry and uses neither `agent_submit` nor its own search as a substitute without the user's agreement. `agent_list` marks entries as local agents (`kind: local_agent`) so a name such as `codex` is not mistaken for a session such as `ovh-codex`. The rule lives in the core default of `agent_task_instructions` because it reaches the live voice model, the dispatcher and the text route. The German example overrides that string and carries its own wording. If the voice model already
 searched itself, it must distinguish that search from the agent's result.
 English defaults and the German example supply these strings.
 

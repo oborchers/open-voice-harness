@@ -124,6 +124,7 @@ export class AgentTasks {
     return [...this.targets].map(([name, target]) => ({
       name,
       agentId: target.id,
+      kind: 'local_agent',
       executionRoute: target.executionRoute,
       capabilities: { ...target.backend.capabilities },
       ...(target.workingFolders ? { supportsWorkingFolder: true } : {}),

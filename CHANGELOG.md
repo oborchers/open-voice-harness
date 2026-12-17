@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- When ask_session or ask_chief fails, the voice and text model now names the failure, offers a retry and waits. It no longer starts a local agent with the same name, such as codex for the session ovh-codex, or searches on its own as a silent replacement. agent_list marks its entries as local agents (kind local_agent) and the model says so when it switches after the user agrees.
 - Local reports show MCP connection loss and recovery per server, including idle session expiry. Correlate dispatch evidence with its tool call without recording payloads or secrets. A blocked or uncertain MCP action makes the report fail even when audio is healthy. Individual errors from other tools remain visible without changing the existing repeated-failure rule.
 
 ## v0.9.0
