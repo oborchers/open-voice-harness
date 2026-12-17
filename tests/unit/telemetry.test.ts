@@ -62,7 +62,7 @@ for (const signal of ['traces', 'logs', 'metrics'] as const) {
     const diagnostic: string[] = [];
     const exporter = telemetryExporter(config, secrets, {
       fetch: http((_url, init) => {
-        bodies.push(String(init.body));
+        bodies.push(init.body as string);
         expect(init.redirect).toBe('manual');
         const field = {
           traces: 'rejectedSpans',
@@ -217,7 +217,7 @@ test('credentials are resolved only by explicit reference, cached, bounded by de
         fetch: http((_url, init) => {
           requests++;
           expect(new Headers(init.headers).get('authorization')).toBe(value!);
-          expect(String(init.body)).not.toContain('canary');
+          expect(init.body as string).not.toContain('canary');
           return Promise.resolve(new Response('{}'));
         }),
         diagnostic: () => {},
@@ -414,6 +414,7 @@ for (const outcome of [
       startTimeUnixNano: string;
       endTimeUnixNano: string;
       attributes: unknown[];
+      status: { code: number };
     }[] = [];
     const handle = startTelemetry(store, config, secrets, () => ({
       offer: (_signal, value) => spans.push(value as (typeof spans)[number]),
@@ -468,10 +469,13 @@ for (const outcome of [
         ? ['tool.requested', 'tool.denied']
         : ['tool.requested', 'tool.running', `tool.${end}`],
     );
-    expect(store.calls(session)[0]!.state).toBe(
+    expect(String(store.calls(session)[0]!.state)).toBe(
       ['timeout', 'needs auth', 'unavailable'].includes(outcome) ? 'failed' : outcome,
     );
     const terminal = spans.at(-1)!;
+    expect(terminal.status.code).toBe(
+      ['timeout', 'needs auth', 'unavailable'].includes(outcome) ? 2 : 0,
+    );
     expect(BigInt(terminal.endTimeUnixNano) - BigInt(terminal.startTimeUnixNano)).toBe(
       outcome === 'denied' ? 0n : 125000000n,
     );
@@ -495,7 +499,7 @@ test('only explicit typed scope is text and other invocation paths remain distin
       type: 'record.changed',
       time: '2026-12-17T00:00:00Z',
       data: { id: operation(), state: 'requested', data: { name: 'agent_list', scope } },
-    } as Event);
+    } as unknown as Event);
     expect(value?.mode).toBe(mode);
   }
 });

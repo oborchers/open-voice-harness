@@ -160,10 +160,9 @@ for (const mode of ['absent', 'disabled', 'enabled', 'stalled'] as const) {
           },
           (value) => /OVH telemetry losses/.test(value),
         );
+        const entry = JSON.parse(log.trim().split('\n').at(-1)!) as { message: string };
         const counters = JSON.parse(
-          /OVH telemetry losses (\{[^\n]+?\})/.exec(
-            JSON.parse(log.trim().split('\n').at(-1)!).message,
-          )![1]!,
+          /OVH telemetry losses (\{[^\n]+?\})/.exec(entry.message)![1]!,
         ) as { dropped: number };
         expect(counters.dropped).toBeGreaterThan(0);
         expect(requests).toBe(1);

@@ -26,6 +26,7 @@ const terminals = new Set([
   'timeout',
   'needs_auth',
 ]);
+const failures = new Set(['failed', 'timeout', 'unavailable', 'needs_auth']);
 
 /** One listener per Store, independent of selected conversation and call presence. */
 export function startTelemetry(
@@ -110,6 +111,6 @@ function toolSpan(value: ToolObservation, operation: Operation): TelemetrySpan {
             },
           ]),
     ],
-    status: { code: value.phase === 'failed' ? 2 : 0 },
+    status: { code: failures.has(value.phase) ? 2 : 0 },
   };
 }
