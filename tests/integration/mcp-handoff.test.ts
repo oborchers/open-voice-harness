@@ -506,3 +506,19 @@ test('a withdrawn call announces its result when the model cannot take it any mo
   expect(toolCalls(server)).toHaveLength(1);
   expect(taskReplies(runtime, id)).toHaveLength(1);
 });
+
+test('a directly projected MCP tool also outlives the provider', async () => {
+  const app = plainApp();
+  await app.runtime.mcp.discover('remote');
+  await client(app.runtime.url, cleanup);
+  const id = app.runtime.messages.ports.sessionId;
+  app.peer.call('direct', 'remote__echo', { text: late });
+  await app.entered;
+  await reconnect(app);
+  const done = when(app.runtime, () => lateMessages(app.runtime, id).length === 1);
+  app.release();
+  await done;
+  expect(app.remote.counts.call).toBe(1);
+  expect(callState(app.runtime, id)).toBe('succeeded');
+  expect(outputs(app.peer, 'direct')).toHaveLength(0);
+});
