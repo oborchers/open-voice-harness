@@ -116,6 +116,7 @@ export const permission = (state = 'open') => ({
 });
 
 interface FakeEnv extends BrowserEnv {
+  route: FakeRoute;
   values: Map<string, string>;
   queries: Set<string>;
   hide: () => void;

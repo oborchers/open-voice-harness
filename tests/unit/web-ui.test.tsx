@@ -5680,3 +5680,139 @@ test('model catalog retains an unavailable saved ID visibly without offering it 
   expect(document.querySelector('[role="option"][data-value="text-default"]')).toBeNull();
   expect(document.querySelector('[role="option"][data-value="text-other"]')).not.toBeNull();
 });
+
+test('a conversation has its own address: opening pushes it, back and forward only change the view', async () => {
+  const app = fakes();
+  const saved: string[] = [];
+  app.ports.api.saveConversationTextModel = (id) => {
+    saved.push(id);
+    return Promise.resolve({ selectable: true });
+  };
+  await render(app);
+  expect(app.env.route.path()).toBe('/');
+  await click('Release notes');
+  expect(app.env.route.path()).toBe(`/c/${conversationId(2)}`);
+  expect(page()).toContain('Write the notes');
+  await click('Import test');
+  expect(app.env.route.path()).toBe(`/c/${conversationId(1)}`);
+  await push(() => app.env.route.pop());
+  expect(app.env.route.path()).toBe(`/c/${conversationId(2)}`);
+  expect(page()).toContain('Write the notes');
+  await push(() => app.env.route.pop());
+  expect(app.env.route.path()).toBe('/');
+  expect(page()).toContain('What can I do for you?');
+  // Moving through history reads only: nothing was resumed, started, ended or saved.
+  expect(app.log.filter((line) => /^(resume|finish|create)/.test(line))).toEqual([]);
+  expect(saved).toEqual([]);
+});
+
+test('an address opens its conversation without activating anything', async () => {
+  const app = fakes();
+  const saved: string[] = [];
+  app.ports.api.saveConversationTextModel = (id) => {
+    saved.push(id);
+    return Promise.resolve({ selectable: true });
+  };
+  app.env.route.replace(`/c/${conversationId(2)}`);
+  await render(app);
+  expect(page()).toContain('Write the notes');
+  expect(app.log.filter((line) => /^(resume|finish|create)/.test(line))).toEqual([]);
+  expect(saved).toEqual([]);
+  expect(named('End call')).toBeUndefined();
+});
+
+test('a call keeps running when another conversation is opened and closed again by address', async () => {
+  const app = fakes();
+  await render(app);
+  await click('Start conversation');
+  await click('Release notes');
+  expect(app.env.route.path()).toBe(`/c/${conversationId(2)}`);
+  expect(page()).toContain('Call in progress');
+  await push(() => app.env.route.pop());
+  expect(app.log).not.toContain('finish');
+  expect(get('End call')).toBeDefined();
+});
+
+test('an unknown, deleted, foreign or unreadable address shows one quiet page', async () => {
+  const shown: string[] = [];
+  for (const [path, failure] of [
+    [`/c/${conversationId(7)}`, new ApiError(404)],
+    [`/c/${conversationId(8)}`, new ApiError(403)],
+    ['/c/not-an-id', undefined],
+  ] as const) {
+    const app = fakes();
+    const requested: string[] = [];
+    const view = app.ports.api.view.bind(app.ports.api);
+    app.ports.api.view = (id, options) => {
+      requested.push(id);
+      return failure ? Promise.reject(failure) : view(id, options);
+    };
+    app.env.route.replace(path);
+    await render(app);
+    shown.push(page().replace(/Recent.*$/, ''));
+    expect(page()).toContain('This conversation isn’t available');
+    expect(named('Start a new conversation')).toBeDefined();
+    expect(document.querySelector('textarea')).toBeNull();
+    expect(named('Resume conversation')).toBeUndefined();
+    if (!failure) expect(requested).toEqual([]);
+    await click('Start a new conversation');
+    expect(app.env.route.path()).toBe('/');
+    expect(page()).toContain('What can I do for you?');
+    await act(async () => {
+      unmount();
+      await Promise.resolve();
+    });
+    document.body.innerHTML = '';
+  }
+  // The pages are the same, so none of the cases tells whether a conversation exists.
+  expect(new Set(shown).size).toBe(1);
+});
+
+test('a forbidden address drops what was shown before and a lost session offers sign-in', async () => {
+  const app = fakes();
+  const view = app.ports.api.view.bind(app.ports.api);
+  let failure: ApiError | undefined;
+  app.ports.api.view = (id, options) => (failure ? Promise.reject(failure) : view(id, options));
+  await render(app);
+  await click('Release notes');
+  expect(page()).toContain('Write the notes');
+  failure = new ApiError(403);
+  await click('Import test');
+  await push(() => app.env.route.pop());
+  expect(page()).toContain('This conversation isn’t available');
+  expect(page()).not.toContain('Write the notes');
+  failure = new ApiError(401);
+  await click('Import test');
+  expect(page()).toContain('Sign in to open this conversation');
+  await click('Sign in');
+  expect([app.env.route.path(), app.env.route.search()]).toEqual([
+    '/auth/login',
+    `?returnTo=${encodeURIComponent(`/c/${conversationId(1)}`)}`,
+  ]);
+});
+
+test('Copy link puts only the public ID in the link', async () => {
+  const app = fakes();
+  await render(app);
+  await openOptions('Release notes');
+  await click('Copy link');
+  expect(app.env.values.get('clipboard')).toBe(`http://localhost/c/${conversationId(2)}`);
+  expect(page()).toContain('Link copied.');
+  app.env.copy = () => Promise.reject(new Error('Blocked'));
+  await openOptions('Release notes');
+  await click('Copy link');
+  expect(page()).toContain('Could not copy the link.');
+});
+
+test('settings keep the conversation in the address and leaving returns to it', async () => {
+  const app = fakes();
+  await render(app);
+  await click('Release notes');
+  const path = `/c/${conversationId(2)}`;
+  await openMenu(get('Settings'));
+  await click('Voice and preferences');
+  expect(app.env.route.path()).toBe('/settings');
+  await click('Back to app');
+  expect(app.env.route.path()).toBe(path);
+  expect(page()).toContain('Write the notes');
+});

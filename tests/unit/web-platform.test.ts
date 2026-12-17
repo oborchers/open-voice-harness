@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { ApiError, httpApi } from '../../apps/web/platform/api';
 import { browserEnv } from '../../apps/web/platform/browser';
 import { connectEvents } from '../../apps/web/platform/events';
+import { signInPath } from '../../apps/web/platform/network';
 
 interface Sent {
   path: string;
@@ -618,4 +619,88 @@ test('inbox pages, details and cleanup address only the inbox routes', async () 
     'GET /v1/inbox/missing?offset=0',
     'PUT /v1/inbox/msg_1/hide',
   ]);
+});
+
+function historyWindow(start: string) {
+  const entries: { path: string; state: unknown }[] = [{ path: start, state: null }];
+  let index = 0;
+  const popped = new Set<() => void>();
+  const view = {
+    location: {
+      search: '',
+      origin: 'https://ovh.example',
+      assign: () => {},
+      get pathname() {
+        return entries[index]!.path;
+      },
+    },
+    history: {
+      get state() {
+        return entries[index]!.state;
+      },
+      pushState(state: unknown, _title: string, path: string) {
+        entries.length = index + 1;
+        entries.push({ path, state });
+        index++;
+      },
+      replaceState(state: unknown, _title: string, path: string) {
+        entries[index] = { path, state };
+      },
+      back: () => view.history.go(-1),
+      go(delta: number) {
+        index += delta;
+        popped.forEach((work) => work());
+      },
+    },
+    addEventListener: (_name: string, work: () => void) => popped.add(work),
+    removeEventListener: (_name: string, work: () => void) => popped.delete(work),
+  };
+  const { route } = browserEnv(view as unknown as Window);
+  return { route, entries, index: () => index };
+}
+
+test('working views get an entry each and settings return to the view they were opened from', () => {
+  const a = '/c/conv_00000000000000000000000001';
+  const b = '/c/conv_00000000000000000000000002';
+  const { route, entries, index } = historyWindow(a);
+  const seen: string[] = [];
+  route.watch(() => seen.push(route.path()));
+  route.view(b, 'push', { from: 'search', sequence: 4 });
+  expect(entries.map((entry) => entry.path)).toEqual([a, b]);
+  expect(route.data()).toEqual({ from: 'search', sequence: 4 });
+  // The same address is one entry: it is replaced, not repeated.
+  route.view(b);
+  expect(entries).toHaveLength(2);
+  expect(route.data()).toBeUndefined();
+  route.view('/', 'replace');
+  expect(entries.map((entry) => entry.path)).toEqual([a, '/']);
+  route.view(b, 'replace');
+  route.go('/settings');
+  route.go('/settings/tools');
+  route.home();
+  // The settings entries are stepped over, back to the entry they started from.
+  expect([route.path(), index()]).toEqual([b, 1]);
+  route.go('/settings');
+  // Opening another conversation in settings keeps the address and decides where home leads.
+  route.view(a);
+  expect(route.path()).toBe('/settings');
+  route.home();
+  expect([route.path(), seen.at(-1)]).toEqual([a, a]);
+  expect(route.link(a)).toBe('https://ovh.example' + a);
+});
+
+test('settings opened by a direct visit lead home to the start view or the view named since', () => {
+  const direct = historyWindow('/settings/tools');
+  direct.route.home();
+  expect(direct.route.path()).toBe('/');
+  const named = historyWindow('/settings');
+  named.route.view('/c/conv_00000000000000000000000003');
+  expect(named.route.path()).toBe('/settings');
+  named.route.home();
+  expect(named.route.path()).toBe('/c/conv_00000000000000000000000003');
+  expect(signInPath('/c/conv_00000000000000000000000003')).toBe(
+    '/auth/login?returnTo=%2Fc%2Fconv_00000000000000000000000003',
+  );
+  for (const path of ['/c/short', '/c/conv_00000000000000000000000003/x', '/c/', 'https://example.test/'])
+    expect(signInPath(path)).toBe('/auth/login');
 });
