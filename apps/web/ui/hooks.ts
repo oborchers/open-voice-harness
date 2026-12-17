@@ -31,7 +31,9 @@ export function useCall(ports: Ports) {
   const [call] = useState(() => ports.createCall(setState));
   useEffect(() => {
     const unwatch = call.watch?.();
-    const unlisten = ports.env.onPageHide(() => call.finish());
+    // A reload keeps the call recoverable. Closing the tab ends it after the server's short window.
+    const unlisten = ports.env.onPageHide(() => (call.leave ?? call.finish)());
+    call.resume?.();
     return () => {
       unwatch?.();
       unlisten();

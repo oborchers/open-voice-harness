@@ -264,6 +264,7 @@ export class VoiceClient {
     this.startup.welcome(event.startupTracing === true);
     this.ports.record?.('transport', event.transport ?? 'websocket');
     this.resumeToken = event.resumeToken;
+    this.ports.resume?.write(event.resumeToken);
     this.rtcReady = false;
     return this.configure(event, token);
   }
@@ -547,6 +548,20 @@ export class VoiceClient {
   mute(muted: boolean): void {
     this.device?.mute?.(muted);
   }
+  /** Takes back the call of a page that was reloaded. Needs no new provider session. */
+  resume(token: string): Promise<void> {
+    if (this.phase !== 'idle') return Promise.resolve();
+    this.resumeToken = token;
+    this.reconnecting = true;
+    return this.start();
+  }
+  /** The page is unloading. The server keeps the call for a short window so a reload can resume. */
+  leave(): Promise<void> {
+    if (!this.welcome || !this.resumeToken || this.phase === 'idle' || this.phase === 'ending')
+      return this.finish('ended');
+    this.send({ type: 'leaving' });
+    return this.finish('leaving');
+  }
   keepCall(): void {
     if (this.welcome) this.send({ type: 'keep_call', ...this.generations() });
   }
@@ -574,10 +589,12 @@ export class VoiceClient {
     this.stopDiagnostics = () => {};
     const device = this.device;
     const link = this.link;
-    const finishLink = this.socketReady || reason === 'ended';
+    const leaving = reason === 'leaving';
+    const finishLink = !leaving && (this.socketReady || reason === 'ended');
     const finalPosition = this.socketReady ? device?.finalPosition?.() : undefined;
     const cancelReconnect = reason === 'ended' && this.reconnecting;
     this.stopCapture(device, reason);
+    if (!leaving) this.ports.resume?.write(undefined);
     this.socketReady = false;
     this.resumeToken = undefined;
     this.reconnecting = false;
@@ -591,7 +608,7 @@ export class VoiceClient {
     this.ports.status(reason);
     device?.stop();
     await link?.finish(finalPosition, finishLink);
-    if (!cancelReconnect) await endTone(device, reason, this.everReady);
+    if (!cancelReconnect && !leaving) await endTone(device, reason, this.everReady);
     try {
       await device?.close();
     } catch {

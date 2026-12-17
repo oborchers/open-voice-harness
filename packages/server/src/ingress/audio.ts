@@ -97,6 +97,7 @@ export class VoiceRelay implements AudioRelay {
   private readonly guard: CallGuard;
   private readonly recovery: ProviderRecovery;
   private cancelGrace: (() => void) | undefined;
+  private leaving = false;
   private readonly unsubscribe: () => void;
   private readonly rtc: RtcRelay;
   private readonly turnPlayback: TurnPlayback;
@@ -219,7 +220,13 @@ export class VoiceRelay implements AudioRelay {
     this.options.store.voiceStatus(this.session.id, 'client_away');
     this.cancelGrace?.();
     const grace = this.options.profile.recovery?.graceSeconds ?? 0;
-    if (grace > 0)
+    const leave = this.leaving ? (this.options.profile.recovery?.leaveSeconds ?? 20) : 0;
+    this.leaving = false;
+    if (leave > 0)
+      this.cancelGrace = this.options.scheduler.after(leave * 1000, () =>
+        this.finish('tab_closed', 'leave.expired'),
+      );
+    else if (grace > 0)
       this.cancelGrace = this.options.scheduler.after(grace * 1000, () => {
         this.options.expireVoiceMessages?.();
         this.options.endSession?.();
@@ -228,6 +235,12 @@ export class VoiceRelay implements AudioRelay {
         this.options.callState?.(false);
       });
     else if (reason === 'transport_lost') this.options.expireVoiceMessages?.();
+  }
+  /** The next transport loss opens the short reload window; zero ends the call like finish. */
+  private leave(): void {
+    if ((this.options.profile.recovery?.leaveSeconds ?? 20) <= 0)
+      return this.finish('user_ended', 'receive.control.leaving');
+    this.leaving = true;
   }
   private signal(reason: string, message?: string): void {
     this.channel.send(JSON.stringify(connectionSignal(this.session, reason, message)));
@@ -240,6 +253,7 @@ export class VoiceRelay implements AudioRelay {
     if (!this.started || link !== this.options.lease.current)
       throw new AudioFrameError('Control before hello');
     if (control.type === 'finish') return this.finish('user_ended', 'receive.control.finish');
+    if (control.type === 'leaving') return this.leave();
     const g = controlGeneration(control);
     if (
       !this.options.store.accepts(this.session.id, {
@@ -328,6 +342,7 @@ export class VoiceRelay implements AudioRelay {
     const idleClosed = this.idle.power === 'closed';
     this.idle.start();
     this.cancelGrace?.();
+    this.leaving = false;
     const replay = this.active && canReplay(claim, this.session.providerGen, this.awayProviderGen);
     const gap = claim.resumed && (!replay || !this.buffer.covers(control.lastPlayed));
     this.prepareReplay(claim.gap, replay, gap);

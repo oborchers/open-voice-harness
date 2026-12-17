@@ -60,6 +60,8 @@ export interface ClientPorts {
   diagnosticEvents?(
     record: (kind: 'error' | 'unhandledrejection', message: string, id: string) => void,
   ): () => void;
+  /** Keeps the resume token where a reload of this tab can find it. */
+  resume?: { write(token?: string): void };
   scheduler: Scheduler;
   startupClock?(this: void): number;
   health?(): void;

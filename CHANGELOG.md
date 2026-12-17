@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- Reloading the tab of a running call no longer ends it. The page signals that it is unloading, keeps its resume token in the tab's session storage and takes the same call back after the reload, with no second provider session. Closing the tab ends the call after `recovery.leaveSeconds` (default 20; 0 ends it at once). Hangup still ends it immediately.
 - When ask_session or ask_chief fails, the voice and text model now names the failure and waits. It offers a retry only for a confirmed failure. After an unknown outcome it says the request may have arrived and does not send it again. It no longer starts a local agent with the same name, such as codex for the session ovh-codex, or searches on its own as a silent replacement. agent_list marks its entries as local agents (kind local_agent) and the model says so when it switches after the user agrees.
 - Local reports show MCP connection loss and recovery per server, including idle session expiry. Correlate dispatch evidence with its tool call without recording payloads or secrets. A blocked or uncertain MCP action makes the report fail even when audio is healthy. Individual errors from other tools remain visible without changing the existing repeated-failure rule.
 

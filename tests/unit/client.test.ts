@@ -79,6 +79,7 @@ function fixture(
   let disconnected = 0;
   let peersClosed = 0;
   const answers: string[] = [];
+  const stored: (string | undefined)[] = [];
   let offer = Promise.resolve<string | undefined>('offer');
   let endTone = Promise.resolve();
   const client = new VoiceClient({
@@ -89,6 +90,7 @@ function fixture(
       health++;
     },
     output: (playing) => output.push(playing),
+    resume: { write: (token) => void stored.push(token) },
     context: (snapshot) => context.push(snapshot),
     record: (event, detail) => records.push(event + ': ' + detail),
     status: (state) => states.push(state),
@@ -187,6 +189,7 @@ function fixture(
     },
     spoken,
     answers,
+    stored,
     get peersClosed() {
       return peersClosed;
     },
@@ -1316,6 +1319,67 @@ test('ending a call sends fresh RTC samples before finish and bounds a stalled s
   stalled.time.advance(100);
   await ending;
   expect(stalled.counts.disconnected).toBe(1);
+});
+
+test('leaving keeps the token and sends no finish; hangup clears it and finishes', async () => {
+  const f = fixture();
+  await f.start();
+  expect(f.stored).toEqual(['resume-token']);
+  await f.client.leave();
+  const controls = f.sent
+    .filter((data): data is string => typeof data === 'string')
+    .map((s) => JSON.parse(s) as { type: string });
+  expect(controls.map((control) => control.type)).toContain('leaving');
+  expect(controls.map((control) => control.type)).not.toContain('finish');
+  expect(f.stored).toEqual(['resume-token']);
+  expect(f.plays).not.toContain('ended');
+  expect(f.client.phase).toBe('idle');
+  const g = fixture();
+  await g.start();
+  await g.client.finish();
+  expect(g.stored).toEqual(['resume-token', undefined]);
+  expect(g.sent.some((data) => typeof data === 'string' && data.includes('"finish"'))).toBe(true);
+});
+
+test('a reloaded page resumes with the stored token and no new start', async () => {
+  const f = fixture();
+  const started = f.client.resume('stored-token');
+  await started;
+  f.network.open();
+  expect(JSON.parse(f.sent.at(-1) as string)).toEqual({
+    type: 'hello',
+    version: 1,
+    capabilities: ['rtc', 'resume-only'],
+    resumeToken: 'stored-token',
+  });
+  f.network.data(JSON.stringify({ ...welcome, resumed: true, resumeToken: 'rotated' }));
+  f.network.data(JSON.stringify({ type: 'ready', providerGen: 1 }));
+  await settle();
+  expect(f.client.phase).toBe('active');
+  expect(f.stored).toEqual(['rotated']);
+  expect(f.counts.creates).toBe(1);
+  await f.client.finish();
+});
+
+test('a refused resume clears the stored token', async () => {
+  const f = fixture();
+  await f.client.resume('stale');
+  f.network.open();
+  f.network.data(
+    JSON.stringify({ type: 'connection', reason: 'resume_unavailable', providerGen: 0 }),
+  );
+  await settle();
+  expect(f.client.phase).toBe('idle');
+  expect(f.stored.at(-1)).toBeUndefined();
+  expect(f.stored.length).toBe(1);
+});
+
+test('leaving before the first welcome ends the call like hangup', async () => {
+  const f = fixture();
+  await f.client.start();
+  await f.client.leave();
+  expect(f.client.phase).toBe('idle');
+  expect(f.stored.at(-1)).toBeUndefined();
 });
 
 test('silence safety closure ends capture with one end tone and never reconnects', async () => {

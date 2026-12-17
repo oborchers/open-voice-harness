@@ -186,6 +186,9 @@ export type AudioControl =
       playbackEpoch: number;
     }
   | {
+      type: "leaving";
+    }
+  | {
       type: "call_start";
       clientGen: number;
       providerGen: number;
@@ -726,7 +729,8 @@ export type ProviderCloseReason =
   | "client_replaced"
   | "provider_expired"
   | "silence_timeout"
-  | "cost_limit";
+  | "cost_limit"
+  | "tab_closed";
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "ConversationFolderKey".
@@ -1807,6 +1811,10 @@ export interface RecoveryConfig {
    * Close the upstream connection after this much time without a browser. Zero disables the local deadline (default).
    */
   graceSeconds?: number;
+  /**
+   * Seconds a call stays recoverable after its page signals that it is unloading, so a reload resumes it. The call ends when no browser returns in time. Zero turns this off: unloading ends the call at once. Default 20.
+   */
+  leaveSeconds?: number;
   /**
    * Minimum spacing between new provider sessions. Zero disables this extra delay (default).
    */
