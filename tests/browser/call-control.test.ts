@@ -185,12 +185,14 @@ function observeEarcons() {
   const paths = new WeakMap<ArrayBuffer | AudioBuffer, string>();
   const played: string[] = [];
   Object.assign(window, { testEarcons: played });
+  // eslint-disable-next-line @typescript-eslint/unbound-method -- The wrapper passes its native receiver through call.
   const bytes = Response.prototype.arrayBuffer;
   Response.prototype.arrayBuffer = async function () {
     const data = await bytes.call(this);
     paths.set(data, this.url);
     return data;
   };
+  // eslint-disable-next-line @typescript-eslint/unbound-method -- The wrapper passes its native receiver through call.
   const decode = AudioContext.prototype.decodeAudioData;
   AudioContext.prototype.decodeAudioData = async function (data) {
     const path = paths.get(data);
@@ -198,6 +200,7 @@ function observeEarcons() {
     if (path) paths.set(buffer, path);
     return buffer;
   };
+  // eslint-disable-next-line @typescript-eslint/unbound-method -- The wrapper passes its native receiver through call.
   const start = AudioBufferSourceNode.prototype.start;
   AudioBufferSourceNode.prototype.start = function (when, offset, duration) {
     start.call(this, when, offset, duration);
