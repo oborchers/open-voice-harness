@@ -1,3 +1,4 @@
+import { acceptRetrievedMessages } from './message-read';
 import { markInboxRead } from './model-inbox-read';
 import { conversationId } from './backend-contracts';
 import { InputError, parseId, textPage } from './contracts';
@@ -160,6 +161,10 @@ export class ProjectInbox {
 
   private markPage(...pages: Item[][]) {
     const { store, sessionId } = this.messages.ports;
+    acceptRetrievedMessages(
+      store,
+      pages.flatMap((items) => items.slice(0, inboxPageSize).map(({ id }) => id)),
+    );
     markInboxRead(
       store,
       sessionId,
@@ -172,6 +177,7 @@ export class ProjectInbox {
     const { store, sessionId } = this.messages.ports;
     const value = inboxDetailText(store, item);
     const { text, end } = textPage(value, offset, 4000);
+    acceptRetrievedMessages(store, [item.id]);
     markInboxRead(store, sessionId, [revision(item)]);
     return {
       available: true,

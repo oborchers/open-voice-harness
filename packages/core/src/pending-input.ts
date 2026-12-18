@@ -79,7 +79,7 @@ export class PendingInputs implements PendingInputPort {
     callback: Entry['callback'],
     agentPermission = false,
     quiet = false,
-    deliveryCallGen = this.ports.store.voice.deliveryGeneration(this.ports.sessionId),
+    deliveryCallGen = this.ports.store.voice.messageGeneration(this.ports.sessionId),
   ): void {
     const value = structuredClone(input);
     const entry: Entry = {

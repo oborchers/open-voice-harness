@@ -17,6 +17,6 @@ export interface RequestStorePort {
   recordEvent(id: SessionId, type: string, data: unknown): void;
   runtimeFailure(id: SessionId, failure: RuntimeFailure): void;
   transcript(id: SessionId, input: TranscriptInput): TranscriptEntry | undefined;
-  voice: { deliveryGeneration(id: SessionId): number };
+  voice: { messageGeneration(id: SessionId): number };
   conversations: { history(id: SessionId): TranscriptEntry[] };
 }
