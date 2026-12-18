@@ -46,6 +46,8 @@ export interface EffectRunOptions {
   schedule?: ToolSchedule;
   /** Called after authorization when the journal has marked the effect running. */
   onStarted?: () => void;
+  /** Called when a request has left for its peer. Provider events no longer cancel the call. */
+  onHandOver?: () => void;
   /** Persist a dependent record in the same transaction as the outcome. */
   onFinished?: (result: import('./generated').ExternalEnvelope) => void;
 }

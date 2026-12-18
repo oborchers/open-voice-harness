@@ -32,8 +32,15 @@ export interface ToolExecutionContext {
   invocationId?: string | undefined;
   approvalKey?: string | undefined;
   voiceCallId?: string | undefined;
+  /** Public ID of the conversation that owns the call. */
+  conversationId?: string | undefined;
   taskId?: TaskId | undefined;
   userTranscript?: UserTranscriptProof | undefined;
+  /**
+   * Called synchronously, right before a request leaves for its peer. False means the call was
+   * abandoned and nothing may be sent. True means the request now outlives the provider.
+   */
+  handOver?: (() => boolean) | undefined;
 }
 export interface ToolRegistration {
   register(definition: LiveTool, handler: ToolHandler): void;

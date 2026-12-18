@@ -159,6 +159,38 @@ by [the ACP session tests](../tests/integration/acp-session.test.ts).
 | OVH process killed after acceptance | The unfinished task becomes unknown. Its unanswered permission expires. An old answer is rejected and retrying the submission key starts zero processes. | The unfinished task becomes unknown. Its unanswered permission expires. Startup does not reattach the outstanding task. The late callback and old answer fail. Retry returns the first acceptance and sends zero submissions. |
 | Input while the agent is reachable | After reconnect, one explicit rejection reaches the subprocess. An identical retry has no further effect. | The configured sender can open one permission, including after a repeated event. After reconnect, one explicit rejection reaches the mapped answer tool. An identical retry has no further effect. |
 
+## Sent MCP requests
+
+A request that has left for its MCP peer outlives the provider session. Each
+case holds the peer's reply, counts requests and effects at the peer, and checks
+that exactly one result lands in the conversation that sent the request. The
+cases live in [`mcp-handoff.test.ts`](../tests/integration/mcp-handoff.test.ts).
+
+- **Provider loss and reconnect.** One request, one effect, one `task_reply`.
+  The old call ID gets no output on the new provider.
+- **Final provider loss and hangup.** The Task stays open and answers once. The
+  call is not marked unknown.
+- **Barge-in cancellation from the model.** The request continues and its
+  result arrives once.
+- **Switch to another conversation.** The result lands in the first
+  conversation. The second conversation receives nothing.
+- **Switch while the dispatch is announced.** The announcement comes after the
+  SDK call, so the request still goes out exactly once.
+- **Barge-in while the journal stores the result.** The model withdrew the call,
+  so the result is announced in the sending conversation and not submitted.
+- **Orderly shutdown after the hand-over.** The recovery entry stays. The next
+  start repeats the request with the same key, so the peer sees one effect. A
+  peer that already finished it returns its result, which arrives once.
+- **Plain MCP call without Tasks.** The journal ends `succeeded` and the
+  result arrives once as a message.
+- **Provider change between journal result and delivery.** The result is
+  announced once in the sending conversation instead of being dropped.
+- **Provider change at the prepared journal entry, or before the connection is
+  up.** The call is `cancelled` with delivery `not_sent`. The peer sees zero
+  requests.
+- **Start after a crash with another conversation selected.** A voice call left
+  unfinished in a conversation without a loaded runtime becomes `unknown`.
+
 For a separate **asynchronous tool** case, an MCP Tasks peer returns a task
 handle to `mcp_call`. OVH polls that handle and stores one reply in the
 original conversation. A temporary HTTP failure preserves the last observed

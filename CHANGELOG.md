@@ -8,7 +8,7 @@
 
 ### Added
 
-- Opt in per MCP server with `diagnostic_context = true` to send a W3C `traceparent` and the original call ID in `params._meta` of `tools/call`, `tasks/get` and `tasks/cancel`. The other side can then attribute its own observation to the same action and you can see which side holds the last evidence. It is off by default and changes nothing about approval, arguments or duplicate detection.
+- Opt in per MCP server with `diagnostic_context = true` to send a W3C `traceparent`, the original call ID and the public `conv_` ID of the owning conversation in `params._meta` of `tools/call`, `tasks/get` and `tasks/cancel`. The other side can then attribute its own observation to the same action and you can see which side holds the last evidence. It is off by default and changes nothing about approval, arguments or duplicate detection.
 
 ### Fixed
 

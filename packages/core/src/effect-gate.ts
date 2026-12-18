@@ -1,6 +1,7 @@
 import { externalEnvelope } from './envelope';
 import { ToolCalls } from './tool-calls';
 import { EffectExecution } from './effect-execution';
+import { conversationId } from './backend-contracts';
 import { voiceToolName } from './contracts';
 import type { EffectExecutor, EffectPermit } from './contracts/effect-executor';
 import type {
@@ -53,6 +54,7 @@ export class EffectGate {
     signal?: AbortSignal,
   ) {
     const result = await this.execution.invoke(name, input, callId, {
+      conversationId: this.conversation(),
       background: Boolean(background),
       ...(typeof background === 'object' ? background : {}),
       approvalDenial: this.directApprovalDenial(name),
@@ -63,6 +65,7 @@ export class EffectGate {
   /** Server-side model tools use their canonical argument schemas. */
   async invokeModel(name: string, input: JsonValue, signal?: AbortSignal) {
     const result = await this.execution.invoke(name, input, undefined, {
+      conversationId: this.conversation(),
       background: true,
       model: true,
       approvalDenial: this.directApprovalDenial(name),
@@ -116,6 +119,9 @@ export class EffectGate {
       ...(displayName ? { displayName } : {}),
     });
   }
+  private conversation(): string {
+    return conversationId(this.options.sessionId);
+  }
   private directApprovalDenial(name: string): string | undefined {
     if (this.options.approval?.required(name)) return noApprovalChannel;
   }
@@ -123,6 +129,7 @@ export class EffectGate {
     const input = this.journal.data(call);
     const context = {
       ...options,
+      conversationId: this.conversation(),
       model: options.canonical === true || input.taskId !== undefined,
       background: options.signal !== undefined || backgroundCall(input),
       ...(input.taskId ? { taskId: input.taskId } : {}),
@@ -131,6 +138,7 @@ export class EffectGate {
           throw new Error('Tool execution interrupted');
         options.onStarted?.();
       },
+      handOver: () => this.handOver(call, options),
     };
     const approval = this.options.approval;
     let approvalDenial: string | undefined;
@@ -152,6 +160,34 @@ export class EffectGate {
       }
     };
     return !approvalDenial && options.schedule ? options.schedule(run) : run();
+  }
+  /**
+   * The last synchronous check before a request leaves. An abandoned call is cancelled with a
+   * recorded delivery of not_sent. Once handed over, provider events no longer cancel the call.
+   */
+  private handOver(call: Call, options: EffectRunOptions): boolean {
+    if (this.closed || options.signal?.aborted) {
+      this.notSent(call);
+      return false;
+    }
+    options.onHandOver?.();
+    return true;
+  }
+  private notSent(call: Call): void {
+    if ((this.options.store.record(call.id) as Call | undefined)?.state === 'cancelled') return;
+    const { boundary } = this.options;
+    const envelope = boundary.envelope({
+      id: call.id,
+      source: `tool:${this.journal.data(call).name}`,
+      kind: 'tool_result',
+      time: boundary.now(),
+      text: JSON.stringify({
+        status: 'cancelled',
+        delivery: 'not_sent',
+        reason: 'abandoned_before_dispatch',
+      }),
+    });
+    this.journal.finish(call, envelope, 'cancelled', true);
   }
   private repeat(call: Call, input: Omit<ToolCallData, 'result'>): ExternalEnvelope | undefined {
     const data = this.journal.data(call);

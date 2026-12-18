@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { EffectGate, externalEnvelope } from '@ovh/core';
+import { conversationId, EffectGate, externalEnvelope } from '@ovh/core';
 import { Tools, definition } from '@ovh/tools';
 import type { JsonValue, ToolBoundary } from '@ovh/core/contracts';
 import { harness } from './helpers';
@@ -186,5 +186,32 @@ test('closed dispatcher scope cannot finish even while the reusable gate remains
   const h = setup();
   expect(await h.gate.run(h.request, () => false)).toBeUndefined();
   expect(h.store.calls(h.sessionId)[0]?.state).toBe('unknown');
+  h.store.close();
+});
+
+test('a call carries the conversation of its own session, not the selected one', async () => {
+  const h = setup();
+  const other = h.store.create('/other').id;
+  const seen: (string | undefined)[] = [];
+  h.registry.register(
+    definition('probe', 'Records the conversation', {}),
+    (_input, _signal, context) => {
+      seen.push(context?.conversationId);
+      return Promise.resolve('done');
+    },
+  );
+  const otherGate = new EffectGate({
+    store: h.store,
+    sessionId: other,
+    identity: h.ids,
+    executor: h.registry,
+    boundary: h.boundary,
+  });
+  const call = (name: string) => ({ ...h.request, providerCallId: name, name });
+  await otherGate.run(call('probe'));
+  await h.gate.run({ ...call('probe'), providerCallId: 'second' });
+  await otherGate.invoke('probe', {});
+  expect(seen).toEqual([conversationId(other), conversationId(h.sessionId), conversationId(other)]);
+  expect(seen[0]).not.toBe(conversationId(h.sessionId));
   h.store.close();
 });
