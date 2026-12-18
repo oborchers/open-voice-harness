@@ -39,6 +39,7 @@ export interface MessageStorePort extends MessageRelevancePort {
   mutate<T>(scope: string, key: string, fingerprint: string, work: () => T): T;
   putRecord(record: StateRecord): void;
   recordEvent(id: SessionId, type: string, data: unknown): void;
+  external(id: SessionId, data: unknown): void;
   transcript(id: SessionId, input: TranscriptInput): TranscriptEntry | undefined;
   subscribe(listener: (event: Event) => void): () => void;
   messages(id: SessionId, selection?: 'all' | 'open' | 'queued'): Message[];
@@ -56,7 +57,7 @@ export interface MessageStorePort extends MessageRelevancePort {
   ): boolean;
   voice: Pick<VoiceState, 'deliveryGeneration' | 'callGeneration' | 'transcriptStart'>;
   conversations: {
-    modelHistory: Pick<ModelHistory, 'sourceReference'>;
+    modelHistory: Pick<ModelHistory, 'sourceReference' | 'quoteMessage'>;
     inbox: {
       deliveryRead(view: MessageView): { id: string; revision: number } | undefined;
       preferences: { markRead(id: string, revision: number): boolean };
