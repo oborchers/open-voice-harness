@@ -1318,6 +1318,35 @@ test('a remote task links to its transcript until a confirmed result replaces th
   expect(named('View in transcript')).toBeUndefined();
   expect(all().filter((node) => node.textContent.trim() === 'View result')).toHaveLength(1);
   expect(get('View result').getAttribute('href')).toBe('#result-4');
+  // The link takes the reader to the message.
+  await click('View result');
+  expect(document.activeElement?.id).toBe('result-4');
+});
+test('on a phone a task link closes the page before the message takes focus', async () => {
+  const app = fakes([narrowQuery]);
+  await render(app);
+  await click('Show conversations');
+  await click('Import test');
+  const callId = parseId('call', 'call_00000000000000000000000001');
+  await openMenu(get('More'));
+  await click('Tasks');
+  await push(() =>
+    app.events().event(
+      spoken({
+        ...entry(1, 1, 'agent', 'waiting_reply'),
+        toolEvent: {
+          callId,
+          kind: 'tool_result',
+          state: 'waiting_reply',
+          source: 'fixture',
+          tool: 'check',
+        },
+      }),
+    ),
+  );
+  await click('View in transcript');
+  expect(named('Back')).toBeUndefined();
+  expect(document.activeElement?.closest('details')?.id).toBe(`tool-${callId}`);
 });
 
 test('recorded agent routes follow the history being read', async () => {
