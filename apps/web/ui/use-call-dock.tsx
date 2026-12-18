@@ -81,6 +81,19 @@ function hangUpLocal(ws: Workspace, status: Reading, local: boolean) {
   };
 }
 
+function workspaceDock(ws: Workspace, reading: Reading) {
+  return dockState(
+    {
+      calling: ws.calling,
+      live: ws.live,
+      viewed: ws.viewed,
+      ...ws.keys,
+      state: ws.state,
+    },
+    reading,
+  );
+}
+
 export function useCallDock({
   ports,
   ws,
@@ -110,16 +123,7 @@ export function useCallDock({
     ws.open(id);
     if (inSettings) ports.env.route.home();
   };
-  const model = dockState(
-    {
-      calling: ws.calling,
-      live: ws.live,
-      viewed: ws.viewed,
-      ...ws.keys,
-      state: ws.state,
-    },
-    { call: reported, stale: activeCall.stale, ending: activeCall.ending },
-  );
+  const model = workspaceDock(ws, activeCall);
   const notice = <CostWarningNotice reading={costs} open={openCostSettings} />;
   const fullscreen = useFullscreenCall({
     model,

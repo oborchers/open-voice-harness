@@ -413,11 +413,14 @@ test('local hangup reconciles the dock without waiting for a terminal stream eve
   const reconciled = Promise.withResolvers<CallStatus>();
   app.ports.api.callStatus = () => reconciled.promise;
   await click('End call');
-  expect(dockAction('End call')!.disabled).toBe(true);
+  expect(dock()).toBeNull();
+  expect(page()).toContain('Call ended in this browser. Server status unavailable.');
   await push(() => older.resolve({ call: ended }));
-  expect(dockAction('End call')!.disabled).toBe(true);
+  expect(dock()).toBeNull();
+  expect(page()).toContain('Call ended in this browser. Server status unavailable.');
   await push(() => reconciled.resolve({ call: null }));
   expect(dock() === null).toBe(true);
+  expect(page()).not.toContain('Call ended in this browser.');
   expect(named('End call')).toBeUndefined();
   expect(named('Start call')).toBeDefined();
   expect(app.log.filter((line) => line === 'finish')).toHaveLength(1);
