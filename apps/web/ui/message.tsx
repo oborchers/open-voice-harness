@@ -121,7 +121,7 @@ function Attachments({
               )}
             >
               {image ? (
-                <img src={reference} alt={name} className="max-h-60 max-w-full object-cover" />
+                <img src={reference} alt={name} className="aspect-square w-60 max-w-full object-cover" />
               ) : (
                 <>
                   <FileText className="size-4 shrink-0 text-muted" />
