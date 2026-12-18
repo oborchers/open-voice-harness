@@ -2,7 +2,7 @@ import type {
   GptForkWebRtcRequest,
   GptWebRtcSessionResponse,
 } from './generated/provider-contracts';
-import { LiveConnectionRejected } from '@ovh/core/contracts';
+import { LiveConnectionRejected, liveHttpRejected } from '@ovh/core/contracts';
 import { gptProviderEvents } from './provider-events';
 import type {
   LiveAdapterPorts,
@@ -80,7 +80,7 @@ async function mediaFailure(
     response.text?.() ?? response.json().then((value) => JSON.stringify(value))
   ).catch(() => 'No provider response text');
   const cause = { type: 'http', status: response.status, message };
-  return [400, 401, 403, 404, 422].includes(response.status)
+  return liveHttpRejected(response.status)
     ? new LiveConnectionRejected('WebRTC session creation rejected', { cause })
     : new Error('WebRTC session creation failed', { cause });
 }
