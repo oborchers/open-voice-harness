@@ -184,7 +184,7 @@ test('a draft on the start page cannot take over a running call', async () => {
   await click('New conversation');
   expect(named('Send')!.hasAttribute('disabled')).toBe(true);
 });
-test('the state of an unanswered message is read with the history', async () => {
+test('an unanswered message status is read once and its terminal state survives history reload', async () => {
   const app = fakes();
   app.histories[conversationId(2)] = [
     { ...entry(2, 1, 'user', 'Lost one'), origin: 'typed', typedMessageId: 'txt_9' as never },
@@ -199,12 +199,13 @@ test('the state of an unanswered message is read with the history', async () => 
   await render(app);
   await click('Release notes');
   expect(page()).toContain('Text response failed');
-  // A state that cannot be read leaves the transcript as it is.
+  // A known terminal state is retained without another request.
   app.fail.add('message 2 txt_9');
   app.log.length = 0;
   await push(() => app.events().snapshot(snapshot(1)));
-  expect(app.log).toContain('message 2 txt_9');
+  expect(app.log).not.toContain('message 2 txt_9');
   expect(page()).toContain('Lost one');
+  expect(page()).toContain('Text response failed');
 });
 test('a stored failure wins over a state the stream stopped following', async () => {
   const app = fakes();
