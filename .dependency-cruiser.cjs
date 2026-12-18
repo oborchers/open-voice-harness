@@ -1,5 +1,6 @@
 const { readdirSync } = require('node:fs');
 const { join } = require('node:path');
+const { domainEntryRules } = require('./scripts/domain-entry-rules.cjs');
 
 const forbidden = [
   { name: 'no-cycles', from: {}, to: { circular: true } },
@@ -12,13 +13,7 @@ const coreDomains = readdirSync(join(__dirname, 'packages/core/src'), { withFile
       entry.isDirectory() && !['contracts', 'generated', 'migrations'].includes(entry.name),
   )
   .map((entry) => entry.name);
-for (const domain of coreDomains) {
-  forbidden.push({
-    name: `domain-entry-${domain}`,
-    from: { path: '^packages/core/src/', pathNot: `^packages/core/src/(${domain}/|store\\.ts$)` },
-    to: { path: `^packages/core/src/${domain}/(?!index\\.ts$)` },
-  });
-}
+forbidden.push(...domainEntryRules(coreDomains));
 const domains = ['core', 'live', 'tools', 'agents', 'server'];
 for (const domain of domains) {
   forbidden.push({

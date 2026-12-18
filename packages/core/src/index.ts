@@ -103,8 +103,7 @@ export { parseCostWarningPreferences } from './validation';
 
 export { parseLiveAdapterDescriptor, readLiveUsage } from './validation';
 
-export { usageReport, costWarningReport } from './usage';
-export { costPeriods } from './usage';
+export { usageReport, costWarningReport, costPeriods } from './usage';
 export type { UsageOwner, UsageMeasure } from './usage';
 
 export { OperatorInbox } from './operator-inbox';

@@ -11,11 +11,11 @@ export function domainEntryFixtures(): number {
     '--output-type',
     'err',
   ];
-  rejects([...command, base + 'packages/core/src/conversation/bypass.ts'], 'domain-entry-usage');
+  rejects([...command, base + 'packages/core/src/conversation/bypass.ts'], 'domain-entry-billing');
   run(
     [
       ...command,
-      ...['conversation/allowed.ts', 'store.ts', 'usage/local.ts'].map(
+      ...['conversation/allowed.ts', 'store.ts', 'billing/local.ts'].map(
         (path) => base + 'packages/core/src/' + path,
       ),
     ],

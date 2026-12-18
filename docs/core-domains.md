@@ -29,7 +29,7 @@ transactions. No runtime contract or test behavior changes in this pilot.
 All domains may import dependency-free `contracts/` and shared infrastructure.
 Infrastructure owns validation, schema, JSON parsing, event metadata and backend
 contract helpers. `envelope.ts` retains its existing type-only `Store` dependency.
-`sqlite-schema.ts` owns migrations. Generated validators depend only on their
+Schema initialization owns migrations. Generated validators depend only on their
 format runtime. These are infrastructure directories, not domain entry points.
 
 The following cross-domain dependencies already exist and remain permitted.
@@ -75,3 +75,15 @@ The existing core coverage floors still apply to every new production module.
 The guardrail fixtures reject a private cross-import and accept the domain entry,
 Store assembly and same-domain imports. They run in static CI and an affected
 integration test in `check:fast`.
+
+## Rules for subsequent domains
+
+- Use short filenames within a domain folder, without repeating the folder name.
+- Export only the domain class, facade functions and public types from `index.ts`.
+  Keep implementation helpers private to the domain.
+- Keep dependencies directed toward implementations and shared infrastructure.
+  Helpers must not import their domain entry or facade. This avoids barrel cycles.
+- Domains use narrow ports in shared infrastructure instead of importing `Store`
+  directly. When extracting the remaining domains, replace the existing type-only
+  Store dependencies listed above with those ports. Store remains the composition
+  point and passes those dependencies to the domain.

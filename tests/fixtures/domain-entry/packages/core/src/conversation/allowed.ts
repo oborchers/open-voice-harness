@@ -1,2 +1,2 @@
-import { value } from '../usage';
+import { value } from '../billing';
 export const allowed = value;
