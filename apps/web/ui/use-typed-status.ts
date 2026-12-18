@@ -16,8 +16,7 @@ export function useTypedStatus(
     const entries = history.entries.filter((entry) => entry.typedMessageId);
     for (const id of new Set(entries.map((entry) => entry.typedMessageId))) {
       const cached = current.current;
-      if ([cached.read[id!], cached.live[id!]].some((message) => message && !unfinished(message)))
-        continue;
+      if ([cached.read[id!], cached.live[id!]].some(terminal)) continue;
       api.message(history.id, id!).then(
         (message) => setRead((all) => ({ ...all, [message.id]: message })),
         () => {},
@@ -26,6 +25,10 @@ export function useTypedStatus(
   }, [api, history]);
   return useMemo(() => merge(read, live), [read, live]);
 }
+
+/** Sent still awaits the provider's context acknowledgement. */
+const terminal = (message: TypedMessage | undefined) =>
+  message && !['queued', 'running', 'sent'].includes(message.state);
 
 const unfinished = (message: TypedMessage) => ['queued', 'running'].includes(message.state);
 

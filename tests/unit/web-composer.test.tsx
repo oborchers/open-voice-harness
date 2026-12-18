@@ -713,3 +713,23 @@ for (const status of [
     if (status.state === 'interrupted') expect(page()).toContain('Cancelled by user');
   });
 }
+
+test('a sent typed status is refreshed until the provider acknowledges delivery', async () => {
+  const app = fakes();
+  const id = 'txt_9' as never;
+  app.histories[conversationId(2)] = [
+    { ...entry(2, 1, 'user', 'Question'), origin: 'typed', typedMessageId: id },
+  ];
+  const message = { id, conversationId: conversationId(2), input: { text: 'Question' } };
+  app.states['txt_9'] = { ...message, state: 'sent' };
+  await render(app);
+  await click('Release notes');
+  expect(app.log).toContain('message 2 txt_9');
+  app.states['txt_9'] = { ...message, state: 'delivered' };
+  app.log.length = 0;
+  await push(() => app.events().snapshot(snapshot(1)));
+  expect(app.log).toContain('message 2 txt_9');
+  app.log.length = 0;
+  await push(() => app.events().snapshot(snapshot(2)));
+  expect(app.log).not.toContain('message 2 txt_9');
+});
