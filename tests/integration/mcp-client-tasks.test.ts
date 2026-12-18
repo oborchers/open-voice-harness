@@ -904,10 +904,11 @@ function until(condition: () => boolean) {
 
 for (const proof of [true, false]) {
   test(`diagnostic context reaches call, status and cancel requests ${proof ? 'with' : 'without'} transcript proof`, async () => {
+    const time = virtualTime();
     const app = setup(
       { distinctTasks: true },
       'http',
-      undefined,
+      time,
       `diagnostic_context=true${proof ? '\ntranscript_proof=true' : ''}`,
     );
     await app.runtime.mcp.discover('sessions');
@@ -921,7 +922,12 @@ for (const proof of [true, false]) {
     const taskIds = new Map(callIds.map((id, index) => [`${taskId}-${index + 1}`, id]));
     const { metas } = app.server;
     expect(metas.filter(({ method }) => method === 'tools/call')).toHaveLength(2);
-    await until(() => metas.filter(({ method }) => method === 'tasks/get').length >= 2);
+    time.advance(250);
+    await waitFor(app.runtime, () =>
+      [...taskIds.keys()].every((id) =>
+        metas.some(({ method, taskId }) => method === 'tasks/get' && taskId === id),
+      ),
+    );
     const cancellation = await app.runtime.tools.invoke('mcp_task_cancel', {
       call_id: callIds[0]!,
     });
@@ -938,7 +944,8 @@ for (const proof of [true, false]) {
       metas
         .slice(beforeRestart)
         .filter(({ method, taskId: id }) => method === 'tasks/get' && id === `${taskId}-2`);
-    await until(() => afterRestart().length > 0);
+    time.advance(0);
+    await waitFor(restarted.runtime, () => afterRestart().length > 0);
     const later = afterRestart();
     expect(restarted.runtime.messages.ports.sessionId).toBe(sessionId);
     expect(later.every(({ meta }) => meta[operationKey] === callIds[1])).toBe(true);

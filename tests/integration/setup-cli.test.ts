@@ -658,7 +658,13 @@ adapter="fake"
       status: 'INFO',
       message: `${label}: OVH already running (PID ${process.pid}). Use this instance or stop it before starting another.`,
     });
-  expectFailure(await doctor({ ...options, home: home() }), 'Browser cannot bind');
+  const otherHome = home();
+  // Keep the foreign-home probe local instead of checking a hosted provider.
+  writeFileSync(
+    join(otherHome, 'config.toml'),
+    'config_version=1\n[profile.live]\nadapter="fake"\n',
+  );
+  expectFailure(await doctor({ ...options, home: otherHome }), 'Browser cannot bind');
   expect(await runningServer(path, { host: '127.0.0.1', port: apiPort })).toBeUndefined();
 });
 
