@@ -3,6 +3,7 @@ import type { VariantProps } from 'class-variance-authority';
 import { Tooltip } from 'radix-ui';
 import type { ComponentProps, ReactNode } from 'react';
 import { cn } from './cn';
+import { lastInputWasTouch } from './input-modality';
 
 const button = cva(
   'inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-full font-medium transition-colors disabled:cursor-default disabled:opacity-50',
@@ -41,7 +42,13 @@ export function IconButton({
 }: ButtonProps & { label: string; children: ReactNode }) {
   return (
     <Tooltip.Root>
-      <Tooltip.Trigger asChild>
+      {/* Focus after a touch opens no tooltip: nothing would close it again. */}
+      <Tooltip.Trigger
+        asChild
+        onFocus={(event) => {
+          if (lastInputWasTouch()) event.preventDefault();
+        }}
+      >
         <Button aria-label={label} size={size} variant={variant} {...props}>
           {children}
         </Button>
