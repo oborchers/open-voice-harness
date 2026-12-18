@@ -7,7 +7,7 @@ import {
   parseConversationFolderMove,
   parseConversationFolderName,
 } from '@ovh/core';
-import type { Store } from '@ovh/core';
+import type { Store, TranscriptRequest } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
 import type {
   ConversationAttachments,
@@ -79,6 +79,24 @@ function checkUploads(
   }
 }
 
+/** One position is asked for at a time: after a cursor, before or around a sequence, or the newest. */
+function transcriptRequest(url: URL): TranscriptRequest {
+  const { searchParams: query } = url;
+  const latest = query.get('latest');
+  if (latest !== null && latest !== 'true' && latest !== 'false')
+    throw new InputError('Invalid latest');
+  const named = ['cursor', 'before', 'around'].filter((name) => query.has(name));
+  if (latest === 'true') named.push('latest');
+  if (named.length > 1) throw new InputError('Use only one of cursor, before, around and latest');
+  const max = Number.MAX_SAFE_INTEGER;
+  if (latest === 'true') return { latest: true };
+  if (query.has('before'))
+    return { before: boundedInteger(query.get('before')!, 'before', max, 1) };
+  if (query.has('around'))
+    return { around: boundedInteger(query.get('around')!, 'around', max, 0) };
+  return { after: integer(url, 'cursor', 0, max) };
+}
+
 function readPage(
   { store, folder, attachments }: ConversationApiOptions,
   url: URL,
@@ -88,7 +106,7 @@ function readPage(
     folder,
     id,
     integer(url, 'limit', 50, 100),
-    integer(url, 'cursor', 0, Number.MAX_SAFE_INTEGER),
+    transcriptRequest(url),
   );
   const check = url.searchParams.get('includeAttachmentStatus') === 'true';
   pageFiles(page, store, check ? attachments : undefined);

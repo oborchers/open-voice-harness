@@ -4848,7 +4848,14 @@ export interface ConversationSearchPage {
 export interface ConversationView {
   conversation: Conversation;
   entries: TranscriptEntry[];
+  /**
+   * Present while newer entries exist. Pass it as cursor to read them.
+   */
   nextCursor?: number;
+  /**
+   * Present on a before, around or latest read while older entries exist. Pass it as before to read them.
+   */
+  previousCursor?: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

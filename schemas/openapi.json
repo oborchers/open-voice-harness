@@ -5359,6 +5359,35 @@
           },
           {
             "in": "query",
+            "name": "before",
+            "description": "Read the newest entries below this sequence, oldest first. Pass a previousCursor to read the window before it. Supply at most one of cursor, before, around and latest.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          },
+          {
+            "in": "query",
+            "name": "around",
+            "description": "Read a window that holds this sequence, with entries on both sides, oldest first. An unknown sequence returns its neighbours.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          {
+            "in": "query",
+            "name": "latest",
+            "description": "Read the newest entries, oldest first.",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "in": "query",
             "name": "includeAttachmentStatus",
             "description": "Check availability of this conversation's local attachments without reading their content.",
             "schema": {
@@ -20062,7 +20091,14 @@
           "nextCursor": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 9007199254740991
+            "maximum": 9007199254740991,
+            "description": "Present while newer entries exist. Pass it as cursor to read them."
+          },
+          "previousCursor": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "Present on a before, around or latest read while older entries exist. Pass it as before to read them."
           }
         },
         "required": [
