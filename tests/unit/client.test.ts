@@ -817,7 +817,10 @@ test('a healthy call returns after thirty seconds away without another connectio
   expect(f.counts.disconnected).toBe(0);
   expect(f.plays).toEqual(['ready']);
   expect(
-    f.sent.filter((data) => typeof data === 'string' && JSON.parse(data).type === 'hello'),
+    f.sent.filter(
+      (data) =>
+        typeof data === 'string' && (JSON.parse(data) as { type?: string }).type === 'hello',
+    ),
   ).toHaveLength(1);
   await f.client.finish();
 });
