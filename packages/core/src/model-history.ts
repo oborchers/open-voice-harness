@@ -8,6 +8,7 @@ import type {
   NoticeValidity,
   SessionId,
 } from './contracts';
+import type { TranscriptAttachment } from './contracts';
 import { noticeValidity } from './notice-validity';
 
 type Prepared = { sequence: number; model_value: string; message_id?: MessageId | null };
@@ -179,5 +180,23 @@ export class ModelHistory {
       yield rows.map(render).filter(Boolean).join(',');
       cursor = rows.at(-1)!.sequence;
     }
+  }
+
+  /** Attachments the user sent after the model's last answer, oldest first, at most limit. */
+  recentAttachments(id: SessionId, limit: number): TranscriptAttachment[] {
+    const rows = this.db
+      .query(
+        `SELECT json_extract(value,'$.attachments') AS attachments FROM transcript
+        WHERE session_id=? AND json_extract(value,'$.role')='user'
+          AND json_extract(value,'$.attachments') IS NOT NULL AND sequence>
+          COALESCE((SELECT MAX(sequence) FROM transcript WHERE session_id=?
+            AND json_extract(value,'$.role')='assistant'),0)
+        ORDER BY sequence`,
+      )
+      .all(id, id) as { attachments: string }[];
+    const all = rows.flatMap(
+      ({ attachments }) => JSON.parse(attachments) as TranscriptAttachment[],
+    );
+    return all.slice(-limit);
   }
 }

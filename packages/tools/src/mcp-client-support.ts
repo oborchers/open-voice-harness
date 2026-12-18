@@ -7,7 +7,12 @@ import {
 } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { UnauthorizedError } from '@modelcontextprotocol/sdk/client/auth.js';
 import { McpError, ErrorCode } from '@modelcontextprotocol/sdk/types.js';
-import type { JsonValue, McpContextInput, UserTranscriptProof } from '@ovh/core/contracts';
+import type {
+  ForwardedAttachment,
+  JsonValue,
+  McpContextInput,
+  UserTranscriptProof,
+} from '@ovh/core/contracts';
 import type { DiagnosticAttempt } from './mcp-diagnostic-context';
 
 export class McpBackoff extends Error {}
@@ -132,6 +137,13 @@ export interface CallScope {
   callId?: string | undefined;
   /** Public conv_ ID of the conversation that owns the call. */
   conversationId?: string | undefined;
+  /** The user's recent attachments, read only for a server with diagnostic context. */
+  attachments?: (() => ForwardedAttachment[]) | undefined;
+}
+
+/** The ownership part of a tool context. */
+export function ownership({ conversationId, attachments }: CallScope): CallScope {
+  return { conversationId, attachments };
 }
 
 export interface DispatchOptions extends CallScope {

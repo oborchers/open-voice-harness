@@ -5,10 +5,11 @@ import {
   readFileSync,
   writeFileSync,
   existsSync,
+  lstatSync,
   rmSync,
   statSync,
 } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { InputError, parseId } from '@ovh/core/contracts';
 import type {
   AttachmentId,
@@ -16,7 +17,9 @@ import type {
   AttachmentPolicy,
   AttachmentUpload,
   ConversationAttachment,
+  ForwardedAttachment,
   SessionId,
+  TranscriptAttachment,
   ConversationAttachments,
 } from '@ovh/core/contracts';
 import { identity } from './runtime';
@@ -39,6 +42,15 @@ function readableFile(path: string): AttachmentAvailability {
   } catch (error) {
     return failure(error) ?? 'unavailable';
   }
+}
+
+/** The longest display name a receiver is asked to accept. */
+const nameLimit = 200;
+/** The most references one call carries. */
+export const forwardedAttachmentLimit = 10;
+
+function localReference(conversation: string): RegExp {
+  return new RegExp(`^/v1/conversations/${conversation}/attachments/(upl_[0-9A-HJKMNP-TV-Z]{26})$`);
 }
 
 /** Only generated IDs enter paths. User filenames are display metadata. */
@@ -133,6 +145,31 @@ export class AttachmentFiles implements ConversationAttachments {
     this.cachedBytes += value.data?.length ?? 0;
     while (this.cache.size > cacheFiles || this.cachedBytes > cacheBytes)
       this.forget(this.cache.keys().next().value!);
+  }
+  /**
+   * Turn transcript references into path references for another program. An entry needs an
+   * upload ID of this conversation and a readable regular file. Anything else is left out.
+   */
+  forward(session: SessionId, references: readonly TranscriptAttachment[]): ForwardedAttachment[] {
+    const conversation = session.replace(/^ses_/, 'conv_');
+    const forwarded: ForwardedAttachment[] = [];
+    for (const { reference } of references) {
+      const id = reference.match(localReference(conversation))?.[1] as AttachmentId | undefined;
+      const entry = id && this.forwardable(session, id);
+      if (entry) forwarded.push(entry);
+    }
+    return forwarded;
+  }
+  /** A broken or replaced file costs its own entry, never the call. */
+  private forwardable(session: SessionId, id: AttachmentId): ForwardedAttachment | undefined {
+    try {
+      const path = resolve(this.path(session, id));
+      if (this.availability(session, id) !== 'available' || !lstatSync(path).isFile()) return;
+      const { name, mediaType, size } = this.metadata(session, id);
+      return { id, name: [...name].slice(0, nameLimit).join(''), mediaType, size, path };
+    } catch {
+      return undefined;
+    }
   }
   remove(session: SessionId): void {
     const prefix = `${this.folder(session)}/`;

@@ -39,7 +39,7 @@ import type { SecretOptions } from '../platform/secrets';
 import { clock } from '../platform/runtime';
 import { identity } from '../platform/runtime';
 import { scheduler } from '../platform/provider';
-import type { AttachmentFiles } from '../platform/attachments';
+import { forwardedAttachmentLimit, type AttachmentFiles } from '../platform/attachments';
 import { TypedConversation } from '../ingress/typed-conversation';
 import { conversationTextChoice } from './conversation-text-choice';
 import { noTextModel, requireTextModel } from './typed-model';
@@ -139,7 +139,12 @@ export function prepareVoice(
   },
 ) {
   const services = toolServices(store, sessionId, loaded, ports.searchBackends, ports);
-  const gate = services.createGate();
+  const gate = services.createGate(() =>
+    context.files.forward(
+      sessionId,
+      store.conversations.modelHistory.recentAttachments(sessionId, forwardedAttachmentLimit),
+    ),
+  );
   const tools = services.bind(gate);
   const cleanup = [() => tools.close()];
   try {

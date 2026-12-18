@@ -14468,7 +14468,7 @@
           "diagnostic_context": {
             "type": "boolean",
             "default": false,
-            "description": "Send a W3C traceparent, the original call ID and the public conv_ ID of the owning conversation in params._meta of tools/call, tasks/get and tasks/cancel to this server."
+            "description": "Send a W3C traceparent, the original call ID and the public conv_ ID of the owning conversation in params._meta of tools/call, tasks/get and tasks/cancel to this server. tools/call also carries references to the user's recent attachments."
           },
           "enabled_tools": {
             "type": "array",
@@ -19172,6 +19172,48 @@
             "description": "The public conv_ ID of the conversation that owns the call. It is stable across tools/call, tasks/get and tasks/cancel and carries no title or text.",
             "type": "string",
             "pattern": "^conv_[0-9A-HJKMNP-TV-Z]{26}$"
+          },
+          "io.github.oborchers.open-voice-harness/attachments": {
+            "description": "References to the attachments the call relates to: those the user sent since the model's last answer, at most 10, oldest first. Only tools/call carries them. Never file content.",
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": {
+              "$ref": "#/components/schemas/ForwardedAttachment"
+            }
+          }
+        }
+      },
+      "ForwardedAttachment": {
+        "description": "One local attachment of the owning conversation, named by reference. The file is a regular file below the attachment directory of the configured OVH home.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "mediaType",
+          "size",
+          "path"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/AttachmentId"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "mediaType": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "path": {
+            "description": "Absolute path of the stored file.",
+            "type": "string",
+            "minLength": 1
           }
         }
       },

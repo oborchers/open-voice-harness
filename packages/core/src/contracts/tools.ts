@@ -1,6 +1,7 @@
 import type {
   ExternalEnvelope,
   ExternalInput,
+  ForwardedAttachment,
   JsonValue,
   LiveTool,
   HostedTool,
@@ -34,6 +35,8 @@ export interface ToolExecutionContext {
   voiceCallId?: string | undefined;
   /** Public ID of the conversation that owns the call. */
   conversationId?: string | undefined;
+  /** Lazy list of the user's recent attachments. Only a server that wants them reads it. */
+  attachments?: (() => ForwardedAttachment[]) | undefined;
   taskId?: TaskId | undefined;
   userTranscript?: UserTranscriptProof | undefined;
   /**

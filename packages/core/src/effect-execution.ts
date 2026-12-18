@@ -1,6 +1,7 @@
 import type {
   Call,
   ExternalEnvelope,
+  ForwardedAttachment,
   JsonValue,
   TaskId,
   ToolBoundary,
@@ -16,7 +17,7 @@ interface ExecutionContext {
   background?: boolean;
   model?: boolean;
   voice?: boolean;
-  conversationId?: string;
+  owner?: { conversationId?: string; attachments?: () => ForwardedAttachment[] };
   retainResultSource?: boolean;
   signal?: AbortSignal;
   allowedTools?: readonly string[];
@@ -40,7 +41,7 @@ function handlerContext(
     invocationId: id,
     approvalKey,
     voiceCallId: context.voice ? id : undefined,
-    conversationId: context.conversationId,
+    ...context.owner,
     taskId: context.taskId,
     userTranscript: transcriptForCall(id, context.userTranscript),
     handOver: context.handOver,

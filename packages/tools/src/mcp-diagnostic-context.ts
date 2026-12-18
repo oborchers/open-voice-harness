@@ -1,7 +1,10 @@
-import type { JsonValue, McpObservation, McpToolRequestMeta } from '@ovh/core/contracts';
+import type { ForwardedAttachment, JsonValue, McpObservation } from '@ovh/core/contracts';
 
 export const operationIdKey = 'io.github.oborchers.open-voice-harness/operationId';
 export const conversationIdKey = 'io.github.oborchers.open-voice-harness/conversationId';
+export const attachmentsKey = 'io.github.oborchers.open-voice-harness/attachments';
+/** The protocol allows at most this many references. */
+export const attachmentLimit = 10;
 const operationLimit = 256;
 
 export interface DiagnosticAttempt {
@@ -12,7 +15,7 @@ export interface DiagnosticAttempt {
     method: NonNullable<McpObservation['method']>,
   ): Pick<McpObservation, 'method' | 'traceId' | 'spanId'>;
   /** Keys to merge into params._meta. Add further diagnostic keys here. */
-  meta: Pick<McpToolRequestMeta, 'traceparent' | typeof operationIdKey | typeof conversationIdKey>;
+  meta: Record<string, JsonValue>;
 }
 
 function hex(bytes: number): string {
@@ -32,7 +35,11 @@ function hex(bytes: number): string {
 export class DiagnosticContext {
   private readonly traces = new Map<string, string>();
   /** The conversation ID is the public conv_ ID of the conversation that owns the call. */
-  attempt(operationId: string, conversationId?: string): DiagnosticAttempt {
+  attempt(
+    operationId: string,
+    conversationId?: string,
+    attachments?: readonly ForwardedAttachment[],
+  ): DiagnosticAttempt {
     let traceId = this.traces.get(operationId);
     if (!traceId) {
       traceId = hex(16);
@@ -48,6 +55,9 @@ export class DiagnosticContext {
         traceparent: `00-${traceId}-${spanId}-00`,
         [operationIdKey]: operationId,
         ...(conversationId ? { [conversationIdKey]: conversationId } : {}),
+        ...(attachments?.length
+          ? { [attachmentsKey]: attachments.slice(-attachmentLimit).map((entry) => ({ ...entry })) }
+          : {}),
       },
     };
   }
