@@ -6,6 +6,7 @@ import { voiceToolName } from './contracts';
 import type { EffectExecutor, EffectPermit } from './contracts/effect-executor';
 import type {
   ExternalEnvelope,
+  ForwardedAttachment,
   Call,
   Identity,
   JsonValue,
@@ -40,6 +41,8 @@ export class EffectGate {
       approval?: EffectApproval;
       toolSource?(name: string): string | undefined;
       toolDisplayName?(name: string): string | undefined;
+      /** The user's recent attachments as references, read only when a call needs them. */
+      attachments?(): ForwardedAttachment[];
     },
   ) {
     this.journal = new ToolCalls(options.store, options.sessionId, options.identity);
@@ -54,7 +57,7 @@ export class EffectGate {
     signal?: AbortSignal,
   ) {
     const result = await this.execution.invoke(name, input, callId, {
-      conversationId: this.conversation(),
+      ...this.owner(),
       background: Boolean(background),
       ...(typeof background === 'object' ? background : {}),
       approvalDenial: this.directApprovalDenial(name),
@@ -65,7 +68,7 @@ export class EffectGate {
   /** Server-side model tools use their canonical argument schemas. */
   async invokeModel(name: string, input: JsonValue, signal?: AbortSignal) {
     const result = await this.execution.invoke(name, input, undefined, {
-      conversationId: this.conversation(),
+      ...this.owner(),
       background: true,
       model: true,
       approvalDenial: this.directApprovalDenial(name),
@@ -122,6 +125,10 @@ export class EffectGate {
   private conversation(): string {
     return conversationId(this.options.sessionId);
   }
+  private owner() {
+    const attachments = this.options.attachments?.bind(this.options);
+    return { conversationId: this.conversation(), ...(attachments ? { attachments } : {}) };
+  }
   private directApprovalDenial(name: string): string | undefined {
     if (this.options.approval?.required(name)) return noApprovalChannel;
   }
@@ -129,7 +136,7 @@ export class EffectGate {
     const input = this.journal.data(call);
     const context = {
       ...options,
-      conversationId: this.conversation(),
+      ...this.owner(),
       model: options.canonical === true || input.taskId !== undefined,
       background: options.signal !== undefined || backgroundCall(input),
       ...(input.taskId ? { taskId: input.taskId } : {}),

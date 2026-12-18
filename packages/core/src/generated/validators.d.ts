@@ -205,6 +205,7 @@ export function TranscriptProofReference(data: unknown): data is import('../cont
 export function TranscriptProofEntry(data: unknown): data is import('../contracts/generated').TranscriptProofEntry;
 export function UserTranscriptProof(data: unknown): data is import('../contracts/generated').UserTranscriptProof;
 export function McpToolRequestMeta(data: unknown): data is import('../contracts/generated').McpToolRequestMeta;
+export function ForwardedAttachment(data: unknown): data is import('../contracts/generated').ForwardedAttachment;
 export function VerifiedTranscriptEntry(data: unknown): data is import('../contracts/generated').VerifiedTranscriptEntry;
 export function TranscriptVerification(data: unknown): data is import('../contracts/generated').TranscriptVerification;
 export function TranscriptCallProof(data: unknown): data is import('../contracts/generated').TranscriptCallProof;

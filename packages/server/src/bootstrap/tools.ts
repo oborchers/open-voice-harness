@@ -8,6 +8,7 @@ import { externalEnvelope, taskToolResults, parseHooks, EffectGate } from '@ovh/
 import type { Store } from '@ovh/core';
 import type {
   EffectiveConfig,
+  ForwardedAttachment,
   SessionId,
   JsonValue,
   SearchBackend,
@@ -231,8 +232,19 @@ export function toolServices(
       boundary.before(boundary.next(), name, input, { source: `agent-job:${name}` }),
     httpBridge: http.bridge,
     approval,
-    createGate: () =>
-      createGate({ store, sessionId, identity, executor: tools, boundary, approval }, mcp),
+    createGate: (attachments?: () => ForwardedAttachment[]) =>
+      createGate(
+        {
+          store,
+          sessionId,
+          identity,
+          executor: tools,
+          boundary,
+          approval,
+          ...(attachments ? { attachments } : {}),
+        },
+        mcp,
+      ),
     bind(effectGate: EffectGate) {
       gate = effectGate;
       return bindTools(tools, gate, () => {

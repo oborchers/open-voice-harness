@@ -8,7 +8,7 @@ import {
   rmSync,
   statSync,
 } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { InputError, parseId } from '@ovh/core/contracts';
 import type {
   AttachmentId,
@@ -16,7 +16,9 @@ import type {
   AttachmentPolicy,
   AttachmentUpload,
   ConversationAttachment,
+  ForwardedAttachment,
   SessionId,
+  TranscriptAttachment,
   ConversationAttachments,
 } from '@ovh/core/contracts';
 import { identity } from './runtime';
@@ -39,6 +41,13 @@ function readableFile(path: string): AttachmentAvailability {
   } catch (error) {
     return failure(error) ?? 'unavailable';
   }
+}
+
+/** The most references one call carries. */
+export const forwardedAttachmentLimit = 10;
+
+function localReference(conversation: string): RegExp {
+  return new RegExp(`^/v1/conversations/${conversation}/attachments/(upl_[0-9A-HJKMNP-TV-Z]{26})$`);
 }
 
 /** Only generated IDs enter paths. User filenames are display metadata. */
@@ -133,6 +142,21 @@ export class AttachmentFiles implements ConversationAttachments {
     this.cachedBytes += value.data?.length ?? 0;
     while (this.cache.size > cacheFiles || this.cachedBytes > cacheBytes)
       this.forget(this.cache.keys().next().value!);
+  }
+  /**
+   * Turn transcript references into path references for another program. An entry needs an
+   * upload ID of this conversation and a readable regular file. Anything else is left out.
+   */
+  forward(session: SessionId, references: readonly TranscriptAttachment[]): ForwardedAttachment[] {
+    const conversation = session.replace(/^ses_/, 'conv_');
+    const forwarded: ForwardedAttachment[] = [];
+    for (const { reference } of references) {
+      const id = reference.match(localReference(conversation))?.[1] as AttachmentId | undefined;
+      if (!id || this.availability(session, id) !== 'available') continue;
+      const { name, mediaType, size } = this.metadata(session, id);
+      forwarded.push({ id, name, mediaType, size, path: resolve(this.path(session, id)) });
+    }
+    return forwarded;
   }
   remove(session: SessionId): void {
     const prefix = `${this.folder(session)}/`;

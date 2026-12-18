@@ -79,6 +79,26 @@ Status checks and a cancel carry it too, because the task belongs to the
 conversation that started it and a late result must find its way back to that
 conversation. The key is sent only with `diagnostic_context = true`.
 
+`tools/call` also carries one more key. It is a list of references, never file
+content:
+
+| Key                                                  | Value                                                                                                                                     |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `io.github.oborchers.open-voice-harness/attachments` | The attachments the user sent since the model's last answer, oldest first, at most 10. Each entry is `{id, name, mediaType, size, path}`. |
+
+The list answers "which files does this request relate to": a screenshot sent
+in the conversation just before the model forwards the question. OVH sets it
+itself; the model never supplies or edits it. `id` is the `upl_` ID of the
+upload. `path` is the absolute path of the stored file below the attachment
+directory of the configured OVH home (`state/attachments/<ses_ID>/<upl_ID>`),
+so the receiving session can open it after the call. Only regular files that
+exist and belong to this conversation are listed. Without such attachments the
+key is absent. If the user sent more than 10, the newest 10 are listed. Status
+checks and a cancel do not carry it, and neither does a repeat of the call
+after a restart. The key is sent only with `diagnostic_context = true`; the
+receiving side decides what to trust, for example path, file type, size and
+name.
+
 The trace ID is stable for one operation while the process runs, for up to 256
 recent operations. An attempt is one handoff to the protocol SDK, so an SDK
 retry of the same request after an OAuth refresh keeps its span ID. A repeat of

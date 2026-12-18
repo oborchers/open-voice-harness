@@ -1,6 +1,7 @@
 import type {
   Call,
   ExternalEnvelope,
+  ForwardedAttachment,
   JsonValue,
   TaskId,
   ToolBoundary,
@@ -16,6 +17,7 @@ interface ExecutionContext {
   model?: boolean;
   voice?: boolean;
   conversationId?: string;
+  attachments?: () => ForwardedAttachment[];
   retainResultSource?: boolean;
   signal?: AbortSignal;
   allowedTools?: readonly string[];
@@ -180,6 +182,7 @@ export class EffectExecution {
           approvalKey: target.approvalKey,
           voiceCallId: context.voice ? id : undefined,
           conversationId: context.conversationId,
+          attachments: context.attachments,
           taskId: context.taskId,
           userTranscript: transcriptForCall(id, context.userTranscript),
         });

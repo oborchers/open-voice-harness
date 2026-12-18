@@ -2413,7 +2413,7 @@ export interface McpServerConfig {
    */
   transcript_proof?: boolean;
   /**
-   * Send a W3C traceparent, the original call ID and the public conv_ ID of the owning conversation in params._meta of tools/call, tasks/get and tasks/cancel to this server.
+   * Send a W3C traceparent, the original call ID and the public conv_ ID of the owning conversation in params._meta of tools/call, tasks/get and tasks/cancel to this server. tools/call also carries references to the user's recent attachments.
    */
   diagnostic_context?: boolean;
   enabled_tools?: string[];
@@ -4484,7 +4484,85 @@ export interface McpToolRequestMeta {
    * The public conv_ ID of the conversation that owns the call. It is stable across tools/call, tasks/get and tasks/cancel and carries no title or text.
    */
   "io.github.oborchers.open-voice-harness/conversationId"?: string;
+  /**
+   * References to the attachments the call relates to: those the user sent since the model's last answer, at most 10, oldest first. Only tools/call carries them. Never file content.
+   *
+   * @maxItems 10
+   */
+  "io.github.oborchers.open-voice-harness/attachments"?:
+    | []
+    | [ForwardedAttachment]
+    | [ForwardedAttachment, ForwardedAttachment]
+    | [ForwardedAttachment, ForwardedAttachment, ForwardedAttachment]
+    | [ForwardedAttachment, ForwardedAttachment, ForwardedAttachment, ForwardedAttachment]
+    | [ForwardedAttachment, ForwardedAttachment, ForwardedAttachment, ForwardedAttachment, ForwardedAttachment]
+    | [
+        ForwardedAttachment,
+        ForwardedAttachment,
+        ForwardedAttachment,
+        ForwardedAttachment,
+        ForwardedAttachment,
+        ForwardedAttachment
+      ]
+    | [
+        ForwardedAttachment,
+        ForwardedAttachment,
+        ForwardedAttachment,
+        ForwardedAttachment,
+        ForwardedAttachment,
+        ForwardedAttachment,
+        ForwardedAttachment
+      ]
+    | [
+        ForwardedAttachment,
+        ForwardedAttachment,
+        ForwardedAttachment,
+        ForwardedAttachment,
+        ForwardedAttachment,
+        ForwardedAttachment,
+        ForwardedAttachment,
+        ForwardedAttachment
+      ]
+    | [
+        ForwardedAttachment,
+        ForwardedAttachment,
+        ForwardedAttachment,
+        ForwardedAttachment,
+        ForwardedAttachment,
+        ForwardedAttachment,
+        ForwardedAttachment,
+        ForwardedAttachment,
+        ForwardedAttachment
+      ]
+    | [
+        ForwardedAttachment,
+        ForwardedAttachment,
+        ForwardedAttachment,
+        ForwardedAttachment,
+        ForwardedAttachment,
+        ForwardedAttachment,
+        ForwardedAttachment,
+        ForwardedAttachment,
+        ForwardedAttachment,
+        ForwardedAttachment
+      ];
   [k: string]: unknown;
+}
+/**
+ * One local attachment of the owning conversation, named by reference. The file is a regular file below the attachment directory of the configured OVH home.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "ForwardedAttachment".
+ */
+export interface ForwardedAttachment {
+  id: AttachmentId;
+  name: string;
+  mediaType: string;
+  size: number;
+  /**
+   * Absolute path of the stored file.
+   */
+  path: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
