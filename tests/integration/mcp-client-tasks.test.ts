@@ -921,12 +921,14 @@ for (const proof of [true, false]) {
     expect(new Set(callIds).size).toBe(2);
     const taskIds = new Map(callIds.map((id, index) => [`${taskId}-${index + 1}`, id]));
     const { metas } = app.server;
+    const sessionId = app.runtime.messages.ports.sessionId;
     expect(metas.filter(({ method }) => method === 'tools/call')).toHaveLength(2);
     time.advance(250);
     await waitFor(app.runtime, () =>
-      [...taskIds.keys()].every((id) =>
-        metas.some(({ method, taskId }) => method === 'tasks/get' && taskId === id),
-      ),
+      callIds.every((id) => {
+        const task = app.runtime.store.remoteMcp.read(sessionId, id)?.data.remoteTask;
+        return !!task?.nextPollAt && task.nextPollAt > time.clock.now();
+      }),
     );
     const cancellation = await app.runtime.tools.invoke('mcp_task_cancel', {
       call_id: callIds[0]!,
@@ -935,7 +937,6 @@ for (const proof of [true, false]) {
     connection.ws.send(JSON.stringify({ type: 'finish' }));
     await connection.closed;
     // A restart ends the first process. The later status request keeps the call ID.
-    const sessionId = app.runtime.messages.ports.sessionId;
     const beforeRestart = metas.length;
     app.close();
     const restarted = app.launch();
@@ -944,8 +945,13 @@ for (const proof of [true, false]) {
       metas
         .slice(beforeRestart)
         .filter(({ method, taskId: id }) => method === 'tasks/get' && id === `${taskId}-2`);
-    time.advance(0);
-    await waitFor(restarted.runtime, () => afterRestart().length > 0);
+    time.advance(250);
+    await waitFor(
+      restarted.runtime,
+      () =>
+        restarted.runtime.store.remoteMcp.read(sessionId, callIds[1]!)?.data.remoteTask?.state ===
+        'completed',
+    );
     const later = afterRestart();
     expect(restarted.runtime.messages.ports.sessionId).toBe(sessionId);
     expect(later.every(({ meta }) => meta[operationKey] === callIds[1])).toBe(true);
