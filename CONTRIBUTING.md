@@ -160,7 +160,7 @@ The required `check (ubuntu-latest)` job succeeds only when every part succeeds.
 The optional pre-push hook still runs the full gate if enabled. Existing hooks
 are never changed by installation.
 
-The gate It also checks strict
+The gate also checks strict
 TypeScript, formatting, dependency directions, generated artifacts, guardrail
 fixtures, coverage, dependency licenses, and advisories. Full release verification
 includes the [platform smoke checks](docs/distribution.md). Report any skipped

@@ -62,7 +62,13 @@ test('coverage merges complementary branches before applying unchanged per-modul
     expect(rows).toHaveLength(1);
     expect(rows[0]?.branches).toBe(100);
     expect(coverageFailures(rows)).toEqual([]);
-    await expect(coverageReport([...files, join(cwd, 'missing.json')])).rejects.toThrow();
+    let missingRejected = false;
+    try {
+      await coverageReport([...files, join(cwd, 'missing.json')]);
+    } catch {
+      missingRejected = true;
+    }
+    expect(missingRejected).toBe(true);
   } finally {
     rmSync(cwd, { force: true, recursive: true });
   }

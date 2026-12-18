@@ -1,10 +1,13 @@
-import { run } from './run';
+import { run, runAsync } from './run';
 import { checkQuality } from './check-quality';
 import { changedTests } from './check-affected';
 
 if (Bun.version !== '1.4.5') throw new Error('Use Bun 1.4.5');
-await checkQuality();
-run(['bun', 'test', '--preload', './tests/unit/preload.ts', 'tests/unit']);
+const results = await Promise.allSettled([
+  checkQuality(true),
+  runAsync(['bun', 'test', '--preload', './tests/unit/preload.ts', 'tests/unit']),
+]);
+for (const result of results) if (result.status === 'rejected') throw result.reason;
 const requested = process.argv.slice(2).filter((arg) => arg !== '--');
 for (const path of requested)
   if (

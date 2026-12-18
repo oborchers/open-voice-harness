@@ -60,14 +60,14 @@ export async function changedTests(): Promise<string[]> {
   // These inputs affect runtime behavior without a TypeScript import edge.
   if (
     changed.some((path) =>
-      /^(schemas\/|patches\/|package.json$|bun.lock$|tsconfig|scripts\/(web-build|distribution)\.ts$)/.test(
+      /^(schemas\/|patches\/|(?:packages|apps)\/[^/]+\/package.json$|package.json$|bun.lock$|tsconfig|scripts\/(web-build|distribution)\.ts$)/.test(
         path,
       ),
     )
   )
     return tests.sort();
   const graph = new Map<string, string[]>();
-  const config = ts.readConfigFile('tsconfig.json', ts.sys.readFile);
+  const config = ts.readConfigFile('tsconfig.json', (path) => ts.sys.readFile(path));
   const { options } = ts.parseJsonConfigFileContent(config.config, ts.sys, '.');
   const cache = ts.createModuleResolutionCache(process.cwd(), (path) => path, options);
   for (const root of ['packages', 'apps', 'tests', 'scripts']) {

@@ -25,3 +25,13 @@ export function rejects(command: string[], marker: string, env?: Record<string, 
   if (result.exitCode === 0 || !output.includes(marker))
     throw new Error(`Guardrail did not reject fixture (${marker}): ${output}`);
 }
+
+export async function runAsync(command: string[]): Promise<void> {
+  const process = Bun.spawn(command, {
+    env: withoutGitEnvironment(),
+    stdout: 'inherit',
+    stderr: 'inherit',
+  });
+  const code = await process.exited;
+  if (code !== 0) throw new Error(`Failed (${code}): ${command.join(' ')}`);
+}
