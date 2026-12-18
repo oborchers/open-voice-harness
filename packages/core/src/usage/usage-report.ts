@@ -46,7 +46,7 @@ export function summarize(
   };
 }
 
-function* conversationEvidence(db: UsageReader, session: SessionId) {
+export function* conversationEvidence(db: UsageReader, session: SessionId) {
   const query = db.query(
     `SELECT e.value, c.closed_at FROM usage_evidence e LEFT JOIN usage_connections c USING(id)
        WHERE json_extract(e.value,'$.sessionId')=? AND (e.time,e.id)>(?,?)
