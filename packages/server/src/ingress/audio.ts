@@ -585,7 +585,10 @@ export class VoiceRelay implements AudioRelay {
     this.close('conversation.switch');
   }
   get callState() {
-    return { active: this.callActive, ready: this.active && this.ready, id: this.guard.id };
+    return { active: this.callActive, ready: this.active && this.ready };
+  }
+  get callId(): string | undefined {
+    return this.guard.id;
   }
   waitForReady(signal: AbortSignal): Promise<boolean> {
     if (signal.aborted || !this.callActive) return Promise.resolve(false);

@@ -170,11 +170,13 @@ export class TypedConversation {
   }
   private captureRoute(message: TypedMessage): AcceptedRoute {
     const { store, session, live } = this.options;
-    const call = this.options.audio().callState;
-    if (call.active && call.id && !message.input.attachments?.length && this.supportsLiveText())
+    const audio = this.options.audio();
+    const call = audio.callState;
+    const callId = audio.callId;
+    if (call.active && callId && !message.input.attachments?.length && this.supportsLiveText())
       return {
         kind: 'live',
-        callId: call.id,
+        callId,
         reply: profileText(this.options.liveReply?.() ?? ''),
         acknowledged: live.capabilities.typedInput === 'acknowledged',
       };
@@ -259,7 +261,7 @@ export class TypedConversation {
   ): Promise<void> {
     const { live } = this.options;
     const audio = this.options.audio();
-    const sameCall = () => audio.callState.active && audio.callState.id === route.callId;
+    const sameCall = () => audio.callState.active && audio.callId === route.callId;
     const ready = sameCall() && (await audio.waitForReady(signal));
     signal.throwIfAborted();
     if (!ready || !sameCall()) {

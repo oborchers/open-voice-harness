@@ -61,7 +61,7 @@ base_url="http://127.0.0.1:1"
   const cleanup: (() => void)[] = [];
   const session = runtime.store.events(0)[0]!.sessionId;
   const base = `/v1/conversations/${conversationId(session)}`;
-  const request = (path: string, body?: unknown, key = crypto.randomUUID()) =>
+  const request = (path: string, body?: unknown, key: string = crypto.randomUUID()) =>
     fetch(new URL(path, runtime.url), {
       method: body === undefined ? 'GET' : 'POST',
       headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
