@@ -1,4 +1,4 @@
-import { historyPath, readWhole, type HistoryRead } from './history-read';
+import { historyApi, type HistoryRead } from './history-read';
 import { readInbox, type InboxAccess } from './inbox-api';
 import type {
   AgentCheck,
@@ -344,8 +344,6 @@ function conversationReads(
   | 'inbox'
   | 'organizeConversation'
   | 'searchConversations'
-  | 'view'
-  | 'window'
   | 'conversationTextModel'
   | 'saveConversationTextModel'
   | 'saveConversationTextEffort'
@@ -377,25 +375,6 @@ function conversationReads(
         ...(signal ? { signal } : {}),
       }).then(jsonResponse<ConversationSearchPage>);
     },
-    view: (id, options) =>
-      readWhole((after) =>
-        json(
-          historyPath(
-            base,
-            id,
-            { after },
-            {
-              limit: 100,
-              attachmentStatus: options?.includeAttachmentStatus === true,
-            },
-          ),
-        ),
-      ),
-    window: (id, read, signal) =>
-      fetch(historyPath(base, id, read), {
-        credentials: 'same-origin',
-        ...(signal ? { signal } : {}),
-      }).then(jsonResponse<ConversationView>),
     async downloadAttachment(conversation, id) {
       const path = `${base}/${encodeURIComponent(conversation)}/attachments/${encodeURIComponent(id)}`;
       const response = await fetch(path, { method: 'GET', credentials: 'same-origin' });
@@ -474,6 +453,7 @@ export function httpApi(
       await json('/v1/settings/approvals', 'PUT', { mode });
     },
     ...conversationReads(fetch, json),
+    ...historyApi(base, json, fetch, jsonResponse<ConversationView>),
     create: (reuseEmpty) => json(reuseEmpty ? `${base}?reuseEmpty=true` : base, 'POST'),
     rename: (id, title) => json(`${base}/${id}`, 'PATCH', { title }),
     resume: (id) => json(`${base}/${id}/resume`, 'POST'),

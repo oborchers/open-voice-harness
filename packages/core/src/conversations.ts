@@ -41,7 +41,7 @@ import type {
   VerifiedTranscriptEntry,
 } from './contracts';
 import { parseTranscriptInput } from './validation';
-import { transcriptWindow, type TranscriptRequest } from './transcript-window';
+import { firstPage, transcriptWindow } from './transcript-window';
 import { transcriptInputId, transcriptProviderGen, transcriptUserVoice } from './sqlite-schema';
 
 export class ConversationMissing extends Error {}
@@ -277,14 +277,9 @@ export class Conversations {
       before = rows.at(-1)!.ordinal;
     }
   }
-  page(
-    folder: string,
-    id: ConversationId,
-    limit: number,
-    request: TranscriptRequest = { after: 0 },
-  ): ConversationView {
+  page(folder: string, id: ConversationId, limit: number, read = firstPage): ConversationView {
     const conversation = this.get(folder, id);
-    return { conversation, ...transcriptWindow(this.db, conversation.sessionId, limit, request) };
+    return { conversation, ...transcriptWindow(this.db, conversation.sessionId, limit, read) };
   }
   private rows(id: SessionId, cursor: number, limit: number, forVoice = false): TranscriptEntry[] {
     const visible = forVoice ? voiceModelVisible : '';

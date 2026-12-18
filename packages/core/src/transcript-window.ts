@@ -5,6 +5,9 @@ import type { DatabasePort, SessionId, TranscriptEntry } from './contracts';
 export type TranscriptRequest =
   { after: number } | { latest: true } | { before: number } | { around: number };
 
+/** The oldest entries, which is where a read without a position starts. */
+export const firstPage: TranscriptRequest = { after: 0 };
+
 interface Row {
   sequence: number;
   value: string;

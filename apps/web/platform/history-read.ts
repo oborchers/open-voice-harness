@@ -34,3 +34,32 @@ export async function readWhole(
     cursor = next.nextCursor;
   }
 }
+
+type Read = <T>(path: string) => Promise<T>;
+
+/** Reads of one conversation's transcript: the whole of it, and one bounded window. */
+export function historyApi(
+  base: string,
+  json: Read,
+  fetch: typeof globalThis.fetch,
+  parse: (response: Response) => Promise<ConversationView>,
+) {
+  return {
+    view: (id: string, options?: { includeAttachmentStatus: boolean }) =>
+      readWhole((after) =>
+        json<ConversationView>(
+          historyPath(
+            base,
+            id,
+            { after },
+            { limit: 100, attachmentStatus: options?.includeAttachmentStatus === true },
+          ),
+        ),
+      ),
+    window: (id: string, read: HistoryRead, signal?: AbortSignal) =>
+      fetch(historyPath(base, id, read), {
+        credentials: 'same-origin',
+        ...(signal ? { signal } : {}),
+      }).then(parse),
+  };
+}
