@@ -92,7 +92,7 @@ export class VoiceReplyWatchdog {
         latencyMs: o.store.voice.now() - stoppedAt,
         accepted,
         providerAcceptance: 'unknown',
-        pendingWork: o.live.immediateWork === true || o.store.voice.hasLiveCalls(o.id),
+        pendingWork: false,
       });
     });
   }

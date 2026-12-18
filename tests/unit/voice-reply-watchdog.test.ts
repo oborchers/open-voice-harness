@@ -202,6 +202,8 @@ test('a tool request satisfies the reply wait even after the tool finishes', () 
       type: 'toolRequested',
       providerGen: f.state().providerGen,
       callId: 'tool',
+      callScope: 'fixture',
+      responseId: 'response',
       name: 'read',
       arguments: '{}',
     });
