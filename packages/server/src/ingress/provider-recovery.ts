@@ -1,8 +1,13 @@
 import type { Store } from '@ovh/core';
 import { retryDelay } from '@ovh/core/contracts';
-import type { Scheduler, SessionId } from '@ovh/core/contracts';
+import type { LiveEvent, Scheduler, SessionId } from '@ovh/core/contracts';
 import { atProviderExpiry, type ProviderFailure } from './relay-output';
 import type { RecoveryKind } from './call-guard';
+
+/** An ended media peer may be replaced only while the browser has a bounded return window. */
+export function recoverableProviderHangup(event: LiveEvent, awayDeadlineRunning: boolean): boolean {
+  return awayDeadlineRunning && event.type === 'closed' && event.reason === 'remote_hangup';
+}
 
 export class ProviderRecovery {
   private attempts = 0;

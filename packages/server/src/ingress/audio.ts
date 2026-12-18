@@ -48,7 +48,7 @@ import { VoiceRefresh } from './voice-refresh';
 import { VoiceIdle } from './voice-idle';
 import { VoiceLimits, type LiveSpend } from './voice-limits';
 import { CallGuard, CallOwnerMismatch } from './call-guard';
-import { ProviderRecovery } from './provider-recovery';
+import { ProviderRecovery, recoverableProviderHangup } from './provider-recovery';
 import { captureBrowserOutput } from './hearing-capture';
 import { connectVoiceProvider } from './voice-recording';
 import { AudioChannel, AudioFrameError, explicitCallStart, forwardAudio } from './audio-channel';
@@ -123,21 +123,7 @@ export class VoiceRelay implements AudioRelay {
       signal: (reason, message) => this.signal(reason, message),
       end: (reason) => this.endCall(reason, reason, 'call.deadline'),
     });
-    this.recovery = new ProviderRecovery(options, {
-      mayRecover: (kind) => this.guard.mayRecover(kind),
-      declined: (path, failure) => this.endCall('provider_ended', 'error', path, failure),
-      diagnose: (error, path, attempt) =>
-        this.channel.diagnose('provider.retry', path, error, options.lease.current, attempt),
-      prepare: () => this.prepareRetry(),
-      open: () => this.openProvider(true),
-      expired: () => this.recovery.failure('provider_expired', 'provider.expiry'),
-      hasWork: () => this.guard.hasWork(),
-      endExpired: (path) => this.endCall('provider_expired', 'provider_expired', path),
-      terminal: (reason, path, details) => {
-        this.signal(details ? 'instructions_too_long' : reason, details);
-        this.finish('error', path, details ? 'instructions_too_long' : reason);
-      },
-    });
+    this.recovery = this.providerRecovery();
     this.turnPlayback = new TurnPlayback(options.store, options.sessionId);
     this.buffer = new RecoveryBuffer(options.profile.recovery?.bufferSeconds);
     this.context = new VoiceRefresh(options, () => this.guard.holdAttention());
@@ -184,6 +170,23 @@ export class VoiceRelay implements AudioRelay {
       signal: (power) => this.channel.send(powerSignal(power, this.session.providerGen)),
     });
     this.unsubscribe = options.live.subscribe((event) => this.event(event));
+  }
+  private providerRecovery(): ProviderRecovery {
+    return new ProviderRecovery(this.options, {
+      mayRecover: (kind) => this.guard.mayRecover(kind),
+      declined: (path, failure) => this.endCall('provider_ended', 'error', path, failure),
+      diagnose: (error, path, attempt) =>
+        this.channel.diagnose('provider.retry', path, error, this.options.lease.current, attempt),
+      prepare: () => this.prepareRetry(),
+      open: () => this.openProvider(true),
+      expired: () => this.recovery.failure('provider_expired', 'provider.expiry'),
+      hasWork: () => this.guard.hasWork(),
+      endExpired: (path) => this.endCall('provider_expired', 'provider_expired', path),
+      terminal: (reason, path, details) => {
+        this.signal(details ? 'instructions_too_long' : reason, details);
+        this.finish('error', path, details ? 'instructions_too_long' : reason);
+      },
+    });
   }
   get callActive(): boolean {
     return this.active || (this.claimed && !this.stopped);
@@ -512,7 +515,7 @@ export class VoiceRelay implements AudioRelay {
     }
     // The disappearing browser can end direct media before its reload deadline.
     // Keep the call and token; a returning browser negotiates a new provider peer.
-    if (event.type === 'closed' && event.reason === 'remote_hangup' && this.awayAt !== undefined)
+    if (recoverableProviderHangup(event, this.away.running))
       return this.closeProvider('client_away');
     const failure = providerFailure(event);
     if (failure) return this.recovery.failure(failure, `live.${event.type}`);

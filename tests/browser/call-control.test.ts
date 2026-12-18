@@ -428,7 +428,7 @@ test('reload survives a provider hangup and resumes the same call with the remai
     await phone.getByRole('log').getByText(line, { exact: true }).waitFor();
     const stop = fixture.runtime.store.subscribe(({ type, data }) => {
       if (type === 'session.voice' && (data as { state: string }).state === 'client_away')
-        fixture.live.hangup();
+        queueMicrotask(() => fixture.live.hangup());
     });
     fixture.cleanup.unshift(stop);
 
@@ -446,10 +446,13 @@ test('reload survives a provider hangup and resumes the same call with the remai
     expect((await status(phone))!.reloadRemainingMs).toBeGreaterThan(0);
     expect(fixture.live.connections).toBe(1);
     await dock.getByRole('button', { name: 'Resume audio', exact: true }).tap();
-    await dock.getByText('Listening', { exact: true }).waitFor();
+    await dock
+      .getByText('Some audio could not be replayed after reconnecting.', { exact: true })
+      .waitFor();
     expect(await status(phone)).toMatchObject({
       id: original.id,
       conversationId: original.conversationId,
+      state: 'ready',
     });
     await phone.getByRole('log').getByText(line, { exact: true }).waitFor();
     expect(fixture.live.connections).toBe(2);
