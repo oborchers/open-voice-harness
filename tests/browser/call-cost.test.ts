@@ -134,7 +134,7 @@ test('the call cost shows the total and three lines at every size and theme', as
           'TextUSD 0.17',
           'Web search< USD 0.01',
         ]);
-        await panel.getByRole('button', { name: 'Voice, exact value' }).click();
+        await panel.getByRole('button', { name: /^Voice/ }).click();
         await panel.getByText('USD 0.614321').waitFor();
         const box = (await panel.boundingBox())!;
         expect(box.x).toBeGreaterThanOrEqual(0);

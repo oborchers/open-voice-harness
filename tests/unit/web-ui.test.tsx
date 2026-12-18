@@ -346,6 +346,8 @@ test('call cost rounds to cents and shows the exact value on a tap', async () =>
   expect(roundedMoney(0.637576).replace(/\s/g, ' ')).toBe('USD 0.64');
   expect(roundedMoney(0.006597).replace(/\s/g, ' ')).toBe('USD 0.01');
   expect(roundedMoney(0.004).replace(/\s/g, ' ')).toBe('< USD 0.01');
+  expect(roundedMoney(0.005).replace(/\s/g, ' ')).toBe('USD 0.01');
+  expect(roundedMoney(0.0049).replace(/\s/g, ' ')).toBe('< USD 0.01');
   expect(roundedMoney(0).replace(/\s/g, ' ')).toBe('USD 0.00');
   const app = fakes();
   const priced = (
@@ -376,11 +378,18 @@ test('call cost rounds to cents and shows the exact value on a tap', async () =>
   );
   expect(lines).toEqual(['VoiceUSD 0.63', 'TextUSD 0.01', 'Web search< USD 0.01']);
   expect(page()).not.toContain('0.637576');
-  await click('Total, exact value');
+  const toggle = async (index: number) => {
+    await act(async () => {
+      document.querySelectorAll<HTMLElement>('aside button[aria-expanded]')[index]!.click();
+      await Promise.resolve();
+    });
+    await settle();
+  };
+  await toggle(0);
   expect(text('[aria-label="Total cost"]')).toContain('USD 0.637576');
-  await click('Voice, exact value');
+  await toggle(1);
   expect(page().replace(/\s/g, ' ')).toContain('USD 0.630979');
-  await click('Total, exact value');
+  await toggle(0);
   expect(page()).not.toContain('0.637576');
 });
 

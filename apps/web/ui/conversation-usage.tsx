@@ -78,7 +78,6 @@ function Amount({ label, value, large }: { label: string; value: number; large?:
       <button
         type="button"
         aria-expanded={exact}
-        aria-label={`${label}, exact value`}
         onClick={() => setExact((open) => !open)}
         className="flex min-h-14 w-full items-center justify-between gap-3 py-2 text-left"
       >
