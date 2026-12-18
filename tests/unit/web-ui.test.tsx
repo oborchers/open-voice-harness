@@ -2703,6 +2703,55 @@ test('the model button has Messages and Calls tabs and Calls works without a cal
   expect(page()).toContain('Changes apply when you start the next call.');
 });
 
+for (const background of ['unchecked', 'summary unavailable', 'other adapter unavailable']) {
+  test(`loaded message and call models remain available with a background catalog ${background}`, async () => {
+    const app = fakes();
+    reasoningFixture(app);
+    const read = app.ports.api.liveSettings.bind(app.ports.api);
+    app.ports.api.liveSettings = async (catalog) => {
+      const settings = structuredClone(await read(false));
+      settings.typedInput = { direct: false, model: 'text-default', selectable: true };
+      settings.adapters[0]!.catalog = catalog ? 'ready' : 'unchecked';
+      settings.adapters[1]!.catalog =
+        catalog && background === 'other adapter unavailable' ? 'unavailable' : 'unchecked';
+      const roles = roleSettings();
+      roles.dispatcher!.catalog = catalog ? 'ready' : 'unchecked';
+      roles.summary!.catalog =
+        catalog && background === 'summary unavailable' ? 'unavailable' : 'ready';
+      settings.modelRoles = roles;
+      return settings;
+    };
+    await render(app);
+    await click('Model and reasoning');
+    expect(named('Text other')).toBeDefined();
+    expect(page()).not.toContain('Model list unavailable');
+    await click('Calls');
+    expect(reasonSelect('Model').dataset['value']).toBe('model:gpt-6-luna');
+    expect(page()).not.toContain('The model list is unavailable.');
+  });
+}
+
+test('Calls still offers retry when the selected adapter catalog is unavailable', async () => {
+  const app = fakes();
+  reasoningFixture(app);
+  const read = app.ports.api.liveSettings.bind(app.ports.api);
+  app.ports.api.liveSettings = async (catalog) => {
+    const settings = structuredClone(await read(false));
+    settings.typedInput = { direct: false, model: 'text-default', selectable: true };
+    settings.adapters[0]!.catalog = catalog ? 'unavailable' : 'unchecked';
+    const roles = roleSettings();
+    roles.dispatcher!.catalog = catalog ? 'ready' : 'unchecked';
+    settings.modelRoles = roles;
+    return settings;
+  };
+  await render(app);
+  await click('Model and reasoning');
+  expect(page()).not.toContain('Model list unavailable');
+  await click('Calls');
+  expect(page()).toContain('The model list is unavailable.');
+  expect(named('Retry model list')).toBeDefined();
+});
+
 test('the start button shows the next call model, changes it in place and still starts in one tap', async () => {
   const app = fakes();
   const f = reasoningFixture(app);

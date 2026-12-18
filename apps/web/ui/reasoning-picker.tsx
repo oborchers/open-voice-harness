@@ -51,7 +51,7 @@ export function ReasoningPanel({
   return (
     <div className="space-y-3">
       <ReasoningControls settings={reasoning} save={save} disabled={status.busy} />
-      <CatalogNotice preferences={preferences} empty={!reasoning.model.options?.length} />
+      <CatalogNotice preferences={preferences} reasoning={reasoning} />
       <ReasoningTiming
         nextAnswer={inCall && timing.nextAnswer}
         deferred={inCall && timing.deferred}
@@ -83,20 +83,28 @@ export function CallNotices({
   );
 }
 
-function CatalogNotice({ preferences, empty }: { preferences: LivePreferences; empty: boolean }) {
+function CatalogNotice({
+  preferences,
+  reasoning,
+}: {
+  preferences: LivePreferences;
+  reasoning: ReasoningSettings;
+}) {
+  const { catalog } = preferences;
+  const unavailable = catalog === 'failed' || reasoning.adapter.catalog === 'unavailable';
   return (
     <>
-      {preferences.catalog === 'loading' && (
+      {catalog === 'loading' && (
         <p role="status" className="text-xs text-muted">
           Loading available models…
         </p>
       )}
-      {empty && preferences.catalog !== 'loading' && (
+      {!reasoning.model.options?.length && catalog !== 'loading' && !unavailable && (
         <p role="status" className="text-xs text-muted">
           This connection lists no suitable reasoning models.
         </p>
       )}
-      {preferences.catalog === 'failed' && (
+      {catalog !== 'loading' && unavailable && (
         <div className="space-y-2">
           <p role="status" className="text-xs text-muted">
             The model list is unavailable.
