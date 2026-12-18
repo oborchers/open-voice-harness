@@ -67,7 +67,7 @@ export async function bundledNotices(inputs: string[]): Promise<string> {
   }
   const notices = new Map<string, string>();
   for (const root of roots) {
-    const manifest = (await Bun.file(`${sourceRoot}/package.json`).json()) as {
+    const manifest = (await Bun.file(`${root}/package.json`).json()) as {
       name: string;
       version: string;
       license?: string;
