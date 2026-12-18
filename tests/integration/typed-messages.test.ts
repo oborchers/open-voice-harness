@@ -217,6 +217,32 @@ test('typed context drops a notice replaced after the previous turn', async () =
   }
 });
 
+test('a failed text turn leaves notices from its context unread', async () => {
+  const turns: ModelTurn[] = [];
+  const f = fixture({
+    model: {
+      turn(input) {
+        turns.push(structuredClone(input));
+        return Promise.reject(new Error('Fixture model failure'));
+      },
+    },
+  });
+  try {
+    const view = f.runtime.messages.notify({
+      sender: 'Worker',
+      priority: 'silent',
+      text: 'Estimate still pending.',
+    });
+    const first = await submit(f, 'What is the estimate?');
+    expect((await f.complete(first.id)).state).toBe('failed');
+    expect(turns[0]!.summary?.text).toContain('Estimate still pending.');
+    const { preferences } = f.runtime.store.conversations.inbox;
+    expect(preferences.state(view.message.id, 0)).toBe('unread');
+  } finally {
+    f.close();
+  }
+});
+
 async function voice(f: ReturnType<typeof fixture>) {
   const socket = new WebSocket(
     new URL('/v1/audio', f.runtime.url.replace(/^http/, 'ws')),

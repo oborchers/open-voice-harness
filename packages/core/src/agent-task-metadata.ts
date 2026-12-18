@@ -1,8 +1,12 @@
+import { markInboxRead } from './inbox-preferences';
+import type { Store } from './store';
 import { activityData } from './agent-presentation';
 import type {
   AgentActivity,
   AgentBackend,
   AgentEvent,
+  AgentResult,
+  SessionId,
   BuiltinUsage,
   JsonValue,
   Task,
@@ -129,4 +133,13 @@ export function closedTaskResult(task: Task) {
     state: finished ? task.state : ('unknown' as const),
     ...activityData({ activity: task.data['activity'] }, finished ? 'historical' : 'unknown'),
   };
+}
+
+export function markModelTaskResult(
+  { store, sessionId }: { store: Store; sessionId: SessionId },
+  result: AgentResult,
+): void {
+  if (!terminal(result.state) && result.state !== 'unknown') return;
+  const entry = store.conversations.inbox.outcomeRevision(sessionId, result.taskId);
+  if (entry) markInboxRead(store, sessionId, [entry]);
 }

@@ -437,17 +437,6 @@ export class Store {
       return entry;
     });
   }
-  /** Record just the revisions provided to the model, preserving explicit read preferences. */
-  markInboxRead(session: SessionId, entries: readonly { id: string; revision: number }[]): void {
-    if (!entries.length) return;
-    this.transaction(() => {
-      const { preferences } = this.conversations.inbox;
-      let changed = false;
-      for (const { id, revision } of entries)
-        changed = preferences.markRead(id, revision) || changed;
-      if (changed) this.recordEvent(session, 'inbox.changed', {});
-    });
-  }
   markTranscript(
     id: SessionId,
     providerGen: number,

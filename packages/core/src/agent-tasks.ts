@@ -1,6 +1,7 @@
 import {
   closedTaskResult,
   eventState,
+  markModelTaskResult,
   freshness,
   observedState,
   protectedState,
@@ -386,17 +387,12 @@ export class AgentTasks {
   async fetchResult(taskId: TaskId, forModel = false): Promise<StoredTaskResult> {
     const task = this.task(taskId);
     const target = this.observationTarget(task);
-    const result = target
-      ? this.refresh(task, await target.backend.result(taskId))
-      : this.result(taskId);
-    return this.modelResult(result, forModel);
+    if (!target) return this.modelResult(this.result(taskId), forModel);
+    const result = await target.backend.result(taskId);
+    return this.modelResult(this.refresh(task, result), forModel);
   }
   private modelResult(result: StoredTaskResult, forModel: boolean): StoredTaskResult {
-    const { store, sessionId } = this.ports;
-    if (forModel && !this.closed && (terminal(result.state) || result.state === 'unknown')) {
-      const entry = store.conversations.inbox.outcomeRevision(sessionId, result.taskId);
-      if (entry) store.markInboxRead(sessionId, [entry]);
-    }
+    if (forModel && !this.closed) markModelTaskResult(this.ports, result);
     return result;
   }
   statusFor(taskId: TaskId, principal: string): Promise<StoredTaskResult> {
@@ -440,7 +436,7 @@ export class AgentTasks {
     this.write(taskId, 'cancel_requested', task.data);
     this.ports.inputs.expireTask(taskId);
     try {
-      await this.forTask(task).backend.cancel(taskId);
+      await this.target(task.data.agent).backend.cancel(taskId);
     } catch {
       this.write(taskId, 'unknown', { ...task.data, noticePending: true });
       this.ports.attention.ready('pause');
@@ -580,11 +576,8 @@ export class AgentTasks {
   }
   private observationTarget(task: Task): Target | undefined {
     if (terminal(task.state)) return;
-    const target = this.forTask(task);
+    const target = this.target(task.data.agent);
     if (!usesStoredResult(task.state, target.backend.capabilities.recovery)) return target;
-  }
-  private forTask(task: Task): Target {
-    return this.target(task.data.agent);
   }
   private write(id: TaskId, state: Task['state'], details: Task['data']): void {
     const now = this.ports.clock.now();

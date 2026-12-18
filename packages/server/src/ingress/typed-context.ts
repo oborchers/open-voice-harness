@@ -1,4 +1,4 @@
-import { storedExternalEnvelope } from '@ovh/core';
+import { markInboxRead, storedExternalEnvelope } from '@ovh/core';
 import type { Store } from '@ovh/core';
 import type {
   ConversationAttachments,
@@ -111,10 +111,12 @@ export class TypedContext {
       const result = await (lazy
         ? lazy(turn, signal, onText, sources)
         : model.turn(turn, signal, onText));
-      store.markInboxRead(
-        session,
-        quotes.map((id) => ({ id, revision: 0 })),
-      );
+      if (!signal.aborted)
+        markInboxRead(
+          store,
+          session,
+          quotes.map((id) => ({ id, revision: 0 })),
+        );
       return result;
     };
   }

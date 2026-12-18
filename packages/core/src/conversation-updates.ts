@@ -1,3 +1,4 @@
+import { markInboxRead } from './inbox-preferences';
 import { InputError, textPage } from './contracts';
 import type { ConversationUpdatesInput, Message, PendingInput } from './contracts';
 import { askMessageForRequest, type Messages } from './messages';
@@ -53,7 +54,8 @@ function outcomes(
     limit: pageSize + 1,
     offset,
   });
-  store.markInboxRead(
+  markInboxRead(
+    store,
     sessionId,
     items.slice(0, pageSize).map((item) => ({
       id: 'taskId' in item ? item.taskId : item.callId,
@@ -175,7 +177,8 @@ function notices(
 
 function markMessages(messages: Messages, items: readonly { id: string }[]) {
   const { store, sessionId } = messages.ports;
-  store.markInboxRead(
+  markInboxRead(
+    store,
     sessionId,
     items.flatMap(({ id }) => {
       const record = store.record(id);

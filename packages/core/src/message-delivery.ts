@@ -1,3 +1,4 @@
+import { markInboxRead } from './inbox-preferences';
 import { InputError, parseId } from './contracts';
 import type {
   AttentionDelivery,
@@ -343,7 +344,7 @@ export class MessageDelivery implements AttentionDelivery {
     const { store } = this.messages.ports;
     store.transaction(() => {
       const entry = store.conversations.inbox.deliveryRead(view);
-      if (entry) store.markInboxRead(attempt.sessionId, [entry]);
+      if (entry) markInboxRead(store, attempt.sessionId, [entry]);
       if (view.details.priority === 'silent') this.finish(attempt, data, view, 'context_accepted');
       else this.evidence(attempt, { ...data, accepted: true }, view);
     });
