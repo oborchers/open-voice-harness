@@ -2819,6 +2819,17 @@ test('typed text or an attachment on the start page moves the icon to Text, and 
   expect(named('Send')).toBeDefined();
   await composerText('');
   expect(get('Model and reasoning').textContent).toContain('Call · ');
+  await push(() => {
+    const paste = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(paste, 'clipboardData', {
+      value: { files: [new File(['x'], 'a.png', { type: 'image/png' })] },
+    });
+    document.querySelector('textarea')!.dispatchEvent(paste);
+  });
+  expect(get('Model and reasoning').textContent).not.toContain('Call · ');
+  expect(named('Send')).toBeDefined();
+  await click('Remove a.png');
+  expect(get('Model and reasoning').textContent).toContain('Call · ');
   await click('Start conversation');
   expect(get('Model and reasoning').textContent).toContain('Call · ');
   expect((get('Send') as HTMLButtonElement).disabled).toBe(true);
@@ -5990,7 +6001,7 @@ test('Home shows a fixed text connection as text even if its model role has a re
   initial.typedInput = { direct: false, model: 'text-default' };
   await render(app);
   expect(page()).toContain('Text default');
-  expect(named('Model and reasoning')).toBeUndefined();
+  expect(get('Model and reasoning').textContent).toContain('Text default');
 });
 
 for (const explicit of [false, true]) {

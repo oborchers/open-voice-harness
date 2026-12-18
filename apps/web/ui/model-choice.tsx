@@ -40,6 +40,8 @@ interface MenuView {
   hasCalls: boolean;
   callLabel: string | undefined;
   active: Scope;
+  /** The section that opens first. */
+  first: Scope;
   label: string;
 }
 
@@ -89,14 +91,16 @@ function menuView(
   view: Pick<MenuView, 'selection' | 'hasMessages' | 'hasCalls' | 'callLabel' | 'fixed'>,
 ): MenuView {
   const { selection, hasMessages, hasCalls, callLabel, fixed } = view;
-  const wanted = nextScope(scope);
-  const active: Scope =
-    wanted === 'call' ? (hasCalls ? 'call' : 'text') : hasMessages ? 'text' : 'call';
+  // The mark follows what the next input does. The section that opens first can only be one that exists.
+  const active = nextScope(scope);
+  const first: Scope =
+    active === 'call' ? (hasCalls ? 'call' : 'text') : hasMessages ? 'text' : 'call';
+  const call = fixed ? fixed.model : callLabel;
   const label =
-    active === 'call'
-      ? `Call · ${fixed ? fixed.model : callLabel}`
+    first === 'call'
+      ? `Call${call ? ` · ${call}` : ''}`
       : `${scope.inCall ? 'Text · ' : ''}${textLabel(selection)}`;
-  return { ...view, active, label };
+  return { ...view, active, first, label };
 }
 
 /**
@@ -138,12 +142,7 @@ export function ModelChoice({
   };
   const plain = plainText(preferences, inCall, direct, base);
   if (plain === null) return null;
-  if (plain !== undefined)
-    return (
-      <p className="flex min-h-11 max-w-[45%] min-w-0 shrink items-center px-2 text-sm text-muted">
-        <span className="truncate">{plain}</span>
-      </p>
-    );
+  if (plain !== undefined) return <FixedChoice plain={plain} disabled={disabled} />;
   return (
     <ModelMenu
       preferences={preferences}
@@ -151,6 +150,32 @@ export function ModelChoice({
       disabled={disabled || selection.choice.busy}
       view={menuView({ inCall, direct, home, files, text }, base)}
     />
+  );
+}
+
+/** A connection with nothing to choose still shows the same icon. Its panel names the fixed model. */
+function FixedChoice({ plain, disabled }: { plain: string; disabled: boolean }) {
+  return (
+    <Popover.Root>
+      <ModelTrigger
+        disabled={disabled}
+        active={plain.startsWith('Call') ? 'call' : 'text'}
+        failed={false}
+        label={plain}
+      />
+      <Popover.Portal>
+        <Popover.Content
+          side="top"
+          align="end"
+          sideOffset={8}
+          collisionPadding={16}
+          aria-label="Model and reasoning"
+          className="z-[60] w-[min(22rem,calc(100vw-2rem))] rounded-2xl border border-line bg-raise p-3 text-sm text-ink shadow-lg"
+        >
+          <p className="break-words">{plain}</p>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
   );
 }
 
@@ -262,8 +287,8 @@ function ModelMenu({
   disabled: boolean;
   view: MenuView;
 }) {
-  const { selection, fixed, hasMessages, hasCalls, callLabel, active, label } = view;
-  const [picked, setPicked] = useState<Scope>(active);
+  const { selection, fixed, hasMessages, hasCalls, callLabel, active, first, label } = view;
+  const [picked, setPicked] = useState<Scope>(first);
   const both = hasMessages && hasCalls;
   const shown = (scope: Scope) =>
     !both ||
@@ -278,7 +303,7 @@ function ModelMenu({
     <Popover.Root
       onOpenChange={(open) => {
         if (!open) return;
-        setPicked(active);
+        setPicked(first);
         if (!preferences.status.busy) void preferences.loadCatalog();
       }}
     >

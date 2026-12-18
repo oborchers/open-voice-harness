@@ -95,7 +95,10 @@ export function TextModelPanel({
       />
       <ChoiceStatus choice={selection.choice} />
       <ModelOptions selection={selection} />
-      <EffortOptions selection={selection} listFailed={textCatalogProblem(preferences)} />
+      <EffortOptions
+        selection={selection}
+        listFailed={textCatalogProblem(preferences) || preferences.catalog === 'loading'}
+      />
     </div>
   );
 }

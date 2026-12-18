@@ -94,7 +94,11 @@ test('the composer is one row, send stays right at the end of the field and the 
       expect(send.x).toBeGreaterThan(plus.x);
       expect(Math.abs(send.y + send.height - (text.y + text.height))).toBeLessThan(16);
       await shot(page, `home-long-${tag}.png`);
+      const tall = (await field.boundingBox())!;
       await field.fill('Hi');
+      const oneLine = (await field.boundingBox())!;
+      expect(oneLine.height).toBeLessThan(60);
+      expect(tall.height).toBeGreaterThan(oneLine.height + 20);
       const short = await box(page, 'Send');
       expect(short.x + short.width).toBeGreaterThan(frame.x + frame.width - 16);
       await field.fill('A long message that needs several lines in the narrow field. '.repeat(4));
