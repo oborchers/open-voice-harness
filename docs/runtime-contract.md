@@ -565,7 +565,8 @@ to 30 seconds. The delays include random variation. WebSocket handshakes and
 WebRTC session requests share the same classification: HTTP 400, 401, 403,
 404 and 422 end the attempt with a provider rejection message. HTTP 408, 429
 and 5xx use the existing recovery path with increasing delays. Other HTTP
-failures remain recoverable, as in WebRTC.
+failures remain recoverable, as in WebRTC. Retry delays follow the local
+exponential backoff rather than the provider's `Retry-After` header.
 `recovery.renewalMinSeconds` adds optional spacing between sessions, with zero
 as the default. `recovery.maxRenewals` can cap consecutive renewals. Omitting
 it allows continuing recovery. `idle.maxWakesPerHour` can cap wakes separately,
