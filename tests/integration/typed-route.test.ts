@@ -41,7 +41,7 @@ base_url="http://127.0.0.1:1"
   const spoken: string[] = [];
   const voice = provider((frame, events) => {
     if (!echoPending) return;
-    const content = String(frame['content'] ?? '');
+    const content = typeof frame['content'] === 'string' ? frame['content'] : '';
     const text =
       frame['type'] === 'session.thinking.append' && content.includes('callerTyped')
         ? 'I am uploading another image.'
