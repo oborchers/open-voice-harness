@@ -94,3 +94,25 @@ test('runtime path references select executable fixtures without linking unrelat
     ),
   ).toEqual(['scripts/check.ts', 'tests/fixtures/example.json']);
 });
+
+test('executed entrypoints select their callers after a transitive implementation change', () => {
+  const graph = new Map([
+    ['apps/cli/index.ts', ['packages/server/src/index.ts']],
+    ['packages/server/src/index.ts', ['packages/core/src/feature.ts']],
+    ['packages/core/src/feature.ts', []],
+    ['tests/integration/cli.test.ts', []],
+    ['tests/integration/unrelated.test.ts', []],
+  ]);
+  const sources = new Map([
+    ['tests/integration/cli.test.ts', "Bun.spawn(['bun', 'apps/cli/index.ts']);"],
+    ['tests/integration/unrelated.test.ts', "readFile('AGENTS.md');"],
+  ]);
+  expect(
+    affectedTests(
+      ['packages/core/src/feature.ts'],
+      graph,
+      ['tests/integration/cli.test.ts', 'tests/integration/unrelated.test.ts'],
+      sources,
+    ),
+  ).toEqual(['tests/integration/cli.test.ts']);
+});

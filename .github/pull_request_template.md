@@ -10,7 +10,7 @@ Report vulnerabilities through
 
 ## Verification
 
-- [ ] `bun run check` passes with Bun 1.4.5
+- [ ] `bun run check:fast` passes locally with Bun 1.4.5, and the full Linux CI is green
 - [ ] Focused tests cover changed behavior, using free fixtures and no paid probes
 - [ ] Generated changes were produced with `bun run generate` and reviewed
 - [ ] Documentation reflects changed contracts

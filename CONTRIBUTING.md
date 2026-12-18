@@ -186,8 +186,8 @@ skipping listening. Live probes can incur provider costs.
 ## Submit a pull request
 
 Fetch and merge `upstream/main` into your branch when updating it. Inspect the
-complete diff and run the fast check locally. The full Linux gate must pass before merge. Push your branch to your
-fork with `git push -u origin my-change`. Open a pull request from your fork's
+complete diff and run the fast check locally. The full Linux gate must pass
+before merge. Push your branch to your fork with `git push -u origin my-change`. Open a pull request from your fork's
 branch into `oborchers/open-voice-harness:main`.
 
 The GitHub Actions check on Linux is required. The first workflow

@@ -7,12 +7,17 @@ export function affectedTests(
   changed: string[],
   graph: Map<string, string[]>,
   tests: string[],
+  sources = new Map<string, string>(),
 ): string[] {
+  const paths = [...new Set([...graph.keys(), ...changed])];
+  const dependencies = new Map(graph);
+  for (const [path, source] of sources)
+    dependencies.set(path, [...(graph.get(path) ?? []), ...sourceReferences(source, paths)]);
   const affected = new Set(changed);
   let previous = -1;
   while (previous !== affected.size) {
     previous = affected.size;
-    for (const [path, imports] of graph)
+    for (const [path, imports] of dependencies)
       if (imports.some((dependency) => affected.has(dependency))) affected.add(path);
   }
   return tests.filter((path) => affected.has(path)).sort();
@@ -74,6 +79,7 @@ export async function changedTests(): Promise<string[]> {
   )
     return tests.sort();
   const graph = new Map<string, string[]>();
+  const sources = new Map<string, string>();
   const config = ts.readConfigFile('tsconfig.json', (path) => ts.sys.readFile(path));
   const { options } = ts.parseJsonConfigFileContent(config.config, ts.sys, '.');
   const cache = ts.createModuleResolutionCache(process.cwd(), (path) => path, options);
@@ -100,8 +106,7 @@ export async function changedTests(): Promise<string[]> {
               ]
             : [];
         });
-      // Executable and fixture paths passed as strings also establish dependencies.
-      imports.push(...sourceReferences(source, changed));
+      sources.set(path, source);
       graph.set(path, imports);
     }
   }
@@ -109,5 +114,5 @@ export async function changedTests(): Promise<string[]> {
   if (changed.some((path) => path.startsWith('apps/web/')))
     for (const path of tests.filter((path) => path.startsWith('tests/browser/')))
       graph.set(path, [...(graph.get(path) ?? []), ...changed]);
-  return affectedTests(changed, graph, tests);
+  return affectedTests(changed, graph, tests, sources);
 }
