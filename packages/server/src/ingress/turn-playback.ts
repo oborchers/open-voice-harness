@@ -9,7 +9,7 @@ interface Evidence {
   lost: number;
   missing: number;
   /** When the first audio of the turn arrived. */
-  since: string;
+  since: number;
 }
 /** Confirm device rendering of the supplied audio range. Text alignment remains unknown. */
 export class TurnPlayback {
@@ -37,7 +37,7 @@ export class TurnPlayback {
       playbackEpoch: session.playbackEpoch,
       lost: matching ? lostSamples(matching) : 0,
       missing: matching?.missing ?? 0,
-      since: this.store.resultReading.now(),
+      since: this.store.voice.now(),
     };
   }
   interrupt(): void {
@@ -82,7 +82,7 @@ export class TurnPlayback {
   }
   /** Rendering evidence proves nothing about what was heard if the sound was off during the turn. */
   private silenced({ since }: Evidence): boolean {
-    return this.store.resultReading.silencedSince(this.id, since);
+    return this.store.voice.silencedSince(this.id, since);
   }
   private confirm(progress: PlaybackProgress): void {
     this.latest = progress;

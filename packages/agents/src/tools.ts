@@ -25,7 +25,7 @@ type FolderSelection = { resumeTaskId?: TaskId; workingFolder?: string };
 /** Structural service port keeps adapters independent of core implementation. */
 export interface AgentToolService {
   list(): JsonValue;
-  tasks(offset?: number): Promise<AgentTaskPage>;
+  tasks(offset?: number, forModel?: boolean): Promise<AgentTaskPage>;
   requestCancel(taskId: TaskId): Promise<JsonValue>;
   start(name: string): Promise<JsonValue>;
   submit(
@@ -35,9 +35,9 @@ export interface AgentToolService {
     attachments?: import('@ovh/core/contracts').AttachmentId[],
     options?: FolderSelection & { voiceCallId?: string },
   ): AgentAcceptance;
-  status(taskId: TaskId): Promise<AgentResult>;
+  status(taskId: TaskId, forModel?: boolean): Promise<AgentResult>;
   canSteer(result: Pick<AgentResult, 'taskId' | 'state'>): boolean;
-  fetchResult(taskId: TaskId): Promise<AgentResult>;
+  fetchResult(taskId: TaskId, forModel?: boolean): Promise<AgentResult>;
   acpResult(taskId: TaskId, offset?: number, length?: number): JsonValue;
   cancel(taskId: TaskId): Promise<'requested'>;
   steer(taskId: TaskId, prompt: TaskText, voiceCallId?: string): Promise<void>;
@@ -109,7 +109,7 @@ function agentHandlers(ports: AgentToolPorts): {
     approval_mode: (args) =>
       Promise.resolve(ports.approvalMode!(args['mode'] as 'get' | 'ask' | 'auto')),
     agent_list: () => Promise.resolve(ports.agents.list()),
-    agent_tasks: (args) => listTasks(ports, Number(args['offset'] ?? 0)),
+    agent_tasks: (args, context) => listTasks(ports, Number(args['offset'] ?? 0), !context?.taskId),
     agent_start: (args) => ports.agents.start(text(args['agent'])),
     agent_working_folder: (args) => {
       const agent = target(args);
@@ -128,8 +128,10 @@ function agentHandlers(ports: AgentToolPorts): {
           },
         ),
       }),
-    agent_status: (args) => statusResult(ports, taskId(text(args['task_id']))),
-    agent_result: (args) => agentResult(ports.agents, args as unknown as AgentResultInput),
+    agent_status: (args, context) =>
+      statusResult(ports, taskId(text(args['task_id'])), !context?.taskId),
+    agent_result: (args, context) =>
+      agentResult(ports.agents, args as unknown as AgentResultInput, !context?.taskId),
     agent_cancel: (args) => ports.agents.requestCancel(taskId(text(args['task_id']))),
     agent_steer: async (args, context) => {
       const id = taskId(text(args['task_id']));
@@ -181,17 +183,18 @@ export function registerAgentTools(ports: AgentToolPorts): void {
 async function statusResult(
   ports: { agents: AgentToolService; pending?: () => PendingInput[] },
   id: TaskId,
+  forModel: boolean,
 ) {
-  const result = await ports.agents.status(id);
+  const result = await ports.agents.status(id, forModel);
   return {
     ...resultData(result),
     canSteer: ports.agents.canSteer(result),
     ...taskRequests(ports.pending?.() ?? [], id),
   };
 }
-async function agentResult(agents: AgentToolService, input: AgentResultInput) {
+async function agentResult(agents: AgentToolService, input: AgentResultInput, forModel: boolean) {
   const id = taskId(input.task_id);
-  const result = await agents.fetchResult(id);
+  const result = await agents.fetchResult(id, forModel);
   if (input.view !== 'acp') return resultPage(result, input);
   return {
     ...resultData(result),
@@ -201,8 +204,9 @@ async function agentResult(agents: AgentToolService, input: AgentResultInput) {
 async function listTasks(
   ports: { agents: AgentToolService; pending?: () => PendingInput[] },
   offset: number,
+  forModel: boolean,
 ): Promise<JsonValue> {
-  const page = await ports.agents.tasks(offset);
+  const page = await ports.agents.tasks(offset, forModel);
   const pending = ports.pending?.() ?? [];
   return {
     ...page,
