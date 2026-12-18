@@ -1,5 +1,4 @@
-import { acceptRetrievedMessages } from './message-read';
-import { markInboxRead } from './model-inbox-read';
+import { markInboxRead, markRetrievedInboxRead } from './model-inbox-read';
 import { InputError, textPage } from './contracts';
 import type { ConversationUpdatesInput, Message, PendingInput } from './contracts';
 import { askMessageForRequest } from './messages';
@@ -187,11 +186,7 @@ function notices(
 
 function markMessages(messages: ConversationUpdatesMessagesPort, items: readonly { id: string }[]) {
   const { store, sessionId } = messages.ports;
-  acceptRetrievedMessages(
-    store,
-    items.map(({ id }) => id),
-  );
-  markInboxRead(
+  markRetrievedInboxRead(
     store,
     sessionId,
     items.flatMap(({ id }) => {
@@ -201,6 +196,7 @@ function markMessages(messages: ConversationUpdatesMessagesPort, items: readonly
         ? [{ id, revision: 0 }]
         : [];
     }),
+    messages.ports.clock.now(),
   );
 }
 

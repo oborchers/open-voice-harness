@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { conversationUpdates, ProjectInbox } from '@ovh/core';
+import { conversationUpdates, ProjectInbox, Messages, MessageDelivery } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
 import { messagesFixture } from './messages-fixture';
 
@@ -126,6 +126,79 @@ test('retrieval preserves questions and delivery evidence while accepting an unc
     expect(f.messages.get(question.message.id).message.state).toBe('queued');
     await f.messages.answer(question.message.id, 'Yes');
     expect(f.messages.get(question.message.id).message.state).toBe('answered');
+  } finally {
+    f.close();
+  }
+});
+
+for (const path of ['conversation', 'inbox'] as const) {
+  test(`${path} retrieval during a call prevents a duplicate spoken notice in either conversation`, () => {
+    const f = messagesFixture();
+    const readerId = path === 'inbox' ? f.store.create('/test').id : f.sessionId;
+    const reader = new Messages({ ...f.messages.ports, sessionId: readerId });
+    const delivery = new MessageDelivery(reader);
+    try {
+      start(f, 'source');
+      if (readerId !== f.sessionId) start({ ...f, sessionId: readerId }, 'reader');
+      f.db.query('INSERT INTO standalone_message_grants VALUES(?,?)').run('local', f.sessionId);
+      const notice = f.messages.notify({ sender: 'worker', text: 'Ready.', priority: 'pause' });
+      expect(f.messages.get(notice.message.id).attempts).toHaveLength(0);
+      if (readerId !== f.sessionId) expect(delivery.take('pause')).toBeUndefined();
+      f.time.advance(100);
+      const observed: string[] = [];
+      const unsubscribe = f.store.subscribe((event) => {
+        if (event.type === 'record.changed')
+          observed.push(f.store.conversations.inbox.preferences.state(notice.message.id, 0));
+      });
+      try {
+        if (path === 'conversation') {
+          conversationUpdates(
+            f.messages,
+            f.inputs,
+          )({ view: 'notices', offset: null, id: notice.message.id });
+        } else {
+          new ProjectInbox(reader).read({
+            view: 'shared_notices',
+            offset: null,
+            id: notice.message.id,
+            topic: null,
+          });
+        }
+      } finally {
+        unsubscribe();
+      }
+      expect(observed).toEqual(['read']);
+      expect(f.messages.get(notice.message.id).details.updatedAt).toBe(f.clock.now());
+      expect(f.messages.get(notice.message.id).message.state).toBe('context_accepted');
+      expect(f.messages.get(notice.message.id).attempts).toHaveLength(0);
+      expect(delivery.take('pause')).toBeUndefined();
+      expect(f.delivery.take('pause')).toBeUndefined();
+    } finally {
+      delivery.close();
+      reader.close();
+      f.close();
+    }
+  });
+}
+
+test('a notice between the second and third call is delivered once and marked read', () => {
+  const f = messagesFixture();
+  try {
+    for (const token of ['first', 'second']) {
+      start(f, token);
+      f.store.voice.endCall(f.sessionId);
+    }
+    const notice = f.messages.notify({ sender: 'worker', text: 'Ready.', priority: 'pause' });
+    expect(notice.details.deliveryCallGen).toBe(3);
+    start(f, 'third');
+    const attempt = f.delivery.take('pause')!;
+    expect(attempt).toBeDefined();
+    f.delivery.settle(attempt.attemptId, { outcome: 'accepted' });
+    expect(f.messages.get(notice.message.id).attempts[0]!.data.callGen).toBe(3);
+    expect(f.store.conversations.inbox.preferences.state(notice.message.id, 0)).toBe('read');
+    f.delivery.settle(attempt.attemptId, { outcome: 'uncertain' });
+    expect(f.delivery.take('pause')).toBeUndefined();
+    expect(f.messages.get(notice.message.id).attempts).toHaveLength(1);
   } finally {
     f.close();
   }
