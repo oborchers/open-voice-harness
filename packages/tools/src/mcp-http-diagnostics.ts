@@ -19,10 +19,7 @@ export function mcpHttpDiagnostics(
       const headers = new Headers(init?.headers);
       const session = headers.get('mcp-session-id');
       const authorization = headers.get('authorization');
-      const body = await response
-        .clone()
-        .text()
-        .catch(() => '');
+      const body = await errorBody(response);
       const excerpt = redactDiagnostic(options.redact(body), [
         session ?? '',
         authorization ?? '',
@@ -42,6 +39,33 @@ export function mcpHttpDiagnostics(
     }
     return response;
   };
+}
+
+/** A diagnostic never waits for the full error stream or buffers an unbounded body. */
+async function errorBody(response: Response): Promise<string> {
+  const reader = response.clone().body?.getReader();
+  if (!reader) return '';
+  const decoder = new TextDecoder();
+  let text = '';
+  let bytes = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), 100);
+  });
+  try {
+    while (bytes < 4096) {
+      const part = await Promise.race([reader.read().catch(() => undefined), deadline]);
+      if (!part || part.done) break;
+      const bounded = part.value.subarray(0, 4096 - bytes);
+      bytes += bounded.byteLength;
+      text += decoder.decode(bounded, { stream: true });
+    }
+    return text + decoder.decode();
+  } finally {
+    clearTimeout(timer);
+    // A cloned branch's cancellation can wait for the SDK's original branch. Do not await it.
+    void reader.cancel().catch(() => {});
+  }
 }
 
 function rpcMethod(body: BodyInit | null | undefined): { rpcMethod?: string } {

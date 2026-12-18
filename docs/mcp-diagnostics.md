@@ -7,6 +7,7 @@ current cached state, phase and observed reason. Observed exceptions carry a fix
 HTTP or protocol code when available. Failed HTTP exchanges also record `httpMethod`,
 `rpcMethod` for a JSON-RPC request, `sessionIdHash` when a session header was sent,
 and `responseExcerpt` with at most 300 characters after credential redaction.
+Diagnostic reading stops after 4096 bytes or 100 milliseconds, whichever comes first.
 Closure alone has neither.
 
 | Observation                                                | Evidence                                                                                                                                                                                                                                                          |
@@ -64,7 +65,7 @@ in-flight action was not delivered and never permits its replay. A quiet,
 unavailable client stays unavailable until another operation attempts connection.
 Older logs without observations cannot reconstruct the missing cause or dispatch.
 
-These events contain no request arguments, successful results, endpoints, headers,
+These events never record request bodies, successful results, endpoints, headers,
 raw remote session identifiers, credentials or exception messages. HTTP error
 responses may quote request content, so their excerpts are external diagnostic
 material. The session hash supports correlation without retaining the header. The observer is optional and
@@ -81,8 +82,10 @@ DR-1701 (MCP-Sitzung zu verbundenen Servern läuft ab und verzögert jeden Auftr
 was observed in the test call on 2026-12-18. The client recorded HTTP 400, an
 exception and then HTTP 404 for the same configured server. For example, events
 150379, 150380 and 150388 occurred at 20:16:44.614, 20:16:44.615 and
-20:16:45.659 UTC. A successful tasks/get response at 20:15:55.155 UTC rules out
-the server's normal 30-minute idle timeout for that sequence.
+20:16:45.659 UTC. A successful tasks/get response at 20:15:55.155 UTC does not
+support a normal 30-minute idle timeout for the cached client. The old events
+retain no session identity, so they cannot prove whether both requests used the
+same server-side session.
 
 The exact historical HTTP 400 cause is no longer provable. Those events contain
 neither the HTTP method nor the response text, and the counterpart retained no

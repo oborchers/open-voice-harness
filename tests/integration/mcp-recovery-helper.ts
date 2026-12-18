@@ -3,7 +3,7 @@ import type { JsonValue } from '@ovh/core/contracts';
 import { classicDiscovery, cleanup } from './mcp-helpers';
 
 /** A real HTTP session whose idle event stream expires independently of tools/call. */
-export function recoveryPeer() {
+export function recoveryPeer(options: { session?: boolean } = {}) {
   const counts = { initialize: 0, list: 0, call: 0, discover: 0, refused: 0 };
   let rejections = 0;
   let rejectionStatus = 404;
@@ -12,6 +12,7 @@ export function recoveryPeer() {
   let broken = false;
   let unauthorized = false;
   let dropReply = false;
+  let failedReply: 'disconnect' | 'timeout' | undefined;
   let descriptors = [tool('echo')];
   let listGate: Promise<void> | undefined;
   let listStarted: (() => void) | undefined;
@@ -49,7 +50,10 @@ export function recoveryPeer() {
       const reply = (result: unknown) =>
         Response.json(
           { jsonrpc: '2.0', id: call.id, result },
-          { headers: { 'Mcp-Session-Id': `session-${counts.initialize}` } },
+          {
+            headers:
+              options.session === false ? {} : { 'Mcp-Session-Id': `session-${counts.initialize}` },
+          },
         );
       if (call.method === 'initialize') {
         counts.initialize++;
@@ -78,6 +82,11 @@ export function recoveryPeer() {
         return new Response(rejectionBody, { status: rejectionStatus });
       }
       counts.call++;
+      if (failedReply === 'disconnect') {
+        void listener.stop(true);
+        return new Response(null);
+      }
+      if (failedReply === 'timeout') return new Response(null, { status: 202 });
       if (dropReply) {
         // The action was accepted. Only its response stream is lost.
         closeStream?.();
@@ -92,6 +101,9 @@ export function recoveryPeer() {
   return {
     url: listener.url.href,
     counts,
+    failReply: (mode: 'disconnect' | 'timeout') => {
+      failedReply = mode;
+    },
     rejectCalls: (count = 1, status = 404, body = 'Session not found') => {
       rejectionBody = body;
       rejections = count;

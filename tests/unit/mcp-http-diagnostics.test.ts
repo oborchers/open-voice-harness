@@ -70,3 +70,48 @@ test('an unreadable HTTP error body still records status and the HTTP method', a
   expect(await fetch('https://fixture.invalid/mcp')).toBe(response);
   expect(events).toMatchObject([{ code: 400, httpMethod: 'GET', responseExcerpt: '' }]);
 });
+
+test('a hanging error stream cannot delay the HTTP response beyond the short diagnostic deadline', async () => {
+  const response = new Response(
+    new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('partial error'));
+      },
+    }),
+    { status: 400 },
+  );
+  const events: Partial<McpObservation>[] = [];
+  const fetch = mcpHttpDiagnostics(() => Promise.resolve(response), {
+    hash: () => '',
+    redact: (text) => text,
+    observe: (event) => events.push(event),
+  });
+  const started = Date.now();
+  expect(await fetch('https://fixture.invalid/mcp')).toBe(response);
+  expect(Date.now() - started).toBeLessThan(1000);
+  expect(events[0]?.responseExcerpt).toBe('partial error');
+  await response.body?.cancel();
+});
+
+test('a large streaming error body stops diagnostic reading after four kilobytes', async () => {
+  let pulls = 0;
+  const response = new Response(
+    new ReadableStream({
+      pull(controller) {
+        pulls++;
+        controller.enqueue(new TextEncoder().encode('x'.repeat(512)));
+      },
+    }),
+    { status: 400 },
+  );
+  const events: Partial<McpObservation>[] = [];
+  const fetch = mcpHttpDiagnostics(() => Promise.resolve(response), {
+    hash: () => '',
+    redact: (text) => text,
+    observe: (event) => events.push(event),
+  });
+  expect(await fetch('https://fixture.invalid/mcp')).toBe(response);
+  expect(pulls).toBeLessThan(15);
+  expect(events[0]?.responseExcerpt).toBe('x'.repeat(300));
+  await response.body?.cancel();
+});

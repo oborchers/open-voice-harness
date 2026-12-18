@@ -13,15 +13,16 @@ afterEach(() =>
     .forEach((close) => close()),
 );
 
-function fixture() {
-  const peer = recoveryPeer();
+function fixture(peerOptions: Parameters<typeof recoveryPeer>[0] = {}, config = '') {
+  const peer = recoveryPeer(peerOptions);
   const options = workspace();
   put(
     join(options.home, 'mcp.toml'),
     `config_version=1
 [servers.remote]
 transport="http"
-url="${peer.url}"`,
+url="${peer.url}"
+${config}`,
   );
   return { peer, app: launch(options) };
 }
@@ -167,4 +168,23 @@ url="${peer.url}"`,
   expect(app.store.session(sessionId).state).toBe('live');
   expect(audio.ws.readyState).toBe(WebSocket.OPEN);
   expect(live.requests.filter((frame) => frame['type'] === 'session.start')).toHaveLength(1);
+});
+
+test.each(['disconnect', 'timeout'] as const)(
+  'a POST %s keeps the outcome unknown without replay',
+  async (mode) => {
+    const { peer, app } = fixture({}, 'timeout_ms=50');
+    await app.mcp.discover('remote');
+    peer.failReply(mode);
+    expect(outcome(await app.tools.invoke('remote__echo', {})).status).toBe('unknown');
+    expect(peer.counts).toMatchObject({ initialize: 1, list: 1, call: 1, refused: 0 });
+  },
+);
+
+test('HTTP 404 without an established session ID is never replayed', async () => {
+  const { peer, app } = fixture({ session: false });
+  await app.mcp.discover('remote');
+  peer.rejectCalls();
+  expect(outcome(await app.tools.invoke('remote__echo', {})).status).toBe('unknown');
+  expect(peer.counts).toMatchObject({ initialize: 1, list: 1, call: 0, refused: 1 });
 });
