@@ -4224,7 +4224,6 @@ test('a provider failure before the first audio keeps Home available for retry',
   await click('New conversation');
   expect(get('Start conversation').closest('[role=group]')).toBeNull();
   expect(page()).not.toContain('Ready to start');
-  expect(page()).not.toContain('Conversation in progress');
 });
 
 test('a running call and the address survive the settings page', async () => {

@@ -87,7 +87,13 @@ test('a conversation without a call offers one start key, in the field', async (
         const found = (await key.boundingBox())!;
         expect(found.y).toBeGreaterThan(field.y - 8);
         expect(found.y + found.height).toBeLessThan(field.y + field.height + 16);
+        expect(found.x).toBeGreaterThan(field.x + field.width - 8);
+        expect(await key.isEnabled()).toBe(true);
         await shot(page, `conversation-${tag}.png`);
+        await key.click();
+        await page.getByText('Listening', { exact: true }).waitFor();
+        await page.getByRole('button', { name: 'End call', exact: true }).click();
+        await key.waitFor();
         await page.close();
       }
   } finally {
