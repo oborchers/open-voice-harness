@@ -1,9 +1,10 @@
 import { Phone } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { CallStatus } from '@ovh/core/contracts';
 import { ApiError } from '../platform/api';
 import type { BrowserEnv } from '../platform/browser';
+import type { Phase } from '../state/call';
 import { Button } from './button';
 import type { Ports } from './hooks';
 
@@ -14,17 +15,29 @@ interface Reading {
   observedAt?: number;
 }
 
-export function useActiveCall({ api, env }: Ports, enabled: boolean, eventRevision: string) {
+export function useActiveCall(
+  { api, env }: Ports,
+  enabled: boolean,
+  eventRevision: string,
+  localPhase: Phase,
+) {
   const [reading, setReading] = useState<Reading>({ call: null, stale: false });
+  const previousPhase = useRef(localPhase);
   const [revision, setRevision] = useState(0);
   const [ending, setEnding] = useState(false);
   const [failedEnd, setFailedEnd] = useState<string>();
   useEffect(() => {
+    const phaseChanged = previousPhase.current !== localPhase;
+    previousPhase.current = localPhase;
     if (!enabled) {
       setReading({ call: null, stale: false });
       return;
     }
     const controller = new AbortController();
+    // A local transition may have ended this call. Disable its cached remote control
+    // until confirmed, without hiding settings on ordinary server status updates.
+    if (phaseChanged && (localPhase === 'ending' || localPhase === 'idle'))
+      setReading((previous) => ({ ...previous, stale: true }));
     let pending = false;
     const read = async () => {
       if (pending || !env.pageVisible()) return;
@@ -54,7 +67,7 @@ export function useActiveCall({ api, env }: Ports, enabled: boolean, eventRevisi
       unwatch();
       stop();
     };
-  }, [api, env, enabled, eventRevision, revision]);
+  }, [api, env, enabled, eventRevision, revision, localPhase]);
 
   const finish = async (id: string) => {
     setEnding(true);
