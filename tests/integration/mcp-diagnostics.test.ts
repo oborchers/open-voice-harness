@@ -78,9 +78,10 @@ function peer() {
         });
       }
       counts.call++;
-      if (mode === 'auth') return new Response('fixture-response-secret', { status: 401 });
+      if (mode === 'auth') return new Response('Bearer fixture-response-secret', { status: 401 });
       if (mode === 'timeout') return new Response(null, { status: 202 });
-      if (mode === 'unknown') return new Response('fixture-response-secret', { status: 503 });
+      if (mode === 'unknown')
+        return new Response('Bearer fixture-response-secret', { status: 503 });
       return reply({ content: [{ type: 'text', text: 'fixture-content-secret' }] });
     },
   });
@@ -145,7 +146,13 @@ test('idle session loss and real recovery appear in the offline report without s
     delivery: 'not_sent',
   });
   expect(result.findings.some(({ check }) => check === 'tool_failure')).toBe(true);
-  const observations = result.timeline.filter(({ type }) => type === 'mcp.observation');
+  const allObservations = result.timeline.filter(({ type }) => type === 'mcp.observation');
+  const observations = allObservations.filter(({ observations }) => !observations['httpMethod']);
+  expect(
+    allObservations.find(({ observations }) => observations['httpMethod'] === 'GET'),
+  ).toMatchObject({
+    observations: { code: 404, responseExcerpt: '' },
+  });
   expect(observations.map(({ observations: data }) => data['reason'])).toEqual([
     'connecting',
     'connected',

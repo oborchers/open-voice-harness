@@ -230,7 +230,7 @@ test('a direct call joining on page two keeps its handler and its own permission
   const app = launch(f.options);
   await app.mcp.discover('remote');
   await f.peer.expire(() => app.mcp.list());
-  expect(app.tools.definitions().map(({ name }) => name)).not.toContain('remote__echo');
+  expect(app.tools.definitions().map(({ name }) => name)).toContain('remote__echo');
   f.peer.catalog([tool('first'), tool('echo')]);
   const release = Promise.withResolvers<void>();
   let page = 0;

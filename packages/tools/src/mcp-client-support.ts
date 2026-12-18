@@ -6,16 +6,76 @@ import {
   StreamableHTTPError,
 } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { UnauthorizedError } from '@modelcontextprotocol/sdk/client/auth.js';
-import { McpError, ErrorCode } from '@modelcontextprotocol/sdk/types.js';
+import {
+  McpError,
+  ErrorCode,
+  ToolListChangedNotificationSchema,
+  ResourceListChangedNotificationSchema,
+  ResourceUpdatedNotificationSchema,
+  PromptListChangedNotificationSchema,
+} from '@modelcontextprotocol/sdk/types.js';
 import type {
   ForwardedAttachment,
   JsonValue,
   McpContextInput,
+  McpRuntime,
   UserTranscriptProof,
 } from '@ovh/core/contracts';
 import type { DiagnosticAttempt } from './mcp-diagnostic-context';
 
 export class McpBackoff extends Error {}
+
+/** A direct HTTP 404 rejected a request carrying an established session ID. */
+export class McpSessionRejected extends StreamableHTTPError {
+  constructor() {
+    super(404, 'MCP POST rejected by expired session');
+  }
+}
+
+/** Preserve proof of a rejected POST separately from failure to resume an accepted response. */
+export function sessionAwareFetch(fetch: McpRuntime['fetch']): McpRuntime['fetch'] {
+  return async (url, init, limits) => {
+    const response = await fetch(url, init, limits);
+    if (
+      response.status === 404 &&
+      init?.method === 'POST' &&
+      new Headers(init.headers).has('mcp-session-id')
+    ) {
+      await response.body?.cancel();
+      throw new McpSessionRejected();
+    }
+    return response;
+  };
+}
+
+export function rejectedSessionRequest(error: unknown): boolean {
+  return error instanceof McpSessionRejected;
+}
+
+export function watchMcpCatalog(
+  client: Client,
+  changes: { tools: number; resources: number; prompts: number },
+  onToolsChanged: () => void,
+): void {
+  const capabilities = client.getServerCapabilities();
+  if (capabilities?.tools?.listChanged)
+    client.setNotificationHandler(ToolListChangedNotificationSchema, () => {
+      changes.tools++;
+      onToolsChanged();
+    });
+  if (capabilities?.prompts?.listChanged)
+    client.setNotificationHandler(PromptListChangedNotificationSchema, () => {
+      changes.prompts++;
+    });
+  if (capabilities?.resources?.listChanged)
+    client.setNotificationHandler(ResourceListChangedNotificationSchema, () => {
+      changes.resources++;
+    });
+  if (capabilities?.resources?.subscribe)
+    client.setNotificationHandler(ResourceUpdatedNotificationSchema, () => {
+      changes.resources++;
+    });
+}
 
 export function unsupportedDiscovery(error: unknown): boolean {
   if (error instanceof McpError)

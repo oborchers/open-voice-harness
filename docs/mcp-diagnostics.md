@@ -4,7 +4,11 @@
 owning conversation's timeline, including periods without voice output. Each
 observation has a timestamp, configured server name, transport, previous and
 current cached state, phase and observed reason. Observed exceptions carry a fixed error class and an
-HTTP or protocol code when available. Closure alone has neither.
+HTTP or protocol code when available. Failed HTTP exchanges also record `httpMethod`,
+`rpcMethod` for a JSON-RPC request, `sessionIdHash` when a session header was sent,
+and `responseExcerpt` with at most 300 characters after credential redaction.
+Diagnostic reading stops after 4096 bytes or 100 milliseconds, whichever comes first.
+Closure alone has neither.
 
 | Observation                                                | Evidence                                                                                                                                                                                                                                                          |
 | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -40,7 +44,9 @@ the last server's delivery state. Missing evidence stays unknown. Pre-dispatch
 login refusal, local backoff, and missing routes with a known client are
 `not_sent` when an observation establishes it. Other early validation errors
 without observations stay unknown. A failure after
-dispatch remains `unknown` unless a response was observed. Never repeat an action
+dispatch remains `unknown` unless a response was observed or an HTTP 404 directly
+rejected the POST carrying an established session ID. That rejection proves the
+action was not dispatched in the expired session. Never repeat an action
 merely to discover an unknown outcome. `dispatch_started` is the handoff to the
 SDK, not a network receipt. Even a local SDK failure after handoff stays unknown.
 
@@ -50,16 +56,47 @@ observations are information until an action is blocked. A normal tool error and
 a user cancellation remain informational.
 Individual failures outside MCP are visible without delivery claims. The existing
 repeated-tool-failure rule still applies. Later recovery remains visible and does
-not erase the earlier failure. This patch does not initiate recovery. A quiet,
+not erase the earlier failure. An expired session keeps its direct tools visible. The next authorized call
+recovers the catalog internally and checks the approved definition and account
+before dispatch. A direct session-rejection HTTP 404 permits one retry in the
+same invocation after recovery. Another rejection stops with `not_sent`. A GET
+404, a dropped accepted response, HTTP 400 or HTTP 503 never proves that an
+in-flight action was not delivered and never permits its replay. A quiet,
 unavailable client stays unavailable until another operation attempts connection.
 Older logs without observations cannot reconstruct the missing cause or dispatch.
 
-These events contain no tool arguments, results, endpoints, headers, remote session
-identifiers, credentials or exception messages. The observer is optional and
-cannot change transport behavior. This adds no reconnect policy and no external
-monitoring. The deterministic proof uses only a synthetic loopback peer:
+These events never record request bodies, successful results, endpoints, headers,
+raw remote session identifiers, credentials or exception messages. HTTP error
+responses may quote request content, so their excerpts are external diagnostic
+material. The session hash supports correlation without retaining the header. The observer is optional and
+cannot change transport behavior. This adds no external monitoring. The deterministic proof uses only a synthetic loopback peer:
 
 ```sh
 bun run build
 bun test tests/integration/mcp-diagnostics.test.ts
+```
+
+## Historical HTTP 400 evidence
+
+DR-1701 (MCP-Sitzung zu verbundenen Servern läuft ab und verzögert jeden Auftrag)
+was observed in the test call on 2026-12-18. The client recorded HTTP 400, an
+exception and then HTTP 404 for the same configured server. For example, events
+150379, 150380 and 150388 occurred at 20:16:44.614, 20:16:44.615 and
+20:16:45.659 UTC. A successful tasks/get response at 20:15:55.155 UTC does not
+support a normal 30-minute idle timeout for the cached client. The old events
+retain no session identity, so they cannot prove whether both requests used the
+same server-side session.
+
+The exact historical HTTP 400 cause is no longer provable. Those events contain
+neither the HTTP method nor the response text, and the counterpart retained no
+access logs, error logs or spans. They do not establish whether the response
+came from the server or an intermediary. Session expiry does not establish
+which component caused the preceding HTTP 400. The new HTTP exchange evidence
+makes that distinction inspectable on the next occurrence.
+
+The loopback regression tests cover expiry during a call, idle-stream expiry,
+bounded retries, changed definitions and unknown outcomes without paid services:
+
+```sh
+bun test tests/integration/mcp-session-expiry.test.ts tests/integration/mcp-recovery.test.ts
 ```

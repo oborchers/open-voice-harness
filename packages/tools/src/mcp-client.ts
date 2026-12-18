@@ -5,15 +5,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { UnauthorizedError } from '@modelcontextprotocol/sdk/client/auth.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import type { RequestOptions } from '@modelcontextprotocol/sdk/shared/protocol.js';
-import {
-  McpError,
-  ErrorCode,
-  ToolListChangedNotificationSchema,
-  ResourceListChangedNotificationSchema,
-  ResourceUpdatedNotificationSchema,
-  PromptListChangedNotificationSchema,
-  type Tool,
-} from '@modelcontextprotocol/sdk/types.js';
+import { McpError, ErrorCode, type Tool } from '@modelcontextprotocol/sdk/types.js';
 import type {
   JsonValue,
   McpContextInput,
@@ -29,12 +21,15 @@ import {
   failureReason,
   handOff,
   sessionExpired,
+  sessionAwareFetch,
+  watchMcpCatalog,
+  McpSessionRejected,
   unsupportedDiscovery,
   McpBackoff,
   type CallScope,
   type DispatchOptions,
 } from './mcp-client-support';
-import { mcpCallEvidence, mcpFailureEvidence } from './mcp-observation';
+import { mcpCallEvidence, mcpCallFailure, mcpFailureEvidence } from './mcp-observation';
 import {
   DiagnosticContext,
   correlation,
@@ -43,6 +38,7 @@ import {
   type DiagnosticAttempt,
 } from './mcp-diagnostic-context';
 import { mcpMessageBytes } from './mcp-limits';
+import { mcpHttpDiagnostics } from './mcp-http-diagnostics';
 import { McpOAuth, type McpLogin } from './mcp-oauth';
 import { JulyClient, julyHeaders, reuseStdio } from './mcp-july';
 import {
@@ -84,10 +80,7 @@ export class McpClient {
   }
   private observation(
     phase: McpObservation['phase'],
-    evidence: Pick<
-      McpObservation,
-      'reason' | 'delivery' | 'code' | 'errorClass' | 'callId' | 'method' | 'traceId' | 'spanId'
-    >,
+    evidence: Omit<McpObservation, 'server' | 'transport' | 'previousState' | 'state' | 'phase'>,
     previousState = this.status,
   ): void {
     try {
@@ -169,7 +162,16 @@ export class McpClient {
     const oauth = this.oauth;
     return new StreamableHTTPClientTransport(new URL(config.url), {
       requestInit: { headers },
-      fetch: julyHeaders(oauth ? oauth.fetch : this.requestFetch),
+      fetch: julyHeaders(
+        sessionAwareFetch(
+          mcpHttpDiagnostics(oauth ? oauth.fetch : this.requestFetch, {
+            scheduler: this.runtime.scheduler,
+            hash: (text) => this.runtime.digest.hash(text),
+            redact: (text) => redactDiagnostic(oauth?.redact(text) ?? text, this.secrets),
+            observe: (event) => this.observation('transport', event),
+          }),
+        ),
+      ),
     });
   }
   private captureStderr(transport: StdioClientTransport): void {
@@ -189,27 +191,13 @@ export class McpClient {
       .on('end', flush);
   }
   private watch(client: Client): void {
-    const capabilities = client.getServerCapabilities();
-    if (capabilities?.tools?.listChanged)
-      client.setNotificationHandler(ToolListChangedNotificationSchema, () => {
-        this.changes.tools++;
-        this.observation('catalog', { reason: 'catalog_changed' });
-        this.warmed = undefined;
-        this.onToolsChanged?.();
-      });
-    if (capabilities?.prompts?.listChanged)
-      client.setNotificationHandler(PromptListChangedNotificationSchema, () => {
-        this.changes.prompts++;
-      });
-    if (capabilities?.resources?.listChanged)
-      client.setNotificationHandler(ResourceListChangedNotificationSchema, () => {
-        this.changes.resources++;
-      });
-    if (capabilities?.resources?.subscribe)
-      client.setNotificationHandler(ResourceUpdatedNotificationSchema, () => {
-        this.changes.resources++;
-      });
+    watchMcpCatalog(client, this.changes, () => {
+      this.observation('catalog', { reason: 'catalog_changed' });
+      this.warmed = undefined;
+      this.onToolsChanged?.();
+    });
   }
+
   private observe(client: Client, transport: Transport): void {
     client.onclose = () => {
       if (this.client === client)
@@ -220,12 +208,14 @@ export class McpClient {
     client.onerror = (error) => {
       if (this.client === client && sessionExpired(error, transport)) {
         this.expired.add(client);
-        this.changes.tools++;
         this.warmed = undefined;
-        this.onToolsChanged?.();
-        this.failure(error, 'transport', mcpFailureEvidence(error, true));
+        const previousState = this.status;
+        this.status = 'unavailable';
+        this.observation('transport', mcpFailureEvidence(error, true), previousState);
+        // Keep the catalog callable and let pending POSTs settle before reconnecting.
+        if (!(error instanceof McpSessionRejected)) this.disconnect();
         this.retryAt = 0;
-      } else if (this.client === client) {
+      } else if (this.client === client && !this.expired.has(client)) {
         this.observation('transport', mcpFailureEvidence(error));
       }
     };
@@ -233,6 +223,7 @@ export class McpClient {
   private async connect(signal?: AbortSignal): Promise<Client> {
     signal?.throwIfAborted();
     if (!this.connecting) this.syncGrant();
+    if (this.client && this.expired.has(this.client)) this.disconnect();
     if (this.client) return this.client;
     if (!this.connecting) {
       if (this.status === 'needs auth') throw new UnauthorizedError();
@@ -415,13 +406,15 @@ export class McpClient {
       this.observation('call', { reason: 'response_received', delivery: 'responded', ...tied });
       return this.redact(result);
     } catch (error) {
-      const evidence = mcpCallEvidence(error, signal, !!client && this.expired.has(client));
-      this.observation('call', {
-        ...evidence,
-        delivery: dispatched ? 'unknown' : 'not_sent',
-        ...tied,
-      });
+      const { rejected, ...evidence } = mcpCallFailure(
+        error,
+        signal,
+        !!client && this.expired.has(client),
+        dispatched,
+      );
+      this.observation('call', { ...evidence, ...tied });
       signal?.throwIfAborted();
+      if (rejected) throw new McpSessionRejected();
       if (!client) return { status: this.status, delivery: 'not_sent' };
       if (error instanceof McpError && !transportErrors.has(error.code))
         return this.redact({ status: 'failed', reason: error.message });

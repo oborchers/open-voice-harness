@@ -1117,7 +1117,7 @@ export interface Agent {
   data: JsonValue;
 }
 /**
- * Local MCP evidence only. No payloads, endpoints, headers, session identifiers or exception text. State is cached client state, not a connectivity probe. Dispatch evidence is not remote delivery proof.
+ * Local MCP evidence. HTTP failures include request methods, a session ID hash and a redacted response excerpt. No endpoints, headers, raw session identifiers or credentials. State is cached client state, not a connectivity probe. Dispatch evidence is not remote delivery proof.
  *
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "McpObservation".
@@ -1157,6 +1157,10 @@ export interface McpObservation {
   delivery?: "not_sent" | "unknown" | "responded";
   errorClass?: "http" | "protocol" | "authorization" | "timeout" | "exception" | "unknown";
   code?: number;
+  httpMethod?: string;
+  rpcMethod?: string;
+  sessionIdHash?: string;
+  responseExcerpt?: string;
   /**
    * Set only for a status check made by the settings page or a saved-connection check. Such a check uses its own short-lived client, not the conversation's connection.
    */

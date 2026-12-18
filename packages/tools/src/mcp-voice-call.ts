@@ -4,16 +4,18 @@ import type {
   McpTaskPort,
   McpTaskTarget,
   UserTranscriptProof,
+  ToolExecutionContext,
 } from '@ovh/core/contracts';
 import { mcpTaskReceipt } from './mcp-july';
 import { retryableArguments } from './mcp-recovery';
+import { ownership } from './mcp-client-support';
 import type { McpRoute } from './mcp-projection';
 
 export function fields(value: JsonValue | undefined): Record<string, JsonValue> {
   return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 }
 
-export interface VoiceCall {
+interface VoiceCall {
   callId: string;
   input: JsonValue;
   signal?: AbortSignal | undefined;
@@ -31,7 +33,7 @@ export interface VoiceCall {
  * clears the entry, because nothing was sent. Once the request has left, an abort leaves the
  * entry for recovery to repeat with the same key.
  */
-export async function callForVoice(
+async function callForVoice(
   journal: McpTaskPort,
   route: Pick<McpRoute, 'server' | 'tool' | 'schema' | 'validate'>,
   { callId, input, signal, userTranscript, conversationId, attachments, handOver }: VoiceCall,
@@ -78,4 +80,19 @@ export async function callForVoice(
     signal?.removeEventListener('abort', onAbort);
     if (!sent || !signal?.aborted) journal.settleDispatch(callId, retry);
   }
+}
+
+/** Both execution paths retain the original call identity during session recovery. */
+export function callMcpRoute(
+  route: McpRoute,
+  input: JsonValue,
+  signal: AbortSignal | undefined,
+  context: ToolExecutionContext,
+  tasks?: McpTaskPort,
+): Promise<JsonValue> {
+  const userTranscript = route.server.transcriptProofEnabled ? context.userTranscript : undefined;
+  const options = { userTranscript, ...ownership(context), handOver: context.handOver };
+  return context.voiceCallId && tasks
+    ? callForVoice(tasks, route, { ...options, callId: context.voiceCallId, input, signal })
+    : route.server.call(route.tool, input, signal, { ...options, callId: context.invocationId });
 }
