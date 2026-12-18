@@ -82,6 +82,7 @@ export class VoiceAnswerFollowup {
     const { live, profile, scheduler, store, sessionId } = this.options;
     const turn = voiceTurnRecovery(store, sessionId).user(event);
     if (turn === undefined) return;
+    if (turn !== this.recoveryTurn) this.userTurn = false;
     this.recoveryTurn = turn;
     this.playback = false;
     this.playbackExpiry?.();
