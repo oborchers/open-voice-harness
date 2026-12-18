@@ -232,6 +232,30 @@ for (const mode of ['responses', 'client']) {
           response: 'Long answer',
         });
         expect(f.spoken).toEqual(['Long answer']);
+        const commentary = appends().filter(
+          (frame) => frame['type'] === 'session.commentary.append',
+        );
+        const restored = commentary
+          .map((frame) => {
+            const envelope = JSON.parse(String(frame['content'])) as { external: { text: string } };
+            return envelope.external.text;
+          })
+          .join('');
+        const delivered = JSON.parse(restored) as {
+          quote: string;
+          callerInput: { external: { source: string; kind: string; text: string } };
+        };
+        expect(delivered.quote).toBe('Long answer');
+        expect(delivered.callerInput.external).toMatchObject({
+          source: 'user:typed',
+          kind: 'typed',
+        });
+        expect(JSON.parse(delivered.callerInput.external.text)).toEqual({
+          text: caption,
+          attachments: [{ kind: 'image', name: 'image.png', mediaType: 'image/png' }],
+        });
+        expect(JSON.stringify(commentary)).not.toContain('YWJj');
+
         expect(JSON.stringify(appends())).not.toContain('responsePending');
         expect(
           JSON.stringify(

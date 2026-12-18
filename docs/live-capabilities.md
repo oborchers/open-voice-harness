@@ -309,7 +309,9 @@ avoids an extra spoken turn before the completed answer. GPT-Live's
 [thinking append][openai-wire] accepts silent context but can influence speech;
 it is not a guarantee of silence. The text model still receives the caption,
 image bytes and conversation history. The completed answer uses the existing
-spoken back-channel. `typed-route.test.ts` blocks the text answer and checks
+spoken back-channel. Its payload also carries the caller’s text and attachment
+names and media types as a separate external quote, without image bytes.
+The profile instructs Live to retain that context and speak only the answer. `typed-route.test.ts` blocks the text answer and checks
 both delegation modes with no caption, a short caption and a longer caption.
 The fake peer echoes any pending-image append, so the test also detects the
 extra output rather than relying on a cooperative model.
