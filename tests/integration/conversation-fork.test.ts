@@ -331,7 +331,7 @@ test('WebRTC respects storage disabled by the provider even if the request enabl
 });
 
 test('the fork appends the prefix that the provider never received at the previous startup', async () => {
-  const f = fixture('websocket', 8300);
+  const f = fixture('websocket', 8200);
   try {
     const history = 'older chunk '.repeat(4000) + 'last saved part';
     typed(f, history);
