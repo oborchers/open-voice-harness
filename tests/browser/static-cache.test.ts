@@ -1,9 +1,50 @@
 import { expect, test } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, type Page } from 'playwright';
 import { startTestRuntime } from '../fixtures/runtime';
+import { webAsset } from '../../packages/server/src/platform/assets';
+
+test('opening the same page after an update fetches the new build despite a warm cache', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'ovh-browser-update-'));
+  const publish = (text: string) => {
+    const script = `document.body.textContent = ${JSON.stringify(text)}`;
+    const version = createHash('sha256').update(script).digest('hex');
+    writeFileSync(join(root, 'client.js'), script);
+    writeFileSync(join(root, 'meta.json'), JSON.stringify({ sourceVersion: version }));
+    writeFileSync(
+      join(root, 'index.html'),
+      `<!doctype html><body><script src="/assets/${version}/client.js"></script>`,
+    );
+    return version;
+  };
+  const server = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    fetch: async (request) =>
+      (await webAsset(request, root)) ?? new Response('Not found', { status: 404 }),
+  });
+  const browser = await chromium.launch();
+  const page = await browser.newPage();
+  try {
+    const first = publish('First build');
+    expect((await page.goto(server.url.href))!.headers()['cache-control']).toBe('no-store');
+    await page.getByText('First build', { exact: true }).waitFor();
+    const second = publish('Updated build');
+    expect(second).not.toBe(first);
+    await page.goto(server.url.href);
+    await page.getByText('Updated build', { exact: true }).waitFor();
+    const entries = await resources(page);
+    expect(entries.some((entry) => entry.name.includes(second) && entry.bytes > 0)).toBe(true);
+    expect(entries.some((entry) => entry.name.includes(first))).toBe(false);
+  } finally {
+    await browser.close();
+    await server.stop(true);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 async function voiceDownloaded(page: Page) {
   await page.waitForFunction(
