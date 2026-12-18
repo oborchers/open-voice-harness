@@ -590,3 +590,15 @@ test('attachments are named after a reload so they can be chosen again, and are 
   await click('Dismiss attachment reminder');
   expect(page()).not.toContain('Attach again');
 });
+
+test('a damaged stored draft is ignored', async () => {
+  sessionStorage.setItem('ovh.draft.' + conversationId(2), '{"text":3}');
+  const app = fakes();
+  await render(app);
+  await click('Release notes');
+  expect(labelled<HTMLTextAreaElement>('Message').value).toBe('');
+  sessionStorage.setItem('ovh.draft.' + conversationId(2), 'not json');
+  await click('New conversation');
+  await click('Release notes');
+  expect(labelled<HTMLTextAreaElement>('Message').value).toBe('');
+});

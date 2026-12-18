@@ -73,9 +73,9 @@ export function useDraft(
   // A conversation shown for the first time takes back what a reload left in this tab.
   if (!(name in latest.current))
     latest.current = { ...latest.current, [name]: restore(name, env.uuid()) };
-  const slot = latest.current[name] ?? blank;
+  const slot = latest.current[name]!;
   const change = (next: (slot: Slot) => Slot) => {
-    const changed = next(latest.current[name] ?? blank);
+    const changed = next(latest.current[name]!);
     latest.current = { ...latest.current, [name]: changed };
     keep(name, changed);
     setSlots(latest.current);
