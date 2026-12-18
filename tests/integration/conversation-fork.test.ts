@@ -331,6 +331,9 @@ test('WebRTC respects storage disabled by the provider even if the request enabl
 });
 
 test('the fork appends the prefix that the provider never received at the previous startup', async () => {
+  // The window is the measured startup size (instructions, state brief, tools) plus a few tokens.
+  // Token estimates are deterministic, so the test does not flake. It fails on purpose once new
+  // instruction text grows the startup size past 8200 (DR-1634). Shorten the text before raising it.
   const f = fixture('websocket', 8200);
   try {
     const history = 'older chunk '.repeat(4000) + 'last saved part';
