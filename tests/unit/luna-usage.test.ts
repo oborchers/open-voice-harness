@@ -84,13 +84,41 @@ test('Luna rates apply only to the official endpoint and preserve explicit rates
 });
 
 test('Luna rates distinguish the long-context boundary and unknown usage', async () => {
-  const { lunaPrice } = await import('../../packages/live/src/openai-pricing');
-  expect(lunaPrice('gpt-6-luna', 272_000, 1_000)?.usd).toBeCloseTo(0.0277, 10);
-  expect(lunaPrice('gpt-6-luna', 272_001, 1_000)?.usd).toBeCloseTo(0.0551502, 10);
-  expect(lunaPrice('gpt-6-luna', 100, 10, 20, 10)?.usd).toBeCloseTo(0.00001345, 10);
-  expect(lunaPrice('gpt-6-luna', 0, 0)?.usd).toBe(0);
-  expect(lunaPrice('gpt-6-luna', undefined, 0)).toBeUndefined();
-  expect(lunaPrice('gpt-6-luna', 0, undefined)).toBeUndefined();
-  expect(lunaPrice('gpt-6-luna', -1, 0)).toBeUndefined();
-  expect(lunaPrice('gpt-6-luna', 1, 0, 2)).toBeUndefined();
+  const { openAiPrice } = await import('../../packages/live/src/openai-pricing');
+  expect(openAiPrice('gpt-6-luna', 272_000, 1_000)?.usd).toBeCloseTo(0.0277, 10);
+  expect(openAiPrice('gpt-6-luna', 272_001, 1_000)?.usd).toBeCloseTo(0.0551502, 10);
+  expect(openAiPrice('gpt-6-luna', 100, 10, 20, 10)?.usd).toBeCloseTo(0.00001345, 10);
+  expect(openAiPrice('gpt-6-luna', 0, 0)?.usd).toBe(0);
+  expect(openAiPrice('gpt-6-luna', undefined, 0)).toBeUndefined();
+  expect(openAiPrice('gpt-6-luna', 0, undefined)).toBeUndefined();
+  expect(openAiPrice('gpt-6-luna', -1, 0)).toBeUndefined();
+  expect(openAiPrice('gpt-6-luna', 1, 0, 2)).toBeUndefined();
+});
+
+test.each([
+  ['gpt-6-luna', 0.061],
+  ['gpt-6.1-terra', 0.605],
+  ['gpt-6.2-sol', 1.21],
+  ['gpt-6.3-astra', 4.84],
+  ['gpt-6-astra', 6.1],
+  ['gpt-6.2-astra', 4.84],
+  ['gpt-6.1-sol', 1.21],
+  ['gpt-6-sol', 1.22],
+])(
+  'standard OpenAI rates cover the selectable model and its dated snapshot: %s',
+  async (model, expected) => {
+    const { openAiPrice } = await import('../../packages/live/src/openai-pricing');
+    expect(openAiPrice(model, 200_000, 100_000, 100_000)?.usd).toBeCloseTo(expected, 10);
+    expect(openAiPrice(`${model}-2026-12-01`, 200_000, 100_000, 100_000)?.usd).toBeCloseTo(
+      expected,
+      10,
+    );
+  },
+);
+
+test('unknown models and undated model variants retain an unavailable price', async () => {
+  const { openAiPrice } = await import('../../packages/live/src/openai-pricing');
+  expect(openAiPrice(undefined, 1, 1)).toBeUndefined();
+  expect(openAiPrice('gpt-6-luna-preview', 1, 1)).toBeUndefined();
+  expect(openAiPrice('gpt-6.4-astra', 1, 1)).toBeUndefined();
 });

@@ -2,7 +2,7 @@ import type { LanguageModelUsage } from 'ai';
 import type { ModelConfig, ModelHttp, ModelUsageObserver } from '@ovh/core/contracts';
 import { cachedModelRates, openRouter } from './model-capabilities';
 import { number, object } from './protocol';
-import { lunaPrice } from './openai-pricing';
+import { openAiPrice } from './openai-pricing';
 
 export function trackModelUsage(
   config: ModelConfig,
@@ -53,7 +53,7 @@ export function trackModelUsage(
         (!config.base_url || config.base_url.replace(/\/$/, '') === 'https://api.openai.com/v1') &&
         config.input_cost_per_token === undefined &&
         config.output_cost_per_token === undefined
-          ? lunaPrice(
+          ? openAiPrice(
               config.model,
               inputTokens,
               outputTokens,

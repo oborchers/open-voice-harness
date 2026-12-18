@@ -93,17 +93,29 @@ restarts and conversation and diagnostic history cleanup. It is local to the
 runtime database. The report performs no currency conversion or budget
 enforcement.
 
-## GPT-6 Luna estimates
+## OpenAI model estimates
 
-For direct OpenAI text requests and GPT-Live hosted Responses using exactly
-`gpt-6-luna`, OVH estimates standard token charges from the
-[official model rates](https://developers.openai.com/api/docs/models/gpt-6-luna),
-checked 2026-12-18. Per million tokens, input costs USD 0.10, cache reads USD 0.01,
-cache writes USD 0.125 and output USD 0.50. Requests above 272,000 input tokens
-multiply input and cache rates by two and output rates by 1.5. Output includes
-reasoning tokens. Explicit text rates take precedence. Other endpoints and
-models retain their configured or catalog rates. These estimates do not
-reconcile processing-mode or regional premiums with the provider invoice.
+For direct OpenAI text requests and GPT-Live hosted Responses, OVH estimates
+standard token charges for the following models and their dated snapshot IDs.
+All rates were checked on 2026-12-18. Values are USD per million tokens.
+
+| Model         | Input | Cached input | 30-minute cache write | Output | Official source                                                      |
+| ------------- | ----- | ------------ | --------------------- | ------ | -------------------------------------------------------------------- |
+| gpt-6-luna    | 0.10  | 0.01         | 0.125                 | 0.50   | [Pricing](https://developers.openai.com/api/docs/pricing)            |
+| gpt-6.1-terra | 1     | 0.05         | 1.25                  | 5      | [Pricing](https://developers.openai.com/api/docs/pricing)            |
+| gpt-6.2-sol   | 2     | 0.10         | 2.50                  | 10     | [Pricing](https://developers.openai.com/api/docs/pricing)            |
+| gpt-6.3-astra | 8     | 0.40         | 10                    | 40     | [Pricing](https://developers.openai.com/api/docs/pricing)            |
+| gpt-6-astra   | 10    | 1            | 12.50                 | 50     | [Model](https://developers.openai.com/api/docs/models/gpt-6-astra)   |
+| gpt-6.2-astra | 8     | 0.40         | 10                    | 40     | [Model](https://developers.openai.com/api/docs/models/gpt-6.2-astra) |
+| gpt-6.1-sol   | 2     | 0.10         | 2.50                  | 10     | [Model](https://developers.openai.com/api/docs/models/gpt-6.1-sol)   |
+| gpt-6-sol     | 2     | 0.20         | 2.50                  | 10     | [Model](https://developers.openai.com/api/docs/models/gpt-6-sol)     |
+
+Requests above 272,000 input tokens multiply input and cache rates by two and
+output rates by 1.5. Output includes reasoning tokens. Explicit text rates take
+precedence. Other endpoints and models retain their configured or catalog rates.
+Models without a known rate keep their price unavailable. These standard
+estimates do not reconcile processing-mode or regional premiums, or extended
+cache-retention charges, with the provider invoice.
 
 An open voice connection reports `connection_usage_pending` until the provider
 supplies its final statement. This keeps the estimate incomplete without

@@ -244,3 +244,20 @@ test('an active connection awaits usage, a closed connection can lack final usag
     store.close();
   }
 });
+
+test('restart changes an open connection from pending to missing final usage', () => {
+  const { store, a, voice, report } = fixture();
+  try {
+    store.usage.openVoice(voice(), 0.05);
+    expect(store.usage.conversation(a, december).totals[0]?.missing).toEqual({
+      connection_usage_pending: 1,
+    });
+    store.usage.restart();
+    expect(store.usage.conversation(a, december).totals[0]?.missing).toEqual({
+      final_connection_usage_unconfirmed: 1,
+    });
+    expect(report().evidence[0]?.gap).toBe('final_connection_usage_unconfirmed');
+  } finally {
+    store.close();
+  }
+});
