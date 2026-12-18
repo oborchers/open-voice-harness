@@ -30,6 +30,16 @@ function connectionChoice(preferences: LivePreferences, model: string | undefine
   return model ? connection?.choices.find((choice) => choice.model === model) : undefined;
 }
 
+/** The level a shared call connection uses for a model, known before a conversation exists. */
+function sharedDefault(preferences: LivePreferences, model: string | undefined) {
+  const shared = reasoningSettings(preferences.settings);
+  if (!shared?.sharesTyped || !model) return undefined;
+  const set = shared.adapter.defaults[shared.effort.key] ?? shared.adapter.values[shared.effort.key];
+  if (typeof set === 'string' && set !== 'provider-default') return set;
+  const known = shared.effort.optionsBy?.defaults ?? {};
+  return Object.hasOwn(known, model) && known[model] !== 'provider-default' ? known[model] : undefined;
+}
+
 /** The efforts a model supports, known before a conversation exists. */
 function effortsOf(preferences: LivePreferences, model: string | undefined) {
   const listed = connectionChoice(preferences, model)?.efforts;
@@ -51,7 +61,8 @@ export function pickerSelection(preferences: LivePreferences) {
   const defaultEffort = current
     ? current.defaultEffort
     : ((model === connection?.model ? connection?.inheritedEffort : undefined) ??
-      connectionChoice(preferences, model)?.defaultEffort);
+      connectionChoice(preferences, model)?.defaultEffort ??
+      sharedDefault(preferences, model));
   const effortOverride = current ? current.reasoningEffort : (choice.pendingEffort ?? undefined);
   return {
     choice,
@@ -120,7 +131,6 @@ export function TextModelPanel({
       <CatalogStatus
         preferences={preferences}
         unavailable={textCatalogProblem(preferences)}
-        empty={selection.options.length ? undefined : 'No alternative text models are available.'}
       />
       <ChoiceStatus choice={choice} />
       <ModelOptions selection={selection} />
