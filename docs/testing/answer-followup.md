@@ -1,0 +1,61 @@
+# Answer tools in the same turn
+
+A spoken promise does not return an answer or deliver a message. The Live profile
+requires the corresponding tool in the same turn, before confirming delivery.
+Only a successful tool result can support that confirmation.
+
+When a nonempty voice transcript arrives with an open back-channel question,
+the server schedules one reminder five seconds after the last transcript fragment.
+It checks that the original questions remain open and are not deferred or expired.
+The reminder includes their IDs and asks the model to check the user's actual
+words. Ambiguous answers need clarification. Unrelated turns require no answer.
+The server never selects an answer or grants approval itself.
+
+Any `ask_answer` or `message_defer` tool attempt cancels that turn's reminder,
+even if its outcome is unknown. A running tool also suppresses the reminder.
+Provider replacement and close cancel pending work. An adapter that declares
+context injection unsupported receives no reminder. Set the profile string
+`answer_followup_instructions` to an empty string to disable reminders.
+
+`live.answer_followup` records the affected message IDs and local injection
+acceptance. This event proves neither provider acceptance nor answer delivery.
+The mechanism does not detect promises in arbitrary assistant text. Forwarding
+without an open question relies on the profile instruction and tool evidence.
+
+## Offline regression
+
+Run with Bun 1.4.5 after `bun install --frozen-lockfile`:
+
+```sh
+bun test --preload ./tests/unit/preload.ts tests/unit/voice-answer-followup.test.ts
+bun run build
+bun test tests/integration/voice-answer-followup.test.ts
+```
+
+The fake provider first emits a user answer and a spoken promise without a tool.
+No answer is stored. After five seconds it receives the correction over the
+provider protocol. A subsequent `ask_answer` call traverses the real dispatcher
+and resolves the original question. No paid provider is contacted.
+
+## Pending live proof
+
+This verification uses a paid provider. Tell the owner before starting that the
+configured voice and reasoning models incur their normal usage charges. Agree on
+one short call, then inspect Usage for its actual cost. Do not run this as CI.
+
+1. Start a call in an isolated test conversation using the configured provider.
+2. Have a permitted test sender ask "Red or blue?" through the back channel.
+3. Say "Red". Verify `tool.requested` for `ask_answer` in the same turn, before
+   a spoken delivery confirmation. Read the successful result and the sender's
+   returned answer. Do not count the promise alone as delivery.
+4. Ask "Send the test feedback 'answer tool test completed' to the receiving
+   test session now." Verify the actual sending tool, including an MCP call
+   where configured, occurs in that turn before confirmation. Verify receipt in
+   the receiving session. Discovery alone does not count as sending.
+5. End the call. Record the provider, model, transport, build commit, timestamps,
+   event sequences, both tool results and actual cost. If the answer tool is
+   omitted, also record `live.answer_followup` and whether it repairs the turn.
+
+Both immediate tool calls and their successful delivery evidence remain an open
+live check until observed with a real provider. Offline tests prove the reminder
+and tool path, not that a model will always obey an instruction.
