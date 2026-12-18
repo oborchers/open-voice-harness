@@ -81,6 +81,12 @@ function useFittedWorkspace(fitted: boolean) {
   return workspace;
 }
 
+function useWorkspaceCall(ports: Ports, authorized: boolean, ws: Workspace) {
+  // The audio link can finish before the independent event stream reports the end.
+  // Reconcile on local phase changes too, and discard reads from the previous phase.
+  return titledCall(useActiveCall(ports, authorized, ws.callStatusRevision, ws.state.phase), ws);
+}
+
 export function useCallDock({
   ports,
   ws,
@@ -99,7 +105,7 @@ export function useCallDock({
   showTasks: () => void;
 }) {
   const authorized = !ws.signInRequired && (auth === 'signed-in' || auth === 'none');
-  const activeCall = titledCall(useActiveCall(ports, authorized, ws.callStatusRevision), ws);
+  const activeCall = useWorkspaceCall(ports, authorized, ws);
   useReloadDeadline(ws, activeCall, ports.env);
   const costs = costWarningNotice(useCostWarnings(ports, authorized && !costSettingsOpen));
   const reported = activeCall.call;
