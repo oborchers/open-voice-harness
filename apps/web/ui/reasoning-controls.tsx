@@ -9,7 +9,6 @@ import type {
 } from '@ovh/core/contracts';
 import { Button } from './button';
 import { SettingSelect } from './setting-select';
-import { settingSource } from './setting-source';
 import { PanelField } from './panel-field';
 import { effortLabel } from './effort-label';
 
@@ -127,104 +126,8 @@ export function CustomModel({
   );
 }
 
-function inheritEffortLabel({ adapter, effort }: ReasoningSettings, model: string) {
-  const profileEffort = adapter.defaults[effort.key];
-  const origin = adapter.defaultOrigins?.[effort.key] ?? 'defaults';
-  const fallback = knownDefault(effort, model);
-  const label = (value: typeof profileEffort) =>
-    effort.options?.find((option) => option.value === value)?.label ?? String(value);
-  if (profileEffort !== undefined && profileEffort !== providerDefault)
-    return `Inherit ${label(profileEffort)} (${settingSource(origin)})`;
-  const detail = [
-    ...(fallback !== providerDefault ? [label(fallback)] : []),
-    ...(origin !== 'defaults' ? [settingSource(origin)] : []),
-  ].join(', ');
-  return detail ? `Inherit provider default (${detail})` : 'Inherit provider default';
-}
-
-function reasoningEffortOptions(settings: ReasoningSettings, model: string) {
-  const { adapter, effort } = settings;
-  const profileEffort = adapter.defaults[effort.key];
-  const inheritDisabled =
-    typeof profileEffort === 'string' && !allowed(effort, model, profileEffort);
-  const unsupported = `Not supported by ${modelLabel(settings, model)}`;
-  const inheritLabel = inheritEffortLabel(settings, model);
-  return [
-    {
-      value: inherit,
-      label: inheritDisabled ? `${inheritLabel} (${unsupported})` : inheritLabel,
-      disabled: inheritDisabled,
-    },
-    ...(effort.options ?? []).map(({ value, label }) => {
-      const disabled = !allowed(effort, model, value);
-      return { value, label: disabled ? `${label} (${unsupported})` : label, disabled };
-    }),
-  ];
-}
-
-export function ReasoningControls({
-  settings,
-  save,
-  disabled,
-  compact = false,
-}: {
-  settings: ReasoningSettings;
-  save: Save;
-  disabled: boolean;
-  /** Inside the model panel: fixed field names, and no explanation that is always shown. */
-  compact?: boolean;
-}) {
-  const { adapter, model, effort } = settings;
-  const [editing, setEditing] = useState(false);
-  const modelValue = String(adapter.values[model.key] ?? '');
-  const listed = model.options ?? [];
-  const isCustom = !listed.some(({ value }) => value === modelValue);
-  const modelOptions = listed.map(({ value, label }) => ({ value: `model:${value}`, label }));
-  const choices = [...modelOptions, { value: custom, label: 'Enter a custom model ID…' }];
-  const effortOptions = reasoningEffortOptions(settings, modelValue);
-  if (compact) return <CompactReasoning settings={settings} save={save} disabled={disabled} />;
-  return (
-    <div className="space-y-3">
-      {settings.sharesTyped && !compact && (
-        <p className="text-xs text-muted">
-          This model and reasoning effort are shared by call reasoning and typed replies sent to the
-          text model.
-        </p>
-      )}
-      <SettingSelect
-        label={compact ? 'Model' : model.label}
-        value={editing ? custom : `model:${modelValue}`}
-        options={choices}
-        disabled={disabled}
-        change={(value) => {
-          setEditing(value === custom);
-          if (value !== custom)
-            saveReasoning(settings, { model: value.slice('model:'.length) }, save);
-        }}
-      />
-      {editing && (
-        <CustomModel
-          initial={isCustom ? modelValue : ''}
-          disabled={disabled}
-          save={(value) => {
-            setEditing(false);
-            saveReasoning(settings, { model: value }, save);
-          }}
-        />
-      )}
-      <SettingSelect
-        label={compact ? 'Thinking' : effort.label}
-        value={String(adapter.overrides[effort.key] ?? inherit)}
-        options={effortOptions}
-        disabled={disabled}
-        change={(value) => saveReasoning(settings, { effort: value }, save)}
-      />
-    </div>
-  );
-}
-
 /** The call model and thinking level inside the panel: values only, no source of a value. */
-function CompactReasoning({
+export function ReasoningControls({
   settings,
   save,
   disabled,
