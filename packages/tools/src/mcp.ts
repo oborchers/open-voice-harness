@@ -226,11 +226,8 @@ export class McpTools implements McpCall {
       return { status: 'failed', reason: 'MCP repeated cursor' };
     if (cursor === undefined) this.forget(server, this.recovery.active(server));
     const catalog = this.publish(server, page.tools);
-    this.idempotencyDiagnostics.observe(
-      server,
-      page.tools,
-      !nextCursor,
-      this.runtime.stderr ?? (() => {}),
+    this.idempotencyDiagnostics.observe(server, page.tools, !nextCursor, (name, text) =>
+      this.runtime.stderr?.(name, text),
     );
     if (!nextCursor)
       clearInvalidatedMcpRoutes(server, this.routes, this.invalidated, this.registry);
@@ -277,11 +274,8 @@ export class McpTools implements McpCall {
     const before = this.serverRoutes(server);
     this.forget(server);
     this.publish(server, result.tools, before);
-    this.idempotencyDiagnostics.observe(
-      server,
-      result.tools,
-      true,
-      this.runtime.stderr ?? (() => {}),
+    this.idempotencyDiagnostics.observe(server, result.tools, true, (name, text) =>
+      this.runtime.stderr?.(name, text),
     );
     this.completeCatalogs.add(server);
     server.changes.tools++;
