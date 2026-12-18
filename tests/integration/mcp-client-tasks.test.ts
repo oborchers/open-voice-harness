@@ -1137,6 +1137,21 @@ test('a forwarded call carries at most ten attachments, the newest ones', async 
   expect(listed.map(({ id }) => id)).toEqual(files.slice(2).map(({ id }) => id));
 }, 10000);
 
+test('outside a voice call, a forwarded call only names images shared since the last answer', async () => {
+  const app = setup({ immediate: true }, 'http', undefined, 'diagnostic_context=true');
+  await app.runtime.mcp.discover('sessions');
+  send(app, [await upload(app, 0)]);
+  send(app, [], 'assistant');
+  const fresh = await upload(app, 1);
+  send(app, [fresh]);
+  await app.runtime.tools.invoke('mcp_call', {
+    name: 'sessions__ask_session',
+    arguments: JSON.stringify(askInput),
+  });
+  const listed = callMeta(app)[attachmentsKey] as { id: string }[];
+  expect(listed.map(({ id }) => id)).toEqual([fresh.id]);
+}, 10000);
+
 test('a call without attachments or without the diagnostic switch carries no list', async () => {
   const quiet = setup(undefined, 'http', undefined, 'diagnostic_context=true');
   await ask(quiet);
