@@ -135,7 +135,7 @@ export function VoiceProvider({ settings, current, changes, navigate }: Props) {
               ? 'Checking available models…'
               : 'Refresh available models'}
           </Button>
-          {changes.catalog === 'failed' && (
+          {(changes.catalog === 'failed' || changes.catalog === 'partial') && (
             <p role="status" className="text-xs text-muted">
               Some model lists could not be refreshed. Your saved settings still apply. Try again.
             </p>
