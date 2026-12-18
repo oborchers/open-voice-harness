@@ -12,6 +12,7 @@ interface SizeFixture {
   suppress?: boolean;
   missingBase?: boolean;
   localMain?: boolean;
+  failedRead?: boolean;
 }
 
 export async function sizeRatchetFixtures(): Promise<number> {
@@ -75,13 +76,22 @@ export async function sizeRatchetFixtures(): Promise<number> {
       if (fixture.missingBase) git('update-ref', '-d', 'refs/remotes/origin/main');
       let error = '';
       try {
-        await checkSizeRatchet(env, cwd);
+        const checkEnv = fixture.failedRead
+          ? {
+              ...env,
+              PATH: `${resolve(import.meta.dir, '../tests/fixtures/size-ratchet')}:${env.PATH ?? ''}`,
+              OVH_FIXTURE_GIT: Bun.which('git') ?? '/usr/bin/git',
+            }
+          : env;
+        await checkSizeRatchet(checkEnv, cwd);
       } catch (issue) {
         error = issue instanceof Error ? issue.message : String(issue);
       }
       const marker = fixture.missingBase
         ? 'Cannot resolve check baseline'
-        : 'Production file growth rejected';
+        : fixture.failedRead
+          ? 'Size baseline unavailable'
+          : 'Production file growth rejected';
       if (fixture.fails ? !error.includes(marker) : error !== '')
         throw new Error(`Size fixture ${fixture.name}: ${error || 'unexpected acceptance'}`);
       if (fixture.suppress) {

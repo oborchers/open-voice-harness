@@ -71,5 +71,12 @@
     "lines": 450,
     "localMain": true,
     "fails": false
+  },
+  {
+    "name": "baseline blob read fails",
+    "base": 450,
+    "lines": 451,
+    "failedRead": true,
+    "fails": true
   }
 ]

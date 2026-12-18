@@ -36,6 +36,8 @@ test('lightweight counting matches ESLint blank and comment handling', async () 
   });
   for (const source of [
     '',
+    '#!/usr/bin/env bun\nexport {};\n',
+    '\uFEFF// comment\nexport {};\n',
     '// comment\n\n/* only\n * comment\n */\n',
     'import type { X } from "x";\ntype T = X;\n',
     'const a = 1; // trailing\n/* comment */ const b = 2;\n',

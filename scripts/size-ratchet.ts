@@ -1,11 +1,11 @@
-import { parser } from 'typescript-eslint';
+import { parse } from '@typescript-eslint/typescript-estree';
 import { join } from 'node:path';
 import { checkBase } from './check-base';
 import { withoutGitEnvironment } from './environment';
 
 // Match max-lines with skipBlankLines/skipComments, without typed linting or directives.
 export function sourceLines(source: string, path = 'source.ts'): number {
-  const { ast } = parser.parseForESLint(source, {
+  const ast = parse(source, {
     filePath: path,
     loc: true,
     range: true,
