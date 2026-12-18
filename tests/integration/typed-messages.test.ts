@@ -1992,6 +1992,137 @@ for (const dispatcher of [false, true]) {
   });
 }
 
+test('conversation reasoning effort applies to the next typed reply, survives restart and is dropped with an unsupported model', async () => {
+  const peer = responsesPeer();
+  peer.release();
+  const f = fixture({
+    modelSource: 'profile',
+    limits: gptTextProfile,
+    textModelHttp: (_url, init) => fetch(`${peer.url}/responses`, init),
+  });
+  type Settings = import('@ovh/core/contracts').ConversationTextModelSettings;
+  const put = async (body: object) => f.request(`${f.base}/text-model`, 'PUT', body);
+  const read = async () => (await (await f.request(`${f.base}/text-model`)).json()) as Settings;
+  const reply = async (text: string) => {
+    await f.complete((await submit(f, text)).id);
+    return peer.requests.at(-1)!.body;
+  };
+  try {
+    expect(await read()).toMatchObject({
+      model: 'gpt-6-luna',
+      effort: 'high',
+      defaultEffort: 'high',
+      efforts: ['none', 'low', 'medium', 'high', 'xhigh', 'max'],
+    });
+    expect(await read()).not.toHaveProperty('reasoningEffort');
+    expect((await reply('Profile effort'))['reasoning']).toEqual({ effort: 'high' });
+
+    const chosen = (await (await put({ reasoningEffort: 'low' })).json()) as Settings;
+    expect(chosen).toMatchObject({ reasoningEffort: 'low', effort: 'low', defaultEffort: 'high' });
+    expect((await reply('Low effort'))['reasoning']).toEqual({ effort: 'low' });
+    f.restart();
+    expect(await read()).toMatchObject({ reasoningEffort: 'low', effort: 'low' });
+    expect((await reply('After restart'))['reasoning']).toEqual({ effort: 'low' });
+
+    // A model that supports the saved effort keeps it, and the call profile stays untouched.
+    expect(await (await put({ model: 'gpt-6.2-sol' })).json()).toMatchObject({
+      model: 'gpt-6.2-sol',
+      reasoningEffort: 'low',
+    });
+    expect((await put({ reasoningEffort: 'none' })).status).toBe(400);
+    expect(await read()).toMatchObject({ reasoningEffort: 'low' });
+    expect((await put({ model: 'gpt-6-luna' })).status).toBe(200);
+    expect((await put({ reasoningEffort: 'none' })).status).toBe(200);
+    const switched = (await (await put({ model: 'gpt-6.2-sol' })).json()) as Settings;
+    expect(switched).toMatchObject({ model: 'gpt-6.2-sol', effort: 'high' });
+    expect(switched).not.toHaveProperty('reasoningEffort');
+
+    expect((await put({})).status).toBe(400);
+    expect((await put({ reasoningEffort: null })).status).toBe(200);
+    expect((await reply('Default again'))['reasoning']).toEqual({ effort: 'high' });
+  } finally {
+    f.close();
+    peer.close();
+  }
+});
+
+test('a combined model and effort change validates against the new effort, not the profile effort', async () => {
+  const peer = responsesPeer();
+  peer.release();
+  const f = fixture({
+    modelSource: 'profile',
+    limits: gptTextProfile.replace('"high"', '"none"'),
+    textModelHttp: (_url, init) => fetch(`${peer.url}/responses`, init),
+  });
+  const put = (body: object) => f.request(`${f.base}/text-model`, 'PUT', body);
+  try {
+    expect((await put({ model: 'gpt-6.2-sol' })).status).toBe(400);
+    const both = await put({ model: 'gpt-6.2-sol', reasoningEffort: 'low' });
+    expect(both.status).toBe(200);
+    expect(await both.json()).toMatchObject({ model: 'gpt-6.2-sol', reasoningEffort: 'low' });
+    await f.complete((await submit(f, 'Combined')).id);
+    expect(peer.requests.at(-1)!.body['reasoning']).toEqual({ effort: 'low' });
+    expect(f.runtime.config.values.profile.live.adapters?.['gpt-live']).toMatchObject({
+      responsesEffort: 'none',
+    });
+  } finally {
+    f.close();
+    peer.close();
+  }
+});
+
+for (const configured of [true, false]) {
+  test(`dispatcher effort choice replaces ${configured ? 'the configured' : 'an unset'} profile effort and restores it`, async () => {
+    const peer = responsesPeer();
+    peer.release();
+    const f = fixture({
+      modelSource: 'profile',
+      limits: `[profile.dispatcher]
+adapter = "openai"
+model = "gpt-6-luna"
+api_key = "env:DISPATCHER_KEY"
+${configured ? 'reasoning_effort = "high"' : ''}`,
+      textModelHttp: (_url, init) => fetch(`${peer.url}/responses`, init),
+    });
+    const put = (body: object) => f.request(`${f.base}/text-model`, 'PUT', body);
+    try {
+      expect((await put({ reasoningEffort: 'low' })).status).toBe(200);
+      await f.complete((await submit(f, 'Chosen')).id);
+      expect(peer.requests.at(-1)!.body['reasoning']).toEqual({ effort: 'low' });
+      expect((await put({ reasoningEffort: null })).status).toBe(200);
+      await f.complete((await submit(f, 'Restored')).id);
+      expect(peer.requests.at(-1)!.body['reasoning']).toEqual(
+        configured ? { effort: 'high' } : undefined,
+      );
+    } finally {
+      f.close();
+      peer.close();
+    }
+  });
+}
+
+test('a connection without a capability entry offers no effort and never sends one', async () => {
+  const peer = responsesPeer();
+  peer.release();
+  const f = fixture({
+    modelSource: 'profile',
+    limits: dispatcherTextProfile,
+    textModelHttp: (_url, init) => fetch(`${peer.url}/responses`, init),
+  });
+  try {
+    const settings = (await (await f.request(`${f.base}/text-model`)).json()) as object;
+    expect(settings).not.toHaveProperty('efforts');
+    const refused = await f.request(`${f.base}/text-model`, 'PUT', { reasoningEffort: 'high' });
+    expect(refused.status).toBe(400);
+    expect(await refused.text()).toContain('does not support reasoning effort');
+    await f.complete((await submit(f, 'No effort')).id);
+    expect(peer.requests.at(-1)!.body).not.toHaveProperty('reasoning');
+  } finally {
+    f.close();
+    peer.close();
+  }
+});
+
 test('a removed text connection retains its conversation choice and allows resetting it', async () => {
   const peer = responsesPeer();
   const f = fixture({
@@ -2017,6 +2148,37 @@ test('a removed text connection retains its conversation choice and allows reset
     expect((await f.request(`${f.base}/text-model`, 'PUT', { model: null })).status).toBe(200);
     expect(await (await f.request(`${f.base}/text-model`)).json()).not.toHaveProperty('override');
     expect(peer.requests).toHaveLength(0);
+  } finally {
+    f.close();
+    peer.close();
+  }
+});
+
+test('a saved reasoning effort can be cleared after its text connection is removed', async () => {
+  const peer = responsesPeer();
+  const f = fixture({
+    modelSource: 'profile',
+    limits: gptTextProfile,
+    textModelHttp: (_url, init) => fetch(`${peer.url}/responses`, init),
+  });
+  try {
+    const put = (body: object) => f.request(`${f.base}/text-model`, 'PUT', body);
+    expect((await put({ model: 'gpt-6.1-terra', reasoningEffort: 'low' })).status).toBe(200);
+    writeFileSync(
+      join(f.home, 'config.toml'),
+      'config_version=1\n[profile.live]\nadapter="fake"\n',
+    );
+    f.restart();
+    expect(await (await f.request(`${f.base}/text-model`)).json()).toMatchObject({
+      override: 'gpt-6.1-terra',
+      reasoningEffort: 'low',
+      selectable: false,
+    });
+    const cleared = await put({ reasoningEffort: null });
+    expect(cleared.status).toBe(200);
+    const after = (await cleared.json()) as object;
+    expect(after).not.toHaveProperty('reasoningEffort');
+    expect(after).toMatchObject({ override: 'gpt-6.1-terra' });
   } finally {
     f.close();
     peer.close();

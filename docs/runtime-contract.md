@@ -188,6 +188,8 @@ Version 15 adds personal inbox read preferences keyed by the source record and
 exact outcome revision. Earlier records start unknown, later records unread.
 Deleting a source cascades its preference without changing message evidence.
 Version 16 adds an index for reading the latest inbox change of a snapshot.
+Version 17 stores the reasoning effort for typed replies separately for each
+conversation. It only adds a table; existing data stays as it is.
 
 OVH rejects newer versions and unversioned databases with existing schema objects.
 The error reports the database path and the found and expected versions. The

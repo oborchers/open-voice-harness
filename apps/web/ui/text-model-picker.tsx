@@ -3,6 +3,7 @@ import { RadioGroup } from 'radix-ui';
 import type { LivePreferences } from './live-preferences';
 import { reasoningSettings } from './reasoning-controls';
 import { Button } from './button';
+import { effortLabel } from './effort-label';
 
 const inherited = 'conversation-default';
 
@@ -43,7 +44,12 @@ export function pickerSelection(preferences: LivePreferences) {
 export type Selection = ReturnType<typeof pickerSelection>;
 
 export function hasTextChoice(selection: Selection) {
-  return !!selection.model || selection.choice.loading || !!selection.choice.problem;
+  return (
+    !!selection.model ||
+    selection.choice.loading ||
+    !!selection.choice.problem ||
+    !!selection.choice.value?.reasoningEffort
+  );
 }
 
 export function textLabel(selection: Selection) {
@@ -67,6 +73,7 @@ export function TextModelPanel({
       <CatalogStatus preferences={preferences} empty={!selection.options.length} />
       <ChoiceStatus choice={selection.choice} />
       <ModelOptions selection={selection} />
+      <EffortOptions selection={selection} />
       {selection.override && (
         <p className="break-words text-xs text-muted">
           Current conversation choice: {selection.override}
@@ -125,6 +132,36 @@ function ModelOptions({ selection }: { selection: Selection }) {
       {selectable &&
         options.map(({ model, label }) => <ModelOption key={model} value={model} label={label} />)}
     </RadioGroup.Root>
+  );
+}
+
+function effortDefaultLabel(defaultEffort: string | undefined) {
+  return `Use default · ${defaultEffort ? effortLabel(defaultEffort) : 'Provider default'}`;
+}
+
+/** Offered only when the chosen model supports an effort on this connection. */
+function EffortOptions({ selection }: { selection: Selection }) {
+  const { choice } = selection;
+  const value = choice.value;
+  if (!value?.efforts?.length && !value?.reasoningEffort) return null;
+  return (
+    <div className="space-y-1">
+      <p id="text-effort-label" className="text-sm font-medium">
+        Reasoning effort
+      </p>
+      <RadioGroup.Root
+        aria-labelledby="text-effort-label"
+        value={value.reasoningEffort ?? inherited}
+        onValueChange={(next) => void choice.chooseEffort(next === inherited ? null : next)}
+        disabled={choice.busy || choice.loading || !!choice.problem}
+        className="space-y-1"
+      >
+        <ModelOption value={inherited} label={effortDefaultLabel(value.defaultEffort)} />
+        {(value.efforts ?? []).map((effort) => (
+          <ModelOption key={effort} value={effort} label={effortLabel(effort)} />
+        ))}
+      </RadioGroup.Root>
+    </div>
   );
 }
 

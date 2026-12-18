@@ -10,6 +10,7 @@ import type {
 import {
   configuredTextEffort,
   hasResponsesChoices,
+  replaceTextEffort,
   sdkModelProvider,
   supportedResponsesModel,
   textReasoningModels,
@@ -38,17 +39,20 @@ export function typedModelRoute(
   live: SelectedLive | undefined,
   secrets: SecretOptions,
   http?: ModelHttp,
-  options: { track?: (config: ModelConfig) => ModelUsageObserver; model?: string } = {},
+  options: {
+    track?: (config: ModelConfig) => ModelUsageObserver;
+    model?: string;
+    effort?: string;
+  } = {},
 ) {
   const connection = textModelConnection(profile, live);
   if (!connection) return;
   const { source } = connection;
-  const config = selectedTextConfig(connection.config, options.model);
+  const config = selectedTextConfig(connection.config, options.model, options.effort);
   const { track } = options;
   if (connection.source === 'dispatcher')
     return {
-      model: config.model,
-      selectable: hasResponsesChoices(config),
+      ...textFacts(config),
       source,
       create: () =>
         sdkModelProvider({
@@ -59,8 +63,7 @@ export function typedModelRoute(
         }),
     };
   return {
-    model: config.model,
-    selectable: hasResponsesChoices(config),
+    ...textFacts(config),
     source,
     create: () =>
       sdkModelProvider({
@@ -82,22 +85,53 @@ export function typedModelRoute(
   };
 }
 
-function selectedTextConfig(base: ModelConfig, selected?: string): ModelConfig {
+/** Efforts come from the capability matrix, so only a known Responses model offers a choice. */
+function textFacts(config: ModelConfig) {
+  const known = hasResponsesChoices(config)
+    ? textReasoningModels(config).find(({ id }) => id === config.model)
+    : undefined;
+  const configured = configuredTextEffort(config)?.value;
+  const effort = configured ?? known?.default;
+  return {
+    model: config.model,
+    selectable: hasResponsesChoices(config),
+    efforts: known ? [...known.efforts] : ([] as string[]),
+    ...(effort ? { effort } : {}),
+  };
+}
+
+function selectedTextConfig(base: ModelConfig, selected?: string, effort?: string): ModelConfig {
   const config = structuredClone(base);
-  if (!selected || selected === config.model) return config;
-  const choice = textReasoningModels(config).find(({ id }) => id === selected);
-  if (!hasResponsesChoices(config) || !supportedResponsesModel(selected))
-    throw new InputError('This text connection does not support that model choice.');
-  const effort = configuredTextEffort(config)?.value;
-  if (effort && choice && !choice.efforts.some((value) => value === effort))
-    throw new InputError(
-      'This model does not support the configured reasoning effort. Choose another model or change the text settings.',
-    );
-  config.model = selected;
-  // These values describe the configured model, not an arbitrary replacement.
-  delete config.context_window_tokens;
-  delete config.input_cost_per_token;
-  delete config.output_cost_per_token;
+  if (selected && selected !== config.model) {
+    const choice = textReasoningModels(config).find(({ id }) => id === selected);
+    if (!hasResponsesChoices(config) || !supportedResponsesModel(selected))
+      throw new InputError('This text connection does not support that model choice.');
+    const configured = configuredTextEffort(config)?.value;
+    if (
+      configured &&
+      effort === undefined &&
+      choice &&
+      !choice.efforts.some((value) => value === configured)
+    )
+      throw new InputError(
+        'This model does not support the configured reasoning effort. Choose another model or change the text settings.',
+      );
+    config.model = selected;
+    // These values describe the configured model, not an arbitrary replacement.
+    delete config.context_window_tokens;
+    delete config.input_cost_per_token;
+    delete config.output_cost_per_token;
+  }
+  if (effort !== undefined) {
+    const known = hasResponsesChoices(config)
+      ? textReasoningModels(config).find(({ id }) => id === config.model)
+      : undefined;
+    if (!known?.efforts.some((value) => value === effort))
+      throw new InputError(
+        `This text connection does not support reasoning effort "${effort}" for ${config.model}.`,
+      );
+    replaceTextEffort(config, effort);
+  }
   return config;
 }
 

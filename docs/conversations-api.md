@@ -63,6 +63,20 @@ the existing connection and its credentials. Unsupported connections expose
 no alternative choices. A choice incompatible with the configured reasoning
 effort is rejected rather than silently changing the effort.
 
+### Reasoning effort for typed replies
+
+`PUT /v1/conversations/{id}/text-model` also accepts `{ "reasoningEffort": "high" }`.
+`{ "reasoningEffort": null }` restores the profile default. Omitted fields stay
+unchanged, and at least one field is required (an empty object is rejected with 400). The response lists `efforts`,
+the values the effective model supports according to the capability matrix.
+`effort` is the value in use, `defaultEffort` the value without a conversation
+choice and `reasoningEffort` the saved choice. Without a choice, and without a
+configured effort, the provider field is omitted and the provider default applies.
+A connection or model outside the matrix lists no `efforts` and rejects the choice.
+Changing the model clears a saved effort that the new model does not support. The
+effort applies to the next typed reply. Accepted messages keep theirs, and calls
+keep their own reasoning settings.
+
 The browser keeps a Home choice local until it prepares the new conversation.
 Without a choice, starting a call or sending the first message adds no preference
 write. Each newly accepted text message captures its model connection before

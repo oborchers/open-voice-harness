@@ -7,6 +7,7 @@ import type {
   ModelRoleSettings,
 } from '@ovh/core/contracts';
 import { Button } from './button';
+import { effortLabel } from './effort-label';
 import type { LivePreferences } from './live-preferences';
 import { SettingSelect } from './setting-select';
 import { settingSource } from './setting-source';
@@ -24,12 +25,6 @@ const titleNames = { off: 'Local title', text: 'Text model', summary: 'Summary m
 
 function modelSource(origin: string) {
   return origin === 'defaults' ? 'Built-in default' : settingSource(origin);
-}
-
-function effortLabel(effort: string) {
-  if (effort === 'xhigh') return 'Extra high';
-  if (effort === 'max') return 'Maximum';
-  return effort[0]!.toUpperCase() + effort.slice(1);
 }
 
 function effortDefault(effort: string | undefined) {

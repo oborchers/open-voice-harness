@@ -32,6 +32,28 @@ export function useConversationTextChoice(api: Api, viewed: string | undefined) 
   }, [api, viewed, attempt]);
   const value = stored?.id === viewed ? stored?.value : undefined;
   const problem = failure?.id === viewed ? failure?.text : undefined;
+  async function save(write: (id: string) => Promise<ConversationTextModelSettings>) {
+    const id = viewed;
+    if (!id) return;
+    revision.current++;
+    setBusy(true);
+    setFailure(undefined);
+    try {
+      const next = await write(id);
+      if (target.current === id) setStored({ id, value: next });
+    } catch (error) {
+      if (target.current === id)
+        setFailure({
+          id,
+          text:
+            error instanceof ApiError && error.reason
+              ? error.reason
+              : 'Text choice could not be saved. Try again.',
+        });
+    } finally {
+      setBusy(false);
+    }
+  }
   return {
     value,
     pending: viewed ? null : pending,
@@ -40,29 +62,12 @@ export function useConversationTextChoice(api: Api, viewed: string | undefined) 
     problem,
     reload,
     async choose(model: string | null) {
-      if (!viewed) {
-        setPending(model);
-        return;
-      }
-      revision.current++;
-      setBusy(true);
-      setFailure(undefined);
-      try {
-        const next = await api.saveConversationTextModel(viewed, model);
-        if (target.current === viewed) setStored({ id: viewed, value: next });
-      } catch (error) {
-        if (target.current === viewed)
-          setFailure({
-            id: viewed,
-            text:
-              error instanceof ApiError && error.reason
-                ? error.reason
-                : 'Text choice could not be saved. Try again.',
-          });
-      } finally {
-        setBusy(false);
-      }
+      if (!viewed) setPending(model);
+      else await save((id) => api.saveConversationTextModel(id, model));
     },
+    /** An effort needs a conversation: the model it applies to is known only there. */
+    chooseEffort: (effort: string | null) =>
+      save((id) => api.saveConversationTextEffort(id, effort)),
     prepare: (id: string) =>
       pending === null ? Promise.resolve() : api.saveConversationTextModel(id, pending),
   };

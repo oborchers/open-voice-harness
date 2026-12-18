@@ -115,6 +115,7 @@ run(['bun', 'test', 'tests/browser/call-control.test.ts']);
 run(['bun', 'test', 'tests/browser/call-dock.test.ts']);
 run(['bun', 'test', 'tests/browser/tool-groups.test.ts']);
 run(['bun', 'test', 'tests/browser/settings.test.ts']);
+run(['bun', 'test', 'tests/browser/text-effort.test.ts']);
 run(['bun', 'test', 'tests/browser/live-model-selection.test.ts']);
 run(['bun', 'test', 'tests/browser/composer-layout.test.ts']);
 run(['bun', 'test', 'tests/browser/device-settings.test.ts']);

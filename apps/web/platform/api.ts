@@ -135,6 +135,10 @@ export interface Api {
     id: string,
     model: string | null,
   ): Promise<ConversationTextModelSettings>;
+  saveConversationTextEffort(
+    id: string,
+    reasoningEffort: string | null,
+  ): Promise<ConversationTextModelSettings>;
   create(reuseEmpty?: boolean): Promise<ConversationSelection>;
   rename(id: string, title: string): Promise<Conversation>;
   resume(id: string): Promise<ConversationSelection>;
@@ -354,6 +358,7 @@ function conversationReads(
   | 'view'
   | 'conversationTextModel'
   | 'saveConversationTextModel'
+  | 'saveConversationTextEffort'
   | 'conversationUsage'
   | 'downloadAttachment'
 > &
@@ -362,6 +367,8 @@ function conversationReads(
     ...conversationFolderApi(json),
     conversationTextModel: (id) => json(`${base}/${id}/text-model`),
     saveConversationTextModel: (id, model) => json(`${base}/${id}/text-model`, 'PUT', { model }),
+    saveConversationTextEffort: (id, reasoningEffort) =>
+      json(`${base}/${id}/text-model`, 'PUT', { reasoningEffort }),
 
     inbox: readInbox(fetch, jsonResponse),
     organizeConversation: (id, change) => json(`${base}/${id}/organization`, 'PATCH', change),

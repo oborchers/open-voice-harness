@@ -20,6 +20,7 @@ export function conversationTextRoute(options: {
   return (
     reference?: TypedMessageId,
     model: string | null = store.textModels.get(session) ?? null,
+    effort: string | null = store.textEfforts.get(session) ?? null,
   ) => {
     const configured = options.profile();
     const call = options.callProfile();
@@ -36,6 +37,7 @@ export function conversationTextRoute(options: {
       options.http,
       {
         ...(model === null ? {} : { model }),
+        ...(effort === null ? {} : { effort }),
         ...(reference
           ? {
               track: modelUsage(store, {

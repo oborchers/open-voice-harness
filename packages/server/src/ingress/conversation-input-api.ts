@@ -17,7 +17,7 @@ import type { ConversationAttachments } from '@ovh/core/contracts';
 export interface ConversationInputControl {
   textModel?(
     id: SessionId,
-    model?: string | null,
+    change?: { model?: string | null; reasoningEffort?: string | null },
   ): import('@ovh/core/contracts').ConversationTextModelSettings;
   attachments: ConversationAttachments;
   digest: import('@ovh/core/contracts').Digest;
@@ -113,9 +113,11 @@ async function textModelApi(
         headers: { 'Cache-Control': 'no-store' },
       });
     if (request.method !== 'PUT') return;
-    const { model } = parseConversationTextModelInput(await boundedJson(request, 4096));
+    const change = parseConversationTextModelInput(await boundedJson(request, 4096));
+    if (change.model === undefined && change.reasoningEffort === undefined)
+      throw new InputError('Choose a model, a reasoning effort or both.');
     if (!identity.valid()) return revoked();
-    return Response.json(control.textModel(sessionId, model), {
+    return Response.json(control.textModel(sessionId, change), {
       headers: { 'Cache-Control': 'no-store' },
     });
   }

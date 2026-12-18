@@ -16,8 +16,8 @@ export function conversationInputs(
   return {
     attachments,
     digest,
-    textModel: (id, model) =>
-      model === undefined ? load(id).textChoice.settings() : load(id).textChoice.save(model),
+    textModel: (id, change) =>
+      change === undefined ? load(id).textChoice.settings() : load(id).textChoice.save(change),
     cancel: (id, message) => load(id).typed.cancel(message),
     submit: (id, input, principal, key) => load(id).typed.submit(input, principal, key),
   };

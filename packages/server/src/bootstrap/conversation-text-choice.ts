@@ -4,20 +4,27 @@ import { InputError } from '@ovh/core/contracts';
 import type { typedModelRoute } from './typed-model';
 
 type Route = ReturnType<typeof typedModelRoute>;
+export type TextChoiceChange = { model?: string | null; reasoningEffort?: string | null };
 
 export function conversationTextChoice(
   store: Store,
   session: SessionId,
-  route: (reference?: undefined, model?: string | null) => Route,
+  route: (reference?: undefined, model?: string | null, effort?: string | null) => Route,
   fixed: boolean,
 ) {
   const settings = (): ConversationTextModelSettings => {
-    const base = route(undefined, null);
+    const base = route(undefined, null, null);
     const override = store.textModels.get(session);
+    const reasoningEffort = store.textEfforts.get(session);
+    const saved = {
+      ...(override ? { override } : {}),
+      ...(reasoningEffort ? { reasoningEffort } : {}),
+    };
     if (!base)
       return {
         selectable: false,
-        ...(override ? { model: override, override } : {}),
+        ...(override ? { model: override } : {}),
+        ...saved,
         problem: 'No text connection is available.',
       };
     try {
@@ -25,13 +32,17 @@ export function conversationTextChoice(
       return {
         model: current!.model,
         defaultModel: base.model,
-        ...(override ? { override } : {}),
+        ...saved,
         selectable: !fixed && base.selectable,
+        ...(fixed || !current!.efforts.length ? {} : { efforts: current!.efforts }),
+        ...(current!.effort ? { effort: current!.effort } : {}),
+        ...defaultEffort(route),
       };
     } catch (error) {
       return {
-        ...(override ? { model: override, override } : {}),
+        ...(override ? { model: override } : {}),
         defaultModel: base.model,
+        ...saved,
         selectable: !fixed && base.selectable,
         problem: error instanceof InputError ? error.message : 'The text choice is unavailable.',
       };
@@ -39,12 +50,56 @@ export function conversationTextChoice(
   };
   return {
     settings,
-    save(model: string | null) {
-      if (fixed && model !== null) throw new InputError('This text connection uses a fixed model.');
-      if (model !== null && !route(undefined, model))
-        throw new InputError('No text connection is available.');
-      store.textModels.set(session, model);
+    save(change: TextChoiceChange) {
+      const { model, reasoningEffort } = change;
+      if (fixed && ((model ?? null) !== null || (reasoningEffort ?? null) !== null))
+        throw new InputError('This text connection uses a fixed model.');
+      const nextModel = model === undefined ? (store.textModels.get(session) ?? null) : model;
+      const saved =
+        reasoningEffort === undefined ? store.textEfforts.get(session) : reasoningEffort;
+      const nextEffort = checkedEffort(route, nextModel, saved ?? null, {
+        explicit: reasoningEffort !== undefined,
+        modelChanged: model !== undefined,
+      });
+      store.transaction(() => {
+        if (model !== undefined) store.textModels.set(session, model);
+        store.textEfforts.set(session, nextEffort);
+      });
       return settings();
     },
   };
+}
+
+type RouteFn = (reference?: undefined, model?: string | null, effort?: string | null) => Route;
+
+/** The profile effort must not hide a valid conversation choice, so it is read on its own. */
+function defaultEffort(route: RouteFn) {
+  try {
+    const effort = route(undefined, undefined, null)?.effort;
+    return effort ? { defaultEffort: effort } : {};
+  } catch {
+    return {};
+  }
+}
+
+/** A model change clears an effort the new model cannot use; an explicit effort is refused. */
+function checkedEffort(
+  route: RouteFn,
+  model: string | null,
+  effort: string | null,
+  { explicit, modelChanged }: { explicit: boolean; modelChanged: boolean },
+) {
+  const missing = () => new InputError('No text connection is available.');
+  // The intended effort replaces the profile effort, so it is checked first and alone.
+  if (effort !== null) {
+    try {
+      if (!route(undefined, model, effort)) throw missing();
+      return effort;
+    } catch (error) {
+      if (explicit || !(error instanceof InputError)) throw error;
+    }
+  }
+  // Clearing the effort alone must work even when the connection is gone.
+  if (modelChanged && model !== null && !route(undefined, model, null)) throw missing();
+  return null;
 }
