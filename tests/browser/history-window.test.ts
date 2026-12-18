@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { deflateSync } from 'node:zlib';
 import { conversationId } from '@ovh/core';
 import { FakeLive } from '@ovh/live';
 import { chromium, type Page } from 'playwright';
@@ -18,17 +19,77 @@ const layouts = [
 const schemes = ['light', 'dark'] as const;
 const variants = layouts.flatMap((layout) => schemes.map((scheme) => [scheme, layout] as const));
 
-function start() {
+const imageEntry = 119;
+
+/** A solid grey PNG. Its height is only known once its bytes have arrived. */
+function png(width: number, height: number) {
+  const chunk = (type: string, data: Uint8Array) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length, 0);
+    body.copy(out, 4);
+    out.writeUInt32BE(Bun.hash.crc32(body), body.length + 4);
+    return out;
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header.set([8, 0, 0, 0, 0], 8);
+  const rows = Buffer.alloc((width + 1) * height, 0x80);
+  for (let row = 0; row < height; row++) rows[row * (width + 1)] = 0;
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk('IHDR', header),
+    chunk('IDAT', deflateSync(rows)),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+/** The second size is an iPhone screenshot, much taller than wide. */
+const sizes = [
+  { width: 400, height: 600 },
+  { width: 400, height: 868 },
+];
+type Size = (typeof sizes)[number];
+
+async function attachPhoto(
+  runtime: ReturnType<typeof startTestRuntime>,
+  id: Parameters<typeof conversationId>[0],
+  size: Size,
+) {
+  const response = await fetch(
+    new URL(`/v1/conversations/${conversationId(id)}/attachments`, runtime.url),
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'photo' },
+      body: JSON.stringify({
+        name: 'photo.png',
+        mediaType: 'image/png',
+        data: png(size.width, size.height).toString('base64'),
+      }),
+    },
+  );
+  expect(response.status).toBe(200);
+  const { kind, name, reference } = (await response.json()) as {
+    kind: 'image';
+    name: string;
+    reference: string;
+  };
+  return { kind, name, reference };
+}
+
+async function start(withImage?: Size) {
   const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'ovh-browser-window-')));
   const home = join(cwd, 'home');
   mkdirSync(home);
   const runtime = startTestRuntime({ cwd, home, port: 0 }, { live: () => new FakeLive() });
   const id = runtime.store.conversations.selected(cwd)!;
+  const upload = withImage ? await attachPhoto(runtime, id, withImage) : undefined;
   for (let index = 1; index <= total; index++)
     runtime.store.transcript(id, {
       role: index % 2 ? 'user' : 'assistant',
       origin: 'typed',
       hearing: 'received',
+      ...(withImage && index === imageEntry && { attachments: [upload!] }),
       text: `Entry ${index}. ${index === needle ? 'The needle is here. ' : ''}${'A line that fills the transcript. '.repeat(4)}`,
     });
   return {
@@ -65,9 +126,10 @@ async function shot(page: Page, name: string) {
 async function session(
   scheme: 'light' | 'dark',
   layout: Layout,
-  run: (page: Page, f: ReturnType<typeof start>, reads: string[]) => Promise<void>,
+  run: (page: Page, f: Awaited<ReturnType<typeof start>>, reads: string[]) => Promise<void>,
+  withImage?: Size,
 ) {
-  const f = start();
+  const f = await start(withImage);
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage({
@@ -89,7 +151,7 @@ async function session(
   }
 }
 
-const open = (page: Page, f: ReturnType<typeof start>) =>
+const open = (page: Page, f: Awaited<ReturnType<typeof start>>) =>
   page.goto(new URL(f.path, f.runtime.url).href);
 
 test.each(variants)(
@@ -200,5 +262,50 @@ test.each(variants)(
       await log(page).getByText('Entry 100.').waitFor({ state: 'attached' });
       expect(await page.getByText('Couldn’t load earlier messages.').count()).toBe(0);
     }),
+  60000,
+);
+
+test.each(variants.flatMap((variant) => sizes.map((size) => [...variant, size] as const)))(
+  'an image that loads late above the entry being read does not move it (%s, %o, %o)',
+  (scheme, layout, size) =>
+    session(
+      scheme,
+      layout,
+      async (page, f) => {
+        const release = Promise.withResolvers<void>();
+        await page.route('**/attachments/*', async (route) => {
+          await release.promise;
+          return route.continue();
+        });
+        await open(page, f);
+        await page.getByText('Entry 200.').waitFor();
+        await viewport(page).evaluate((element) => {
+          element.scrollTop = 0;
+        });
+        await log(page).getByText('Entry 150.').waitFor({ state: 'attached' });
+        const image = log(page).getByRole('img', { name: 'photo.png' });
+        await image.waitFor({ state: 'attached' });
+        await settle(page);
+        // Read an entry below the image while its bytes are still on the way.
+        await log(page).getByText('Entry 160.').scrollIntoViewIfNeeded();
+        await settle(page);
+        const before = await top(page, 'Entry 160.');
+        await shot(page, `image-before-${size.height}-${layout.name}-${scheme}.png`);
+        expect(await image.evaluate((img: HTMLImageElement) => img.complete)).toBe(false);
+        release.resolve();
+        await page.waitForFunction((size) => {
+          const img = document.querySelector<HTMLImageElement>('img[alt="photo.png"]');
+          return (
+            !!img?.complete && img.naturalWidth === size.width && img.naturalHeight === size.height
+          );
+        }, size);
+        await settle(page);
+        expect(Math.abs((await top(page, 'Entry 160.')) - before)).toBeLessThanOrEqual(1);
+        await shot(page, `image-after-${size.height}-${layout.name}-${scheme}.png`);
+        await image.scrollIntoViewIfNeeded();
+        await shot(page, `image-shown-${size.height}-${layout.name}-${scheme}.png`);
+      },
+      size,
+    ),
   60000,
 );
