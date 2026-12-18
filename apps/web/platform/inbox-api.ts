@@ -3,11 +3,17 @@ import type {
   InboxKind,
   InboxPage,
   InboxItem,
+  InboxReadFilter,
   InboxStatus,
 } from '@ovh/core/contracts';
 
 export interface InboxAccess {
-  list(kind: InboxKind, cursor: string | undefined, signal: AbortSignal): Promise<InboxPage>;
+  list(
+    kind: InboxKind,
+    readState: InboxReadFilter,
+    cursor: string | undefined,
+    signal: AbortSignal,
+  ): Promise<InboxPage>;
   detail(id: string, offset: number, signal: AbortSignal): Promise<InboxDetail | null>;
   hide(id: string): Promise<void>;
   status(signal: AbortSignal): Promise<InboxStatus>;
@@ -39,8 +45,8 @@ export function readInbox(
         json<InboxStatus>,
       );
     },
-    list(kind, cursor, signal) {
-      const params = new URLSearchParams({ kind });
+    list(kind, readState, cursor, signal) {
+      const params = new URLSearchParams({ kind, readState });
       if (cursor) params.set('cursor', cursor);
       return fetch(`${base}?${params}`, { credentials: 'same-origin', signal }).then(
         json<InboxPage>,

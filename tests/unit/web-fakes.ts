@@ -18,10 +18,19 @@ import type { BrowserEnv, SetupProgress } from '../../apps/web/platform/browser'
 import { createCall } from '../../apps/web/platform/call';
 import type { EventConsumer } from '../../apps/web/platform/events';
 import type { Phase } from '../../apps/web/state/call';
-import type { Conversation, TranscriptEntry } from '@ovh/core/contracts';
+import type { Conversation, InboxStatus, TranscriptEntry } from '@ovh/core/contracts';
 import type { Ports } from '../../apps/web/ui/hooks';
 
 export const session = (n: number) => `ses_${String(n).padStart(26, '0')}`;
+/** A status whose unread notices equal the given number. */
+export const inboxStatus = (unread: number): InboxStatus => {
+  const none = { unread: 0, read: 0 };
+  return {
+    unreadCount: unread,
+    counts: { notice: { unread, read: 0 }, question: none, result: none },
+  };
+};
+
 export const conversationId = (n: number) =>
   `conv_${String(n).padStart(26, '0')}` as ConversationId;
 const at = '2026-12-12T13:00:00.000Z';
@@ -400,8 +409,8 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
   };
   const api: Api = {
     inbox: {
-      status: () => Promise.resolve({ unreadCount: 0 }),
-      readAll: () => Promise.resolve({ unreadCount: 0 }),
+      status: () => Promise.resolve(inboxStatus(0)),
+      readAll: () => Promise.resolve(inboxStatus(0)),
       setRead: (item, readState) => Promise.resolve({ ...item, readState }),
       list: () => Promise.resolve({ items: [] }),
       detail: () => Promise.resolve(null),

@@ -8478,6 +8478,10 @@
       "description": "Personal owner preference, independent of delivery, validity, model access and replies. Unknown means the item predates read tracking.",
       "enum": ["unknown", "unread", "read"]
     },
+    "InboxReadFilter": {
+      "description": "Which side of the personal read preference a view shows. Unknown earlier items count as read, as in the unread count.",
+      "enum": ["unread", "read"]
+    },
     "InboxReadChange": {
       "type": "object",
       "additionalProperties": false,
@@ -8494,18 +8498,47 @@
       },
       "required": ["readState", "readRevision"]
     },
-    "InboxStatus": {
+    "InboxCount": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "unreadCount": {
-          "description": "New unread visible entries across all categories and pages of this working folder. Unknown pre-upgrade entries are excluded.",
+        "unread": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "read": {
+          "description": "Entries a view filtered with readState read lists in full, earlier entries with unknown status included.",
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991
         }
       },
-      "required": ["unreadCount"]
+      "required": ["unread", "read"]
+    },
+    "InboxStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "unreadCount": {
+          "description": "New unread visible entries across all categories and pages of this working folder. Unknown pre-upgrade entries are excluded. Equals the sum of the unread counts.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "counts": {
+          "description": "Entries per category, split with the same rule as the readState filter of GET /v1/inbox.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "notice": { "$ref": "#/$defs/InboxCount" },
+            "question": { "$ref": "#/$defs/InboxCount" },
+            "result": { "$ref": "#/$defs/InboxCount" }
+          },
+          "required": ["notice", "question", "result"]
+        }
+      },
+      "required": ["unreadCount", "counts"]
     },
     "InboxHidden": {
       "type": "object",
@@ -11441,6 +11474,14 @@
             "schema": {
               "type": "string",
               "maxLength": 80
+            }
+          },
+          {
+            "in": "query",
+            "name": "readState",
+            "description": "List only unread or only read entries. The server filters before it pages. Omit it to list both.",
+            "schema": {
+              "$ref": "#/$defs/InboxReadFilter"
             }
           }
         ]

@@ -20,6 +20,23 @@ export function inboxStartTime(time: string, precision: OriginPrecision = 'minut
   return format.format(new Date(time));
 }
 
+export function needsEntryLabel(item: InboxItem, items: InboxItem[]): boolean {
+  return (
+    item.kind === 'result' &&
+    items.some(
+      (other) =>
+        other.kind === 'result' &&
+        other.id !== item.id &&
+        other.origin.conversationId === item.origin.conversationId &&
+        other.preview === item.preview &&
+        other.subject === item.subject &&
+        other.source === item.source &&
+        other.state === item.state &&
+        inboxTime(other.time) === inboxTime(item.time),
+    )
+  );
+}
+
 /** Refine only conflicting labels for different origins in the loaded inbox excerpt. */
 export function originPrecision(item: InboxItem, items: InboxItem[]): OriginPrecision {
   const origin = item.origin;
@@ -37,21 +54,4 @@ export function originPrecision(item: InboxItem, items: InboxItem[]): OriginPrec
   )
     ? 'fraction'
     : 'second';
-}
-
-export function needsEntryLabel(item: InboxItem, items: InboxItem[]): boolean {
-  return (
-    item.kind === 'result' &&
-    items.some(
-      (other) =>
-        other.kind === 'result' &&
-        other.id !== item.id &&
-        other.origin.conversationId === item.origin.conversationId &&
-        other.preview === item.preview &&
-        other.subject === item.subject &&
-        other.source === item.source &&
-        other.state === item.state &&
-        inboxTime(other.time) === inboxTime(item.time),
-    )
-  );
 }

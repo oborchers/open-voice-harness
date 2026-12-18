@@ -2,8 +2,13 @@
 
 ## Unreleased
 
+### Changed
+
+- The inbox splits into **New** and **Read**, with the categories beneath and a count on each. The server filters before it pages (`readState=unread|read` on `GET /v1/inbox`), so a page is never empty while later pages match. `GET /v1/inbox/status` adds `counts` per category, and each number equals the fully loaded list. An entry you mark while it is open stays until you fold it. Earlier entries show as "Earlier item" in Read, and the conversation appears once per entry with its references under Details. A late change from a second device can still overwrite a newer one, as before.
+
 ### Added
 
+- The sound key in the call dock now turns the speaker output off and on without changing the microphone. While the sound is off, no spoken answer counts as heard or read, and the inbox does not mark a result as read through a spoken delivery. A typed answer still does. The dock names **Sound off** next to **Microphone muted**, and **Resume audio** is its own key. The sound is on at the start of every call.
 - Opt in per MCP server with `diagnostic_context = true` to send a W3C `traceparent`, the original call ID and the public `conv_` ID of the owning conversation in `params._meta` of `tools/call`, `tasks/get` and `tasks/cancel`. The other side can then attribute its own observation to the same action and you can see which side holds the last evidence. It is off by default and changes nothing about approval, arguments or duplicate detection.
 
 ### Fixed
