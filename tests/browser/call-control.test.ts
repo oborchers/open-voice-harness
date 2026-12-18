@@ -138,7 +138,7 @@ class ObservedLive extends FakeLive {
   }
 }
 
-function callFixture() {
+function callFixture(leaveSeconds = 20) {
   const cwd = mkdtempSync(join(tmpdir(), 'ovh-browser-calls-'));
   const cleanup: (() => void | Promise<void>)[] = [
     () => rmSync(cwd, { force: true, recursive: true }),
@@ -154,6 +154,8 @@ function callFixture() {
     writeFileSync(
       join(home, 'config.toml'),
       `config_version=1
+[profile.recovery]
+leaveSeconds=${leaveSeconds}
 [server]
 public_url="${proxy.url.origin}"
 [auth]
@@ -191,11 +193,12 @@ async function status(page: Page) {
 
 function pullToRefreshSuppressed(page: Page) {
   return page.locator('main > header').evaluate((target) => {
-    const start = new Touch({ identifier: 0, target, clientX: 20, clientY: 40 });
-    const move = new Touch({ identifier: 0, target, clientX: 20, clientY: 140 });
-    const drag = { bubbles: true, cancelable: true };
-    target.dispatchEvent(new TouchEvent('touchstart', { ...drag, touches: [start] }));
-    return !target.dispatchEvent(new TouchEvent('touchmove', { ...drag, touches: [move] }));
+    const drag = (type: string, clientY: number) =>
+      Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+        touches: [{ clientX: 20, clientY }],
+      });
+    target.dispatchEvent(drag('touchstart', 40));
+    return !target.dispatchEvent(drag('touchmove', 140));
   });
 }
 
@@ -292,10 +295,11 @@ test('one tap resumes the same phone call after reloading the page', async () =>
     const phone = await phonePage(browser, fixture.url);
     await phone.addInitScript(() => {
       // Reproduce Safari's suspended audio context before the new page has a tap.
-      const resume = AudioContext.prototype.resume;
-      AudioContext.prototype.resume = function () {
-        if (!navigator.userActivation.isActive) return new Promise<void>(() => {});
-        return resume.call(this);
+      window.AudioContext = class extends AudioContext {
+        override resume() {
+          if (!navigator.userActivation.isActive) return new Promise<void>(() => {});
+          return super.resume();
+        }
       };
     });
     const dock = banner(phone);
@@ -323,6 +327,35 @@ test('one tap resumes the same phone call after reloading the page', async () =>
     await phone.reload();
     await phone.getByRole('button', { name: 'Resume conversation', exact: true }).waitFor();
     expect(await status(phone)).toBeNull();
+  } finally {
+    for (const close of fixture.cleanup) await close();
+  }
+}, 25_000);
+
+test('the phone offers a new call after the configured reload window expires', async () => {
+  const leaveSeconds = 5;
+  const fixture = callFixture(leaveSeconds);
+  try {
+    const browser = await chromium.launch();
+    fixture.cleanup.unshift(() => browser.close());
+    const phone = await phonePage(browser, fixture.url);
+    await phone.getByRole('button', { name: 'Start conversation', exact: true }).tap();
+    const dock = banner(phone);
+    await dock.getByText('Listening', { exact: true }).waitFor();
+
+    await phone.reload();
+    await dock.getByRole('button', { name: 'Resume audio', exact: true }).waitFor();
+    const away = (await status(phone))!;
+    expect(away.state).toBe('disconnected');
+    expect(away.reloadRemainingMs!).toBeGreaterThan(0);
+    expect(away.reloadRemainingMs!).toBeLessThanOrEqual(leaveSeconds * 1000);
+    await phone
+      .getByText('The call ended. Start a new call to continue.', { exact: true })
+      .waitFor();
+    expect(await dock.getByRole('button', { name: 'Resume audio', exact: true }).count()).toBe(0);
+    await phone.getByRole('button', { name: 'Resume conversation', exact: true }).waitFor();
+    expect(await status(phone)).toBeNull();
+    expect(fixture.live.connections).toBe(1);
   } finally {
     for (const close of fixture.cleanup) await close();
   }

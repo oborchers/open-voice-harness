@@ -174,9 +174,12 @@ function downloadFile(view: Window, file: Blob, name: string): void {
   }
 }
 
-function pageVisibility(view: Window): Pick<BrowserEnv, 'pageVisible' | 'watchPage'> {
+function pageEffects(
+  view: Window,
+): Pick<BrowserEnv, 'pageVisible' | 'watchPage' | 'preventCallOverscroll'> {
   return {
     pageVisible: () => view.document.visibilityState === 'visible',
+    preventCallOverscroll: () => preventCallOverscroll(view),
     watchPage(work) {
       view.document.addEventListener('visibilitychange', work);
       view.addEventListener('pageshow', work);
@@ -220,7 +223,7 @@ export function browserEnv(view: Window = window): BrowserEnv {
   const outputs = audioOutputs(view.navigator);
   return {
     route: browserRoute(view),
-    ...pageVisibility(view),
+    ...pageEffects(view),
     ...storage,
     copy: async (text) => view.navigator.clipboard.writeText(text),
     download: (file, name) => downloadFile(view, file, name),
@@ -288,7 +291,6 @@ export function browserEnv(view: Window = window): BrowserEnv {
       const timer = view.setInterval(work, milliseconds);
       return () => view.clearInterval(timer);
     },
-    preventCallOverscroll: () => preventCallOverscroll(view),
     onPageHide(work, includeCached) {
       const leaving = (event: PageTransitionEvent) => {
         if (includeCached || !event.persisted) work();

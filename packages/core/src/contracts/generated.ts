@@ -3473,6 +3473,10 @@ export interface CallStatus {
      */
     durationSeconds: number;
     /**
+     * Time left to reclaim the call after its browser unloaded. Omitted for other disconnects.
+     */
+    reloadRemainingMs?: number;
+    /**
      * Device family when explicitly identified by the browser.
      */
     device?: "iPhone" | "iPad" | "Android";

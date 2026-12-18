@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { fitVisualViewport } from '../platform/visual-viewport';
 import { ActiveCall, useActiveCall } from './active-call';
@@ -51,6 +51,21 @@ function waitingRequests(ws: Workspace, id: string | undefined, showTasks: () =>
   };
 }
 
+function useReloadDeadline(ws: Workspace, reading: Reading, env: Ports['env']) {
+  const expire = ws.call.expireReload;
+  const waiting = ws.state.status === 'reload_resume';
+  const { call, stale, observedAt } = reading;
+  const ended = !stale && call === null;
+  const remaining = call?.reloadRemainingMs;
+  useEffect(() => {
+    if (!waiting || !expire || observedAt === undefined) return;
+    if (ended) return expire();
+    if (remaining === undefined) return;
+    const delay = observedAt + remaining - Date.now();
+    return delay <= 0 ? expire() : env.later(expire, delay);
+  }, [waiting, expire, observedAt, ended, remaining, env]);
+}
+
 export function useCallDock({
   ports,
   ws,
@@ -70,6 +85,7 @@ export function useCallDock({
 }) {
   const authorized = !ws.signInRequired && (auth === 'signed-in' || auth === 'none');
   const activeCall = titledCall(useActiveCall(ports, authorized, ws.callStatusRevision), ws);
+  useReloadDeadline(ws, activeCall, ports.env);
   const costs = costWarningNotice(useCostWarnings(ports, authorized && !costSettingsOpen));
   const reported = activeCall.call;
   const fitted = ws.calling || !!reported;
