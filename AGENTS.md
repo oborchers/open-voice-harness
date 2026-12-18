@@ -173,7 +173,8 @@ nested arrays.
 ## Changes
 
 Keep TypeScript strict. Production files warn above 400 executable lines and fail
-above 600. Functions allow 80 executable lines, complexity 15, nesting 4 and five
+above 600. Files above 400 lines must not grow; extract into the domain module first.
+Functions allow 80 executable lines, complexity 15, nesting 4 and five
 parameters. Test logic is linted and type-checked without production size limits.
 
 The local gate needs Python 3.9 or later (`python3`), `gitleaks`, `oasdiff` and

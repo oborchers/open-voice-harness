@@ -1,7 +1,9 @@
 import { ESLint } from 'eslint';
 import { run, runAsync } from './run';
+import { checkSizeRatchet } from './size-ratchet';
 
 export async function checkQuality(parallel = false): Promise<void> {
+  await checkSizeRatchet();
   const commands: string[][] = [
     [
       'bun',
