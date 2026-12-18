@@ -413,11 +413,14 @@ test('local hangup reconciles the dock without waiting for a terminal stream eve
   const reconciled = Promise.withResolvers<CallStatus>();
   app.ports.api.callStatus = () => reconciled.promise;
   await click('End call');
-  expect(dockAction('End call')!.disabled).toBe(true);
+  expect(dock()).toBeNull();
+  expect(page()).not.toContain('Call ended in this browser.');
   await push(() => older.resolve({ call: ended }));
-  expect(dockAction('End call')!.disabled).toBe(true);
+  expect(dock()).toBeNull();
+  expect(page()).not.toContain('Call ended in this browser.');
   await push(() => reconciled.resolve({ call: null }));
   expect(dock() === null).toBe(true);
+  expect(page()).not.toContain('Call ended in this browser.');
   expect(named('End call')).toBeUndefined();
   expect(named('Start call')).toBeDefined();
   expect(app.log.filter((line) => line === 'finish')).toHaveLength(1);
@@ -486,6 +489,54 @@ test('status updates and live phase changes keep the current voice visible while
   }
   await push(() => pending.resolve({ call }));
   expect(currentVoice()).toBe('Current call');
+});
+
+test('local hangup keeps server uncertainty separate and preserves a different call', async () => {
+  const app = fakes();
+  let offline = false;
+  let call: CallStatus['call'] = null;
+  app.ports.api.callStatus = () =>
+    offline ? Promise.reject(new Error('Offline')) : Promise.resolve({ call });
+  await render(app);
+  await click('Start conversation');
+  call = {
+    id: 'local-call',
+    conversationId: conversationId(1),
+    title: 'Import test',
+    state: 'ready',
+    durationSeconds: 30,
+  };
+  await push(app.env.tick);
+  offline = true;
+  await click('End call');
+  expect(page()).toContain('Call ended in this browser. Server status unavailable.');
+  expect(page()).not.toContain('Elsewhere');
+  expect(named('End call')).toBeUndefined();
+  expect(named('Start call')).toBeDefined();
+  await click('Try again');
+  expect(page()).toContain('Server status unavailable.');
+  // A successful read of the same ID is not proof of server-side completion.
+  offline = false;
+  await click('Try again');
+  expect(page()).toContain('Call in progress');
+  expect(page()).not.toContain('Call ended in this browser.');
+  expect(dockAction('End call')!.disabled).toBe(false);
+  await push(() => app.env.route.go('/settings/api-keys'));
+  expect(page()).toContain('Call in progress');
+  const ended: string[] = [];
+  app.ports.api.endDisplayedCall = (id) => {
+    ended.push(id);
+    return Promise.resolve({ ended: false });
+  };
+  await click('End call');
+  expect(ended).toEqual(['local-call']);
+  expect(app.log.filter((line) => line === 'finish')).toHaveLength(1);
+  call = { ...call, id: 'other-call', device: 'iPad' };
+  await push(app.env.tick);
+  expect(page()).toContain('iPad');
+  expect(page()).toContain('Call in progress');
+  expect(page()).not.toContain('Call ended in this browser.');
+  expect(named('End call')).toBeDefined();
 });
 
 test('the dock of a call elsewhere keeps its target while an end request is uncertain', async () => {
@@ -3759,6 +3810,34 @@ test('settings can end a call that the server has not reported yet', async () =>
   await click('End call');
   expect(app.log.filter((line) => line === 'finish')).toHaveLength(1);
 });
+
+test.each([false, true])(
+  'hangup before the first status response after reload (settings=%s)',
+  async (settings) => {
+    const { app, show } = awaitingReload();
+    const initial = Promise.withResolvers<CallStatus>();
+    app.ports.api.callStatus = () => initial.promise;
+    const make = app.ports.createCall;
+    app.ports.createCall = (changed) => ({
+      ...make(changed),
+      finish: () => app.status('ending', 'ending'),
+    });
+    await render(app);
+    await show();
+    if (settings) await push(() => app.env.route.go('/settings/api-keys'));
+    await click('End call');
+    // The first status can arrive while the local audio link is still closing.
+    await push(() => initial.resolve({ call: disconnectedCall }));
+    app.ports.api.callStatus = () => Promise.reject(new Error('Offline'));
+    await push(() => app.status('ended', 'idle'));
+    expect(page()).toContain('Call ended in this browser. Server status unavailable.');
+    expect(page()).not.toContain('Elsewhere');
+    expect(named('End call')).toBeUndefined();
+    app.ports.api.callStatus = () => Promise.resolve({ call: null });
+    await click('Try again');
+    expect(page()).not.toContain('Call ended in this browser.');
+  },
+);
 
 test('the dock leads to waiting requests from a conversation that is not the call', async () => {
   const app = fakes();
