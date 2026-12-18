@@ -17,15 +17,17 @@ export function finishCall(
   ws: Workspace,
   local: boolean,
 ) {
-  if (!call || (local && ws.state.status === 'reload_resume')) ws.call.finish();
-  else if (
-    local &&
-    call.state !== 'disconnected' &&
-    ws.state.phase !== 'reconnecting' &&
-    ws.state.status !== 'reconnecting'
-  )
+  if (
+    !call ||
+    (local &&
+      (ws.state.status === 'reload_resume' ||
+        (call.state !== 'disconnected' &&
+          ws.state.phase !== 'reconnecting' &&
+          ws.state.status !== 'reconnecting')))
+  ) {
+    status.endLocal(call?.id);
     ws.call.finish();
-  else void status.finish(call.id);
+  } else void status.finish(call.id);
 }
 
 type KeyProps = Omit<ComponentProps<'button'>, 'children'> & {

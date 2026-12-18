@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { fitVisualViewport } from '../platform/visual-viewport';
-import { ActiveCall, useActiveCall } from './active-call';
+import { ActiveCall, LocalCallEndStatus, useActiveCall } from './active-call';
 import { CallClock, CallDock, finishCall } from './call-dock';
 import { useFullscreenCall } from './use-fullscreen-call';
 import { CostWarningNotice, costWarningNotice, useCostWarnings } from './cost-warnings';
@@ -142,10 +142,11 @@ export function useCallDock({
           hangUpLocal={hangUpLocal(ws, activeCall, local)}
           open={open}
         />
+        <LocalCallEndStatus status={activeCall} />
         {notice}
       </>
     ),
-    dock: model && (
+    dock: model ? (
       <CallDock
         model={model}
         status={activeCall}
@@ -153,6 +154,8 @@ export function useCallDock({
         env={ports.env}
         requests={waitingRequests(ws, model.conversationId, showTasks)}
       />
+    ) : (
+      <LocalCallEndStatus status={activeCall} />
     ),
     ...fullscreen,
     /** The call time for the header. */

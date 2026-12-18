@@ -26,6 +26,7 @@ export function useActiveCall(
   const [revision, setRevision] = useState(0);
   const [ending, setEnding] = useState(false);
   const [failedEnd, setFailedEnd] = useState<string>();
+  const [locallyEndedId, endLocal] = useState<string>();
   useEffect(() => {
     const phaseChanged = previousPhase.current !== localPhase;
     previousPhase.current = localPhase;
@@ -82,13 +83,35 @@ export function useActiveCall(
       setRevision((value) => value + 1);
     }
   };
+  const localEndPending =
+    localPhase === 'idle' && !!reading.call && reading.call.id === locallyEndedId;
   return {
     ...reading,
-    call: enabled ? reading.call : null,
+    call: enabled && !localEndPending ? reading.call : null,
+    localEndPending: enabled && localEndPending,
+    endLocal,
+    refresh: () => setRevision((value) => value + 1),
     ending,
     failedEnd,
     finish,
   };
+}
+
+/** Local audio has ended; this does not assert that the server has ended the call. */
+export function LocalCallEndStatus({ status }: { status: ReturnType<typeof useActiveCall> }) {
+  if (!status.localEndPending) return null;
+  return (
+    <section aria-label="Local call ended" className="border-t border-line px-4 py-2 text-sm">
+      <div className="mx-auto flex max-w-3xl items-center gap-3">
+        <p role="status" className="min-w-0 flex-1 text-warn">
+          {status.stale
+            ? 'Call ended in this browser. Server status unavailable.'
+            : 'Call ended in this browser. Server still reports this call.'}
+        </p>
+        <Button onClick={status.refresh}>Try again</Button>
+      </div>
+    </section>
+  );
 }
 
 export const displayedCallLabel: Record<DisplayedCall['state'], string> = {

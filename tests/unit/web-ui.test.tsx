@@ -488,6 +488,45 @@ test('status updates and live phase changes keep the current voice visible while
   expect(currentVoice()).toBe('Current call');
 });
 
+test('local hangup keeps server uncertainty separate and preserves a different call', async () => {
+  const app = fakes();
+  let offline = false;
+  let call: CallStatus['call'] = null;
+  app.ports.api.callStatus = () =>
+    offline ? Promise.reject(new Error('Offline')) : Promise.resolve({ call });
+  await render(app);
+  await click('Start conversation');
+  call = {
+    id: 'local-call',
+    conversationId: conversationId(1),
+    title: 'Import test',
+    state: 'ready',
+    durationSeconds: 30,
+  };
+  await push(app.env.tick);
+  offline = true;
+  await click('End call');
+  expect(page()).toContain('Call ended in this browser. Server status unavailable.');
+  expect(page()).not.toContain('Elsewhere');
+  expect(named('End call')).toBeUndefined();
+  expect(named('Start call')).toBeDefined();
+  await click('Try again');
+  expect(page()).toContain('Server status unavailable.');
+  // A successful read of the same ID is not proof of server-side completion.
+  offline = false;
+  await click('Try again');
+  expect(page()).toContain('Call ended in this browser. Server still reports this call.');
+  expect(named('End call')).toBeUndefined();
+  await push(() => app.env.route.go('/settings/api-keys'));
+  expect(page()).toContain('Server still reports this call.');
+  call = { ...call, id: 'other-call', device: 'iPad' };
+  await click('Try again');
+  expect(page()).toContain('iPad');
+  expect(page()).toContain('Call in progress');
+  expect(page()).not.toContain('Call ended in this browser.');
+  expect(named('End call')).toBeDefined();
+});
+
 test('the dock of a call elsewhere keeps its target while an end request is uncertain', async () => {
   const app = fakes();
   app.auth = 'signed-in';
