@@ -573,8 +573,9 @@ test('MCP repeated progress values do not hide an idle invocation', async () => 
       );
     },
     capabilities,
-    async (call) => {
+    (call) => {
       if (call.method === 'notifications/cancelled') cancelled.resolve();
+      return Promise.resolve();
     },
   );
   const app = configured(peer.url, 200);
