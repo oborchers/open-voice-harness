@@ -101,8 +101,10 @@ export function useCallDock({
   const authorized = !ws.signInRequired && (auth === 'signed-in' || auth === 'none');
   // The audio link can finish before the independent event stream reports the end.
   // Reconcile on local phase changes too, and discard reads from the previous phase.
-  const revision = `${ws.callStatusRevision}:${ws.state.phase}`;
-  const activeCall = titledCall(useActiveCall(ports, authorized, revision), ws);
+  const activeCall = titledCall(
+    useActiveCall(ports, authorized, ws.callStatusRevision, ws.state.phase),
+    ws,
+  );
   useReloadDeadline(ws, activeCall, ports.env);
   const costs = costWarningNotice(useCostWarnings(ports, authorized && !costSettingsOpen));
   const reported = activeCall.call;
