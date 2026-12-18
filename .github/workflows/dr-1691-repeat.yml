@@ -1,0 +1,23 @@
+name: Temporary repeated integration proof
+on:
+  push:
+    branches: [fix/dr-1691-test-timeouts]
+permissions:
+  contents: read
+jobs:
+  repeat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - name: Repeat each affected test twenty times
+        run: >-
+          bun test tests/integration/mcp-capabilities.test.ts
+          tests/integration/mcp-client-tasks.test.ts tests/integration/setup-cli.test.ts
+          --rerun-each 20
+          -t 'MCP repeated progress values|diagnostic context reaches call, status and cancel requests|doctor reports the matching'
