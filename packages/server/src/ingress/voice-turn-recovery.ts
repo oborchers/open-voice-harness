@@ -28,13 +28,17 @@ class VoiceTurnRecovery {
     if (event === this.lastEvent)
       return this.lastEligible || options.includeAnswered ? this.turn : undefined;
     this.lastEvent = event;
-    const afterOutput =
-      event.providerTiming !== undefined &&
-      this.outputEnd !== undefined &&
-      event.providerTiming.startMs >= this.outputEnd;
+    const afterOutput = this.afterOutput(event);
     this.lastEligible = !this.answered || afterOutput;
     if (this.answered && afterOutput) this.begin();
     return this.lastEligible || options.includeAnswered ? this.turn : undefined;
+  }
+  private afterOutput(event: Extract<LiveEvent, { type: 'transcript' }>): boolean {
+    return (
+      event.providerTiming !== undefined &&
+      this.outputEnd !== undefined &&
+      event.providerTiming.startMs >= this.outputEnd
+    );
   }
   output(end?: number): void {
     this.answered = true;
