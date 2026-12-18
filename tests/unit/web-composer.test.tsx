@@ -20,6 +20,7 @@ const { touchQuery } = await import('../../apps/web/platform/browser');
 
 let unmount = () => {};
 afterEach(async () => {
+  sessionStorage.clear();
   await act(async () => {
     unmount();
     await Promise.resolve();
@@ -513,4 +514,79 @@ test('an open question is answered by typing, as text or as its one field', asyn
     app.events().event(record(question(4, { requestedSchema: { properties: {} } }))),
   );
   expect(page()).toContain('Answer by voice');
+});
+
+test('unsent text comes back after a reload, per conversation, and is never sent by itself', async () => {
+  const first = fakes();
+  await render(first);
+  await click('Release notes');
+  await type('Message', 'Half written');
+  await click('New conversation');
+  await type('Message', 'Other draft');
+  await act(async () => {
+    unmount();
+    await Promise.resolve();
+  });
+  const again = fakes();
+  await render(again);
+  await click('Release notes');
+  expect(labelled<HTMLTextAreaElement>('Message').value).toBe('Half written');
+  await click('New conversation');
+  expect(labelled<HTMLTextAreaElement>('Message').value).toBe('Other draft');
+  expect(again.sent).toEqual([]);
+  expect(again.log).not.toContain('send 2');
+});
+test('a draft is removed only after the server accepted the message', async () => {
+  const app = fakes();
+  await render(app);
+  await click('Release notes');
+  await type('Message', 'Keep me');
+  app.fail.add('send 2');
+  await click('Send');
+  expect(sessionStorage.getItem('ovh.draft.' + conversationId(2))).toContain('Keep me');
+  app.fail.clear();
+  await click('Send');
+  expect(sessionStorage.getItem('ovh.draft.' + conversationId(2))).toBeNull();
+});
+test('a message that was on its way at a reload returns as text with a warning, not as a send', async () => {
+  const first = fakes();
+  await render(first);
+  await click('Release notes');
+  await type('Message', 'On its way');
+  let hold = () => {};
+  const held = new Promise<void>((resolve) => (hold = resolve));
+  first.ports.api.send = async () => {
+    await held;
+    throw new Error('late');
+  };
+  await click('Send');
+  await act(async () => {
+    unmount();
+    await Promise.resolve();
+  });
+  const again = fakes();
+  await render(again);
+  await click('Release notes');
+  expect(labelled<HTMLTextAreaElement>('Message').value).toBe('On its way');
+  expect(page()).toContain('may already have been sent');
+  expect(again.sent).toEqual([]);
+  hold();
+});
+test('attachments are named after a reload so they can be chosen again, and are not stored', async () => {
+  const first = fakes();
+  await render(first);
+  await click('Release notes');
+  await choose('Choose files', [file('a.png', 'image/png')]);
+  await type('Message', 'See image');
+  await act(async () => {
+    unmount();
+    await Promise.resolve();
+  });
+  const again = fakes();
+  await render(again);
+  await click('Release notes');
+  expect(page()).toContain('Attach again after the reload: a.png');
+  expect(document.querySelector('[aria-label=Attachments]')).toBeNull();
+  await click('Dismiss attachment reminder');
+  expect(page()).not.toContain('Attach again');
 });
