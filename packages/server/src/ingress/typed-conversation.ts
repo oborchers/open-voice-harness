@@ -44,6 +44,14 @@ interface SentMessage {
   release(): void;
 }
 type TranscriptStart = ReturnType<Store['voice']['transcriptStart']>;
+type TextRoute = { kind: 'text'; model: ModelProvider; start: TranscriptStart };
+type LiveRoute = {
+  kind: 'live';
+  callId: string;
+  reply: ReturnType<typeof profileText>;
+  acknowledged: boolean;
+};
+type AcceptedRoute = TextRoute | LiveRoute;
 
 export interface TypedConversationOptions {
   store: Store;
@@ -153,13 +161,30 @@ export class TypedConversation {
     if (fresh) {
       const audio = this.options.audio();
       audio.typedActivity(true);
-      const start = audio.callState.active ? store.voice.transcriptStart(session) : undefined;
       const context = this.options.captureContext();
       const instructions = context(() => profileText(this.options.instructions()));
-      const model = this.captureModel(id);
-      this.tail = this.tail.then(() => context(() => this.run(id, start, instructions, model)));
+      const route = this.captureRoute(store.typed.get(id)!);
+      this.tail = this.tail.then(() => context(() => this.run(id, instructions, route)));
     }
     return store.typed.get(id)!;
+  }
+  private captureRoute(message: TypedMessage): AcceptedRoute {
+    const { store, session, live } = this.options;
+    const audio = this.options.audio();
+    const call = audio.callState;
+    const callId = audio.callId();
+    if (call.active && callId && !message.input.attachments?.length && this.supportsLiveText())
+      return {
+        kind: 'live',
+        callId,
+        reply: profileText(this.options.liveReply?.() ?? ''),
+        acknowledged: live.capabilities.typedInput === 'acknowledged',
+      };
+    return {
+      kind: 'text',
+      model: this.captureModel(message.id),
+      start: call.active ? store.voice.transcriptStart(session) : undefined,
+    };
   }
   private captureModel(id: TypedMessageId): ModelProvider {
     try {
@@ -229,42 +254,44 @@ export class TypedConversation {
       (mode !== 'acknowledged' || !!this.options.liveReply?.().trim())
     );
   }
-  private async deliverLiveText(message: TypedMessage, signal: AbortSignal): Promise<boolean> {
+  private async deliverLiveText(
+    message: TypedMessage,
+    signal: AbortSignal,
+    route: LiveRoute,
+  ): Promise<void> {
     const { live } = this.options;
-    const reply = profileText(this.options.liveReply?.() ?? '');
-    const acknowledged = live.capabilities.typedInput === 'acknowledged';
-    if (
-      message.input.attachments?.length ||
-      !this.options.audio().callState.active ||
-      !this.supportsLiveText()
-    )
-      return false;
-    const ready = await this.options.audio().waitForReady(signal);
+    const audio = this.options.audio();
+    const sameCall = () => audio.callState.active && audio.callId() === route.callId;
+    const ready = sameCall() && (await audio.waitForReady(signal));
     signal.throwIfAborted();
-    if (!ready)
-      throw new InputError('The voice connection ended before this message could be delivered.');
+    if (!ready || !sameCall()) {
+      this.save({
+        ...message,
+        state: 'interrupted',
+        error: 'The voice connection ended before this message could be delivered.',
+      });
+      return;
+    }
     const input = this.envelope(message.id, message.input.text);
     const receipt = Promise.withResolvers<void>();
     const { store, session } = this.options;
     const generation = store.session(session).providerGen;
-    if (acknowledged) {
+    if (route.acknowledged) {
       this.sent.set(input.id, { message, generation, release: receipt.resolve });
       this.save({ ...message, state: 'sent' });
     }
-    if (!live.sendText?.(input, reply)) {
+    if (!live.sendText?.(input, route.reply)) {
       this.sent.delete(input.id);
       throw new InputError('Live text delivery is unconfirmed');
     }
     store.usage.includeLiveText(session, generation, message.id);
-    if (acknowledged) await receipt.promise;
+    if (route.acknowledged) await receipt.promise;
     else this.save({ ...message, state: 'delivered' });
-    return true;
   }
   private async run(
     id: TypedMessageId,
-    start: TranscriptStart,
     instructions: ReturnType<typeof profileText>,
-    model: ModelProvider,
+    route: AcceptedRoute,
   ): Promise<void> {
     const { store, session } = this.options;
     const message = store.typed.get(id)!;
@@ -273,13 +300,13 @@ export class TypedConversation {
     this.active = active;
     const { signal } = active.abort;
     try {
-      if (await this.deliverLiveText(message, signal)) return;
+      if (route.kind === 'live') return await this.deliverLiveText(message, signal, route);
       this.save({ ...message, state: 'running' });
       signal.throwIfAborted();
       active.inject = true;
       this.voiceContext(message);
       const { text: answer, finish } = await cancellable(
-        this.answer(message, signal, start, instructions, model),
+        this.answer(message, signal, route.start, instructions, route.model),
         signal,
       );
       signal.throwIfAborted();

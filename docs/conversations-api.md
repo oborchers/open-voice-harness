@@ -79,8 +79,9 @@ keep their own reasoning settings.
 
 The browser keeps a Home choice local until it prepares the new conversation.
 Without a choice, starting a call or sending the first message adds no preference
-write. Each newly accepted text message captures its model connection before
-entering the queue. An idempotent retry keeps that original message even after
+write. Each newly accepted text message captures its delivery route and, for
+separate inference, its model connection before entering the queue. An idempotent
+retry keeps that original message even after
 the choice changes or the server restarts. A new independent message uses the
 latest choice. Interrupted work is not automatically repeated after restart.
 
@@ -408,7 +409,12 @@ explains how to configure one and disables sending. The message API reports the
 same explanation if a client submits anyway.
 
 A live adapter that accepts text directly can accept a plain typed message
-during a call. Separate text inference uses the core effect gate
+during a call. Acceptance binds that route to the current call. Processing waits
+for that same call's connection to become ready, including a valid reconnect.
+If the call ends before delivery, the message becomes `interrupted`. It never
+falls back to separate inference or moves to a later call. A message accepted
+for separate inference keeps that route even if a call starts while it is queued.
+Separate text inference uses the core effect gate
 and existing hooks, tool policies and agent permission requests. During a call,
 typed tool calls use the policy selected when the call began.
 
