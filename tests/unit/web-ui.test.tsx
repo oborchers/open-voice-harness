@@ -2703,6 +2703,39 @@ test('the model button has Messages and Calls tabs and Calls works without a cal
   expect(page()).toContain('Changes apply when you start the next call.');
 });
 
+test('the start button shows the next call model, changes it in place and still starts in one tap', async () => {
+  const app = fakes();
+  const f = reasoningFixture(app);
+  await render(app);
+  const next = () =>
+    [...document.querySelectorAll<HTMLElement>('button')].find((node) =>
+      node.textContent.startsWith('Next call ·'),
+    );
+  expect(next()?.textContent).toContain('Next call · GPT-6 Luna');
+  await push(() => next()!.click());
+  expect(page()).toContain('Saved for the voice connection. It applies to every new call');
+  await chooseFrom(reasonSelect('Reasoning effort'), 'high');
+  expect(f.saves.at(-1)).toEqual(changed({ responsesEffort: 'high' }));
+  await push(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
+  await click('Start conversation');
+  expect(page()).toContain('Listening');
+  expect(next()).toBeUndefined();
+  await click('End call');
+  expect(named('Resume conversation')).toBeDefined();
+  expect(next()?.textContent).toContain('Next call · ');
+});
+
+test('the next call choice is absent when the connection offers no reasoning settings', async () => {
+  const app = fakes();
+  await render(app);
+  expect(named('Start conversation')).toBeDefined();
+  expect(
+    [...document.querySelectorAll('button')].some((node) =>
+      node.textContent.startsWith('Next call'),
+    ),
+  ).toBe(false);
+});
+
 test('the call composer keeps compatible reasoning model and effort choices separate from text', async () => {
   const app = fakes();
   const f = reasoningFixture(app, { responsesEffort: 'none' });
