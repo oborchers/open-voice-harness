@@ -17,6 +17,7 @@ export {
   taskText,
 } from './envelope';
 export type { LiveRecordingCheckpoint } from './conversations';
+export type { TranscriptRequest } from './transcript-window';
 export {
   parseConfig,
   parseHooks,

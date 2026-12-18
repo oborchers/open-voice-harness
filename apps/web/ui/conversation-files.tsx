@@ -34,17 +34,21 @@ function Occurrence({
   source,
   name,
   visit: show,
+  open,
 }: {
   source: FileOccurrence;
   name: string;
   visit: (target: HTMLElement) => void;
+  open: (sequence: number) => void;
 }) {
   const visit = (event: MouseEvent<HTMLAnchorElement>) => {
     const link = event.currentTarget;
     const target = link.ownerDocument.getElementById(source.target);
-    if (!target) return;
+    // A message above the loaded entries opens by its place in the transcript.
+    if (!target && source.sequence === undefined) return;
     event.preventDefault();
-    show(target);
+    if (target) show(target);
+    else open(source.sequence!);
   };
   return (
     <a
@@ -67,11 +71,13 @@ function FileRow({
   checked,
   download,
   visit,
+  open,
 }: {
   file: ConversationFile;
   checked: Check;
   download: (file: ConversationFile) => Promise<void>;
   visit: (target: HTMLElement) => void;
+  open: (sequence: number) => void;
 }) {
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<{
@@ -108,7 +114,13 @@ function FileRow({
         </p>
         <div className="-ml-1 flex flex-wrap gap-x-2">
           {file.occurrences.map((source) => (
-            <Occurrence key={source.target} source={source} name={file.name} visit={visit} />
+            <Occurrence
+              key={source.target}
+              source={source}
+              name={file.name}
+              visit={visit}
+              open={open}
+            />
           ))}
         </div>
       </div>
@@ -152,6 +164,7 @@ export function FilesArea({
   narrow,
   close,
   visit,
+  open,
 }: {
   ports: Ports;
   conversation: string | undefined;
@@ -163,6 +176,8 @@ export function FilesArea({
   close: () => void;
   /** Closes the area on a phone before the transcript takes focus. */
   visit: (target: HTMLElement) => void;
+  /** Opens a message that is not on screen, by its place in the transcript. */
+  open: (sequence: number) => void;
 }) {
   const latest = useRef(refresh);
   latest.current = refresh;
@@ -201,6 +216,7 @@ export function FilesArea({
               checked={checked}
               download={download}
               visit={visit}
+              open={open}
             />
           ))}
         </ul>

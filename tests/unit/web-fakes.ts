@@ -14,12 +14,49 @@ import type {
   SessionId,
 } from '@ovh/core/contracts';
 import type { Api } from '../../apps/web/platform/api';
+import type { HistoryRead } from '../../apps/web/platform/history-read';
 import type { BrowserEnv, SetupProgress } from '../../apps/web/platform/browser';
 import { createCall } from '../../apps/web/platform/call';
 import type { EventConsumer } from '../../apps/web/platform/events';
 import type { Phase } from '../../apps/web/state/call';
-import type { Conversation, InboxStatus, TranscriptEntry } from '@ovh/core/contracts';
+import type {
+  Conversation,
+  ConversationView,
+  InboxStatus,
+  TranscriptEntry,
+} from '@ovh/core/contracts';
 import type { Ports } from '../../apps/web/ui/hooks';
+
+/** What the server returns for a window read, from a whole fake history. */
+function slice(
+  view: { conversation: Conversation; entries: TranscriptEntry[] },
+  read: HistoryRead,
+  limit = 50,
+): ConversationView {
+  const all = view.entries;
+  let from: number;
+  let to = all.length;
+  if ('latest' in read) from = Math.max(0, all.length - limit);
+  else if ('before' in read) {
+    to = all.filter(({ sequence }) => sequence < read.before).length;
+    from = Math.max(0, to - limit);
+  } else if ('around' in read) {
+    const at = all.findIndex(({ sequence }) => sequence >= read.around);
+    const middle = at < 0 ? all.length : at;
+    from = Math.max(0, Math.min(middle - Math.floor(limit / 2), all.length - limit));
+    to = Math.min(all.length, from + limit);
+  } else {
+    from = all.filter(({ sequence }) => sequence <= read.after).length;
+    to = Math.min(all.length, from + limit);
+  }
+  const entries = all.slice(from, to);
+  return {
+    conversation: view.conversation,
+    entries,
+    ...(from > 0 && !('after' in read) ? { previousCursor: all[from]!.sequence } : {}),
+    ...(to < all.length ? { nextCursor: all[to - 1]!.sequence } : {}),
+  };
+}
 
 export const session = (n: number) => `ses_${String(n).padStart(26, '0')}`;
 /** A status whose unread notices equal the given number. */
@@ -604,6 +641,8 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
         conversation: list.find((c) => c.id === id) ?? conversation(3, 'Older'),
         entries: histories[id] ?? [],
       })),
+    window: (id, read) =>
+      api.view(id, { includeAttachmentStatus: true }).then((view) => slice(view, read)),
     conversationUsage: () =>
       Promise.resolve({
         time: { durationMs: 0, complete: true, active: false },

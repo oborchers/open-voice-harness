@@ -4,6 +4,8 @@ import { transcriptItemId, voiceBlocks, voiceBlockText } from '@ovh/core/contrac
 export type Playback = 'unconfirmed' | 'interrupted';
 export interface ThreadItem {
   id: string;
+  /** The transcript position of the entry that opened it. */
+  sequence?: number;
   role: 'user' | 'assistant' | 'agent';
   /** Set for agent entries. */
   source?: 'Agent request' | 'Task update' | 'Agent message' | 'Agent result';
@@ -82,6 +84,7 @@ function threadItem(
 ): ThreadItem {
   return {
     id: transcriptItemId(entry),
+    sequence: entry.sequence,
     role: entry.role,
     ...(entry.taskId ? { taskId: entry.taskId } : {}),
     ...(entry.toolEvent?.state === 'waiting_reply' ? { remoteTask: true } : {}),

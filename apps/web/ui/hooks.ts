@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react';
 import { darkQuery } from '../platform/browser';
 import { callResume } from '../platform/call-resume';
-import { ApiError, type Api } from '../platform/api';
+import type { Api } from '../platform/api';
 import type { BrowserEnv } from '../platform/browser';
 import type { Call } from '../platform/call';
 import type { CallDiagnostics } from '../platform/call-diagnostics';
@@ -10,12 +10,7 @@ import type { connectEvents, EventConsumer } from '../platform/events';
 
 import { inCall, type CallState } from '../state/call';
 import { emptySession, sessionReducer } from '../state/session';
-import type {
-  Conversation,
-  ConversationPage,
-  JsonValue,
-  TranscriptEntry,
-} from '@ovh/core/contracts';
+import type { Conversation, ConversationPage, JsonValue } from '@ovh/core/contracts';
 
 /** Everything with a browser effect, injected so the interface runs on fakes. */
 export interface Ports {
@@ -209,60 +204,6 @@ export function useConversations(
     revision,
     reload: () => setReloads((count) => count + 1),
   };
-}
-
-export type HistoryTarget = { sequence?: number; from: 'search' | 'inbox' };
-
-export interface History {
-  id: string;
-  conversation?: Conversation;
-  entries: TranscriptEntry[];
-  failed: boolean;
-  missing?: boolean;
-  /** The session ended, so nothing can be said about this conversation yet. */
-  unauthorized?: boolean;
-  target: HistoryTarget | undefined;
-}
-export function useHistory(
-  { api }: Ports,
-  id: string | undefined,
-  revision: string,
-  target: HistoryTarget | undefined,
-  /** Counts stream snapshots. A failed read is tried again at the next one. */
-  retry = 0,
-) {
-  const [history, setHistory] = useState<History>();
-  const latest = useRef(history);
-  latest.current = history;
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    if (latest.current?.failed) setAttempt((count) => count + 1);
-  }, [retry]);
-  useEffect(() => {
-    if (!id) return;
-    let current = true;
-    api.view(id, { includeAttachmentStatus: true }).then(
-      (view) => current && setHistory({ id, target, ...view, failed: false }),
-      (error: unknown) => {
-        if (!current) return;
-        const status = error instanceof ApiError ? error.status : undefined;
-        // Unknown and not allowed look alike, and neither keeps content that was shown before.
-        const missing = status === 404 || status === 403;
-        setHistory((shown) => ({
-          ...(shown?.id === id && !missing ? shown : { entries: [] }),
-          id,
-          target,
-          failed: true,
-          missing,
-          unauthorized: status === 401,
-        }));
-      },
-    );
-    return () => {
-      current = false;
-    };
-  }, [api, id, revision, target, attempt]);
-  return history && history.id === id && history.target === target ? history : undefined;
 }
 
 export function useAuth({ api }: Ports) {

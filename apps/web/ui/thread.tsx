@@ -12,6 +12,7 @@ import { groupToolCalls, type ThreadRow } from '../state/tool-groups';
 import type { BrowserEnv } from '../platform/browser';
 import { AssistantMessage, focusTranscriptItem, MessageEnv, UserMessage } from './message';
 import { JumpToEnd } from './jump-to-end';
+import { EarlierMessages, NewerMessages, useKeepPlace } from './history-edges';
 import type { Ports } from './hooks';
 import type { Workspace } from './workspace';
 
@@ -93,7 +94,10 @@ function useDestinationFocus(
 ) {
   const after = useRef<NonNullable<Workspace['destination']>['target']>(undefined);
   const target = destination?.target;
-  const entry = destination?.itemId && items.find(({ id }) => id === destination.itemId);
+  // A merged row keeps the place of the entry that opened it, so a place matches by either.
+  const entry =
+    items.find(({ id }) => id === destination?.itemId) ??
+    items.find(({ sequence }) => target?.sequence !== undefined && sequence === target.sequence);
   const itemTarget = entry ? threadItemTarget(entry) : undefined;
   useEffect(() => {
     if (!target || after.current === target) return;
@@ -121,6 +125,7 @@ export function Thread({
   inCall,
   playing,
   sentCount,
+  edges,
   empty,
   footer,
   head,
@@ -134,6 +139,7 @@ export function Thread({
   /** Provider audio is coming out of this device. */
   playing: boolean;
   sentCount: number;
+  edges: Workspace['edges'];
   empty: string;
   footer?: ReactNode;
   /** The title and its details, at the start of the history. */
@@ -142,7 +148,9 @@ export function Thread({
   const { env } = ports;
   const { conversation } = files;
   const log = useRef<HTMLDivElement>(null);
+  const viewport = useRef<HTMLDivElement>(null);
   useDestinationFocus(env, log, destination, items);
+  const onScroll = useKeepPlace(viewport, edges, items[0]?.id);
   const last = items.at(-1);
   const liveId = inCall && last?.role === 'user' ? last.id : undefined;
   const playingId = inCall && playing ? playingAnswer(items) : undefined;
@@ -161,7 +169,9 @@ export function Thread({
       <AssistantRuntimeProvider runtime={runtime}>
         <ThreadPrimitive.Root className="relative flex min-h-0 flex-1 flex-col">
           <ThreadPrimitive.Viewport
-            className="fade-top min-h-0 flex-1 overflow-y-auto px-4"
+            ref={viewport}
+            onScroll={onScroll}
+            className="fade-top min-h-0 flex-1 overflow-y-auto px-4 [overflow-anchor:none]"
             scrollToBottomOnInitialize={!openingResult}
             scrollToBottomOnThreadSwitch={!openingResult}
           >
@@ -175,7 +185,9 @@ export function Thread({
               className="mx-auto flex w-full max-w-3xl flex-col gap-6 pt-6 pb-4"
             >
               {!items.length && <p className="py-8 text-center text-sm text-muted">{empty}</p>}
+              <EarlierMessages edges={edges} />
               <ThreadPrimitive.Messages components={{ UserMessage, AssistantMessage }} />
+              <NewerMessages edges={edges} />
               {footer}
             </div>
           </ThreadPrimitive.Viewport>

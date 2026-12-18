@@ -737,3 +737,42 @@ test('another target in the same conversation is a view of its own', () => {
   expect(entries).toHaveLength(4);
   expect(route.data()).toBeUndefined();
 });
+
+test('a transcript window asks for one position, with attachment status, and can be cancelled', async () => {
+  const { sent, api } = server(() => Response.json({ entries: [], conversation: 'c' }));
+  const controller = new AbortController();
+  await api.window('conv_1', { latest: true }, controller.signal);
+  await api.window('conv_1', { before: 51 });
+  await api.window('conv_1', { around: 70 });
+  await api.window('conv_1', { after: 99 });
+  const status = '&includeAttachmentStatus=true';
+  expect(sent.map((call) => call.path)).toEqual([
+    `/v1/conversations/conv_1?limit=50&latest=true${status}`,
+    `/v1/conversations/conv_1?limit=50&before=51${status}`,
+    `/v1/conversations/conv_1?limit=50&around=70${status}`,
+    `/v1/conversations/conv_1?limit=50&cursor=99${status}`,
+  ]);
+  const { api: failing } = server(() => new Response('Offline', { status: 503 }));
+  expect(
+    await failing.window('conv_1', { latest: true }).catch((error: unknown) => error),
+  ).toMatchObject({
+    status: 503,
+  });
+});
+
+test('a cancelled window read rejects and the signal reaches the request', async () => {
+  const signals: (AbortSignal | undefined)[] = [];
+  const api = httpApi(((_path: string, init?: RequestInit) => {
+    signals.push(init?.signal ?? undefined);
+    return new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () =>
+        reject(new DOMException('Aborted', 'AbortError')),
+      );
+    });
+  }) as unknown as typeof fetch);
+  const controller = new AbortController();
+  const pending = api.window('conv_1', { latest: true }, controller.signal);
+  controller.abort();
+  expect(await pending.catch((error: unknown) => (error as Error).name)).toBe('AbortError');
+  expect(signals).toEqual([controller.signal]);
+});

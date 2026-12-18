@@ -4,6 +4,8 @@ import { threadItemTarget, type ThreadItem } from './thread';
 
 export interface FileOccurrence {
   target: string;
+  /** Where the message lies in the transcript, for opening it when it is not on screen. */
+  sequence?: number;
   number: number;
   time: string;
 }
@@ -55,7 +57,12 @@ export function conversationFiles(
         files.set(reference, file);
       }
       if (file.occurrences.at(-1)?.target !== target)
-        file.occurrences.push({ target, number: index + 1, time: item.time });
+        file.occurrences.push({
+          target,
+          ...(item.sequence === undefined ? {} : { sequence: item.sequence }),
+          number: index + 1,
+          time: item.time,
+        });
     }
   }
   return [...files.values()];

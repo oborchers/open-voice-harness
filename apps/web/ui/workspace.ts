@@ -5,21 +5,17 @@ import type { Phase } from '../state/call';
 import { recordedActivity } from '../state/recorded-activity';
 import type { SessionState } from '../state/session';
 import { taskBoard, type Board } from '../state/tasks';
-import { threadItems, type ThreadItem } from '../state/thread';
-import type {
-  Conversation,
-  ConversationSearchHit,
-  InboxItem,
-  TypedMessage,
-  TypedMessageInput,
-} from '@ovh/core/contracts';
-import { transcriptItemId, transcriptTitle } from '@ovh/core/contracts';
+import type { ThreadItem } from '../state/thread';
+import type { Conversation, TypedMessage, TypedMessageInput } from '@ovh/core/contracts';
+import { transcriptTitle } from '@ovh/core/contracts';
 import type { Deletion } from './delete-dialog';
 import { displayTitle, emptyTitle } from './title';
-import { useCall, useConversations, useHistory, useSession } from './hooks';
-import { useConversationRoute } from './conversation-route';
+import { useCall, useConversations, useSession } from './hooks';
+import { useViewedHistory, useWindowView } from './viewed-history';
+import type { useConversationRoute } from './conversation-route';
+import type { History } from './history';
 import { conversationPath } from '../platform/paths';
-import type { History, HistoryTarget, Ports } from './hooks';
+import type { Ports } from './hooks';
 import { ApiError } from '../platform/api';
 import { useConversationTextChoice } from './conversation-text-choice';
 import { useTypedStatus } from './use-typed-status';
@@ -69,10 +65,7 @@ export function useWorkspace(ports: Ports) {
     onSent: () => setSentCount((count) => count + 1),
   });
   const typed = useTypedStatus(ports, history, session.typed);
-  const items = useMemo(
-    () => (viewed ? threadItems(history?.entries ?? [], session.entries, viewed, typed) : []),
-    [viewed, history, session.entries, typed],
-  );
+  const { items, ...windowView } = useWindowView(history, location, session, viewed, typed);
   const board = useTaskBoard(session);
   const { title, page } = visibleConversation(viewed, conversations.page, history, items, titles);
   return {
@@ -83,6 +76,7 @@ export function useWorkspace(ports: Ports) {
     signInRequired,
     callStatusRevision: `${callRevision}:${session.snapshots}:${spoken}`,
     ...location,
+    ...windowView,
     live: session.conversationId,
     folder: session.folder,
     autoApprove: session.approvalMode === 'auto',
@@ -114,68 +108,6 @@ function useTaskBoard(session: SessionState) {
     () => taskBoard(session.tasks, session.requests, session.activeVoiceTools),
     [session.tasks, session.requests, session.activeVoiceTools],
   );
-}
-
-function useViewedHistory(
-  ports: Ports,
-  { sessionId, conversationId, snapshots, historyReloads, entries }: SessionState,
-) {
-  const { viewed, unreadable, target, show, showing } = useConversationRoute(ports.env.route);
-  const [fileCheck, setFileCheck] = useState(0);
-  const refreshHistory = useCallback(() => setFileCheck((value) => value + 1), []);
-  const openTarget = (id: string, from: HistoryTarget['from'], sequence?: number) =>
-    // Re-read even if this conversation or entry is already open.
-    show(id, 'push', { from, ...(sequence === undefined ? {} : { sequence }) });
-  const savedFile = useMemo(
-    () =>
-      Object.values(entries)
-        .reverse()
-        .find(
-          (entry) =>
-            entry.conversationId === viewed &&
-            (entry.attachments?.length || entry.toolEvent?.kind === 'agent_result'),
-        ),
-    [entries, viewed],
-  );
-  const history = useHistory(
-    ports,
-    viewed,
-    // A conversation other than the selected one has no version to compare, so every new
-    // snapshot reads it once more. The selected one reads again only after its version moved.
-    `${sessionId} ${viewed === conversationId ? historyReloads : snapshots} ${fileCheck} ${savedFile?.sequence}`,
-    target,
-    snapshots,
-  );
-  return {
-    viewed,
-    view: { show, showing },
-    history,
-    target,
-    unavailable: unreadable || history?.missing === true,
-    signInNeeded: history?.unauthorized === true,
-    destination: historyDestination(target, history),
-    openResult: (hit: ConversationSearchHit) =>
-      openTarget(hit.conversation.id, 'search', hit.sequence),
-    openInboxOrigin: ({ origin }: InboxItem) =>
-      openTarget(origin.conversationId, 'inbox', origin.sequence),
-    files: {
-      conversation: viewed,
-      checked: history?.entries,
-      stale: history?.failed ?? false,
-      refresh: refreshHistory,
-    },
-  };
-}
-
-function historyDestination(target: HistoryTarget | undefined, history: History | undefined) {
-  if (!target || !history) return;
-  const entry = history.entries.find(({ sequence }) => sequence === target.sequence);
-  const missing = history.missing || (!history.failed && target.sequence !== undefined && !entry);
-  return {
-    target,
-    itemId: entry ? transcriptItemId(entry) : undefined,
-    unavailable: missing,
-  };
 }
 
 /** The link holds only the public ID. Opening it shows the history and starts nothing. */

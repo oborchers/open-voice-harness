@@ -17,7 +17,7 @@ Conversations from another project folder are not accessible through these route
 | `GET /v1/conversations`                     | `ConversationPage`, pinned first, plus `selectedId`                                        |
 | `GET /v1/conversations/search`              | `ConversationSearchPage`, paged title and transcript matches                               |
 | `POST /v1/conversations`                    | Create and select an empty conversation, return `ConversationSelection`                    |
-| `GET /v1/conversations/{id}`                | `ConversationView`, metadata and transcript oldest first                                   |
+| `GET /v1/conversations/{id}`                | `ConversationView`, metadata and a transcript page or window, oldest first                 |
 | `PATCH /v1/conversations/{id}`              | Change the title and return the updated `Conversation`                                     |
 | `PATCH /v1/conversations/{id}/organization` | Change pin or archive state and return the updated `Conversation`                          |
 | `GET /v1/conversations/{id}/usage`          | `ConversationUsage`, the viewed conversation’s call time and recorded direct costs         |
@@ -28,7 +28,16 @@ List and transcript reads accept `limit` (1 to 100, default 50) and the opaque
 numeric `cursor` returned as `nextCursor`. An absent `nextCursor` means the page
 is complete. Pass the cursor unchanged with the same filters. New activity
 does not move a conversation across pages. Transcript cursors use a stable increasing entry
-sequence. Creation and last activity timestamps use UTC. Titles use the first
+sequence. A transcript read can also ask for a window instead of the oldest page.
+`latest=true` returns the newest entries, `before=<sequence>` the entries below a
+sequence, and `around=<sequence>` a window that holds that sequence with entries on
+both sides. Every window lists its entries oldest first. `previousCursor` is set
+while older entries exist and goes back as `before`. `nextCursor` is set while newer
+entries exist and goes back as `cursor`. Supply at most one of `cursor`, `before`,
+`around` and `latest`, or the request returns 400. A window never starts inside a spoken
+turn, so it can hold more entries than `limit` (up to 200 more). The browser reads the newest 50 entries,
+loads older ones as you scroll up, and reads the whole transcript only for export,
+downloads and the file list. Creation and last activity timestamps use UTC. Titles use the first
 nonempty user transcript text, normalized and capped at 120 characters, with
 `New conversation` as the empty fallback. Stored titles include a
 `titleSource` of `manual` or `model`. A `PATCH` body contains a `title`

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { TypedMessage } from '@ovh/core/contracts';
-import type { History, Ports } from './hooks';
+import type { History } from './history';
+import type { Ports } from './hooks';
 
 /** Events only report changes, so typed completion reasons are read once. */
 export function useTypedStatus(

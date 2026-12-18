@@ -6,7 +6,7 @@ import {
   isConversationId,
   isSettingsPath,
 } from '../platform/paths';
-import type { HistoryTarget } from './hooks';
+import type { HistoryTarget } from './history';
 
 type Route = BrowserEnv['route'];
 type Mode = 'push' | 'replace';
