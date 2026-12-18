@@ -32,7 +32,7 @@ function TranscriptFooter({
   const first = ws.board.loose[0] ?? ws.board.tasks.flatMap((task) => task.approvals)[0];
   return (
     <>
-      {ended && (
+      {ended && ws.viewed === ws.live && (
         <p role="status" className="text-sm text-muted">
           {ended}
         </p>
@@ -185,13 +185,7 @@ function ConversationContent({
         playing={state.playing === true}
         sentCount={ws.sentCount}
         empty={emptyText(ws, here)}
-        footer={
-          <TranscriptFooter
-            ws={ws}
-            panels={panels}
-            ended={viewed === ws.live ? expired : undefined}
-          />
-        }
+        footer={<TranscriptFooter ws={ws} panels={panels} ended={expired} />}
         head={<ConversationHead {...{ ports, ws, auth }} activeConversation={callConversation} />}
       />
       <DockStack>
