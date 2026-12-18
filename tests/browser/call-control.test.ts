@@ -559,7 +559,7 @@ test('a returning phone leaves the newer desktop call and its running task intac
     await desktop.getByRole('button', { name: 'Resume conversation', exact: true }).waitFor();
     await phone.bringToFront();
     await phone.getByRole('button', { name: 'Resume conversation', exact: true }).tap();
-    await banner(phone).getByRole('button', { name: 'End call' }).waitFor();
+    await banner(phone).getByText('Listening', { exact: true }).waitFor();
     const restarted = (await status(phone))!;
     expect(restarted.conversationId).toBe(original.conversationId);
     expect(restarted.id).not.toBe(successor.id);
@@ -595,7 +595,7 @@ test('another signed-in browser can see and end exactly the call on the phone', 
 
     await phone.bringToFront();
     await phone.getByRole('button', { name: 'Start conversation', exact: true }).tap();
-    await banner(phone).getByRole('button', { name: 'End call' }).waitFor();
+    await banner(phone).getByText('Listening', { exact: true }).waitFor();
     // The phone reads the conversation: its title opens the history, not the header,
     // and the call duration appears once.
     await phone.getByRole('heading', { level: 1 }).waitFor();

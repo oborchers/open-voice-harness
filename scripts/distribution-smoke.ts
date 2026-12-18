@@ -18,7 +18,9 @@ export const shippedAssets = [
   'vad/silero_vad_v6.3.onnx',
   'ort/ort-wasm-simd-threaded.mjs',
   'ort/ort-wasm-simd-threaded.wasm',
-  ...['ready', 'ended', 'lost', 'restored', 'standby', 'wake'].map((name) => `earcons/${name}.wav`),
+  ...['dialing', 'ready', 'ended', 'lost', 'restored', 'standby', 'wake'].map(
+    (name) => `earcons/${name}.wav`,
+  ),
 ];
 
 function assert(value: unknown, message: string): asserts value {

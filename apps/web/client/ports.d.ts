@@ -44,6 +44,7 @@ export interface VoiceDevice {
   finalPosition?(): Promise<PlaybackProgress> | undefined;
   say?(text: string): Promise<void>;
   power?(state: string): void;
+  setDialing?(active: boolean): void;
   stop(): void;
   stopCapture?(): number;
   play(name: string, started?: () => void): Promise<void>;

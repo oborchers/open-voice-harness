@@ -182,7 +182,6 @@ function CallKeys({ model, ws }: { model: DockModel; ws: Workspace }) {
 }
 
 function Controls({ model, ws, end }: { model: DockModel; ws: Workspace; end: () => void }) {
-  const connecting = model.phase === 'connecting';
   const { ending } = model;
   return (
     <div role="group" aria-label="Call controls" className="call-dock-keys">
@@ -198,8 +197,8 @@ function Controls({ model, ws, end }: { model: DockModel; ws: Workspace; end: ()
         />
       </div>
       <DockKey
-        label={connecting ? 'Cancel' : 'End call'}
-        text={ending ? 'Ending…' : connecting ? 'Cancel' : 'End'}
+        label="End call"
+        text={ending ? 'Ending…' : 'End'}
         icon={PhoneOff}
         tone="end"
         disabled={!model.canEnd}

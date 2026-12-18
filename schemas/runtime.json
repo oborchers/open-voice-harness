@@ -10320,7 +10320,7 @@
             "$ref": "#/$defs/EarconChoice"
           },
           "propertyNames": {
-            "enum": ["ready", "ended", "lost", "restored", "standby", "wake"]
+            "enum": ["dialing", "ready", "ended", "lost", "restored", "standby", "wake"]
           }
         }
       },
