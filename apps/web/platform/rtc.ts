@@ -120,7 +120,7 @@ export class RtcMedia {
     this.routedSink = '';
     this.volume = new RtcVolume(audio, this.environment, this.welcome.player.ducking);
     this.volume.silence(this.soundOff);
-    this.counts.silenced = this.soundOff;
+    this.counts.silence(this.soundOff);
     if (!this.duckingAllowed) this.volume.allowDucking(false);
     audio.autoplay = true;
     audio.setAttribute('playsinline', '');
@@ -432,7 +432,7 @@ export class RtcMedia {
   setSound(off: boolean): void {
     this.soundOff = off;
     this.volume?.silence(off);
-    if (this.counts) this.counts.silenced = off;
+    this.counts?.silence(off);
   }
   allowDucking(allowed: boolean): void {
     this.duckingAllowed = allowed;

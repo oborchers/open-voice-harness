@@ -295,6 +295,23 @@ test('Resume audio is its own key and leaves the sound state and the microphone 
     await page.waitForTimeout(400);
     if (screenshots)
       await page.screenshot({ path: join(screenshots, 'dock-sound-paused-390x844.png') });
+    // Five keys (microphone, sound, resume, more, end) still fit the narrowest phone, side by side.
+    await page.setViewportSize({ width: 320, height: 568 });
+    const keys = await dock(page)
+      .getByRole('group', { name: 'Call controls' })
+      .getByRole('button')
+      .all();
+    expect(keys).toHaveLength(5);
+    const boxes = [];
+    for (const key of keys) boxes.push(await rect(key));
+    boxes.sort((a, b) => a.x - b.x);
+    expect(boxes[0]!.x).toBeGreaterThanOrEqual(0);
+    expect(boxes.at(-1)!.x + boxes.at(-1)!.width).toBeLessThanOrEqual(320);
+    for (let i = 1; i < boxes.length; i++)
+      expect(boxes[i]!.x).toBeGreaterThanOrEqual(boxes[i - 1]!.x + boxes[i - 1]!.width);
+    if (screenshots)
+      await page.screenshot({ path: join(screenshots, 'dock-sound-paused-320x568.png') });
+    await page.setViewportSize({ width: 390, height: 844 });
     await resume.click();
     await resume.waitFor({ state: 'detached' });
     expect(

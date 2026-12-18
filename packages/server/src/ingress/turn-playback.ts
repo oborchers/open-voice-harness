@@ -14,6 +14,10 @@ export class TurnPlayback {
   private latest: PlaybackProgress | undefined;
   private current: Evidence | undefined;
   private interrupted = false;
+  /** The browser plays no sound. Rendering evidence then proves nothing about what was heard. */
+  private soundOff = false;
+  /** The sound was off at some point while the current turn played. */
+  private silenced = false;
   /** Ended turns a stop reached before their confirmation. The next receipt settles them. */
   private stopped: Turn[] = [];
   private readonly pending: { turn: Turn; evidence: Evidence }[] = [];
@@ -29,6 +33,7 @@ export class TurnPlayback {
       latest.playbackEpoch === session.playbackEpoch
         ? latest
         : undefined;
+    if (!this.current) this.silenced = this.soundOff;
     this.current ??= {
       clientGen: session.clientGen,
       providerGen: session.providerGen,
@@ -43,7 +48,16 @@ export class TurnPlayback {
     this.stopped.push(...this.pending.map(({ turn }) => turn));
     this.pending.length = 0;
   }
+  /** The sound key. Turns that played with sound off at any time are never confirmed as played. */
+  sound(off: boolean): void {
+    this.soundOff = off;
+    if (!off) return;
+    this.pending.length = 0;
+    this.stopped = [];
+    this.silenced = this.current !== undefined;
+  }
   reset(): void {
+    this.silenced = false;
     this.current = this.latest = undefined;
     this.stopped = [];
     this.interrupted = false;
@@ -58,6 +72,8 @@ export class TurnPlayback {
   turn(turn: Turn): void {
     if (
       this.current &&
+      !this.silenced &&
+      !this.soundOff &&
       !this.interrupted &&
       !turn.interrupted &&
       turn.endPosition > turn.startPosition

@@ -1565,3 +1565,17 @@ test('the sound key reaches the player and the server, and is repeated after a n
   await settle();
   expect(sounds()).toEqual([true, true, false]);
 });
+
+test('a resumed call tells the server that the sound is on, because the old call may have left it off', async () => {
+  const f = fixture();
+  await f.client.start(undefined, 'resume-token');
+  f.network.open();
+  f.network.data(JSON.stringify({ type: 'ready', providerGen: 1 }));
+  f.network.data(JSON.stringify(welcome));
+  await settle();
+  const sounds = f.sent
+    .filter((data): data is string => typeof data === 'string')
+    .map((data) => JSON.parse(data) as { type: string; off?: boolean })
+    .filter((control) => control.type === 'sound');
+  expect(sounds.map((control) => control.off)).toEqual([false]);
+});

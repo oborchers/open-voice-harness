@@ -231,3 +231,33 @@ test('six Gemini hearing-test ranges can finish with quiet trimming and no lost 
     f.db.close();
   }
 });
+
+test('a turn that played with the sound off, now or at any time, is never confirmed as played', () => {
+  for (const when of ['before', 'during', 'pending'] as const) {
+    const f = fixture();
+    f.append();
+    if (when === 'before') f.playback.sound(true);
+    f.playback.audio(f.session);
+    if (when === 'during') {
+      f.playback.sound(true);
+      f.playback.sound(false);
+    }
+    f.playback.turn(f.turn);
+    if (when === 'pending') f.playback.sound(true);
+    f.playback.receipt(f.receipt);
+    expect(f.hearing()).toEqual(['uncertain']);
+    f.db.close();
+  }
+});
+
+test('a turn after the sound is on again is confirmed as played', () => {
+  const f = fixture();
+  f.append();
+  f.playback.sound(true);
+  f.playback.sound(false);
+  f.playback.audio(f.session);
+  f.playback.turn(f.turn);
+  f.playback.receipt(f.receipt);
+  expect(f.hearing()).toEqual(['played']);
+  f.db.close();
+});
