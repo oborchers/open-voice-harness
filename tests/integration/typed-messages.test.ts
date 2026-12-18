@@ -2056,7 +2056,7 @@ test('a connection without a capability entry offers no effort and never sends o
     textModelHttp: (_url, init) => fetch(`${peer.url}/responses`, init),
   });
   try {
-    const settings = await (await f.request(`${f.base}/text-model`)).json();
+    const settings = (await (await f.request(`${f.base}/text-model`)).json()) as object;
     expect(settings).not.toHaveProperty('efforts');
     const refused = await f.request(`${f.base}/text-model`, 'PUT', { reasoningEffort: 'high' });
     expect(refused.status).toBe(400);

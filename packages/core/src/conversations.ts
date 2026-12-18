@@ -144,8 +144,7 @@ export class Conversations {
         .query(
           `SELECT 1 FROM conversations WHERE session_id=?1
       AND title_state IS NULL
-      AND NOT EXISTS (SELECT 1 FROM conversation_text_models WHERE session_id=?1)
-      AND NOT EXISTS (SELECT 1 FROM conversation_text_efforts WHERE session_id=?1)
+      AND NOT EXISTS (SELECT 1 FROM conversation_text_models WHERE session_id=?1 UNION ALL SELECT 1 FROM conversation_text_efforts WHERE session_id=?1)
       AND conversation_folder_id IS NULL
       AND pinned=0 AND archived=0
       AND (SELECT json_extract(value,'$.clientGen') FROM sessions WHERE id=?1)=0

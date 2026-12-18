@@ -56,22 +56,26 @@ export function conversationTextChoice(
       if (fixed && ((model ?? null) !== null || (reasoningEffort ?? null) !== null))
         throw new InputError('This text connection uses a fixed model.');
       const nextModel = model === undefined ? (store.textModels.get(session) ?? null) : model;
-      let nextEffort =
-        reasoningEffort === undefined ? (store.textEfforts.get(session) ?? null) : reasoningEffort;
-      const missing = () => new InputError('No text connection is available.');
-      if (nextModel !== null && !route(undefined, nextModel, null)) throw missing();
-      if (nextEffort !== null) {
-        try {
-          if (!route(undefined, nextModel, nextEffort)) throw missing();
-        } catch (error) {
-          // A model change clears an effort the new model cannot use; an explicit effort is refused.
-          if (reasoningEffort !== undefined || !(error instanceof InputError)) throw error;
-          nextEffort = null;
-        }
-      }
+      const saved =
+        reasoningEffort === undefined ? store.textEfforts.get(session) : reasoningEffort;
+      const nextEffort = checkedEffort(nextModel, saved ?? null, reasoningEffort !== undefined);
       if (model !== undefined) store.textModels.set(session, model);
       store.textEfforts.set(session, nextEffort);
       return settings();
     },
   };
+
+  /** A model change clears an effort the new model cannot use; an explicit effort is refused. */
+  function checkedEffort(model: string | null, effort: string | null, explicit: boolean) {
+    const missing = () => new InputError('No text connection is available.');
+    if (model !== null && !route(undefined, model, null)) throw missing();
+    if (effort === null) return null;
+    try {
+      if (!route(undefined, model, effort)) throw missing();
+      return effort;
+    } catch (error) {
+      if (explicit || !(error instanceof InputError)) throw error;
+      return null;
+    }
+  }
 }
