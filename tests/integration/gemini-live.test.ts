@@ -361,8 +361,8 @@ test('Gemini example profile connects through local Gemini socket, clears playba
     const parts = batches[0]!.turns[0]!.parts;
     const pending = parts.findIndex(({ text }) => text.includes('responsePending'));
     const reply = parts.findIndex(({ text }) => text.includes('Datei gelesen.'));
-    expect(pending).toBeGreaterThanOrEqual(0);
-    expect(reply).toBeGreaterThan(pending);
+    expect(pending).toBe(-1);
+    expect(reply).toBeGreaterThanOrEqual(0);
     remote!.send(JSON.stringify({ usageMetadata: { responseTokenCount: 100000 } }));
     await connection.closed;
     expect(runtime.store.events(0).some((e) => e.type === 'live.sessionLimit')).toBe(true);

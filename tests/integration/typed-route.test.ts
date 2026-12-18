@@ -13,7 +13,7 @@ import type {
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { client, provider } from './live-tool-helper';
 
-function fixture() {
+function fixture(mode = 'responses', echoPending = false) {
   const root = mkdtempSync(join(tmpdir(), 'ovh-typed-route-'));
   const home = join(root, 'home');
   mkdirSync(home);
@@ -31,14 +31,34 @@ model="gpt-live-1.1"
 voice="nuri"
 responsesModel="test-backend"
 transport="websocket"
-delegation="responses"
+delegation="${mode}"
 [profile.dispatcher]
 adapter="openai-compatible"
 model="fixture"
 base_url="http://127.0.0.1:1"
 `,
   );
-  const voice = provider();
+  const spoken: string[] = [];
+  const voice = provider((frame, events) => {
+    if (!echoPending) return;
+    const content = typeof frame['content'] === 'string' ? frame['content'] : '';
+    const text =
+      frame['type'] === 'session.thinking.append' && content.includes('callerTyped')
+        ? 'I am uploading another image.'
+        : frame['type'] === 'session.commentary.append' && content.includes('Long answer')
+          ? 'Long answer'
+          : undefined;
+    if (!text) return;
+    spoken.push(text);
+    events.message(
+      JSON.stringify({
+        type: 'session.output_transcript.delta',
+        delta: text,
+        start_ms: 0,
+        end_ms: 100,
+      }),
+    );
+  });
   const blocked = Promise.withResolvers<ModelStep>();
   const started = Promise.withResolvers<void>();
   const turns: ModelTurn[] = [];
@@ -71,6 +91,7 @@ base_url="http://127.0.0.1:1"
     runtime,
     voice,
     turns,
+    spoken,
     base,
     request,
     started: started.promise,
@@ -169,4 +190,81 @@ for (const replacement of [false, true]) {
       f.close();
     }
   });
+}
+
+for (const mode of ['responses', 'client']) {
+  for (const caption of ['', 'So', 'A test image for the voice chat']) {
+    test(`image input with caption ${JSON.stringify(caption)} waits for its answer in ${mode} delegation`, async () => {
+      const f = fixture(mode, true);
+      try {
+        await f.call();
+        const image = (await (
+          await f.request(`${f.base}/attachments`, {
+            name: 'image.png',
+            mediaType: 'image/png',
+            data: 'YWJj',
+          })
+        ).json()) as ConversationAttachment;
+        const before = f.voice.requests.length;
+        const message = await f.submit(caption, [image.id]);
+        await f.started;
+        // A fake provider must receive no pending-image stimulus to echo or
+        // interpret as its own upload while the text model is still working.
+        const appends = () =>
+          f.voice.requests
+            .slice(before)
+            .filter((frame) =>
+              [
+                'session.thinking.append',
+                'session.commentary.append',
+                'session.instructions.append',
+              ].includes(String(frame['type'])),
+            );
+        expect(f.spoken).toEqual([]);
+        expect(appends()).toEqual([]);
+        expect(f.turns[0]?.attachments?.[0]?.data).toBe('YWJj');
+        expect(String(f.turns[0]?.task)).toBe(
+          caption || 'Respond to the attached external material.',
+        );
+        f.release();
+        expect(await f.settled(message.id)).toMatchObject({
+          state: 'completed',
+          response: 'Long answer',
+        });
+        expect(f.spoken).toEqual(['Long answer']);
+        const commentary = appends().filter(
+          (frame) => frame['type'] === 'session.commentary.append',
+        );
+        const restored = commentary
+          .map((frame) => {
+            const envelope = JSON.parse(String(frame['content'])) as { external: { text: string } };
+            return envelope.external.text;
+          })
+          .join('');
+        const delivered = JSON.parse(restored) as {
+          quote: string;
+          callerInput: { external: { source: string; kind: string; text: string } };
+        };
+        expect(delivered.quote).toBe('Long answer');
+        expect(delivered.callerInput.external).toMatchObject({
+          source: 'user:typed',
+          kind: 'typed',
+        });
+        expect(JSON.parse(delivered.callerInput.external.text)).toEqual({
+          text: caption,
+          attachments: [{ kind: 'image', name: 'image.png', mediaType: 'image/png' }],
+        });
+        expect(JSON.stringify(commentary)).not.toContain('YWJj');
+
+        expect(JSON.stringify(appends())).not.toContain('responsePending');
+        expect(
+          JSON.stringify(
+            appends().filter((frame) => frame['type'] === 'session.commentary.append'),
+          ),
+        ).toContain('Long answer');
+      } finally {
+        f.close();
+      }
+    });
+  }
 }

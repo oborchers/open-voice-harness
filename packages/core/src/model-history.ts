@@ -10,6 +10,8 @@ import type {
 } from './contracts';
 import type { TranscriptAttachment } from './contracts';
 import { noticeValidity } from './notice-validity';
+import { storedExternalEnvelope } from './envelope';
+import type { TranscriptEntry } from './contracts';
 
 type Prepared = { sequence: number; model_value: string; message_id?: MessageId | null };
 
@@ -89,6 +91,37 @@ export class ModelHistory {
       noticeInvalidation,
       validity,
       quote,
+      ...(source?.originId?.startsWith('txt_') && {
+        callerInput: this.callerInput(messageId, source.originId),
+      }),
+    };
+  }
+  private callerInput(messageId: MessageId, typedMessageId: string) {
+    const row = this.db
+      .query(
+        `SELECT value FROM transcript
+      WHERE session_id=(SELECT session_id FROM records WHERE id=?)
+        AND json_extract(value,'$.typedMessageId')=?
+        AND json_extract(value,'$.role')='user' LIMIT 1`,
+      )
+      .get(messageId, typedMessageId) as { value: string } | null;
+    if (!row) return;
+    const input = JSON.parse(row.value) as TranscriptEntry;
+    return {
+      external: storedExternalEnvelope({
+        id: typedMessageId,
+        source: 'user:typed',
+        kind: 'typed',
+        time: input.time,
+        text: JSON.stringify({
+          text: input.text,
+          attachments: (input.attachments ?? []).map(({ kind, name, mediaType }) => ({
+            kind,
+            name,
+            mediaType,
+          })),
+        }),
+      }),
     };
   }
   historyMessage(id: SessionId, messageId: MessageId, quote: string, selection?: 'restored') {
