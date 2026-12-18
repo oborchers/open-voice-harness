@@ -6,7 +6,7 @@
  */
 let touched = false;
 
-/** Follow the input of one document. The page does this once for its own document. */
+/** Follow the input of one document. The app does this when it mounts. */
 export function watchInput(page: Document): void {
   page.addEventListener(
     'pointerdown',
@@ -23,8 +23,6 @@ export function watchInput(page: Document): void {
     true,
   );
 }
-
-if (typeof document !== 'undefined') watchInput(document);
 
 export function lastInputWasTouch(): boolean {
   return touched;

@@ -6,9 +6,7 @@ afterAll(unregisterDom);
 registerDom();
 const { act } = await import('react');
 const { mountApp } = await import('../../apps/web/ui/mount');
-const { lastInputWasTouch, watchInput } = await import('../../apps/web/ui/input-modality');
-// Other suites may have loaded the module against an earlier DOM, so follow this one too.
-watchInput(document);
+const { lastInputWasTouch } = await import('../../apps/web/ui/input-modality');
 let unmount = () => {};
 afterEach(async () => {
   await act(async () => {
