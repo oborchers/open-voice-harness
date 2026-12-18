@@ -148,13 +148,20 @@ export class CallGuard {
     return this.caller === owner && this.displayed?.id === id;
   }
 
-  describe(owner: string, state: VoiceStatus['state']): DisplayedCall | undefined {
+  describe(
+    owner: string,
+    state: VoiceStatus['state'],
+    reloadRemaining?: (elapsedMs: number) => number | undefined,
+  ): DisplayedCall | undefined {
     if (!this.displayed || !this.ownedBy(owner)) return;
     const { id, startedAt, device, awayAt } = this.displayed;
+    const now = this.now();
+    const reloadRemainingMs = awayAt === undefined ? undefined : reloadRemaining?.(now - awayAt);
     return {
       id,
       state: state === 'inactive' ? 'disconnected' : state,
-      durationSeconds: Math.max(0, Math.floor(((awayAt ?? this.now()) - startedAt) / 1000)),
+      durationSeconds: Math.max(0, Math.floor(((awayAt ?? now) - startedAt) / 1000)),
+      ...(reloadRemainingMs === undefined ? {} : { reloadRemainingMs }),
       ...(device ? { device } : {}),
     };
   }

@@ -834,15 +834,19 @@ test('the replay safety cap retains the last packets and marks earlier unplayed 
 
 test('leaving opens the reload window: a return resumes, silence ends the call as tab_closed', () => {
   const f = fixture({ recovery: { leaveSeconds: 20 } });
-  const a = f.client();
+  const a = f.client('operator');
   f.hello(a);
   f.relay.receive(a.link, JSON.stringify({ type: 'leaving' }));
   expect(f.live.accepts(1)).toBe(true);
   f.relay.detach(a.link);
+  expect(f.relay.describeCall('operator')?.reloadRemainingMs).toBe(20000);
   f.time.advance(19000);
+  expect(f.relay.describeCall('operator')?.reloadRemainingMs).toBe(1000);
+  expect(f.relay.describeCall('another-operator')).toBeUndefined();
   expect(f.live.accepts(1)).toBe(true);
-  const b = f.client();
+  const b = f.client('operator');
   f.hello(b, { resumeToken: a.controls()[0]!.resumeToken });
+  expect(f.relay.describeCall('operator')?.reloadRemainingMs).toBeUndefined();
   expect(f.state().providerGen).toBe(1);
   f.time.advance(60000);
   expect(f.live.accepts(1)).toBe(true);
@@ -865,9 +869,10 @@ test('leaving with the window off ends the call at once, like finish; a lost lin
   expect(f.live.accepts(1)).toBe(false);
   f.done();
   const g = fixture({ recovery: { leaveSeconds: 20 } });
-  const b = g.client();
+  const b = g.client('operator');
   g.hello(b);
   g.relay.detach(b.link);
+  expect(g.relay.describeCall('operator')?.reloadRemainingMs).toBeUndefined();
   g.time.advance(60000);
   expect(g.live.accepts(1)).toBe(true);
   g.done();

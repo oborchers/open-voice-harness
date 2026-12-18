@@ -190,7 +190,8 @@ export class VoiceRelay implements AudioRelay {
     this.endCall('call_ended', 'user_ended', 'call.end');
     return true;
   }
-  describeCall = (owner: string) => this.guard.describe(owner, this.voiceStatus.state);
+  describeCall = (owner: string) =>
+    this.guard.describe(owner, this.voiceStatus.state, this.away.reloadRemainingMs);
   typedActivity(userInput: boolean): void {
     this.guard.activity(userInput);
   }
