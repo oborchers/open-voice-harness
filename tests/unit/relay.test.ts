@@ -920,7 +920,7 @@ test('a provider hangup without an away timer ends the call instead of retaining
   expect(f.relay.describeCall('operator')).toBeUndefined();
   const b = f.client('operator');
   f.hello(b, { resumeToken: token, capabilities: ['resume-only'] });
-  expect(b.controls()).toContainEqual(expect.objectContaining({ reason: 'resume_unavailable' }));
+  expect(b.controls().some(({ reason }) => reason === 'resume_unavailable')).toBe(true);
   expect(f.inputs).toHaveLength(1);
   f.done();
 });
