@@ -22,7 +22,7 @@ import type {
   SkillSourceSelection,
 } from '@ovh/core/contracts';
 import { unregisterDom, registerDom } from './web-dom';
-import { afterAll, afterEach, beforeAll, expect, spyOn, test } from 'bun:test';
+import { afterAll, afterEach, expect, spyOn, test } from 'bun:test';
 import {
   conversationId,
   entry,
@@ -39,8 +39,8 @@ import { ApiError } from '../../apps/web/platform/api';
 import { microphoneKey } from '../../apps/web/platform/microphones';
 import { settingSource } from '../../apps/web/ui/setting-source';
 
-beforeAll(registerDom);
 afterAll(unregisterDom);
+registerDom();
 const { act } = await import('react');
 const { mountApp, browserPorts } = await import('../../apps/web/ui/mount');
 const { narrowQuery } = await import('../../apps/web/platform/browser');
