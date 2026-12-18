@@ -204,6 +204,8 @@ export function taskServer(options: ServerOptions = {}) {
     proofs,
     metas,
     requests,
+    /** Distinct retry keys: a repeated request with its original key is no second effect. */
+    effects: () => new Set(calls.map((args) => (args as { request_id?: string }).request_id)).size,
     hold() {
       holdReceipt = true;
       return { called: called.promise, release: blocked.resolve };

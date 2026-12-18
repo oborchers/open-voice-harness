@@ -287,8 +287,12 @@ export class RemoteMcpTasks implements McpTaskPort {
       this.retry(callId, response.status === 'needs auth');
       return;
     }
-    const receipt = response.status === 'ok' ? mcpTaskReceipt(response.reply) : undefined;
+    const reply = response.status === 'ok' ? response.reply : undefined;
+    const receipt = reply === undefined ? undefined : mcpTaskReceipt(reply);
     if (receipt) this.accept(callId, task, receipt);
+    // A peer that already finished the request answers the repeat with its stored result.
+    else if (fields(reply)['resultType'] === 'complete')
+      this.finish(callId, fields(reply)['isError'] === true ? 'failed' : 'completed', reply);
     else
       this.finish(callId, 'unknown', { reason: 'MCP task acknowledgement could not be recovered' });
   }
