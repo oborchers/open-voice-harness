@@ -231,6 +231,54 @@ test('desktop keeps its ordinary audio routing when mobile APIs are absent', () 
   expect(new MobileCall(f.window, () => {}, undefined).tapForCapture).toBe(true);
 });
 
+test('reloading waits for a new tap, and expiry or cancelling discards recovery', () => {
+  const f = phone();
+  const mobile = new MobileCall(f.window, () => {}, false);
+  const states: CallState[] = [];
+  const starts: (string | undefined)[] = [];
+  let phase: Phase = 'idle';
+  const call = createCall(
+    (state) => states.push(state),
+    (report) => ({
+      get phase() {
+        return phase;
+      },
+      start(_exchanged, token) {
+        starts.push(token);
+        phase = 'starting';
+        report('starting');
+        return Promise.resolve();
+      },
+      stopPlayback() {},
+      mute() {},
+      finish: () => Promise.resolve(),
+    }),
+    { mobile },
+  );
+  call.restore?.('first-token');
+  call.restore?.('second-token');
+  expect(states.at(-1)).toEqual({
+    phase: 'starting',
+    status: 'reload_resume',
+    audioInterrupted: true,
+  });
+  call.leave?.();
+  expect(states.at(-1)?.status).toBe('reload_resume');
+  call.expireReload?.();
+  call.resumeAudio?.();
+  expect(states.at(-1)).toEqual({ phase: 'idle', status: 'resume_expired' });
+  call.restore?.('cancel-token');
+  call.finish();
+  call.resumeAudio?.();
+  expect(states.at(-1)).toEqual({ phase: 'idle', status: 'ended' });
+  expect(starts).toEqual([]);
+  call.restore?.('live-token');
+  call.resumeAudio?.();
+  call.resumeAudio?.();
+  expect(starts).toEqual(['live-token']);
+  expect(states.at(-1)).toEqual({ phase: 'starting', status: 'starting' });
+});
+
 test('returning reports an interruption but only a tap tries to resume audio', async () => {
   const f = phone();
   const trace = new CallDiagnostics(() => 'iPhone test');

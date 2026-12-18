@@ -119,8 +119,8 @@ test('a reload leaves the call recoverable and the next page resumes it once', (
   const call = createCall(() => {}, factory);
   call.leave?.();
   expect(log).toEqual(['leave']);
-  call.start(() => Promise.resolve(), undefined, 'token');
-  call.start(() => Promise.resolve(), undefined, 'token');
+  call.restore?.('token');
+  call.restore?.('token');
   expect(log).toEqual(['leave', 'resume token']);
   call.finish();
   expect(log.at(-1)).toBe('finish');

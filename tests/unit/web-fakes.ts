@@ -272,6 +272,7 @@ function fakeEnv(queries: string[] = []): FakeEnv {
     },
     refreshPage: () => [...pageWatchers].forEach((work) => work()),
     tick: () => [...intervals].forEach((work) => work()),
+    preventCallOverscroll: () => () => {},
     onPageHide(work) {
       hidden.add(work);
       return () => hidden.delete(work);
