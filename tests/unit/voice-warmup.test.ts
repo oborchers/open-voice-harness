@@ -13,7 +13,11 @@ function fixture(ready: boolean, idle: boolean) {
   const idles: IdleRequestCallback[] = [];
   const page = document;
   const view = page.defaultView!;
-  const state = spyOn(page, 'readyState', 'get').mockReturnValue(ready ? 'complete' : 'loading');
+  const state = Object.getOwnPropertyDescriptor(page, 'readyState');
+  Object.defineProperty(page, 'readyState', {
+    configurable: true,
+    value: ready ? 'complete' : 'loading',
+  });
   const frame = spyOn(view, 'requestAnimationFrame').mockImplementation((callback) => {
     frames.set(++nextFrame, callback);
     return nextFrame;
@@ -46,7 +50,8 @@ function fixture(ready: boolean, idle: boolean) {
       idles.shift()!({ didTimeout: false, timeRemaining: () => 10 });
     },
     restore() {
-      state.mockRestore();
+      if (state) Object.defineProperty(page, 'readyState', state);
+      else Reflect.deleteProperty(page, 'readyState');
       frame.mockRestore();
       cancelFrame.mockRestore();
       timer.mockRestore();
