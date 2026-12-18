@@ -1,8 +1,10 @@
 import { afterEach, expect, test } from 'bun:test';
 import { join, resolve } from 'node:path';
 import { Database } from 'bun:sqlite';
+import { lstatSync } from 'node:fs';
 import { conversationId } from '@ovh/core';
 import type {
+  ConversationAttachment,
   ConversationSelection,
   ConversationView,
   JsonValue,
@@ -1034,4 +1036,91 @@ test('a stdio peer receives the diagnostic context on its status check', async (
   expect(text).toMatch(
     new RegExp(`^${answer} \\[${callId} ${conversationId(id)} 00-[0-9a-f]{32}-[0-9a-f]{16}-00\\]$`),
   );
+}, 10000);
+
+const attachmentsKey = 'io.github.oborchers.open-voice-harness/attachments';
+
+async function upload(app: App, index: number): Promise<ConversationAttachment> {
+  const session = app.runtime.messages.ports.sessionId;
+  const response = await fetch(
+    new URL(`/v1/conversations/${conversationId(session)}/attachments`, app.runtime.url),
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': `attachment-${index}` },
+      body: JSON.stringify({ name: `shot-${index}.png`, mediaType: 'image/png', data: 'AAECAw==' }),
+    },
+  );
+  expect(response.status).toBe(200);
+  return (await response.json()) as ConversationAttachment;
+}
+
+/** The user sends the files in one typed message, as the web app records it. */
+function send(app: App, files: ConversationAttachment[], role: 'user' | 'assistant' = 'user') {
+  app.runtime.store.conversations.append(app.runtime.messages.ports.sessionId, {
+    role,
+    origin: role === 'user' ? 'typed' : 'voice',
+    hearing: role === 'user' ? 'received' : 'played',
+    text: role === 'user' ? 'Look at this' : 'I will pass it on',
+    attachments: files.map(({ kind, reference, name, mediaType }) => ({
+      kind,
+      reference,
+      name,
+      mediaType,
+    })),
+  });
+}
+
+function callMeta(app: App) {
+  return app.server.metas.find(({ method }) => method === 'tools/call')!.meta;
+}
+
+test('a forwarded call names the attachments since the last answer by reference', async () => {
+  const app = setup(undefined, 'http', undefined, 'diagnostic_context=true');
+  const old = await upload(app, 0);
+  send(app, [old]);
+  send(app, [], 'assistant');
+  const fresh = await Promise.all([1, 2].map((index) => upload(app, index)));
+  send(app, fresh);
+  await ask(app);
+  await until(() => app.server.metas.some(({ method }) => method === 'tasks/get'));
+  const listed = callMeta(app)[attachmentsKey] as { id: string; path: string }[];
+  expect(listed).toEqual(
+    fresh.map(({ id, name, mediaType, size }) => ({
+      id,
+      name,
+      mediaType,
+      size,
+      path: join(
+        app.options.home,
+        'state',
+        'attachments',
+        app.runtime.messages.ports.sessionId,
+        id,
+      ),
+    })),
+  );
+  for (const { path } of listed) expect(lstatSync(path).isFile()).toBe(true);
+  expect(JSON.stringify(callMeta(app))).not.toContain('AAECAw');
+  const later = app.server.metas.filter(({ method }) => method !== 'tools/call');
+  expect(later.length).toBeGreaterThan(0);
+  for (const { meta } of later) expect(meta).not.toHaveProperty([attachmentsKey]);
+}, 10000);
+
+test('a forwarded call carries at most ten attachments, the newest ones', async () => {
+  const app = setup(undefined, 'http', undefined, 'diagnostic_context=true');
+  const files = await Promise.all(Array.from({ length: 12 }, (_, index) => upload(app, index)));
+  send(app, files);
+  await ask(app);
+  const listed = callMeta(app)[attachmentsKey] as { id: string }[];
+  expect(listed.map(({ id }) => id)).toEqual(files.slice(2).map(({ id }) => id));
+}, 10000);
+
+test('a call without attachments or without the diagnostic switch carries no list', async () => {
+  const quiet = setup(undefined, 'http', undefined, 'diagnostic_context=true');
+  await ask(quiet);
+  expect(callMeta(quiet)).not.toHaveProperty([attachmentsKey]);
+  const off = setup();
+  send(off, [await upload(off, 0)]);
+  await ask(off);
+  expect(callMeta(off)).not.toHaveProperty([attachmentsKey]);
 }, 10000);

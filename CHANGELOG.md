@@ -10,6 +10,8 @@
 
 - Opt in per MCP server with `diagnostic_context = true` to send a W3C `traceparent`, the original call ID and the public `conv_` ID of the owning conversation in `params._meta` of `tools/call`, `tasks/get` and `tasks/cancel`. The other side can then attribute its own observation to the same action and you can see which side holds the last evidence. It is off by default and changes nothing about approval, arguments or duplicate detection.
 
+- With `diagnostic_context = true`, a `tools/call` to that server, such as ask_session or ask_chief, also carries references to the attachments the user sent since the model's last answer (at most 10, newest kept) in `params._meta`: ID, name, media type, size and absolute file path. No file content. The receiving session can open a forwarded screenshot after the call instead of searching the attachment folder.
+
 ### Fixed
 
 - Reloading the tab of a running call no longer ends it. The page signals that it is unloading, keeps its resume token in the tab's session storage and takes the same call back after the reload, with the same call ID and conversation. The relayed transport keeps its provider session; a direct WebRTC peer is replaced once, as after any client replacement. Closing the tab ends the call after `recovery.leaveSeconds` (default 20; 0 ends it at once). Hangup still ends it immediately.

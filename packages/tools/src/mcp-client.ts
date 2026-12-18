@@ -445,7 +445,7 @@ export class McpClient {
   }
   private attempt(scope?: CallScope): DiagnosticAttempt | undefined {
     if (this.source.config.diagnostic_context !== true || !scope?.callId) return undefined;
-    return this.diagnostics.attempt(scope.callId, scope.conversationId);
+    return this.diagnostics.attempt(scope.callId, scope.conversationId, scope.attachments?.());
   }
   private toolParams(
     name: string,
