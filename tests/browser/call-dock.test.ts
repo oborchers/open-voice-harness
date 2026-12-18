@@ -80,8 +80,12 @@ const visibleHistory = (page: Page) =>
 async function start(page: Page) {
   await page.goto('/');
   await page.getByRole('button', { name: 'Start conversation', exact: true }).click();
-  await dock(page).getByRole('button', { name: 'End call', exact: true }).waitFor();
-  await page.getByRole('timer').first().waitFor();
+  // The call is live once the microphone key is active.
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll('button')].some(
+      (node) => node.getAttribute('aria-label') === 'Mute microphone' && !node.disabled,
+    ),
+  );
 }
 
 test('the call dock keeps its keys, the history and the field in reach at every size', async () => {
