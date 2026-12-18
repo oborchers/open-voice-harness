@@ -110,16 +110,32 @@ test('a locally ended call is not a remote call when server status fails', async
     // Wait for a successful read of the actual call, not just the local audio handshake.
     await page.getByLabel('Call duration').waitFor();
     let failedReads = 0;
-    await page.route('**/v1/call', (route) => {
+    const statusGate = Promise.withResolvers<void>();
+    await page.route('**/v1/call', async (route) => {
+      await statusGate.promise;
       failedReads++;
       return route.abort();
     });
+    const requested = page.waitForRequest('**/v1/call');
     await dock(page).getByRole('button', { name: 'End call', exact: true }).click();
+    await requested;
     const ended = page.getByRole('region', { name: 'Local call ended' });
+    // An ordinary pending confirmation must not flash a network-failure warning.
+    expect(await ended.count()).toBe(0);
+    statusGate.resolve();
     await ended.getByText('Call ended in this browser. Server status unavailable.').waitFor();
     expect(failedReads).toBeGreaterThan(0);
     expect(await dock(page).count()).toBe(0);
     expect(await page.getByText('Elsewhere', { exact: true }).count()).toBe(0);
+    for (const viewport of [
+      { width: 390, height: 844 },
+      { width: 1440, height: 900 },
+    ]) {
+      await page.setViewportSize(viewport);
+      const retry = await rect(ended.getByRole('button', { name: 'Try again', exact: true }));
+      expect(retry.x).toBeGreaterThanOrEqual(0);
+      expect(retry.x + retry.width).toBeLessThanOrEqual(viewport.width);
+    }
     await page.getByRole('button', { name: 'Start call', exact: true }).waitFor();
     const beforeRetry = failedReads;
     const retried = page.waitForEvent('requestfailed', {

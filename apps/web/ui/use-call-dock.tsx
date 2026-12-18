@@ -150,6 +150,7 @@ export function useCallDock({
         {notice}
       </>
     ),
+    finishLocal: () => finishCall(null, activeCall, ws, true),
     dock: model ? (
       <CallDock
         model={model}

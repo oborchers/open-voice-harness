@@ -49,10 +49,12 @@ function SettingsStatus({
   ws,
   leave,
   reported,
+  finishLocal,
 }: {
   ws: Workspace;
   leave: () => void;
   reported: boolean;
+  finishLocal: () => void;
 }) {
   const back = () => {
     // Name the view first, so leaving settings lands on it.
@@ -71,7 +73,7 @@ function SettingsStatus({
         </p>
       )}
       {ws.calling && !reported && (
-        <CallElsewhere back={back} finish={() => ws.call.finish()} label="Call in progress" />
+        <CallElsewhere back={back} finish={finishLocal} label="Call in progress" />
       )}
     </>
   );
@@ -152,6 +154,7 @@ function WorkspaceSettings({
   livePreferences,
   settingsStatus,
   activeConversation,
+  finishLocal,
   theme,
 }: {
   theme: Theme;
@@ -162,6 +165,7 @@ function WorkspaceSettings({
   livePreferences: LivePreferences;
   settingsStatus: ReactNode;
   activeConversation: string | undefined;
+  finishLocal: () => void;
 }) {
   if (settings.section === undefined) return null;
   return (
@@ -180,6 +184,7 @@ function WorkspaceSettings({
             ws={ws}
             leave={ports.env.route.home}
             reported={activeConversation !== undefined}
+            finishLocal={finishLocal}
           />
         </>
       }
@@ -247,6 +252,7 @@ function WorkspaceView({ ports, theme, ws, setupHint, finishAgents }: WorkspaceV
           livePreferences,
           settingsStatus,
           activeConversation,
+          finishLocal: callView.finishLocal,
           theme,
         }}
       />

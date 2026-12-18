@@ -25,7 +25,7 @@ export function finishCall(
           ws.state.phase !== 'reconnecting' &&
           ws.state.status !== 'reconnecting')))
   ) {
-    status.endLocal(call?.id);
+    status.endLocal(call?.id, ws.live);
     ws.call.finish();
   } else void status.finish(call.id);
 }
