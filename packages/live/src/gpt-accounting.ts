@@ -2,6 +2,7 @@ import type { DelegatedUsage, LiveEvent, VoiceUsageObserver } from '@ovh/core/co
 import { gptProviderEvents as events } from './provider-events';
 import { gptUsage, gptFinalUsage } from './gpt-usage';
 import { number, object, text } from './protocol';
+import { openAiPrice } from './openai-pricing';
 
 const terminal: readonly string[] = [
   events.responseCompleted,
@@ -57,6 +58,12 @@ function responseReceipt(
   const created = new Date((number(response['created_at']) ?? NaN) * 1000);
   return {
     source: 'reasoning',
+    ...openAiPrice(
+      model,
+      inputTokens,
+      outputTokens,
+      number(object(usage['input_tokens_details'])['cached_tokens']),
+    ),
     ...(final ? { final: true } : {}),
     id,
     providerGen,

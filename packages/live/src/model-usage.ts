@@ -2,6 +2,7 @@ import type { LanguageModelUsage } from 'ai';
 import type { ModelConfig, ModelHttp, ModelUsageObserver } from '@ovh/core/contracts';
 import { cachedModelRates, openRouter } from './model-capabilities';
 import { number, object } from './protocol';
+import { openAiPrice } from './openai-pricing';
 
 export function trackModelUsage(
   config: ModelConfig,
@@ -47,7 +48,21 @@ export function trackModelUsage(
         outputCostPerToken !== undefined
           ? inputTokens * inputCostPerToken + outputTokens * outputCostPerToken
           : undefined;
+      const builtIn =
+        config.adapter === 'openai' &&
+        (!config.base_url || config.base_url.replace(/\/$/, '') === 'https://api.openai.com/v1') &&
+        config.input_cost_per_token === undefined &&
+        config.output_cost_per_token === undefined
+          ? openAiPrice(
+              config.model,
+              inputTokens,
+              outputTokens,
+              usage.inputTokenDetails.cacheReadTokens,
+              usage.inputTokenDetails.cacheWriteTokens,
+            )
+          : undefined;
       settle({
+        ...builtIn,
         ...(inputTokens === undefined ? {} : { inputTokens }),
         ...(outputTokens === undefined ? {} : { outputTokens }),
         ...(totalTokens === undefined ? {} : { totalTokens }),

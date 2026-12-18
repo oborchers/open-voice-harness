@@ -122,6 +122,8 @@ export interface LiveHttpRequest {
 }
 
 export interface DelegatedUsage {
+  usd?: number;
+  estimated?: true;
   providerGen: number;
   id: string;
   final?: true;
