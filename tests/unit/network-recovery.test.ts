@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { Reconnect } from '../../apps/web/client/reconnect';
-import { watchBrowserNetwork } from '../../apps/web/platform/network';
+import { checkBrowserConnection, watchBrowserNetwork } from '../../apps/web/platform/network';
 import type { ClientPorts } from '../../apps/web/client/ports';
 import { virtualTime } from './time';
 
@@ -110,7 +110,7 @@ test('browser network observation reads online on foreground return and removes 
   expect(online).toEqual([true, false, true, true]);
 });
 
-test('foreground and pageshow replace an online socket after five seconds away, once per return', () => {
+test('foreground and pageshow check a stale online connection once and replace it only on failure', async () => {
   const time = virtualTime();
   const view = new EventTarget();
   const document = Object.assign(new EventTarget(), { visibilityState: 'visible' });
@@ -120,6 +120,7 @@ test('foreground and pageshow replace an online socket after five seconds away, 
   const reconnect = new Reconnect(
     {
       scheduler: time.scheduler,
+      checkConnection: () => Promise.resolve(false),
       networkEvents: (changed) =>
         watchBrowserNetwork(
           changed,
@@ -145,12 +146,14 @@ test('foreground and pageshow replace an online socket after five seconds away, 
   time.advance(5001);
   document.visibilityState = 'visible';
   document.dispatchEvent(new Event('visibilitychange'));
+  await Promise.resolve();
   expect(connections).toBe(2);
   view.dispatchEvent(new Event('pageshow'));
   expect(connections).toBe(2);
   view.dispatchEvent(new Event('pagehide'));
   time.advance(5001);
   view.dispatchEvent(new Event('pageshow'));
+  await Promise.resolve();
   expect(connections).toBe(3);
   expect(losses).toBe(2);
   view.dispatchEvent(new Event('pagehide'));
@@ -163,4 +166,59 @@ test('foreground and pageshow replace an online socket after five seconds away, 
   view.dispatchEvent(new Event('pageshow'));
   expect(connections).toBe(3);
   expect(time.pending).toBe(0);
+});
+
+test('a stalled foreground check resumes after three seconds and a late reply cannot revive hangup', async () => {
+  const time = virtualTime();
+  const status = Promise.withResolvers<boolean>();
+  let changed!: (online: boolean, stale?: boolean) => void;
+  let connections = 0;
+  const reconnect = new Reconnect(
+    {
+      scheduler: time.scheduler,
+      networkEvents(listener) {
+        changed = listener;
+        return () => {};
+      },
+      checkConnection: () => status.promise,
+      connect() {
+        connections++;
+        return { send: () => true, close() {} };
+      },
+    },
+    { open() {}, data() {}, lost() {} },
+  );
+  reconnect.start();
+  changed(true, true);
+  time.advance(2999);
+  expect(connections).toBe(1);
+  time.advance(1);
+  expect(connections).toBe(2);
+  changed(true, true);
+  reconnect.close();
+  status.resolve(false);
+  await Promise.resolve();
+  time.advance(3000);
+  expect(connections).toBe(2);
+  expect(time.pending).toBe(0);
+});
+
+test('foreground status uses the existing call endpoint and distinguishes a disconnected or ended call', async () => {
+  for (const [body, expected] of [
+    [{ call: { state: 'ready' } }, true],
+    [{ call: { state: 'disconnected' } }, false],
+    [{ call: null }, false],
+  ] as const) {
+    const fetch = ((path: string, init: RequestInit) => {
+      expect(path).toBe('/v1/call');
+      expect(init.cache).toBe('no-store');
+      expect(init.signal).toBeInstanceOf(AbortSignal);
+      return Promise.resolve(Response.json(body));
+    }) as unknown as typeof globalThis.fetch;
+    expect(await checkBrowserConnection(fetch)).toBe(expected);
+  }
+  expect(
+    await checkBrowserConnection((() =>
+      Promise.resolve(new Response('', { status: 503 }))) as unknown as typeof globalThis.fetch),
+  ).toBe(false);
 });

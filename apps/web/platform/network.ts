@@ -1,5 +1,5 @@
 import type { ClientPorts } from '../client/ports';
-import type { ClientLink } from '@ovh/core/contracts';
+import type { CallStatus, ClientLink } from '@ovh/core/contracts';
 import { returnsAfterSignIn } from './paths';
 
 export function signInPath(path = ''): string {
@@ -62,6 +62,18 @@ export const browserScheduler = {
     return () => clearTimeout(timer);
   },
 };
+
+/** Use the existing status endpoint when the audio protocol has no app ping. */
+export async function checkBrowserConnection(fetch = globalThis.fetch): Promise<boolean> {
+  const response = await fetch('/v1/call', {
+    credentials: 'same-origin',
+    cache: 'no-store',
+    signal: AbortSignal.timeout(3000),
+  });
+  if (!response.ok) return false;
+  const { call } = (await response.json()) as CallStatus;
+  return call !== null && call.state !== 'disconnected';
+}
 
 /** Radio loss need not close a browser socket. Keep this watch across retries. */
 export function watchBrowserNetwork(

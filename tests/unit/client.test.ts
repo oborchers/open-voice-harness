@@ -85,7 +85,7 @@ function fixture(
   let offer = Promise.resolve<string | undefined>('offer');
   let endTone = Promise.resolve();
   let online = true;
-  let networkChanged: ((online: boolean) => void) | undefined;
+  let networkChanged: ((online: boolean, stale?: boolean) => void) | undefined;
   const client = new VoiceClient({
     scheduler: time.scheduler,
     networkEvents(listener) {
@@ -95,6 +95,7 @@ function fixture(
         networkChanged = undefined;
       };
     },
+    checkConnection: () => Promise.resolve(true),
     ...(startup ? { startupClock: () => Date.parse(time.clock.now()) } : {}),
     ...(diagnosticEvents ? { diagnosticEvents } : {}),
     health: () => {
@@ -224,6 +225,9 @@ function fixture(
       online = value;
       networkChanged?.(value);
     },
+    returnFromBackground() {
+      networkChanged?.(true, true);
+    },
     powers,
     packets,
     get audio() {
@@ -238,8 +242,8 @@ function fixture(
     fail(value: string) {
       fails = value;
     },
-    congest() {
-      block = true;
+    congest(value = true) {
+      block = value;
     },
     deferPrepare(value: Promise<void>) {
       prepare = value;
@@ -786,6 +790,38 @@ test('a call started offline uses newStart when the network returns', async () =
   await f.client.finish();
 });
 
+test('a hello rejected by the socket can still start the call on retry', async () => {
+  const f = fixture();
+  await f.client.start();
+  f.congest();
+  f.network.open();
+  f.congest(false);
+  f.time.advance(250);
+  f.network.open();
+  expect(JSON.parse(f.sent.at(-1) as string)).toEqual({
+    type: 'hello',
+    version: 1,
+    capabilities: ['rtc'],
+    newStart: true,
+  });
+  await f.client.finish();
+});
+
+test('a healthy call returns after thirty seconds away without another connection or recovery tones', async () => {
+  const f = fixture();
+  await f.start();
+  f.time.advance(30_000);
+  f.returnFromBackground();
+  await settle();
+  expect(f.client.phase).toBe('active');
+  expect(f.counts.disconnected).toBe(0);
+  expect(f.plays).toEqual(['ready']);
+  expect(
+    f.sent.filter((data) => typeof data === 'string' && JSON.parse(data).type === 'hello'),
+  ).toHaveLength(1);
+  await f.client.finish();
+});
+
 test('an ICE failure with the browser online replaces a silent control socket', async () => {
   const f = fixture();
   await f.start();
@@ -802,6 +838,15 @@ test('an ICE failure with the browser online replaces a silent control socket', 
   expect(JSON.parse(f.sent.at(-1) as string)).toMatchObject({
     capabilities: ['rtc', 'resume-only'],
     resumeToken: 'resume-token',
+  });
+  f.network.data(JSON.stringify({ ...welcome, clientGen: 2, providerGen: 2, transport: 'webrtc' }));
+  f.network.data(JSON.stringify({ type: 'rtc.offer_requested', providerGen: 2 }));
+  await settle();
+  expect(JSON.parse(f.sent.at(-1) as string)).toMatchObject({
+    type: 'webrtc_offer',
+    clientGen: 2,
+    providerGen: 2,
+    sdp: 'offer',
   });
   await f.client.finish();
   media.rtc.closePeer();

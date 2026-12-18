@@ -5,7 +5,12 @@ import { VoiceClient } from '../client/controller';
 import type { CallState, Phase } from '../state/call';
 import { BrowserDevice, deviceEnvironment } from './device';
 import { ApiError } from './api';
-import { connectBrowser, browserScheduler, watchBrowserNetwork } from './network';
+import {
+  connectBrowser,
+  browserScheduler,
+  watchBrowserNetwork,
+  checkBrowserConnection,
+} from './network';
 import { unmuteSettleMs } from './mobile-call';
 import type { MobileCall } from './mobile-call';
 import { callResume } from './call-resume';
@@ -157,6 +162,7 @@ function browserClient(
     resume: callResume,
     connect: connectBrowser,
     networkEvents: watchBrowserNetwork,
+    checkConnection: checkBrowserConnection,
     scheduler: browserScheduler,
     startupClock: () => performance.timeOrigin + performance.now(),
     health,

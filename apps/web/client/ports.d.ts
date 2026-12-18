@@ -58,6 +58,7 @@ export interface ClientPorts {
     closed(): void;
   }): ClientLink;
   networkEvents?(changed: (online: boolean, stale?: boolean) => void): () => void;
+  checkConnection?(): Promise<boolean>;
   status(key: string, message?: string): void;
   startFailure?(error: unknown): string;
   diagnosticEvents?(

@@ -2739,8 +2739,25 @@ The existing authenticated `/v1/audio` WebSocket carries signaling:
    and cannot establish rendered delivery or a `heard` receipt. The browser
    plays its ready tone after the peer connection, server readiness and local
    audio setup are all ready. If the peer is still unconnected ten seconds
-   after receiving the answer, the browser closes it and signals
-   `webrtc_failed` so the existing renewal policy can recover the call.
+   after receiving the answer, the browser closes it and emits `webrtc_failed`
+   locally. A failed peer or a peer disconnected for ten seconds follows the
+   same path. The browser replaces the audio control socket and sends a
+   resume-only hello with the existing call token. The server requests a fresh
+   offer through `rtc.offer_requested` and negotiates replacement media for
+   the same call. A control-socket loss alone pauses provider capture without
+   closing the media peer before the replacement welcome arrives.
+
+Browser offline events start recovery, and online events immediately retry.
+After more than five seconds in the background, visibility and page lifecycle
+events trigger a single `GET /v1/call` check with a three-second deadline.
+A healthy status keeps the socket and plays no recovery tones. A disconnected
+status, failed request or deadline expiry triggers socket resume. This status
+check proves server reachability, not an audio-socket round trip. Persistent
+media loss is detected separately through the peer state. Recovery plays the
+lost and restored tones only when the browser enters and completes recovery.
+An initial hello retains `newStart` until a send succeeds. An unconfirmed
+successful send requires resume-only, avoiding another start after an unknown
+outcome.
 
 The provider data channel has an empty `allowed_client_events` list.
 Its server event list contains only transcript deltas. Browser media works

@@ -18,9 +18,13 @@ export class Reconnect {
   private helloSent = false;
   private helloAttempted = false;
   private online = true;
+  private cancelProbe: (() => void) | undefined;
   private readonly stopWatching: (() => void) | undefined;
   constructor(
-    private readonly network: Pick<ClientPorts, 'connect' | 'scheduler' | 'networkEvents'>,
+    private readonly network: Pick<
+      ClientPorts,
+      'connect' | 'scheduler' | 'networkEvents' | 'checkConnection'
+    >,
     private readonly ports: {
       open: (current: () => boolean) => void;
       data: (value: string | Uint8Array) => void;
@@ -30,7 +34,7 @@ export class Reconnect {
     this.stopWatching = network.networkEvents?.((online, stale) => {
       if (this.stopped) return;
       if (online === this.online) {
-        if (online && stale) this.restart();
+        if (online && stale) this.check();
         return;
       }
       this.online = online;
@@ -67,8 +71,8 @@ export class Reconnect {
     return false;
   }
   hello(data: string): void {
-    this.helloAttempted = true;
     this.helloSent = this.send(data);
+    this.helloAttempted ||= this.helloSent;
   }
   get attemptedHello(): boolean {
     return this.helloAttempted;
@@ -77,8 +81,24 @@ export class Reconnect {
     this.lost();
     this.start();
   }
+  private check(): void {
+    if (!this.network.checkConnection || this.cancelProbe) return;
+    const generation = this.generation;
+    const finish = (healthy: boolean) => {
+      if (this.stopped || generation !== this.generation) return;
+      this.clearProbe();
+      if (!healthy) this.restart();
+    };
+    this.cancelProbe = this.network.scheduler.after(3000, () => finish(false));
+    void this.network.checkConnection().then(finish, () => finish(false));
+  }
+  private clearProbe(): void {
+    this.cancelProbe?.();
+    this.cancelProbe = undefined;
+  }
   private lost(): void {
     if (this.stopped) return;
+    this.clearProbe();
     this.cancel?.();
     this.cancel = undefined;
     ++this.generation;
@@ -119,6 +139,7 @@ export class Reconnect {
   }
   close(): void {
     this.stopped = true;
+    this.clearProbe();
     this.stopWatching?.();
     this.generation++;
     this.cancel?.();

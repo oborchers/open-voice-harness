@@ -963,6 +963,51 @@ test('unclaimed, stale and duplicate offers cannot create extra provider session
   await resumed.until('connection', 'webrtc_answer');
   expect(p.requests).toHaveLength(2);
 });
+test('resume-only after control loss requests and negotiates fresh RTC media for the same call', async () => {
+  const p = peer();
+  const app = start(options(), { webRtc: p.provider });
+  cleanup.push(() => app.close());
+  const first = browser(app.url);
+  await first.opened;
+  first.send({ type: 'hello', version: 1, capabilities: ['rtc'], newStart: true });
+  const original = await first.until('welcome');
+  await first.until('rtc.offer_requested');
+  first.send({
+    type: 'webrtc_offer',
+    clientGen: original['clientGen'],
+    providerGen: original['providerGen'],
+    playbackEpoch: original['playbackEpoch'],
+    sdp: offer,
+  });
+  await first.until('connection', 'webrtc_answer');
+  await first.until('ready');
+  first.socket.close();
+  await first.closed;
+  const resumed = browser(app.url);
+  await resumed.opened;
+  resumed.send({
+    type: 'hello',
+    version: 1,
+    capabilities: ['rtc', 'resume-only'],
+    resumeToken: original['resumeToken'],
+  });
+  const welcome = await resumed.until('welcome');
+  expect(welcome).toMatchObject({ resumed: true, clientGen: 2, providerGen: 2 });
+  const requested = await resumed.until('rtc.offer_requested');
+  expect(requested['providerGen']).toBe(welcome['providerGen']);
+  resumed.send({
+    type: 'webrtc_offer',
+    clientGen: welcome['clientGen'],
+    providerGen: welcome['providerGen'],
+    playbackEpoch: welcome['playbackEpoch'],
+    sdp: offer,
+  });
+  await resumed.until('connection', 'webrtc_answer');
+  await resumed.until('ready');
+  expect(p.requests).toHaveLength(2);
+  expect(app.store.events(0).filter(({ type }) => type === 'call.started')).toHaveLength(1);
+});
+
 test('lease takeover requests fresh media and closes the old provider within renewal limits', async () => {
   const p = peer();
   const app = start(options(), { webRtc: p.provider });
