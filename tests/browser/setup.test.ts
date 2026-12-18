@@ -674,7 +674,7 @@ async function useSelectedAgent(page: Page, app: SetupRuntime, original: Convers
     .getByRole('navigation', { name: 'Conversations' })
     .getByRole('button', { name: 'Can you hear me?', exact: true })
     .click();
-  await beginCall(page, 'Resume conversation');
+  await beginCall(page, 'Start call');
   const status = (await (
     await page.request.get(new URL('/v1/call', app.url).href)
   ).json()) as CallStatus;

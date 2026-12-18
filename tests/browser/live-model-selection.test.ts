@@ -211,7 +211,7 @@ test('another browser can stage and cancel a voice change without replacing the 
     expect(starts[0]).toMatchObject({ type: 'session.start', session: { model: 'gpt-live-1.1' } });
     expect(runtime.store.record(task.id)).toEqual(task);
     await observer.getByRole('button', { name: 'End call', exact: true }).click();
-    await owner.getByRole('button', { name: 'Resume conversation', exact: true }).click();
+    await owner.getByRole('button', { name: 'Start call', exact: true }).click();
     await owner.getByText('Listening', { exact: true }).waitFor();
     await owner.waitForFunction(() => document.documentElement.dataset['capturedInput'] === '1');
 

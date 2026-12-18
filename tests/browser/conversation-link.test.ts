@@ -131,7 +131,7 @@ test('a running call in another conversation continues while a link is opened', 
         Promise.resolve(new AudioContext().createMediaStreamDestination().stream);
     });
     await page.goto(`${origin}/c/${f.id(f.a)}`);
-    await page.getByRole('button', { name: 'Resume conversation' }).click();
+    await page.getByRole('button', { name: 'Start call' }).click();
     await page.getByText('Listening', { exact: true }).waitFor();
     await sidebar(page).getByRole('button', { name: beta, exact: true }).click();
     await page.waitForURL(`**/c/${f.id(f.b)}`);

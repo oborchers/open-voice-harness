@@ -148,7 +148,7 @@ for (const size of [
         if (screenshots) await page.screenshot({ path: join(screenshots, 'usage-1440x900.png') });
       }
       await dock(page).getByRole('button', { name: 'End call', exact: true }).click();
-      await page.getByRole('button', { name: 'Resume conversation', exact: true }).waitFor();
+      await page.getByRole('button', { name: 'Start call', exact: true }).waitFor();
     } finally {
       await browser.close();
       runtime.close();

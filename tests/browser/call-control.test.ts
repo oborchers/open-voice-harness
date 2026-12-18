@@ -323,9 +323,9 @@ test('one tap resumes the same phone call after reloading the page', async () =>
       fixture.runtime.store.events(0).filter(({ type }) => type === 'call.started'),
     ).toHaveLength(1);
     await dock.getByRole('button', { name: 'End call', exact: true }).tap();
-    await phone.getByRole('button', { name: 'Resume conversation', exact: true }).waitFor();
+    await phone.getByRole('button', { name: 'Start call', exact: true }).waitFor();
     await phone.reload();
-    await phone.getByRole('button', { name: 'Resume conversation', exact: true }).waitFor();
+    await phone.getByRole('button', { name: 'Start call', exact: true }).waitFor();
     expect(await status(phone)).toBeNull();
   } finally {
     for (const close of fixture.cleanup) await close();
@@ -368,7 +368,7 @@ test('the phone keeps the history visible while the reload countdown runs and af
     expect(await dock.count()).toBe(0);
     expect(await history.getByText(line, { exact: true }).isVisible()).toBe(true);
     expect(fixture.live.connections).toBe(1);
-    const start = phone.getByRole('button', { name: 'Resume conversation', exact: true });
+    const start = phone.getByRole('button', { name: 'Start call', exact: true });
     expect(await start.isVisible()).toBe(true);
     await start.tap();
     await dock.getByText('Listening', { exact: true }).waitFor();
@@ -395,7 +395,7 @@ test('the phone page blocks pull to refresh for the duration of a call', async (
       await phone.locator('html').evaluate((node) => getComputedStyle(node).overscrollBehaviorY),
     ).toBe('none');
     await dock.getByRole('button', { name: 'End call', exact: true }).tap();
-    await phone.getByRole('button', { name: 'Resume conversation', exact: true }).waitFor();
+    await phone.getByRole('button', { name: 'Start call', exact: true }).waitFor();
     expect(await pullToRefreshSuppressed(phone)).toBe(false);
   } finally {
     for (const close of fixture.cleanup) await close();
@@ -475,7 +475,7 @@ test('phone call dock keeps live work and routes each answer to its own request'
     await dock.getByRole('button', { name: 'Unmute microphone' }).tap();
     await dock.getByText('Listening', { exact: true }).waitFor();
     await dock.getByRole('button', { name: 'End call' }).tap();
-    await phone.getByRole('button', { name: 'Resume conversation', exact: true }).waitFor();
+    await phone.getByRole('button', { name: 'Start call', exact: true }).waitFor();
     expect(await status(phone)).toBeNull();
     expect(store.record(taskId)?.state).toBe('running');
   } finally {
@@ -525,7 +525,7 @@ test('a returning phone leaves the newer desktop call and its running task intac
     );
     await desktopCall.getByRole('button', { name: 'End call', exact: true }).click();
     expect(await (await end).json()).toEqual({ ended: true });
-    await desktop.getByRole('button', { name: 'Resume conversation', exact: true }).click();
+    await desktop.getByRole('button', { name: 'Start call', exact: true }).click();
     await desktopCall.getByText('Listening', { exact: true }).waitFor();
     const successor = (await status(desktop))!;
     expect(successor.conversationId).toBe(original.conversationId);
@@ -553,12 +553,12 @@ test('a returning phone leaves the newer desktop call and its running task intac
     expect(fixture.live.open).toBe(true);
     expect(fixture.runtime.store.record(taskId)).toEqual(workBefore);
 
-    // The existing UI offers Resume conversation once there is no active call.
+    // The existing UI offers Start call once there is no active call.
     await desktop.bringToFront();
     await desktopCall.getByRole('button', { name: 'End call', exact: true }).click();
-    await desktop.getByRole('button', { name: 'Resume conversation', exact: true }).waitFor();
+    await desktop.getByRole('button', { name: 'Start call', exact: true }).waitFor();
     await phone.bringToFront();
-    await phone.getByRole('button', { name: 'Resume conversation', exact: true }).tap();
+    await phone.getByRole('button', { name: 'Start call', exact: true }).tap();
     await banner(phone).getByText('Listening', { exact: true }).waitFor();
     const restarted = (await status(phone))!;
     expect(restarted.conversationId).toBe(original.conversationId);
@@ -648,7 +648,7 @@ test('another signed-in browser can see and end exactly the call on the phone', 
     ]);
     expect(fixture.live.open).toBe(false);
 
-    await phone.getByRole('button', { name: 'Resume conversation', exact: true }).tap();
+    await phone.getByRole('button', { name: 'Start call', exact: true }).tap();
     await desktop.bringToFront();
     await onDesktop.getByText('Call in progress').waitFor();
     const successor = (await status(desktop))!;

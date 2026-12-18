@@ -142,7 +142,7 @@ test('the call dock keeps its keys, the history and the field in reach at every 
       }
       if (screenshots) await page.screenshot({ path: join(screenshots, `dock-${tag}.png`) });
       await dock(page).getByRole('button', { name: 'End call', exact: true }).click();
-      await page.getByRole('button', { name: 'Resume conversation', exact: true }).waitFor();
+      await page.getByRole('button', { name: 'Start call', exact: true }).waitFor();
       await page.close();
     }
   } finally {
@@ -186,7 +186,7 @@ test('a narrow reading column keeps the round keys even in a wide window', async
     const column = await rect(page.locator('.composer').last());
     expect(narrow.x + narrow.width).toBeLessThanOrEqual(column.x + column.width + 40);
     await dock(page).getByRole('button', { name: 'End call', exact: true }).click();
-    await page.getByRole('button', { name: 'Resume conversation', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Start call', exact: true }).waitFor();
   } finally {
     await browser.close();
     runtime.close();
@@ -266,7 +266,7 @@ test('the sound key turns the output off and on and leaves the microphone alone'
       await dock(page).getByRole('button', { name: 'Turn sound off', exact: true }).waitFor();
       expect(await sounds()).toEqual([true, false]);
       await dock(page).getByRole('button', { name: 'End call', exact: true }).click();
-      await page.getByRole('button', { name: 'Resume conversation', exact: true }).waitFor();
+      await page.getByRole('button', { name: 'Start call', exact: true }).waitFor();
       await page.close();
     }
   } finally {

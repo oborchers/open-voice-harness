@@ -135,7 +135,7 @@ test('the composer is one row, send stays right at the end of the field and the 
       expect((await box(page, 'Model and reasoning')).width).toBeLessThan(50);
       await shot(page, `call-image-${tag}.png`);
       await page.getByRole('button', { name: 'End call', exact: true }).click();
-      await page.getByRole('button', { name: 'Resume conversation', exact: true }).waitFor();
+      await page.getByRole('button', { name: 'Start call', exact: true }).waitFor();
       await page.close();
     }
   } finally {

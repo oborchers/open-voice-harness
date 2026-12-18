@@ -174,7 +174,7 @@ for (const layout of layouts) {
       expect(await call.evaluate((node) => (node as HTMLDetailsElement).open)).toBe(true);
       expect(await call.locator('summary').and(page.locator(':focus')).count()).toBe(1);
       await page.getByRole('button', { name: 'End call', exact: true }).click();
-      await page.getByRole('button', { name: 'Resume conversation', exact: true }).waitFor();
+      await page.getByRole('button', { name: 'Start call', exact: true }).waitFor();
       await page.reload();
       if (mobile)
         await page.getByRole('button', { name: 'Show conversations', exact: true }).click();
