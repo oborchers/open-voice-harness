@@ -75,7 +75,7 @@ export function useConversationTextChoice(api: Api, viewed: string | undefined) 
       if (viewed) return save((id) => api.saveConversationTextEffort(id, effort));
       setPendingEffort(effort);
     },
-    async prepare(id: string) {
+    prepare: async (id: string) => {
       if (pending !== null) await api.saveConversationTextModel(id, pending);
       if (pendingEffort !== null) await api.saveConversationTextEffort(id, pendingEffort);
     },

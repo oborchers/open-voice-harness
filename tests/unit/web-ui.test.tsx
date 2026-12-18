@@ -6007,9 +6007,13 @@ test('Home offers the thinking level and saves it with the new conversation', as
   const app = fakes();
   const f = conversationPickerFixture(app);
   const efforts: { id: string; effort: string | null }[] = [];
-  app.ports.api.saveConversationTextEffort = async (id, effort) => {
+  app.ports.api.saveConversationTextEffort = (id, effort) => {
     efforts.push({ id, effort });
-    return { model: 'text-default', defaultModel: 'text-default', selectable: true };
+    return Promise.resolve({
+      model: 'text-default',
+      defaultModel: 'text-default',
+      selectable: true,
+    });
   };
   await render(app);
   await click('Model and reasoning');
@@ -6029,9 +6033,9 @@ test('Home drops a pending thinking level that the next model does not support',
   const app = fakes();
   const f = conversationPickerFixture(app);
   const order: string[] = [];
-  app.ports.api.saveConversationTextEffort = async (_id, effort) => {
+  app.ports.api.saveConversationTextEffort = (_id, effort) => {
     order.push('effort:' + effort);
-    return { model: 'text-other', selectable: true, defaultModel: 'text-default' };
+    return Promise.resolve({ model: 'text-other', selectable: true, defaultModel: 'text-default' });
   };
   const model = app.ports.api.saveConversationTextModel.bind(app.ports.api);
   app.ports.api.saveConversationTextModel = (id, value) => {

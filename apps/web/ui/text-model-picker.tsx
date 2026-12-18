@@ -52,6 +52,37 @@ function effortsOf(preferences: LivePreferences, model: string | undefined) {
   return model && byModel && Object.hasOwn(byModel, model) ? byModel[model]! : [];
 }
 
+/** The level a model uses without a conversation choice, before a conversation exists. */
+function homeDefaultEffort(preferences: LivePreferences, model: string | undefined) {
+  const connection = preferences.settings?.modelRoles?.dispatcher;
+  const configured =
+    model === connection?.model
+      ? (connection?.reasoningEffort ?? connection?.inheritedEffort)
+      : undefined;
+  return (
+    configured ??
+    connectionChoice(preferences, model)?.defaultEffort ??
+    sharedDefault(preferences, model)
+  );
+}
+
+/** The thinking level of the open conversation, or the pending one on the start page. */
+function effortState(preferences: LivePreferences, model: string | undefined) {
+  const { textChoice: choice } = preferences;
+  const current = choice.value;
+  return current
+    ? {
+        efforts: current.efforts ?? [],
+        defaultEffort: current.defaultEffort,
+        effortOverride: current.reasoningEffort,
+      }
+    : {
+        efforts: effortsOf(preferences, model),
+        defaultEffort: homeDefaultEffort(preferences, model),
+        effortOverride: choice.pendingEffort ?? undefined,
+      };
+}
+
 export function pickerSelection(preferences: LivePreferences) {
   const { settings, textChoice: choice } = preferences;
   const options = textChoices(preferences);
@@ -59,16 +90,7 @@ export function pickerSelection(preferences: LivePreferences) {
   const override = current?.override ?? choice.pending;
   const profileModel = settings?.typedInput?.model;
   const model = override ?? current?.model ?? profileModel;
-  const connection = settings?.modelRoles?.dispatcher;
-  const efforts = current ? (current.efforts ?? []) : effortsOf(preferences, model);
-  const defaultEffort = current
-    ? current.defaultEffort
-    : ((model === connection?.model
-        ? (connection?.reasoningEffort ?? connection?.inheritedEffort)
-        : undefined) ??
-      connectionChoice(preferences, model)?.defaultEffort ??
-      sharedDefault(preferences, model));
-  const effortOverride = current ? current.reasoningEffort : (choice.pendingEffort ?? undefined);
+  const { efforts, defaultEffort, effortOverride } = effortState(preferences, model);
   return {
     choice,
     options,
