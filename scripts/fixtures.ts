@@ -16,6 +16,7 @@ import { licenseAllowed, highAdvisory } from './supply';
 import { coverageFailures } from './coverage';
 import type { CoverageRow } from './coverage';
 import { rejects } from './run';
+import { corePortFixtures } from './check-core-ports';
 import { coreStoreBackrefFixtures } from './core-store-backref-fixtures';
 import { domainEntryFixtures } from './domain-entry-fixtures';
 import { sizeRatchetFixtures } from './size-ratchet-fixtures';
@@ -46,7 +47,8 @@ export async function fixtures(): Promise<number> {
     (await contractFixtures()) +
     (await sizeRatchetFixtures()) +
     domainEntryFixtures() +
-    coreStoreBackrefFixtures();
+    coreStoreBackrefFixtures() +
+    corePortFixtures();
   for (const [fixture, rule] of Object.entries(shape)) {
     const [result] = await lint.lintText(await text(`shape/${fixture}.txt`), {
       filePath: 'packages/core/src/store.ts',

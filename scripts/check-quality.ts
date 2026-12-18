@@ -27,6 +27,7 @@ export async function checkQuality(parallel = false): Promise<void> {
       'docs/runtime-contract.md',
     ],
     ['bun', '--bun', 'node_modules/.bin/tsc', '--noEmit'],
+    ['bun', 'scripts/check-core-ports.ts'],
     ['bun', '--bun', 'node_modules/.bin/tsc', '--noEmit', '-p', 'apps/web'],
     [
       'bun',

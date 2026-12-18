@@ -101,7 +101,7 @@ internal coordination. Transcript rules remain domain rules, including empty
 entry handling and the `role !== 'agent'` condition.
 
 Existing ownership violations also need owner commands: `messages.ts` creates a
-request record, `agent-tasks.ts`, `agent-task-ports.d.ts` expires one, and `message-delivery.ts` clears a
+request record, `agent-tasks.ts` expires one, and `message-delivery.ts` clears a
 task's `noticePending` flag. Generic record writes must not replace owner commands.
 
 ## Named migration exceptions
@@ -134,6 +134,12 @@ the commands and queries used by their consumers. `envelope.ts` owns its
 one-method external-input port. Store satisfies these ports structurally.
 `kernel-errors.ts` owns `Conflict` and `CursorExpired`; Store and the package
 index retain their public re-exports of the same classes.
+
+Both static and fast checks run `tsconfig.core-ports.json` with
+`skipLibCheck: false`. Its scope is the core `*-ports.d.ts` files and their
+imports, with no ambient dependency types. The invalid-port fixture proves
+that an unresolved declaration type fails this check instead of becoming
+`any`. Ports remain declaration files and add no runtime coverage modules.
 
 Inbox projections take their own structural message/port objects, rather than
 deriving their persistence type from `Messages['ports']['store']`.
