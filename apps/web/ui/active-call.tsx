@@ -167,7 +167,7 @@ export function ActiveCall({
   viewed: string | undefined;
   open: (id: string) => void;
   hangUpLocal: { finish: () => void; ending: boolean } | undefined;
-  /** Call time and cost of the conversation this call belongs to. */
+  /** Call cost of the conversation this call belongs to. */
   details?: ReactNode;
 }) {
   const { call, stale, ending, failedEnd, finish } = status;

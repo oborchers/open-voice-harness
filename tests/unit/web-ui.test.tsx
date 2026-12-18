@@ -37,6 +37,7 @@ import {
 import type { Fakes } from './web-fakes';
 import { ApiError } from '../../apps/web/platform/api';
 import { microphoneKey } from '../../apps/web/platform/microphones';
+import { money } from '../../apps/web/ui/usage-display';
 import { settingSource } from '../../apps/web/ui/setting-source';
 
 afterAll(unregisterDom);
@@ -146,7 +147,7 @@ test('the call layout fits the visual viewport with a keyboard and respects pinc
   }
 });
 
-test('conversation usage preserves the amount and billing route of a new source', async () => {
+test('call cost shows no amount that another agent bills', async () => {
   const app = fakes();
   app.ports.api.conversationUsage = () =>
     Promise.resolve({
@@ -180,18 +181,12 @@ test('conversation usage preserves the amount and billing route of a new source'
   await render(app);
   await click('Start conversation');
   await click('More');
-  expect(
-    document.querySelector('[role="dialog"][aria-label="Call time and cost"]')?.textContent,
-  ).toContain('Direct cost');
-  const breakdown = document.querySelector('[aria-label="Usage breakdown"]');
-  expect(breakdown?.textContent).toContain('Other usage');
-  expect(breakdown?.textContent).toContain('Billed separately by agent');
-  const amount = new Intl.NumberFormat(undefined, {
-    style: 'currency',
-    currency: 'USD',
-    currencyDisplay: 'code',
-  }).format(1.25);
-  expect(breakdown?.textContent).toContain(amount);
+  expect(document.querySelector('[role="dialog"][aria-label="Call cost"]')?.textContent).toContain(
+    'Unavailable',
+  );
+  // A cost that another agent bills never counts toward the total or the lines.
+  expect(document.querySelector('[aria-label="Cost lines"]')).toBeNull();
+  expect(page()).not.toContain('Billed separately');
 });
 
 const usageReading: ConversationUsage = {
@@ -222,29 +217,30 @@ test('usage refresh waits for visibility, preserves the last reading on network 
   await render(app);
   await click('Start conversation');
   await click('More');
-  expect(page()).toContain('Loading conversation usage');
+  expect(page()).toContain('Loading call cost');
   expect(requests).toBe(0);
   visible = true;
   await push(app.env.tick);
   await push(app.env.tick);
   expect(requests).toBe(1);
   await push(() => resolve(usageReading));
-  expect(page()).toContain('All calls here0:12');
-  expect(page()).toContain('Estimated');
+  const total = () =>
+    document.querySelector('[aria-label="Total cost"]')?.textContent?.replace(/\s/g, ' ');
+  expect(total()).toBe('USD 0.25');
 
   next = () => Promise.reject(new Error('Network failed'));
   await push(app.env.tick);
   expect(page()).toContain('Last available reading');
-  expect(page()).toContain('Estimated');
+  expect(total()).toBe('USD 0.25');
 
   next = () => Promise.reject(new ApiError(403));
   await push(app.env.tick);
-  expect(page()).toContain('Conversation usage is unavailable');
-  expect(page()).not.toContain('Estimated');
+  expect(page()).toContain('Call cost is unavailable');
+  expect(total()).toBeUndefined();
 
   next = () => Promise.resolve(usageReading);
   await push(app.env.tick);
-  expect(page()).toContain('Estimated');
+  expect(total()).toBe('USD 0.25');
   expect(page()).not.toContain('Last available reading');
 });
 
@@ -268,48 +264,68 @@ const knownUsageGroup: ConversationUsageGroup = {
   priceVersion: '2026-12-15',
 };
 
-test('partial usage keeps recorded time, tiny amounts, measured zero and gaps distinguishable', async () => {
+test('call cost shows the total and at most three lines, without gaps or details', async () => {
   const app = fakes();
+  const priced = (
+    source: ConversationUsageGroup['source'],
+    usd: number,
+  ): ConversationUsageGroup => ({
+    ...knownUsageGroup,
+    source,
+    estimatedUsd: usd,
+  });
   const external: ConversationUsageGroup = {
     ...knownUsageGroup,
     source: 'agent',
     payer: 'external',
     executionRoute: 'agent_managed',
+    reportedUsd: 9,
   };
   const unpriced: ConversationUsageGroup = {
     ...knownUsageGroup,
-    source: 'tool',
+    source: 'title',
     pricedSamples: 0,
-    missing: { amount_unavailable: 2, other_gap: 1 },
+    missing: { amount_unavailable: 2 },
   };
   app.ports.api.conversationUsage = () =>
     Promise.resolve({
       time: { durationMs: 42000, complete: false, active: true },
       costs: {
         ...usageReading.costs,
-        knownUsd: knownUsageGroup.estimatedUsd,
+        knownUsd: 0.84,
         complete: false,
-        totals: [external, unpriced, knownUsageGroup],
+        totals: [
+          external,
+          unpriced,
+          priced('voice', 0.5),
+          priced('reasoning', 0.11),
+          priced('text', 0.17),
+          priced('tool', 0.06),
+          priced('summary', 0),
+          priced('builtin', 0),
+        ],
       },
     });
   await render(app);
   await click('Start conversation');
   await click('More');
-  expect(page()).toContain('All calls here0:42 recorded');
-  expect(page()).toContain('Estimated <');
-  expect(page()).toContain('(partial)');
-  expect(page()).toContain('Some call time could not be recovered');
-  expect(page()).toContain('Some direct costs are missing');
-  const rows = [...document.querySelectorAll('[aria-label="Usage breakdown"] li')].map(
-    (row) => row.textContent,
+  expect(
+    document.querySelector('[aria-label="Total cost"]')?.textContent?.replace(/\s/g, ' '),
+  ).toBe('USD 0.84');
+  const lines = [...document.querySelectorAll('[aria-label="Cost lines"] > *')].map((node) =>
+    node.textContent?.replace(/\s/g, ' '),
   );
-  expect(rows[0]).toContain('Voice · Direct API billing');
-  expect(rows[0]).toContain('2 requests');
-  expect(rows[0]).toContain('0 input tokens');
-  expect(rows[0]).toContain('Adapter pricing');
-  expect(rows[1]).toContain('Price unavailable (2)');
-  expect(rows[1]).toContain('Cost evidence missing');
-  expect(rows[2]).toContain('Billed separately by agent');
+  expect(lines).toEqual(['Voice', 'USD 0.61', 'Text', 'USD 0.17', 'Web search', 'USD 0.06']);
+  for (const detail of [
+    'partial',
+    'missing',
+    'Price unavailable',
+    'requests',
+    'Billed',
+    'recorded',
+    'Direct cost',
+  ])
+    expect(page()).not.toContain(detail);
 
   app.ports.api.conversationUsage = () =>
     Promise.resolve({
@@ -317,8 +333,13 @@ test('partial usage keeps recorded time, tiny amounts, measured zero and gaps di
       costs: { ...usageReading.costs, knownUsd: null, complete: false },
     });
   await push(app.env.tick);
-  expect(page()).toContain('All calls hereUnavailable');
-  expect(page()).toContain('Direct costUnavailable');
+  expect(document.querySelector('[aria-label="Total cost"]')?.textContent).toBe('Unavailable');
+  expect(document.querySelector('[aria-label="Cost lines"]')).toBeNull();
+});
+
+test('a price below the smallest unit is shown as a bound, not as zero', () => {
+  expect(money(0.0000001).replace(/\s/g, ' ')).toBe('< USD 0.000001');
+  expect(money(0).replace(/\s/g, ' ')).toBe('USD 0.00');
 });
 
 test('the call dock keeps microphone, sound, warnings and input with their owner', async () => {
@@ -5343,12 +5364,14 @@ test('the header carries no title and a running call shows its duration once', a
   const triggers = () => all().filter((n) => n.getAttribute('aria-label') === 'More');
   expect(triggers()).toHaveLength(1);
   expect(triggers()[0]!.closest('section[aria-label="Current call"]')).not.toBeNull();
-  expect(named('Call time and cost')).toBeUndefined();
+  expect(named('Call cost')).toBeUndefined();
   await click('More');
-  expect(page()).toContain('0:12');
+  // The cost panel shows no time: the running call's duration stays the one in the call bar.
+  expect(page()).not.toContain('0:12');
+  expect(page().replace(/\s/g, ' ')).toContain('USD 0.25');
   expect(document.querySelectorAll('[aria-label="Call duration"]')).toHaveLength(1);
   expect(page()).not.toContain('Total call time');
-  expect(page()).toContain('All calls here');
+  expect(page()).not.toContain('All calls here');
   expect(page()).not.toContain('Your call is in another conversation');
 });
 
@@ -5390,8 +5413,8 @@ test('the conversation menu in the head copies the link, renames, downloads and 
   await click('Save');
   expect(app.log).toContain('rename');
   expect(document.querySelector('h1')?.textContent).toBe('Print run');
-  await menu('Call time and cost');
-  const details = () => document.querySelector('[role="dialog"][aria-label="Call time and cost"]');
+  await menu('Call cost');
+  const details = () => document.querySelector('[role="dialog"][aria-label="Call cost"]');
   expect(details()).not.toBeNull();
   await push(() =>
     details()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),

@@ -1,4 +1,4 @@
-import { Download, Link, Pencil, Timer } from 'lucide-react';
+import { Download, Link, Pencil, Coins } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
 import { useRef, useState } from 'react';
 import { ConversationOptions, optionItem } from './conversation-options';
@@ -68,7 +68,7 @@ function HeadMenu({
         </DropdownMenu.Item>
         {showDetails && (
           <DropdownMenu.Item className={optionItem} onSelect={showDetails}>
-            <Timer aria-hidden="true" className="size-4 shrink-0" /> Call time and cost
+            <Coins aria-hidden="true" className="size-4 shrink-0" /> Call cost
           </DropdownMenu.Item>
         )}
       </ConversationOptions>
