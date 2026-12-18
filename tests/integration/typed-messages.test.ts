@@ -2154,6 +2154,37 @@ test('a removed text connection retains its conversation choice and allows reset
   }
 });
 
+test('a saved reasoning effort can be cleared after its text connection is removed', async () => {
+  const peer = responsesPeer();
+  const f = fixture({
+    modelSource: 'profile',
+    limits: gptTextProfile,
+    textModelHttp: (_url, init) => fetch(`${peer.url}/responses`, init),
+  });
+  try {
+    const put = (body: object) => f.request(`${f.base}/text-model`, 'PUT', body);
+    expect((await put({ model: 'gpt-6.1-terra', reasoningEffort: 'low' })).status).toBe(200);
+    writeFileSync(
+      join(f.home, 'config.toml'),
+      'config_version=1\n[profile.live]\nadapter="fake"\n',
+    );
+    f.restart();
+    expect(await (await f.request(`${f.base}/text-model`)).json()).toMatchObject({
+      override: 'gpt-6.1-terra',
+      reasoningEffort: 'low',
+      selectable: false,
+    });
+    const cleared = await put({ reasoningEffort: null });
+    expect(cleared.status).toBe(200);
+    const after = await cleared.json();
+    expect(after).not.toHaveProperty('reasoningEffort');
+    expect(after).toMatchObject({ override: 'gpt-6.1-terra' });
+  } finally {
+    f.close();
+    peer.close();
+  }
+});
+
 test('conversation model selection rejects incompatible effort without changing text settings', async () => {
   const peer = responsesPeer();
   peer.release();

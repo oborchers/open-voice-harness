@@ -44,7 +44,12 @@ export function pickerSelection(preferences: LivePreferences) {
 export type Selection = ReturnType<typeof pickerSelection>;
 
 export function hasTextChoice(selection: Selection) {
-  return !!selection.model || selection.choice.loading || !!selection.choice.problem;
+  return (
+    !!selection.model ||
+    selection.choice.loading ||
+    !!selection.choice.problem ||
+    !!selection.choice.value?.reasoningEffort
+  );
 }
 
 export function textLabel(selection: Selection) {

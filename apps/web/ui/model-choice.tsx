@@ -45,7 +45,12 @@ function plainText(
   if (direct && !hasCalls) return voice ? `Call · ${voice}` : 'Call';
   if (!hasMessages && !hasCalls) return null;
   const { selectable, override, choice } = selection;
-  const fixedText = !selectable && !override && !choice.loading && !choice.problem;
+  const fixedText =
+    !selectable &&
+    !override &&
+    !choice.loading &&
+    !choice.problem &&
+    !choice.value?.reasoningEffort;
   return !hasCalls && fixedText ? prefix + textLabel(selection) : undefined;
 }
 

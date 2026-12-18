@@ -66,7 +66,10 @@ export function conversationTextChoice(
       const nextModel = model === undefined ? (store.textModels.get(session) ?? null) : model;
       const saved =
         reasoningEffort === undefined ? store.textEfforts.get(session) : reasoningEffort;
-      const nextEffort = checkedEffort(nextModel, saved ?? null, reasoningEffort !== undefined);
+      const nextEffort = checkedEffort(nextModel, saved ?? null, {
+        explicit: reasoningEffort !== undefined,
+        modelChanged: model !== undefined,
+      });
       store.transaction(() => {
         if (model !== undefined) store.textModels.set(session, model);
         store.textEfforts.set(session, nextEffort);
@@ -76,7 +79,11 @@ export function conversationTextChoice(
   };
 
   /** A model change clears an effort the new model cannot use; an explicit effort is refused. */
-  function checkedEffort(model: string | null, effort: string | null, explicit: boolean) {
+  function checkedEffort(
+    model: string | null,
+    effort: string | null,
+    { explicit, modelChanged }: { explicit: boolean; modelChanged: boolean },
+  ) {
     const missing = () => new InputError('No text connection is available.');
     // The intended effort replaces the profile effort, so it is checked first and alone.
     if (effort !== null) {
@@ -87,7 +94,8 @@ export function conversationTextChoice(
         if (explicit || !(error instanceof InputError)) throw error;
       }
     }
-    if (model !== null && !route(undefined, model, null)) throw missing();
+    // Clearing the effort alone must work even when the connection is gone.
+    if (modelChanged && model !== null && !route(undefined, model, null)) throw missing();
     return null;
   }
 }
