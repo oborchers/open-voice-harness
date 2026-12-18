@@ -13,10 +13,10 @@ import { registerDom, unregisterDom } from './web-dom';
 import { conversationId, entry, fakes, inboxStatus, session, snapshot } from './web-fakes';
 import type { Fakes } from './web-fakes';
 
+afterAll(unregisterDom);
 registerDom();
 const { act } = await import('react');
 const { mountApp } = await import('../../apps/web/ui/mount');
-afterAll(unregisterDom);
 let unmount = () => {};
 afterEach(async () => {
   await act(() => {

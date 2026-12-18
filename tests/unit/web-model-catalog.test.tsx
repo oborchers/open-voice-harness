@@ -4,6 +4,7 @@ import type { LiveSettings } from '@ovh/core/contracts';
 import { fakes } from './web-fakes';
 import { useModelCatalog } from '../../apps/web/ui/model-catalog';
 
+afterAll(unregisterDom);
 registerDom();
 const { act, StrictMode, useEffect } = await import('react');
 const { mountApp } = await import('../../apps/web/ui/mount');
@@ -13,7 +14,6 @@ async function change(work: () => void) {
     await Promise.resolve();
   });
 }
-afterAll(unregisterDom);
 let unmount = () => {};
 afterEach(async () => {
   await change(() => unmount());

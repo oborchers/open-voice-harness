@@ -11,4 +11,3 @@ export function registerDom(): void {
 export async function unregisterDom(): Promise<void> {
   if (GlobalRegistrator.isRegistered) await GlobalRegistrator.unregister();
 }
-registerDom();
