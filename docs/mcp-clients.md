@@ -145,6 +145,9 @@ handoff. Recovery repeats the exact arguments using the original account.
 Removing the declaration stops pending receipt recovery. Without it, an ambiguous
 call remains unknown and is not sent again. An empty map disables this recovery.
 Status checks for an acknowledged task do not require a replay guarantee.
+Discovery reports a configured tool missing from the completed catalog, or a key
+argument missing from its input schema, in the diagnostic log and in `mcp_list`
+under `warnings`. Tools on later catalog pages are checked when those pages arrive.
 
 ## Verify the user's words on inbound voice tool calls
 
