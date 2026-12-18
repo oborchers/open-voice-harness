@@ -643,37 +643,74 @@ test('a provider connection already past its expiry ends without retry', () => {
   f.done();
 });
 
-test('provider transport loss stops after ten retries even when a second tab starts', () => {
+test('provider transport loss keeps retrying beyond ten attempts without a renewal ceiling', () => {
   const f = fixture({ idle: { safetyCloseAfterSeconds: 0 } });
   const connect = f.live.connect.bind(f.live);
+  const opened: number[] = [];
   f.live.connect = (input) => {
-    if (input.providerGen === 11) connect(input);
+    opened.push(Date.parse(f.time.clock.now()));
+    if (input.providerGen >= 16) connect(input);
     else f.emit({ type: 'closed', providerGen: input.providerGen, reason: 'transport_closed' });
   };
   const a = f.client();
   f.hello(a, { newStart: true });
-  f.time.advance(130_000);
+  f.time.advance(300_000);
+  expect(f.state().providerGen).toBe(16);
   expect(f.relay.callState).toEqual({ active: true, ready: true });
+  expect(opened.slice(1).map((time, index) => time - opened[index]!)).toEqual([
+    250,
+    500,
+    1000,
+    2000,
+    4000,
+    8000,
+    16000,
+    ...Array<number>(8).fill(30000),
+  ]);
   const tab = f.client();
   f.hello(tab, { newStart: true });
-  const resumeToken = tab.controls()[0]!.resumeToken;
-  f.emit({ type: 'closed', providerGen: 11, reason: 'transport_closed' });
-  f.time.advance(600_000);
-  expect(f.state().providerGen).toBe(11);
-  expect(tab.controls().at(-1)).toMatchObject({ reason: 'provider_unavailable' });
-  expect(tab.closes).toBe(1);
-  expect(f.time.pending).toBe(0);
+  f.emit({ type: 'closed', providerGen: 16, reason: 'transport_closed' });
+  f.time.advance(30000);
+  expect(f.state().providerGen).toBe(17);
+  expect(f.relay.callState).toEqual({ active: true, ready: true });
+  expect(tab.closes).toBe(0);
   const events = f.store.events(0);
-  expect(events.filter((event) => event.type === 'provider.retry')).toHaveLength(10);
-  expect(events.find((event) => event.type === 'voice.finished')?.data).toMatchObject({
-    path: 'recovery.limit',
-    error: 'provider_retries_exhausted',
-  });
-  const stale = f.client();
-  f.hello(stale, { resumeToken });
-  expect(stale.controls().at(-1)).toMatchObject({ reason: 'provider_unavailable' });
-  expect(f.state().providerGen).toBe(11);
+  expect(events.filter((event) => event.type === 'provider.retry')).toHaveLength(16);
+  expect(events.some((event) => event.type === 'voice.finished')).toBe(false);
+  f.emit({ type: 'closed', providerGen: 17, reason: 'transport_closed' });
+  f.relay.receive(tab.link, JSON.stringify({ type: 'finish' }));
+  f.time.advance(120000);
+  expect(f.state().providerGen).toBe(17);
+  expect(f.time.pending).toBe(0);
   f.done();
+});
+
+test('provider transport loss obeys only the configured renewal ceiling', () => {
+  for (const maxRenewals of [0, 2, 12]) {
+    const f = fixture({
+      idle: { safetyCloseAfterSeconds: 0 },
+      recovery: { maxRenewals },
+    });
+    let connects = 0;
+    f.live.connect = (input) => {
+      connects++;
+      f.emit({ type: 'closed', providerGen: input.providerGen, reason: 'transport_closed' });
+    };
+    const a = f.client();
+    f.hello(a);
+    const resumeToken = a.controls()[0]!.resumeToken;
+    f.time.advance(600_000);
+    expect(connects).toBe(maxRenewals + 1);
+    expect(f.state().providerGen).toBe(maxRenewals + 1);
+    expect(a.controls().at(-1)).toMatchObject({ reason: 'provider_limit' });
+    expect(a.closes).toBe(1);
+    expect(f.time.pending).toBe(0);
+    const stale = f.client();
+    f.hello(stale, { resumeToken });
+    expect(stale.controls().at(-1)).toMatchObject({ reason: 'provider_limit' });
+    expect(connects).toBe(maxRenewals + 1);
+    f.done();
+  }
 });
 
 test('near-future expiry has a minimum connection interval and a persistent renewal ceiling', () => {
