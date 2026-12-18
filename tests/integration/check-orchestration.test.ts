@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createCoverageMap } from 'istanbul-lib-coverage';
 import { createInstrumenter } from 'istanbul-lib-instrument';
-import { affectedTests } from '../../scripts/check-affected';
+import { affectedTests, runtimeManifest } from '../../scripts/check-affected';
 import { integrationFiles, partitionTests } from '../../scripts/check-shards';
 import { coverageFailures, coverageReport } from '../../scripts/coverage';
 
@@ -66,4 +66,16 @@ test('coverage merges complementary branches before applying unchanged per-modul
   } finally {
     rmSync(cwd, { force: true, recursive: true });
   }
+});
+
+test('check script edits do not change runtime dependencies or build behavior', () => {
+  const before = { dependencies: { dependency: '1' }, scripts: { build: 'build', check: 'old' } };
+  const after = { ...before, scripts: { ...before.scripts, check: 'new', 'check:fast': 'fast' } };
+  expect(runtimeManifest(JSON.stringify(before))).toBe(runtimeManifest(JSON.stringify(after)));
+  expect(runtimeManifest(JSON.stringify(before))).not.toBe(
+    runtimeManifest(JSON.stringify({ ...after, dependencies: { dependency: '2' } })),
+  );
+  expect(runtimeManifest(JSON.stringify(before))).not.toBe(
+    runtimeManifest(JSON.stringify({ ...after, scripts: { build: 'different' } })),
+  );
 });

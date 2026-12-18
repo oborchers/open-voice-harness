@@ -18,6 +18,14 @@ export function affectedTests(
   return tests.filter((path) => affected.has(path)).sort();
 }
 
+export function runtimeManifest(source: string): string {
+  const manifest = JSON.parse(source) as { scripts?: Record<string, string> };
+  if (manifest.scripts)
+    for (const key of Object.keys(manifest.scripts))
+      if (key === 'check' || key.startsWith('check:')) delete manifest.scripts[key];
+  return JSON.stringify(manifest);
+}
+
 export async function changedTests(): Promise<string[]> {
   const base = await checkBase();
   const git = (...args: string[]) => {
@@ -29,10 +37,23 @@ export async function changedTests(): Promise<string[]> {
     if (result.exitCode) throw new Error(result.stderr.toString());
     return result.stdout.toString().split('\0').filter(Boolean);
   };
-  const changed = [
+  let changed = [
     ...git('diff', '--name-only', '-z', base),
     ...git('ls-files', '--others', '--exclude-standard', '-z'),
   ];
+  if (changed.includes('package.json')) {
+    const baseline = Bun.spawnSync(['git', 'show', `${base}:package.json`], {
+      env: withoutGitEnvironment(),
+      stdout: 'pipe',
+      stderr: 'pipe',
+    });
+    if (baseline.exitCode) throw new Error(baseline.stderr.toString());
+    if (
+      runtimeManifest(baseline.stdout.toString()) ===
+      runtimeManifest(await Bun.file('package.json').text())
+    )
+      changed = changed.filter((path) => path !== 'package.json');
+  }
   const tests = ['integration', 'browser'].flatMap((kind) => [
     ...new Bun.Glob(`tests/${kind}/**/*.test.ts`).scanSync('.'),
   ]);
