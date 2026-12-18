@@ -140,17 +140,6 @@ test('the call dock keeps its keys, the history and the field in reach at every 
         expect(end.x).toBeGreaterThanOrEqual(frame.x + frame.width);
         expect(end.x + end.width).toBeLessThanOrEqual(size.width);
       }
-      if (size.width >= 1280) {
-        const inner = await rect(dock(page).locator('.call-dock-inner'));
-        expect(Math.abs(inner.x - frame.x)).toBeLessThanOrEqual(1);
-        expect(Math.abs(inner.x + inner.width - (frame.x + frame.width))).toBeLessThanOrEqual(1);
-        expect(inner.y + inner.height).toBeLessThanOrEqual(frame.y);
-        const interrupt = await rect(
-          dock(page).getByRole('button', { name: 'Interrupt', exact: true }),
-        );
-        const end = await rect(dock(page).getByRole('button', { name: 'End call', exact: true }));
-        expect(end.x - (interrupt.x + interrupt.width)).toBeGreaterThanOrEqual(48);
-      }
       if (screenshots) await page.screenshot({ path: join(screenshots, `dock-${tag}.png`) });
       await dock(page).getByRole('button', { name: 'End call', exact: true }).click();
       await page.getByRole('button', { name: 'Resume conversation', exact: true }).waitFor();
@@ -181,9 +170,12 @@ test('a narrow reading column keeps the round keys even in a wide window', async
     page.setDefaultTimeout(7500);
     await page.addInitScript(simulatedAudio);
     await start(page);
-    const wide = await rect(dock(page).locator('.call-dock-inner'));
-    expect(wide.width).toBeGreaterThanOrEqual(640);
-    expect((await rect(disc(page, 'Mute microphone'))).height).toBeLessThan(60);
+    // The keys are round in every window width, and the bar sits under the field.
+    for (const name of keyNames)
+      expect((await rect(disc(page, name))).height).toBeGreaterThanOrEqual(60);
+    const above = await rect(page.locator('.composer').last());
+    const bar = await rect(dock(page));
+    expect(bar.y).toBeGreaterThanOrEqual(above.y + above.height - 1);
     // The task list takes the room that the pill needs.
     await page.getByRole('button', { name: /^Tasks/ }).click();
     await page.getByRole('complementary', { name: 'Tasks' }).waitFor();

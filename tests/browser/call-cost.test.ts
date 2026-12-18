@@ -123,7 +123,7 @@ test('the call cost shows the total and three lines at every size and theme', as
           await header.getByRole('button', { name: /^More/ }).click();
           await page.getByRole('menuitem', { name: /^Usage/ }).click();
         } else await header.getByRole('button', { name: /^Usage/ }).click();
-        const panel = page.getByRole(phone ? 'dialog' : 'complementary', { name: 'Usage' });
+        const panel = page.getByRole(phone ? 'dialog' : 'complementary', { name: 'Call cost' });
         await panel.getByLabel('Total cost').waitFor();
         expect((await panel.getByLabel('Total cost').textContent())?.replace(/\s/g, ' ')).toBe(
           'USD 0.84',

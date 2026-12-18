@@ -120,7 +120,7 @@ export function UsageArea({
 }) {
   const reading = useConversationUsage(ports, id, calling, revision);
   return (
-    <SideArea title="Usage" narrow={narrow} close={close}>
+    <SideArea title="Call cost" narrow={narrow} close={close}>
       <div className="space-y-2 text-sm">
         <CostDetails {...reading} />
       </div>

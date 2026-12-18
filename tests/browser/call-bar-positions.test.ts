@@ -7,6 +7,19 @@ import { FakeLive } from '@ovh/live';
 import { chromium, type Page } from 'playwright';
 import { startTestRuntime } from '../fixtures/runtime';
 
+const config = `config_version=1
+[profile.live]
+adapter="gpt-live"
+[profile.live.adapters.gpt-live]
+model="gpt-live-1.1"
+voice="nuri"
+transport="websocket"
+responsesModel="fake"
+[profile.dispatcher]
+adapter="openai"
+model="text-route-2026"
+api_key="env:OPENAI_API_KEY"
+`;
 const screenshots = process.env['OVH_SCREENSHOT_DIR'];
 
 /** A provider that can play controlled audio, so the call can be listening or speaking. */
@@ -62,9 +75,12 @@ for (const size of [
     const cwd = mkdtempSync(join(tmpdir(), 'ovh-browser-call-bar-'));
     const home = join(cwd, 'home');
     mkdirSync(home);
-    writeFileSync(join(home, 'config.toml'), 'config_version=1\n');
+    writeFileSync(join(home, 'config.toml'), config);
     const live = new SpeakingLive();
-    const runtime = startTestRuntime({ home, cwd, port: 0 }, { live: () => live });
+    const runtime = startTestRuntime(
+      { home, cwd, port: 0 },
+      { live: () => live, liveModelGet: () => Promise.resolve({ data: [] }) },
+    );
     const browser = await chromium.launch();
     try {
       const page = await browser.newPage({ baseURL: runtime.url, viewport: size });
@@ -81,6 +97,10 @@ for (const size of [
       expect(await header(page).getByLabel('Call duration').count()).toBe(1);
       expect(await header(page).getByRole('button', { name: /^More/ }).count()).toBe(phone ? 1 : 0);
       expect(await dock(page).getByText('Assistant speaking').isVisible()).toBe(false);
+      // The model choice from the field stays available during a call.
+      expect(await page.getByRole('button', { name: 'Model and reasoning' }).isVisible()).toBe(
+        true,
+      );
       // Nothing to interrupt: the key stays, inactive.
       expect(await interrupt.isDisabled()).toBe(true);
       const listening = await positions(page);
@@ -124,7 +144,7 @@ for (const size of [
         await header(page)
           .getByRole('button', { name: /^Usage/ })
           .click();
-        await page.getByRole('complementary', { name: 'Usage' }).waitFor();
+        await page.getByRole('complementary', { name: 'Call cost' }).waitFor();
         if (screenshots) await page.screenshot({ path: join(screenshots, 'usage-1440x900.png') });
       }
       await dock(page).getByRole('button', { name: 'End call', exact: true }).click();

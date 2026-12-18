@@ -3,10 +3,10 @@ import type { AudioContext } from '@ovh/core/contracts';
 import { DropdownMenu } from 'radix-ui';
 import {
   CircleAlert,
-  Ellipsis,
   FileText,
   Inbox,
   ListTree,
+  LayoutGrid,
   LoaderCircle,
   PanelLeft,
   Timer,
@@ -131,7 +131,7 @@ function More(props: HeaderProps) {
           label={label}
           className="relative"
         >
-          <Ellipsis className="size-4" aria-hidden="true" />
+          <LayoutGrid className="size-4" aria-hidden="true" />
           {unread > 0 && (
             <span
               className="absolute top-1 right-0.5 min-w-4 rounded-full bg-accent px-1 text-center text-[0.625rem] font-semibold text-bg tabular-nums"

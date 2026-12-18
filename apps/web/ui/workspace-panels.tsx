@@ -192,7 +192,7 @@ export function UsageActivity({
   trigger: RefObject<HTMLButtonElement | null> | undefined;
 }) {
   return (
-    <AreaFrame panels={panels} title="Usage" trigger={trigger}>
+    <AreaFrame panels={panels} title="Call cost" trigger={trigger}>
       {(close) => (
         <UsageArea
           key={`usage:${id}`}

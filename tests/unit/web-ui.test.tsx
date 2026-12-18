@@ -181,7 +181,9 @@ test('call cost shows no amount that another agent bills', async () => {
   await render(app);
   await click('Start conversation');
   await click('Usage');
-  expect(document.querySelector('aside[aria-label="Usage"]')?.textContent).toContain('Unavailable');
+  expect(document.querySelector('aside[aria-label="Call cost"]')?.textContent).toContain(
+    'Unavailable',
+  );
   // A cost that another agent bills never counts toward the total or the lines.
   expect(document.querySelector('[aria-label="Cost lines"]')).toBeNull();
   expect(page()).not.toContain('Billed separately');
@@ -1932,9 +1934,9 @@ test('a side area takes focus, closes with Escape on a desktop', async () => {
   await render(app);
   await click('Start conversation');
   await click('Usage');
-  const area = () => document.querySelector('aside[aria-label="Usage"]');
+  const area = () => document.querySelector('aside[aria-label="Call cost"]');
   expect(area()).not.toBeNull();
-  expect(document.activeElement?.textContent).toBe('Usage');
+  expect(document.activeElement?.textContent).toBe('Call cost');
   await push(() =>
     area()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
   );
@@ -1944,13 +1946,13 @@ test('a side area takes focus, closes with Escape on a desktop', async () => {
   await click('Close tasks');
 });
 test('a side area on a phone is a page with Back', async () => {
-  const area = () => document.querySelector('aside[aria-label="Usage"]');
+  const area = () => document.querySelector('aside[aria-label="Call cost"]');
   const phone = fakes([narrowQuery]);
   await render(phone);
   await click('Start conversation');
   await openMenu(get('More'));
   await click('Usage');
-  expect(named('Close usage')).toBeUndefined();
+  expect(named('Close call cost')).toBeUndefined();
   await click('Back');
   expect(area()).toBeNull();
 });
