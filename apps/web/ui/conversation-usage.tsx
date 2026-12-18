@@ -203,13 +203,19 @@ export function UsageArea({
         {reading.failed && (
           <p className="text-muted">{usage ? 'Last available reading' : 'Unavailable'}</p>
         )}
-        <div
-          role="region"
-          aria-label="Usage breakdown"
-          className="text-muted focus-visible:outline-2 focus-visible:outline-accent"
-        >
-          <UsageDetails {...reading} />
-        </div>
+        {/* Totals first; the individual items only on request. */}
+        <details className="group">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-medium [&::-webkit-details-marker]:hidden">
+            Details
+          </summary>
+          <div
+            role="region"
+            aria-label="Usage breakdown"
+            className="text-muted focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            <UsageDetails {...reading} />
+          </div>
+        </details>
       </div>
     </SideArea>
   );
