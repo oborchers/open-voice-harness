@@ -1,3 +1,4 @@
+import { assetURL } from './assets';
 import { microphoneMeter, type MicrophoneMeter } from './microphone-meter';
 import { microphoneDevices, microphoneKey } from './microphones';
 import { deviceEnvironment } from './device';
@@ -258,7 +259,7 @@ export function browserEnv(view: Window = window): BrowserEnv {
     },
     sound(path, ended) {
       const audio = view.document.createElement('audio');
-      audio.src = path;
+      audio.src = assetURL(path);
       audio.onended = ended;
       return {
         play: () => audio.play(),

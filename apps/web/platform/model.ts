@@ -1,3 +1,4 @@
+import { assetURL } from './assets';
 import type { ProbabilityModel } from '../audio/detector';
 import type * as Ort from 'onnxruntime-web/wasm';
 export type ModelRuntime = typeof Ort;
@@ -6,7 +7,7 @@ export type ModelRuntime = typeof Ort;
 export async function sileroModel(
   bytes: ArrayBuffer,
   ort: ModelRuntime,
-  wasmPaths = '/ort/',
+  wasmPaths = assetURL('/ort/'),
 ): Promise<ProbabilityModel> {
   ort.env.wasm.numThreads = 1;
   ort.env.wasm.wasmPaths = wasmPaths;
@@ -48,7 +49,7 @@ export async function sileroModel(
     },
   };
 }
-const fetchModel = () => fetch('/vad/silero_vad_v6.3.onnx');
+const fetchModel = () => fetch(assetURL('/vad/silero_vad_v6.3.onnx'));
 let loadingRuntime: Promise<ModelRuntime> | undefined;
 let loadingModel: Promise<ArrayBuffer> | undefined;
 
@@ -66,7 +67,7 @@ function loadRuntime(): Promise<ModelRuntime> {
 }
 
 async function runtimeBytes(): Promise<ArrayBuffer> {
-  const response = await fetch('/ort/ort-wasm-simd-threaded.wasm');
+  const response = await fetch(assetURL('/ort/ort-wasm-simd-threaded.wasm'));
   if (!response.ok) throw new Error('Silero runtime unavailable');
   return response.arrayBuffer();
 }

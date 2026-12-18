@@ -1,0 +1,104 @@
+import { expect, test } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { chromium, type Page } from 'playwright';
+import { startTestRuntime } from '../fixtures/runtime';
+
+async function voiceDownloaded(page: Page) {
+  await page.waitForFunction(
+    () =>
+      performance
+        .getEntriesByType('resource')
+        .some(
+          (entry) =>
+            entry.name.endsWith('.onnx') && (entry as PerformanceResourceTiming).responseEnd > 0,
+        ) &&
+      performance
+        .getEntriesByType('resource')
+        .some(
+          (entry) =>
+            entry.name.endsWith('.wasm') && (entry as PerformanceResourceTiming).responseEnd > 0,
+        ),
+  );
+}
+
+async function resources(page: Page) {
+  return page.evaluate(() =>
+    performance
+      .getEntriesByType('resource')
+      .filter((entry) => entry.name.includes('/assets/'))
+      .map((entry) => {
+        const timing = entry as PerformanceResourceTiming;
+        return {
+          name: new URL(entry.name).pathname,
+          start: timing.startTime,
+          bytes: timing.transferSize,
+          encoded: timing.encodedBodySize,
+        };
+      }),
+  );
+}
+
+test('a second opening reuses public build assets and voice downloads follow the page paint', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'ovh-browser-cache-'));
+  const runtime = startTestRuntime({ home, cwd: home, port: 0 });
+  const browser = await chromium.launch();
+  const page = await browser.newPage();
+  try {
+    await page.goto(runtime.url);
+    await page.getByRole('button', { name: 'Start conversation', exact: true }).waitFor();
+    await voiceDownloaded(page);
+    const first = await resources(page);
+    const loaded = await page.evaluate(
+      () =>
+        (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming).loadEventEnd,
+    );
+    expect(first.filter((entry) => /\.(onnx|wasm)$/.test(entry.name)).length).toBe(2);
+    for (const entry of first.filter((entry) => /\.(onnx|wasm)$/.test(entry.name)))
+      expect(entry.start).toBeGreaterThan(loaded + 900);
+    expect(first.reduce((sum, entry) => sum + entry.bytes, 0)).toBeGreaterThan(4_000_000);
+    await page.goto(runtime.url);
+    await voiceDownloaded(page);
+    const second = await resources(page);
+    expect(second.length).toBe(first.length);
+    expect(second.every((entry) => entry.bytes === 0)).toBe(true);
+    console.log(JSON.stringify({ staticCache: { first, second } }));
+  } finally {
+    await browser.close();
+    runtime.close();
+    rmSync(home, { recursive: true, force: true });
+  }
+}, 20_000);
+
+test('focusing the call action warms voice before the deferred download and a call starts', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'ovh-browser-voice-intent-'));
+  const runtime = startTestRuntime({ home, cwd: home, port: 0 });
+  const browser = await chromium.launch();
+  const page = await browser.newPage();
+  try {
+    await page.addInitScript(() => {
+      navigator.mediaDevices.getUserMedia = () =>
+        Promise.resolve(new AudioContext().createMediaStreamDestination().stream);
+    });
+    await page.goto(runtime.url);
+    const call = page.getByRole('button', { name: 'Start conversation', exact: true });
+    await call.focus();
+    await voiceDownloaded(page);
+    const entries = await resources(page);
+    const loaded = await page.evaluate(
+      () =>
+        (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming).loadEventEnd,
+    );
+    expect(entries.find((entry) => entry.name.endsWith('.onnx'))!.start).toBeLessThan(
+      loaded + 1000,
+    );
+    await call.click();
+    await page.getByRole('button', { name: 'End call', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'End call', exact: true }).click();
+  } finally {
+    await browser.close();
+    runtime.close();
+    rmSync(home, { recursive: true, force: true });
+  }
+}, 20_000);
