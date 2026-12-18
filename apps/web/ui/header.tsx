@@ -7,6 +7,7 @@ import {
   Inbox,
   ListTree,
   LayoutGrid,
+  Maximize2,
   LoaderCircle,
   PanelLeft,
   Timer,
@@ -44,6 +45,8 @@ export interface HeaderProps {
   moreButton?: Ref<HTMLButtonElement>;
   /** The call time, or "Connecting…", next to the side bar button. */
   clock: ReactNode;
+  /** The full screen call. Present while a call exists, next to More. */
+  fullscreen: { open: () => void; button: Ref<HTMLButtonElement> } | undefined;
   board: Board;
   otherActivity: { label: string; waiting: boolean } | undefined;
   context: AudioContext | null | undefined;
@@ -201,6 +204,15 @@ function HeaderControls(props: HeaderProps) {
     <div className="col-start-3 flex max-w-[48vw] flex-wrap items-center justify-end gap-x-1 md:max-w-none md:flex-nowrap">
       {props.autoApprove && <AutoApprove />}
       {props.context !== undefined && <ContextRing snapshot={props.context} />}
+      {props.fullscreen && (
+        <IconButton
+          ref={props.fullscreen.button}
+          label="Full screen call"
+          onClick={props.fullscreen.open}
+        >
+          <Maximize2 className="size-4" aria-hidden="true" />
+        </IconButton>
+      )}
       {props.narrow ? (
         <More {...props} />
       ) : (
