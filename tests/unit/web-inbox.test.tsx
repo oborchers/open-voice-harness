@@ -300,10 +300,21 @@ test('closing the narrow inbox aborts its pending read and restores the opener',
   };
 
   await render(app);
-  await press('Inbox');
+  await act(async () => {
+    button('More').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await Promise.resolve();
+  });
+  await settle();
+  await act(async () => {
+    [...document.querySelectorAll<HTMLElement>('[role=menuitem]')]
+      .find((item) => item.textContent.includes('Inbox'))!
+      .click();
+    await Promise.resolve();
+  });
+  await settle();
   expect(document.querySelector('[role=dialog]')).not.toBeNull();
   expect(request?.aborted).toBe(false);
-  await press('Close inbox');
+  await press('Back');
   expect(request?.aborted).toBe(true);
   await act(async () => {
     pending.resolve({ items: [old] });
@@ -311,7 +322,7 @@ test('closing the narrow inbox aborts its pending read and restores the opener',
   });
   await settle();
   expect(document.querySelector('[role=dialog]')).toBeNull();
-  expect(document.activeElement).toBe(button('Inbox'));
+  expect(document.activeElement).toBe(button('More'));
   expect(document.body.textContent).not.toContain('Berlin');
 });
 

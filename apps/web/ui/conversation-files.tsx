@@ -1,4 +1,4 @@
-import { ChevronRight, Download, FileText } from 'lucide-react';
+import { Download, FileText } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { MouseEvent } from 'react';
 import type { AttachmentAvailability, TranscriptEntry } from '@ovh/core/contracts';
@@ -11,7 +11,7 @@ import {
 import type { ThreadItem } from '../state/thread';
 import { Button } from './button';
 import type { Ports } from './hooks';
-import { focusTranscriptItem } from './message';
+import { SideArea } from './side-area';
 
 const statuses: Record<AttachmentAvailability, string> = {
   available: 'Available',
@@ -30,15 +30,21 @@ function downloadFailure(error: unknown): Exclude<AttachmentAvailability, 'avail
 
 type Check = readonly TranscriptEntry[] | undefined;
 
-function Occurrence({ source, name }: { source: FileOccurrence; name: string }) {
+function Occurrence({
+  source,
+  name,
+  visit: show,
+}: {
+  source: FileOccurrence;
+  name: string;
+  visit: (target: HTMLElement) => void;
+}) {
   const visit = (event: MouseEvent<HTMLAnchorElement>) => {
     const link = event.currentTarget;
     const target = link.ownerDocument.getElementById(source.target);
     if (!target) return;
     event.preventDefault();
-    const details = link.closest('details');
-    if (details) details.open = false;
-    focusTranscriptItem(target);
+    show(target);
   };
   return (
     <a
@@ -60,10 +66,12 @@ function FileRow({
   file,
   checked,
   download,
+  visit,
 }: {
   file: ConversationFile;
   checked: Check;
   download: (file: ConversationFile) => Promise<void>;
+  visit: (target: HTMLElement) => void;
 }) {
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<{
@@ -100,7 +108,7 @@ function FileRow({
         </p>
         <div className="-ml-1 flex flex-wrap gap-x-2">
           {file.occurrences.map((source) => (
-            <Occurrence key={source.target} source={source} name={file.name} />
+            <Occurrence key={source.target} source={source} name={file.name} visit={visit} />
           ))}
         </div>
       </div>
@@ -121,68 +129,84 @@ function FileRow({
   );
 }
 
-export function ConversationFiles({
+/** The files of the conversation in view, from its transcript. */
+export function useConversationFileList(
+  conversation: string | undefined,
+  items: ThreadItem[],
+  checked: Check,
+) {
+  return useMemo(
+    () => (conversation ? conversationFiles(conversation, items, checked) : []),
+    [conversation, items, checked],
+  );
+}
+
+/** Files is a side area like Inbox and Tasks. It lists every file once, with where it came up. */
+export function FilesArea({
   ports: { api, env },
   conversation,
-  items,
+  files,
   checked,
   stale,
   refresh,
+  narrow,
+  close,
+  visit,
 }: {
   ports: Ports;
-  conversation: string;
-  items: ThreadItem[];
+  conversation: string | undefined;
+  files: ConversationFile[];
   checked: Check;
   stale: boolean;
   refresh: () => void;
+  narrow: boolean;
+  close: () => void;
+  /** Closes the area on a phone before the transcript takes focus. */
+  visit: (target: HTMLElement) => void;
 }) {
-  const panel = useRef<HTMLDetailsElement>(null);
-  const files = useMemo(
-    () => conversationFiles(conversation, items, checked),
-    [conversation, items, checked],
-  );
-  useEffect(
-    () =>
-      env.watchPage(() => {
-        if (panel.current?.open && env.pageVisible()) refresh();
-      }),
-    [env, refresh],
-  );
-  if (!files.length) return null;
+  const latest = useRef(refresh);
+  latest.current = refresh;
+  // The status is read on opening and whenever the page returns to view.
+  useEffect(() => {
+    latest.current();
+    return env.watchPage(() => {
+      if (env.pageVisible()) latest.current();
+    });
+  }, [env, conversation]);
   const download = async ({ id, name }: ConversationFile) => {
-    if (id) env.download(await api.downloadAttachment(conversation, id), name);
+    if (id && conversation) env.download(await api.downloadAttachment(conversation, id), name);
   };
   return (
-    <div className="shrink-0 px-4">
-      <details
-        ref={panel}
-        onToggle={(event) => {
-          if (event.currentTarget.open) refresh();
-        }}
-        className="group mx-auto w-full max-w-3xl border-b border-line"
-      >
-        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-sm text-sm font-medium [&::-webkit-details-marker]:hidden">
-          <ChevronRight aria-hidden="true" className="size-4 text-muted group-open:rotate-90" />
-          Files <span className="text-muted">({files.length})</span>
-        </summary>
-        <div className="max-h-[35dvh] overflow-y-auto overscroll-contain pr-1">
-          <ul aria-label="Conversation files">
-            {files.map((file) => (
-              <FileRow key={file.reference} file={file} checked={checked} download={download} />
-            ))}
-          </ul>
-        </div>
-        <div className="flex flex-wrap items-center gap-x-2 border-t border-line">
-          {stale && (
-            <p role="status" className="text-xs text-muted">
-              Could not refresh file status. Showing the last known status.
-            </p>
-          )}
-          <Button className="ml-auto" variant="ghost" onClick={refresh}>
-            Refresh file status
-          </Button>
-        </div>
-      </details>
-    </div>
+    <SideArea
+      title="Files"
+      narrow={narrow}
+      close={close}
+      action={
+        <Button variant="ghost" onClick={refresh}>
+          Refresh
+        </Button>
+      }
+    >
+      {stale && (
+        <p role="status" className="pb-2 text-xs text-muted">
+          Could not refresh file status. Showing the last known status.
+        </p>
+      )}
+      {files.length ? (
+        <ul aria-label="Conversation files">
+          {files.map((file) => (
+            <FileRow
+              key={file.reference}
+              file={file}
+              checked={checked}
+              download={download}
+              visit={visit}
+            />
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-muted">No files in this conversation.</p>
+      )}
+    </SideArea>
   );
 }

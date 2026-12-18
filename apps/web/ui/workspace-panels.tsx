@@ -1,9 +1,13 @@
 import { Inbox, ListTodo } from 'lucide-react';
-import { useState } from 'react';
-import type { Ref, RefObject } from 'react';
+import { useRef, useState } from 'react';
+import type { ReactNode, Ref, RefObject } from 'react';
 import { narrowQuery } from '../platform/browser';
 import { Drawer } from './drawer';
 import { InboxPanel } from './inbox-panel';
+import { FilesArea } from './conversation-files';
+import { UsageArea } from './conversation-usage';
+import { focusTranscriptItem } from './message';
+import type { ConversationFile } from '../state/conversation-files';
 import { ConversationList } from './conversation-list';
 import { useConversationDownload } from './conversation-row';
 import { useConversationSearch } from './conversation-search';
@@ -12,38 +16,45 @@ import { useMedia, usePreference, type Ports } from './hooks';
 import type { Workspace } from './workspace';
 import type { useInboxStatus } from './use-inbox-status';
 
+/** The areas beside the conversation. One is open at a time; Tasks is the default. */
+export type Area = 'inbox' | 'files' | 'usage';
+
 /** Side bars stay as the user left them; on narrow screens they are drawers. */
 export function usePanels(ports: Ports) {
   const narrow = useMedia(ports, narrowQuery);
   const [nav, setNav] = usePreference(ports, 'ovh.conversations', true);
   const [tasks, setTasks] = usePreference(ports, 'ovh.tasks', false);
-  const [inbox, setInbox] = useState(false);
+  const [area, setArea] = useState<Area>();
   const [drawer, setDrawer] = useState<'nav' | 'tasks'>();
+  const toggleArea = (next: Area) => {
+    setDrawer(undefined);
+    setArea(area === next ? undefined : next);
+  };
   return {
     narrow,
     nav,
     tasks,
     drawer,
-    inbox,
-    tasksOpen: !inbox && (narrow ? drawer === 'tasks' : tasks),
-    toggleInbox: () => {
-      setDrawer(undefined);
-      setInbox(!inbox);
-    },
-    closeInbox: () => setInbox(false),
+    area,
+    inbox: area === 'inbox',
+    tasksOpen: !area && (narrow ? drawer === 'tasks' : tasks),
+    toggleInbox: () => toggleArea('inbox'),
+    toggleFiles: () => toggleArea('files'),
+    toggleUsage: () => toggleArea('usage'),
+    closeArea: () => setArea(undefined),
     close: () => {
-      setInbox(false);
+      setArea(undefined);
       setDrawer(undefined);
     },
     showNav: () => (narrow ? setDrawer('nav') : setNav(true)),
     hideNav: () => setNav(false),
     toggleTasks: () => {
-      setInbox(false);
+      setArea(undefined);
       if (narrow) setDrawer('tasks');
-      else setTasks(inbox || !tasks);
+      else setTasks(area !== undefined || !tasks);
     },
     showTasks: () => {
-      setInbox(false);
+      setArea(undefined);
       if (narrow) setDrawer('tasks');
       else setTasks(true);
     },
@@ -58,6 +69,40 @@ export function rareActions(panels: Panels, inboxEnabled: boolean) {
     { label: 'Show tasks', icon: ListTodo, run: panels.showTasks },
     ...(inboxEnabled ? [{ label: 'Open inbox', icon: Inbox, run: panels.toggleInbox }] : []),
   ];
+}
+
+/** A side area: a full page with Back on a phone, a panel beside the conversation on a desktop. */
+function AreaFrame({
+  panels,
+  title,
+  trigger,
+  destination,
+  children,
+}: {
+  panels: Panels;
+  title: string;
+  trigger: RefObject<HTMLButtonElement | null> | undefined;
+  /** A message to focus once the page has closed, instead of the opener. */
+  destination?: RefObject<HTMLElement | null>;
+  children: (close: () => void) => ReactNode;
+}) {
+  const restoreFocus = () => {
+    const target = destination?.current;
+    if (destination) destination.current = null;
+    if (target?.isConnected) focusTranscriptItem(target);
+    else trigger?.current?.focus();
+  };
+  const close = () => {
+    panels.closeArea();
+    if (!panels.narrow) restoreFocus();
+  };
+  return panels.narrow ? (
+    <Drawer open close={close} side="right" title={title} restoreFocus={restoreFocus} full>
+      {children(close)}
+    </Drawer>
+  ) : (
+    <div className="flex w-88 shrink-0 border-l border-line">{children(close)}</div>
+  );
 }
 
 export function InboxActivity({
@@ -75,30 +120,91 @@ export function InboxActivity({
   callConversation: string | undefined;
   inboxStatus: ReturnType<typeof useInboxStatus>;
 }) {
-  const restoreFocus = () => trigger.current?.focus();
-  const close = () => {
-    panels.closeInbox();
-    if (!panels.narrow) restoreFocus();
-  };
-  const panel = (
-    <InboxPanel
-      access={ports.api.inbox}
-      status={inboxStatus}
-      desktop={!panels.narrow}
-      callConversation={callConversation}
-      close={close}
-      openOrigin={(item) => {
-        close();
-        ws.openInboxOrigin(item);
-      }}
-    />
+  return (
+    <AreaFrame panels={panels} title="Inbox" trigger={trigger}>
+      {(close) => (
+        <InboxPanel
+          access={ports.api.inbox}
+          status={inboxStatus}
+          desktop={!panels.narrow}
+          callConversation={callConversation}
+          close={close}
+          openOrigin={(item) => {
+            close();
+            ws.openInboxOrigin(item);
+          }}
+        />
+      )}
+    </AreaFrame>
   );
-  return panels.narrow ? (
-    <Drawer open close={close} side="right" title="Inbox" restoreFocus={restoreFocus}>
-      {panel}
-    </Drawer>
-  ) : (
-    <div className="flex w-88 shrink-0 border-l border-line">{panel}</div>
+}
+
+export function FilesActivity({
+  panels,
+  ports,
+  ws,
+  files,
+  trigger,
+}: {
+  panels: Panels;
+  ports: Ports;
+  ws: Workspace;
+  files: ConversationFile[];
+  trigger: RefObject<HTMLButtonElement | null> | undefined;
+}) {
+  const destination = useRef<HTMLElement | null>(null);
+  return (
+    <AreaFrame panels={panels} title="Files" trigger={trigger} destination={destination}>
+      {(close) => (
+        <FilesArea
+          ports={ports}
+          conversation={ws.files.conversation}
+          files={files}
+          checked={ws.files.checked}
+          stale={ws.files.stale}
+          refresh={ws.files.refresh}
+          narrow={panels.narrow}
+          close={close}
+          visit={(target) => {
+            // On a phone the page closes first; the message takes focus when it is gone.
+            if (panels.narrow) {
+              destination.current = target;
+              panels.closeArea();
+            } else focusTranscriptItem(target);
+          }}
+        />
+      )}
+    </AreaFrame>
+  );
+}
+
+export function UsageActivity({
+  panels,
+  ports,
+  ws,
+  id,
+  trigger,
+}: {
+  panels: Panels;
+  ports: Ports;
+  ws: Workspace;
+  id: string;
+  trigger: RefObject<HTMLButtonElement | null> | undefined;
+}) {
+  return (
+    <AreaFrame panels={panels} title="Call cost" trigger={trigger}>
+      {(close) => (
+        <UsageArea
+          key={`usage:${id}`}
+          ports={ports}
+          id={id}
+          calling={ws.calling && id === ws.live}
+          revision={ws.callStatusRevision}
+          narrow={panels.narrow}
+          close={close}
+        />
+      )}
+    </AreaFrame>
   );
 }
 

@@ -13,7 +13,6 @@ import {
   SquarePen,
   Terminal,
   Wrench,
-  X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { Board, Step, TaskView, Tone, VoiceToolView } from '../state/tasks';
@@ -21,7 +20,8 @@ import { executionRouteLabel } from '../state/agent-execution';
 import type { RecordedActivity } from '../state/recorded-activity';
 import { ApprovalCard } from './approval-card';
 import type { Answer } from './approval-card';
-import { Button, IconButton } from './button';
+import { Button } from './button';
+import { SideHead } from './side-area';
 import { cn } from './cn';
 
 const toneIcons: Record<Tone, LucideIcon> = {
@@ -223,7 +223,9 @@ export function TasksPanel({
   other,
   heading,
   visit,
+  narrow,
 }: {
+  narrow: boolean;
   board: Board;
   every: BrowserEnv['every'];
   answer: Answer | undefined;
@@ -238,14 +240,7 @@ export function TasksPanel({
 }) {
   return (
     <aside aria-label="Tasks" className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-14 items-center justify-between pr-2 pl-4">
-        <h2 ref={heading} tabIndex={-1} className="text-base font-semibold">
-          Tasks
-        </h2>
-        <IconButton label="Close tasks" onClick={close}>
-          <X className="size-4" />
-        </IconButton>
-      </div>
+      <SideHead title="Tasks" narrow={narrow} close={close} heading={heading} />
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
         {other && <Elsewhere {...other} />}
         {title && (

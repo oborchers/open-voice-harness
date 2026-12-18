@@ -10,6 +10,7 @@ export function Drawer({
   title,
   children,
   restoreFocus,
+  full = false,
 }: {
   open: boolean;
   close: () => void;
@@ -17,6 +18,8 @@ export function Drawer({
   title: string;
   children: ReactNode;
   restoreFocus?: () => void;
+  /** A whole page with Back, for a side area on a phone. */
+  full?: boolean;
 }) {
   return (
     <Dialog.Root open={open} onOpenChange={(next) => !next && close()}>
@@ -35,8 +38,9 @@ export function Drawer({
             restoreFocus();
           }}
           className={cn(
-            'fixed inset-y-0 z-40 flex w-[min(20rem,88vw)] flex-col border-line bg-side shadow-xl',
-            side === 'left' ? 'left-0 border-r' : 'right-0 border-l',
+            'fixed inset-y-0 z-40 flex flex-col border-line bg-side shadow-xl',
+            full ? 'inset-x-0 w-full' : 'w-[min(20rem,88vw)]',
+            !full && (side === 'left' ? 'left-0 border-r' : 'right-0 border-l'),
           )}
         >
           <Dialog.Title className="sr-only">{title}</Dialog.Title>

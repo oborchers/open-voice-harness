@@ -1,10 +1,7 @@
-import { Coins } from 'lucide-react';
-import { Popover } from 'radix-ui';
 import { Fragment, useEffect, useState } from 'react';
-import type { ReactNode } from 'react';
 import type { ConversationUsage, ConversationUsageGroup } from '@ovh/core/contracts';
 import { ApiError } from '../platform/api';
-import { Button } from './button';
+import { SideArea } from './side-area';
 import type { Ports } from './hooks';
 import { money } from './usage-display';
 
@@ -105,59 +102,28 @@ function CostDetails({ usage, failed }: Reading) {
   );
 }
 
-export function ConversationDetails({
+/** Usage is a side area like Inbox and Tasks: the total price and its lines. */
+export function UsageArea({
   ports,
   id,
   calling,
   revision,
-  compact = false,
-  open,
-  onOpenChange,
-  trigger,
+  narrow,
+  close,
 }: {
   ports: Ports;
   id: string;
   calling: boolean;
   revision: string;
-  /** An icon alone, for a row that has no room for words. */
-  compact?: boolean;
-  /** Replaces the button, for a place that has its own control. */
-  trigger?: ReactNode;
-  open?: boolean;
-  onOpenChange?: (open: boolean) => void;
+  narrow: boolean;
+  close: () => void;
 }) {
   const reading = useConversationUsage(ports, id, calling, revision);
   return (
-    <Popover.Root
-      {...(open === undefined ? {} : { open })}
-      {...(onOpenChange ? { onOpenChange } : {})}
-    >
-      <Popover.Trigger asChild>
-        {trigger ?? (
-          <Button
-            size={compact ? 'icon' : 'sm'}
-            variant="ghost"
-            className="shrink-0 text-muted focus-visible:outline-2 focus-visible:outline-accent"
-            aria-label="Call cost"
-            title="Call cost"
-          >
-            <Coins className="size-4" aria-hidden="true" />
-            {!compact && <span aria-hidden="true">Call cost</span>}
-          </Button>
-        )}
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Content
-          align="end"
-          sideOffset={6}
-          collisionPadding={12}
-          aria-label="Call cost"
-          className="z-[60] max-h-[min(26rem,70dvh)] w-[min(24rem,calc(100vw-1.5rem))] space-y-2 overflow-auto rounded-2xl border border-line bg-raise p-4 text-sm text-ink shadow-lg"
-        >
-          <h2 className="font-semibold">Call cost</h2>
-          <CostDetails {...reading} />
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover.Root>
+    <SideArea title="Call cost" narrow={narrow} close={close}>
+      <div className="space-y-2 text-sm">
+        <CostDetails {...reading} />
+      </div>
+    </SideArea>
   );
 }

@@ -142,8 +142,6 @@ function ConversationContent({
 }) {
   const { state, call, viewed, currentTyped } = ws;
   const { here, writable } = callInView(ws, activeConversation);
-  // The dock offers the details of the call's conversation; the head offers every other's.
-  const callConversation = activeConversation ?? (ws.calling ? ws.live : undefined);
   const [stopError, setStopError] = useState<string>();
   const stopMessage = () => {
     if (!viewed || !currentTyped) return;
@@ -186,7 +184,7 @@ function ConversationContent({
         sentCount={ws.sentCount}
         empty={emptyText(ws, here)}
         footer={<TranscriptFooter ws={ws} panels={panels} ended={expired} />}
-        head={<ConversationHead {...{ ports, ws, auth }} activeConversation={callConversation} />}
+        head={<ConversationHead ws={ws} />}
       />
       <DockStack>
         {writable && (

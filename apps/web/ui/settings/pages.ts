@@ -94,7 +94,7 @@ export const groups = [
         id: 'device',
         label: 'Device',
         icon: Monitor,
-        description: 'Choose and test this browser’s microphone and audio output.',
+        description: 'Choose the theme, and test this browser’s microphone and audio output.',
       },
       {
         id: 'account',
