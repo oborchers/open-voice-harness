@@ -12,15 +12,6 @@ export function conversationTextChoice(
   route: (reference?: undefined, model?: string | null, effort?: string | null) => Route,
   fixed: boolean,
 ) {
-  /** The profile effort must not hide a valid conversation choice, so it is read on its own. */
-  const defaultEffort = () => {
-    try {
-      const effort = route(undefined, undefined, null)?.effort;
-      return effort ? { defaultEffort: effort } : {};
-    } catch {
-      return {};
-    }
-  };
   const settings = (): ConversationTextModelSettings => {
     const base = route(undefined, null, null);
     const override = store.textModels.get(session);
@@ -45,7 +36,7 @@ export function conversationTextChoice(
         selectable: !fixed && base.selectable,
         ...(fixed || !current!.efforts.length ? {} : { efforts: current!.efforts }),
         ...(current!.effort ? { effort: current!.effort } : {}),
-        ...defaultEffort(),
+        ...defaultEffort(route),
       };
     } catch (error) {
       return {
@@ -66,7 +57,7 @@ export function conversationTextChoice(
       const nextModel = model === undefined ? (store.textModels.get(session) ?? null) : model;
       const saved =
         reasoningEffort === undefined ? store.textEfforts.get(session) : reasoningEffort;
-      const nextEffort = checkedEffort(nextModel, saved ?? null, {
+      const nextEffort = checkedEffort(route, nextModel, saved ?? null, {
         explicit: reasoningEffort !== undefined,
         modelChanged: model !== undefined,
       });
@@ -77,25 +68,38 @@ export function conversationTextChoice(
       return settings();
     },
   };
+}
 
-  /** A model change clears an effort the new model cannot use; an explicit effort is refused. */
-  function checkedEffort(
-    model: string | null,
-    effort: string | null,
-    { explicit, modelChanged }: { explicit: boolean; modelChanged: boolean },
-  ) {
-    const missing = () => new InputError('No text connection is available.');
-    // The intended effort replaces the profile effort, so it is checked first and alone.
-    if (effort !== null) {
-      try {
-        if (!route(undefined, model, effort)) throw missing();
-        return effort;
-      } catch (error) {
-        if (explicit || !(error instanceof InputError)) throw error;
-      }
-    }
-    // Clearing the effort alone must work even when the connection is gone.
-    if (modelChanged && model !== null && !route(undefined, model, null)) throw missing();
-    return null;
+type RouteFn = (reference?: undefined, model?: string | null, effort?: string | null) => Route;
+
+/** The profile effort must not hide a valid conversation choice, so it is read on its own. */
+function defaultEffort(route: RouteFn) {
+  try {
+    const effort = route(undefined, undefined, null)?.effort;
+    return effort ? { defaultEffort: effort } : {};
+  } catch {
+    return {};
   }
+}
+
+/** A model change clears an effort the new model cannot use; an explicit effort is refused. */
+function checkedEffort(
+  route: RouteFn,
+  model: string | null,
+  effort: string | null,
+  { explicit, modelChanged }: { explicit: boolean; modelChanged: boolean },
+) {
+  const missing = () => new InputError('No text connection is available.');
+  // The intended effort replaces the profile effort, so it is checked first and alone.
+  if (effort !== null) {
+    try {
+      if (!route(undefined, model, effort)) throw missing();
+      return effort;
+    } catch (error) {
+      if (explicit || !(error instanceof InputError)) throw error;
+    }
+  }
+  // Clearing the effort alone must work even when the connection is gone.
+  if (modelChanged && model !== null && !route(undefined, model, null)) throw missing();
+  return null;
 }

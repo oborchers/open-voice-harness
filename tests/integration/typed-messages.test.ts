@@ -2176,7 +2176,7 @@ test('a saved reasoning effort can be cleared after its text connection is remov
     });
     const cleared = await put({ reasoningEffort: null });
     expect(cleared.status).toBe(200);
-    const after = await cleared.json();
+    const after = (await cleared.json()) as object;
     expect(after).not.toHaveProperty('reasoningEffort');
     expect(after).toMatchObject({ override: 'gpt-6.1-terra' });
   } finally {

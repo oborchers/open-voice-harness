@@ -32,6 +32,12 @@ interface MenuView {
   label: string;
 }
 
+function isFixedText({ selectable, override, choice }: Selection) {
+  return (
+    !selectable && !override && !choice.loading && !choice.problem && !choice.value?.reasoningEffort
+  );
+}
+
 /** What the button shows when there is nothing to choose: plain text, or nothing at all. */
 function plainText(
   preferences: LivePreferences,
@@ -44,14 +50,7 @@ function plainText(
   const voice = preferences.displayedCall?.voice?.model;
   if (direct && !hasCalls) return voice ? `Call · ${voice}` : 'Call';
   if (!hasMessages && !hasCalls) return null;
-  const { selectable, override, choice } = selection;
-  const fixedText =
-    !selectable &&
-    !override &&
-    !choice.loading &&
-    !choice.problem &&
-    !choice.value?.reasoningEffort;
-  return !hasCalls && fixedText ? prefix + textLabel(selection) : undefined;
+  return !hasCalls && isFixedText(selection) ? prefix + textLabel(selection) : undefined;
 }
 
 function menuView(
