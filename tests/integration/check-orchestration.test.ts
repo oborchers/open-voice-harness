@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createCoverageMap } from 'istanbul-lib-coverage';
 import { createInstrumenter } from 'istanbul-lib-instrument';
-import { affectedTests, runtimeManifest } from '../../scripts/check-affected';
+import { affectedTests, runtimeManifest, sourceReferences } from '../../scripts/check-affected';
 import { integrationFiles, partitionTests } from '../../scripts/check-shards';
 import { coverageFailures, coverageReport } from '../../scripts/coverage';
 
@@ -84,4 +84,13 @@ test('check script edits do not change runtime dependencies or build behavior', 
   expect(runtimeManifest(JSON.stringify(before))).not.toBe(
     runtimeManifest(JSON.stringify({ ...after, scripts: { build: 'different' } })),
   );
+});
+
+test('runtime path references select executable fixtures without linking unrelated contributor documents', () => {
+  expect(
+    sourceReferences(
+      "readFile('AGENTS.md'); spawn('scripts/check.ts'); readFile('tests/fixtures/example.json')",
+      ['AGENTS.md', 'CONTRIBUTING.md', 'scripts/check.ts', 'tests/fixtures/example.json'],
+    ),
+  ).toEqual(['scripts/check.ts', 'tests/fixtures/example.json']);
 });

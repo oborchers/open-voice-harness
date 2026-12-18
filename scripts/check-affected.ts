@@ -26,6 +26,13 @@ export function runtimeManifest(source: string): string {
   return JSON.stringify(manifest);
 }
 
+export function sourceReferences(source: string, changed: string[]): string[] {
+  // A workspace file named AGENTS.md is not this checkout's contributor guide.
+  return changed.filter(
+    (path) => /^(scripts|tests|schemas|apps|packages)\//.test(path) && source.includes(path),
+  );
+}
+
 export async function changedTests(): Promise<string[]> {
   const base = await checkBase();
   const git = (...args: string[]) => {
@@ -94,7 +101,7 @@ export async function changedTests(): Promise<string[]> {
             : [];
         });
       // Executable and fixture paths passed as strings also establish dependencies.
-      imports.push(...changed.filter((dependency) => source.includes(dependency)));
+      imports.push(...sourceReferences(source, changed));
       graph.set(path, imports);
     }
   }
