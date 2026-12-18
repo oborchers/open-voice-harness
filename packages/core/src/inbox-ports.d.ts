@@ -44,6 +44,7 @@ export interface OperatorInboxStorePort extends InboxDetailPort {
 }
 
 export interface ProjectInboxStorePort extends ModelInboxReadPort, InboxDetailPort {
+  putRecord(record: StateRecord): void;
   record(id: string): StateRecord | undefined;
   session(id: SessionId): { folder: string };
   voice: Pick<VoiceState, 'deliveryGeneration'>;
@@ -58,6 +59,7 @@ export interface ProjectInboxStorePort extends ModelInboxReadPort, InboxDetailPo
 }
 
 export interface ConversationUpdatesStorePort extends ModelInboxReadPort {
+  putRecord(record: StateRecord): void;
   record(id: string): StateRecord | undefined;
   messages(id: SessionId): Message[];
   voice: Pick<VoiceState, 'lastCallEnd'>;
