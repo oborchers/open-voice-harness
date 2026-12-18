@@ -84,7 +84,7 @@ const usage: ConversationUsage = {
     coverageSince: '2026-12-15T12:00:00.000Z',
     complete: true,
     knownUsd: 0.84,
-    totals: [group('voice', 0.61), group('text', 0.17), group('tool', 0.06)],
+    totals: [group('voice', 0.614321), group('text', 0.17), group('tool', 0.004)],
   },
 };
 
@@ -126,17 +126,16 @@ test('the call cost shows the total and three lines at every size and theme', as
         const panel = page.getByRole(phone ? 'dialog' : 'complementary', { name: 'Call cost' });
         await panel.getByLabel('Total cost').waitFor();
         expect((await panel.getByLabel('Total cost').textContent())?.replace(/\s/g, ' ')).toBe(
-          'USD 0.84',
+          'TotalUSD 0.84',
         );
         const lines = await panel.getByLabel('Cost lines').locator('> *').allTextContents();
         expect(lines.map((line) => line.replace(/\s/g, ' '))).toEqual([
-          'Voice',
-          'USD 0.61',
-          'Text',
-          'USD 0.17',
-          'Web search',
-          'USD 0.06',
+          'VoiceUSD 0.61',
+          'TextUSD 0.17',
+          'Web search< USD 0.01',
         ]);
+        await panel.getByRole('button', { name: /^Voice/ }).click();
+        await panel.getByText('USD 0.614321').waitFor();
         const box = (await panel.boundingBox())!;
         expect(box.x).toBeGreaterThanOrEqual(0);
         expect(box.x + box.width).toBeLessThanOrEqual(size.width);
