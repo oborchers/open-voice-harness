@@ -167,6 +167,36 @@ function AttachmentNote({ composer }: { composer: ComposerProps }) {
   ) : null;
 }
 
+/** A reload cut a send short, so the server may hold this text already. */
+function UncertainNote({ draft }: { draft: Draft }) {
+  if (!draft.uncertain) return null;
+  return (
+    <p role="status" className="px-3 pt-1 pb-1 text-sm text-muted">
+      This message may already have been sent. Check the conversation before you send it again.
+    </p>
+  );
+}
+
+/** Files cannot survive a reload, so their names stay as a reminder to choose them again. */
+function LostFiles({ draft }: { draft: Draft }) {
+  if (!draft.lost.length) return null;
+  return (
+    <div role="status" className="flex items-start gap-1 px-3 pt-1 pb-1 text-sm text-muted">
+      <p className="min-w-0 flex-1">
+        Attach again after the reload: {draft.lost.join(', ')}. Files are not kept.
+      </p>
+      <IconButton
+        label="Dismiss attachment reminder"
+        size="sm"
+        className="px-2"
+        onClick={draft.dismissLost}
+      >
+        <X className="size-4" />
+      </IconButton>
+    </div>
+  );
+}
+
 function ToolRow({
   composer,
   direct,
@@ -238,6 +268,8 @@ function MessageEntry({
     <>
       <DraftFiles files={draft.files} disabled={draft.sending} remove={draft.remove} />
       <AttachmentNote composer={composer} />
+      <UncertainNote draft={draft} />
+      <LostFiles draft={draft} />
       <Field draft={draft} disabled={busy} placeholder={placeholder} sendDisabled={sendDisabled} />
       <ToolRow
         composer={composer}

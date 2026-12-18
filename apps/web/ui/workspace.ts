@@ -24,6 +24,7 @@ import { ApiError } from '../platform/api';
 import { useConversationTextChoice } from './conversation-text-choice';
 import { useTypedStatus } from './use-typed-status';
 import type { Deliver } from './use-draft';
+import { draftStore } from '../platform/draft-store';
 
 /** The conversation currently shown, the call, and the actions connecting them. */
 export function useWorkspace(ports: Ports) {
@@ -404,6 +405,7 @@ function conversationActions({
         ({ busy }) => {
           if (busy) return setDeletion({ conversation, busy });
           setDeletion(undefined);
+          draftStore.clear(conversation.id);
           // The answer can come late: replace only the entry that still shows this conversation.
           if (view.showing() === conversation.id) view.show(undefined, 'replace');
           refresh();

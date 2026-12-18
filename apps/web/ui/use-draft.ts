@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { draftStore } from '../platform/draft-store';
 import { admit, mediaTypeOf } from '../state/attachments';
 import type { DraftFile } from '../state/attachments';
 import type { AttachmentPolicy } from '@ovh/core/contracts';
@@ -16,13 +17,41 @@ export type Deliver = (content: Content) => Promise<void>;
 interface Slot extends Content {
   problem?: string;
   sending: boolean;
+  /** Names of attachments from before a reload. Files are not kept, so they are chosen again. */
+  lost: string[];
+  /** A reload cut a send short, so the server may hold this text already. */
+  uncertain: boolean;
 }
-const blank: Slot = { text: '', files: [], key: '', sending: false };
+const blank: Slot = { text: '', files: [], key: '', sending: false, lost: [], uncertain: false };
+
+/** The text a reload brought back. It is only put into the field, never sent. */
+function restore(name: string, key: string): Slot {
+  const saved = draftStore.read(name);
+  if (!saved) return blank;
+  return {
+    text: saved.text,
+    files: [],
+    key,
+    sending: false,
+    lost: saved.files,
+    uncertain: saved.sending,
+  };
+}
+
+function keep(name: string, slot: Slot) {
+  draftStore.write(name, {
+    text: slot.text,
+    files: [...slot.files.map((file) => file.name), ...slot.lost],
+    sending: slot.sending || slot.uncertain,
+  });
+}
 
 export interface Draft extends Slot {
   /** Absent until the server has told its limits. */
   accept: string | undefined;
   write: (text: string) => void;
+  /** Stops asking for the attachments that a reload took away. */
+  dismissLost: () => void;
   add: (files: readonly File[]) => void;
   remove: (key: string) => void;
   send: () => void;
@@ -38,9 +67,14 @@ export function useDraft(
   const [slots, setSlots] = useState<Record<string, Slot>>({});
   // Read synchronously: two events can arrive before React renders again.
   const latest = useRef(slots);
-  const slot = slots[name] ?? blank;
+  // A conversation shown for the first time takes back what a reload left in this tab.
+  if (!(name in latest.current))
+    latest.current = { ...latest.current, [name]: restore(name, env.uuid()) };
+  const slot = latest.current[name]!;
   const change = (next: (slot: Slot) => Slot) => {
-    latest.current = { ...latest.current, [name]: next(latest.current[name] ?? blank) };
+    const changed = next(latest.current[name]!);
+    latest.current = { ...latest.current, [name]: changed };
+    keep(name, changed);
     setSlots(latest.current);
   };
   // What is being sent stays as it is, or the success would discard the addition.
@@ -52,6 +86,7 @@ export function useDraft(
     ...slot,
     accept: policy?.mediaTypes!.join(','),
     write: (text) => edit({ text }),
+    dismissLost: () => change((old) => ({ ...old, lost: [] })),
     add: (files) => {
       if (!policy || !files.length || latest.current[name]?.sending) return;
       const present = (latest.current[name] ?? blank).files;
