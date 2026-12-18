@@ -56,7 +56,7 @@ class VoiceTurnRecovery {
 const sessions = new WeakMap<Store, Map<SessionId, VoiceTurnRecovery>>();
 export function voiceTurnRecovery(store: Store, id: SessionId): VoiceTurnRecovery {
   let turns = sessions.get(store);
-  if (!turns) sessions.set(store, (turns = new Map()));
+  if (!turns) sessions.set(store, (turns = new Map<SessionId, VoiceTurnRecovery>()));
   let recovery = turns.get(id);
   if (!recovery) turns.set(id, (recovery = new VoiceTurnRecovery()));
   return recovery;
