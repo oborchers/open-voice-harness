@@ -1,10 +1,11 @@
 import { inboxSourceChanged } from './inbox-preferences';
 import { ConversationTextModels } from './conversation-text-models';
 import { ConversationTextEfforts } from './conversation-text-efforts';
-import { eventQuery, type EventScope } from './event-scope';
+import type { EventScope } from './event-scope';
+import { Kernel } from './kernel';
 export type { EventScope } from './event-scope';
 import { UsageLedger } from './usage';
-import { diagnosticPreview, InputError, parseId, type RuntimeFailure } from './contracts';
+import { diagnosticPreview, parseId, type RuntimeFailure } from './contracts';
 import type {
   Call,
   Attempt,
@@ -35,7 +36,6 @@ import { VoiceState, type VoiceClaim } from './voice-state';
 import {
   actionableCalls,
   failedForwards,
-  initializeSchema,
   noticeReplacementCandidates,
   openMessages,
   openRequests,
@@ -50,16 +50,16 @@ import {
   workingTasks,
 } from './sqlite-schema';
 import { conversationId } from './backend-contracts';
-import { parseEvent, parseRecord, parseSession } from './validation';
+import { parseRecord } from './validation';
 import { AcpOutput } from './acp-output';
 import { RuntimeFailures } from './runtime-failures';
 import { RemoteMcpJournal } from './remote-mcp';
 import { agentTranscript, callTranscript } from './tool-transcript';
-import { eventCount, snapshotVersions } from './event-versions';
+import { snapshotVersions } from './event-versions';
 import { ConversationOutcomes } from './conversation-outcomes';
 import { MessageAccess } from './message-access';
 
-import { Conflict, CursorExpired } from './kernel-errors';
+import { Conflict } from './kernel-errors';
 export { Conflict, CursorExpired } from './kernel-errors';
 type Row = { value: string };
 interface StoreOptions {
@@ -82,16 +82,14 @@ export class Store {
   readonly remoteMcp: RemoteMcpJournal;
   readonly outcomes: ConversationOutcomes;
   private readonly failures: RuntimeFailures;
-  private depth = 0;
-  private publishing = false;
-  private readonly listeners = new Set<(event: Event) => void>();
+  private readonly kernel: Kernel;
   constructor(
     private readonly db: DatabasePort,
-    private readonly clock: Clock,
+    clock: Clock,
     private readonly ids: Identity,
     private readonly options: StoreOptions,
   ) {
-    initializeSchema(db);
+    this.kernel = new Kernel(db, clock, options);
     this.usage = new UsageLedger(db, clock);
     this.typed = new TypedInputs(db);
     this.approvals = new ApprovalModes(db);
@@ -108,46 +106,10 @@ export class Store {
   }
 
   session(id: SessionId): Session {
-    const row = this.db.query('SELECT value FROM sessions WHERE id=?').get(id) as Row | null;
-    if (!row) throw new Error('Session not found');
-    return parseSession(JSON.parse(row.value));
+    return this.kernel.session(id);
   }
   transaction<T>(work: () => T): T {
-    const before =
-      this.depth === 0 && !this.publishing && this.listeners.size ? this.watermark() : undefined;
-    this.depth++;
-    let result: T;
-    try {
-      result = this.db.transaction(work);
-    } finally {
-      this.depth--;
-    }
-    if (before !== undefined) this.publish(before);
-    return result;
-  }
-  private publish(cursor: number): void {
-    this.publishing = true;
-    try {
-      for (;;) {
-        const events = this.events(cursor, 64);
-        if (!events.length) return;
-        for (const event of events) {
-          cursor = event.seq;
-          this.notify(event);
-        }
-      }
-    } finally {
-      this.publishing = false;
-    }
-  }
-  private notify(event: Event): void {
-    for (const listener of this.listeners) {
-      try {
-        listener(event);
-      } catch {
-        this.listeners.delete(listener);
-      }
-    }
+    return this.kernel.transaction(work);
   }
   resume(folder: string, fresh = false): Session {
     const selected = this.conversations.selected(folder);
@@ -167,9 +129,7 @@ export class Store {
         backendGen: 0,
         playbackEpoch: 0,
       };
-      this.db
-        .query('INSERT INTO sessions VALUES(?,?,?)')
-        .run(session.id, folder, JSON.stringify(session));
+      this.kernel.insertSession(session, folder);
       this.conversations.create(session.id);
       this.conversations.select(folder, session.id);
       this.append(session, 'session.created', 'runtime', [session.id], session);
@@ -183,52 +143,13 @@ export class Store {
     refs: string[],
     data: unknown,
   ): Event {
-    const time = this.clock.now();
-    this.db
-      .query('INSERT INTO events(session_id,time,value) VALUES(?,?,?)')
-      .run(session.id, time, '{}');
-    const { seq } = this.db.query('SELECT last_insert_rowid() AS seq').get() as { seq: number };
-    const event = parseEvent({
-      schemaVersion: 1,
-      seq,
-      time,
-      type,
-      sessionId: session.id,
-      source: this.options.scrub?.text(source) ?? source,
-      refs,
-      clientGen: session.clientGen,
-      providerGen: session.providerGen,
-      data: this.options.scrub?.data(data) ?? data,
-    });
-    this.db.query('UPDATE events SET value=? WHERE seq=?').run(JSON.stringify(event), seq);
-    return event;
+    return this.kernel.append(session, type, source, refs, data);
   }
   idempotentResult<T>(scope: string, key: string): T | undefined {
-    const row = this.replay(scope, key);
-    return row ? (JSON.parse(row.result) as T) : undefined;
-  }
-  private replay(scope: string, key: string) {
-    const row = this.db
-      .query('SELECT fingerprint,result FROM idempotency WHERE scope=? AND key=?')
-      .get(scope, key) as { fingerprint: string; result: string } | null;
-    if (row?.result === '') throw new Conflict('Idempotency key belongs to a deleted conversation');
-    return row;
+    return this.kernel.idempotentResult<T>(scope, key);
   }
   mutate<T>(scope: string, key: string, fingerprint: string, work: () => T): T {
-    if (!key.trim()) throw new InputError('Idempotency-Key is required');
-    return this.transaction(() => {
-      const prior = this.replay(scope, key);
-      if (prior) {
-        if (prior.fingerprint !== fingerprint)
-          throw new Conflict('Idempotency key reused for a different request');
-        return JSON.parse(prior.result) as T;
-      }
-      const value = work();
-      this.db
-        .query('INSERT INTO idempotency VALUES(?,?,?,?)')
-        .run(scope, key, fingerprint, JSON.stringify(value));
-      return value;
-    });
+    return this.kernel.mutate(scope, key, fingerprint, work);
   }
   connect(id: SessionId, kind: ConnectionRequest['kind'], source?: 'audio'): Session {
     return this.transaction(() => {
@@ -241,7 +162,7 @@ export class Store {
       } as const;
       session[field[kind]]++;
       if (kind === 'client') session.state = 'live';
-      this.db.query('UPDATE sessions SET value=? WHERE id=?').run(JSON.stringify(session), id);
+      this.kernel.saveSession(session);
       this.append(session, `connection.${kind}`, source ?? 'runtime', [id], session);
       return session;
     });
@@ -259,7 +180,7 @@ export class Store {
     this.transaction(() => {
       const session = this.session(id);
       session.state = state;
-      this.db.query('UPDATE sessions SET value=? WHERE id=?').run(JSON.stringify(session), id);
+      this.kernel.saveSession(session);
       this.append(session, 'session.voice', 'audio', [id], { state });
     });
   }
@@ -276,23 +197,7 @@ export class Store {
   }
   putRecord(record: StateRecord): void {
     this.transaction(() => {
-      const value = parseRecord(record);
-      const prior = this.db
-        .query("SELECT session_id,json_extract(value,'$.state') AS state FROM records WHERE id=?")
-        .get(value.id) as {
-        session_id: string;
-        state: string;
-      } | null;
-      if (prior && prior.session_id !== value.sessionId)
-        throw new Conflict('Record belongs to another session');
-      const session = this.session(value.sessionId);
-      const encoded = JSON.stringify(value);
-      this.db
-        .query(
-          'INSERT INTO records(id,session_id,value) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET value=excluded.value',
-        )
-        .run(value.id, value.sessionId, encoded);
-      this.append(session, 'record.changed', 'runtime', [value.id], JSON.parse(encoded));
+      const { value, prior, session } = this.kernel.putRecord(record);
       const entry =
         'conversationId' in value
           ? agentTranscript(value, prior?.state)
@@ -494,20 +399,13 @@ export class Store {
     this.transaction(() => this.append(this.session(id), 'secret.updated', 'settings', [id], data));
   }
   watermark(): number {
-    return (
-      this.db
-        .query("SELECT coalesce((SELECT seq FROM sqlite_sequence WHERE name='events'),0) AS seq")
-        .get() as { seq: number }
-    ).seq;
+    return this.kernel.watermark();
   }
   record(id: string): StateRecord | undefined {
-    const row = this.db.query('SELECT value FROM records WHERE id=?').get(id) as Row | null;
-    return row ? parseRecord(JSON.parse(row.value)) : undefined;
+    return this.kernel.record(id);
   }
   records(id: SessionId): StateRecord[] {
-    return (this.db.query('SELECT value FROM records WHERE session_id=?').all(id) as Row[]).map(
-      (row) => parseRecord(JSON.parse(row.value)),
-    );
+    return this.kernel.records(id);
   }
   private matchRecords<T extends StateRecord>(
     id: SessionId,
@@ -515,13 +413,7 @@ export class Store {
     bindings: (string | null)[] = [],
     index?: string,
   ): T[] {
-    return (
-      this.db
-        .query(
-          `SELECT value FROM records${index ? ` INDEXED BY ${index}` : ''} WHERE session_id=? AND ${predicate} ORDER BY rowid`,
-        )
-        .all(id, ...bindings) as Row[]
-    ).map((row) => parseRecord(JSON.parse(row.value)) as T);
+    return this.kernel.matchRecords<T>(id, predicate, bindings, index);
   }
   snapshot(id: SessionId, includeTyped = false): Snapshot {
     const now = this.voice.now();
@@ -538,21 +430,13 @@ export class Store {
     }));
   }
   eventCount(id: SessionId, type: string): number {
-    return eventCount(this.db, id, type);
+    return this.kernel.eventCount(id, type);
   }
   validateCursor(after: number): void {
-    const { floor } = this.db.query('SELECT floor FROM retention').get() as { floor: number };
-    if (!Number.isSafeInteger(after) || after < 0 || after > this.watermark())
-      throw new InputError('Invalid event cursor');
-    if (after < floor) throw new CursorExpired('Event cursor expired; take a new snapshot');
+    this.kernel.validateCursor(after);
   }
   replayExceeds(after: number, limit: number, sessionId?: SessionId, scope?: EventScope): boolean {
-    const { where, values } = eventQuery(after, sessionId, scope);
-    return Boolean(
-      this.db
-        .query(`SELECT 1 FROM events WHERE ${where} ORDER BY seq LIMIT 1 OFFSET ?`)
-        .get(...values, limit),
-    );
+    return this.kernel.replayExceeds(after, limit, sessionId, scope);
   }
   events(
     after: number,
@@ -560,40 +444,18 @@ export class Store {
     sessionId?: SessionId,
     scope?: EventScope,
   ): Event[] {
-    this.validateCursor(after);
-    const { where, values } = eventQuery(after, sessionId, scope);
-    const rows = this.db
-      .query(`SELECT value FROM events WHERE ${where} ORDER BY seq LIMIT ?`)
-      .all(...values, limit) as Row[];
-    return rows.map((row) => parseEvent(JSON.parse(row.value)));
+    return this.kernel.events(after, limit, sessionId, scope);
   }
   prune(limit = 512): boolean {
-    const cutoff = new Date(Date.parse(this.clock.now()) - 30 * 24 * 60 * 60 * 1000).toISOString();
-    return this.db.transaction(() => {
-      const removed = this.db
-        .query(
-          `DELETE FROM events WHERE seq IN (
-        SELECT seq FROM events INDEXED BY events_time_seq WHERE time<? ORDER BY time,seq LIMIT ?
-      ) RETURNING seq`,
-        )
-        .all(cutoff, limit) as { seq: number }[];
-      if (removed.length)
-        this.db
-          .query('UPDATE retention SET floor=max(floor,?)')
-          .run(Math.max(...removed.map(({ seq }) => seq)));
-      return removed.length === limit;
-    });
+    return this.kernel.prune(limit);
   }
   subscribe(listener: (event: Event) => void): () => void {
-    this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
-    };
+    return this.kernel.subscribe(listener);
   }
   close(): void {
-    this.listeners.clear();
+    this.kernel.clearListeners();
     this.conversations.stopRecordings();
     this.usage.close();
-    this.db.close();
+    this.kernel.close();
   }
 }
