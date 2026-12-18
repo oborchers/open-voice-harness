@@ -18,6 +18,8 @@
 
 ### Fixed
 
+- Pulling down during a call no longer refreshes the page. After a reload on iPhone or iPad, tap **Resume** in the call dock to recover the same call within the existing recovery window.
+
 - The documentation on updates and data recovery no longer contradicts itself. A new guide, [restore old data after an update](docs/restore-after-update.md), explains what the automatic database backup covers, how to return to an older version, and that attachment files and settings are stored separately. `ovh update` and **Settings > Updates** always name it.
 - Reloading the tab of a running call no longer ends it. The page signals that it is unloading, keeps its resume token in the tab's session storage and takes the same call back after the reload, with the same call ID and conversation. The relayed transport keeps its provider session; a direct WebRTC peer is replaced once, as after any client replacement. Closing the tab ends the call after `recovery.leaveSeconds` (default 20; 0 ends it at once). Hangup still ends it immediately.
 - When ask_session or ask_chief fails, the voice and text model now names the failure and waits. It offers a retry only for a confirmed failure. After an unknown outcome it says the request may have arrived and does not send it again. It no longer starts a local agent with the same name, such as codex for the session ovh-codex, or searches on its own as a silent replacement. agent_list marks its entries as local agents (kind local_agent) and the model says so when it switches after the user agrees.

@@ -17,7 +17,7 @@ export function finishCall(
   ws: Workspace,
   local: boolean,
 ) {
-  if (!call) ws.call.finish();
+  if (!call || (local && ws.state.status === 'reload_resume')) ws.call.finish();
   else if (
     local &&
     call.state !== 'disconnected' &&

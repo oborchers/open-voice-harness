@@ -189,6 +189,16 @@ async function status(page: Page) {
   return ((await result.json()) as CallStatus).call;
 }
 
+function pullToRefreshSuppressed(page: Page) {
+  return page.locator('main > header').evaluate((target) => {
+    const start = new Touch({ identifier: 0, target, clientX: 20, clientY: 40 });
+    const move = new Touch({ identifier: 0, target, clientX: 20, clientY: 140 });
+    const drag = { bubbles: true, cancelable: true };
+    target.dispatchEvent(new TouchEvent('touchstart', { ...drag, touches: [start] }));
+    return !target.dispatchEvent(new TouchEvent('touchmove', { ...drag, touches: [move] }));
+  });
+}
+
 async function phonePage(browser: Awaited<ReturnType<typeof chromium.launch>>, url: URL) {
   const phone = await browser.newPage({
     baseURL: url.href,
@@ -273,6 +283,72 @@ function requests(fixture: ReturnType<typeof callFixture>, taskId: ReturnType<ty
   );
   return { replyId, permissionId, answers };
 }
+
+test('one tap resumes the same phone call after reloading the page', async () => {
+  const fixture = callFixture();
+  try {
+    const browser = await chromium.launch();
+    fixture.cleanup.unshift(() => browser.close());
+    const phone = await phonePage(browser, fixture.url);
+    await phone.addInitScript(() => {
+      // Reproduce Safari's suspended audio context before the new page has a tap.
+      const resume = AudioContext.prototype.resume;
+      AudioContext.prototype.resume = function () {
+        if (!navigator.userActivation.isActive) return new Promise<void>(() => {});
+        return resume.call(this);
+      };
+    });
+    const dock = banner(phone);
+    await phone.getByRole('button', { name: 'Start conversation', exact: true }).tap();
+    await dock.getByText('Listening', { exact: true }).waitFor();
+    const original = (await status(phone))!;
+
+    await phone.reload();
+    await dock.getByText('Audio paused. Tap to resume your call.', { exact: true }).waitFor();
+    await phone.reload();
+    await dock.getByText('Audio paused. Tap to resume your call.', { exact: true }).waitFor();
+    expect(await status(phone)).toMatchObject({ id: original.id, state: 'disconnected' });
+    await dock.getByRole('button', { name: 'Resume audio', exact: true }).tap();
+    await dock.getByText('Listening', { exact: true }).waitFor();
+    expect(await status(phone)).toMatchObject({
+      id: original.id,
+      conversationId: original.conversationId,
+    });
+    expect(fixture.live.connections).toBe(1);
+    expect(
+      fixture.runtime.store.events(0).filter(({ type }) => type === 'call.started'),
+    ).toHaveLength(1);
+    await dock.getByRole('button', { name: 'End call', exact: true }).tap();
+    await phone.getByRole('button', { name: 'Resume conversation', exact: true }).waitFor();
+    await phone.reload();
+    await phone.getByRole('button', { name: 'Resume conversation', exact: true }).waitFor();
+    expect(await status(phone)).toBeNull();
+  } finally {
+    for (const close of fixture.cleanup) await close();
+  }
+}, 25_000);
+
+test('the phone page blocks pull to refresh for the duration of a call', async () => {
+  const fixture = callFixture();
+  try {
+    const browser = await chromium.launch();
+    fixture.cleanup.unshift(() => browser.close());
+    const phone = await phonePage(browser, fixture.url);
+    expect(await pullToRefreshSuppressed(phone)).toBe(false);
+    await phone.getByRole('button', { name: 'Start conversation', exact: true }).tap();
+    const dock = banner(phone);
+    await dock.getByText('Listening', { exact: true }).waitFor();
+    expect(await pullToRefreshSuppressed(phone)).toBe(true);
+    expect(
+      await phone.locator('html').evaluate((node) => getComputedStyle(node).overscrollBehaviorY),
+    ).toBe('none');
+    await dock.getByRole('button', { name: 'End call', exact: true }).tap();
+    await phone.getByRole('button', { name: 'Resume conversation', exact: true }).waitFor();
+    expect(await pullToRefreshSuppressed(phone)).toBe(false);
+  } finally {
+    for (const close of fixture.cleanup) await close();
+  }
+}, 25_000);
 
 test('phone call dock keeps live work and routes each answer to its own request', async () => {
   const fixture = callFixture();

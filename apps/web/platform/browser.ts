@@ -3,6 +3,7 @@ import { microphoneDevices, microphoneKey } from './microphones';
 import { deviceEnvironment } from './device';
 import { isSettingsPath } from './paths';
 import { audioOutputKey, audioOutputs, localOutputTest } from './audio-output';
+import { preventCallOverscroll } from './call-scroll';
 
 export interface SoundPreview {
   play(): Promise<void>;
@@ -141,6 +142,7 @@ export interface BrowserEnv {
   watch(query: string, changed: () => void): () => void;
   theme(dark: boolean): void;
   onPageHide(work: () => void, includeCached?: boolean): () => void;
+  preventCallOverscroll(): () => void;
   pageVisible(): boolean;
   watchPage(work: () => void): () => void;
   every(this: void, milliseconds: number, work: () => void): () => void;
@@ -286,6 +288,7 @@ export function browserEnv(view: Window = window): BrowserEnv {
       const timer = view.setInterval(work, milliseconds);
       return () => view.clearInterval(timer);
     },
+    preventCallOverscroll: () => preventCallOverscroll(view),
     onPageHide(work, includeCached) {
       const leaving = (event: PageTransitionEvent) => {
         if (includeCached || !event.persisted) work();

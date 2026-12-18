@@ -503,8 +503,10 @@ storage. The relay keeps a call that signalled `leaving` recoverable for
 window, the call ends with reason `tab_closed`. Zero turns the window off and `leaving`
 ends the call at once, like `finish`. Hangup still sends `finish`. A lost `leaving`
 signal behaves like a connection loss and follows the grace and safety limits below. After a
-reload the browser may need a gesture for the microphone. A refused resume asks the user to
-start a call.
+reload on iPhone or iPad, the call dock offers **Resume** immediately. One tap opens the
+microphone and audio context together and attempts recovery within the same window. The
+page suppresses pull to refresh while the local call dock is active. A refused resume asks
+the user to start a call.
 
 The relay drops invalid or premature audio frames. Three in ten seconds close
 the affected WebSocket. A browser with an active call reconnects with its resume

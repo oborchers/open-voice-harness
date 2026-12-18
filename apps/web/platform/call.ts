@@ -19,6 +19,8 @@ export interface Call {
     /** The token of a call that survived a reload of this tab. */
     resumeToken?: string,
   ): void;
+  /** Restore a call after a reload, waiting for a tap when this device needs one. */
+  restore?(token: string): void;
   stopPlayback(): void;
   mute(muted: boolean): void;
   /** Turns the call sound off or on. The microphone stays as it is. */
@@ -187,6 +189,7 @@ export function createCall(
   let pending: () => Promise<void> = () => Promise.resolve();
   let attempt = 0;
   let recovering = false;
+  let reloadToken: string | undefined;
   let notice: Pick<CallState, 'status' | 'message'> = { status: '' };
   let settling: ReturnType<typeof setTimeout> | undefined;
   const keys = new CallKeys({ client: () => client, mobile, record, changed: () => publish() });
@@ -225,12 +228,18 @@ export function createCall(
   };
   const call: Call = {
     start(next, exchanged, resumeToken) {
-      if (client.phase !== 'idle') return;
+      if (client.phase !== 'idle' || reloadToken) return;
       const own = ++attempt;
       const current = () => own === attempt;
       pending = () => (current() ? next(current) : Promise.resolve());
       mobile?.begin({ finish: call.finish, toggleMute: () => call.mute(!keys.muted) });
       void client.start(exchanged, resumeToken).catch((e: unknown) => report(startFailure(e)));
+    },
+    restore(token) {
+      if (client.phase !== 'idle' || reloadToken) return;
+      if (!mobile?.tapForCapture) return call.start(() => Promise.resolve(), undefined, token);
+      reloadToken = token;
+      changed({ phase: 'starting', status: 'reload_resume', audioInterrupted: true });
     },
     stopPlayback: () => client.stopPlayback(),
     mute(next) {
@@ -238,9 +247,22 @@ export function createCall(
       settling = judgeAgain(next, health, settling, options.settleMs);
     },
     setSound: (off) => keys.setSound(off),
-    finish: () => end(() => client.finish()),
-    leave: () => end(() => (client.leave ?? client.finish).call(client)),
+    finish() {
+      if (!reloadToken) return end(() => client.finish());
+      reloadToken = undefined;
+      callResume.write();
+      report('ended');
+    },
+    leave: () => {
+      if (!reloadToken) end(() => (client.leave ?? client.finish).call(client));
+    },
     resumeAudio() {
+      if (reloadToken) {
+        const token = reloadToken;
+        reloadToken = undefined;
+        call.start(() => Promise.resolve(), undefined, token);
+        return;
+      }
       if (!keys.interrupted || recovering) return;
       const own = attempt;
       recovering = true;
