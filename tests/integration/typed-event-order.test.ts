@@ -20,7 +20,10 @@ test('typed acceptance commits transcript before the audio-sourced message event
     const cursor = runtime.store.watermark();
     let accepted: Event[] = [];
     const off = runtime.store.subscribe((event) => {
-      if (event.type === 'conversation.message' && (event.data as TypedMessage).state === 'queued')
+      if (
+        event.type === 'conversation.message' &&
+        (event.data as Pick<TypedMessage, 'state'>).state === 'queued'
+      )
         accepted = runtime.store.events(cursor);
     });
     const response = await fetch(
