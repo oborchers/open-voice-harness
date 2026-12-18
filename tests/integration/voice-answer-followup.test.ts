@@ -71,9 +71,7 @@ test('fake provider omits ask_answer, receives server correction and returns the
   time.advance(10000);
   expect(corrections()).toHaveLength(1);
   const sessionId = runtime.messages.ports.sessionId;
-  expect(
-    runtime.store.calls(sessionId).filter((call) => call.data.name === 'ask_answer'),
-  ).toHaveLength(1);
+  expect(runtime.store.calls(sessionId)).toMatchObject([{ data: { name: 'ask_answer' } }]);
   expect(
     runtime.store.events(0).filter((event) => event.type === 'live.answer_followup'),
   ).toHaveLength(1);
