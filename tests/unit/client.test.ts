@@ -8,6 +8,7 @@ import type {
   PlaybackProgress,
 } from '@ovh/core/contracts';
 import { virtualTime } from './time';
+import { rtcFixture } from './rtc-fixture';
 import { VoiceClient } from '../../apps/web/client/controller';
 import { callLabel } from '../../apps/web/state/call';
 import type { ClientPorts, DeviceEvents } from '../../apps/web/client/ports';
@@ -83,8 +84,18 @@ function fixture(
   const stored: (string | undefined)[] = [];
   let offer = Promise.resolve<string | undefined>('offer');
   let endTone = Promise.resolve();
+  let online = true;
+  let networkChanged: ((online: boolean, stale?: boolean) => void) | undefined;
   const client = new VoiceClient({
     scheduler: time.scheduler,
+    networkEvents(listener) {
+      networkChanged = listener;
+      listener(online);
+      return () => {
+        networkChanged = undefined;
+      };
+    },
+    checkConnection: () => Promise.resolve(true),
     ...(startup ? { startupClock: () => Date.parse(time.clock.now()) } : {}),
     ...(diagnosticEvents ? { diagnosticEvents } : {}),
     health: () => {
@@ -210,6 +221,13 @@ function fixture(
     plays,
     dialing,
     providerCapture,
+    networkOnline(value: boolean) {
+      online = value;
+      networkChanged?.(value);
+    },
+    returnFromBackground() {
+      networkChanged?.(true, true);
+    },
     powers,
     packets,
     get audio() {
@@ -224,8 +242,8 @@ function fixture(
     fail(value: string) {
       fails = value;
     },
-    congest() {
-      block = true;
+    congest(value = true) {
+      block = value;
     },
     deferPrepare(value: Promise<void>) {
       prepare = value;
@@ -731,6 +749,9 @@ test('network reconnect keeps one device and sends rotated token with actual las
   f.network.closed();
   expect(f.client.phase).toBe('reconnecting');
   expect(f.counts.closes).toBe(0);
+  // Keep the provider peer alive until the replacement hello is accepted.
+  expect(f.peersClosed).toBe(0);
+  expect(f.providerCapture.at(-1)).toBe(false);
   f.time.advance(250);
   f.network.open();
   const hello = JSON.parse(f.sent.at(-1) as string) as unknown;
@@ -753,8 +774,81 @@ test('network reconnect keeps one device and sends rotated token with actual las
   expect(f.time.pending).toBe(0);
 });
 
+test('a call started offline uses newStart when the network returns', async () => {
+  const f = fixture();
+  f.networkOnline(false);
+  await f.client.start();
+  expect(f.sent).toHaveLength(0);
+  f.networkOnline(true);
+  f.network.open();
+  expect(JSON.parse(f.sent.at(-1) as string)).toEqual({
+    type: 'hello',
+    version: 1,
+    capabilities: ['rtc'],
+    newStart: true,
+  });
+  await f.client.finish();
+});
+
+test('a hello rejected by the socket can still start the call on retry', async () => {
+  const f = fixture();
+  await f.client.start();
+  f.congest();
+  f.network.open();
+  f.congest(false);
+  f.time.advance(250);
+  f.network.open();
+  expect(JSON.parse(f.sent.at(-1) as string)).toEqual({
+    type: 'hello',
+    version: 1,
+    capabilities: ['rtc'],
+    newStart: true,
+  });
+  await f.client.finish();
+});
+
+test('a healthy call returns after thirty seconds away without another connection or recovery tones', async () => {
+  const f = fixture();
+  await f.start();
+  f.time.advance(30_000);
+  f.returnFromBackground();
+  await settle();
+  expect(f.client.phase).toBe('active');
+  expect(f.counts.disconnected).toBe(0);
+  expect(f.plays).toEqual(['ready']);
+  expect(
+    f.sent.filter(
+      (data) =>
+        typeof data === 'string' && (JSON.parse(data) as { type?: string }).type === 'hello',
+    ),
+  ).toHaveLength(1);
+  await f.client.finish();
+});
+
+test('an ICE failure with the browser online replaces a silent control socket', async () => {
+  const f = fixture();
+  await f.start();
+  const media = rtcFixture();
+  media.events.control = (control) => f.audio.control?.(control);
+  await media.open();
+  const peer = media.peers[0]!;
+  peer.connectionState = 'failed';
+  peer.onconnectionstatechange?.();
+  expect(f.client.phase).toBe('reconnecting');
+  expect(f.providerCapture.at(-1)).toBe(false);
+  expect(f.counts.disconnected).toBe(1);
+  f.network.open();
+  expect(JSON.parse(f.sent.at(-1) as string)).toMatchObject({
+    capabilities: ['rtc', 'resume-only'],
+    resumeToken: 'resume-token',
+  });
+  await f.client.finish();
+  media.rtc.closePeer();
+  expect(media.time.pending).toBe(0);
+});
+
 for (const loss of ['before open', 'before welcome', 'after token rotation']) {
-  test(`an automatic attempt after socket loss ${loss} needs valid resume proof`, async () => {
+  test(`an automatic attempt after socket loss ${loss} preserves the known hello outcome`, async () => {
     const f = fixture(false, true);
     if (loss === 'after token rotation') {
       await f.start();
@@ -772,7 +866,8 @@ for (const loss of ['before open', 'before welcome', 'after token rotation']) {
     expect(JSON.parse(f.sent.at(-1) as string)).toEqual({
       type: 'hello',
       version: 1,
-      capabilities: ['rtc', 'resume-only'],
+      capabilities: loss === 'before open' ? ['rtc'] : ['rtc', 'resume-only'],
+      ...(loss === 'before open' ? { newStart: true } : {}),
       ...(loss === 'after token rotation' ? { resumeToken: 'resume-token' } : {}),
     });
     const sent = f.sent.length;
@@ -1082,7 +1177,7 @@ test('RTC controller signals offers, waits for media answer and sideband readine
   f.network.data(JSON.stringify({ type: 'rtc.close_requested', providerGen: 1 }));
   expect(f.peersClosed).toBe(1);
   f.network.closed();
-  expect(f.peersClosed).toBe(2);
+  expect(f.peersClosed).toBe(1);
   await f.client.finish();
 });
 test('RTC cancelled offer cannot send after finish or a new provider generation', async () => {

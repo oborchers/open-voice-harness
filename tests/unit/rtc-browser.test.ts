@@ -158,6 +158,31 @@ test('RTC distinguishes a failed peer needing recovery from device failures', as
   f.rtc.closePeer();
   expect(f.time.pending).toBe(0);
 });
+test('RTC recovers a brief disconnect and reports a persistent disconnect once after ten seconds', async () => {
+  const f = rtcFixture();
+  await f.open();
+  const peer = f.peers[0]!;
+  peer.connectionState = 'connected';
+  peer.onconnectionstatechange?.();
+  peer.connectionState = 'disconnected';
+  peer.onconnectionstatechange?.();
+  f.time.advance(9000);
+  peer.connectionState = 'connected';
+  peer.onconnectionstatechange?.();
+  f.time.advance(2000);
+  expect(f.controls.filter((c) => c.type === 'webrtc_failed')).toHaveLength(0);
+  peer.connectionState = 'disconnected';
+  peer.onconnectionstatechange?.();
+  f.time.advance(5000);
+  peer.onconnectionstatechange?.();
+  f.time.advance(4999);
+  expect(f.controls.filter((c) => c.type === 'webrtc_failed')).toHaveLength(0);
+  f.time.advance(1);
+  expect(f.controls.filter((c) => c.type === 'webrtc_failed')).toHaveLength(1);
+  expect(peer.closes).toBe(1);
+  expect(f.time.pending).toBe(0);
+});
+
 test('RTC platform factories use browser primitives without provider configuration', () => {
   const f = rtcFixture();
   const keys = ['RTCPeerConnection', 'RTCRtpReceiver', 'MediaStream', 'document'];

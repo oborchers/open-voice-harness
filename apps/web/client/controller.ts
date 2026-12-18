@@ -75,9 +75,7 @@ export class VoiceClient {
         return;
       }
       this.startup.mark('conversation_selected');
-      this.link = new Reconnect({
-        connect: (events) => this.ports.connect(events),
-        scheduler: this.ports.scheduler,
+      this.link = new Reconnect(this.ports, {
         open: (current) => {
           if (this.device?.position) {
             void this.device
@@ -100,12 +98,13 @@ export class VoiceClient {
           if (token !== this.token) return;
           this.socketReady = false;
           this.ports.output?.(false);
-          this.device?.disconnect?.();
+          this.device?.rtcProviderReady?.(false);
           this.providerReady = false;
           this.phase = 'reconnecting';
           this.ports.status('reconnecting');
           if (this.everReady && !this.reconnecting) void this.device?.play('lost').catch(() => {});
-          this.reconnecting = true;
+          this.reconnecting =
+            this.everReady || !!this.resumeToken || this.link?.attemptedHello === true;
         },
       });
       this.link.start();
@@ -117,6 +116,7 @@ export class VoiceClient {
     const device = this.ports.device({
       control: (control) => {
         if (token !== this.token || !this.welcome) return;
+        if (control.type === 'webrtc_failed') return this.link?.restart();
         if (control.type === 'media_output') this.ports.output?.(control.playing);
         if (control.type === 'clear') this.welcome.playbackEpoch = control.playbackEpoch;
         this.send(control);

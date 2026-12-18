@@ -5,7 +5,6 @@ import type {
   AudioWelcome,
   ClientLink,
   PlaybackProgress,
-  Scheduler,
 } from '@ovh/core/contracts';
 import type { ClientPorts, VoiceDevice } from './ports';
 
@@ -17,21 +16,40 @@ export class Reconnect {
   private cancel: (() => void) | undefined;
   private stopped = false;
   private helloSent = false;
+  private helloAttempted = false;
+  private online = true;
+  private cancelProbe: (() => void) | undefined;
+  private readonly stopWatching: (() => void) | undefined;
   constructor(
+    private readonly network: Pick<
+      ClientPorts,
+      'connect' | 'scheduler' | 'networkEvents' | 'checkConnection'
+    >,
     private readonly ports: {
-      connect: ClientPorts['connect'];
-      scheduler: Scheduler;
       open: (current: () => boolean) => void;
       data: (value: string | Uint8Array) => void;
       lost: () => void;
     },
-  ) {}
+  ) {
+    this.stopWatching = network.networkEvents?.((online, stale) => {
+      if (this.stopped) return;
+      if (online === this.online) {
+        if (online && stale) this.check();
+        return;
+      }
+      this.online = online;
+      if (online) this.start();
+      else this.lost();
+    });
+  }
   start(): void {
-    if (this.stopped) return;
+    if (this.stopped || !this.online) return;
+    this.cancel?.();
+    this.cancel = undefined;
     const generation = ++this.generation;
     const current = () => generation === this.generation;
     try {
-      this.link = this.ports.connect({
+      this.link = this.network.connect({
         open: () => {
           if (current()) this.ports.open(current);
         },
@@ -54,16 +72,43 @@ export class Reconnect {
   }
   hello(data: string): void {
     this.helloSent = this.send(data);
+    this.helloAttempted ||= this.helloSent;
+  }
+  get attemptedHello(): boolean {
+    return this.helloAttempted;
+  }
+  restart(): void {
+    this.lost();
+    this.start();
+  }
+  private check(): void {
+    if (!this.network.checkConnection || this.cancelProbe) return;
+    const generation = this.generation;
+    const finish = (healthy: boolean) => {
+      if (this.stopped || generation !== this.generation) return;
+      this.clearProbe();
+      if (!healthy) this.restart();
+    };
+    this.cancelProbe = this.network.scheduler.after(3000, () => finish(false));
+    void this.network.checkConnection().then(finish, () => finish(false));
+  }
+  private clearProbe(): void {
+    this.cancelProbe?.();
+    this.cancelProbe = undefined;
   }
   private lost(): void {
     if (this.stopped) return;
+    this.clearProbe();
+    this.cancel?.();
+    this.cancel = undefined;
     ++this.generation;
     this.link?.close();
     this.link = undefined;
     this.helloSent = false;
     this.ports.lost();
-    const delay = retryDelay(this.attempts++, this.ports.scheduler);
-    this.cancel = this.ports.scheduler.after(delay, () => this.start());
+    if (!this.online) return;
+    const delay = retryDelay(this.attempts++, this.network.scheduler);
+    this.cancel = this.network.scheduler.after(delay, () => this.start());
   }
   connected(): void {
     this.attempts = 0;
@@ -84,7 +129,7 @@ export class Reconnect {
     position: Promise<PlaybackProgress>,
   ): Promise<PlaybackProgress | undefined> {
     return new Promise((resolve) => {
-      const cancel = this.ports.scheduler.after(100, () => resolve(undefined));
+      const cancel = this.network.scheduler.after(100, () => resolve(undefined));
       const finish = (progress?: PlaybackProgress) => {
         cancel();
         resolve(progress);
@@ -94,6 +139,8 @@ export class Reconnect {
   }
   close(): void {
     this.stopped = true;
+    this.clearProbe();
+    this.stopWatching?.();
     this.generation++;
     this.cancel?.();
     this.cancel = undefined;

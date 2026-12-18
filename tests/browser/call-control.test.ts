@@ -179,6 +179,84 @@ allowed_users=[{claim="sub",value="allowed"}]
 function banner(page: Page) {
   return page.getByRole('region', { name: 'Current call' });
 }
+
+/** Record actual Web Audio starts, retaining the asset URL through decoding. */
+function observeEarcons() {
+  const paths = new WeakMap<ArrayBuffer | AudioBuffer, string>();
+  const played: string[] = [];
+  Object.assign(window, { testEarcons: played });
+  // eslint-disable-next-line @typescript-eslint/unbound-method -- The wrapper passes its native receiver through call.
+  const bytes = Response.prototype.arrayBuffer;
+  Response.prototype.arrayBuffer = async function () {
+    const data = await bytes.call(this);
+    paths.set(data, this.url);
+    return data;
+  };
+  // eslint-disable-next-line @typescript-eslint/unbound-method -- The wrapper passes its native receiver through call.
+  const decode = AudioContext.prototype.decodeAudioData;
+  AudioContext.prototype.decodeAudioData = async function (data) {
+    const path = paths.get(data);
+    const buffer = await decode.call(this, data);
+    if (path) paths.set(buffer, path);
+    return buffer;
+  };
+  // eslint-disable-next-line @typescript-eslint/unbound-method -- The wrapper passes its native receiver through call.
+  const start = AudioBufferSourceNode.prototype.start;
+  AudioBufferSourceNode.prototype.start = function (when, offset, duration) {
+    start.call(this, when, offset, duration);
+    const path = this.buffer && paths.get(this.buffer);
+    if (path) played.push(new URL(path).pathname.split('/').at(-1)!);
+  };
+}
+
+test('a phone reconnects after offline without a socket close or a tap and plays both tones', async () => {
+  const fixture = callFixture();
+  try {
+    const browser = await chromium.launch();
+    fixture.cleanup.unshift(() => browser.close());
+    const phone = await phonePage(browser, fixture.url);
+    await phone.addInitScript(observeEarcons);
+    await phone.reload();
+    await phone.getByRole('button', { name: 'Start conversation', exact: true }).tap();
+    const dock = banner(phone);
+    await dock.getByText('Listening', { exact: true }).waitFor();
+    const original = (await status(phone))!;
+    const taskId = runningTask(fixture, original);
+    const workBefore = fixture.runtime.store.record(taskId);
+    // Keep the socket apparently open, as Safari can during an abrupt radio loss.
+    await phone.context().setOffline(true);
+    await dock.getByText('Restoring connection', { exact: true }).waitFor();
+    await phone.waitForFunction(() =>
+      (window as unknown as { testEarcons: string[] }).testEarcons.includes('lost.wav'),
+    );
+    await phone.context().setOffline(false);
+    await dock.getByText('Listening', { exact: true }).waitFor();
+    const tones = await phone.evaluate(
+      () => (window as unknown as { testEarcons: string[] }).testEarcons,
+    );
+    expect(tones.filter((name) => ['lost.wav', 'restored.wav'].includes(name))).toEqual([
+      'lost.wav',
+      'restored.wav',
+    ]);
+    expect(await status(phone)).toMatchObject({
+      id: original.id,
+      conversationId: original.conversationId,
+    });
+    expect(fixture.runtime.store.record(taskId)).toEqual(workBefore);
+    expect(fixture.live.connections).toBe(1);
+    expect(
+      fixture.runtime.store.events(0).filter(({ type }) => type === 'call.started'),
+    ).toHaveLength(1);
+    await dock.getByRole('button', { name: 'End call', exact: true }).tap();
+    await phone.getByRole('button', { name: 'Start call', exact: true }).waitFor();
+    // Late browser events after hangup must not start another call.
+    await phone.context().setOffline(true);
+    await phone.context().setOffline(false);
+    expect(await status(phone)).toBeNull();
+  } finally {
+    for (const close of fixture.cleanup) await close();
+  }
+}, 25_000);
 async function signIn(page: Page, base: URL) {
   page.setDefaultTimeout(7500);
   await page.goto(new URL('/auth/login', base).href);
