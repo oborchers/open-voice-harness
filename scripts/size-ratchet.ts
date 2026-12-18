@@ -5,7 +5,7 @@ import { withoutGitEnvironment } from './environment';
 
 // Match max-lines with skipBlankLines/skipComments, without typed linting or directives.
 export function sourceLines(source: string, path = 'source.ts'): number {
-  const ast = parser.parse(source, {
+  const { ast } = parser.parseForESLint(source, {
     filePath: path,
     loc: true,
     range: true,
