@@ -101,10 +101,8 @@ export class VoiceAnswerFollowup {
       this.playback = data['playing'] === true;
       if (!this.playback) this.flush();
     }
-    if (
-      event.type !== 'tool.requested' ||
-      !['ask_answer', 'message_defer'].includes(String(data['name']))
-    )
+    const name = data['name'];
+    if (event.type !== 'tool.requested' || (name !== 'ask_answer' && name !== 'message_defer'))
       return;
     const id = object(data['input'])['msg_id'];
     const removed = this.pending.filter(

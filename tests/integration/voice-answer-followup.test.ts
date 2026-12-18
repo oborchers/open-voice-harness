@@ -49,7 +49,8 @@ test('fake provider omits ask_answer, receives server correction and returns the
     question: 'Red or blue?',
     idempotency_key: 'q',
   });
-  const delivery = runtime.messages.ports.attention.take?.('pause')!;
+  const delivery = runtime.messages.ports.attention.take?.('pause');
+  if (!delivery) throw new Error('Expected the question delivery');
   runtime.messages.ports.attention.settle?.(delivery.attemptId, { outcome: 'accepted' });
   runtime.messages.ports.attention.settle?.(delivery.attemptId, { outcome: 'uncertain' });
   peer.receive({ type: 'session.input_transcript.delta', delta: 'Red', event_id: 'red-input' });
