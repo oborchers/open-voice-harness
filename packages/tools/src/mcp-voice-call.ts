@@ -15,7 +15,7 @@ export function fields(value: JsonValue | undefined): Record<string, JsonValue> 
   return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 }
 
-export interface VoiceCall {
+interface VoiceCall {
   callId: string;
   input: JsonValue;
   signal?: AbortSignal | undefined;
@@ -33,7 +33,7 @@ export interface VoiceCall {
  * clears the entry, because nothing was sent. Once the request has left, an abort leaves the
  * entry for recovery to repeat with the same key.
  */
-export async function callForVoice(
+async function callForVoice(
   journal: McpTaskPort,
   route: Pick<McpRoute, 'server' | 'tool' | 'schema' | 'validate'>,
   { callId, input, signal, userTranscript, conversationId, attachments, handOver }: VoiceCall,
