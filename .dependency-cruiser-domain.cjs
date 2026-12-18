@@ -14,4 +14,26 @@ function coreStoreBackrefRule(root = 'packages/core/src') {
   };
 }
 
-module.exports = { domainEntryRules, coreStoreBackrefRule };
+// These flat files are kernel infrastructure until their later directory move.
+const kernelFiles = [
+  'backend-contracts',
+  'envelope',
+  'event-scope',
+  'event-versions',
+  'json',
+  'kernel-errors',
+  'sqlite-schema',
+  'validation',
+];
+function kernelIndependentRule(root = 'packages/core/src') {
+  const kernel = `^${root}/(kernel/|(${kernelFiles.join('|')})\\.ts$)`;
+  return {
+    name: 'kernel-independent',
+    from: { path: kernel },
+    to: {
+      pathNot: `^${root}/(kernel/|contracts/|generated/|migrations/|(${kernelFiles.join('|')})\\.ts$)`,
+    },
+  };
+}
+
+module.exports = { domainEntryRules, coreStoreBackrefRule, kernelIndependentRule };
