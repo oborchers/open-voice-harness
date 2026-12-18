@@ -167,6 +167,16 @@ function AttachmentNote({ composer }: { composer: ComposerProps }) {
   ) : null;
 }
 
+/** A reload cut a send short, so the server may hold this text already. */
+function UncertainNote({ draft }: { draft: Draft }) {
+  if (!draft.uncertain) return null;
+  return (
+    <p role="status" className="px-3 pt-1 pb-1 text-sm text-muted">
+      This message may already have been sent. Check the conversation before you send it again.
+    </p>
+  );
+}
+
 /** Files cannot survive a reload, so their names stay as a reminder to choose them again. */
 function LostFiles({ draft }: { draft: Draft }) {
   if (!draft.lost.length) return null;
@@ -258,6 +268,7 @@ function MessageEntry({
     <>
       <DraftFiles files={draft.files} disabled={draft.sending} remove={draft.remove} />
       <AttachmentNote composer={composer} />
+      <UncertainNote draft={draft} />
       <LostFiles draft={draft} />
       <Field draft={draft} disabled={busy} placeholder={placeholder} sendDisabled={sendDisabled} />
       <ToolRow

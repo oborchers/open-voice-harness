@@ -35,12 +35,6 @@ function restore(name: string, key: string): Slot {
     sending: false,
     lost: saved.files,
     uncertain: saved.sending,
-    ...(saved.sending
-      ? {
-          problem:
-            'This message may already have been sent. Check the conversation before you send it again.',
-        }
-      : {}),
   };
 }
 

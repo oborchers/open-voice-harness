@@ -49,7 +49,8 @@ test('unsent text returns after a reload, per conversation, and nothing is sent 
   ] as const;
   const field = (page: Page) => page.getByRole('textbox', { name: 'Message' });
   try {
-    const page = await browser.newPage({ baseURL: runtime.url, viewport: sizes[1] });
+    const context = await browser.newContext({ baseURL: runtime.url, viewport: sizes[1] });
+    const page = await context.newPage();
     page.setDefaultTimeout(7500);
     await page.goto('/');
     await field(page).fill('Opening message');
@@ -59,6 +60,8 @@ test('unsent text returns after a reload, per conversation, and nothing is sent 
     page.on('request', (request) => {
       if (request.method() === 'POST') posts.push(request.url());
     });
+    while (peer.requests.length < 1) await page.waitForTimeout(50);
+    await page.waitForTimeout(300);
     const requests = peer.requests.length;
     const before = posts.length;
     await field(page).fill('Draft in first conversation');
@@ -75,6 +78,12 @@ test('unsent text returns after a reload, per conversation, and nothing is sent 
     expect(await field(page).inputValue()).toBe('Draft on the start page');
     await page.goto(first);
     expect(await field(page).inputValue()).toBe('Draft in first conversation');
+    // Another tab of the same browser has its own session storage and sees no draft.
+    const other = await context.newPage();
+    await other.setViewportSize(sizes[0]);
+    await other.goto(first);
+    expect(await field(other).inputValue()).toBe('');
+    await other.close();
     // Sending removes the draft for good.
     const accepted = page.waitForResponse((response) => response.request().method() === 'POST');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
@@ -89,11 +98,6 @@ test('unsent text returns after a reload, per conversation, and nothing is sent 
     );
     await page.reload();
     expect(await field(page).inputValue()).toBe('');
-    // Another tab has its own session storage and sees no draft.
-    const other = await browser.newPage({ baseURL: runtime.url, viewport: sizes[0] });
-    await other.goto(first);
-    expect(await field(other).inputValue()).toBe('');
-    await other.close();
     await page.close();
   } finally {
     await browser.close();

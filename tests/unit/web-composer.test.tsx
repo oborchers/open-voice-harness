@@ -616,6 +616,8 @@ test('the warning about an uncertain send survives dismissing the attachment not
     await click('Release notes');
     expect(page()).toContain('may already have been sent');
     if (round === 0) await click('Dismiss attachment reminder');
+    await choose('Choose files', [file('b.png', 'image/png')]);
+    expect(page()).toContain('may already have been sent');
     await act(async () => {
       unmount();
       await Promise.resolve();

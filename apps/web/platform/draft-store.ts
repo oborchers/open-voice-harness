@@ -32,7 +32,7 @@ export const draftStore = {
   read(name: string): SavedDraft | undefined {
     try {
       const raw = sessionStorage.getItem(prefix + name);
-      if (!raw) return undefined;
+      if (raw === null) return undefined;
       const value = JSON.parse(raw) as Partial<SavedDraft>;
       if (typeof value.text !== 'string' || !Array.isArray(value.files)) {
         draftStore.clear(name);
