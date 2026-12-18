@@ -25,6 +25,8 @@ export function useActiveCall({ api, env }: Ports, enabled: boolean, eventRevisi
       return;
     }
     const controller = new AbortController();
+    // The cached call belongs to the previous revision until this read confirms it.
+    setReading((previous) => ({ ...previous, stale: true }));
     let pending = false;
     const read = async () => {
       if (pending || !env.pageVisible()) return;

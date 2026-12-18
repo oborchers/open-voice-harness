@@ -387,9 +387,13 @@ test('local hangup reconciles the dock without waiting for a terminal stream eve
   const ended = call;
   app.ports.api.callStatus = () => older.promise;
   await push(app.env.tick);
-  app.ports.api.callStatus = () => Promise.resolve({ call: null });
+  const reconciled = Promise.withResolvers<CallStatus>();
+  app.ports.api.callStatus = () => reconciled.promise;
   await click('End call');
+  expect(dockAction('End call')!.disabled).toBe(true);
   await push(() => older.resolve({ call: ended }));
+  expect(dockAction('End call')!.disabled).toBe(true);
+  await push(() => reconciled.resolve({ call: null }));
   expect(dock() === null).toBe(true);
   expect(named('End call')).toBeUndefined();
   expect(named('Resume conversation')).toBeDefined();
@@ -411,9 +415,9 @@ test('local hangup keeps a successor call reported by the server visible in sett
   };
   await push(app.env.tick);
   await push(() => app.env.route.go('/settings/api-keys'));
-  call = { ...call, id: 'successor', device: 'Desktop', durationSeconds: 0 };
+  call = { ...call, id: 'successor', device: 'iPad', durationSeconds: 0 };
   await click('End call');
-  expect(page()).toContain('Desktop');
+  expect(page()).toContain('iPad');
   expect(page()).toContain('Call in progress');
   expect(named('End call')).toBeDefined();
   const targets: string[] = [];
