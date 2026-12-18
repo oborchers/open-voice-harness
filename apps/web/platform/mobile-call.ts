@@ -92,7 +92,8 @@ export class MobileCall {
     const newlyActive = active && !this.active;
     this.active = active;
     if (newlyActive) void this.acquireLock();
-    if (state.phase === 'ending' || state.phase === 'idle') this.end();
+    // The ending phase still owns the hangup sound and its audio session.
+    if (state.phase === 'idle') this.end();
     else if (active) this.updateMedia();
   }
 
