@@ -164,10 +164,13 @@ export function ReasoningControls({
   settings,
   save,
   disabled,
+  compact = false,
 }: {
   settings: ReasoningSettings;
   save: Save;
   disabled: boolean;
+  /** Inside the model panel: fixed field names, and no explanation that is always shown. */
+  compact?: boolean;
 }) {
   const { adapter, model, effort } = settings;
   const [editing, setEditing] = useState(false);
@@ -179,14 +182,14 @@ export function ReasoningControls({
   const effortOptions = reasoningEffortOptions(settings, modelValue);
   return (
     <div className="space-y-3">
-      {settings.sharesTyped && (
+      {settings.sharesTyped && !compact && (
         <p className="text-xs text-muted">
           This model and reasoning effort are shared by call reasoning and typed replies sent to the
           text model.
         </p>
       )}
       <SettingSelect
-        label={model.label}
+        label={compact ? 'Model' : model.label}
         value={editing ? custom : `model:${modelValue}`}
         options={choices}
         disabled={disabled}
@@ -207,7 +210,7 @@ export function ReasoningControls({
         />
       )}
       <SettingSelect
-        label={effort.label}
+        label={compact ? 'Thinking' : effort.label}
         value={String(adapter.overrides[effort.key] ?? inherit)}
         options={effortOptions}
         disabled={disabled}

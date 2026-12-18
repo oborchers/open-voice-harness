@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test';
+import { test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -37,7 +37,7 @@ const sizes = [
   { width: 390, height: 844, effort: 'High' },
   { width: 1440, height: 900, effort: 'Low' },
 ];
-const choice = /^Next call/;
+const choice = { name: 'Model and reasoning' } as const;
 
 function simulatedMicrophone() {
   navigator.mediaDevices.getUserMedia = () =>
@@ -65,26 +65,30 @@ test('the start page shows the next call choice, saves a change and still starts
       page.setDefaultTimeout(7500);
       await page.addInitScript(simulatedMicrophone);
       await page.goto('/');
-      const trigger = page.getByRole('button', { name: choice });
+      const trigger = page.getByRole('button', choice);
       await trigger.waitFor();
       await shot(page, `start-${tag}.png`);
       await trigger.click();
-      await page.getByText('Saved for the voice connection.', { exact: false }).waitFor();
+      await page.getByText('Applies to the next call', { exact: true }).waitFor();
       await shot(page, `start-open-${tag}.png`);
-      await page.getByRole('combobox', { name: 'Reasoning effort' }).click();
+      await page.getByRole('combobox', { name: 'Thinking' }).click();
       await page.getByRole('option', { name: size.effort, exact: true }).click();
-      await page.getByRole('button', { name: choice }).filter({ hasText: size.effort }).waitFor();
+      await page.getByRole('button', choice).filter({ hasText: size.effort }).waitFor();
       await shot(page, `start-changed-${tag}.png`);
       await page.keyboard.press('Escape');
       await page.reload();
-      await page.getByRole('button', { name: choice }).filter({ hasText: size.effort }).waitFor();
+      await page.getByRole('button', choice).filter({ hasText: size.effort }).waitFor();
       await page.getByRole('button', { name: 'Start conversation', exact: true }).click();
       await page.getByText('Listening', { exact: true }).waitFor();
-      expect(await page.getByRole('button', { name: choice }).count()).toBe(0);
       await page.getByRole('button', { name: 'End call' }).click();
       await page.getByRole('button', { name: 'Resume conversation', exact: true }).waitFor();
       await shot(page, `resume-${tag}.png`);
-      await page.getByRole('button', { name: choice }).filter({ hasText: size.effort }).waitFor();
+      await page.getByRole('button', choice).click();
+      await page.getByRole('button', { name: 'Show call settings' }).click();
+      await page
+        .getByRole('combobox', { name: 'Thinking' })
+        .filter({ hasText: size.effort })
+        .waitFor();
       await page.close();
     }
   } finally {

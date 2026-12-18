@@ -1,9 +1,8 @@
-import { ArrowUp, Phone, X } from 'lucide-react';
+import { ArrowUp, Phone, Square, X } from 'lucide-react';
 import { useLayoutEffect, useRef } from 'react';
 import { AttachMenu } from './attach-menu';
 import type { RareAction } from './attach-menu';
 import { ModelChoice } from './model-choice';
-import { NextCallChoice } from './next-call-choice';
 import { CallNotices } from './reasoning-picker';
 import { Button, IconButton } from './button';
 import { cn } from './cn';
@@ -99,28 +98,17 @@ function Status({ draft, asked }: ComposerProps) {
   );
 }
 
-function ConversationControls({
-  inCall,
-  start,
-  stopMessage,
-  busy,
-  livePreferences,
-}: ComposerProps) {
-  const resume = !inCall && start;
-  if (!resume && !stopMessage) return null;
+function ConversationControls({ inCall, start, busy, bare }: ComposerProps) {
+  if (inCall || !start || bare) return null;
   return (
     <div
       className="flex flex-wrap items-center justify-center gap-2"
       role="group"
       aria-label="Conversation controls"
     >
-      {resume && (
-        <Button variant="primary" onClick={start} disabled={busy}>
-          <Phone className="size-4" aria-hidden="true" /> Resume conversation
-        </Button>
-      )}
-      {stopMessage && <Button onClick={stopMessage}>Stop message</Button>}
-      {resume && livePreferences && !busy && <NextCallChoice preferences={livePreferences} />}
+      <Button variant="primary" onClick={start} disabled={busy}>
+        <Phone className="size-4" aria-hidden="true" /> Resume conversation
+      </Button>
     </div>
   );
 }
@@ -156,17 +144,6 @@ export function Composer(props: ComposerProps) {
   );
 }
 
-function AttachmentNote({ composer }: { composer: ComposerProps }) {
-  const { draft, inCall, livePreferences } = composer;
-  const goesToText =
-    inCall && !!draft.files.length && livePreferences?.settings?.typedInput?.direct === true;
-  return goesToText ? (
-    <p role="status" className="px-3 pb-1 text-sm text-muted">
-      With an attachment, this message goes to the text model, not into the call.
-    </p>
-  ) : null;
-}
-
 /** A reload cut a send short, so the server may hold this text already. */
 function UncertainNote({ draft }: { draft: Draft }) {
   if (!draft.uncertain) return null;
@@ -197,51 +174,100 @@ function LostFiles({ draft }: { draft: Draft }) {
   );
 }
 
-function ToolRow({
+/** The one action on the right: stop a running reply, send, or start a call. Same place always. */
+function EndAction({
   composer,
-  direct,
-  noAttachments,
+  content,
   sendDisabled,
 }: {
   composer: ComposerProps;
-  direct: boolean;
-  noAttachments: boolean;
+  content: boolean;
   sendDisabled: boolean;
 }) {
-  const { draft, busy = false, touch, asked, inCall, livePreferences, actions } = composer;
+  const { draft, stopMessage, start, inCall, busy = false } = composer;
+  if (stopMessage)
+    return (
+      <IconButton label="Stop message" variant="primary" onClick={stopMessage}>
+        <Square className="size-4 fill-current" />
+      </IconButton>
+    );
+  if (content)
+    return (
+      <IconButton label="Send" variant="primary" onClick={draft.send} disabled={sendDisabled}>
+        <ArrowUp className="size-5" />
+      </IconButton>
+    );
+  if (!inCall && start)
+    return (
+      <IconButton label="Start call" variant="primary" onClick={start} disabled={busy}>
+        <Phone className="size-5" />
+      </IconButton>
+    );
+  // Nothing to send: the key stays in its place, inactive.
+  return (
+    <IconButton label="Send" variant="primary" disabled>
+      <ArrowUp className="size-5" />
+    </IconButton>
+  );
+}
+
+/** Why the send action is off: nothing to send to, a save in flight, or a refusal. */
+function sendBlocked(composer: ComposerProps, blocked: boolean) {
+  const { draft, busy = false, livePreferences } = composer;
+  return (
+    busy ||
+    draft.sending ||
+    blocked ||
+    !!livePreferences?.textChoice.busy ||
+    !!livePreferences?.textChoice.loading
+  );
+}
+
+/** The input row: attach, field, model icon and the one action on the right. */
+function InputRow({
+  composer,
+  noAttachments,
+  direct,
+  sendDisabled,
+}: {
+  composer: ComposerProps;
+  noAttachments: boolean;
+  direct: boolean;
+  sendDisabled: boolean;
+}) {
+  const { draft, busy = false, touch, asked, inCall, bare, livePreferences, actions } = composer;
+  const placeholder = asked ? 'Answer the agent' : direct ? 'Write to the call' : 'Message';
   const content = !!draft.text.trim() || !!draft.files.length;
   return (
-    <>
-      <div className="flex items-center gap-1">
-        <AttachMenu
-          touch={touch}
-          accept={draft.accept}
-          disabled={busy || draft.sending || !!asked || noAttachments}
-          add={draft.add}
-          {...(actions ? { actions } : {})}
+    <div className="flex items-end gap-1">
+      <AttachMenu
+        touch={touch}
+        accept={draft.accept}
+        disabled={busy || draft.sending || !!asked || noAttachments}
+        add={draft.add}
+        {...(actions ? { actions } : {})}
+      />
+      <div className="min-w-0 flex-1">
+        <Field
+          draft={draft}
+          disabled={busy}
+          placeholder={placeholder}
+          sendDisabled={sendDisabled}
         />
-        {livePreferences && !asked && (
-          <ModelChoice
-            preferences={livePreferences}
-            inCall={inCall}
-            direct={direct}
-            disabled={busy || draft.sending}
-          />
-        )}
-        {content && (
-          <IconButton
-            label="Send"
-            variant="primary"
-            className="ml-auto"
-            onClick={draft.send}
-            disabled={sendDisabled}
-          >
-            <ArrowUp className="size-5" />
-          </IconButton>
-        )}
       </div>
-      {livePreferences && !asked && <CallNotices preferences={livePreferences} inCall={inCall} />}
-    </>
+      {livePreferences && !asked && (
+        <ModelChoice
+          preferences={livePreferences}
+          inCall={inCall}
+          direct={direct}
+          home={!!bare}
+          files={!!draft.files.length}
+          text={!!draft.text.trim()}
+          disabled={busy || draft.sending}
+        />
+      )}
+      <EndAction composer={composer} content={content} sendDisabled={sendDisabled} />
+    </div>
   );
 }
 
@@ -256,27 +282,19 @@ function MessageEntry({
   noAttachments: boolean;
   direct: boolean;
 }) {
-  const { draft, busy = false, asked, livePreferences } = composer;
-  const sendDisabled =
-    busy ||
-    draft.sending ||
-    blocked ||
-    !!livePreferences?.textChoice.busy ||
-    !!livePreferences?.textChoice.loading;
-  const placeholder = asked ? 'Answer the agent' : direct ? 'Write to the call' : 'Message';
+  const { draft, asked, inCall, livePreferences } = composer;
   return (
     <>
       <DraftFiles files={draft.files} disabled={draft.sending} remove={draft.remove} />
-      <AttachmentNote composer={composer} />
       <UncertainNote draft={draft} />
       <LostFiles draft={draft} />
-      <Field draft={draft} disabled={busy} placeholder={placeholder} sendDisabled={sendDisabled} />
-      <ToolRow
+      <InputRow
         composer={composer}
-        direct={direct}
         noAttachments={noAttachments}
-        sendDisabled={sendDisabled}
+        direct={direct}
+        sendDisabled={sendBlocked(composer, blocked)}
       />
+      {livePreferences && !asked && <CallNotices preferences={livePreferences} inCall={inCall} />}
     </>
   );
 }

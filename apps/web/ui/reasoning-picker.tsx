@@ -6,11 +6,10 @@ import {
   reasoningLabel,
   reasoningSettings,
   ReasoningStatus,
-  ReasoningTiming,
   reasoningTiming,
 } from './reasoning-controls';
 import type { ReasoningSettings } from './reasoning-controls';
-import { Button } from './button';
+import { CatalogStatus } from './catalog-status';
 
 function pickerLabel(
   reasoning: ReasoningSettings,
@@ -37,26 +36,47 @@ export function callTriggerLabel(preferences: LivePreferences, inCall: boolean) 
   return switching ? 'Switching…' : pickerLabel(reasoning, preferences.settings, inCall);
 }
 
-export function ReasoningPanel({
-  preferences,
-  inCall,
-}: {
-  preferences: LivePreferences;
-  inCall: boolean;
-}) {
+/** The current call model and thinking level, also while the list loads or a change runs. */
+export function callSummary(preferences: LivePreferences, inCall: boolean) {
+  const reasoning = reasoningSettings(preferences.settings);
+  return reasoning ? pickerLabel(reasoning, preferences.settings, inCall) : undefined;
+}
+
+/** What a change to the call settings applies to, in one short line. */
+export function callScope(settings: LiveSettings | undefined, inCall: boolean) {
+  const timing = reasoningTiming(settings);
+  return inCall && timing.nextAnswer && !timing.deferred
+    ? 'Applies to the next answer'
+    : 'Applies to the next call';
+}
+
+export function ReasoningPanel({ preferences }: { preferences: LivePreferences }) {
   const { settings, save, status } = preferences;
   const reasoning = reasoningSettings(settings);
   if (!reasoning) return null;
-  const timing = reasoningTiming(settings);
+  const unavailable =
+    preferences.catalog === 'failed' || reasoning.adapter.catalog === 'unavailable';
   return (
     <div className="space-y-3">
-      <ReasoningControls settings={reasoning} save={save} disabled={status.busy} />
-      <CatalogNotice preferences={preferences} reasoning={reasoning} />
-      <ReasoningTiming
-        nextAnswer={inCall && timing.nextAnswer}
-        deferred={inCall && timing.deferred}
+      <ReasoningControls settings={reasoning} save={save} disabled={status.busy} compact />
+      <CatalogStatus
+        preferences={preferences}
+        unavailable={unavailable}
+        empty={
+          reasoning.model.options?.length ? undefined : 'This connection lists no suitable models.'
+        }
       />
     </div>
+  );
+}
+
+/** The call list failed to load. */
+export function callCatalogProblem(preferences: LivePreferences) {
+  const reasoning = reasoningSettings(preferences.settings);
+  return (
+    !!reasoning &&
+    preferences.catalog !== 'loading' &&
+    (preferences.catalog === 'failed' || reasoning.adapter.catalog === 'unavailable')
   );
 }
 
@@ -80,40 +100,5 @@ export function CallNotices({
       )}
       <ReasoningStatus result={inCall ? settings?.call : undefined} settings={reasoning} />
     </div>
-  );
-}
-
-function CatalogNotice({
-  preferences,
-  reasoning,
-}: {
-  preferences: LivePreferences;
-  reasoning: ReasoningSettings;
-}) {
-  const { catalog } = preferences;
-  const unavailable = catalog === 'failed' || reasoning.adapter.catalog === 'unavailable';
-  return (
-    <>
-      {catalog === 'loading' && (
-        <p role="status" className="text-xs text-muted">
-          Loading available models…
-        </p>
-      )}
-      {!reasoning.model.options?.length && catalog !== 'loading' && !unavailable && (
-        <p role="status" className="text-xs text-muted">
-          This connection lists no suitable reasoning models.
-        </p>
-      )}
-      {catalog !== 'loading' && unavailable && (
-        <div className="space-y-2">
-          <p role="status" className="text-xs text-muted">
-            The model list is unavailable.
-          </p>
-          <Button variant="ghost" onClick={() => void preferences.refreshCatalog()}>
-            Retry model list
-          </Button>
-        </div>
-      )}
-    </>
   );
 }

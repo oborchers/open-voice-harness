@@ -184,7 +184,7 @@ test('a narrow reading column keeps the round keys even in a wide window', async
     expect(narrow.width).toBeLessThan(640);
     for (const name of keyNames)
       expect((await rect(disc(page, name))).height).toBeGreaterThanOrEqual(60);
-    const column = await rect(page.getByRole('textbox', { name: 'Message' }));
+    const column = await rect(page.locator('.composer').last());
     expect(narrow.x + narrow.width).toBeLessThanOrEqual(column.x + column.width + 40);
     await dock(page).getByRole('button', { name: 'End call', exact: true }).click();
     await page.getByRole('button', { name: 'Resume conversation', exact: true }).waitFor();

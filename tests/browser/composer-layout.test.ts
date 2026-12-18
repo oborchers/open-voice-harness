@@ -64,7 +64,7 @@ async function shot(page: Page, name: string) {
   if (screenshots) await page.screenshot({ path: join(screenshots, name) });
 }
 
-test('the composer field spans the width, send stays right and the target is readable', async () => {
+test('the composer is one row, send stays right at the end of the field and the target is readable', async () => {
   const cwd = mkdtempSync(join(tmpdir(), 'ovh-browser-composer-'));
   const home = join(cwd, 'home');
   mkdirSync(home);
@@ -89,12 +89,16 @@ test('the composer field spans the width, send stays right and the target is rea
       const text = (await field.boundingBox())!;
       const send = await box(page, 'Send');
       const plus = await box(page, 'Add attachment');
-      expect(text.width).toBeGreaterThan(frame.width - 24);
+      expect(text.width).toBeGreaterThan(frame.width - 4 * 44 - 24);
       expect(send.x + send.width).toBeGreaterThan(frame.x + frame.width - 16);
       expect(send.x).toBeGreaterThan(plus.x);
-      expect(send.y).toBeGreaterThanOrEqual(text.y + text.height - 1);
+      expect(Math.abs(send.y + send.height - (text.y + text.height))).toBeLessThan(16);
       await shot(page, `home-long-${tag}.png`);
+      const tall = (await field.boundingBox())!;
       await field.fill('Hi');
+      const oneLine = (await field.boundingBox())!;
+      expect(oneLine.height).toBeLessThan(60);
+      expect(tall.height).toBeGreaterThan(oneLine.height + 20);
       const short = await box(page, 'Send');
       expect(short.x + short.width).toBeGreaterThan(frame.x + frame.width - 16);
       await field.fill('A long message that needs several lines in the narrow field. '.repeat(4));
@@ -104,8 +108,9 @@ test('the composer field spans the width, send stays right and the target is rea
       await page.keyboard.press('Escape');
 
       await page.getByRole('button', { name: 'Model and reasoning' }).click();
-      await page.getByRole('tab', { name: 'Messages' }).waitFor();
-      await page.getByRole('tab', { name: 'Calls' }).click();
+      // Typed text goes to the text model, so Text is open and Call is one line.
+      await page.getByRole('button', { name: 'Show call settings' }).waitFor();
+      await page.getByRole('button', { name: 'Show call settings' }).click();
       await shot(page, `model-calls-${tag}.png`);
       await page.keyboard.press('Escape');
 
@@ -123,20 +128,11 @@ test('the composer field spans the width, send stays right and the target is rea
         mimeType: 'text/plain',
         buffer: Buffer.from('hello'),
       });
-      const note = page.getByText(
-        'With an attachment, this message goes to the text model, not into the call.',
-      );
-      await note.waitFor();
-      expect(await note.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+      expect(await page.getByText('this message goes to the text model').count()).toBe(0);
       expect(await field.getAttribute('placeholder')).toBe('Message');
       const model = page.getByRole('button', { name: 'Model and reasoning' });
       expect(await model.innerText()).toContain('Text ·');
-      expect(
-        await model
-          .locator('span')
-          .first()
-          .evaluate((node) => node.scrollWidth <= node.clientWidth),
-      ).toBe(true);
+      expect((await box(page, 'Model and reasoning')).width).toBeLessThan(50);
       await shot(page, `call-image-${tag}.png`);
       await page.getByRole('button', { name: 'End call', exact: true }).click();
       await page.getByRole('button', { name: 'Resume conversation', exact: true }).waitFor();
