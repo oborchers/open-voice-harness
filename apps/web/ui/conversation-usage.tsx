@@ -158,6 +158,39 @@ function UsageDetails({ usage, failed }: Reading) {
   );
 }
 
+/** The total first, then the three largest items. Everything else is under Details. */
+function UsageSummary({ usage }: { usage: ConversationUsage }) {
+  const total = usage.costs.knownUsd;
+  const lines = usage.costs.totals
+    .filter((group) => group.pricedSamples > 0)
+    .map((group) => ({
+      label: [sources.get(group.source) ?? 'Other usage', group.model].filter(Boolean).join(' · '),
+      amount: group.estimatedUsd + group.reportedUsd,
+    }))
+    .sort((a, b) => b.amount - a.amount)
+    .slice(0, 3);
+  return (
+    <div>
+      <p className="text-3xl font-semibold tabular-nums" aria-label="Total cost">
+        {total === null || total === undefined ? 'Unavailable' : money(total)}
+      </p>
+      {lines.length > 0 && (
+        <ul className="mt-2">
+          {lines.map((line) => (
+            <li
+              key={line.label}
+              className="flex justify-between gap-3 border-t border-line py-2 tabular-nums"
+            >
+              <span className="min-w-0 wrap-anywhere">{line.label}</span>
+              <span className="shrink-0 font-medium">{money(line.amount)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function UsageTotals({ usage, elapsed }: { usage: ConversationUsage; elapsed: number }) {
   const amount = usage.costs.knownUsd;
   return (
@@ -199,7 +232,7 @@ export function UsageArea({
   return (
     <SideArea title="Usage" narrow={narrow} close={close}>
       <div className="space-y-3 text-sm">
-        {usage && <UsageTotals usage={usage} elapsed={elapsed} />}
+        {usage && <UsageSummary usage={usage} />}
         {reading.failed && (
           <p className="text-muted">{usage ? 'Last available reading' : 'Unavailable'}</p>
         )}
@@ -208,6 +241,7 @@ export function UsageArea({
           <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-medium [&::-webkit-details-marker]:hidden">
             Details
           </summary>
+          {usage && <UsageTotals usage={usage} elapsed={elapsed} />}
           <div
             role="region"
             aria-label="Usage breakdown"
