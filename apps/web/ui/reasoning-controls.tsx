@@ -243,22 +243,22 @@ function CompactReasoning({
     { value: custom, label: 'Enter a custom model ID…' },
   ];
   const profileEffort = adapter.defaults[effort.key];
-  const effective = String(
-    adapter.overrides[effort.key] ??
-      (profileEffort === undefined || profileEffort === providerDefault
-        ? knownDefault(effort, modelValue)
-        : profileEffort),
+  const shownDefault = String(
+    profileEffort === undefined || profileEffort === providerDefault
+      ? knownDefault(effort, modelValue)
+      : profileEffort,
   );
+  const effective = String(adapter.overrides[effort.key] ?? shownDefault);
   const listedEfforts = effort.options ?? [];
+  const labelOf = (value: string) =>
+    value === providerDefault ? 'Provider default' : effortLabel(value);
   const efforts = [
-    ...(listedEfforts.some(({ value }) => value === effective)
-      ? []
-      : [{ value: effective, label: effective === providerDefault ? 'Provider default' : effortLabel(effective) }]),
+    ...[effective, shownDefault]
+      .filter((value, at, all) => all.indexOf(value) === at)
+      .filter((value) => !listedEfforts.some((option) => option.value === value))
+      .map((value) => ({ value, label: labelOf(value) })),
     ...listedEfforts.map(({ value, label }) => ({ value, label })),
-  ].map((option) => {
-    const unsupported = !allowed(effort, modelValue, option.value);
-    return { ...option, disabled: unsupported && option.value !== effective };
-  });
+  ].map((option) => ({ ...option, disabled: !allowed(effort, modelValue, option.value) }));
   return (
     <div className="space-y-3">
       <PanelField title="Model">
@@ -295,8 +295,8 @@ function CompactReasoning({
           change={(value) =>
             saveReasoning(
               settings,
-              // The saved default is not stored as a choice of its own.
-              { effort: value === String(profileEffort) ? inherit : value },
+              // The shown default is not stored as a choice of its own.
+              { effort: value === shownDefault ? inherit : value },
               save,
             )
           }

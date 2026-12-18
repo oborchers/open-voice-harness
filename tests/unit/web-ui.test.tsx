@@ -6015,7 +6015,7 @@ test('Home offers the thinking level and saves it with the new conversation', as
   await click('Model and reasoning');
   expect(page()).toContain('Thinking');
   expect(page()).not.toContain('Use default');
-  expect(reasonSelect('Text thinking').textContent).toContain('Medium');
+  expect(reasonSelect('Text thinking').textContent).toContain('Low');
   await chooseFrom(reasonSelect('Text thinking'), 'high');
   expect(efforts).toEqual([]);
   expect(f.writes).toEqual([]);

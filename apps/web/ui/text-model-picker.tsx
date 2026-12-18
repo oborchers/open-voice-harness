@@ -50,8 +50,8 @@ export function pickerSelection(preferences: LivePreferences) {
   const efforts = current ? (current.efforts ?? []) : effortsOf(preferences, model);
   const defaultEffort = current
     ? current.defaultEffort
-    : (connectionChoice(preferences, model)?.defaultEffort ??
-      (model === connection?.model ? connection?.inheritedEffort : undefined));
+    : ((model === connection?.model ? connection?.inheritedEffort : undefined) ??
+      connectionChoice(preferences, model)?.defaultEffort);
   const effortOverride = current ? current.reasoningEffort : (choice.pendingEffort ?? undefined);
   return {
     choice,
@@ -163,9 +163,10 @@ function ModelOptions({ selection }: { selection: Selection }) {
   const { choice, model, defaultModel, selectable, options } = selection;
   const shown = selectable ? options : [];
   const choices = [
-    ...(model && !shown.some((option) => option.model === model)
-      ? [{ model, label: modelName(options, model) }]
-      : []),
+    ...[model, defaultModel]
+      .filter((known, at, all): known is string => !!known && all.indexOf(known) === at)
+      .filter((known) => !shown.some((option) => option.model === known))
+      .map((known) => ({ model: known, label: modelName(options, known) })),
     ...shown,
   ].map(({ model: value, label }) => ({ value, label }));
   return (
@@ -199,7 +200,7 @@ function EffortOptions({ selection }: { selection: Selection }) {
         hideLabel
         label="Text thinking"
         value={value}
-        options={effort ? options : [{ value: providerDefault, label: 'Provider default' }, ...options]}
+        options={defaultEffort ? options : [{ value: providerDefault, label: 'Provider default' }, ...options]}
         change={(next) =>
           void choice.chooseEffort(next === providerDefault || next === defaultEffort ? null : next)
         }
