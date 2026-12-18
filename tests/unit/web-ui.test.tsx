@@ -2731,6 +2731,27 @@ for (const background of ['unchecked', 'summary unavailable', 'other adapter una
   });
 }
 
+test('Calls still offers retry when the selected adapter catalog is unavailable', async () => {
+  const app = fakes();
+  reasoningFixture(app);
+  const read = app.ports.api.liveSettings.bind(app.ports.api);
+  app.ports.api.liveSettings = async (catalog) => {
+    const settings = structuredClone(await read(false));
+    settings.typedInput = { direct: false, model: 'text-default', selectable: true };
+    settings.adapters[0]!.catalog = catalog ? 'unavailable' : 'unchecked';
+    const roles = roleSettings();
+    roles.dispatcher!.catalog = catalog ? 'ready' : 'unchecked';
+    settings.modelRoles = roles;
+    return settings;
+  };
+  await render(app);
+  await click('Model and reasoning');
+  expect(page()).not.toContain('Model list unavailable');
+  await click('Calls');
+  expect(page()).toContain('The model list is unavailable.');
+  expect(named('Retry model list')).toBeDefined();
+});
+
 test('the start button shows the next call model, changes it in place and still starts in one tap', async () => {
   const app = fakes();
   const f = reasoningFixture(app);
