@@ -1138,7 +1138,12 @@ test('a forwarded call carries at most ten attachments, the newest ones', async 
 }, 10000);
 
 test('outside a voice call, a forwarded call only names images shared since the last answer', async () => {
-  const app = setup({ immediate: true }, 'http', undefined, 'diagnostic_context=true');
+  const app = setup(
+    { immediate: true, expectClientTasks: false },
+    'http',
+    undefined,
+    'diagnostic_context=true',
+  );
   await app.runtime.mcp.discover('sessions');
   send(app, [await upload(app, 0)]);
   send(app, [], 'assistant');
