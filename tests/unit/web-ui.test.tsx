@@ -179,10 +179,8 @@ test('conversation usage preserves the amount and billing route of a new source'
     });
   await render(app);
   await click('Start conversation');
-  await click('More');
-  expect(
-    document.querySelector('[role="dialog"][aria-label="Call time and cost"]')?.textContent,
-  ).toContain('Direct cost');
+  await click('Usage');
+  expect(document.querySelector('aside[aria-label="Usage"]')?.textContent).toContain('Direct cost');
   const breakdown = document.querySelector('[aria-label="Usage breakdown"]');
   expect(breakdown?.textContent).toContain('Other usage');
   expect(breakdown?.textContent).toContain('Billed separately by agent');
@@ -221,7 +219,7 @@ test('usage refresh waits for visibility, preserves the last reading on network 
   };
   await render(app);
   await click('Start conversation');
-  await click('More');
+  await click('Usage');
   expect(page()).toContain('Loading conversation usage');
   expect(requests).toBe(0);
   visible = true;
@@ -294,7 +292,7 @@ test('partial usage keeps recorded time, tiny amounts, measured zero and gaps di
     });
   await render(app);
   await click('Start conversation');
-  await click('More');
+  await click('Usage');
   expect(page()).toContain('All calls here0:42 recorded');
   expect(page()).toContain('Estimated <');
   expect(page()).toContain('(partial)');
@@ -609,8 +607,10 @@ test('start, interrupt and end run one call and failures are explained', async (
   expect(page()).toContain('Listening');
   expect(page()).toContain('Speak after the tone.');
   expect(named('Resume conversation')).toBeUndefined();
-  expect(named('Interrupt')).toBeUndefined();
+  // The key keeps its place; it is inactive while nothing plays.
+  expect((get('Interrupt') as HTMLButtonElement).disabled).toBe(true);
   await push(() => app.playing(true));
+  expect((get('Interrupt') as HTMLButtonElement).disabled).toBe(false);
   await click('Interrupt');
   await click('End call');
   expect(app.log.filter((line) => line === 'stop' || line === 'finish')).toEqual([
@@ -989,7 +989,7 @@ test('a start can be cancelled before the microphone is allowed', async () => {
   app.gate = new Promise<void>((resolve) => (allow = resolve));
   await click('Start conversation');
   expect(page()).toContain('Connecting');
-  expect(named('Interrupt')).toBeUndefined();
+  expect((get('Interrupt') as HTMLButtonElement).disabled).toBe(true);
   expect(named('Mute microphone')).toBeUndefined();
   await click('Cancel');
   await push(allow);
@@ -1739,9 +1739,9 @@ test('conversation files group exact references, keep their sources, and recover
   };
   await render(app);
   await click('Import test');
-  expect(named('Files (3)')).toBeUndefined();
+  expect((get('Files, None yet') as HTMLButtonElement).disabled).toBe(true);
   await click('Release notes');
-  await click('Files (3)');
+  await click('Files, 3 in this conversation');
   const list = document.querySelector('[aria-label="Conversation files"]')!;
   expect(list.querySelectorAll('li')).toHaveLength(3);
   expect(list.textContent).toContain('Reference only');
@@ -1749,10 +1749,8 @@ test('conversation files group exact references, keep their sources, and recover
   expect(downloads).toEqual([]);
   await click('Go to message 1 for Proposal.pdf');
   expect(document.activeElement?.textContent).toContain('First proposal');
-  await click('Files (3)');
   await click('Go to message 102 for Proposal.pdf');
   expect(document.activeElement?.closest('details')?.id).toBe(`tool-${callId}`);
-  await click('Files (3)');
   app.ports.api.downloadAttachment = (owner, upload) => {
     expect(owner).toBe(id);
     return upload.endsWith('1')
@@ -1766,12 +1764,12 @@ test('conversation files group exact references, keep their sources, and recover
   expect(downloads).toEqual(['Proposal.pdf']);
 
   app.fail.add('view');
-  await click('Refresh file status');
+  await click('Refresh');
   expect(page()).toContain('Showing the last known status.');
   expect(list.querySelectorAll('li')).toHaveLength(3);
   expect(list.firstElementChild?.textContent).toContain('Missing');
   app.fail.delete('view');
-  await click('Refresh file status');
+  await click('Refresh');
   expect(page()).not.toContain('Showing the last known status.');
   expect(list.firstElementChild?.textContent).toContain('Available');
   expect(app.log.filter((line) => /^(resume|start|finish)/u.test(line))).toEqual([]);
@@ -1826,12 +1824,10 @@ test('file status refreshes on return and an interrupted download can retry the 
 
   await render(app);
   await click('Release notes');
+  // The list is its own area now; the conversation carries no file list.
+  expect(document.querySelector('[aria-label="Conversation files"]')).toBeNull();
+  await click('Files, 2 in this conversation');
   expect(page()).toContain('Status not checked');
-  const details = get('Files (2)').closest('details')!;
-  await push(() => {
-    details.open = true;
-    details.dispatchEvent(new Event('toggle'));
-  });
   const before = reads;
   await push(pageChanged);
   expect(reads).toBe(before);
@@ -1852,10 +1848,7 @@ test('file status refreshes on return and an interrupted download can retry the 
   expect(downloads).toBe(2);
   expect(page()).toContain('Access denied');
   expect(get(download).getAttribute('aria-disabled')).toBe('true');
-  await push(() => {
-    details.open = false;
-    details.dispatchEvent(new Event('toggle'));
-  });
+  await click('Close files');
   const closed = reads;
   await push(pageChanged);
   expect(reads).toBe(closed);
@@ -1884,9 +1877,14 @@ test('side bars collapse and the theme choice persists', async () => {
   expect(app.env.values.get('ovh.tasks')).toBe('true');
   await click('Tasks');
   expect(app.env.values.get('ovh.tasks')).toBe('false');
-  await click('Use dark theme');
+  // Light and dark moved to Settings, where it is rarely needed.
+  expect(named('Use dark theme')).toBeUndefined();
+  await openMenu(get('Settings'));
+  await click('Voice and preferences');
+  await click('Device');
+  await chooseFrom(get('Theme'), 'dark');
   expect(app.env.dark).toBe(true);
-  await click('Use light theme');
+  await chooseFrom(get('Theme'), 'light');
   expect(app.env.values.get('ovh.theme')).toBe('light');
 });
 test('narrow screens use drawers that close after a choice', async () => {
@@ -1897,9 +1895,10 @@ test('narrow screens use drawers that close after a choice', async () => {
   await click('Release notes');
   expect(named('New conversation')).toBeUndefined();
   expect(page()).toContain('Write the notes');
+  await openMenu(get('More'));
   await click('Tasks');
   expect(page()).toContain('No tasks yet');
-  await click('Close tasks');
+  await click('Back');
   expect(page()).not.toContain('No tasks yet');
   await push(() => {
     app.env.queries.delete(narrowQuery);
@@ -5304,12 +5303,15 @@ test('the header carries no title and a running call shows its duration once', a
   // The title opens the history: it comes before the transcript in the same scrolling area.
   expect(title.compareDocumentPosition(log) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(title.closest('header')).toBeNull();
-  // One trigger, in the dock while the call runs here.
-  const triggers = () => all().filter((n) => n.getAttribute('aria-label') === 'More');
-  expect(triggers()).toHaveLength(1);
-  expect(triggers()[0]!.closest('section[aria-label="Current call"]')).not.toBeNull();
-  expect(named('Call time and cost')).toBeUndefined();
-  await click('More');
+  // The call time sits in the header; the call bar has no status line.
+  const durations = document.querySelectorAll('[aria-label="Call duration"]');
+  expect(durations).toHaveLength(1);
+  expect(durations[0]!.closest('header')).not.toBeNull();
+  expect(durations[0]!.textContent).toBe('0:30');
+  // Interrupt keeps its place in the call bar and the areas live in the header.
+  expect(dockAction('Interrupt')).toBeDefined();
+  expect(dockAction('More')).toBeUndefined();
+  await click('Usage');
   expect(page()).toContain('0:12');
   expect(document.querySelectorAll('[aria-label="Call duration"]')).toHaveLength(1);
   expect(page()).not.toContain('Total call time');
@@ -5317,7 +5319,7 @@ test('the header carries no title and a running call shows its duration once', a
   expect(page()).not.toContain('Your call is in another conversation');
 });
 
-test('the conversation menu in the head copies the link, renames, downloads and opens the details', async () => {
+test('the conversation menu in the head copies the link, renames and downloads', async () => {
   const app = fakes();
   const downloads: string[] = [];
   app.env.download = (_file, name) => downloads.push(name);
@@ -5355,13 +5357,7 @@ test('the conversation menu in the head copies the link, renames, downloads and 
   await click('Save');
   expect(app.log).toContain('rename');
   expect(document.querySelector('h1')?.textContent).toBe('Print run');
-  await menu('Call time and cost');
-  const details = () => document.querySelector('[role="dialog"][aria-label="Call time and cost"]');
-  expect(details()).not.toBeNull();
-  await push(() =>
-    details()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
-  );
-  expect(details()).toBeNull();
+  expect(named('Call time and cost')).toBeUndefined();
 });
 
 test('the call bar distinguishes an archived search hit from a same-title active call', async () => {

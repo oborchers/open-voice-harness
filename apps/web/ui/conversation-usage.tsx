@@ -1,10 +1,7 @@
-import { Timer } from 'lucide-react';
-import { Popover } from 'radix-ui';
 import { useEffect, useState } from 'react';
-import type { ReactNode } from 'react';
 import type { ConversationUsage, ConversationUsageGroup } from '@ovh/core/contracts';
 import { ApiError } from '../platform/api';
-import { Button } from './button';
+import { SideArea } from './side-area';
 import { clockDuration, useElapsedSeconds } from './active-call';
 import type { Ports } from './hooks';
 import { money, usageGaps } from './usage-display';
@@ -177,26 +174,21 @@ function UsageTotals({ usage, elapsed }: { usage: ConversationUsage; elapsed: nu
   );
 }
 
-export function ConversationDetails({
+/** Usage is a side area like Inbox and Tasks: time and direct cost of the conversation. */
+export function UsageArea({
   ports,
   id,
   calling,
   revision,
-  compact = false,
-  open,
-  onOpenChange,
-  trigger,
+  narrow,
+  close,
 }: {
   ports: Ports;
   id: string;
   calling: boolean;
   revision: string;
-  /** An icon alone, for a row that has no room for words. */
-  compact?: boolean;
-  /** Replaces the button, for a place that has its own control. */
-  trigger?: ReactNode;
-  open?: boolean;
-  onOpenChange?: (open: boolean) => void;
+  narrow: boolean;
+  close: () => void;
 }) {
   const reading = useConversationUsage(ports, id, calling, revision);
   const usage = reading.usage;
@@ -205,46 +197,20 @@ export function ConversationDetails({
     usage?.time.active && !reading.failed ? reading.observedAt : undefined,
   );
   return (
-    <Popover.Root
-      {...(open === undefined ? {} : { open })}
-      {...(onOpenChange ? { onOpenChange } : {})}
-    >
-      <Popover.Trigger asChild>
-        {trigger ?? (
-          <Button
-            size={compact ? 'icon' : 'sm'}
-            variant="ghost"
-            className="shrink-0 text-muted focus-visible:outline-2 focus-visible:outline-accent"
-            aria-label="Call time and cost"
-            title="Call time and cost"
-          >
-            <Timer className="size-4" aria-hidden="true" />
-            {!compact && <span aria-hidden="true">Call time and cost</span>}
-          </Button>
+    <SideArea title="Usage" narrow={narrow} close={close}>
+      <div className="space-y-3 text-sm">
+        {usage && <UsageTotals usage={usage} elapsed={elapsed} />}
+        {reading.failed && (
+          <p className="text-muted">{usage ? 'Last available reading' : 'Unavailable'}</p>
         )}
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Content
-          align="end"
-          sideOffset={6}
-          collisionPadding={12}
-          aria-label="Call time and cost"
-          className="z-[60] max-h-[min(26rem,70dvh)] w-[min(24rem,calc(100vw-1.5rem))] space-y-3 overflow-auto rounded-2xl border border-line bg-raise p-4 text-sm text-ink shadow-lg"
+        <div
+          role="region"
+          aria-label="Usage breakdown"
+          className="text-muted focus-visible:outline-2 focus-visible:outline-accent"
         >
-          <h2 className="font-semibold">Call time and cost</h2>
-          {usage && <UsageTotals usage={usage} elapsed={elapsed} />}
-          {reading.failed && (
-            <p className="text-muted">{usage ? 'Last available reading' : 'Unavailable'}</p>
-          )}
-          <div
-            role="region"
-            aria-label="Usage breakdown"
-            className="text-muted focus-visible:outline-2 focus-visible:outline-accent"
-          >
-            <UsageDetails {...reading} />
-          </div>
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover.Root>
+          <UsageDetails {...reading} />
+        </div>
+      </div>
+    </SideArea>
   );
 }

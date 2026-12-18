@@ -1,5 +1,5 @@
-import { Ellipsis, Mic, MicOff, PhoneOff, Play, Square, Volume2, VolumeX } from 'lucide-react';
-import type { ComponentProps, ElementType, ReactNode } from 'react';
+import { Mic, MicOff, PhoneOff, Play, Square, Volume2, VolumeX } from 'lucide-react';
+import type { ComponentProps, ElementType } from 'react';
 import type { BrowserEnv } from '../platform/browser';
 import { CallElapsed, clockDuration, useElapsedSeconds } from './active-call';
 import type { DisplayedCall, useActiveCall } from './active-call';
@@ -52,7 +52,46 @@ function DockKey({ label, text, icon: Icon, tone, className, ...props }: KeyProp
   );
 }
 
-function DockStatus({
+/**
+ * The call time in the header, next to the side bar button. While the call connects it reads
+ * "Connecting…". The call bar itself carries no status line.
+ */
+export function CallClock({
+  model,
+  status,
+  env,
+}: {
+  model: DockModel;
+  status: Reading;
+  env: BrowserEnv;
+}) {
+  const { call } = model;
+  if (model.ending)
+    return (
+      <span className="px-2 text-sm text-muted" role="timer">
+        Ending…
+      </span>
+    );
+  if (model.phase === 'connecting')
+    return (
+      <span className="px-2 text-sm text-muted" role="timer">
+        Connecting…
+      </span>
+    );
+  if (!call) return null;
+  return (
+    <span className="px-2 text-sm" role="timer">
+      <CallElapsed env={env} reading={status} seconds={call.durationSeconds} />
+    </span>
+  );
+}
+
+/**
+ * Only a fact that changes what the person does appears here: a warning, a muted microphone
+ * or a call that another device holds. A normal call shows nothing, and a screen reader hears
+ * the state.
+ */
+function DockNote({
   model,
   status,
   env,
@@ -64,26 +103,27 @@ function DockStatus({
   reloading: boolean;
 }) {
   const { call, label, note, warn, local } = model;
+  const visible = warn || note !== undefined || reloading || !local;
   return (
-    <div className="call-dock-status">
-      <i
-        aria-hidden="true"
-        className={cn(
-          'call-dock-dot',
-          warn && 'is-warn',
-          model.phase === 'connecting' && 'is-wait',
-        )}
-      />
+    <div className={visible ? 'call-dock-status' : 'sr-only'}>
+      {visible && (
+        <i
+          aria-hidden="true"
+          className={cn(
+            'call-dock-dot',
+            warn && 'is-warn',
+            model.phase === 'connecting' && 'is-wait',
+          )}
+        />
+      )}
       <span role="status" className="call-dock-label">
         {label}
       </span>
-      {note && <span className="text-muted">{note}</span>}
-      {reloading ? (
-        <ReloadCountdown env={env} status={status} />
-      ) : (
-        call && <CallElapsed env={env} reading={status} seconds={call.durationSeconds} />
+      {visible && note && <span className="text-muted">{note}</span>}
+      {reloading && <ReloadCountdown env={env} status={status} />}
+      {visible && call && !local && (
+        <span className="text-muted">{call.device ?? 'Elsewhere'}</span>
       )}
-      {call && !local && <span className="text-muted">{call.device ?? 'Elsewhere'}</span>}
     </div>
   );
 }
@@ -143,24 +183,21 @@ function CallKeys({ model, ws }: { model: DockModel; ws: Workspace }) {
   );
 }
 
-function Controls({
-  model,
-  ws,
-  details,
-  end,
-}: {
-  model: DockModel;
-  ws: Workspace;
-  details: ((trigger: ReactNode) => ReactNode) | undefined;
-  end: () => void;
-}) {
+function Controls({ model, ws, end }: { model: DockModel; ws: Workspace; end: () => void }) {
   const connecting = model.phase === 'connecting';
   const { ending } = model;
   return (
     <div role="group" aria-label="Call controls" className="call-dock-keys">
       <div className="call-dock-main">
         <CallKeys model={model} ws={ws} />
-        {details?.(<DockKey label="More" text="More" icon={Ellipsis} />)}
+        {/* Always here, where More used to be. Inactive while nothing plays. */}
+        <DockKey
+          label="Interrupt"
+          text="Interrupt"
+          icon={Square}
+          disabled={!model.speaking}
+          onClick={() => ws.call.stopPlayback()}
+        />
       </div>
       <DockKey
         label={connecting ? 'Cancel' : 'End call'}
@@ -183,15 +220,12 @@ export function CallDock({
   status,
   ws,
   env,
-  details,
   requests,
 }: {
   model: DockModel;
   status: Reading;
   ws: Workspace;
   env: BrowserEnv;
-  /** The time and cost of the call's conversation, opened from a trigger. */
-  details: ((trigger: ReactNode) => ReactNode) | undefined;
   /** Opens the requests that wait in the call's conversation, from a view that does not show them. */
   requests: { label: string; open: () => void } | undefined;
 }) {
@@ -201,22 +235,12 @@ export function CallDock({
     <section aria-label="Current call" className="call-dock" data-phase={model.phase}>
       <div className="call-dock-inner">
         <div className="call-dock-line">
-          <DockStatus
+          <DockNote
             model={model}
             status={status}
             env={env}
             reloading={model.local && ws.state.status === 'reload_resume'}
           />
-          {model.speaking && (
-            <Button
-              className="call-dock-stop"
-              aria-label="Interrupt"
-              onClick={() => ws.call.stopPlayback()}
-            >
-              <Square className="size-4" aria-hidden="true" />
-              <span>Interrupt</span>
-            </Button>
-          )}
         </div>
         {elsewhere && conversationId && (
           <p className="call-dock-where">
@@ -225,12 +249,7 @@ export function CallDock({
             {requests && <Button onClick={requests.open}>{requests.label}</Button>}
           </p>
         )}
-        <Controls
-          model={model}
-          ws={ws}
-          details={details}
-          end={() => finishCall(call, status, ws, model.local)}
-        />
+        <Controls model={model} ws={ws} end={() => finishCall(call, status, ws, model.local)} />
       </div>
       {failed && (
         <p role="alert" className="call-dock-alert">

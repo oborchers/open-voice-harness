@@ -11,7 +11,6 @@ import { threadItemTarget, type ThreadItem } from '../state/thread';
 import { groupToolCalls, type ThreadRow } from '../state/tool-groups';
 import type { BrowserEnv } from '../platform/browser';
 import { AssistantMessage, focusTranscriptItem, MessageEnv, UserMessage } from './message';
-import { ConversationFiles } from './conversation-files';
 import type { Ports } from './hooks';
 import type { Workspace } from './workspace';
 
@@ -160,9 +159,6 @@ export function Thread({
     <MessageEnv.Provider value={env}>
       <AssistantRuntimeProvider runtime={runtime}>
         <ThreadPrimitive.Root className="flex min-h-0 flex-1 flex-col">
-          {conversation && (
-            <ConversationFiles {...files} ports={ports} conversation={conversation} items={items} />
-          )}
           <ThreadPrimitive.Viewport
             className="fade-top min-h-0 flex-1 overflow-y-auto px-4"
             scrollToBottomOnInitialize={!openingResult}

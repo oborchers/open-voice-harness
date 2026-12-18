@@ -4,6 +4,10 @@
 
 ### Changed
 
+- The call bar keeps every key in place. **Interrupt** is always there, where **More** was, and is inactive while nothing plays. The status line is gone: the call time sits in the header next to the sidebar button ("Connecting…" while the call connects), and a note appears only for a warning, a muted microphone or a call on another device.
+- **More** moves to the header. On a phone it opens Inbox (with the unread count), Tasks, Files and Usage; on a desktop each has its own icon. Each area is the same component: a head with Back (phone) or Close, a title and at most one action. On a phone an area is a full page.
+- The file list leaves the conversation. **Files** is its own area, and **Usage** (call time and cost) replaces the popover on the call bar and the head menu.
+- The light and dark theme moves from the header to **Settings > Device**, with the choice "Same as device".
 - Inbox entries become read at the revision the voice or text model accepts or retrieves through a tool, regardless of speaker settings or playback.
 - The inbox splits into **New** and **Read**, with the categories beneath and a count on each. The server filters before it pages (`readState=unread|read` on `GET /v1/inbox`), so a page is never empty while later pages match. `GET /v1/inbox/status` adds `counts` per category, and each number equals the fully loaded list. An entry you mark while it is open stays until you fold it. Earlier entries show as "Earlier item" in Read, and the conversation appears once per entry with its references under Details. A late change from a second device can still overwrite a newer one, as before.
 

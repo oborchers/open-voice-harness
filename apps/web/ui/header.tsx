@@ -1,93 +1,160 @@
-import type { Ref } from 'react';
+import type { ReactNode, Ref } from 'react';
 import type { AudioContext } from '@ovh/core/contracts';
+import { DropdownMenu } from 'radix-ui';
 import {
   CircleAlert,
+  Ellipsis,
+  FileText,
   Inbox,
   ListTree,
   LoaderCircle,
-  Moon,
   PanelLeft,
-  Sun,
+  Timer,
   Zap,
 } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import type { Board } from '../state/tasks';
-import { Button, IconButton } from './button';
+import { IconButton } from './button';
 import { cn } from './cn';
 import { Brand } from './logo';
 import { ContextRing } from './context-ring';
+import { optionItem } from './conversation-options';
+
+/** One side area, as the header offers it. */
+export interface HeaderArea {
+  open: boolean;
+  toggle: () => void;
+  /** A second line under the name, in the More menu. */
+  meta?: string | undefined;
+  /** A number on the entry. Only unread inbox items get one. */
+  count?: number | undefined;
+  /** The area has nothing to open. It stays in its place and becomes inactive. */
+  disabled?: boolean;
+  button?: Ref<HTMLButtonElement>;
+}
 
 export interface HeaderProps {
   conversationsButton?: Ref<HTMLButtonElement>;
-  tasksButton: Ref<HTMLButtonElement>;
-  inbox?: {
-    count?: number | undefined;
-    button: Ref<HTMLButtonElement>;
-    open: boolean;
-    narrow: boolean;
-    toggle: () => void;
-  };
+  inbox: HeaderArea | undefined;
+  tasks: HeaderArea & { waiting: boolean };
+  files: HeaderArea;
+  usage: HeaderArea;
+  /** The phone layout: the areas sit behind one More button. */
+  narrow: boolean;
+  moreButton?: Ref<HTMLButtonElement>;
+  /** The call time, or "Connecting…", next to the side bar button. */
+  clock: ReactNode;
   board: Board;
   otherActivity: { label: string; waiting: boolean } | undefined;
-  tasksOpen: boolean;
   context: AudioContext | null | undefined;
-  dark: boolean;
   autoApprove: boolean;
   /** The task panel or the transcript already says what waits. */
   quiet: boolean;
   /** Absent while the desktop side bar is already open. */
   showConversations: (() => void) | undefined;
   toggleTasks: () => void;
-  toggleTheme: () => void;
 }
 
-function InboxButton({ inbox }: { inbox: NonNullable<HeaderProps['inbox']> }) {
-  const props = { ref: inbox.button, 'aria-expanded': inbox.open, onClick: inbox.toggle };
-  const label = inbox.count === undefined ? 'Inbox' : `Inbox, ${inbox.count} unread`;
-  const icon = <Inbox className="size-4" aria-hidden="true" />;
-  const count =
-    inbox.count !== undefined && inbox.count > 0 ? (
-      <span className="text-xs font-semibold tabular-nums" aria-hidden="true">
-        {inbox.count}
-      </span>
-    ) : null;
-  return inbox.narrow ? (
-    <IconButton label={label} {...props}>
-      {icon}
-      {count}
-    </IconButton>
-  ) : (
-    <Button size="md" className="px-3" aria-label={label} {...props}>
-      {icon} Inbox{count}
-    </Button>
-  );
+const names = {
+  inbox: { name: 'Inbox', icon: Inbox },
+  tasks: { name: 'Tasks', icon: ListTree },
+  files: { name: 'Files', icon: FileText },
+  usage: { name: 'Usage', icon: Timer },
+} as const satisfies Record<string, { name: string; icon: LucideIcon }>;
+type AreaName = keyof typeof names;
+
+function areaLabel(key: AreaName, area: HeaderArea): string {
+  const { name } = names[key];
+  return area.meta ? `${name}, ${area.meta}` : name;
 }
 
-function TasksButton({ board, tasksButton, tasksOpen, toggleTasks }: HeaderProps) {
-  const count =
-    board.waiting ||
-    board.tasks.filter((task) => task.tone === 'running').length + board.voiceTools.length;
+function AreaButton({ area: key, ...props }: { area: AreaName } & HeaderProps) {
+  const area = props[key];
+  if (!area) return null;
+  const { icon: Icon } = names[key];
+  const count = area.count !== undefined && area.count > 0 ? area.count : undefined;
   return (
-    <Button
-      ref={tasksButton}
-      size="md"
-      className="px-3"
-      aria-label={tasksLabel(board, count)}
-      aria-expanded={tasksOpen}
-      onClick={toggleTasks}
+    <IconButton
+      {...(area.button ? { ref: area.button } : {})}
+      label={areaLabel(key, area)}
+      aria-expanded={area.open}
+      disabled={area.disabled === true}
+      onClick={area.toggle}
+      className="relative"
     >
-      <ListTree className="size-4" />
-      <span className="hidden sm:inline">Tasks</span>
-      {count > 0 && (
-        <span className={cn('text-xs font-semibold', board.waiting ? 'text-warn' : 'text-muted')}>
+      <Icon className="size-4" aria-hidden="true" />
+      {count !== undefined && (
+        <span
+          className="absolute top-1 right-0.5 min-w-4 rounded-full bg-accent px-1 text-center text-[0.625rem] font-semibold text-bg tabular-nums"
+          aria-hidden="true"
+        >
           {count}
         </span>
       )}
-    </Button>
+    </IconButton>
   );
 }
-function tasksLabel(board: Board, count: number): string {
-  if (board.waiting) return `Tasks, ${count} waiting for you`;
-  return count ? `Tasks, ${count} running` : 'Tasks';
+
+function MoreItem({ area: key, ...props }: { area: AreaName } & HeaderProps) {
+  const area = props[key];
+  if (!area) return null;
+  const { name, icon: Icon } = names[key];
+  return (
+    <DropdownMenu.Item
+      className={cn(optionItem, 'data-disabled:opacity-50')}
+      disabled={area.disabled === true}
+      onSelect={area.toggle}
+    >
+      <Icon aria-hidden="true" className="size-4 shrink-0" />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span>{name}</span>
+        {area.meta && <span className="text-xs text-muted">{area.meta}</span>}
+      </span>
+      {area.count !== undefined && area.count > 0 && (
+        <span className="text-xs font-semibold tabular-nums" aria-hidden="true">
+          {area.count}
+        </span>
+      )}
+    </DropdownMenu.Item>
+  );
+}
+
+/** On a phone: Inbox, Tasks, Files and Usage behind one button. Only unread inbox items get a number. */
+function More(props: HeaderProps) {
+  const unread = props.inbox?.count ?? 0;
+  const label = unread > 0 ? `More, ${unread} unread` : 'More';
+  return (
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger asChild>
+        <IconButton
+          {...(props.moreButton ? { ref: props.moreButton } : {})}
+          label={label}
+          className="relative"
+        >
+          <Ellipsis className="size-4" aria-hidden="true" />
+          {unread > 0 && (
+            <span
+              className="absolute top-1 right-0.5 min-w-4 rounded-full bg-accent px-1 text-center text-[0.625rem] font-semibold text-bg tabular-nums"
+              aria-hidden="true"
+            >
+              {unread}
+            </span>
+          )}
+        </IconButton>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          align="end"
+          className="z-50 min-w-52 rounded-xl border border-line bg-raise p-1 shadow-lg"
+        >
+          {props.inbox && <MoreItem area="inbox" {...props} />}
+          <MoreItem area="tasks" {...props} />
+          <MoreItem area="files" {...props} />
+          <MoreItem area="usage" {...props} />
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
 }
 
 function StatusLine({
@@ -131,17 +198,19 @@ function AutoApprove() {
 
 function HeaderControls(props: HeaderProps) {
   return (
-    <div className="col-start-3 flex max-w-[48vw] flex-wrap items-center justify-end gap-x-2 md:max-w-none md:flex-nowrap">
+    <div className="col-start-3 flex max-w-[48vw] flex-wrap items-center justify-end gap-x-1 md:max-w-none md:flex-nowrap">
       {props.autoApprove && <AutoApprove />}
       {props.context !== undefined && <ContextRing snapshot={props.context} />}
-      {props.inbox && !props.inbox.narrow && <InboxButton inbox={props.inbox} />}
-      <TasksButton {...props} />
-      <IconButton
-        label={props.dark ? 'Use light theme' : 'Use dark theme'}
-        onClick={props.toggleTheme}
-      >
-        {props.dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
-      </IconButton>
+      {props.narrow ? (
+        <More {...props} />
+      ) : (
+        <>
+          {props.inbox && <AreaButton area="inbox" {...props} />}
+          <AreaButton area="tasks" {...props} />
+          <AreaButton area="files" {...props} />
+          <AreaButton area="usage" {...props} />
+        </>
+      )}
     </div>
   );
 }
@@ -153,9 +222,9 @@ export function Header(props: HeaderProps) {
   return (
     <header className="shrink-0">
       <div className="grid min-h-14 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center px-2 py-1.5 md:flex md:gap-x-2 md:px-4">
-        {props.showConversations && (
-          <>
-            <div className="flex items-center justify-self-start">
+        {(props.showConversations || props.clock) && (
+          <div className="flex min-w-0 items-center justify-self-start">
+            {props.showConversations && (
               <IconButton
                 ref={props.conversationsButton}
                 label="Show conversations"
@@ -163,11 +232,11 @@ export function Header(props: HeaderProps) {
               >
                 <PanelLeft className="size-4" />
               </IconButton>
-              {props.inbox?.narrow && <InboxButton inbox={props.inbox} />}
-            </div>
-            <Brand className="col-start-2 justify-self-center" />
-          </>
+            )}
+            {props.clock}
+          </div>
         )}
+        {props.showConversations && <Brand className="col-start-2 justify-self-center" />}
         <span className="hidden flex-1 md:block" />
         {summary && !props.quiet && (
           <StatusLine label={summary} waiting={waiting} toggle={props.toggleTasks} />

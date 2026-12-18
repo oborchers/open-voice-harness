@@ -65,7 +65,7 @@ const sizes = [
 ];
 
 const dock = (page: Page) => page.getByRole('region', { name: 'Current call' });
-const keyNames = ['Mute microphone', 'Turn sound off', 'More', 'End call'];
+const keyNames = ['Mute microphone', 'Turn sound off', 'Interrupt', 'End call'];
 const rect = async (locator: ReturnType<Page['locator']>) => (await locator.boundingBox())!;
 const disc = (page: Page, name: string) =>
   dock(page).getByRole('button', { name, exact: true }).locator('.call-dock-disc');
@@ -80,7 +80,8 @@ const visibleHistory = (page: Page) =>
 async function start(page: Page) {
   await page.goto('/');
   await page.getByRole('button', { name: 'Start conversation', exact: true }).click();
-  await dock(page).getByText('Listening', { exact: true }).waitFor();
+  await dock(page).getByRole('button', { name: 'End call', exact: true }).waitFor();
+  await page.getByRole('timer').first().waitFor();
 }
 
 test('the call dock keeps its keys, the history and the field in reach at every size', async () => {
@@ -117,7 +118,7 @@ test('the call dock keeps its keys, the history and the field in reach at every 
       if (!keyboard && !landscape && phone) {
         for (const name of keyNames)
           expect((await rect(disc(page, name))).height).toBeGreaterThanOrEqual(60);
-        for (const word of ['Mute', 'Sound', 'More', 'End'])
+        for (const word of ['Mute', 'Sound', 'Interrupt', 'End'])
           expect(await dock(page).getByText(word, { exact: true }).isVisible()).toBe(true);
       }
       expect(await visibleHistory(page)).toBeGreaterThanOrEqual(200);
@@ -140,9 +141,11 @@ test('the call dock keeps its keys, the history and the field in reach at every 
         expect(Math.abs(inner.x - frame.x)).toBeLessThanOrEqual(1);
         expect(Math.abs(inner.x + inner.width - (frame.x + frame.width))).toBeLessThanOrEqual(1);
         expect(inner.y + inner.height).toBeLessThanOrEqual(frame.y);
-        const more = await rect(dock(page).getByRole('button', { name: 'More', exact: true }));
+        const interrupt = await rect(
+          dock(page).getByRole('button', { name: 'Interrupt', exact: true }),
+        );
         const end = await rect(dock(page).getByRole('button', { name: 'End call', exact: true }));
-        expect(end.x - (more.x + more.width)).toBeGreaterThanOrEqual(48);
+        expect(end.x - (interrupt.x + interrupt.width)).toBeGreaterThanOrEqual(48);
       }
       if (screenshots) await page.screenshot({ path: join(screenshots, `dock-${tag}.png`) });
       await dock(page).getByRole('button', { name: 'End call', exact: true }).click();

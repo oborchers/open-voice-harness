@@ -608,7 +608,9 @@ test('another signed-in browser can see and end exactly the call on the phone', 
     const onDesktop = banner(desktop);
     await onDesktop.getByText('Call in progress').waitFor();
     await onDesktop.getByText('iPhone', { exact: true }).waitFor();
-    await onDesktop
+    // The call time sits in the header, next to the side bar button.
+    await desktop
+      .locator('header')
       .getByLabel('Call duration')
       .filter({ hasNotText: /^0:00$/ })
       .waitFor();

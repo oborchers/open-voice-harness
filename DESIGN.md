@@ -31,13 +31,19 @@ One settings icon (sliders) sits in the same place on every screen: the start pa
 - Attaching a file switches the mark to "T". There is no sentence that explains it.
 - The call bar keeps its own buttons and does not hold model choices.
 
+### Call bar
+
+- Keys never change position: Mute, Sound, Interrupt, End. Interrupt is always there and is inactive while nothing plays. Resume audio is the only key that appears for a fault.
+- The bar has no status line. The call time sits in the header next to the sidebar button and reads "Connecting…" while the call connects. A note appears only when it changes a decision: a warning, a muted microphone, a call on another device.
+- No price in the call bar. Cost is in Usage.
+
 ### Side areas
 
-Inbox, Tasks, Files, Usage and Settings are one component. Only the content differs. This is documented here and built in DR-1641.
+Inbox, Tasks, Files, Usage and Settings are one component. Only the content differs.
 
 - **Head:** Back (on a phone) or Close, the title, and at most one main action such as "Mark all as read".
 - **List:** one row format: a title and exactly one meta line. Everything else is in the details.
 - **Details:** the detail view opens in the same area, not in a new one.
-- **Placement:** on a phone an area is a full page with Back. On a desktop it is a panel beside the conversation.
-- **Entry:** on a phone through "More" in the header, on a desktop through its own icons in the header. Settings is always at the bottom left of the sidebar.
+- **Placement:** on a phone an area is a full page with Back. On a desktop it is a panel beside the conversation. The conversation itself carries no file list.
+- **Entry:** on a phone through "More" in the header, on a desktop through its own icons in the header. Settings is always at the bottom left of the sidebar. The theme (same as device, light, dark) lives in Settings under Device, not in the header.
 - **Numbers:** only unread inbox items get a number, on a phone shown on "More". Tasks show "n running" in the menu.

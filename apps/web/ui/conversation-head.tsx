@@ -1,10 +1,7 @@
-import { Download, Link, Pencil, Timer } from 'lucide-react';
+import { Download, Link, Pencil } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
 import { useRef, useState } from 'react';
 import { ConversationOptions, optionItem } from './conversation-options';
-import { ConversationDetails } from './conversation-usage';
-import type { HomeAuth } from './home';
-import type { Ports } from './hooks';
 import { RenameDialog } from './rename-dialog';
 import type { Workspace } from './workspace';
 
@@ -17,15 +14,7 @@ const notices: Record<NonNullable<Notice>, string> = {
 };
 
 /** The few actions that belong to the conversation in view. */
-function HeadMenu({
-  ws,
-  id,
-  showDetails,
-}: {
-  ws: Workspace;
-  id: string;
-  showDetails: (() => void) | undefined;
-}) {
+function HeadMenu({ ws, id }: { ws: Workspace; id: string }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const openingDialog = useRef(false);
   const [renaming, setRenaming] = useState(false);
@@ -66,11 +55,6 @@ function HeadMenu({
         <DropdownMenu.Item className={optionItem} onSelect={() => void download()}>
           <Download aria-hidden="true" className="size-4 shrink-0" /> Download Markdown
         </DropdownMenu.Item>
-        {showDetails && (
-          <DropdownMenu.Item className={optionItem} onSelect={showDetails}>
-            <Timer aria-hidden="true" className="size-4 shrink-0" /> Call time and cost
-          </DropdownMenu.Item>
-        )}
       </ConversationOptions>
       {renaming && (
         <RenameDialog
@@ -91,41 +75,13 @@ function HeadMenu({
 }
 
 /** The name of the conversation, where its history begins. */
-export function ConversationHead({
-  ports,
-  ws,
-  auth,
-  activeConversation,
-}: {
-  ports: Ports;
-  ws: Workspace;
-  auth: HomeAuth;
-  activeConversation: string | undefined;
-}) {
+export function ConversationHead({ ws }: { ws: Workspace }) {
   const { viewed } = ws;
-  const [open, setOpen] = useState(false);
   if (!viewed) return null;
-  // While a call runs here, the call bar offers the details.
-  const details =
-    !ws.signInRequired &&
-    (auth === 'signed-in' || auth === 'none') &&
-    activeConversation !== viewed;
   return (
     <div className="flex flex-wrap items-start gap-x-2">
       <h1 className="min-w-0 flex-1 text-lg font-semibold wrap-anywhere">{ws.title}</h1>
-      {details && (
-        <ConversationDetails
-          key={`usage:${viewed}`}
-          ports={ports}
-          id={viewed}
-          calling={false}
-          compact
-          revision={ws.callStatusRevision}
-          open={open}
-          onOpenChange={setOpen}
-        />
-      )}
-      <HeadMenu ws={ws} id={viewed} showDetails={details ? () => setOpen(true) : undefined} />
+      <HeadMenu ws={ws} id={viewed} />
     </div>
   );
 }
