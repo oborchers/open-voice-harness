@@ -2707,9 +2707,12 @@ test('the start button shows the next call model, changes it in place and still 
   const app = fakes();
   const f = reasoningFixture(app);
   await render(app);
-  const next = () => named('Next call model and reasoning');
+  const next = () =>
+    [...document.querySelectorAll<HTMLElement>('button')].find((node) =>
+      node.textContent.startsWith('Next call ·'),
+    );
   expect(next()?.textContent).toContain('Next call · GPT-6 Luna');
-  await click('Next call model and reasoning');
+  await push(() => next()!.click());
   expect(page()).toContain('Saved for the voice connection. It applies to every new call');
   await chooseFrom(reasonSelect('Reasoning effort'), 'high');
   expect(f.saves.at(-1)).toEqual(changed({ responsesEffort: 'high' }));
@@ -2726,7 +2729,11 @@ test('the next call choice is absent when the connection offers no reasoning set
   const app = fakes();
   await render(app);
   expect(named('Start conversation')).toBeDefined();
-  expect(named('Next call model and reasoning')).toBeUndefined();
+  expect(
+    [...document.querySelectorAll('button')].some((node) =>
+      node.textContent.startsWith('Next call'),
+    ),
+  ).toBe(false);
 });
 
 test('the call composer keeps compatible reasoning model and effort choices separate from text', async () => {

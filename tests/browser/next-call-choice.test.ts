@@ -34,10 +34,10 @@ const providers: LiveSocketFactory = {
 };
 const screenshots = process.env['OVH_SCREENSHOT_DIR'];
 const sizes = [
-  { width: 390, height: 844 },
-  { width: 1440, height: 900 },
+  { width: 390, height: 844, effort: 'High' },
+  { width: 1440, height: 900, effort: 'Low' },
 ];
-const choice = 'Next call model and reasoning';
+const choice = /^Next call/;
 
 function simulatedMicrophone() {
   navigator.mediaDevices.getUserMedia = () =>
@@ -72,19 +72,19 @@ test('the start page shows the next call choice, saves a change and still starts
       await page.getByText('Saved for the voice connection.', { exact: false }).waitFor();
       await shot(page, `start-open-${tag}.png`);
       await page.getByRole('combobox', { name: 'Reasoning effort' }).click();
-      await page.getByRole('option', { name: 'High', exact: true }).click();
-      await page.getByRole('button', { name: choice }).filter({ hasText: 'High' }).waitFor();
+      await page.getByRole('option', { name: size.effort, exact: true }).click();
+      await page.getByRole('button', { name: choice }).filter({ hasText: size.effort }).waitFor();
       await shot(page, `start-changed-${tag}.png`);
       await page.keyboard.press('Escape');
       await page.reload();
-      await page.getByRole('button', { name: choice }).filter({ hasText: 'High' }).waitFor();
+      await page.getByRole('button', { name: choice }).filter({ hasText: size.effort }).waitFor();
       await page.getByRole('button', { name: 'Start conversation', exact: true }).click();
       await page.getByText('Listening', { exact: true }).waitFor();
       expect(await page.getByRole('button', { name: choice }).count()).toBe(0);
       await page.getByRole('button', { name: 'End call' }).click();
       await page.getByRole('button', { name: 'Resume conversation', exact: true }).waitFor();
       await shot(page, `resume-${tag}.png`);
-      await page.getByRole('button', { name: choice }).filter({ hasText: 'High' }).waitFor();
+      await page.getByRole('button', { name: choice }).filter({ hasText: size.effort }).waitFor();
       await page.close();
     }
   } finally {

@@ -25,11 +25,10 @@ export function NextCallChoice({
     >
       <Popover.Trigger
         type="button"
-        disabled={disabled || preferences.status.busy}
-        aria-label="Next call model and reasoning"
+        disabled={disabled}
         className="inline-flex min-h-11 min-w-0 max-w-full items-center gap-1.5 rounded-full px-3 py-1 text-sm font-medium text-muted hover:bg-soft hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"
       >
-        <span className="break-words">Next call · {label}</span>
+        <span className="min-w-0 [overflow-wrap:anywhere]">Next call · {label}</span>
         <ChevronDown className="size-4 shrink-0" aria-hidden="true" />
       </Popover.Trigger>
       <Popover.Portal>
