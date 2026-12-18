@@ -458,6 +458,16 @@ export type AudioControl =
  */
 export type LiveEvent =
   | {
+      type: "providerEvent";
+      providerGen: number;
+      eventType: string;
+      providerEventId?: string;
+      responseId?: string;
+      delegationId?: string;
+      status?: string;
+      providerTiming?: TranscriptTiming;
+    }
+  | {
       type: "rtc.startup";
       providerGen: number;
       phase:

@@ -1,6 +1,7 @@
-import { AttentionPlayback } from './attention-playback';
+import { AttentionPlayback, injectAttentionSnapshot } from './attention-playback';
 import { VoiceInterruption } from './voice-interruption';
-import { externalEnvelope, IdlePolicy, profileText, idleDefaults } from '@ovh/core';
+import { VoiceReplyWatchdog } from './voice-reply-watchdog';
+import { IdlePolicy, idleDefaults } from '@ovh/core';
 import type { Store } from '@ovh/core';
 import type {
   AudioPacket,
@@ -18,6 +19,7 @@ import type {
 export class VoiceIdle {
   private readonly delivery: AttentionPlayback | undefined;
   private readonly interruption: VoiceInterruption;
+  private readonly reply: VoiceReplyWatchdog;
   private readonly policy: IdlePolicy;
   private readonly settings: typeof idleDefaults;
   private cancel: (() => void) | undefined;
@@ -56,6 +58,10 @@ export class VoiceIdle {
       holdAttention?(): boolean;
     },
   ) {
+    this.reply = new VoiceReplyWatchdog({
+      ...options,
+      instruction: options.profile.strings['reply_recovery'],
+    });
     this.delivery = options.attention?.take
       ? new AttentionPlayback({
           attention: options.attention,
@@ -87,6 +93,7 @@ export class VoiceIdle {
     this.lastActivity = this.now();
     if (speaking !== undefined) this.speaking = speaking;
     this.interruption.activity(speaking);
+    this.reply.activity(speaking);
   }
   start(): void {
     this.close();
@@ -273,6 +280,7 @@ export class VoiceIdle {
     });
   }
   output(): void {
+    this.reply.output();
     this.outputPlaying = true;
     this.activity();
     if (this.wakeAt === undefined || this.firstAudio) return;
@@ -282,6 +290,7 @@ export class VoiceIdle {
     });
   }
   playback(control: AudioControl): void {
+    this.reply.playback(control);
     if (control.type === 'interruption_released') this.interruption.reset('released');
     if (control.type === 'media_output') {
       this.outputObserved = true;
@@ -306,6 +315,7 @@ export class VoiceIdle {
     this.options.store.recordEvent(this.options.id, `idle.${power}`, {});
   }
   away(): void {
+    this.reply.reset();
     this.activity(false);
     this.delivery?.disconnected();
     this.options.store.recordEvent(this.options.id, 'idle.away', {});
@@ -348,28 +358,10 @@ export class VoiceIdle {
       this.activity();
       return;
     }
-    const snapshot = o.attention?.snapshot();
-    if (!snapshot?.count) return;
-    const envelope = externalEnvelope(o.store, o.id, {
-      source: 'attention',
-      kind: 'state',
-      id: `attention_${this.now()}`,
-      time: new Date(this.now()).toISOString(),
-      text: snapshot.summary,
-    });
-    if (o.live.inject(envelope, 'silent') === false) return;
-    if (priority !== 'silent') this.announce(snapshot.count);
-    this.activity();
-  }
-  private announce(count: number): void {
-    const template = this.options.profile.strings['attention'];
-    if (template)
-      this.options.live.inject(
-        profileText(template.replaceAll('{count}', String(count))),
-        'spoken',
-      );
+    if (injectAttentionSnapshot(o, priority)) this.activity();
   }
   deliveryEvent(event: LiveEvent): void {
+    this.reply.event(event);
     this.delivery?.event(event);
     this.interruption.event(event);
   }
@@ -382,10 +374,12 @@ export class VoiceIdle {
     if (reason === 'speech' && confirmedSpeech) this.interruption.confirmRecentTranscript();
   }
   providerClosed(): void {
+    this.reply.reset();
     this.interruption.stop(undefined, this.outputPlaying);
     this.delivery?.disconnected();
   }
   close(): void {
+    this.reply.reset();
     this.interruption.reset();
     this.interruption.activity(false);
     this.running = false;

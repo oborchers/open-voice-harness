@@ -1,4 +1,5 @@
 import { askMessageForRequest, parseMessageData, profileText } from '@ovh/core';
+import { voiceTurnRecovery } from './voice-turn-recovery';
 import type { Store } from '@ovh/core';
 import type {
   Event,
@@ -28,6 +29,7 @@ export class VoiceAnswerFollowup {
   private userTurn = false;
   private userTranscriptAt = '';
   private userProviderEventId: string | null = null;
+  private recoveryTurn: number | undefined;
   constructor(
     private readonly options: {
       store: Store;
@@ -77,7 +79,11 @@ export class VoiceAnswerFollowup {
     if (event.type === 'transcript' && event.role === 'user' && event.text.trim()) this.arm(event);
   }
   private arm(event: Extract<LiveEvent, { type: 'transcript' }>): void {
-    const { live, profile, scheduler, store } = this.options;
+    const { live, profile, scheduler, store, sessionId } = this.options;
+    const turn = voiceTurnRecovery(store, sessionId).user(event, { includeAnswered: true });
+    if (turn === undefined) return;
+    if (turn !== this.recoveryTurn) this.userTurn = false;
+    this.recoveryTurn = turn;
     this.playback = false;
     this.playbackExpiry?.();
     this.playbackExpiry = undefined;
@@ -139,6 +145,11 @@ export class VoiceAnswerFollowup {
     this.clear();
     this.userTurn = false;
     if (!remaining.length || this.holdAttention()) return;
+    if (
+      this.recoveryTurn === undefined ||
+      !voiceTurnRecovery(store, sessionId).claim(this.recoveryTurn)
+    )
+      return;
     for (const id of remaining) this.handled.add(id);
     const accepted = live.inject(
       profileText(
@@ -171,5 +182,6 @@ export class VoiceAnswerFollowup {
     this.unsubscribe = undefined;
     this.clear();
     this.output = this.playback = this.userTurn = false;
+    this.recoveryTurn = undefined;
   }
 }
