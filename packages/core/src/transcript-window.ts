@@ -29,8 +29,7 @@ const entry = ({ sequence, value }: Row): TranscriptEntry => ({
 function rows(
   db: DatabasePort,
   id: SessionId,
-  where: string,
-  bound: number,
+  [where, bound]: readonly [string, number],
   order: 'ASC' | 'DESC',
   limit: number,
 ) {
@@ -51,7 +50,7 @@ function exists(db: DatabasePort, id: SessionId, where: string, bound: number): 
 
 /** Entries after a sequence, oldest first. A cursor is the last sequence already read. */
 function after(db: DatabasePort, id: SessionId, cursor: number, limit: number): TranscriptSlice {
-  const found = rows(db, id, 'sequence>', cursor, 'ASC', limit + 1);
+  const found = rows(db, id, ['sequence>', cursor], 'ASC', limit + 1);
   return {
     entries: found.slice(0, limit).map(entry),
     ...(found.length > limit ? { nextCursor: found[limit - 1]!.sequence } : {}),
@@ -63,7 +62,7 @@ const maxFragments = 200;
 function whole(db: DatabasePort, id: SessionId, found: Row[]): Row[] {
   const first = found[0];
   if (!first) return found;
-  const earlier = rows(db, id, 'sequence<', first.sequence, 'DESC', maxFragments);
+  const earlier = rows(db, id, ['sequence<', first.sequence], 'DESC', maxFragments);
   let start = entry(first);
   const joined: Row[] = [];
   for (const row of earlier) {
@@ -88,8 +87,8 @@ function window(db: DatabasePort, id: SessionId, rowsFound: Row[]): TranscriptSl
 
 /** The window holds the requested sequence and splits the rest evenly around it. */
 function around(db: DatabasePort, id: SessionId, sequence: number, limit: number): Row[] {
-  const back = rows(db, id, 'sequence<=', sequence, 'DESC', limit);
-  const ahead = rows(db, id, 'sequence>', sequence, 'ASC', limit);
+  const back = rows(db, id, ['sequence<=', sequence], 'DESC', limit);
+  const ahead = rows(db, id, ['sequence>', sequence], 'ASC', limit);
   const forward = Math.min(ahead.length, Math.floor(limit / 2));
   const behind = Math.min(back.length, limit - forward);
   const more = Math.min(ahead.length, limit - behind);
@@ -107,7 +106,7 @@ export function transcriptWindow(
   if ('around' in request) return window(db, id, around(db, id, request.around, limit));
   const found =
     'before' in request
-      ? rows(db, id, 'sequence<', request.before, 'DESC', limit)
-      : rows(db, id, 'sequence>=', 0, 'DESC', limit);
+      ? rows(db, id, ['sequence<', request.before], 'DESC', limit)
+      : rows(db, id, ['sequence>=', 0], 'DESC', limit);
   return window(db, id, found.reverse());
 }

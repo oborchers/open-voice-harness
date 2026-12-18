@@ -350,9 +350,11 @@ function conversationReads(
   | 'conversationUsage'
   | 'downloadAttachment'
 > &
-  ReturnType<typeof conversationFolderApi> {
+  ReturnType<typeof conversationFolderApi> &
+  ReturnType<typeof historyApi> {
   return {
     ...conversationFolderApi(json),
+    ...historyApi(base, json, fetch, jsonResponse<ConversationView>),
     conversationTextModel: (id) => json(`${base}/${id}/text-model`),
     saveConversationTextModel: (id, model) => json(`${base}/${id}/text-model`, 'PUT', { model }),
     saveConversationTextEffort: (id, reasoningEffort) =>
@@ -453,7 +455,6 @@ export function httpApi(
       await json('/v1/settings/approvals', 'PUT', { mode });
     },
     ...conversationReads(fetch, json),
-    ...historyApi(base, json, fetch, jsonResponse<ConversationView>),
     create: (reuseEmpty) => json(reuseEmpty ? `${base}?reuseEmpty=true` : base, 'POST'),
     rename: (id, title) => json(`${base}/${id}`, 'PATCH', { title }),
     resume: (id) => json(`${base}/${id}/resume`, 'POST'),

@@ -34,7 +34,7 @@ export function slice(
   limit = 50,
 ): ConversationView {
   const all = view.entries;
-  let from = 0;
+  let from: number;
   let to = all.length;
   if ('latest' in read) from = Math.max(0, all.length - limit);
   else if ('before' in read) {

@@ -48,7 +48,7 @@ test('the newest window is read oldest first and points at the older entries', a
     expect(texts(view)[0]).toBe('Entry 71.');
     expect(texts(view).at(-1)).toBe('Entry 120.');
     expect(view.nextCursor).toBeUndefined();
-    expect(view.previousCursor).toBe(f.sequences[70]!);
+    expect(view.previousCursor).toBe(f.sequences[70]);
     const older = (await f.read(`before=${view.previousCursor}&limit=50`)).view;
     expect(texts(older)[0]).toBe('Entry 21.');
     expect(texts(older).at(-1)).toBe('Entry 70.');
@@ -69,8 +69,8 @@ test('a window around a sequence holds it with entries on both sides', async () 
     expect(texts(view)).toContain('Entry 50.');
     expect(texts(view)[0]).toBe('Entry 41.');
     expect(texts(view).at(-1)).toBe('Entry 60.');
-    expect(view.previousCursor).toBe(f.sequences[40]!);
-    expect(view.nextCursor).toBe(f.sequences[59]!);
+    expect(view.previousCursor).toBe(f.sequences[40]);
+    expect(view.nextCursor).toBe(f.sequences[59]);
     const newer = (await f.read(`cursor=${view.nextCursor}&limit=20`)).view;
     expect(texts(newer)[0]).toBe('Entry 61.');
     // Near an end the other side fills the window.
@@ -96,7 +96,7 @@ test('a short transcript is one complete window and a forward page keeps its sha
     expect(view.nextCursor).toBeUndefined();
     const forward = (await f.read('limit=2')).view;
     expect(texts(forward)).toEqual(['Entry 1.', 'Entry 2.']);
-    expect(forward.nextCursor).toBe(f.sequences[1]!);
+    expect(forward.nextCursor).toBe(f.sequences[1]);
     expect(forward.previousCursor).toBeUndefined();
   } finally {
     f.store.close();
