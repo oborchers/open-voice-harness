@@ -85,7 +85,7 @@ function Amount({ label, value, large }: { label: string; value: number; large?:
         <span className={large ? 'text-lg font-semibold' : 'text-lg text-muted'}>{label}</span>
         <span
           className={
-            large ? 'text-3xl font-semibold tabular-nums' : 'text-xl font-medium tabular-nums'
+            large ? 'text-2xl font-semibold tabular-nums' : 'text-lg font-medium tabular-nums'
           }
         >
           {rounded}
@@ -109,7 +109,7 @@ function CostDetails({ usage, failed }: Reading) {
     <>
       <div role="group" aria-label="Total cost">
         {amount === null || amount === undefined ? (
-          <p className="text-3xl font-semibold">Unavailable</p>
+          <p className="text-2xl font-semibold">Unavailable</p>
         ) : (
           <Amount label="Total" value={amount} large />
         )}
