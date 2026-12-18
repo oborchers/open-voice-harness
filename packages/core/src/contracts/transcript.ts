@@ -107,10 +107,16 @@ function* indexTimedBlocks(blocks: VoiceBlocks, entries: TimedEntry[]): Generato
 
 /** A provider may prefix the next utterance with the previous sentence's delayed ending. */
 function startTimedBlock(entry: TimedEntry, preceding: TimedEntry[]): TimedEntry {
-  const prefix = /^\s*([.!?…]+)\s*/u.exec(entry.text);
+  const prefix = /^\s*([.!?]+)\s*/u.exec(entry.text);
   if (!prefix) return entry;
   const previous = preceding.at(-1);
-  if (previous) preceding[preceding.length - 1] = { ...previous, text: previous.text + prefix[1] };
+  if (previous) {
+    const text = previous.text.trimEnd();
+    preceding[preceding.length - 1] = {
+      ...previous,
+      text: /[.!?…]$/u.test(text) ? text : text + prefix[1],
+    };
+  }
   // Project corrected fragments without changing the provider's stored transcript evidence.
   return { ...entry, text: entry.text.slice(prefix[0].length) };
 }

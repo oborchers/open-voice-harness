@@ -9,16 +9,38 @@ import { harness } from './helpers';
 import { virtualTime } from './time';
 import { entry } from './web-fakes';
 
-test.each(['.', '!', '?', '…'])(
-  'timed speech omits an orphan %s at the start of history',
-  (ending) => {
-    const first = {
-      ...entry(1, 1, 'user', `${ending} A sample, with punctuation.`),
-      providerTiming: { startMs: 1000, endMs: 1200 },
+test.each(['.', '!', '?'])('timed speech omits an orphan %s at the start of history', (ending) => {
+  const first = {
+    ...entry(1, 1, 'user', `${ending} A sample, with punctuation.`),
+    providerTiming: { startMs: 1000, endMs: 1200 },
+  };
+  expect(voiceBlockText(voiceBlocks([first]).get(1)!)).toBe('A sample, with punctuation.');
+});
+
+test.each(['Hello. ', 'Hello! ', 'Hello? ', 'Hello… '])(
+  'delayed punctuation does not duplicate the ending of %s',
+  (text) => {
+    const first = { ...entry(1, 1, 'user', text), providerTiming: { startMs: 0, endMs: 200 } };
+    const next = {
+      ...entry(1, 2, 'user', '. Next.'),
+      providerTiming: { startMs: 2000, endMs: 2200 },
     };
-    expect(voiceBlockText(voiceBlocks([first]).get(1)!)).toBe('A sample, with punctuation.');
+    const blocks = voiceBlocks([first, next]);
+    expect(voiceBlockText(blocks.get(1)!)).toBe(text.trimEnd());
+    expect(voiceBlockText(blocks.get(2)!)).toBe('Next.');
   },
 );
+
+test('a leading ellipsis stays with its own utterance', () => {
+  const first = { ...entry(1, 1, 'user', 'Hello'), providerTiming: { startMs: 0, endMs: 200 } };
+  const next = {
+    ...entry(1, 2, 'user', '… Next.'),
+    providerTiming: { startMs: 2000, endMs: 2200 },
+  };
+  const blocks = voiceBlocks([first, next]);
+  expect(voiceBlockText(blocks.get(1)!)).toBe('Hello');
+  expect(voiceBlockText(blocks.get(2)!)).toBe('… Next.');
+});
 
 test('timed speech assigns delayed sentence punctuation to the preceding block', () => {
   const fragment = (

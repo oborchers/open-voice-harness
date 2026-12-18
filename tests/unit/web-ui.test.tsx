@@ -3446,7 +3446,7 @@ test('the shipped call reads the microphone saved by this browser', async () => 
   }
 });
 
-test('hangup keeps the End label while connecting, paused, recovering and ending', async () => {
+test('hangup keeps the End label while connecting, paused and recovering, and shows Ending during hangup', async () => {
   const app = fakes();
   const make = app.ports.createCall;
   let update!: Parameters<typeof make>[0];
@@ -3466,7 +3466,7 @@ test('hangup keeps the End label while connecting, paused, recovering and ending
   ] as const;
   for (const state of states) {
     await push(() => update(state));
-    expect(dockAction('End call')?.textContent).toBe('End');
+    expect(dockAction('End call')?.textContent).toBe(state.phase === 'ending' ? 'Ending…' : 'End');
     expect(dockAction('Cancel')).toBeUndefined();
   }
 });

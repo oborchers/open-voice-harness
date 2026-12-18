@@ -154,6 +154,7 @@ function Controls({
   details: ((trigger: ReactNode) => ReactNode) | undefined;
   end: () => void;
 }) {
+  const { ending } = model;
   return (
     <div role="group" aria-label="Call controls" className="call-dock-keys">
       <div className="call-dock-main">
@@ -162,7 +163,7 @@ function Controls({
       </div>
       <DockKey
         label="End call"
-        text="End"
+        text={ending ? 'Ending…' : 'End'}
         icon={PhoneOff}
         tone="end"
         disabled={!model.canEnd}

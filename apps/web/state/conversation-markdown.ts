@@ -1,4 +1,4 @@
-import { voiceBlocks } from '@ovh/core/contracts';
+import { voiceBlocks, voiceBlockText } from '@ovh/core/contracts';
 import type { Conversation, TranscriptEntry } from '@ovh/core/contracts';
 import { toolStates } from './tool-groups';
 
@@ -57,12 +57,16 @@ function toolDetails(entry: TranscriptEntry): string[] {
 /** Join adjacent fragments of one voice contribution. Keep intervening entries in sequence. */
 function contributions(entries: TranscriptEntry[]): TranscriptEntry[][] {
   const speech = voiceBlocks(entries);
+  const projected = new Map<number, TranscriptEntry>();
+  for (const block of new Set(speech.values()))
+    for (const fragment of block) projected.set(fragment.sequence, fragment);
   const groups: TranscriptEntry[][] = [];
   for (const entry of entries) {
     const group = groups.at(-1);
     const block = speech.get(entry.sequence);
-    if (group && block && block === speech.get(group[0]!.sequence)) group.push(entry);
-    else groups.push([entry]);
+    const fragment = projected.get(entry.sequence) ?? entry;
+    if (group && block && block === speech.get(group[0]!.sequence)) group.push(fragment);
+    else groups.push([fragment]);
   }
   return groups;
 }
@@ -98,7 +102,7 @@ function renderContribution(contribution: TranscriptEntry[]): string {
   const ordered = contribution.every((entry) => entry.providerTiming)
     ? [...contribution].sort((a, b) => a.providerTiming!.startMs - b.providerTiming!.startMs)
     : contribution;
-  const text = ordered.map((entry) => entry.text).join('');
+  const text = voiceBlockText(ordered);
   const attachments = contribution.flatMap(attachmentDetails);
   const missing = !text && !first.toolEvent && !attachments.length;
   return [
