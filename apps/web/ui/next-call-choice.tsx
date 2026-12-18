@@ -20,7 +20,8 @@ export function NextCallChoice({
   return (
     <Popover.Root
       onOpenChange={(open) => {
-        if (open) void preferences.loadCatalog();
+        // A catalog read that starts during a save could answer after it with the old values.
+        if (open && !preferences.status.busy) void preferences.loadCatalog();
       }}
     >
       <Popover.Trigger
