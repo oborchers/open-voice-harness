@@ -69,7 +69,7 @@ test('opening requests one catalog, deduplicates reads and explicitly refreshes 
       adapters: f.baseline.adapters.map((adapter) => ({ ...adapter, catalog: 'unavailable' })),
     }),
   );
-  expect(f.current().catalog).toBe('failed');
+  expect(f.current().catalog).toBe('partial');
   await change(() => {
     void f.current().refreshCatalog();
   });

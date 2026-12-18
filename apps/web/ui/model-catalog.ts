@@ -3,7 +3,7 @@ import type { LiveSettings } from '@ovh/core/contracts';
 import type { Api } from '../platform/api';
 
 export function useModelCatalog(api: Api, replace: (value: LiveSettings) => void, context: string) {
-  const [catalog, setCatalog] = useState<'loading' | 'failed'>();
+  const [catalog, setCatalog] = useState<'loading' | 'failed' | 'partial'>();
   const generation = useRef(0);
   const pending = useRef<Promise<void> | undefined>(undefined);
   const identity = useRef({ api, context });
@@ -40,7 +40,7 @@ export function useModelCatalog(api: Api, replace: (value: LiveSettings) => void
               settings.adapters.some(({ catalog }) => catalog === 'unavailable') ||
               roles?.dispatcher?.catalog === 'unavailable' ||
               roles?.summary?.catalog === 'unavailable';
-            setCatalog(unavailable ? 'failed' : undefined);
+            setCatalog(unavailable ? 'partial' : undefined);
           },
           () => request === generation.current && setCatalog('failed'),
         )
