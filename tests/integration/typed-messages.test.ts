@@ -2040,12 +2040,66 @@ test('conversation reasoning effort applies to the next typed reply, survives re
     expect((await put({})).status).toBe(400);
     expect((await put({ reasoningEffort: null })).status).toBe(200);
     expect((await reply('Default again'))['reasoning']).toEqual({ effort: 'high' });
-    expect(f.runtime.config.values.profile.live.adapters).toBeDefined();
   } finally {
     f.close();
     peer.close();
   }
 });
+
+test('a combined model and effort change validates against the new effort, not the profile effort', async () => {
+  const peer = responsesPeer();
+  peer.release();
+  const f = fixture({
+    modelSource: 'profile',
+    limits: gptTextProfile.replace('"high"', '"none"'),
+    textModelHttp: (_url, init) => fetch(`${peer.url}/responses`, init),
+  });
+  const put = (body: object) => f.request(`${f.base}/text-model`, 'PUT', body);
+  try {
+    expect((await put({ model: 'gpt-6.2-sol' })).status).toBe(400);
+    const both = await put({ model: 'gpt-6.2-sol', reasoningEffort: 'low' });
+    expect(both.status).toBe(200);
+    expect(await both.json()).toMatchObject({ model: 'gpt-6.2-sol', reasoningEffort: 'low' });
+    await f.complete((await submit(f, 'Combined')).id);
+    expect(peer.requests.at(-1)!.body['reasoning']).toEqual({ effort: 'low' });
+    expect(f.runtime.config.values.profile.live.adapters?.['gpt-live']).toMatchObject({
+      responsesEffort: 'none',
+    });
+  } finally {
+    f.close();
+    peer.close();
+  }
+});
+
+for (const configured of [true, false]) {
+  test(`dispatcher effort choice replaces ${configured ? 'the configured' : 'an unset'} profile effort and restores it`, async () => {
+    const peer = responsesPeer();
+    peer.release();
+    const f = fixture({
+      modelSource: 'profile',
+      limits: `[profile.dispatcher]
+adapter = "openai"
+model = "gpt-6-luna"
+api_key = "env:DISPATCHER_KEY"
+${configured ? 'reasoning_effort = "high"' : ''}`,
+      textModelHttp: (_url, init) => fetch(`${peer.url}/responses`, init),
+    });
+    const put = (body: object) => f.request(`${f.base}/text-model`, 'PUT', body);
+    try {
+      expect((await put({ reasoningEffort: 'low' })).status).toBe(200);
+      await f.complete((await submit(f, 'Chosen')).id);
+      expect(peer.requests.at(-1)!.body['reasoning']).toEqual({ effort: 'low' });
+      expect((await put({ reasoningEffort: null })).status).toBe(200);
+      await f.complete((await submit(f, 'Restored')).id);
+      expect(peer.requests.at(-1)!.body['reasoning']).toEqual(
+        configured ? { effort: 'high' } : undefined,
+      );
+    } finally {
+      f.close();
+      peer.close();
+    }
+  });
+}
 
 test('a connection without a capability entry offers no effort and never sends one', async () => {
   const peer = responsesPeer();

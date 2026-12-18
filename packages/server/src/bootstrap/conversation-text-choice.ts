@@ -12,6 +12,15 @@ export function conversationTextChoice(
   route: (reference?: undefined, model?: string | null, effort?: string | null) => Route,
   fixed: boolean,
 ) {
+  /** The profile effort must not hide a valid conversation choice, so it is read on its own. */
+  const defaultEffort = () => {
+    try {
+      const effort = route(undefined, undefined, null)?.effort;
+      return effort ? { defaultEffort: effort } : {};
+    } catch {
+      return {};
+    }
+  };
   const settings = (): ConversationTextModelSettings => {
     const base = route(undefined, null, null);
     const override = store.textModels.get(session);
@@ -29,7 +38,6 @@ export function conversationTextChoice(
       };
     try {
       const current = route();
-      const withoutEffort = route(undefined, undefined, null);
       return {
         model: current!.model,
         defaultModel: base.model,
@@ -37,7 +45,7 @@ export function conversationTextChoice(
         selectable: !fixed && base.selectable,
         ...(fixed || !current!.efforts.length ? {} : { efforts: current!.efforts }),
         ...(current!.effort ? { effort: current!.effort } : {}),
-        ...(withoutEffort?.effort ? { defaultEffort: withoutEffort.effort } : {}),
+        ...defaultEffort(),
       };
     } catch (error) {
       return {
@@ -59,8 +67,10 @@ export function conversationTextChoice(
       const saved =
         reasoningEffort === undefined ? store.textEfforts.get(session) : reasoningEffort;
       const nextEffort = checkedEffort(nextModel, saved ?? null, reasoningEffort !== undefined);
-      if (model !== undefined) store.textModels.set(session, model);
-      store.textEfforts.set(session, nextEffort);
+      store.transaction(() => {
+        if (model !== undefined) store.textModels.set(session, model);
+        store.textEfforts.set(session, nextEffort);
+      });
       return settings();
     },
   };
@@ -68,14 +78,16 @@ export function conversationTextChoice(
   /** A model change clears an effort the new model cannot use; an explicit effort is refused. */
   function checkedEffort(model: string | null, effort: string | null, explicit: boolean) {
     const missing = () => new InputError('No text connection is available.');
-    if (model !== null && !route(undefined, model, null)) throw missing();
-    if (effort === null) return null;
-    try {
-      if (!route(undefined, model, effort)) throw missing();
-      return effort;
-    } catch (error) {
-      if (explicit || !(error instanceof InputError)) throw error;
-      return null;
+    // The intended effort replaces the profile effort, so it is checked first and alone.
+    if (effort !== null) {
+      try {
+        if (!route(undefined, model, effort)) throw missing();
+        return effort;
+      } catch (error) {
+        if (explicit || !(error instanceof InputError)) throw error;
+      }
     }
+    if (model !== null && !route(undefined, model, null)) throw missing();
+    return null;
   }
 }

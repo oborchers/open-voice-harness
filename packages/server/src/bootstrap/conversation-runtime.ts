@@ -471,7 +471,7 @@ function attachTyped(owned: ReturnType<typeof ownedVoice>, options: TypedRuntime
     textChoice: conversationTextChoice(store, sessionId, route, !!override),
     typedInput: (): NonNullable<import('@ovh/core/contracts').LiveSettings['typedInput']> => {
       const direct = typed.supportsLiveText();
-      const selected = route(undefined, null);
+      const selected = route(undefined, null, null);
       if (override) return { direct };
       return selected
         ? {

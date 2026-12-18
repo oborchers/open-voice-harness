@@ -138,7 +138,7 @@ function effortDefaultLabel(defaultEffort: string | undefined) {
 function EffortOptions({ selection }: { selection: Selection }) {
   const { choice } = selection;
   const value = choice.value;
-  if (!value?.efforts?.length) return null;
+  if (!value?.efforts?.length && !value?.reasoningEffort) return null;
   return (
     <div className="space-y-1">
       <p id="text-effort-label" className="text-sm font-medium">
@@ -152,7 +152,7 @@ function EffortOptions({ selection }: { selection: Selection }) {
         className="space-y-1"
       >
         <ModelOption value={inherited} label={effortDefaultLabel(value.defaultEffort)} />
-        {value.efforts.map((effort) => (
+        {(value.efforts ?? []).map((effort) => (
           <ModelOption key={effort} value={effort} label={effortLabel(effort)} />
         ))}
       </RadioGroup.Root>
