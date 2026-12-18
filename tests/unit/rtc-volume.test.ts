@@ -175,7 +175,7 @@ test('the sound key silences the element volume, survives ducking and fades, and
   expect(f.audio.muted).toBe(false);
 });
 
-test('where the element ignores volume the sound key uses the gain node, set before and after attach', () => {
+test('fixed element volume uses mute for sound without turning suspicion into a stop', () => {
   const time = virtualTime();
   // An element that ignores volume, like Safari on iPhone.
   const audio = {
@@ -187,13 +187,28 @@ test('where the element ignores volume the sound key uses the gain node, set bef
   };
   const clock = { scheduler: time.scheduler, now: () => Date.parse(time.clock.now()) };
   const volume = new RtcVolume(audio as unknown as HTMLAudioElement, clock, {});
-  const gain = { value: 1 };
   volume.silence(true);
-  volume.attach({ playback: () => gain as AudioParam, rms: () => 0, close() {} });
-  expect(gain.value).toBe(0);
+  expect(audio.muted).toBe(true);
+  volume.suspect(true);
+  time.advance(100);
   expect(audio.muted).toBe(true);
   volume.silence(false);
-  expect(gain.value).toBe(1);
+  expect(audio.muted).toBe(false);
+  volume.stop();
+  time.advance(20);
+  expect(audio.muted).toBe(true);
+  volume.stop();
+  expect(audio.muted).toBe(true);
+  time.advance(20);
+  volume.silence(false);
+  expect(audio.muted).toBe(true);
   volume.silence(true);
-  expect(gain.value).toBe(0);
+  volume.resume();
+  time.advance(100);
+  expect(audio.muted).toBe(true);
+  volume.silence(false);
+  expect(audio.muted).toBe(false);
+  volume.silence(true);
+  expect(audio.muted).toBe(true);
+  volume.close();
 });
