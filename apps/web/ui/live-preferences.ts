@@ -31,14 +31,12 @@ export function useLivePreferences(
   ]);
   const loaded = useLoaded(() => api.liveSettings(false), true, refreshKey);
   const { replace } = loaded;
-  const { catalog, loadCatalog, refreshCatalog, invalidateCatalog } = useModelCatalog(
-    api,
-    replace,
-    JSON.stringify([workspace.folder, workspace.signInRequired]),
-  );
+  const { catalog, loadCatalog, ensureCatalog, refreshCatalog, invalidateCatalog } =
+    useModelCatalog(api, replace, JSON.stringify([workspace.folder, workspace.signInRequired]));
+  // The list loads before the panel opens, so opening it shows the answer or a placeholder, never a layout change.
   useEffect(() => {
-    if (section === 'models' || section === '') void loadCatalog();
-  }, [section, loadCatalog]);
+    void ensureCatalog();
+  }, [section, ensureCatalog]);
   const settings = loaded.data?.value;
   useTextChoiceRefresh(settings, workspace.textChoice.reload);
   const status = useSaveStatus(env, (error) =>
@@ -70,6 +68,7 @@ export function useLivePreferences(
     catalog,
     refreshCatalog,
     loadCatalog,
+    ensureCatalog,
   };
 }
 

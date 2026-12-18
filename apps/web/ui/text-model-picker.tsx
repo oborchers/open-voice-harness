@@ -225,6 +225,7 @@ function ModelOptions({ selection }: { selection: Selection }) {
           void choice.choose(value === defaultModel ? null : value, selection.effortsOf(value))
         }
         disabled={!selectable || choice.busy || choice.loading || !!choice.problem}
+        pending={choice.loading && !model}
       />
     </PanelField>
   );
@@ -233,7 +234,8 @@ function ModelOptions({ selection }: { selection: Selection }) {
 /** Offered whenever the model supports an effort, on the start page too. */
 function EffortOptions({ selection }: { selection: Selection }) {
   const { choice, efforts, effort, defaultEffort } = selection;
-  if (!efforts.length && !selection.effortOverride) return null;
+  // While the choice loads, the field already holds its place, so the panel does not grow.
+  if (!efforts.length && !selection.effortOverride && !choice.loading) return null;
   const value = effort ?? providerDefault;
   const options = [...(effort && !efforts.includes(effort) ? [effort] : []), ...efforts].map(
     (next) => ({ value: next, label: effortLabel(next) }),
@@ -253,6 +255,7 @@ function EffortOptions({ selection }: { selection: Selection }) {
           void choice.chooseEffort(next === providerDefault || next === defaultEffort ? null : next)
         }
         disabled={choice.busy || choice.loading || !!choice.problem}
+        pending={choice.loading && !effort}
       />
     </PanelField>
   );

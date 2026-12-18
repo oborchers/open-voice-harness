@@ -15,7 +15,7 @@ export function CatalogStatus({
 }) {
   if (preferences.catalog === 'loading')
     return (
-      <p role="status" className="text-sm text-muted">
+      <p role="status" className="sr-only">
         Loading models…
       </p>
     );
