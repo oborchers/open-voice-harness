@@ -73,7 +73,13 @@ function menuView(
   view: Pick<MenuView, 'selection' | 'hasMessages' | 'hasCalls' | 'callLabel' | 'fixed'>,
 ): MenuView {
   const { selection, hasMessages, hasCalls, callLabel, fixed } = view;
-  const wanted: Scope = scope.inCall ? (scope.direct ? 'call' : 'text') : scope.home ? 'call' : 'text';
+  const wanted: Scope = scope.inCall
+    ? scope.direct
+      ? 'call'
+      : 'text'
+    : scope.home
+      ? 'call'
+      : 'text';
   const active: Scope =
     wanted === 'call' ? (hasCalls ? 'call' : 'text') : hasMessages ? 'text' : 'call';
   const label =
@@ -223,7 +229,10 @@ function ModelMenu({
           {active === 'call' ? <AudioLines className="size-2.5" /> : <Type className="size-2.5" />}
         </span>
         {failed && (
-          <span aria-hidden="true" className="absolute top-1.5 right-1.5 size-2 rounded-full bg-warn" />
+          <span
+            aria-hidden="true"
+            className="absolute top-1.5 right-1.5 size-2 rounded-full bg-warn"
+          />
         )}
         <span className="sr-only">{label}</span>
       </Popover.Trigger>

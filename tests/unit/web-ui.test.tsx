@@ -2646,9 +2646,7 @@ test('direct GPT-Live text keeps the reasoning picker available during a call', 
   await click('Start conversation');
   expect(page()).toContain('Switching…');
   await click('Model and reasoning');
-  expect(page()).toContain(
-    'Applies to the next answer',
-  );
+  expect(page()).toContain('Applies to the next answer');
 });
 
 test('Gemini text works at call startup while the settings refresh is pending', async () => {
@@ -2729,7 +2727,9 @@ for (const background of ['unchecked', 'summary unavailable', 'other adapter una
     expect(page()).not.toContain('Couldn’t load the model list');
     await click('Show call settings');
     expect(reasonSelect('Model').dataset['value']).toBe('model:gpt-6-luna');
-    expect(page()).not.toContain('Couldn’t load the model list. Your current choice stays in effect.');
+    expect(page()).not.toContain(
+      'Couldn’t load the model list. Your current choice stays in effect.',
+    );
   });
 }
 
@@ -2856,7 +2856,9 @@ test('the reasoning picker retries a failed catalog and preserves the current ID
   await click('Try again');
   expect(requests).toEqual([false, true]);
   expect(page()).toContain('This connection lists no suitable models.');
-  expect(page()).not.toContain('Couldn’t load the model list. Your current choice stays in effect.');
+  expect(page()).not.toContain(
+    'Couldn’t load the model list. Your current choice stays in effect.',
+  );
   expect(reasonSelect('Model').dataset['value']).toBe('model:gpt-6-luna');
   expect(f.saves).toHaveLength(0);
 });
