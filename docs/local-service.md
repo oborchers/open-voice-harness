@@ -224,7 +224,10 @@ curl --disable --noproxy '*' -fsS http://127.0.0.1:7878/healthz
 
 Launchd starts the service again after it shuts down. Repeat the health check
 once the new process starts and compare its version with the installed formula.
-The Cloudflare Tunnel can stay running.
+The Cloudflare Tunnel can stay running. The first access by a newer
+version, a server start or a token command, saves a database backup before
+it upgrades the database. See
+[restore old data after an update](restore-after-update.md).
 
 ### Standalone archives
 
@@ -266,6 +269,10 @@ activation restores the previous symlink and restarts and checks that release.
 Exit status 1 reports a verified rollback. Exit status 2 means the rollback
 could not be verified. Check `ovh.log` and the service status. Keep the
 previous release compatible with the state and configuration used for the update.
+The rollback restores only the program. It does not undo a database upgrade
+that the new release already ran, and an older release rejects a newer
+database. To return to older data, follow
+[restore old data after an update](restore-after-update.md).
 After a successful activation, also check the public address from outside the
 service host.
 

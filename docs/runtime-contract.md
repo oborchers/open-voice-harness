@@ -187,6 +187,7 @@ Version 14 stores the text-model choice separately for each conversation.
 Version 15 adds personal inbox read preferences keyed by the source record and
 exact outcome revision. Earlier records start unknown, later records unread.
 Deleting a source cascades its preference without changing message evidence.
+Version 16 adds an index for reading the latest inbox change of a snapshot.
 
 OVH rejects newer versions and unversioned databases with existing schema objects.
 The error reports the database path and the found and expected versions. The
@@ -204,7 +205,8 @@ Check the path in the error, make sure it is writable and has enough free
 space for the copy, then retry. If another upgrade is running, let it finish
 before retrying. OVH keeps earlier backups locally.
 
-To recover the previous state, stop OVH and any commands that use its
+The [restore guide](restore-after-update.md) lists what the backup does not
+cover. To recover the previous state, stop OVH and any commands that use its
 database. Choose the backup for the schema supported by the version you want
 to run. Copy the backup file by itself to an unused path and set `state_path`
 to that copy before starting that version. This keeps the current database
@@ -213,8 +215,8 @@ left by an interrupted attempt. They contain files that OVH never published as
 backups.
 
 The copy contains the runtime database at the start of the upgrade. Keep
-your configuration, profiles, credentials and any separate capture files
-with your own backups. Restoring a database cannot recover later writes or
+your configuration, profiles, credentials, uploaded attachment files under
+`state/attachments` and any separate capture files with your own backups. Restoring a database cannot recover later writes or
 undo work performed outside OVH. Resume uncertain work by checking the
 agent's status in its own system.
 

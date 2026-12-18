@@ -62,6 +62,10 @@ export function Updates({ api, env, signIn }: { api: Api; env: BrowserEnv; signI
             This server contacts GitHub when you open Updates. It only reads release information.
             This setting applies to everyone using this server.
           </p>
+          <p className="text-sm text-muted">
+            Your data stays in the OVH home after an update. To restore older data, read “Restore
+            old data after an update” (docs/restore-after-update.md) in the OVH repository.
+          </p>
           {save.notice && (
             <p
               role={save.failed ? 'alert' : 'status'}
