@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from 'bun:test';
 import { join } from 'node:path';
+import { conversationId } from '@ovh/core';
 import type { JsonValue, UserTranscriptProof } from '@ovh/core/contracts';
 import { createToken, listTokens, revokeToken, rotateToken } from '@ovh/server';
 import { startTestRuntime as start } from '../fixtures/runtime';
@@ -230,6 +231,12 @@ url="${remote.url}"`,
     const diagnostic = requests.at(-1)!._meta as unknown as Record<string, unknown>;
     expect(diagnostic['traceparent']).toMatch(/^00-[0-9a-f]{32}-[0-9a-f]{16}-00$/);
     expect(diagnostic['io.github.oborchers.open-voice-harness/operationId']).toMatch(/^call_/);
+    expect(diagnostic['io.github.oborchers.open-voice-harness/conversationId']).toBe(
+      conversationId(id),
+    );
+    expect(requests[2]!._meta).not.toHaveProperty([
+      'io.github.oborchers.open-voice-harness/conversationId',
+    ]);
     expect(diagnostic).not.toHaveProperty(['ovh/userTranscript']);
     expect(
       await (

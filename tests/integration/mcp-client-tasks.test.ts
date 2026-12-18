@@ -218,12 +218,19 @@ async function viewConversation(runtime: App['runtime'], id: SessionId) {
   return (await response.json()) as ConversationView;
 }
 
+const conversationKey = 'io.github.oborchers.open-voice-harness/conversationId';
+
 test.each([
   { retention: 'without a server retention time' },
   { retention: 'with a four-day server retention time', ttlMs: 96 * hour },
 ])('recovers a 72-hour result in its original conversation $retention', async ({ ttlMs }) => {
   const time = virtualTime();
-  const app = setup(ttlMs === undefined ? {} : { ttlMs }, 'http', time);
+  const app = setup(
+    ttlMs === undefined ? {} : { ttlMs },
+    'http',
+    time,
+    'transcript_proof=true\ndiagnostic_context=true',
+  );
   const original = app.runtime.messages.ports.sessionId;
   const {
     connection: { ws, closed },
@@ -252,6 +259,13 @@ test.each([
   time.advance(0);
   await done;
   expect(app.server.requests.filter(({ method }) => method === 'tasks/get')).toHaveLength(1);
+  // The other conversation is selected. The call and its status check still name the first one.
+  const methods = new Set(app.server.metas.map(({ method }) => method));
+  expect(methods).toEqual(new Set(['tools/call', 'tasks/get']));
+  for (const { meta } of app.server.metas) {
+    expect(meta[conversationKey]).toBe(conversationId(original));
+    expect(meta[conversationKey]).not.toBe(conversationId(other));
+  }
   expect(notices(monday.runtime, original).map(({ data }) => data.text)).toEqual([answer]);
   expect(notices(monday.runtime, other)).toHaveLength(0);
   const providerFrames = JSON.stringify(monday.peer.requests);
@@ -920,6 +934,10 @@ for (const proof of [true, false]) {
     const later = afterRestart();
     expect(restarted.runtime.messages.ports.sessionId).toBe(sessionId);
     expect(later.every(({ meta }) => meta[operationKey] === callIds[1])).toBe(true);
+    expect(metas.every(({ meta }) => meta[conversationKey] === conversationId(sessionId))).toBe(
+      true,
+    );
+    expect(later.length).toBeGreaterThan(0);
 
     const spans = new Set<string>();
     const traces = new Map<string, Set<string>>();
@@ -967,6 +985,7 @@ test('diagnostic context stays off unless the server enables it', async () => {
   for (const { meta } of app.server.metas) {
     expect(meta).not.toHaveProperty('traceparent');
     expect(meta).not.toHaveProperty([operationKey]);
+    expect(meta).not.toHaveProperty([conversationKey]);
   }
   const observed = app.runtime.store.events(0).filter(({ type }) => type === 'mcp.observation');
   expect(
@@ -992,6 +1011,8 @@ test('a lost receipt repeats the call with the same operation ID and a new span'
   const [first, second] = calls.map(({ meta }) => meta);
   expect(first![operationKey]).toMatch(/^call_/);
   expect(second![operationKey]).toBe(first![operationKey] as string);
+  expect(first![conversationKey]).toBe(conversationId(id));
+  expect(second![conversationKey]).toBe(conversationId(id));
   expect(second!['traceparent']).not.toBe(first!['traceparent']);
   expect((app.server.calls[0] as { request_id: string }).request_id).toBe(
     first![operationKey] as string,
@@ -999,6 +1020,7 @@ test('a lost receipt repeats the call with the same operation ID and a new span'
   const polls = app.server.metas.filter(({ method }) => method === 'tasks/get');
   expect(polls.length).toBeGreaterThan(0);
   expect(polls.every(({ meta }) => meta[operationKey] === first![operationKey])).toBe(true);
+  expect(polls.every(({ meta }) => meta[conversationKey] === conversationId(id))).toBe(true);
 }, 10000);
 
 test('a stdio peer receives the diagnostic context on its status check', async () => {
@@ -1009,5 +1031,7 @@ test('a stdio peer receives the diagnostic context on its status check', async (
   await done;
   const text = notices(app.runtime, id)[0]!.data.text;
   const callId = receiptId(receipt);
-  expect(text).toMatch(new RegExp(`^${answer} \\[${callId} 00-[0-9a-f]{32}-[0-9a-f]{16}-00\\]$`));
+  expect(text).toMatch(
+    new RegExp(`^${answer} \\[${callId} ${conversationId(id)} 00-[0-9a-f]{32}-[0-9a-f]{16}-00\\]$`),
+  );
 }, 10000);

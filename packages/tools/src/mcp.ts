@@ -445,19 +445,18 @@ export class McpTools implements McpCall {
       return { status: 'failed', delivery: notSent(), reason: 'Invalid MCP arguments' };
     const userTranscript = route.server.transcriptProofEnabled ? context.userTranscript : undefined;
     const { handOver } = context;
+    const options = { userTranscript, conversationId: context.conversationId, handOver };
     const result =
       context.voiceCallId && this.tasks
         ? await callForVoice(this.tasks, route, {
+            ...options,
             callId: context.voiceCallId,
             input,
             signal,
-            userTranscript,
-            handOver,
           })
         : await route.server.call(route.tool, input, signal, {
-            userTranscript,
+            ...options,
             callId: context.invocationId,
-            handOver,
           });
     return this.results.pack(result, `mcp:${route.server.source.name}/${route.tool}`);
   }

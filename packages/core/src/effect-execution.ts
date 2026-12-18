@@ -16,6 +16,7 @@ interface ExecutionContext {
   background?: boolean;
   model?: boolean;
   voice?: boolean;
+  conversationId?: string;
   retainResultSource?: boolean;
   signal?: AbortSignal;
   allowedTools?: readonly string[];
@@ -39,6 +40,7 @@ function handlerContext(
     invocationId: id,
     approvalKey,
     voiceCallId: context.voice ? id : undefined,
+    conversationId: context.conversationId,
     taskId: context.taskId,
     userTranscript: transcriptForCall(id, context.userTranscript),
     handOver: context.handOver,

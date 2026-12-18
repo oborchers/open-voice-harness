@@ -1,6 +1,7 @@
 import { externalEnvelope } from './envelope';
 import { ToolCalls } from './tool-calls';
 import { EffectExecution } from './effect-execution';
+import { conversationId } from './backend-contracts';
 import { voiceToolName } from './contracts';
 import type { EffectExecutor, EffectPermit } from './contracts/effect-executor';
 import type {
@@ -53,6 +54,7 @@ export class EffectGate {
     signal?: AbortSignal,
   ) {
     const result = await this.execution.invoke(name, input, callId, {
+      conversationId: this.conversation(),
       background: Boolean(background),
       ...(typeof background === 'object' ? background : {}),
       approvalDenial: this.directApprovalDenial(name),
@@ -63,6 +65,7 @@ export class EffectGate {
   /** Server-side model tools use their canonical argument schemas. */
   async invokeModel(name: string, input: JsonValue, signal?: AbortSignal) {
     const result = await this.execution.invoke(name, input, undefined, {
+      conversationId: this.conversation(),
       background: true,
       model: true,
       approvalDenial: this.directApprovalDenial(name),
@@ -116,6 +119,9 @@ export class EffectGate {
       ...(displayName ? { displayName } : {}),
     });
   }
+  private conversation(): string {
+    return conversationId(this.options.sessionId);
+  }
   private directApprovalDenial(name: string): string | undefined {
     if (this.options.approval?.required(name)) return noApprovalChannel;
   }
@@ -123,6 +129,7 @@ export class EffectGate {
     const input = this.journal.data(call);
     const context = {
       ...options,
+      conversationId: this.conversation(),
       model: options.canonical === true || input.taskId !== undefined,
       background: options.signal !== undefined || backgroundCall(input),
       ...(input.taskId ? { taskId: input.taskId } : {}),

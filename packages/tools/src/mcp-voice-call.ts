@@ -17,6 +17,8 @@ export interface VoiceCall {
   input: JsonValue;
   signal?: AbortSignal | undefined;
   userTranscript?: UserTranscriptProof | undefined;
+  /** Public conv_ ID of the conversation that owns the call. */
+  conversationId?: string | undefined;
   /** Synchronous last check before the request leaves. False means nothing may be sent. */
   handOver?: (() => boolean) | undefined;
 }
@@ -29,7 +31,7 @@ export interface VoiceCall {
 export async function callForVoice(
   journal: McpTaskPort,
   route: Pick<McpRoute, 'server' | 'tool' | 'schema' | 'validate'>,
-  { callId, input, signal, userTranscript, handOver }: VoiceCall,
+  { callId, input, signal, userTranscript, conversationId, handOver }: VoiceCall,
 ): Promise<JsonValue> {
   let target: McpTaskTarget | undefined;
   let retry = false;
@@ -42,6 +44,7 @@ export async function callForVoice(
     const result = await route.server.call(route.tool, input, signal, {
       userTranscript,
       callId,
+      conversationId,
       handOver: () => (sent = handOver?.() ?? true),
       dispatching(supported, account) {
         if (!supported || account === undefined) return;
