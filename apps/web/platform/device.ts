@@ -80,6 +80,9 @@ export class BrowserDevice implements VoiceDevice {
   private recovering: Promise<void> = Promise.resolve();
   private capturing = false;
   private muted = false;
+  private soundOff = false;
+  private reported = false;
+  private generations = { clientGen: 0, providerGen: 0, playbackEpoch: 0 };
   private settleUntil = 0;
   private awaitingProvider = false;
   private contextState: AudioContextState;
@@ -267,6 +270,11 @@ export class BrowserDevice implements VoiceDevice {
         ? { warmupUntil: this.context.currentTime * 1000 + mobileEchoWarmupMs }
         : {}),
     });
+    const { clientGen, providerGen, playbackEpoch } = welcome;
+    this.generations = { clientGen, providerGen, playbackEpoch };
+    // A new player starts with sound on, and so does a new connection.
+    if (this.soundOff && !this.rtc) this.post({ type: 'sound', off: true });
+    this.reportSound();
     this.ducking = welcome.player.ducking;
     await Promise.all([this.updateDucking(), (this.setup ??= this.configureAudio(welcome))]);
     if (!this.closed) this.events.state(this.state());
@@ -345,7 +353,8 @@ export class BrowserDevice implements VoiceDevice {
     else if (!this.rtc) this.events.audio(event);
   }
   private hearingOutput(event: HearingOutput): void {
-    if (!this.closed && this.hearingWelcome)
+    // Sound that nobody hears is no hearing evidence.
+    if (!this.closed && this.hearingWelcome && !this.soundOff)
       this.events.control?.(
         browserHearingPcm(event, this.hearingWelcome, this.context.currentTime),
       );
@@ -360,6 +369,19 @@ export class BrowserDevice implements VoiceDevice {
   }
   answer(sdp: string): Promise<void> {
     return this.rtc?.answer(sdp) ?? Promise.resolve();
+  }
+  /** The sound key. The microphone, the audio context and the connection stay as they are. */
+  setSound(off: boolean): void {
+    this.soundOff = off;
+    if (this.rtc) this.rtc.setSound(off);
+    else this.post({ type: 'sound', off });
+    this.reportSound();
+  }
+  /** The server decides what counts as heard or read, so it learns the key while it is off, and when it ends. */
+  private reportSound(): void {
+    if (this.soundOff || this.reported)
+      this.events.control?.({ type: 'sound', ...this.generations, off: this.soundOff });
+    this.reported = this.soundOff;
   }
   mute(muted: boolean): void {
     // After unmuting the system restores the track on its own time. Until then it is not lost.

@@ -5,6 +5,10 @@ export class RtcOutput {
   discarded = 0;
   concealed = 0;
   observed = false;
+  /** The sound is off: samples arrive and pass the jitter buffer, but nobody hears them. */
+  private silenced = false;
+  /** The sound key changed since the last sample, so that interval mixes heard and silent samples. */
+  private changed = false;
   private lastRow: RTCInboundRtpStreamStats | undefined;
   private stopped = false;
   private stoppedMs = 0;
@@ -13,6 +17,12 @@ export class RtcOutput {
 
   constructor(now: number) {
     this.sampledAt = this.transitionAt = now;
+  }
+
+  silence(off: boolean): void {
+    if (off === this.silenced) return;
+    this.silenced = off;
+    this.changed = true;
   }
 
   stop(stopped: boolean, now: number): void {
@@ -33,7 +43,8 @@ export class RtcOutput {
     const fraction = Math.min(1, this.stoppedMs / Math.max(1, now - this.sampledAt));
     const discarded = Math.round(emitted * fraction);
     this.discarded += discarded;
-    if (!paused) this.rendered += emitted - discarded;
+    if (!paused && !this.silenced && !this.changed) this.rendered += emitted - discarded;
+    this.changed = false;
     this.stoppedMs = 0;
     this.sampledAt = now;
   }

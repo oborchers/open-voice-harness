@@ -82,6 +82,24 @@ and a call view that does not reach a provider, or a test profile approved for i
 5. Fail: **Audio paused** appears after unmute, or the **Microphone muted** and
    **Listening** labels alternate.
 
+## Check the sound key without a provider call
+
+This probe needs no paid call. Use the call test log from **Settings → Device**.
+
+1. Under **Call test log**, tap **Start recording**. Start a call and wait for
+   **Listening**. Let the assistant speak, for example with the test sentence of the
+   previous section.
+2. While it speaks, tap **Turn sound off**. Pass: the speech stops being audible at
+   once on the speaker, the dock shows **Sound off** with the key pressed, and the
+   microphone key still reads **Mute**. Tap **Turn sound on**: later speech is audible.
+3. Turn the sound off again and tap **Mute**, then **Unmute**. Pass: the dock names
+   **Microphone muted** and **Sound off** together, and unmuting leaves the sound off.
+4. Lock the screen and unlock it with the sound off. Pass: the sound is still off and
+   **Resume audio** appears only when **Audio paused** appears. Tapping **Resume audio**
+   does not turn the sound on.
+5. In the log, find `sound` events with `off=true` and `off=false`. Fail: **Audio paused**
+   appears after turning the sound off or on, or the microphone state changes.
+
 ## End the iPhone call from a computer and call again
 
 1. On the iPhone, return to **Current call** and tap **Open call view**.

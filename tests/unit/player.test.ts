@@ -480,3 +480,28 @@ test('silence catch-up can be disabled and resampling renders the tail of a fini
     });
   }
 });
+
+test('sound off plays zeros, counts no rendering and never lets the answer count as heard', () => {
+  const p = player();
+  p.receive(packet(24000), 0);
+  const first = channels(2400);
+  p.render(first, 0);
+  expect(rms(first[0]!)).toBeGreaterThan(0.1);
+  expect(p.progress().evidence?.uninterrupted).toBe(true);
+  const renderedBefore = p.metrics.rendered;
+  const positionBefore = p.progress().samplePosition;
+  p.setSound(true);
+  const silent = channels(2400);
+  p.render(silent, 2400);
+  expect(silent.every((channel) => channel.every((sample) => sample === 0))).toBe(true);
+  expect(p.metrics.rendered).toBe(renderedBefore);
+  expect(p.progress().samplePosition).toBe(positionBefore);
+  expect(p.progress().evidence?.uninterrupted).toBe(false);
+  // Turning the sound on again later in the same answer does not undo that.
+  p.setSound(false);
+  const audible = channels(2400);
+  p.render(audible, 4800);
+  expect(rms(audible[0]!)).toBeGreaterThan(0.1);
+  expect(p.metrics.rendered).toBe(renderedBefore + 2400);
+  expect(p.progress().evidence?.uninterrupted).toBe(false);
+});

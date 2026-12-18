@@ -357,7 +357,9 @@ export class MessageDelivery implements AttentionDelivery {
       view.details.priority === 'silent' ||
       !origin?.startsWith('task_') ||
       !(state === 'heard' || data.accepted === true) ||
-      !store.resultReading.spokeSince(attempt.sessionId, data.createdAt)
+      !store.resultReading.spokeSince(attempt.sessionId, data.createdAt) ||
+      // Spoken into a muted speaker is not read.
+      store.resultReading.silencedSince(attempt.sessionId, data.createdAt)
     )
       return;
     if (store.resultReading.markRead(attempt.sessionId, parseId('task', origin)))

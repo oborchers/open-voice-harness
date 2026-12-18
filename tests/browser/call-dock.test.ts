@@ -65,7 +65,7 @@ const sizes = [
 ];
 
 const dock = (page: Page) => page.getByRole('region', { name: 'Current call' });
-const keyNames = ['Mute microphone', 'Sound', 'More', 'End call'];
+const keyNames = ['Mute microphone', 'Turn sound off', 'More', 'End call'];
 const rect = async (locator: ReturnType<Page['locator']>) => (await locator.boundingBox())!;
 const disc = (page: Page, name: string) =>
   dock(page).getByRole('button', { name, exact: true }).locator('.call-dock-disc');
@@ -195,7 +195,89 @@ test('a narrow reading column keeps the round keys even in a wide window', async
   }
 }, 60_000);
 
-test('the sound key resumes paused audio and leaves the muted microphone alone', async () => {
+test('the sound key turns the output off and on and leaves the microphone alone', async () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'ovh-browser-dock-soundoff-'));
+  const home = join(cwd, 'home');
+  mkdirSync(home);
+  writeFileSync(join(home, 'config.toml'), config);
+  const runtime = startTestRuntime(
+    { home, cwd, port: 0 },
+    { liveSockets: providers, liveModelGet: () => Promise.resolve({ data: [] }) },
+  );
+  const browser = await chromium.launch();
+  try {
+    for (const size of [
+      { width: 390, height: 844 },
+      { width: 1440, height: 900 },
+    ]) {
+      const page = await browser.newPage({ baseURL: runtime.url, viewport: size });
+      page.setDefaultTimeout(7500);
+      await page.addInitScript(simulatedAudio);
+      // Record what the page sends to the server, to see that the sound key reaches it.
+      await page.addInitScript(() => {
+        const sent: string[] = [];
+        Object.assign(window, { sentControls: sent });
+        const send = Object.getOwnPropertyDescriptor(WebSocket.prototype, 'send')!.value as (
+          this: WebSocket,
+          data: string,
+        ) => void;
+        WebSocket.prototype.send = function (data: string) {
+          if (typeof data === 'string') sent.push(data);
+          return send.call(this, data);
+        };
+      });
+      await start(page);
+      const sounds = () =>
+        page.evaluate(() =>
+          (window as unknown as { sentControls: string[] }).sentControls
+            .map((raw) => JSON.parse(raw) as { type: string; off?: boolean })
+            .filter((control) => control.type === 'sound')
+            .map((control) => control.off),
+        );
+      expect(await sounds()).toEqual([]);
+      const tag = `${size.width}x${size.height}`;
+      const off = dock(page).getByRole('button', { name: 'Turn sound off', exact: true });
+      expect(await off.getAttribute('aria-pressed')).toBe('false');
+      expect(await dock(page).getByRole('button', { name: 'Resume audio' }).count()).toBe(0);
+      if (screenshots)
+        await page.screenshot({ path: join(screenshots, `dock-sound-on-${tag}.png`) });
+      await off.click();
+      const on = dock(page).getByRole('button', { name: 'Turn sound on', exact: true });
+      expect(await on.getAttribute('aria-pressed')).toBe('true');
+      await dock(page).getByRole('status').getByText('Sound off').waitFor();
+      expect(await sounds()).toEqual([true]);
+      const mic = dock(page).getByRole('button', { name: 'Mute microphone', exact: true });
+      expect(await mic.getAttribute('aria-pressed')).toBe('false');
+      expect(await dock(page).getByRole('button', { name: 'Resume audio' }).count()).toBe(0);
+      expect(
+        await page.evaluate(() =>
+          (window as unknown as { testContexts: AudioContext[] }).testContexts.map((c) => c.state),
+        ),
+      ).not.toContain('suspended');
+      if (screenshots)
+        await page.screenshot({ path: join(screenshots, `dock-sound-off-${tag}.png`) });
+      await mic.click();
+      await dock(page).getByRole('status').getByText('Microphone muted').waitFor();
+      await dock(page).getByText('Sound off').first().waitFor();
+      if (screenshots)
+        await page.screenshot({ path: join(screenshots, `dock-sound-off-muted-${tag}.png`) });
+      await dock(page).getByRole('button', { name: 'Unmute microphone', exact: true }).click();
+      expect(await on.getAttribute('aria-pressed')).toBe('true');
+      await on.click();
+      await dock(page).getByRole('button', { name: 'Turn sound off', exact: true }).waitFor();
+      expect(await sounds()).toEqual([true, false]);
+      await dock(page).getByRole('button', { name: 'End call', exact: true }).click();
+      await page.getByRole('button', { name: 'Resume conversation', exact: true }).waitFor();
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+    runtime.close();
+    rmSync(cwd, { force: true, recursive: true });
+  }
+}, 60_000);
+
+test('Resume audio is its own key and leaves the sound state and the microphone alone', async () => {
   const cwd = mkdtempSync(join(tmpdir(), 'ovh-browser-dock-sound-'));
   const home = join(cwd, 'home');
   mkdirSync(home);
@@ -217,8 +299,9 @@ test('the sound key resumes paused audio and leaves the muted microphone alone',
     page.setDefaultTimeout(7500);
     await page.addInitScript(simulatedAudio);
     await start(page);
-    const sound = dock(page).getByRole('button', { name: 'Sound', exact: true });
-    expect(await sound.isDisabled()).toBe(true);
+    const sound = dock(page).getByRole('button', { name: 'Turn sound off', exact: true });
+    expect(await sound.isDisabled()).toBe(false);
+    expect(await sound.getAttribute('aria-pressed')).toBe('false');
     await dock(page).getByRole('button', { name: 'Mute microphone' }).click();
     const muted = dock(page).getByRole('button', { name: 'Unmute microphone' });
     expect(await muted.getAttribute('aria-pressed')).toBe('true');
@@ -235,6 +318,23 @@ test('the sound key resumes paused audio and leaves the muted microphone alone',
     await page.waitForTimeout(400);
     if (screenshots)
       await page.screenshot({ path: join(screenshots, 'dock-sound-paused-390x844.png') });
+    // Five keys (microphone, sound, resume, more, end) still fit the narrowest phone, side by side.
+    await page.setViewportSize({ width: 320, height: 568 });
+    const keys = await dock(page)
+      .getByRole('group', { name: 'Call controls' })
+      .getByRole('button')
+      .all();
+    expect(keys).toHaveLength(5);
+    const boxes = [];
+    for (const key of keys) boxes.push(await rect(key));
+    boxes.sort((a, b) => a.x - b.x);
+    expect(boxes[0]!.x).toBeGreaterThanOrEqual(0);
+    expect(boxes.at(-1)!.x + boxes.at(-1)!.width).toBeLessThanOrEqual(320);
+    for (let i = 1; i < boxes.length; i++)
+      expect(boxes[i]!.x).toBeGreaterThanOrEqual(boxes[i - 1]!.x + boxes[i - 1]!.width);
+    if (screenshots)
+      await page.screenshot({ path: join(screenshots, 'dock-sound-paused-320x568.png') });
+    await page.setViewportSize({ width: 390, height: 844 });
     await resume.click();
     await resume.waitFor({ state: 'detached' });
     expect(
@@ -242,7 +342,7 @@ test('the sound key resumes paused audio and leaves the muted microphone alone',
         .getByRole('button', { name: 'Unmute microphone' })
         .getAttribute('aria-pressed'),
     ).toBe('true');
-    expect(await sound.isDisabled()).toBe(true);
+    expect(await sound.isDisabled()).toBe(false);
   } finally {
     await browser.close();
     runtime.close();

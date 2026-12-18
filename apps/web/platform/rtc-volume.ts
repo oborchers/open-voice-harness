@@ -10,6 +10,7 @@ export class RtcVolume {
   private fadeStarted = -Infinity;
   private gain: AudioParam | undefined;
   private level = 1;
+  private silenced = false;
   private readonly elementVolume: boolean;
   constructor(
     private readonly audio: HTMLAudioElement,
@@ -26,13 +27,24 @@ export class RtcVolume {
     this.gain = meter.playback?.();
     if (this.gain) {
       this.audio.muted = true;
-      this.gain.value = this.level;
+      this.gain.value = this.silenced ? 0 : this.level;
     }
   }
   private apply(level: number): void {
     this.level = level;
-    if (this.gain) this.gain.value = level;
-    else this.audio.volume = level;
+    const output = this.silenced ? 0 : level;
+    if (this.gain) this.gain.value = output;
+    else this.audio.volume = output;
+  }
+  /**
+   * The sound key. The level goes to zero where ducking already acts: the gain node where the
+   * element ignores `volume` (iOS Safari), the element volume elsewhere. The element keeps
+   * playing and stays unmuted, so autoplay permission, `paused` and the energy counters of
+   * Safari stay as they are, and the audio context keeps running for the microphone.
+   */
+  silence(off: boolean): void {
+    this.silenced = off;
+    this.apply(this.level);
   }
   allowDucking(allowed: boolean): void {
     this.ducking.allow(allowed);

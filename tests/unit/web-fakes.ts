@@ -720,6 +720,7 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
           stopPlayback: () => void value.log.push('stop'),
           keepCall: () => void value.log.push('continue call'),
           mute: (muted) => void value.log.push(`mute ${muted}`),
+          setSound: (off) => void value.log.push(`sound off ${off}`),
           finish() {
             value.log.push('finish');
             if (value.fail.has('finish')) return Promise.reject(new Error('finish'));

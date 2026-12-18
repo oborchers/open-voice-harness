@@ -349,6 +349,23 @@ signal. Its production delivery therefore remains `uncertain`. Transcript text,
 an empty buffer and append acknowledgement alone cannot establish `heard`.
 The fake tests exercise complete evidence independently of that provider limit.
 
+The sound key of a call is a separate fact from the microphone. The browser sends
+`sound` with `off` each time the key changes and repeats it after a reconnect or a new
+provider generation. While sound is off, or was off at any time since a delivery attempt
+began, no spoken answer counts as heard: the player and the RTC counters do not count
+the silenced samples as rendered, and the inbox does not mark a result as read through
+either path of read-on-delivery (the delivery attempt that began playing, and the first
+spoken answer after an `agent_result` retrieval). A typed answer still counts, because it
+appears on screen. The same holds for the rendering evidence of a turn: a turn that played
+while the sound was off, at any time, is never confirmed as played in the transcript. The
+state belongs to the client link and is not checked against provider generations. Every
+new connection of the client, including a reload or a second tab, starts with the sound on,
+and the browser repeats `sound` while it is off after every connection. If the server
+restarts while the sound is off, results can count as read until the browser repeats the
+state on its next connection. A spoken answer that began with the sound on counts as read
+even if the person turns the sound off during it, as the rule for read-on-delivery is
+deliberately generous at the start of the answer.
+
 A pending delivery can collect evidence for as long as it remains active.
 A confirmed manual stop suppresses automatic delivery. The transcript and
 message lookup retain the full message and its delivery history. Silent

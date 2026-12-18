@@ -22,6 +22,7 @@ const input = (
   live: here,
   viewed: here,
   muted: false,
+  soundOff: false,
   state: { phase: 'active', status: 'listening', ...state },
   ...patch,
 });
@@ -117,4 +118,38 @@ test('a call on another device can be ended, but not while its status is unknown
 
 test('a call here stays endable while its status is unknown', () => {
   expect(dockState(input(), reading({ call: reported(), stale: true }))!.canEnd).toBe(true);
+});
+
+test('the sound being off is its own fact, said next to the microphone and never mixed with it', () => {
+  const quiet = dockState(input({ soundOff: true }), reading({ call: reported() }))!;
+  expect(quiet).toMatchObject({ soundOff: true, muted: false, label: 'Sound off', warn: true });
+  const both = dockState(input({ soundOff: true, muted: true }), reading({ call: reported() }))!;
+  expect(both).toMatchObject({ label: 'Microphone muted', note: 'Sound off', warn: true });
+  const speaking = dockState(
+    input({ soundOff: true }, { playing: true }),
+    reading({ call: reported() }),
+  )!;
+  expect(speaking).toMatchObject({ label: 'Assistant speaking', note: 'Sound off', warn: true });
+  expect(dockState(input(), reading({ call: reported() }))).toMatchObject({ soundOff: false });
+});
+
+test('paused audio keeps the sound state and warns before the sound note', () => {
+  const dock = dockState(input({ soundOff: true }, { audioInterrupted: true }), reading())!;
+  expect(dock).toMatchObject({
+    audio: 'paused',
+    soundOff: true,
+    label: 'Audio paused. Tap to resume your call.',
+  });
+});
+
+test('the sound note stays visible while the connection restores or the call connects', () => {
+  expect(
+    dockState(input({ soundOff: true }, { phase: 'reconnecting' }), reading({ call: reported() })),
+  ).toMatchObject({ note: 'Sound off', warn: true });
+  expect(
+    dockState(input({ soundOff: true }, { phase: 'starting' }), reading({ call: reported() })),
+  ).toMatchObject({ note: 'Sound off' });
+  expect(dockState(input({ soundOff: true }, { audioInterrupted: true }), reading())).toMatchObject(
+    { audio: 'paused', note: 'Sound off' },
+  );
 });

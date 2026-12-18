@@ -283,6 +283,17 @@
   opacity: 0.5;
 }
 
+/* Five keys (microphone, sound, resume, more, end) need smaller discs on a narrow phone. */
+@container dock-stack (max-width: 23.75rem) {
+  .call-dock-keys:has(.call-dock-main > .call-dock-key:nth-child(4)) {
+    gap: 0.25rem;
+  }
+  .call-dock-keys:has(.call-dock-main > .call-dock-key:nth-child(4)) .call-dock-disc {
+    width: 3rem;
+    height: 3rem;
+  }
+}
+
 /* Phone with the keyboard open: the message comes first and the call shrinks to one line. */
 @container call-workspace (max-width: 43.6875rem) and (max-height: 32.5rem) {
   .call-dock-inner {

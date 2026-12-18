@@ -8,6 +8,8 @@ interface Evidence {
   playbackEpoch: number;
   lost: number;
   missing: number;
+  /** When the first audio of the turn arrived. */
+  since: string;
 }
 /** Confirm device rendering of the supplied audio range. Text alignment remains unknown. */
 export class TurnPlayback {
@@ -35,6 +37,7 @@ export class TurnPlayback {
       playbackEpoch: session.playbackEpoch,
       lost: matching ? lostSamples(matching) : 0,
       missing: matching?.missing ?? 0,
+      since: this.store.resultReading.now(),
     };
   }
   interrupt(): void {
@@ -58,6 +61,7 @@ export class TurnPlayback {
   turn(turn: Turn): void {
     if (
       this.current &&
+      !this.silenced(this.current) &&
       !this.interrupted &&
       !turn.interrupted &&
       turn.endPosition > turn.startPosition
@@ -76,10 +80,18 @@ export class TurnPlayback {
     this.stopped = [];
     this.confirm(progress);
   }
+  /** Rendering evidence proves nothing about what was heard if the sound was off during the turn. */
+  private silenced({ since }: Evidence): boolean {
+    return this.store.resultReading.silencedSince(this.id, since);
+  }
   private confirm(progress: PlaybackProgress): void {
     this.latest = progress;
     for (let i = this.pending.length - 1; i >= 0; i--) {
       const { turn, evidence } = this.pending[i]!;
+      if (this.silenced(evidence)) {
+        this.pending.splice(i, 1);
+        continue;
+      }
       if (
         progress.clientGen === evidence.clientGen &&
         progress.providerGen === evidence.providerGen &&

@@ -10,6 +10,8 @@ export interface CallState {
   providerWarning?: string;
   context?: AudioContext;
   muted?: boolean;
+  /** The person turned the sound off. The microphone is separate. */
+  soundOff?: boolean;
   /** Provider audio is coming out of this device. */
   playing?: boolean;
   audioInterrupted?: boolean;

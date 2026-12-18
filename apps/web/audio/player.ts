@@ -41,6 +41,10 @@ export class Player {
   private readonly trimBacklogSilence: boolean;
   private readonly output: OutputActivity;
   private deviceQuietTrimmed = 0;
+  /** The person turned the sound off. Playback runs on, but nothing reaches them. */
+  private silenced = false;
+  /** Samples were consumed while silenced since the last interruption, so the answer is not proven heard. */
+  private silencedConsumed = false;
   get playing(): boolean {
     return this.output.playing;
   }
@@ -117,6 +121,7 @@ export class Player {
     this.lastRenderMs = -Infinity;
     this.deviceRendered = 0;
     this.deviceQuietTrimmed = 0;
+    this.silencedConsumed = false;
     this.output.reset();
     this.ducking.reset();
     this.lastOutput = 0;
@@ -179,6 +184,10 @@ export class Player {
   allowDucking(allowed: boolean): void {
     this.ducking.allow(allowed);
   }
+  /** Keep the output running with zeros, so position and activity stay as they are. */
+  setSound(off: boolean): void {
+    this.silenced = off;
+  }
   suspect(speaking: boolean, now: number): void {
     this.ducking.speech(speaking, now);
   }
@@ -223,6 +232,7 @@ export class Player {
     this.quietSamples = 0;
     this.audibleAt = -Infinity;
     this.epoch++;
+    this.silencedConsumed = false;
     this.fadeLeft = Math.ceil(this.rate * 0.005);
     this.fading = true;
     this.output.reset();
@@ -276,10 +286,16 @@ export class Player {
     this.record(consumed, output.length, now);
     // Activity measures source output, before local attenuation.
     if (!this.suppression) this.output.render(output);
-    for (let i = 0; i < output.length; i++)
-      output[i] = output[i]! * this.ducking.gain(((frame + i) / this.rate) * 1000);
+    this.attenuate(output, frame);
     channels.slice(1).forEach((channel) => channel.set(output));
     return stop;
+  }
+  /** Local ducking, or nothing at all while the sound is off. */
+  private attenuate(output: Float32Array, frame: number): void {
+    for (let i = 0; i < output.length; i++)
+      output[i] = this.silenced
+        ? 0
+        : output[i]! * this.ducking.gain(((frame + i) / this.rate) * 1000);
   }
   hearingProgress(): PlaybackProgress {
     const progress = this.progress();
@@ -321,8 +337,10 @@ export class Player {
     return (this.lastOutput * Math.max(0, --this.fadeLeft)) / length;
   }
   private record(consumed: number, total: number, now: number): void {
-    this.deviceRendered += consumed;
-    this.ledger.consume(consumed);
+    // Silenced samples were consumed but never played: they are no rendering evidence.
+    if (this.silenced && consumed > 0) this.silencedConsumed = true;
+    if (!this.silenced) this.deviceRendered += consumed;
+    this.ledger.consume(consumed, !this.silenced);
     this.metrics.rendered = Math.min(
       this.metrics.received - this.metrics.discarded,
       Math.floor((this.deviceRendered * 24000) / this.rate),
@@ -361,6 +379,7 @@ export class Player {
         endConfirmed: false,
         deviceKnown: state === 'running',
         uninterrupted:
+          !this.silencedConsumed &&
           this.metrics.discarded === 0 &&
           this.metrics.missing === 0 &&
           this.metrics.underruns === 0,

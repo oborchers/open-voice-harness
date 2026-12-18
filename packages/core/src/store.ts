@@ -98,7 +98,7 @@ export class Store {
     this.conversations = new Conversations(db, clock, options.digest);
     this.textModels = new ConversationTextModels(db);
     this.messageAccess = new MessageAccess(db);
-    this.resultReading = new ResultReading(db, this.conversations.inbox.preferences);
+    this.resultReading = new ResultReading(db, this.conversations.inbox.preferences, clock);
     this.conversation = new ConversationMemory(db, clock);
     this.voice = new VoiceState(db, clock);
     this.acpOutput = new AcpOutput(db);
