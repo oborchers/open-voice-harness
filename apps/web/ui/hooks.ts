@@ -310,5 +310,12 @@ export function useTheme(ports: Ports) {
     ports.env.store('ovh.theme', next);
     setChosen(next);
   };
-  return { dark, toggle };
+  /** The choice in Settings: light, dark, or whatever the device uses. */
+  const choice: 'system' | 'light' | 'dark' =
+    chosen === 'dark' || chosen === 'light' ? chosen : 'system';
+  const choose = (next: 'system' | 'light' | 'dark') => {
+    ports.env.store('ovh.theme', next === 'system' ? '' : next);
+    setChosen(next === 'system' ? undefined : next);
+  };
+  return { dark, toggle, choice, choose };
 }

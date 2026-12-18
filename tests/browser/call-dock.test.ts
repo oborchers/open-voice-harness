@@ -65,7 +65,7 @@ const sizes = [
 ];
 
 const dock = (page: Page) => page.getByRole('region', { name: 'Current call' });
-const keyNames = ['Mute microphone', 'Turn sound off', 'More', 'End call'];
+const keyNames = ['Mute microphone', 'Turn sound off', 'Interrupt', 'End call'];
 const rect = async (locator: ReturnType<Page['locator']>) => (await locator.boundingBox())!;
 const disc = (page: Page, name: string) =>
   dock(page).getByRole('button', { name, exact: true }).locator('.call-dock-disc');
@@ -80,7 +80,12 @@ const visibleHistory = (page: Page) =>
 async function start(page: Page) {
   await page.goto('/');
   await page.getByRole('button', { name: 'Start conversation', exact: true }).click();
-  await dock(page).getByText('Listening', { exact: true }).waitFor();
+  // The call is live once the microphone key is active.
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll('button')].some(
+      (node) => node.getAttribute('aria-label') === 'Mute microphone' && !node.disabled,
+    ),
+  );
 }
 
 test('the call dock keeps its keys, the history and the field in reach at every size', async () => {
@@ -117,7 +122,7 @@ test('the call dock keeps its keys, the history and the field in reach at every 
       if (!keyboard && !landscape && phone) {
         for (const name of keyNames)
           expect((await rect(disc(page, name))).height).toBeGreaterThanOrEqual(60);
-        for (const word of ['Mute', 'Sound', 'More', 'End'])
+        for (const word of ['Mute', 'Sound', 'Interrupt', 'End'])
           expect(await dock(page).getByText(word, { exact: true }).isVisible()).toBe(true);
       }
       expect(await visibleHistory(page)).toBeGreaterThanOrEqual(200);
@@ -134,15 +139,6 @@ test('the call dock keeps its keys, the history and the field in reach at every 
         const end = await rect(dock(page).getByRole('button', { name: 'End call', exact: true }));
         expect(end.x).toBeGreaterThanOrEqual(frame.x + frame.width);
         expect(end.x + end.width).toBeLessThanOrEqual(size.width);
-      }
-      if (size.width >= 1280) {
-        const inner = await rect(dock(page).locator('.call-dock-inner'));
-        expect(Math.abs(inner.x - frame.x)).toBeLessThanOrEqual(1);
-        expect(Math.abs(inner.x + inner.width - (frame.x + frame.width))).toBeLessThanOrEqual(1);
-        expect(inner.y + inner.height).toBeLessThanOrEqual(frame.y);
-        const more = await rect(dock(page).getByRole('button', { name: 'More', exact: true }));
-        const end = await rect(dock(page).getByRole('button', { name: 'End call', exact: true }));
-        expect(end.x - (more.x + more.width)).toBeGreaterThanOrEqual(48);
       }
       if (screenshots) await page.screenshot({ path: join(screenshots, `dock-${tag}.png`) });
       await dock(page).getByRole('button', { name: 'End call', exact: true }).click();
@@ -174,9 +170,12 @@ test('a narrow reading column keeps the round keys even in a wide window', async
     page.setDefaultTimeout(7500);
     await page.addInitScript(simulatedAudio);
     await start(page);
-    const wide = await rect(dock(page).locator('.call-dock-inner'));
-    expect(wide.width).toBeGreaterThanOrEqual(640);
-    expect((await rect(disc(page, 'Mute microphone'))).height).toBeLessThan(60);
+    // The keys are round in every window width, and the bar sits above the field.
+    for (const name of keyNames)
+      expect((await rect(disc(page, name))).height).toBeGreaterThanOrEqual(60);
+    const above = await rect(page.locator('.composer').last());
+    const bar = await rect(dock(page));
+    expect(bar.y + bar.height).toBeLessThanOrEqual(above.y + 1);
     // The task list takes the room that the pill needs.
     await page.getByRole('button', { name: /^Tasks/ }).click();
     await page.getByRole('complementary', { name: 'Tasks' }).waitFor();

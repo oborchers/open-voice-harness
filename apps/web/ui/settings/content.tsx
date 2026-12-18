@@ -23,9 +23,12 @@ import { pathOf, type PageId } from './pages';
 import { ReadOnlyCapabilities } from './read-only-capabilities';
 import { Updates } from './updates';
 import { Button } from '../button';
+import type { Theme } from '../setup';
+import { ThemeSetting } from './theme-setting';
 
 export interface ContentProps {
   ports: Ports;
+  theme: Theme;
   auth: Awaited<ReturnType<Api['auth']>> | undefined;
   calling: boolean;
 }
@@ -78,6 +81,15 @@ function AdvancedContent({
         {(configuration) => <Advanced configuration={configuration} navigate={env.route.replace} />}
       </Loaded>
     </div>
+  );
+}
+
+function DevicePage({ ports, theme, calling }: ContentProps) {
+  return (
+    <>
+      <ThemeSetting theme={theme} />
+      <DeviceOptions {...ports.device} env={ports.env} calling={calling} />
+    </>
   );
 }
 
@@ -142,7 +154,7 @@ export function PageContent({
     case 'api-keys':
       return <ApiKeys api={api} signIn={signIn} />;
     case 'device':
-      return <DeviceOptions {...ports.device} env={env} calling={props.calling} />;
+      return <DevicePage {...props} />;
     case 'diagnostics':
       return <EffectiveConfiguration api={api} signIn={signIn} />;
     case 'personalization':

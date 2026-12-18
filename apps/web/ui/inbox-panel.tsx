@@ -1,7 +1,8 @@
-import { Inbox, X } from 'lucide-react';
+import { Inbox } from 'lucide-react';
 import { Tabs } from 'radix-ui';
 import { useEffect, useRef, useState } from 'react';
-import { Button, IconButton } from './button';
+import { Button } from './button';
+import { SideHead } from './side-area';
 import { InboxFeed } from './inbox-feed';
 import type { useInboxStatus } from './use-inbox-status';
 
@@ -76,15 +77,13 @@ export function InboxPanel({
         if (desktop && event.key === 'Escape' && !event.defaultPrevented) close();
       }}
     >
-      <div className="flex min-h-14 shrink-0 items-center justify-between gap-2 pr-2 pl-4">
-        <h2 ref={heading} className="flex items-center gap-2 text-base font-semibold" tabIndex={-1}>
-          <Inbox className="size-4 text-muted" aria-hidden="true" />
-          Inbox
-        </h2>
-        <IconButton label="Close inbox" onClick={close}>
-          <X className="size-4" aria-hidden="true" />
-        </IconButton>
-      </div>
+      <SideHead
+        title="Inbox"
+        narrow={!desktop}
+        close={close}
+        heading={heading}
+        icon={<Inbox className="size-4 text-muted" aria-hidden="true" />}
+      />
       <InboxReadAll access={access} status={status} />
       <Tabs.Root
         value={view}

@@ -1,15 +1,12 @@
-import { useInboxStatus } from './use-inbox-status';
 import { Tooltip } from 'radix-ui';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type { ComponentProps, MouseEvent, ReactNode, RefObject } from 'react';
+import type { ReactNode } from 'react';
 import { ApiError } from '../platform/api';
 import type { Answer } from './approval-card';
 import { Button } from './button';
 import { AudioRecovery } from './device-options';
 import { CallElsewhere } from './call-elsewhere';
 import { DeleteDialog } from './delete-dialog';
-import { Drawer } from './drawer';
-import { Header } from './header';
 import { type HomeAuth } from './home';
 import { useAuth } from './hooks';
 import type { Ports } from './hooks';
@@ -21,81 +18,9 @@ import { SettingsPage } from './settings/settings-page';
 import { WorkspaceSetup } from './setup-call';
 import { Content } from './conversation-content';
 import { useCallDock } from './use-call-dock';
-import { focusTranscriptItem } from './message';
-import { TasksPanel } from './tasks-panel';
 import type { Workspace } from './workspace';
-import { InboxActivity, Navigation, usePanels, type Panels } from './workspace-panels';
-
-function Activity({ ws, panels, answer, every, trigger }: ActivityProps) {
-  const heading = useRef<HTMLHeadingElement>(null);
-  const destination = useRef<HTMLElement | null>(null);
-  const restoreFocus = () => {
-    const target = destination.current;
-    destination.current = null;
-    if (target?.isConnected) focusTranscriptItem(target);
-    else trigger.current?.focus();
-  };
-  const visit = (event: MouseEvent<HTMLAnchorElement>) => {
-    const link = event.currentTarget;
-    const target = link.ownerDocument.getElementById(link.hash.slice(1));
-    if (!target) return;
-    event.preventDefault();
-    if (panels.narrow) {
-      destination.current = target;
-      panels.close();
-    } else focusTranscriptItem(target);
-  };
-  const other = ws.activityElsewhere;
-  const panel = (
-    <TasksPanel
-      every={every}
-      board={ws.board}
-      answer={answer}
-      title={ws.title}
-      loading={ws.loading}
-      historyFailed={ws.historyFailed}
-      recorded={ws.recorded}
-      heading={heading}
-      visit={visit}
-      close={() => {
-        panels.hideTasks();
-        if (!panels.narrow) restoreFocus();
-      }}
-      other={
-        other && {
-          ...other,
-          open: () => {
-            ws.open(other.id);
-            heading.current?.focus();
-          },
-        }
-      }
-    />
-  );
-  if (panels.narrow)
-    return (
-      <Drawer
-        open={panels.drawer === 'tasks'}
-        close={panels.close}
-        side="right"
-        title="Tasks"
-        restoreFocus={restoreFocus}
-      >
-        {panel}
-      </Drawer>
-    );
-  return panels.tasks ? (
-    <div className="flex w-88 shrink-0 flex-col border-l border-line">{panel}</div>
-  ) : null;
-}
-
-interface ActivityProps {
-  every: Ports['env']['every'];
-  ws: Workspace;
-  panels: Panels;
-  answer: Answer | undefined;
-  trigger: RefObject<HTMLButtonElement | null>;
-}
+import { Navigation, usePanels, type Panels } from './workspace-panels';
+import { SideAreas, useAreas, WorkspaceHeader } from './workspace-side';
 
 function useSettingsEntry({ env }: Ports, closePanels: () => void) {
   const { route } = env;
@@ -173,11 +98,6 @@ function useAnswerFeedback(ports: Ports, closePanels: () => void, viewed: string
   };
 }
 
-function viewedCallContext({ calling, viewed, live, state }: Workspace) {
-  if (calling && ((viewed && viewed === live) || state.phase === 'starting'))
-    return state.context ?? null;
-}
-
 function AnswerNotice({ notice, dismiss }: ReturnType<typeof useAnswerFeedback>) {
   if (!notice) return null;
   return (
@@ -189,42 +109,6 @@ function AnswerNotice({ notice, dismiss }: ReturnType<typeof useAnswerFeedback>)
         Dismiss
       </Button>
     </div>
-  );
-}
-
-type HeaderInbox = ComponentProps<typeof Header>['inbox'];
-
-function WorkspaceHeader({
-  ws,
-  panels,
-  settings,
-  tasksButton,
-  inbox,
-  theme,
-}: {
-  ws: Workspace;
-  panels: Panels;
-  settings: ReturnType<typeof useSettingsEntry>;
-  tasksButton: RefObject<HTMLButtonElement | null>;
-  inbox: HeaderInbox;
-  theme: Theme;
-}) {
-  return (
-    <Header
-      conversationsButton={settings.conversationsButton}
-      tasksButton={tasksButton}
-      {...(inbox && { inbox })}
-      tasksOpen={panels.tasksOpen}
-      board={ws.board}
-      otherActivity={ws.activityElsewhere}
-      context={viewedCallContext(ws)}
-      dark={theme.dark}
-      autoApprove={ws.autoApprove}
-      quiet={panels.tasksOpen || ws.board.waiting > 0}
-      showConversations={panels.narrow || !panels.nav ? panels.showNav : undefined}
-      toggleTasks={panels.toggleTasks}
-      toggleTheme={theme.toggle}
-    />
   );
 }
 
@@ -268,7 +152,9 @@ function WorkspaceSettings({
   livePreferences,
   settingsStatus,
   activeConversation,
+  theme,
 }: {
+  theme: Theme;
   ports: Ports;
   ws: Workspace;
   auth: HomeAuth;
@@ -286,6 +172,7 @@ function WorkspaceSettings({
       calling={ws.calling}
       folder={ws.folder}
       livePreferences={livePreferences}
+      theme={theme}
       status={
         <>
           {settingsStatus}
@@ -303,21 +190,11 @@ function WorkspaceSettings({
 function WorkspaceView({ ports, theme, ws, setupHint, finishAgents }: WorkspaceViewProps) {
   const panels = usePanels(ports);
   const tasksButton = useRef<HTMLButtonElement>(null);
-  const inboxButton = useRef<HTMLButtonElement>(null);
   const { auth, settings, inSettings, livePreferences, answerFeedback, answer, callView } =
     useWorkspaceView(ports, ws, panels);
   const { settingsStatus, notice, dock, activeConversation, fitted, workspace } = callView;
-  const inboxEnabled = Boolean(auth && auth !== 'signed-out' && !ws.signInRequired);
-  const inboxStatus = useInboxStatus(ports, ws.inboxRevision, inboxEnabled);
-  const inbox = inboxEnabled
-    ? {
-        count: inboxStatus.count,
-        button: inboxButton,
-        open: panels.inbox,
-        narrow: panels.narrow,
-        toggle: panels.toggleInbox,
-      }
-    : undefined;
+  const side = useAreas({ ports, ws, panels, auth, activeConversation });
+
   return (
     <Tooltip.Provider delayDuration={300}>
       {/* Stays mounted behind settings, so the call, the draft and the scroll position survive. */}
@@ -335,7 +212,12 @@ function WorkspaceView({ ports, theme, ws, setupHint, finishAgents }: WorkspaceV
           settings={settings.show}
         />
         <main className="flex min-w-0 flex-1 flex-col">
-          <WorkspaceHeader {...{ ws, panels, settings, tasksButton, theme, inbox }} />
+          <WorkspaceHeader
+            {...{ ws, panels, settings, tasksButton }}
+            areas={side.areas}
+            moreButton={side.buttons.more}
+            clock={callView.clock}
+          />
           {!inSettings && notice}
           {setupHint}
           <AnswerNotice {...answerFeedback} />
@@ -347,19 +229,23 @@ function WorkspaceView({ ports, theme, ws, setupHint, finishAgents }: WorkspaceV
             }
           />
         </main>
-        {inbox?.open ? (
-          <InboxActivity
-            {...{ ports, ws, panels, inboxStatus }}
-            trigger={inboxButton}
-            callConversation={activeConversation ?? (ws.calling ? ws.live : undefined)}
-          />
-        ) : (
-          <Activity {...{ ws, panels, answer }} every={ports.env.every} trigger={tasksButton} />
-        )}
+        <SideAreas
+          {...{ ports, ws, panels, answer, tasksButton, activeConversation }}
+          side={side}
+        />
         <DeleteDialog deletion={ws.deletion} confirm={ws.remove} close={ws.cancelDelete} />
       </div>
       <WorkspaceSettings
-        {...{ ports, ws, auth, settings, livePreferences, settingsStatus, activeConversation }}
+        {...{
+          ports,
+          ws,
+          auth,
+          settings,
+          livePreferences,
+          settingsStatus,
+          activeConversation,
+          theme,
+        }}
       />
     </Tooltip.Provider>
   );

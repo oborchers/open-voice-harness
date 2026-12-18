@@ -1,9 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import type { ReactNode } from 'react';
 import { fitVisualViewport } from '../platform/visual-viewport';
 import { ActiveCall, useActiveCall } from './active-call';
-import { CallDock, finishCall } from './call-dock';
-import { ConversationDetails } from './conversation-usage';
+import { CallClock, CallDock, finishCall } from './call-dock';
 import { CostWarningNotice, costWarningNotice, useCostWarnings } from './cost-warnings';
 import { dockState } from './dock-state';
 import type { HomeAuth } from './home';
@@ -27,21 +25,6 @@ function titledCall(reading: Reading, ws: Workspace): Reading {
         call: { ...call, title: title.title, titleSource: title.titleSource! },
       }
     : reading;
-}
-
-/** The time and cost of the conversation the call belongs to, opened from the dock. */
-function usageDetails(ports: Ports, ws: Workspace, authorized: boolean, id: string | undefined) {
-  if (!authorized || !id) return undefined;
-  return (trigger: ReactNode) => (
-    <ConversationDetails
-      key={`usage:${id}`}
-      ports={ports}
-      id={id}
-      calling
-      revision={ws.callStatusRevision}
-      trigger={trigger}
-    />
-  );
 }
 
 /** Questions and approvals wait in the call's conversation; one tap leads to them from anywhere. */
@@ -157,10 +140,11 @@ export function useCallDock({
         status={activeCall}
         ws={ws}
         env={ports.env}
-        details={usageDetails(ports, ws, authorized, model.conversationId)}
         requests={waitingRequests(ws, model.conversationId, showTasks)}
       />
     ),
+    /** The call time for the header. */
+    clock: model && <CallClock model={model} status={activeCall} env={ports.env} />,
     displayedCall: activeCall.stale ? null : reported,
     fitted,
     workspace,
