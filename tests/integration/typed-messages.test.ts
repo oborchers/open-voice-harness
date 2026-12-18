@@ -185,27 +185,28 @@ async function submit(
   return (await response.json()) as TypedMessage;
 }
 
+async function notifyEstimate(f: ReturnType<typeof fixture>, text: string) {
+  const response = await fetch(new URL('/v1/messages/notify', f.runtime.url), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${f.token}` },
+    body: JSON.stringify({ sender: 'Worker', priority: 'silent', key: 'build', text }),
+  });
+  expect(response.status).toBe(200);
+  return ((await response.json()) as MessageView).message.id;
+}
+
 test('typed context drops a notice replaced after the previous turn', async () => {
   const f = fixture();
   try {
     grantFixtureMessages({ cwd: f.cwd, home: f.home }, f.token, f.initial);
-    const notify = async (text: string) => {
-      const response = await fetch(new URL('/v1/messages/notify', f.runtime.url), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${f.token}` },
-        body: JSON.stringify({ sender: 'Worker', priority: 'silent', key: 'build', text }),
-      });
-      expect(response.status).toBe(200);
-      return ((await response.json()) as MessageView).message.id;
-    };
-    const previous = await notify('Previous estimate.');
+    const previous = await notifyEstimate(f, 'Previous estimate.');
     const { preferences } = f.runtime.store.conversations.inbox;
     expect(preferences.state(previous, 0)).toBe('unread');
     const first = await submit(f, 'What is the estimate?');
     await f.complete(first.id);
     expect(f.turns[0]!.summary?.text).toContain('Previous estimate.');
     expect(preferences.state(previous, 0)).toBe('read');
-    const updated = await notify('Updated estimate.');
+    const updated = await notifyEstimate(f, 'Updated estimate.');
     expect(preferences.state(updated, 0)).toBe('unread');
     const second = await submit(f, 'What is the estimate now?');
     await f.complete(second.id);
@@ -228,16 +229,13 @@ test('a failed text turn leaves notices from its context unread', async () => {
     },
   });
   try {
-    const view = f.runtime.messages.notify({
-      sender: 'Worker',
-      priority: 'silent',
-      text: 'Estimate still pending.',
-    });
+    grantFixtureMessages({ cwd: f.cwd, home: f.home }, f.token, f.initial);
+    const notice = await notifyEstimate(f, 'Estimate still pending.');
     const first = await submit(f, 'What is the estimate?');
     expect((await f.complete(first.id)).state).toBe('failed');
     expect(turns[0]!.summary?.text).toContain('Estimate still pending.');
     const { preferences } = f.runtime.store.conversations.inbox;
-    expect(preferences.state(view.message.id, 0)).toBe('unread');
+    expect(preferences.state(notice, 0)).toBe('unread');
   } finally {
     f.close();
   }
