@@ -124,6 +124,15 @@ test('call focus and hover start downloads early, unrelated controls do not, and
 test('stock asset helpers preserve custom URLs and report missing audio', async () => {
   expect(assetURL('/earcons/custom/fixture.wav')).toBe('/earcons/custom/fixture.wav');
   expect(assetURL('/worklet.js')).toBe('/worklet.js');
+  Object.assign(globalThis, { OVH_ASSET_BASE: '/assets/content-hash' });
+  try {
+    expect(assetURL('/worklet.js')).toBe('/assets/content-hash/worklet.js');
+    expect(assetURL('/ort/')).toBe('/assets/content-hash/ort/');
+    expect(assetURL('/earcons/ready.wav')).toBe('/assets/content-hash/earcons/ready.wav');
+    expect(assetURL('/earcons/custom/fixture.wav')).toBe('/earcons/custom/fixture.wav');
+  } finally {
+    Reflect.deleteProperty(globalThis, 'OVH_ASSET_BASE');
+  }
   const fetcher = spyOn(globalThis, 'fetch');
   try {
     fetcher.mockResolvedValue(new Response(new Uint8Array([1, 2])));

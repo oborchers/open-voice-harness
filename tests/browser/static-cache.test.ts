@@ -136,6 +136,10 @@ test('focusing the call action warms voice before the deferred download and a ca
     );
     await call.click();
     await page.getByRole('button', { name: 'End call', exact: true }).waitFor();
+    await page
+      .getByRole('region', { name: 'Current call' })
+      .getByText('Listening', { exact: true })
+      .waitFor();
     await page.getByRole('button', { name: 'End call', exact: true }).click();
   } finally {
     await browser.close();
