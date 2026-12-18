@@ -82,9 +82,9 @@ conversation. The key is sent only with `diagnostic_context = true`.
 `tools/call` also carries one more key. It is a list of references, never file
 content:
 
-| Key                                                  | Value                                                                                                                                     |
-| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `io.github.oborchers.open-voice-harness/attachments` | The attachments the user sent since the model's last answer, oldest first, at most 10. Each entry is `{id, name, mediaType, size, path}`. |
+| Key                                                  | Value                                                                                                                                                                                  |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `io.github.oborchers.open-voice-harness/attachments` | The attachments the user sent since the model's last answer, oldest first, at most 10. Each entry is `{id, name, mediaType, size, path}`; the name is cut to its first 200 characters. |
 
 The list answers "which files does this request relate to": a screenshot sent
 in the conversation just before the model forwards the question. OVH sets it

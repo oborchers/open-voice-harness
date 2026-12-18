@@ -74,15 +74,17 @@ test('forwarding keeps only readable uploads of this conversation, with absolute
     // A replaced file, a symbolic link and a broken metadata file each lose only their own entry.
     const path = join(f.root, session, one.id);
     rmSync(path);
-    symlinkSync(join(f.root, 'elsewhere'), path);
+    const target = join(f.root, 'elsewhere');
+    writeFileSync(target, 'abcd');
+    symlinkSync(target, path);
     expect(f.store.forward(session, references)).toEqual([]);
     const long = f.store.upload(session, {
-      name: `${'x'.repeat(250)}.png`,
+      name: `${'x'.repeat(199)}𐐀𐐀.png`,
       mediaType: 'image/png',
       data: 'AAECAw==',
     });
     const [listed] = f.store.forward(session, [{ kind: 'image', reference: long.reference }]);
-    expect(listed!.name).toHaveLength(200);
+    expect(listed!.name).toBe(`${'x'.repeat(199)}𐐀`);
     writeFileSync(join(f.root, session, `${long.id}.json`), '{');
     const fresh = new AttachmentFiles(f.root, f.policy);
     expect(fresh.forward(session, [{ kind: 'image', reference: long.reference }])).toEqual([]);
