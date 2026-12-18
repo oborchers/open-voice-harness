@@ -8,7 +8,11 @@ import type {
   ToolCallData,
 } from './contracts';
 import { ToolCallData as validData } from './generated/validators.js';
-import type { Store } from './store';
+import type {
+  ToolCallStorePort,
+  OrphanCallStorePort,
+  TaskToolResultsPort,
+} from './tool-call-ports';
 
 function interruptedState(state: Call['state']): 'cancelled' | 'unknown' | undefined {
   if (state === 'running') return 'unknown';
@@ -21,14 +25,18 @@ const unfinished: Call['state'][] = ['requested', 'running', 'waiting_input'];
 /** Durable deduplication is scoped to the OVH session, not a provider connection. */
 export class ToolCalls {
   constructor(
-    private readonly store: Store,
+    private readonly store: ToolCallStorePort,
     private readonly sessionId: SessionId,
     private readonly ids: Identity,
   ) {
     this.interrupt(true);
   }
   /** A crash can leave voice calls in conversations whose runtime is not loaded at start. */
-  static interruptOrphans(store: Store, folder: string, loaded: readonly SessionId[]): void {
+  static interruptOrphans(
+    store: OrphanCallStorePort,
+    folder: string,
+    loaded: readonly SessionId[],
+  ): void {
     for (const call of store.remoteMcp.orphans(folder, loaded))
       store.putRecord({ ...call, state: interruptedState(call.state)! });
   }
@@ -124,7 +132,7 @@ export class ToolCalls {
 }
 
 export function taskToolResults(
-  store: Store,
+  store: TaskToolResultsPort,
   sessionId: SessionId,
   taskId: ToolCallData['taskId'],
 ) {

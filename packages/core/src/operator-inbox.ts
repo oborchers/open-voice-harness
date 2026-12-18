@@ -15,7 +15,8 @@ import type {
   MessageId,
   Task,
 } from './contracts';
-import { Conflict, type Store } from './store';
+import { Conflict } from './kernel-errors';
+import type { OperatorInboxStorePort } from './inbox-ports';
 import { readMessageData } from './validation';
 import { inboxPageSize, type InboxRows } from './inbox-rows';
 import { inboxDetailText } from './project-inbox';
@@ -72,7 +73,7 @@ function delivery(
 /** The owner's optional view. Writes only owner preferences keyed by the original source and revision. */
 export class OperatorInbox {
   constructor(
-    private readonly store: Store,
+    private readonly store: OperatorInboxStorePort,
     private readonly folder: string,
     private readonly clock: Clock,
   ) {}

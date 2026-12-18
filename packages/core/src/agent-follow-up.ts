@@ -1,5 +1,5 @@
 import type { AgentBackend, AgentId, AgentResult, Task, TaskId, TaskText } from './contracts';
-import type { Store } from './store';
+import type { AgentTranscriptPort } from './agent-task-ports';
 import { agentCallTranscript } from './tool-transcript';
 
 type SteerTarget = { id: AgentId; backend: AgentBackend };
@@ -23,7 +23,7 @@ export async function forwardFollowUp(
     task(id: TaskId): Task;
     status(id: TaskId): Promise<AgentResult>;
     target(task: Task): SteerTarget | undefined;
-    store: Pick<Store, 'transcript'>;
+    store: AgentTranscriptPort;
   },
   taskId: TaskId,
   prompt: TaskText,

@@ -16,6 +16,7 @@ import { licenseAllowed, highAdvisory } from './supply';
 import { coverageFailures } from './coverage';
 import type { CoverageRow } from './coverage';
 import { rejects } from './run';
+import { coreStoreBackrefFixtures } from './core-store-backref-fixtures';
 import { domainEntryFixtures } from './domain-entry-fixtures';
 import { sizeRatchetFixtures } from './size-ratchet-fixtures';
 
@@ -41,7 +42,11 @@ function rejected(condition: boolean, name: string) {
   if (!condition) throw new Error(`Guardrail did not reject ${name}`);
 }
 export async function fixtures(): Promise<number> {
-  let count = (await contractFixtures()) + (await sizeRatchetFixtures()) + domainEntryFixtures();
+  let count =
+    (await contractFixtures()) +
+    (await sizeRatchetFixtures()) +
+    domainEntryFixtures() +
+    coreStoreBackrefFixtures();
   for (const [fixture, rule] of Object.entries(shape)) {
     const [result] = await lint.lintText(await text(`shape/${fixture}.txt`), {
       filePath: 'packages/core/src/store.ts',

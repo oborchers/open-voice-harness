@@ -8,7 +8,7 @@ import type {
   ToolExecutionContext,
 } from './contracts';
 import { inboxPageSize, type InboxRows } from './inbox-rows';
-import type { Messages } from './messages';
+import type { InboxDetailPort, ProjectInboxMessagesPort } from './inbox-ports';
 import { readMessageData } from './validation';
 
 type Question = ReturnType<InboxRows['questions']>[number];
@@ -36,7 +36,7 @@ function describe(item: Item) {
     : { ...message, topic: item.topic, validity: item.validity };
 }
 
-export function inboxDetailText(store: Messages['ports']['store'], item: Item) {
+export function inboxDetailText(store: InboxDetailPort, item: Item) {
   const remote = item.id.startsWith('call_') && store.remoteMcp.read(item.sessionId, item.id);
   const result = remote ? remote.data.remoteTask?.result : undefined;
   return result === undefined ? item.text : JSON.stringify(result);
@@ -56,7 +56,7 @@ function page(items: Item[], offset: number) {
 export class ProjectInbox {
   private selection?: { id: string; ref: RequestId; call: number; after: number };
 
-  constructor(private readonly messages: Messages) {}
+  constructor(private readonly messages: ProjectInboxMessagesPort) {}
 
   read({ view, offset, id, topic }: InboxReadInput, context?: ToolExecutionContext) {
     const { store, clock } = this.messages.ports;
