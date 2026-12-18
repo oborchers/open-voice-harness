@@ -6522,3 +6522,99 @@ test('a late answer to a delete leaves the view the reader moved to', async () =
   expect(app.env.route.path()).toBe(opened);
   expect(page()).toContain('Import test');
 });
+
+function longHistory(app: Fakes, count = 120) {
+  const id = conversationId(2);
+  app.histories[id] = Array.from({ length: count }, (_, index) => ({
+    ...entry(2, index + 1, index % 2 ? 'assistant' : 'user', `Entry ${index + 1}.`),
+    origin: 'typed' as const,
+  }));
+  return id;
+}
+const reads = (app: Fakes) => app.log.filter((line) => line === 'view').length;
+const viewport = () => document.querySelector<HTMLElement>('.fade-top')!;
+
+test('a long conversation opens on its newest entries with one read and loads older ones on request', async () => {
+  const app = fakes();
+  const id = longHistory(app);
+  const { conversationPath } = await import('../../apps/web/platform/paths');
+  // A link opens the conversation, and the stream's first snapshot arrives while it loads.
+  app.env.route.view(conversationPath(id), 'replace');
+  await render(app);
+  expect(reads(app)).toBe(1);
+  expect(page()).toContain('Entry 120.');
+  expect(page()).toContain('Entry 71.');
+  expect(page()).not.toContain('Entry 70.');
+  await click('Earlier messages');
+  expect(page()).toContain('Entry 21.');
+  expect(page()).toContain('Entry 120.');
+  await click('Earlier messages');
+  expect(page()).toContain('Entry 1.');
+  expect(named('Earlier messages')).toBeUndefined();
+});
+
+test('scrolling near the top loads older entries, one read at a time, and a failed read can retry', async () => {
+  const app = fakes();
+  longHistory(app);
+  await render(app);
+  await click('Release notes');
+  let release = () => {};
+  const view = app.ports.api.view.bind(app.ports.api);
+  app.ports.api.view = (id, options) =>
+    new Promise((resolve, reject) => {
+      release = () => void view(id, options).then(resolve, reject);
+    });
+  const scroll = () => push(() => viewport().dispatchEvent(new Event('scroll')));
+  await scroll();
+  await scroll();
+  expect(page()).toContain('Loading earlier messages…');
+  await push(release);
+  expect(page()).toContain('Entry 21.');
+  app.ports.api.view = view;
+  app.fail.add('view');
+  await scroll();
+  expect(page()).toContain('Couldn’t load earlier messages.');
+  expect(page()).toContain('Entry 21.');
+  app.fail.delete('view');
+  await click('Try again');
+  expect(page()).toContain('Entry 1.');
+  expect(page()).not.toContain('Couldn’t load earlier messages.');
+});
+
+test('a search hit loads the entries around it, with newer ones on request and the latest in one step', async () => {
+  const app = fakes();
+  const id = longHistory(app, 200);
+  await render(app);
+  const { conversationPath } = await import('../../apps/web/platform/paths');
+  await push(() =>
+    app.env.route.view(conversationPath(id), 'push', { from: 'search', sequence: 70 }),
+  );
+  expect(page()).toContain('Entry 70.');
+  expect(page()).not.toContain('Entry 200.');
+  await click('Newer messages');
+  expect(page()).toContain('Entry 120.');
+  await click('Latest messages');
+  expect(page()).toContain('Entry 200.');
+  expect(page()).not.toContain('Entry 70.');
+});
+
+test('a version change reads the newest entries again and keeps the older ones, and a gap replaces them', async () => {
+  const app = fakes();
+  const id = longHistory(app, 120);
+  await render(app);
+  await click('Release notes');
+  await push(() => app.events().snapshot(snapshot(2)));
+  await click('Earlier messages');
+  expect(page()).toContain('Entry 21.');
+  app.histories[id]!.push({ ...entry(2, 121, 'user', 'Entry 121.'), origin: 'typed' });
+  await push(() => app.events().snapshot({ ...snapshot(2), historyVersion: 9 }));
+  expect(page()).toContain('Entry 121.');
+  expect(page()).toContain('Entry 21.');
+  // More than a window arrived while the stream was away: the older entries would hide a gap.
+  for (let n = 122; n <= 400; n++)
+    app.histories[id]!.push({ ...entry(2, n, 'user', `Entry ${n}.`), origin: 'typed' });
+  await push(() => app.events().snapshot({ ...snapshot(2), historyVersion: 10 }));
+  expect(page()).toContain('Entry 400.');
+  expect(page()).not.toContain('Entry 21.');
+  expect(named('Earlier messages')).toBeDefined();
+});

@@ -28,7 +28,7 @@ import type {
 import type { Ports } from '../../apps/web/ui/hooks';
 
 /** What the server returns for a window read, from a whole fake history. */
-export function slice(
+function slice(
   view: { conversation: Conversation; entries: TranscriptEntry[] },
   read: HistoryRead,
   limit = 50,

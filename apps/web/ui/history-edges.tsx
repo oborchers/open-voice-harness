@@ -6,7 +6,7 @@ import type { Workspace } from './workspace';
 type Edges = Workspace['edges'];
 
 /** How close to the top, in pixels, reading starts to load older entries. */
-export const nearTop = 300;
+const nearTop = 300;
 
 const anchors = '[id^="transcript-"],[id^="tool-"],[id^="result-"]';
 

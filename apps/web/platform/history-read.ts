@@ -5,9 +5,9 @@ export type HistoryRead =
   { latest: true } | { before: number } | { around: number } | { after: number };
 
 /** Entries a window holds when it opens. */
-export const windowSize = 50;
+const windowSize = 50;
 
-export function historyPath(
+function historyPath(
   base: string,
   id: string,
   read: HistoryRead,
@@ -22,7 +22,7 @@ export function historyPath(
 }
 
 /** Every page of a conversation, oldest first. Export and downloads read it this way. */
-export async function readWhole(
+async function readWhole(
   page: (cursor: number) => Promise<ConversationView>,
 ): Promise<{ conversation: Conversation; entries: TranscriptEntry[] }> {
   const entries: TranscriptEntry[] = [];
