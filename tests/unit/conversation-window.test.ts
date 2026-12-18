@@ -114,6 +114,9 @@ test('a read names one position only', async () => {
       'before=a',
       'around=-1',
       'latest=yes',
+      'latest=false&cursor=1',
+      'latest=false&before=2',
+      'latest=false&around=2',
     ])
       expect((await f.read(query)).status).toBe(400);
     expect((await f.read('latest=false')).status).toBe(200);

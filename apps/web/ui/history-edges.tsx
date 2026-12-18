@@ -22,7 +22,7 @@ export function useKeepPlace(
   first: string | undefined,
 ) {
   const loadingOlder = edges.loading === 'older';
-  const anchor = useRef<{ element: Element; top: number }>(undefined);
+  const anchor = useRef<{ element: Element | undefined; top: number; height: number }>(undefined);
   const waiting = useRef(false);
   const remember = useCallback(() => {
     const area = viewport.current;
@@ -31,14 +31,21 @@ export function useKeepPlace(
     const element = [...area.querySelectorAll(anchors)].find(
       (candidate) => candidate.getBoundingClientRect().bottom > edge + 1,
     );
-    anchor.current = element && { element, top: element.getBoundingClientRect().top };
+    anchor.current = {
+      element,
+      top: element?.getBoundingClientRect().top ?? 0,
+      height: area.scrollHeight,
+    };
   }, [viewport]);
   useLayoutEffect(() => {
     const area = viewport.current;
     const saved = anchor.current;
-    if (!waiting.current || !area || !saved?.element.isConnected) return;
+    if (!waiting.current || !area || !saved) return;
     waiting.current = false;
-    area.scrollTop += saved.element.getBoundingClientRect().top - saved.top;
+    // A tool group that now starts earlier replaces its element. The height that came is the fallback.
+    area.scrollTop += saved.element?.isConnected
+      ? saved.element.getBoundingClientRect().top - saved.top
+      : area.scrollHeight - saved.height;
     remember();
   }, [viewport, first, remember]);
   useLayoutEffect(() => {

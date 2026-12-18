@@ -759,3 +759,20 @@ test('a transcript window asks for one position, with attachment status, and can
     status: 503,
   });
 });
+
+test('a cancelled window read rejects and the signal reaches the request', async () => {
+  const signals: (AbortSignal | undefined)[] = [];
+  const api = httpApi(((_path: string, init?: RequestInit) => {
+    signals.push(init?.signal ?? undefined);
+    return new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () =>
+        reject(new DOMException('Aborted', 'AbortError')),
+      );
+    });
+  }) as unknown as typeof fetch);
+  const controller = new AbortController();
+  const pending = api.window('conv_1', { latest: true }, controller.signal);
+  controller.abort();
+  expect(await pending.catch((error: unknown) => (error as Error).name)).toBe('AbortError');
+  expect(signals).toEqual([controller.signal]);
+});
