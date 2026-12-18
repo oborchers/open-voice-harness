@@ -21,6 +21,7 @@ import {
   failureReason,
   handOff,
   sessionExpired,
+  sessionAwareFetch,
   watchMcpCatalog,
   McpSessionRejected,
   unsupportedDiscovery,
@@ -162,11 +163,14 @@ export class McpClient {
     return new StreamableHTTPClientTransport(new URL(config.url), {
       requestInit: { headers },
       fetch: julyHeaders(
-        mcpHttpDiagnostics(oauth ? oauth.fetch : this.requestFetch, {
-          hash: (text) => this.runtime.digest.hash(text),
-          redact: (text) => redactDiagnostic(oauth?.redact(text) ?? text, this.secrets),
-          observe: (event) => this.observation('transport', event),
-        }),
+        sessionAwareFetch(
+          mcpHttpDiagnostics(oauth ? oauth.fetch : this.requestFetch, {
+            scheduler: this.runtime.scheduler,
+            hash: (text) => this.runtime.digest.hash(text),
+            redact: (text) => redactDiagnostic(oauth?.redact(text) ?? text, this.secrets),
+            observe: (event) => this.observation('transport', event),
+          }),
+        ),
       ),
     });
   }
@@ -209,6 +213,7 @@ export class McpClient {
         this.status = 'unavailable';
         this.observation('transport', mcpFailureEvidence(error, true), previousState);
         // Keep the catalog callable and let pending POSTs settle before reconnecting.
+        if (!(error instanceof McpSessionRejected)) this.disconnect();
         this.retryAt = 0;
       } else if (this.client === client && !this.expired.has(client)) {
         this.observation('transport', mcpFailureEvidence(error));

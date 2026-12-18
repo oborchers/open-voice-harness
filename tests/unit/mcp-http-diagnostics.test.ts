@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { scheduler } from '../../packages/server/src/platform/provider';
 import { mcpHttpDiagnostics } from '../../packages/tools/src/mcp-http-diagnostics';
 import { redactDiagnostic, type McpObservation } from '@ovh/core/contracts';
 
@@ -11,6 +12,7 @@ test('HTTP diagnostics redact actual authorization and session values before tru
     },
   );
   const fetch = mcpHttpDiagnostics(() => Promise.resolve(response), {
+    scheduler,
     hash: () => 'hashed-session',
     redact: (text) => redactDiagnostic(text, ['oauth-value']),
     observe: (event) => events.push(event),
@@ -39,6 +41,7 @@ test('a successful response bypasses diagnostics and a broken observer cannot re
     const response = new Response('upstream response', { status });
     let observed = 0;
     const fetch = mcpHttpDiagnostics(() => Promise.resolve(response), {
+      scheduler,
       hash: () => '',
       redact: (text) => text,
       observe() {
@@ -63,6 +66,7 @@ test('an unreadable HTTP error body still records status and the HTTP method', a
     { status: 400 },
   );
   const fetch = mcpHttpDiagnostics(() => Promise.resolve(response), {
+    scheduler,
     hash: () => '',
     redact: (text) => text,
     observe: (event) => events.push(event),
@@ -82,6 +86,7 @@ test('a hanging error stream cannot delay the HTTP response beyond the short dia
   );
   const events: Partial<McpObservation>[] = [];
   const fetch = mcpHttpDiagnostics(() => Promise.resolve(response), {
+    scheduler,
     hash: () => '',
     redact: (text) => text,
     observe: (event) => events.push(event),
@@ -106,6 +111,7 @@ test('a large streaming error body stops diagnostic reading after four kilobytes
   );
   const events: Partial<McpObservation>[] = [];
   const fetch = mcpHttpDiagnostics(() => Promise.resolve(response), {
+    scheduler,
     hash: () => '',
     redact: (text) => text,
     observe: (event) => events.push(event),

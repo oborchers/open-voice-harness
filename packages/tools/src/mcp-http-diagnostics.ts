@@ -10,6 +10,7 @@ export function mcpHttpDiagnostics(
     hash: (text: string) => string;
     redact: (text: string) => string;
     observe: (event: HttpFailure) => void;
+    scheduler: McpRuntime['scheduler'];
   },
 ): McpRuntime['fetch'] {
   return async (url, init, limits) => {
@@ -19,7 +20,7 @@ export function mcpHttpDiagnostics(
       const headers = new Headers(init?.headers);
       const session = headers.get('mcp-session-id');
       const authorization = headers.get('authorization');
-      const body = await errorBody(response);
+      const body = await errorBody(response, options.scheduler);
       const excerpt = redactDiagnostic(options.redact(body), [
         session ?? '',
         authorization ?? '',
@@ -42,15 +43,15 @@ export function mcpHttpDiagnostics(
 }
 
 /** A diagnostic never waits for the full error stream or buffers an unbounded body. */
-async function errorBody(response: Response): Promise<string> {
+async function errorBody(response: Response, scheduler: McpRuntime['scheduler']): Promise<string> {
   const reader = response.clone().body?.getReader();
   if (!reader) return '';
   const decoder = new TextDecoder();
   let text = '';
   let bytes = 0;
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let cancelDeadline = () => {};
   const deadline = new Promise<undefined>((resolve) => {
-    timer = setTimeout(() => resolve(undefined), 100);
+    cancelDeadline = scheduler.after(100, () => resolve(undefined));
   });
   try {
     while (bytes < 4096) {
@@ -62,7 +63,7 @@ async function errorBody(response: Response): Promise<string> {
     }
     return text + decoder.decode();
   } finally {
-    clearTimeout(timer);
+    cancelDeadline();
     // A cloned branch's cancellation can wait for the SDK's original branch. Do not await it.
     void reader.cancel().catch(() => {});
   }

@@ -18,6 +18,7 @@ import type {
   ForwardedAttachment,
   JsonValue,
   McpContextInput,
+  McpRuntime,
   UserTranscriptProof,
 } from '@ovh/core/contracts';
 import type { DiagnosticAttempt } from './mcp-diagnostic-context';
@@ -25,10 +26,30 @@ import type { DiagnosticAttempt } from './mcp-diagnostic-context';
 export class McpBackoff extends Error {}
 
 /** A direct HTTP 404 rejected a request carrying an established session ID. */
-export class McpSessionRejected extends Error {}
+export class McpSessionRejected extends StreamableHTTPError {
+  constructor() {
+    super(404, 'MCP POST rejected by expired session');
+  }
+}
+
+/** Preserve proof of a rejected POST separately from failure to resume an accepted response. */
+export function sessionAwareFetch(fetch: McpRuntime['fetch']): McpRuntime['fetch'] {
+  return async (url, init, limits) => {
+    const response = await fetch(url, init, limits);
+    if (
+      response.status === 404 &&
+      init?.method === 'POST' &&
+      new Headers(init.headers).has('mcp-session-id')
+    ) {
+      await response.body?.cancel();
+      throw new McpSessionRejected();
+    }
+    return response;
+  };
+}
 
 export function rejectedSessionRequest(error: unknown): boolean {
-  return error instanceof StreamableHTTPError && error.code === 404;
+  return error instanceof McpSessionRejected;
 }
 
 export function watchMcpCatalog(
