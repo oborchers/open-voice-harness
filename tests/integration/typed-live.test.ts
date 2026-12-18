@@ -107,20 +107,7 @@ base_url="http://127.0.0.1:1"
       const commentary = peer.requests.filter(
         (value) => value['type'] === 'session.commentary.append',
       );
-      expect(thinking.length).toBeGreaterThan(1);
-      const restored = thinking
-        .map(
-          ({ content }) =>
-            (JSON.parse(String(content)) as { external: { text: string } }).external.text,
-        )
-        .join('');
-      expect(JSON.parse(restored)).toEqual({
-        callerTyped: {
-          text: 'Can you see my test? ' + 'ä 🎤 "引用". '.repeat(350),
-          attachments: [image.id],
-        },
-        responsePending: true,
-      });
+      expect(thinking).toEqual([]);
       expect(JSON.stringify(commentary)).toContain('I received your typed test and image.');
       expect(
         [...thinking, ...commentary].every((value) => fitsAppend(String(value['content']))),

@@ -303,8 +303,9 @@ export class TypedConversation {
       if (route.kind === 'live') return await this.deliverLiveText(message, signal, route);
       this.save({ ...message, state: 'running' });
       signal.throwIfAborted();
-      active.inject = true;
-      this.voiceContext(message);
+      // Silent Live context can still prompt speech. For attachments, send only the answer.
+      active.inject = !message.input.attachments?.length;
+      if (active.inject) this.voiceContext(message);
       const { text: answer, finish } = await cancellable(
         this.answer(message, signal, route.start, instructions, route.model),
         signal,

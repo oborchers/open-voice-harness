@@ -62,6 +62,7 @@ an entry read. Personal read status never restricts model access to a valid noti
 | Local speech sensitivity | Browser speech detector | The local detector arms a stop after 64 ms by default, at 0.65 or 0.8 for low sensitivity. Independent suspicion ducks after 64 ms at 0.5. See the [runtime contract](runtime-contract.md#speech-suspicion-ducking) for the rationale. | This setting is local to OVH. |
 | WebRTC browser events | [Allowlisted server and client events][openai-create] | Input and output transcript deltas | The server owns commands and tool results. The browser data channel cannot submit commands or receive backend tool data. |
 | Typed input | [Typed text can ask for a spoken reply][openai-tools] | Live reply or separate text model | Both transports send attributed caller text and a separate instruction to yield and answer. Receipt confirms both appends. The provider does not correlate a spoken output turn to those appends. |
+| Image input during a call | No image append in the [Live client events][openai-wire] | Separate text model | GPT-Live 1 and 1.1 on WebSocket and WebRTC send image bytes through the text endpoint. No pending-image context is appended to Live. Only the completed answer enters the spoken back-channel. |
 | Interruption | [Full-duplex speech][openai-live] | Local | A user transcript or 2500 ms of continuous local detector activity triggers the local stop. Profiles can disable the confirmation wait. Browser suspicion ducks on WebRTC and WebSocket. The gain holds for at least 750 ms, with a 300 ms tail and 1000 ms return. Ducking can be disabled. |
 | Stop speech from a button | [Steering instructions][openai-tools] | Unsupported | The [GPT-Live commands][openai-wire] have no speech cancellation command. The button stops local playback. |
 | How tools run | [Responses, Client][openai-tools] | Responses, Client | OVH offers these two modes by design. Decisions delegation has no use case in the voice harness. |
@@ -307,6 +308,19 @@ Gemini Live sends plain typed messages over its active WebSocket using
 separate text model selection. Use a dispatcher for images and out-of-call
 text. The fake Gemini peer in `gemini-live.test.ts` checks typed delivery, tool
 responses, routing to text inference and the error when a text model is missing.
+
+Attachment requests send no pending context to either Live adapter, including
+when a provider becomes ready again while the text model is working. This
+avoids an extra spoken turn before the completed answer. GPT-Live's
+[thinking append][openai-wire] accepts silent context but can influence speech;
+it is not a guarantee of silence. The text model still receives the caption,
+image bytes and conversation history. The completed answer uses the existing
+spoken back-channel. Its payload also carries the caller’s text and attachment
+names and media types as a separate external quote, without image bytes.
+The profile instructs Live to retain that context and speak only the answer. `typed-route.test.ts` blocks the text answer and checks
+both delegation modes with no caption, a short caption and a longer caption.
+The fake peer echoes any pending-image append, so the test also detects the
+extra output rather than relying on a cooperative model.
 
 A browser reconnect reads the latest typed message or task state from OVH.
 The connection to the text provider stays open while a browser reconnects.
