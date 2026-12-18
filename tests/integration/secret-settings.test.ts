@@ -276,7 +276,16 @@ api_key = "secret:VOICE_TOKEN"
     const voice = await call('', { Cookie: cookie });
     expect(voice.status).toBe(200);
     // The key link is rendered by the client; tests/unit/web-ui.test.tsx covers it.
-    expect(await voice.text()).toContain('src="/client.js"');
+    const script = /src="(\/assets\/[a-f0-9]{64}\/client\.js)"/.exec(await voice.text())?.[1];
+    expect(script).toBeString();
+    expect(voice.headers.get('cache-control')).toBe('no-store');
+    const asset = await call(script!.slice(1), { Cookie: cookie });
+    expect(asset.status).toBe(200);
+    expect(asset.headers.get('cache-control')).toBe('private, max-age=31536000, immutable');
+    expect((await call(script!.slice(1))).status).toBe(401);
+    expect((await call('v1/setup', { Cookie: cookie })).headers.get('cache-control')).toBe(
+      'no-store',
+    );
   } finally {
     runtime.close();
     await idp.stop();
