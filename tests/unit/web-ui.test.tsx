@@ -6025,6 +6025,30 @@ test('Home offers the thinking level and saves it with the new conversation', as
   expect(efforts).toEqual([{ id: conversationId(1), effort: 'high' }]);
 });
 
+test('Home drops a pending thinking level that the next model does not support', async () => {
+  const app = fakes();
+  const f = conversationPickerFixture(app);
+  const order: string[] = [];
+  app.ports.api.saveConversationTextEffort = async (id, effort) => {
+    order.push('effort:' + effort);
+    return { model: 'text-other', selectable: true, defaultModel: 'text-default' };
+  };
+  const model = app.ports.api.saveConversationTextModel.bind(app.ports.api);
+  app.ports.api.saveConversationTextModel = (id, value) => {
+    order.push('model:' + value);
+    return model(id, value);
+  };
+  await render(app);
+  await click('Model and reasoning');
+  await chooseFrom(reasonSelect('Text thinking'), 'high');
+  await chooseFrom(reasonSelect('Text model'), 'text-other');
+  await closeTextPicker();
+  await composerText('First message');
+  await click('Send');
+  expect(order).toEqual(['model:text-other']);
+  expect(f.writes).toEqual([{ id: conversationId(1), model: 'text-other' }]);
+});
+
 test('starting without a text choice never writes text preferences even when that route fails', async () => {
   const app = fakes();
   voiceSettings(app);

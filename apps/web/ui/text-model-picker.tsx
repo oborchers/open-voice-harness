@@ -60,7 +60,9 @@ export function pickerSelection(preferences: LivePreferences) {
   const efforts = current ? (current.efforts ?? []) : effortsOf(preferences, model);
   const defaultEffort = current
     ? current.defaultEffort
-    : ((model === connection?.model ? connection?.inheritedEffort : undefined) ??
+    : ((model === connection?.model
+      ? (connection?.reasoningEffort ?? connection?.inheritedEffort)
+      : undefined) ??
       connectionChoice(preferences, model)?.defaultEffort ??
       sharedDefault(preferences, model));
   const effortOverride = current ? current.reasoningEffort : (choice.pendingEffort ?? undefined);
