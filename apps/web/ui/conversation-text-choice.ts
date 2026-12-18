@@ -5,6 +5,7 @@ import { ApiError, type Api } from '../platform/api';
 /** A pending Home choice stays local until a conversation is prepared. */
 export function useConversationTextChoice(api: Api, viewed: string | undefined) {
   const [pending, setPending] = useState<string | null>(null);
+  const [pendingEffort, setPendingEffort] = useState<string | null>(null);
   const [stored, setStored] = useState<{ id: string; value: ConversationTextModelSettings }>();
   const [failure, setFailure] = useState<{ id: string | undefined; text: string }>();
   const [busy, setBusy] = useState(false);
@@ -18,6 +19,7 @@ export function useConversationTextChoice(api: Api, viewed: string | undefined) 
     let current = true;
     const request = ++revision.current;
     setPending(null);
+    setPendingEffort(null);
     setFailure(undefined);
     void api.conversationTextModel(viewed).then(
       (value) => current && request === revision.current && setStored({ id: viewed, value }),
@@ -57,18 +59,25 @@ export function useConversationTextChoice(api: Api, viewed: string | undefined) 
   return {
     value,
     pending: viewed ? null : pending,
+    pendingEffort: viewed ? null : pendingEffort,
     loading: !!viewed && !value && !problem,
     busy,
     problem,
     reload,
-    async choose(model: string | null) {
-      if (!viewed) setPending(model);
-      else await save((id) => api.saveConversationTextModel(id, model));
+    /** `supported` lists the efforts of the new model, so a pending effort it lacks is dropped. */
+    async choose(model: string | null, supported?: string[]) {
+      if (viewed) return save((id) => api.saveConversationTextModel(id, model));
+      setPending(model);
+      if (supported && pendingEffort && !supported.includes(pendingEffort)) setPendingEffort(null);
     },
-    /** An effort needs a conversation: the model it applies to is known only there. */
-    chooseEffort: (effort: string | null) =>
-      save((id) => api.saveConversationTextEffort(id, effort)),
-    prepare: (id: string) =>
-      pending === null ? Promise.resolve() : api.saveConversationTextModel(id, pending),
+    /** On the start page the effort stays local until the conversation exists. */
+    async chooseEffort(effort: string | null) {
+      if (viewed) return save((id) => api.saveConversationTextEffort(id, effort));
+      setPendingEffort(effort);
+    },
+    async prepare(id: string) {
+      if (pending !== null) await api.saveConversationTextModel(id, pending);
+      if (pendingEffort !== null) await api.saveConversationTextEffort(id, pendingEffort);
+    },
   };
 }

@@ -10,6 +10,8 @@ import type {
 import { Button } from './button';
 import { SettingSelect } from './setting-select';
 import { settingSource } from './setting-source';
+import { PanelField } from './panel-field';
+import { effortLabel } from './effort-label';
 
 const inherit = 'inherit-profile';
 const custom = 'custom-model';
@@ -180,6 +182,7 @@ export function ReasoningControls({
   const modelOptions = listed.map(({ value, label }) => ({ value: `model:${value}`, label }));
   const choices = [...modelOptions, { value: custom, label: 'Enter a custom model ID…' }];
   const effortOptions = reasoningEffortOptions(settings, modelValue);
+  if (compact) return <CompactReasoning settings={settings} save={save} disabled={disabled} />;
   return (
     <div className="space-y-3">
       {settings.sharesTyped && !compact && (
@@ -216,6 +219,89 @@ export function ReasoningControls({
         disabled={disabled}
         change={(value) => saveReasoning(settings, { effort: value }, save)}
       />
+    </div>
+  );
+}
+
+/** The call model and thinking level inside the panel: values only, no source of a value. */
+function CompactReasoning({
+  settings,
+  save,
+  disabled,
+}: {
+  settings: ReasoningSettings;
+  save: Save;
+  disabled: boolean;
+}) {
+  const { adapter, model, effort } = settings;
+  const [editing, setEditing] = useState(false);
+  const modelValue = String(adapter.values[model.key] ?? '');
+  const listed = model.options ?? [];
+  const isCustom = !listed.some(({ value }) => value === modelValue);
+  const choices = [
+    ...listed.map(({ value, label }) => ({ value: `model:${value}`, label })),
+    { value: custom, label: 'Enter a custom model ID…' },
+  ];
+  const profileEffort = adapter.defaults[effort.key];
+  const effective = String(
+    adapter.overrides[effort.key] ??
+      (profileEffort === undefined || profileEffort === providerDefault
+        ? knownDefault(effort, modelValue)
+        : profileEffort),
+  );
+  const listedEfforts = effort.options ?? [];
+  const efforts = [
+    ...(listedEfforts.some(({ value }) => value === effective)
+      ? []
+      : [{ value: effective, label: effective === providerDefault ? 'Provider default' : effortLabel(effective) }]),
+    ...listedEfforts.map(({ value, label }) => ({ value, label })),
+  ].map((option) => {
+    const unsupported = !allowed(effort, modelValue, option.value);
+    return { ...option, disabled: unsupported && option.value !== effective };
+  });
+  return (
+    <div className="space-y-3">
+      <PanelField title="Model">
+        <SettingSelect
+          hideLabel
+          label="Model"
+          value={editing ? custom : `model:${modelValue}`}
+          options={choices}
+          disabled={disabled}
+          change={(value) => {
+            setEditing(value === custom);
+            if (value !== custom)
+              saveReasoning(settings, { model: value.slice('model:'.length) }, save);
+          }}
+        />
+      </PanelField>
+      {editing && (
+        <CustomModel
+          initial={isCustom ? modelValue : ''}
+          disabled={disabled}
+          save={(value) => {
+            setEditing(false);
+            saveReasoning(settings, { model: value }, save);
+          }}
+        />
+      )}
+      <PanelField title="Thinking">
+        <SettingSelect
+          hideLabel
+          label="Thinking"
+          value={effective}
+          options={efforts}
+          disabled={disabled}
+          change={(value) =>
+            saveReasoning(
+              settings,
+              // The saved default is not stored as a choice of its own.
+              { effort: value === String(profileEffort) ? inherit : value },
+              save,
+            )
+          }
+        />
+      </PanelField>
     </div>
   );
 }

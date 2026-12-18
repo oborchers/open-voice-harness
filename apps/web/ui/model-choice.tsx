@@ -11,6 +11,7 @@ import {
   ReasoningPanel,
 } from './reasoning-picker';
 import { reasoningSettings } from './reasoning-controls';
+import { PanelField } from './panel-field';
 import {
   hasTextChoice,
   pickerSelection,
@@ -45,25 +46,17 @@ interface MenuView {
   label: string;
 }
 
-function isFixedText({ selectable, override, choice }: Selection) {
-  return (
-    !selectable && !override && !choice.loading && !choice.problem && !choice.value?.reasoningEffort
-  );
-}
-
-/** What the control shows when there is nothing to choose: plain text, or nothing at all. */
+/** What the control shows when only a fixed call model exists: plain text, or nothing at all. */
 function plainText(
   preferences: LivePreferences,
-  inCall: boolean,
   direct: boolean,
-  view: Pick<MenuView, 'selection' | 'hasMessages' | 'hasCalls'>,
+  view: Pick<MenuView, 'hasMessages' | 'hasCalls'>,
 ): string | undefined | null {
-  const { selection, hasMessages, hasCalls } = view;
-  const prefix = inCall ? 'Text · ' : '';
+  const { hasMessages, hasCalls } = view;
   const voice = preferences.displayedCall?.voice?.model;
   if (direct && !hasCalls) return voice ? `Call · ${voice}` : 'Call';
   if (!hasMessages && !hasCalls) return null;
-  return !hasCalls && isFixedText(selection) ? prefix + textLabel(selection) : undefined;
+  return undefined;
 }
 
 interface NextInput {
@@ -140,7 +133,7 @@ export function ModelChoice({
     hasMessages: hasTextChoice(selection),
     hasCalls: callLabel !== undefined,
   };
-  const plain = plainText(preferences, inCall, direct, base);
+  const plain = plainText(preferences, direct, base);
   if (plain === null) return null;
   if (plain !== undefined) return <FixedChoice plain={plain} disabled={disabled} />;
   return (
@@ -172,7 +165,11 @@ function FixedChoice({ plain, disabled }: { plain: string; disabled: boolean }) 
           aria-label="Model and reasoning"
           className="z-[60] w-[min(22rem,calc(100vw-2rem))] rounded-2xl border border-line bg-raise p-3 text-sm text-ink shadow-lg"
         >
-          <p className="break-words">{plain}</p>
+          <PanelField title="Call model">
+            <p className="flex min-h-11 items-center rounded-xl border border-line px-3 text-sm text-muted">
+              {plain.replace(/^Call · /, '')}
+            </p>
+          </PanelField>
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>

@@ -3013,15 +3013,9 @@ test('the call composer keeps compatible reasoning model and effort choices sepa
   await openMenu(reasonSelect('Thinking'));
   await act(() => Bun.sleep(20));
   const options = [...document.querySelectorAll<HTMLElement>('[role=option]')];
-  expect(
-    options.find((node) => node.dataset['value'] === 'none')?.getAttribute('aria-disabled'),
-  ).toBe('true');
-  expect(
-    options
-      .find((node) => node.dataset['value'] === 'inherit-profile')
-      ?.getAttribute('aria-disabled'),
-  ).toBe('true');
-  expect(page()).toContain('Not supported by GPT-6.3 Astra');
+XX
+  expect(options.some((node) => node.dataset['value'] === 'inherit-profile')).toBe(false);
+  expect(page()).not.toContain('Inherit');
   act(() => {
     document.activeElement?.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
@@ -3039,8 +3033,10 @@ test('the call composer keeps compatible reasoning model and effort choices sepa
   });
   await click('Use model');
   expect(f.saves.at(-1)?.adapters?.['gpt-live']?.values['responsesModel']).toBe('custom-responses');
-  await chooseFrom(reasonSelect('Thinking'), 'inherit-profile');
-  expect(f.saves.at(-1)).toEqual(changed({ responsesModel: 'custom-responses' }));
+  await chooseFrom(reasonSelect('Thinking'), 'high');
+  expect(f.saves.at(-1)).toEqual(
+    changed({ responsesModel: 'custom-responses', responsesEffort: 'high' }),
+  );
 });
 
 test('the reasoning picker retries a failed catalog and preserves the current ID after an empty success', async () => {
@@ -5959,11 +5955,12 @@ test('Messages offers a reasoning effort only when the model supports one and sa
   await click('Release notes');
   await click('Model and reasoning');
   expect(page()).toContain('Thinking');
-  expect(reasonSelect('Text thinking').textContent).toContain('Use default · Medium');
+  expect(reasonSelect('Text thinking').textContent).toContain('Medium');
+  expect(page()).not.toContain('Use default');
   await chooseFrom(reasonSelect('Text thinking'), 'high');
   expect(writes).toEqual([{ id: conversationId(2), effort: 'high' }]);
   expect(reasonSelect('Text thinking').textContent).toContain('High');
-  await chooseFrom(reasonSelect('Text thinking'), 'conversation-default');
+  await chooseFrom(reasonSelect('Text thinking'), 'medium');
   expect(writes.at(-1)).toEqual({ id: conversationId(2), effort: null });
   await closeTextPicker();
   supported.value = false;
@@ -5997,11 +5994,33 @@ test('Home text choice is applied before the first message and remains local to 
   expect(f.writes.at(-1)).toEqual({ id: conversationId(2), model: 'text-other' });
   await click('Import test');
   await click('Model and reasoning');
-  await chooseFrom(reasonSelect('Text model'), 'conversation-default');
+  await chooseFrom(reasonSelect('Text model'), 'text-default');
   await closeTextPicker();
   expect(f.writes.at(-1)).toEqual({ id: conversationId(1), model: null });
   expect(f.choices.get(conversationId(2))).toBe('text-other');
   expect(f.saves).toEqual([]);
+});
+
+test('Home offers the thinking level and saves it with the new conversation', async () => {
+  const app = fakes();
+  const f = conversationPickerFixture(app);
+  const efforts: { id: string; effort: string | null }[] = [];
+  app.ports.api.saveConversationTextEffort = async (id, effort) => {
+    efforts.push({ id, effort });
+    return { model: 'text-default', defaultModel: 'text-default', selectable: true };
+  };
+  await render(app);
+  await click('Model and reasoning');
+  expect(page()).toContain('Thinking');
+  expect(page()).not.toContain('Use default');
+  expect(reasonSelect('Text thinking').textContent).toContain('Medium');
+  await chooseFrom(reasonSelect('Text thinking'), 'high');
+  expect(efforts).toEqual([]);
+  expect(f.writes).toEqual([]);
+  await closeTextPicker();
+  await composerText('First message');
+  await click('Send');
+  expect(efforts).toEqual([{ id: conversationId(1), effort: 'high' }]);
 });
 
 test('starting without a text choice never writes text preferences even when that route fails', async () => {
@@ -6154,7 +6173,7 @@ for (const explicit of [false, true]) {
     );
     await click('Model and reasoning');
     expect(reasonSelect('Text model').textContent).toContain(
-      explicit ? 'conversation-fixed' : 'Use default · Text other',
+      explicit ? 'conversation-fixed' : 'Text other',
     );
     expect(f.writes).toEqual([]);
   });
