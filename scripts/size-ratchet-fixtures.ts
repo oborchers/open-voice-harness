@@ -13,6 +13,8 @@ interface SizeFixture {
   missingBase?: boolean;
   localMain?: boolean;
   failedRead?: boolean;
+  shebang?: boolean;
+  unstaged?: boolean;
 }
 
 export async function sizeRatchetFixtures(): Promise<number> {
@@ -53,10 +55,12 @@ export async function sizeRatchetFixtures(): Promise<number> {
       if (fixture.rename) rmSync(join(cwd, original));
       writeFileSync(
         join(cwd, path),
-        (fixture.suppress ? '/* eslint-disable max-lines */\n' : '') + source(fixture.lines),
+        (fixture.suppress ? '/* eslint-disable max-lines */\n' : '') +
+          (fixture.shebang ? '#!/usr/bin/env bun\n' : '') +
+          source(fixture.lines),
       );
       // Commit growth too: comparing to HEAD would now incorrectly accept it.
-      if (fixture.base !== undefined && !fixture.rename) {
+      if (fixture.base !== undefined && !fixture.rename && !fixture.unstaged) {
         git('add', '.');
         git(
           '-c',

@@ -14,7 +14,7 @@ export function sourceLines(source: string, path = 'source.ts'): number {
   });
   const codeStarts = new Set(ast.tokens?.map((token) => token.loc.start.line));
   const codeEnds = new Set(ast.tokens?.map((token) => token.loc.end.line));
-  const commentLines = new Set<number>();
+  const commentLines = new Set<number>(source.startsWith('#!') ? [1] : []);
   for (const comment of ast.comments ?? []) {
     const start = comment.loc.start.line + Number(codeEnds.has(comment.loc.start.line));
     const end = comment.loc.end.line - Number(codeStarts.has(comment.loc.end.line));

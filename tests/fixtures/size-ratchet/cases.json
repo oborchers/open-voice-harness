@@ -78,5 +78,24 @@
     "lines": 451,
     "failedRead": true,
     "fails": true
+  },
+  {
+    "name": "shebang with 400 code lines",
+    "lines": 400,
+    "shebang": true,
+    "fails": false
+  },
+  {
+    "name": "shebang with 401 code lines",
+    "lines": 401,
+    "shebang": true,
+    "fails": true
+  },
+  {
+    "name": "unstaged existing growth",
+    "base": 450,
+    "lines": 451,
+    "unstaged": true,
+    "fails": true
   }
 ]
