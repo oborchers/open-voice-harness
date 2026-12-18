@@ -66,6 +66,14 @@ function useReloadDeadline(ws: Workspace, reading: Reading, env: Ports['env']) {
   }, [waiting, expire, observedAt, ended, remaining, env]);
 }
 
+function useFittedWorkspace(fitted: boolean) {
+  const workspace = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (fitted && workspace.current) return fitVisualViewport(workspace.current);
+  }, [fitted]);
+  return workspace;
+}
+
 export function useCallDock({
   ports,
   ws,
@@ -89,10 +97,7 @@ export function useCallDock({
   const costs = costWarningNotice(useCostWarnings(ports, authorized && !costSettingsOpen));
   const reported = activeCall.call;
   const fitted = ws.calling || !!reported;
-  const workspace = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    if (fitted && workspace.current) return fitVisualViewport(workspace.current);
-  }, [fitted]);
+  const workspace = useFittedWorkspace(fitted);
   const local = ws.calling && !!reported && reported.conversationId === ws.live;
   const open = (id: string) => {
     ws.open(id);

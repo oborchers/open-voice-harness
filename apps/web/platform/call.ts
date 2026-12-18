@@ -286,6 +286,7 @@ export function createCall(
     setSound: (off) => keys.setSound(off),
     finish: () => end(() => client.finish()),
     leave: () => end(() => (client.leave ?? client.finish).call(client)),
+    keepCall: () => client.keepCall?.(),
     resumeAudio() {
       if (!keys.interrupted || recovering) return;
       const own = attempt;
@@ -300,11 +301,7 @@ export function createCall(
     },
     ...(mobile ? { watch: () => mobile.watch(health) } : {}),
   };
-  return withReloadResume(
-    { ...call, keepCall: () => client.keepCall?.() },
-    !!mobile?.tapForCapture,
-    report,
-  );
+  return withReloadResume(call, !!mobile?.tapForCapture, report);
 }
 
 /** After unmuting, the audio system gets time to restore the microphone before it is judged. */

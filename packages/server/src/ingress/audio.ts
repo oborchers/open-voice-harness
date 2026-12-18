@@ -190,14 +190,8 @@ export class VoiceRelay implements AudioRelay {
     this.endCall('call_ended', 'user_ended', 'call.end');
     return true;
   }
-  describeCall = (owner: string) => {
-    const call = this.guard.describe(owner, this.voiceStatus.state);
-    if (!call || this.awayAt === undefined) return call;
-    const reloadRemainingMs = this.away.reloadRemainingMs(
-      this.options.store.voice.now() - this.awayAt,
-    );
-    return reloadRemainingMs === undefined ? call : { ...call, reloadRemainingMs };
-  };
+  describeCall = (owner: string) =>
+    this.guard.describe(owner, this.voiceStatus.state, this.away.reloadRemainingMs);
   typedActivity(userInput: boolean): void {
     this.guard.activity(userInput);
   }

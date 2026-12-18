@@ -25,9 +25,9 @@ export class AwayDeadline {
     return wait > 0;
   }
 
-  reloadRemainingMs(elapsedMs: number): number | undefined {
+  reloadRemainingMs = (elapsedMs: number): number | undefined => {
     if (this.leaving) return Math.max(0, Math.ceil(this.leaveSeconds() * 1000 - elapsedMs));
-  }
+  };
 
   private leaveSeconds(): number {
     return this.recovery?.leaveSeconds ?? 20;
