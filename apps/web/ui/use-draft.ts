@@ -19,8 +19,10 @@ interface Slot extends Content {
   sending: boolean;
   /** Names of attachments from before a reload. Files are not kept, so they are chosen again. */
   lost: string[];
+  /** A reload cut a send short, so the server may hold this text already. */
+  uncertain: boolean;
 }
-const blank: Slot = { text: '', files: [], key: '', sending: false, lost: [] };
+const blank: Slot = { text: '', files: [], key: '', sending: false, lost: [], uncertain: false };
 
 /** The text a reload brought back. It is only put into the field, never sent. */
 function restore(name: string, key: string): Slot {
@@ -32,6 +34,7 @@ function restore(name: string, key: string): Slot {
     key,
     sending: false,
     lost: saved.files,
+    uncertain: saved.sending,
     ...(saved.sending
       ? {
           problem:
@@ -45,7 +48,7 @@ function keep(name: string, slot: Slot) {
   draftStore.write(name, {
     text: slot.text,
     files: [...slot.files.map((file) => file.name), ...slot.lost],
-    sending: slot.sending,
+    sending: slot.sending || slot.uncertain,
   });
 }
 

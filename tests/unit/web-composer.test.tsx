@@ -591,14 +591,65 @@ test('attachments are named after a reload so they can be chosen again, and are 
   expect(page()).not.toContain('Attach again');
 });
 
-test('a damaged stored draft is ignored', async () => {
-  sessionStorage.setItem('ovh.draft.' + conversationId(2), '{"text":3}');
-  const app = fakes();
-  await render(app);
-  await click('Release notes');
-  expect(labelled<HTMLTextAreaElement>('Message').value).toBe('');
-  sessionStorage.setItem('ovh.draft.' + conversationId(2), 'not json');
-  await click('New conversation');
-  await click('Release notes');
-  expect(labelled<HTMLTextAreaElement>('Message').value).toBe('');
+test('a damaged stored draft is ignored and removed', async () => {
+  for (const raw of ['{"text":3}', 'not json']) {
+    sessionStorage.setItem('ovh.draft.' + conversationId(2), raw);
+    const app = fakes();
+    await render(app);
+    await click('Release notes');
+    expect(labelled<HTMLTextAreaElement>('Message').value).toBe('');
+    expect(sessionStorage.getItem('ovh.draft.' + conversationId(2))).toBeNull();
+    await act(async () => {
+      unmount();
+      await Promise.resolve();
+    });
+  }
+});
+test('the warning about an uncertain send survives dismissing the attachment note and another reload', async () => {
+  sessionStorage.setItem(
+    'ovh.draft.' + conversationId(2),
+    JSON.stringify({ text: 'cut short', files: ['a.png'], sending: true }),
+  );
+  for (let round = 0; round < 2; round++) {
+    const app = fakes();
+    await render(app);
+    await click('Release notes');
+    expect(page()).toContain('may already have been sent');
+    if (round === 0) await click('Dismiss attachment reminder');
+    await act(async () => {
+      unmount();
+      await Promise.resolve();
+    });
+  }
+});
+test('an answer draft returns after a reload apart from the message draft', async () => {
+  const open = async () => {
+    const app = fakes();
+    app.auth = 'signed-in';
+    await render(app);
+    await click('Start conversation');
+    await push(() =>
+      app.events().event(
+        record({
+          ...permission(),
+          id: 'req_00000000000000000000000002',
+          kind: 'input',
+          data: { input: { question: 'Which shelf?', options: [], details: {} } },
+        }),
+      ),
+    );
+    return app;
+  };
+  const first = await open();
+  await type('Message', 'Shelf B');
+  await act(async () => {
+    unmount();
+    await Promise.resolve();
+  });
+  const again = await open();
+  expect(page()).toContain('Agent asks: Which shelf?');
+  expect(labelled<HTMLTextAreaElement>('Message').value).toBe('Shelf B');
+  expect(first.answers).toEqual([]);
+  expect(again.answers).toEqual([]);
+  expect(again.sent).toEqual([]);
 });

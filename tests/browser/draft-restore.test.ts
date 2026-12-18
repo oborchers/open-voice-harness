@@ -55,12 +55,18 @@ test('unsent text returns after a reload, per conversation, and nothing is sent 
     await field(page).fill('Opening message');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.getByRole('log').getByText('Opening message').waitFor();
+    const posts: string[] = [];
+    page.on('request', (request) => {
+      if (request.method() === 'POST') posts.push(request.url());
+    });
     const requests = peer.requests.length;
+    const before = posts.length;
     await field(page).fill('Draft in first conversation');
     await page.reload();
     expect(await field(page).inputValue()).toBe('Draft in first conversation');
     await page.waitForTimeout(300);
     expect(peer.requests.length).toBe(requests);
+    expect(posts.length).toBe(before);
     // A second conversation keeps its own draft, and the first one is untouched.
     const first = page.url();
     await page.getByRole('button', { name: 'New conversation' }).first().click();
@@ -70,8 +76,17 @@ test('unsent text returns after a reload, per conversation, and nothing is sent 
     await page.goto(first);
     expect(await field(page).inputValue()).toBe('Draft in first conversation');
     // Sending removes the draft for good.
+    const accepted = page.waitForResponse((response) => response.request().method() === 'POST');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await accepted;
     await page.getByRole('log').getByText('Draft in first conversation').waitFor();
+    await page.waitForFunction(
+      () =>
+        !Object.keys(sessionStorage).some(
+          (k) =>
+            k.startsWith('ovh.draft.') && sessionStorage.getItem(k)?.includes('Draft in first'),
+        ),
+    );
     await page.reload();
     expect(await field(page).inputValue()).toBe('');
     // Another tab has its own session storage and sees no draft.

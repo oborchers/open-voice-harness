@@ -21,18 +21,30 @@ export const draftStore = {
       // Storage can be unavailable or full. The draft then lasts for this page only.
     }
   },
+  /** The conversation is gone, so is its draft. */
+  clear(name: string): void {
+    try {
+      sessionStorage.removeItem(prefix + name);
+    } catch {
+      // See write.
+    }
+  },
   read(name: string): SavedDraft | undefined {
     try {
       const raw = sessionStorage.getItem(prefix + name);
       if (!raw) return undefined;
       const value = JSON.parse(raw) as Partial<SavedDraft>;
-      if (typeof value.text !== 'string' || !Array.isArray(value.files)) return undefined;
+      if (typeof value.text !== 'string' || !Array.isArray(value.files)) {
+        draftStore.clear(name);
+        return undefined;
+      }
       return {
         text: value.text,
         files: value.files.filter((file): file is string => typeof file === 'string'),
         sending: value.sending === true,
       };
     } catch {
+      draftStore.clear(name);
       return undefined;
     }
   },
