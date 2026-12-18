@@ -1,89 +1,181 @@
 # Core domain map
 
-This map assigns every module under `packages/core/src` after the usage pilot.
-It describes ownership, not new packages. Flat modules stay at their existing paths
-until their domain is extracted. `Store` remains the composition point and owns
-transactions. No runtime contract or test behavior changes in this pilot.
+This map assigns every production file under `packages/core/src` to one domain
+or infrastructure role. Paths below are relative to that directory. Ownership
+applies now, even where files remain flat. The ranks define the target import
+direction. The named exceptions describe code still awaiting extraction.
+This document changes no code, runtime contract or stored data.
+
+## Ranks and data ownership
+
+A domain may import another domain only at a strictly lower rank, including type
+imports. Same-domain imports are allowed. Domains at the same rank remain
+independent. Upward collaboration uses IDs and consumer-owned ports wired by
+composition. `agent-task` and `tool-call` are separate domains at rank 5.
+
+| Rank | Domain or role               | Responsibility and owned data                                                                                                                                                                                                                                                                                                                         |
+| ---- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0    | kernel                       | Database connection, transactions, event log, replay, cursors, idempotency and session rows. Physical storage: `sessions`, `records`, `events`, `retention`, `idempotency`.                                                                                                                                                                           |
+| 0    | contracts, generated, schema | Shared types and ports, generated validation and ordered schema steps.                                                                                                                                                                                                                                                                                |
+| 1    | usage                        | Usage and costs: `usage_coverage`, `usage_evidence`, `usage_connections`.                                                                                                                                                                                                                                                                             |
+| 1    | access                       | Authenticated sender and tokens: `issued_tokens`, `configured_token`, `browser_sessions`. The OAuth schema lives here; its repository stays in server platform.                                                                                                                                                                                       |
+| 1    | settings                     | Configuration and idle rules.                                                                                                                                                                                                                                                                                                                         |
+| 1    | diagnostics                  | Runtime failures and diagnostic events in the event log.                                                                                                                                                                                                                                                                                              |
+| 2    | conversation                 | Conversation, Viewed, Selected, transcript and typed interaction: `conversations`, `selected_conversations`, `conversation_folders`, `transcript`, `model_attachments`, `live_recordings`, `conversation_entries`, `conversation_memory`, `summary_charges`, `conversation_text_models`, `conversation_text_efforts`, `typed_inputs`, `typed_output`. |
+| 3    | call                         | Call, Connection, recovery and generations: `voice_state`, `conversation_calls`, `conversation_call_gaps`. Owns the meaning of generation counters in `sessions`.                                                                                                                                                                                     |
+| 4    | request                      | Open requests, answers and Approval: `req_` records and `approval_modes`.                                                                                                                                                                                                                                                                             |
+| 5    | agent-task                   | Agent task and Result: `task_` records, `acp_output`, `acp_output_text`, `acp_result_files`.                                                                                                                                                                                                                                                          |
+| 5    | tool-call                    | Tool call, remote Model Context Protocol (MCP) tasks and effect execution: `call_` records and `hosted_results`.                                                                                                                                                                                                                                      |
+| 6    | message                      | Notice, Question, Delivery attempt, standalone permission, relevance, forwarding and routing queries: `msg_` and `att_` records, `standalone_message_grants`, `transition_message_senders`, `standalone_message_policy`.                                                                                                                              |
+| 7    | inbox                        | Views across conversations and read state: `inbox_hidden_notices`, `inbox_read_preferences`.                                                                                                                                                                                                                                                          |
+| 8    | composition                  | Assembly, cross-domain use cases, the shared transaction and central write command. Store remains the public facade.                                                                                                                                                                                                                                  |
+
+The `records` table stays shared physically. Ownership follows record kind and
+ID prefix. Only the owner may change domain state. The generic storage API does
+not grant permission to write another domain's records. Cross-domain SQL reads
+must follow the same rank direction. SQL checks support ownership checks but do
+not prove record ownership.
 
 ## Module ownership
 
-| Domain or role            | Modules                                                                                                                                                                                                                                                                                                                                      |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Conversation              | `conversation-calls.ts`, `conversation-folders.ts`, `conversation-listing.ts`, `conversation-memory.ts`, `conversation-outcomes.ts`, `conversation-search.ts`, `conversation-text-efforts.ts`, `conversation-text-models.ts`, `conversation-titles.ts`, `conversation-updates.ts`, `conversations.ts`, `model-history.ts`, `typed-inputs.ts` |
-| Call and connection       | `voice-state.ts`                                                                                                                                                                                                                                                                                                                             |
-| Agent tasks and approvals | `acp-output.ts`, `acp-result-file.ts`, `agent-attachments.ts`, `agent-cancellation.ts`, `agent-follow-up.ts`, `agent-presentation.ts`, `agent-target.ts`, `agent-task-folder.ts`, `agent-task-metadata.ts`, `agent-tasks.ts`, `approval-mode.ts`, `approval-scopes.ts`, `pending-input.ts`                                                   |
-| Messages and inbox        | `inbox-preferences.ts`, `inbox-queries.ts`, `inbox-rows.ts`, `message-access.ts`, `message-delivery.ts`, `message-relevance.ts`, `messages.ts`, `model-inbox-read.ts`, `notice-validity.ts`, `operator-inbox.ts`, `project-inbox.ts`                                                                                                         |
-| Tools and effects         | `effect-execution.ts`, `effect-gate.ts`, `remote-mcp.ts`, `tool-calls.ts`, `tool-transcript.ts`                                                                                                                                                                                                                                              |
-| Settings                  | `config.ts`, `idle-policy.ts`                                                                                                                                                                                                                                                                                                                |
-| Access                    | `auth.ts`, `browser-sessions.ts`                                                                                                                                                                                                                                                                                                             |
-| Diagnostics               | `runtime-failures.ts`                                                                                                                                                                                                                                                                                                                        |
-| Shared infrastructure     | `backend-contracts.ts`, `envelope.ts`, `event-scope.ts`, `event-versions.ts`, `json.ts`, `sqlite-schema.ts`, `validation.ts`                                                                                                                                                                                                                 |
-| Composition               | `index.ts`, `store.ts`                                                                                                                                                                                                                                                                                                                       |
-| Usage and costs           | `usage/index.ts`, `usage/usage-ledger.ts`, `usage/voice-measure.ts`, `usage/cost-warnings.ts`, `usage/usage-report.ts`, `usage/evidence.ts`, `usage/cost-periods.ts`, `usage/usage-cost-rows.ts`, `usage/usage-usd.ts`                                                                                                                       |
-| Shared contracts          | Every module in `contracts/`, including generated wire types. Dependency-free public types and ports.                                                                                                                                                                                                                                        |
-| Schema infrastructure     | Every module in `migrations/`. Ordered schema steps assembled by `sqlite-schema.ts`.                                                                                                                                                                                                                                                         |
-| Generated validation      | Every module in `generated/`. Generated from the runtime schema.                                                                                                                                                                                                                                                                             |
+Each exact filename below has one owner. The three infrastructure directory
+rows include every file recursively, including declaration files. A new domain
+folder inherits its domain's ownership when files move there. New files must
+receive one explicit assignment. Unknown folders and overlapping assignments
+must fail the future completeness check.
 
-## Import directions
+| Domain or role | Modules                                                                                                                                                                                                                                  |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| kernel         | `backend-contracts.ts`, `envelope.ts`, `event-scope.ts`, `event-versions.ts`, `json.ts`, `sqlite-schema.ts`, `validation.ts`                                                                                                             |
+| contracts      | Every file recursively in `contracts/`, including generated wire types.                                                                                                                                                                  |
+| generated      | Every file recursively in `generated/`.                                                                                                                                                                                                  |
+| schema         | Every file recursively in `migrations/`, plus `acp-result-file.ts`.                                                                                                                                                                      |
+| usage          | `usage/index.ts`, `usage/usage-ledger.ts`, `usage/voice-measure.ts`, `usage/cost-warnings.ts`, `usage/usage-report.ts`, `usage/evidence.ts`, `usage/cost-periods.ts`, `usage/usage-cost-rows.ts`, `usage/usage-usd.ts`                   |
+| access         | `auth.ts`, `browser-sessions.ts`                                                                                                                                                                                                         |
+| settings       | `config.ts`, `idle-policy.ts`                                                                                                                                                                                                            |
+| diagnostics    | `runtime-failures.ts`                                                                                                                                                                                                                    |
+| conversation   | `conversation-folders.ts`, `conversation-listing.ts`, `conversation-memory.ts`, `conversation-search.ts`, `conversation-text-efforts.ts`, `conversation-text-models.ts`, `conversation-titles.ts`, `conversations.ts`, `typed-inputs.ts` |
+| call           | `conversation-calls.ts`, `voice-state.ts`                                                                                                                                                                                                |
+| request        | `approval-mode.ts`, `approval-scopes.ts`, `pending-input.ts`                                                                                                                                                                             |
+| agent-task     | `acp-output.ts`, `agent-attachments.ts`, `agent-cancellation.ts`, `agent-follow-up.ts`, `agent-presentation.ts`, `agent-target.ts`, `agent-task-folder.ts`, `agent-task-metadata.ts`, `agent-tasks.ts`                                   |
+| tool-call      | `effect-execution.ts`, `effect-gate.ts`, `remote-mcp.ts`, `tool-calls.ts`, `tool-transcript.ts`                                                                                                                                          |
+| message        | `message-access.ts`, `message-delivery.ts`, `message-relevance.ts`, `messages.ts`, `model-history.ts`, `notice-validity.ts`                                                                                                              |
+| inbox          | `conversation-outcomes.ts`, `conversation-updates.ts`, `inbox-preferences.ts`, `inbox-queries.ts`, `inbox-rows.ts`, `model-inbox-read.ts`, `operator-inbox.ts`, `project-inbox.ts`                                                       |
+| composition    | `index.ts`, `store.ts`                                                                                                                                                                                                                   |
 
-All domains may import dependency-free `contracts/` and shared infrastructure.
-Infrastructure owns validation, schema, JSON parsing, event metadata and backend
-contract helpers. `envelope.ts` retains its existing type-only `Store` dependency.
-Schema initialization owns migrations. Generated validators depend only on their
-format runtime. These are infrastructure directories, not domain entry points.
+### Changes from the usage pilot map
 
-The following cross-domain dependencies already exist and remain permitted.
-This table includes type-only dependencies on `Store`, not just runtime calls.
-It grants no exception to package, layer, cycle or effect-gate rules.
+- Request is separate from agent-task. Both tasks and messages consume requests.
+- Inbox is separate from message. It reads several domains as a view.
+- `model-history.ts` belongs to message because it handles quoted messages and validity.
+- `conversation-updates.ts` and `conversation-outcomes.ts` belong to inbox.
+- `conversation-calls.ts` belongs to call, alongside `voice-state.ts`.
+- `acp-result-file.ts` is schema infrastructure, not an agent-task module.
+  Migration `migrations/008.ts` imports it. Freeze its helpers before moving
+  agent-task files. Keep this path and exclude it from that move. This step
+  records the decision; it does not freeze or change the helper code.
 
-| From                      | Permitted existing targets                                                                    |
-| ------------------------- | --------------------------------------------------------------------------------------------- |
-| Agent tasks and approvals | Composition, Messages and inbox, Tools and effects                                            |
-| Call and connection       | Conversation                                                                                  |
-| Conversation              | Agent tasks and approvals, Messages and inbox                                                 |
-| Messages and inbox        | Access, Agent tasks and approvals, Composition                                                |
-| Tools and effects         | Composition                                                                                   |
-| Usage and costs           | Contracts only outside its own folder                                                         |
-| Composition               | All domains through their entry points. `store.ts` may also assemble private implementations. |
+These refinements preserve the terms in [the domain model](../AGENTS.md#domain-model).
+A Question remains a message linked to a request. Request owns the answer and
+approval state. Message keeps message validity rules, including
+`askMessageForRequest`. A shared function name does not transfer ownership.
 
-For every domain subfolder in core, `domain-entry-<folder>` rejects imports of
-private modules from elsewhere in core. `index.ts` is its entry point. Imports
-within the same domain and imports from `store.ts` are allowed. The rule discovers
-folders automatically, except `contracts`, `generated` and `migrations`.
-Root modules also use domain entries, including the package's public `index.ts`.
-Tests outside core may inspect private modules. Cross-package code continues to
-use package exports under the existing public-package rules.
+## Ports, composition and writes
 
-## Usage pilot
+A port belongs to the domain that consumes it. Define narrow structural ports
+there, rather than in shared infrastructure. For imports toward lower ranks,
+a domain may use the lower domain's entry point directly. Composition binds
+ports needed for collaboration toward higher ranks. Domains must not import
+the Store facade, even as a type, once those dependencies are extracted.
 
-| Module                      | Action and dependency direction                                                                             |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `usage/index.ts`            | New domain entry. Exposes ledger, report, warning report, periods and public owner/measure types.           |
-| `usage/usage-ledger.ts`     | Move and reduce the ledger facade. Calls voice measurement and conversation report helpers.                 |
-| `usage/voice-measure.ts`    | New extraction. Converts readings and cumulative differences. Uses evidence types and decimal USD helpers.  |
-| `usage/cost-warnings.ts`    | New extraction. Aggregates cost windows. Uses evidence helpers, cost rows, periods and decimal USD helpers. |
-| `usage/usage-report.ts`     | New extraction. Paginates and aggregates evidence. Uses shared evidence helpers.                            |
-| `usage/evidence.ts`         | New extraction of shared types, metrics and evidence helpers. Uses contracts only.                          |
-| `usage/cost-periods.ts`     | Move. Calendar cost windows, depends on contracts.                                                          |
-| `usage/usage-cost-rows.ts`  | Move. Bounded database reads, depends on contracts.                                                         |
-| `usage/usage-usd.ts`        | Move unchanged. Decimal USD arithmetic, no imports.                                                         |
-| Core `index.ts`, `store.ts` | Update imports to the usage entry. No new public package exports.                                           |
+Store retains its public methods and fields for callers. Kernel owns connection,
+transaction, event publication after commit, replay, cursors and idempotency.
+Composition owns cross-domain use cases. Domain repositories and rules move to
+their owners. The process composition root remains server `bootstrap`.
 
-No helper imports the ledger facade or the domain entry. The entry points toward
-implementations, which point toward evidence and arithmetic helpers.
-The existing core coverage floors still apply to every new production module.
-The guardrail fixtures reject a private cross-import and accept the domain entry,
-Store assembly and same-domain imports. They run in static CI and an affected
-integration test in `check:fast`.
+All domain state changes use the injected central write command. It combines raw
+storage, the previous record, transcript rules and inbox rules in one shared
+transaction. Publish only after commit. Preserve each operation's event count,
+order, references and source. Do not introduce stored events or an outbox for
+internal coordination. Transcript rules remain domain rules, including empty
+entry handling and the `role !== 'agent'` condition.
 
-## Rules for subsequent domains
+Existing ownership violations also need owner commands: `messages.ts` creates a
+request record, `agent-tasks.ts` expires one, and `message-delivery.ts` clears a
+task's `noticePending` flag. Generic record writes must not replace owner commands.
 
-- Use short filenames within a domain folder, without repeating the folder name.
-- Export only the domain class, facade functions and public types from `index.ts`.
-  Keep implementation helpers private to the domain.
-- Keep dependencies directed toward implementations and shared infrastructure.
-  Helpers must not import their domain entry or facade. This avoids barrel cycles.
-- Domains use narrow ports in shared infrastructure instead of importing `Store`
-  directly. When extracting the remaining domains, replace the existing type-only
-  Store dependencies listed above with those ports. Store remains the composition
-  point and passes those dependencies to the domain.
+## Named migration exceptions
+
+These exceptions describe existing dependencies, not permission for new ones.
+They grant no exception to package, layer, cycle or effect-gate rules.
+
+### Seven domain imports awaiting replacement
+
+| Existing import                                                                           | Direction               | Replacement                                                                                                                              |
+| ----------------------------------------------------------------------------------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `conversations.ts` imports `InboxRows` from `inbox-rows.ts`                               | conversation to inbox   | Composition builds `store.inbox`; conversation stops owning the view.                                                                    |
+| `conversations.ts` imports `ModelHistory` and `voiceModelVisible` from `model-history.ts` | conversation to message | Composition builds `store.modelHistory`; move `voiceHistory` with message history.                                                       |
+| `agent-task-metadata.ts` imports `markInboxRead` from `model-inbox-read.ts`               | agent-task to inbox     | Agent-task owns a port for reporting that a result reached the model; composition binds inbox.                                           |
+| `agent-tasks.ts` imports `askMessageForRequest` from `messages.ts`                        | agent-task to message   | Inject a narrow query through composition. Keep message validity in message; request receives its own query for linked message validity. |
+| `agent-follow-up.ts` imports `agentCallTranscript` from `tool-transcript.ts`              | agent-task to tool-call | Split agent transcript helpers into agent-task. Keep tool transcript helpers in tool-call.                                               |
+| `agent-tasks.ts` imports `agentCallTranscript` from `tool-transcript.ts`                  | agent-task to tool-call | Use the same split. `tool-transcript.ts` has one current owner despite containing agent helpers.                                         |
+| `message-delivery.ts` imports `markInboxRead` from `model-inbox-read.ts`                  | message to inbox        | Message owns a port for model handoff; composition binds inbox.                                                                          |
+
+### Store imports and schema history
+
+The existing Store imports remain migration exceptions in `messages.ts`,
+`pending-input.ts`, `agent-tasks.ts`, `agent-follow-up.ts`,
+`agent-task-metadata.ts`, `message-relevance.ts`, `model-inbox-read.ts`,
+`operator-inbox.ts`, `tool-calls.ts`, `effect-gate.ts` and `envelope.ts`.
+There are twelve import declarations, nine type-only. The other three import
+`Conflict` as a value. Replace Store types with consumer-owned ports. Move
+`Conflict` and `CursorExpired` to kernel and retain public re-exports.
+`envelope.ts` also needs a kernel-owned port instead of its upward Store type.
+Inbox must receive its own port instead of reaching Store through
+`messages.ports.store` in `conversation-updates.ts` and `project-inbox.ts`.
+
+`migrations/008.ts` may import only the retained schema helper
+`acp-result-file.ts` at its existing path. Keep this named dependency when
+adding direction and entry rules. Check it together with the cycle rule.
+A later parser change must not silently change historical migration behavior.
+
+### Mixed responsibilities awaiting extraction
+
+`store.ts` remains assigned to composition while it still contains kernel
+storage and domain queries. Move queries and transcript, inbox and voice rules
+to their owners without changing its public facade.
+
+`conversations.ts` still contains routing queries over higher domains, the
+cross-domain `unused()` check and conversation deletion across tables. Move
+routing queries to message. Composition must own the combined unused check and
+deletion, with owner operations and the existing deletion order.
+`voice-state.ts` still reads tool calls; move that query to tool-call.
+These are migration work, not new rank permissions.
+
+## Enforcement today and next steps
+
+Today `.dependency-cruiser-domain.cjs` discovers domain folders and checks their
+entry boundaries. The extracted usage domain has an `index.ts` entry.
+`domain-entry-<folder>` rejects private imports from other core modules, except
+Store assembly. Same-folder imports and tests outside core may inspect private
+modules. Cross-package code uses package exports. Existing package, layer,
+cycle and effect-gate checks still apply.
+
+Rank checks, recursive ownership checks and the revised entry checks are later
+implementation steps. They must use one ownership map for folders and flat
+members. Flat members count as internal to their assigned domain. Allow both
+directions of imports within one domain, including flat-to-folder imports.
+Reject unknown folders and multiple assignments. Cover the named migration
+exception with entry and cycle checks. This documentation does not claim these
+checks already exist.
+
+For each later extraction:
+
+- Use short filenames within domain folders, without repeating the domain name.
+- Export the domain facade and public types through `index.ts`. Keep helpers private.
+- Helpers point toward implementations and infrastructure, never their entry or facade.
+- Use consumer-owned `ports.d.ts` or ports in the consuming module. Production
+  files above 400 executable lines must not grow, including during port extraction.
+- Preserve the usage pilot's dependency direction and per-module coverage floors.
+  Its helpers use contracts, evidence and arithmetic helpers, without importing
+  the ledger facade or domain entry.
