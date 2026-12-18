@@ -432,6 +432,39 @@ test('local hangup keeps a successor call reported by the server visible in sett
   expect(app.log.filter((line) => line === 'finish')).toHaveLength(1);
 });
 
+test('status updates and live phase changes keep the current voice visible while a read is pending', async () => {
+  const app = fakes();
+  voiceSettings(app);
+  let call: CallStatus['call'] = null;
+  app.ports.api.callStatus = () => Promise.resolve({ call });
+  await render(app);
+  await click('Start conversation');
+  call = {
+    id: 'local-call',
+    conversationId: conversationId(1),
+    title: 'Import test',
+    state: 'ready',
+    durationSeconds: 30,
+    voice: { adapter: 'gpt-live', model: 'gpt-live-1.1', transport: 'webrtc' },
+  };
+  await push(app.env.tick);
+  await push(() => app.env.route.go('/settings/models'));
+  const pending = Promise.withResolvers<CallStatus>();
+  app.ports.api.callStatus = () => pending.promise;
+  const currentVoice = () => document.querySelector('#current-voice-heading')?.textContent;
+  expect(currentVoice()).toBe('Current call');
+  await push(() => app.events().event({ ...record({}), type: 'config.changed', seq: 100 }));
+  expect(currentVoice()).toBe('Current call');
+  expect(named('End call')).toBeDefined();
+  for (const phase of ['reconnecting', 'active', 'standby', 'waking', 'active'] as const) {
+    await push(() => app.status(phase, phase));
+    expect(currentVoice()).toBe('Current call');
+    expect(named('End call')).toBeDefined();
+  }
+  await push(() => pending.resolve({ call }));
+  expect(currentVoice()).toBe('Current call');
+});
+
 test('the dock of a call elsewhere keeps its target while an end request is uncertain', async () => {
   const app = fakes();
   app.auth = 'signed-in';

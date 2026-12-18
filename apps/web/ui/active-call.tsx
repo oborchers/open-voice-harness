@@ -36,7 +36,8 @@ export function useActiveCall(
     const controller = new AbortController();
     // A local transition may have ended this call. Disable its cached remote control
     // until confirmed, without hiding settings on ordinary server status updates.
-    if (phaseChanged) setReading((previous) => ({ ...previous, stale: true }));
+    if (phaseChanged && (localPhase === 'ending' || localPhase === 'idle'))
+      setReading((previous) => ({ ...previous, stale: true }));
     let pending = false;
     const read = async () => {
       if (pending || !env.pageVisible()) return;
