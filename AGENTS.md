@@ -1,8 +1,19 @@
 # Engineering
 
-Use Bun 1.4.5. Run `bun install --frozen-lockfile` and `bun run check`.
-GitHub Actions runs the required check on Linux for pull requests
-and pushes to main. Installation leaves Git hooks alone. The local pre-push
+Use Bun 1.4.5. Run `bun install --frozen-lockfile` and `bun run check:fast`
+locally. The fast check runs formatting, strict types, lint, dependency directions,
+unit tests and affected integration/browser tests. It selects affected tests from
+changed tracked and untracked files against the check baseline, following imports
+and executable path references. Pass extra integration/browser test paths when a
+runtime dependency is not expressed in imports or source paths. Broad runtime or
+schema changes can select many tests and take longer than the two-minute target.
+GitHub Actions runs the full `bun run check` in parts on Linux for pull requests
+and pushes to main. Four integration jobs produce separate Istanbul reports.
+The coverage job merges all four with unit coverage before checking the existing
+per-module floors and requiring every production module. The final required job
+keeps the name `check (ubuntu-latest)` and requires every part to succeed.
+`bun run check` still runs every part sequentially when full local diagnostics
+are needed. Installation leaves Git hooks alone. The local pre-push
 hook is optional. See the [contribution guide](CONTRIBUTING.md#optional-pre-push-hook)
 to enable it. Preserve any existing hook policy and never bypass an active hook.
 
