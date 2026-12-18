@@ -137,7 +137,7 @@ test('accepting an older agent notice leaves the newer result unread', () => {
   }
 });
 
-test('model acceptance does not override a manual preference for the same revision', () => {
+test('model acceptance marks a manually unread revision read again', () => {
   const f = fixture();
   try {
     const original = f.inbox.page('result', null).items[0]!;
@@ -145,7 +145,7 @@ test('model acceptance does not override a manual preference for the same revisi
     f.inbox.setRead(original.id, { readState: 'unread', readRevision: original.readRevision! });
     const item = f.delivery.take('pause')!;
     f.delivery.settle(item.attemptId, { outcome: 'accepted' });
-    expect(f.read()).toBe('unread');
+    expect(f.read()).toBe('read');
   } finally {
     f.close();
   }
