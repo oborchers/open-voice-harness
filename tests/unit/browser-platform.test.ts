@@ -609,6 +609,12 @@ test('capture falls back to system default when the selected microphone is gone'
   expect(await captureMicrophone(media, 'unplugged')).toBe(stream);
   expect(requests[0]?.audio).toHaveProperty('deviceId', { exact: 'unplugged' });
   expect(requests[1]?.audio).not.toHaveProperty('deviceId');
+  for (const request of requests)
+    expect(request.audio).toMatchObject({
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true,
+    });
 });
 
 test('capture reports a permission denial without trying system default', async () => {
@@ -1407,10 +1413,15 @@ test('iPhone capture starts in the tap and only a new tap replaces an ended trac
     });
   let captures = 0;
   let next = f.stream;
-  f.environment.microphone = () => {
-    captures++;
-    return Promise.resolve(next);
-  };
+  const requests: MediaStreamConstraints[] = [];
+  f.environment.microphone = () =>
+    captureMicrophone({
+      getUserMedia(constraints = {}) {
+        captures++;
+        requests.push(structuredClone(constraints));
+        return Promise.resolve(next);
+      },
+    });
   const device = new BrowserDevice(f.events, f.environment, true);
   const started = device.prepare();
   expect(captures).toBe(1);
@@ -1418,6 +1429,11 @@ test('iPhone capture starts in the tap and only a new tap replaces an ended trac
   await started;
   await device.configure({ ...welcome, transport: 'webrtc' });
   await device.offer();
+  device.disconnect();
+  await device.configure({ ...welcome, transport: 'webrtc', providerGen: 2 });
+  await device.offer();
+  expect(captures).toBe(1);
+  expect(rtc.peers[1]!.sender.track).toBe(f.track as unknown as MediaStreamTrack);
   device.mute(true);
   f.track.readyState = 'ended';
   f.track.onended?.();
@@ -1434,8 +1450,12 @@ test('iPhone capture starts in the tap and only a new tap replaces an ended trac
   await recovered;
   expect(device.audioInterrupted()).toBe(false);
   expect(replacementTrack.track.enabled).toBe(false);
-  expect(rtc.peers[0]!.sender.track).toBe(replacementTrack.track as unknown as MediaStreamTrack);
-  expect(rtc.peers).toHaveLength(1);
+  expect(rtc.peers[1]!.sender.track).toBe(replacementTrack.track as unknown as MediaStreamTrack);
+  expect(rtc.peers).toHaveLength(2);
+  expect(requests).toEqual([
+    { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } },
+    { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } },
+  ]);
   await device.close();
 });
 

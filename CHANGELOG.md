@@ -35,6 +35,8 @@
 
 ### Fixed
 
+- iPhone calls keep remote speech on the RTC audio element so Safari can use that playback for echo cancellation. The Web Audio meter stays silent. On iOS, speech suspicion no longer partially lowers the output volume. Sound off and confirmed or manual interruptions still mute playback, and browsers with writable element volume keep their existing ducking behavior.
+
 - Pulling down during a call no longer refreshes the page. After a reload on iPhone or iPad, the dock shows **Resume** and the time left. When that time runs out, the conversation stays open with its normal call button.
 
 - The documentation on updates and data recovery no longer contradicts itself. A new guide, [restore old data after an update](docs/restore-after-update.md), explains what the automatic database backup covers, how to return to an older version, and that attachment files and settings are stored separately. `ovh update` and **Settings > Updates** always name it.

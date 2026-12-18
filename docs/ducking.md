@@ -9,12 +9,14 @@ share one inference per 32 ms frame. The default attack sizes stay at 64 ms to
 keep ducking responsive. In the recorded call, false local onsets reached 1.0,
 so increasing the threshold alone could still cut playback.
 
-Both PCM and WebRTC apply the same gain envelope. WebRTC uses the audio element
-on browsers that support programmatic element volume. When the property is fixed,
+PCM and WebRTC apply the same gain envelope where the output supports it.
+WebRTC always plays the remote stream through the audio element's `srcObject`.
+The upstream Web Audio meter stays permanently silent. When element volume is fixed,
 as on [iPhone Safari](https://developer.apple.com/library/archive/documentation/AudioVideo/Conceptual/Using_HTML5_Audio_Video/Device-SpecificConsiderations/Device-SpecificConsiderations.html),
-the remote stream plays through a gain node in the existing audio context.
-The audio element stays muted on that path to avoid double playback. The
-remote meter runs upstream of gain on both paths. PCM also measures output
+partial suspicion ducking is unavailable. Sound off and confirmed or manual
+interruptions use element mute instead. This preserves the direct RTC playback
+path for browser echo cancellation rather than moving audible output into Web Audio.
+The remote meter runs upstream of element volume and mute. PCM also measures output
 activity before attenuation and preserves its source ledger.
 
 ## Profile
@@ -97,7 +99,7 @@ from [OpenAI's community](https://community.openai.com/t/realtimeapi-echo-cancel
 and [LiveKit users](https://github.com/livekit/agents/issues/3758) describe echo
 during early playback. On iOS and iPadOS, the default allows only transcript-
 confirmed stops for local onsets within the first 10 seconds. Echo can still
-reach provider transcription. Acoustic suppression and the gain path on a
+reach provider transcription. Acoustic suppression with direct RTC playback on a
 physical iPhone still need listening verification.
 
 ## Verification

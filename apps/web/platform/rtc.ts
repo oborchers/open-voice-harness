@@ -146,7 +146,6 @@ export class RtcMedia {
         const remote = event.streams[0] ?? this.environment.stream(event.track);
         this.meter?.close();
         this.meter = this.environment.meter(remote);
-        this.volume?.attach(this.meter);
         audio.srcObject = remote;
         void audio.play().catch((error: unknown) => {
           if (this.peer !== peer) return;
