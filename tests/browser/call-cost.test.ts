@@ -117,11 +117,13 @@ test('the call cost shows the total and three lines at every size and theme', as
         expect(await page.getByRole('region', { name: 'Current call' }).textContent()).not.toMatch(
           /USD|\$/,
         );
-        await page
-          .getByRole('region', { name: 'Current call' })
-          .getByRole('button', { name: 'More', exact: true })
-          .click();
-        const panel = page.getByRole('dialog', { name: 'Call cost' });
+        const phone = size.width < 700;
+        const header = page.locator('main > header');
+        if (phone) {
+          await header.getByRole('button', { name: /^More/ }).click();
+          await page.getByRole('menuitem', { name: /^Usage/ }).click();
+        } else await header.getByRole('button', { name: /^Usage/ }).click();
+        const panel = page.getByRole(phone ? 'dialog' : 'complementary', { name: 'Usage' });
         await panel.getByLabel('Total cost').waitFor();
         expect((await panel.getByLabel('Total cost').textContent())?.replace(/\s/g, ' ')).toBe(
           'USD 0.84',
@@ -142,7 +144,8 @@ test('the call cost shows the total and three lines at every size and theme', as
           await page.screenshot({
             path: join(screenshots, `cost-${size.width}x${size.height}-${colorScheme}.png`),
           });
-        await page.keyboard.press('Escape');
+        if (phone) await panel.getByRole('button', { name: 'Back' }).click();
+        else await page.keyboard.press('Escape');
         await page
           .getByRole('region', { name: 'Current call' })
           .getByRole('button', { name: 'End call', exact: true })
