@@ -11,7 +11,6 @@ import { money } from './usage-display';
 interface Reading {
   usage?: ConversationUsage | undefined;
   failed: boolean;
-  observedAt?: number;
 }
 
 function useConversationUsage({ api, env }: Ports, id: string, calling: boolean, revision: string) {
@@ -25,8 +24,7 @@ function useConversationUsage({ api, env }: Ports, id: string, calling: boolean,
       try {
         const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]);
         const usage = await api.conversationUsage(id, signal);
-        if (!controller.signal.aborted)
-          setReading({ usage, failed: false, observedAt: Date.now() });
+        if (!controller.signal.aborted) setReading({ usage, failed: false });
       } catch (error) {
         if (!controller.signal.aborted) {
           const denied = error instanceof ApiError && [401, 403, 404].includes(error.status);
@@ -84,10 +82,11 @@ function CostDetails({ usage, failed }: Reading) {
   const lines = costLines(usage);
   return (
     <>
-      <p className="text-2xl font-semibold tabular-nums" aria-label="Total cost">
-        {amount === null || amount === undefined ? 'Unavailable' : money(amount)}
-      </p>
-      {failed && <p className="text-muted">Last available reading</p>}
+      <div role="group" aria-label="Total cost">
+        <p className="text-2xl font-semibold tabular-nums">
+          {amount === null || amount === undefined ? 'Unavailable' : money(amount)}
+        </p>
+      </div>
       {lines.length > 0 && (
         <dl
           aria-label="Cost lines"
@@ -101,6 +100,7 @@ function CostDetails({ usage, failed }: Reading) {
           ))}
         </dl>
       )}
+      {failed && <p className="text-muted">Last available reading</p>}
     </>
   );
 }

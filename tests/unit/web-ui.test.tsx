@@ -300,6 +300,8 @@ test('call cost shows the total and at most three lines, without gaps or details
           priced('reasoning', 0.11),
           priced('text', 0.17),
           priced('tool', 0.06),
+          priced('summary', 0),
+          priced('builtin', 0),
         ],
       },
     });
