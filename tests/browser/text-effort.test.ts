@@ -62,8 +62,7 @@ test('a reasoning effort chosen under Messages survives a reload and reaches the
       await page.getByRole('button', { name: 'Send', exact: true }).click();
       await page.getByRole('log').getByText(`First message ${tag}`).waitFor();
       await page.getByRole('button', { name: 'Model and reasoning' }).click();
-      await page.getByRole('tab', { name: 'Messages' }).click();
-      await page.getByText('Reasoning effort', { exact: true }).waitFor();
+      await page.getByText('Thinking', { exact: true }).waitFor();
       await shot(page, `effort-default-${tag}.png`);
       await page.getByRole('radio', { name: 'Low', exact: true }).click();
       await page.getByRole('radio', { name: 'Low', exact: true, checked: true }).waitFor();
@@ -71,7 +70,6 @@ test('a reasoning effort chosen under Messages survives a reload and reaches the
       await page.keyboard.press('Escape');
       await page.reload();
       await page.getByRole('button', { name: 'Model and reasoning' }).click();
-      await page.getByRole('tab', { name: 'Messages' }).click();
       expect(
         await page.getByRole('radio', { name: 'Low', exact: true }).getAttribute('aria-checked'),
       ).toBe('true');

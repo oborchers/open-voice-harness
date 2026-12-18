@@ -104,8 +104,8 @@ test('the composer field spans the width, send stays right and the target is rea
       await page.keyboard.press('Escape');
 
       await page.getByRole('button', { name: 'Model and reasoning' }).click();
-      await page.getByRole('tab', { name: 'Messages' }).waitFor();
-      await page.getByRole('tab', { name: 'Calls' }).click();
+      await page.getByRole('button', { name: 'Show text settings' }).waitFor();
+      await page.getByRole('button', { name: 'Show text settings' }).click();
       await shot(page, `model-calls-${tag}.png`);
       await page.keyboard.press('Escape');
 
@@ -123,20 +123,11 @@ test('the composer field spans the width, send stays right and the target is rea
         mimeType: 'text/plain',
         buffer: Buffer.from('hello'),
       });
-      const note = page.getByText(
-        'With an attachment, this message goes to the text model, not into the call.',
-      );
-      await note.waitFor();
-      expect(await note.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+      expect(await page.getByText('this message goes to the text model').count()).toBe(0);
       expect(await field.getAttribute('placeholder')).toBe('Message');
       const model = page.getByRole('button', { name: 'Model and reasoning' });
       expect(await model.innerText()).toContain('Text ·');
-      expect(
-        await model
-          .locator('span')
-          .first()
-          .evaluate((node) => node.scrollWidth <= node.clientWidth),
-      ).toBe(true);
+      expect((await box(page, 'Model and reasoning')).width).toBeLessThan(50);
       await shot(page, `call-image-${tag}.png`);
       await page.getByRole('button', { name: 'End call', exact: true }).click();
       await page.getByRole('button', { name: 'Resume conversation', exact: true }).waitFor();
