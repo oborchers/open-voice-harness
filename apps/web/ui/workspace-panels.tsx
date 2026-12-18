@@ -1,5 +1,5 @@
 import { Inbox, ListTodo } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { ReactNode, Ref, RefObject } from 'react';
 import { narrowQuery } from '../platform/browser';
 import { Drawer } from './drawer';
@@ -76,14 +76,22 @@ function AreaFrame({
   panels,
   title,
   trigger,
+  destination,
   children,
 }: {
   panels: Panels;
   title: string;
   trigger: RefObject<HTMLButtonElement | null> | undefined;
+  /** A message to focus once the page has closed, instead of the opener. */
+  destination?: RefObject<HTMLElement | null>;
   children: (close: () => void) => ReactNode;
 }) {
-  const restoreFocus = () => trigger?.current?.focus();
+  const restoreFocus = () => {
+    const target = destination?.current;
+    if (destination) destination.current = null;
+    if (target?.isConnected) focusTranscriptItem(target);
+    else trigger?.current?.focus();
+  };
   const close = () => {
     panels.closeArea();
     if (!panels.narrow) restoreFocus();
@@ -144,8 +152,9 @@ export function FilesActivity({
   files: ConversationFile[];
   trigger: RefObject<HTMLButtonElement | null> | undefined;
 }) {
+  const destination = useRef<HTMLElement | null>(null);
   return (
-    <AreaFrame panels={panels} title="Files" trigger={trigger}>
+    <AreaFrame panels={panels} title="Files" trigger={trigger} destination={destination}>
       {(close) => (
         <FilesArea
           ports={ports}
@@ -157,9 +166,11 @@ export function FilesActivity({
           narrow={panels.narrow}
           close={close}
           visit={(target) => {
-            // Leave the page first on a phone, so the message is in view when it takes focus.
-            if (panels.narrow) panels.closeArea();
-            focusTranscriptItem(target);
+            // On a phone the page closes first; the message takes focus when it is gone.
+            if (panels.narrow) {
+              destination.current = target;
+              panels.closeArea();
+            } else focusTranscriptItem(target);
           }}
         />
       )}

@@ -237,7 +237,6 @@ function WorkspaceHeader({
         open: panels.tasksOpen,
         toggle: panels.toggleTasks,
         waiting: board.waiting > 0,
-        count: board.waiting || undefined,
         meta: board.waiting
           ? `${board.waiting} waiting for you`
           : running
@@ -422,7 +421,9 @@ function SideAreas({
       <UsageActivity {...{ ports, ws, panels }} id={usageId} trigger={opener(buttons.usage)} />
     );
   if (panels.area) return null;
-  return <Activity {...{ ws, panels, answer }} every={ports.env.every} trigger={tasksButton} />;
+  return (
+    <Activity {...{ ws, panels, answer }} every={ports.env.every} trigger={opener(tasksButton)} />
+  );
 }
 
 function WorkspaceView({ ports, theme, ws, setupHint, finishAgents }: WorkspaceViewProps) {

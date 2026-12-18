@@ -21,7 +21,7 @@ import { ContextRing } from './context-ring';
 import { optionItem } from './conversation-options';
 
 /** One side area, as the header offers it. */
-export interface HeaderArea {
+interface HeaderArea {
   open: boolean;
   toggle: () => void;
   /** A second line under the name, in the More menu. */

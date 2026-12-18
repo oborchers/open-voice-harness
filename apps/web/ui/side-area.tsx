@@ -1,4 +1,5 @@
 import { ChevronLeft, X } from 'lucide-react';
+import { useEffect, useRef } from 'react';
 import type { ReactNode, Ref } from 'react';
 import { Button, IconButton } from './button';
 
@@ -62,9 +63,24 @@ export function SideArea({
   heading?: Ref<HTMLHeadingElement> | undefined;
   children: ReactNode;
 }) {
+  const own = useRef<HTMLHeadingElement>(null);
+  // A desktop panel takes focus on opening and closes with Escape; a phone page is a dialog.
+  useEffect(() => {
+    if (!narrow) own.current?.focus();
+  }, [narrow]);
   return (
-    <aside aria-label={title} className="flex min-h-0 min-w-0 flex-1 flex-col bg-side">
-      <SideHead {...{ title, narrow, close, heading }} {...(action ? { action } : {})} />
+    <aside
+      aria-label={title}
+      className="flex min-h-0 min-w-0 flex-1 flex-col bg-side"
+      onKeyDown={(event) => {
+        if (!narrow && event.key === 'Escape' && !event.defaultPrevented) close();
+      }}
+    >
+      <SideHead
+        {...{ title, narrow, close }}
+        heading={heading ?? own}
+        {...(action ? { action } : {})}
+      />
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-6">{children}</div>
     </aside>
   );
