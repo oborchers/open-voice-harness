@@ -281,10 +281,12 @@ test.each(variants)(
         await settle(page);
         const before = await top(page, 'Entry 160.');
         await shot(page, `image-before-${layout.name}-${scheme}.png`);
+        expect(await image.evaluate((img: HTMLImageElement) => img.complete)).toBe(false);
         release.resolve();
-        await page.waitForFunction(
-          () => document.querySelector<HTMLImageElement>('img[alt="photo.png"]')?.complete,
-        );
+        await page.waitForFunction(() => {
+          const img = document.querySelector<HTMLImageElement>('img[alt="photo.png"]');
+          return !!img?.complete && img.naturalWidth === 400 && img.naturalHeight === 600;
+        });
         await settle(page);
         expect(Math.abs((await top(page, 'Entry 160.')) - before)).toBeLessThanOrEqual(1);
         await shot(page, `image-after-${layout.name}-${scheme}.png`);
