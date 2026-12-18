@@ -597,6 +597,7 @@ test('telemetry configuration replaces activation, destination, credentials and 
 test('failed credentials recover for new batches after cooldown without replaying failed data', async () => {
   let reads = 0;
   let requests = 0;
+  let clock = 0;
   const bodies: string[] = [];
   const exporter = telemetryExporter(
     { ...config, authorization: { store: 'fixture', name: 'synthetic' } },
@@ -619,6 +620,7 @@ test('failed credentials recover for new batches after cooldown without replayin
     },
     {
       credentialBackoffMs: 10,
+      now: () => clock,
       diagnostic: () => {},
       fetch: http((_url, init) => {
         requests++;
@@ -629,11 +631,12 @@ test('failed credentials recover for new batches after cooldown without replayin
   );
   exporter.offer('traces', { name: 'failed' });
   await tick();
+  clock = 9;
   exporter.offer('traces', { name: 'cooldown' });
   await tick();
   expect(reads).toBe(1);
   expect(requests).toBe(0);
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  clock = 10;
   exporter.offer('traces', { name: 'new' });
   await tick();
   exporter.offer('traces', { name: 'cached' });
