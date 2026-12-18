@@ -4,7 +4,7 @@ import { AttachMenu } from './attach-menu';
 import type { RareAction } from './attach-menu';
 import { ModelChoice } from './model-choice';
 import { CallNotices } from './reasoning-picker';
-import { Button, IconButton } from './button';
+import { IconButton } from './button';
 import { cn } from './cn';
 import { DraftFiles } from './draft-files';
 import type { LivePreferences } from './live-preferences';
@@ -18,7 +18,7 @@ export interface ComposerProps {
   touch: boolean;
   livePreferences?: LivePreferences;
   stopMessage?: () => void;
-  /** Resumes the conversation by call, offered while no call runs. */
+  /** Starts a call from the phone key in the field, offered while no call runs. */
   start?: () => void;
   /** Placed inside a page instead of docked at its bottom. */
   bare?: boolean;
@@ -98,21 +98,6 @@ function Status({ draft, asked }: ComposerProps) {
   );
 }
 
-function ConversationControls({ inCall, start, busy, bare }: ComposerProps) {
-  if (inCall || !start || bare) return null;
-  return (
-    <div
-      className="flex flex-wrap items-center justify-center gap-2"
-      role="group"
-      aria-label="Conversation controls"
-    >
-      <Button variant="primary" onClick={start} disabled={busy}>
-        <Phone className="size-4" aria-hidden="true" /> Resume conversation
-      </Button>
-    </div>
-  );
-}
-
 /** The one input row, shared by typing, attaching and the call. */
 export function Composer(props: ComposerProps) {
   const typed = props.livePreferences?.settings?.typedInput;
@@ -131,7 +116,6 @@ export function Composer(props: ComposerProps) {
           {problem}
         </p>
       )}
-      <ConversationControls {...props} />
       <div className="mx-auto w-full max-w-3xl rounded-[1.75rem] border border-line bg-raise p-1.5 shadow-sm focus-within:border-muted">
         <MessageEntry
           composer={props}

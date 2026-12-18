@@ -66,7 +66,8 @@ test('inbox keeps result IDs across pages and reads the whole saved remote resul
     expect(inbox.detail(id, 0)?.item.readState).toBe('unread');
     const first = read.read(recap);
     expect(inbox.detail(id, 0)?.item.readState).toBe('read');
-    expect(inbox.detail(earlier, 0)?.item.readState).toBe('unread');
+    expect(inbox.detail(earlier, 0)?.item.readState).toBe('read');
+    expect(first).toMatchObject({ olderUnread: { items: [{ id: earlier }], total: 1 } });
     const next = read.read({ ...recap, offset: 5 });
     if (!('results' in first) || !('results' in next))
       throw new Error('Inbox outcome pages are missing');
@@ -179,6 +180,84 @@ test('shared notices use stable pages across origins with equal timestamps', () 
     expect(first.nextOffset).toBe(5);
     expect(next.nextOffset).toBeNull();
     expect([...first.items, ...next.items].map(({ id }) => id)).toEqual(newest);
+  } finally {
+    f.close();
+  }
+});
+
+function olderResultsFixture(count: number) {
+  const f = messagesFixture();
+  const source = f.store.create('/test').id;
+  const ids = Array.from({ length: count }, () => parseId('task', f.ids.next('task')));
+  for (const id of ids)
+    f.store.putRecord({
+      id,
+      sessionId: source,
+      conversationId: conversationId(source),
+      state: 'completed',
+      data: {
+        agent: 'worker',
+        title: 'Run checks',
+        output: 'Checks passed.',
+        finishedAt: f.clock.now(),
+      },
+    });
+  f.store.voice.endCall(source);
+  const model = new ProjectInbox(f.messages);
+  const operator = new OperatorInbox(f.store, '/test', f.clock);
+  return { ...f, ids, model, operator };
+}
+
+test('recap delivers three unread older results without a separate history request', () => {
+  const f = olderResultsFixture(3);
+  try {
+    expect(f.operator.status().unreadCount).toBe(3);
+    const start = f.store.watermark();
+    const first = f.model.read(recap);
+    expect(first).toMatchObject({
+      results: { items: [], nextOffset: null },
+      olderUnread: {
+        total: 3,
+        nextBefore: null,
+        items: [...f.ids].reverse().map((id) => ({ id, period: 'earlier' })),
+      },
+    });
+    f.model.read({ ...recap, view: 'shared_notices' });
+    expect(f.model.read({ ...recap, offset: 5 })).toMatchObject({
+      results: { items: [] },
+      olderUnread: { items: [], total: 0, nextBefore: null },
+    });
+    expect(f.operator.status().unreadCount).toBe(0);
+    expect(f.store.events(start).filter((event) => event.type === 'inbox.changed')).toHaveLength(1);
+  } finally {
+    f.close();
+  }
+});
+
+test('older unread results use a stable revision cursor while delivered entries become read', () => {
+  const f = olderResultsFixture(13);
+  try {
+    const read = (older_before: number | null = null) =>
+      f.model.read({ ...recap, older_before }) as {
+        olderUnread: { items: { id: string }[]; nextBefore: number | null; total: number };
+      };
+    const first = read().olderUnread;
+    expect(first.items).toHaveLength(5);
+    expect(first.total).toBe(13);
+    expect(first.nextBefore).toBeNumber();
+    expect(f.operator.status().unreadCount).toBe(13 - first.items.length);
+    const second = read(first.nextBefore).olderUnread;
+    const third = read(second.nextBefore).olderUnread;
+    expect(second.items).toHaveLength(5);
+    expect(third.items).toHaveLength(3);
+    const items = [...first.items, ...second.items, ...third.items];
+    expect(items.map(({ id }) => id)).toEqual([...f.ids].reverse());
+    expect(new Set(items.map(({ id }) => id)).size).toBe(13);
+    expect(third.nextBefore).toBeNull();
+    expect(f.operator.status().unreadCount).toBe(0);
+    expect(f.model.read({ ...recap, view: 'history' })).toMatchObject({
+      results: { nextOffset: 5 },
+    });
   } finally {
     f.close();
   }

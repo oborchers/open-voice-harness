@@ -150,7 +150,7 @@ test('the call cost shows the total and three lines at every size and theme', as
           .getByRole('region', { name: 'Current call' })
           .getByRole('button', { name: 'End call', exact: true })
           .click();
-        await page.getByRole('button', { name: 'Resume conversation', exact: true }).waitFor();
+        await page.getByRole('button', { name: 'Start call', exact: true }).waitFor();
         await page.close();
       }
   } finally {

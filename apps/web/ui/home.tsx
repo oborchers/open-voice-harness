@@ -13,13 +13,11 @@ interface HomeProps {
   connecting: boolean;
   /** A call already runs, possibly behind this view. */
   busy: boolean;
-  callReported: boolean;
   start: () => void;
   input: Pick<ComposerProps, 'draft' | 'asked' | 'touch' | 'livePreferences' | 'actions'>;
 }
 
-export function Home({ auth, notice, connecting, busy, callReported, start, input }: HomeProps) {
-  const status = connecting ? 'Connecting' : busy ? 'Conversation in progress' : 'Ready to start';
+export function Home({ auth, notice, connecting, busy, start, input }: HomeProps) {
   return (
     <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-5">
       <div className="my-auto flex w-full max-w-xl flex-col items-center py-8 text-center sm:py-12">
@@ -38,15 +36,6 @@ export function Home({ auth, notice, connecting, busy, callReported, start, inpu
             <Button variant="primary" onClick={start} disabled={busy}>
               <Phone className="size-4" aria-hidden="true" /> Start conversation
             </Button>
-          )}
-          {!callReported && (!notice || connecting || busy) && (
-            <p role="status" className="mt-2 inline-flex items-center gap-2 text-sm text-muted">
-              <span
-                aria-hidden="true"
-                className={`size-1.5 rounded-full ${connecting ? 'bg-muted motion-safe:animate-pulse' : 'bg-accent'}`}
-              />
-              {status}
-            </p>
           )}
         </div>
         <div className="mt-6 w-full">

@@ -38,7 +38,7 @@ not prove record ownership.
 
 ## Module ownership
 
-Each exact filename below has one owner. The three infrastructure directory
+Each exact filename below has one owner. The four infrastructure directory
 rows include every file recursively, including declaration files. A new domain
 folder inherits its domain's ownership when files move there. New files must
 receive one explicit assignment. Unknown folders and overlapping assignments
@@ -46,7 +46,7 @@ must fail the future completeness check.
 
 | Domain or role | Modules                                                                                                                                                                                                                                  |
 | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| kernel         | `backend-contracts.ts`, `envelope.ts`, `event-scope.ts`, `event-versions.ts`, `json.ts`, `kernel-errors.ts`, `sqlite-schema.ts`, `validation.ts`                                                                                         |
+| kernel         | Every file recursively in `kernel/`, plus `backend-contracts.ts`, `envelope.ts`, `event-scope.ts`, `event-versions.ts`, `json.ts`, `kernel-errors.ts`, `sqlite-schema.ts`, `validation.ts`                                                                                         |
 | contracts      | Every file recursively in `contracts/`, including generated wire types.                                                                                                                                                                  |
 | generated      | Every file recursively in `generated/`.                                                                                                                                                                                                  |
 | schema         | Every file recursively in `migrations/`, plus `acp-result-file.ts`.                                                                                                                                                                      |
@@ -155,9 +155,12 @@ A later parser change must not silently change historical migration behavior.
 
 ### Mixed responsibilities awaiting extraction
 
-`store.ts` remains assigned to composition while it still contains kernel
-storage and domain queries. Move queries and transcript, inbox and voice rules
-to their owners without changing its public facade.
+`store.ts` remains assigned to composition. It assembles `kernel/index.ts` and
+repositories, delegates storage and keeps domain queries and the central write
+command. Kernel owns raw record writes and the `record.changed` event. Store
+then applies the existing transcript and inbox rules in the same transaction.
+Move domain queries and transcript, inbox and voice rules to their owners in
+later steps without changing the public facade.
 
 `conversations.ts` still contains routing queries over higher domains, the
 cross-domain `unused()` check and conversation deletion across tables. Move
@@ -174,6 +177,13 @@ entry boundaries. The extracted usage domain has an `index.ts` entry.
 Store assembly. Same-folder imports and tests outside core may inspect private
 modules. Cross-package code uses package exports. Existing package, layer,
 cycle and effect-gate checks still apply.
+
+The rule `kernel-independent` rejects imports from `kernel/` and the named
+flat kernel modules to anything outside kernel infrastructure, `contracts/`,
+`generated/` and `migrations/`. Type imports count. Fixtures reject both value
+and type domain imports, including a flat kernel module, and allow dependencies
+on the listed infrastructure. The historical migration helper stays at its
+existing schema path and is not an allowed direct kernel dependency.
 
 Rank checks, recursive ownership checks and the revised entry checks are later
 implementation steps. They must use one ownership map for folders and flat

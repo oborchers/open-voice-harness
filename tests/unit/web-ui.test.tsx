@@ -419,7 +419,7 @@ test('local hangup reconciles the dock without waiting for a terminal stream eve
   await push(() => reconciled.resolve({ call: null }));
   expect(dock() === null).toBe(true);
   expect(named('End call')).toBeUndefined();
-  expect(named('Resume conversation')).toBeDefined();
+  expect(named('Start call')).toBeDefined();
   expect(app.log.filter((line) => line === 'finish')).toHaveLength(1);
 });
 
@@ -629,7 +629,7 @@ test('start, interrupt and end run one call and failures are explained', async (
   expect(app.log).toContain('create');
   expect(page()).toContain('Listening');
   expect(page()).toContain('Speak after the tone.');
-  expect(named('Resume conversation')).toBeUndefined();
+  expect(named('Start call')).toBeUndefined();
   // The key keeps its place; it is inactive while nothing plays.
   expect((get('Interrupt') as HTMLButtonElement).disabled).toBe(true);
   await push(() => app.playing(true));
@@ -640,7 +640,7 @@ test('start, interrupt and end run one call and failures are explained', async (
     'stop',
     'finish',
   ]);
-  expect(named('Resume conversation')).toBeDefined();
+  expect(named('Start call')).toBeDefined();
   await click('New conversation');
   for (const reason of ['client_outdated', 'provider_unavailable']) {
     await push(() => app.status(reason, 'idle'));
@@ -682,7 +682,7 @@ test('the call header discloses context provenance and clears the value on hangu
   expect(page()).toContain('Estimated (fixture-adapter)');
   await click('End call');
   expect(named('Context window. 0% used, estimated')).toBeUndefined();
-  await click('Resume conversation');
+  await click('Start call');
   expect(named('Context window. Context value missing')).toBeDefined();
 });
 
@@ -714,7 +714,7 @@ test('opening a conversation only reads it; Resume selects it and starts the cal
   await click('Release notes');
   expect(page()).toContain('Write the notes');
   expect(app.log.filter((line) => line.startsWith('resume'))).toEqual([]);
-  await click('Resume conversation');
+  await click('Start call');
   expect(app.log).toContain('resume 2');
   expect(page()).toContain('Listening');
   await click('New conversation');
@@ -1195,7 +1195,7 @@ test('speech of the running call appears word by word, history at once', async (
   await click('Release notes');
   expect(page()).toContain('Write the notes');
   expect(document.querySelector('[role=log] .word')).toBeNull();
-  await click('Resume conversation');
+  await click('Start call');
   await push(() =>
     app.events().event(spoken({ ...entry(2, 9, 'user', 'one two three'), providerGen: 1 })),
   );
@@ -2980,7 +2980,7 @@ test('the start page changes the next call model in the shared panel and still s
   await click('Start conversation');
   expect(page()).toContain('Listening');
   await click('End call');
-  expect(named('Resume conversation')).toBeDefined();
+  expect(named('Start call')).toBeDefined();
   expect(get('Model and reasoning')).toBeDefined();
 });
 
@@ -3016,12 +3016,8 @@ test('the call composer keeps compatible reasoning model and effort choices sepa
   expect(
     options.find((node) => node.dataset['value'] === 'none')?.getAttribute('aria-disabled'),
   ).toBe('true');
-  expect(
-    options
-      .find((node) => node.dataset['value'] === 'inherit-profile')
-      ?.getAttribute('aria-disabled'),
-  ).toBe('true');
-  expect(page()).toContain('Not supported by GPT-6.3 Astra');
+  expect(options.some((node) => node.dataset['value'] === 'inherit-profile')).toBe(false);
+  expect(page()).not.toContain('Inherit');
   act(() => {
     document.activeElement?.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
@@ -3039,8 +3035,10 @@ test('the call composer keeps compatible reasoning model and effort choices sepa
   });
   await click('Use model');
   expect(f.saves.at(-1)?.adapters?.['gpt-live']?.values['responsesModel']).toBe('custom-responses');
-  await chooseFrom(reasonSelect('Thinking'), 'inherit-profile');
-  expect(f.saves.at(-1)).toEqual(changed({ responsesModel: 'custom-responses' }));
+  await chooseFrom(reasonSelect('Thinking'), 'high');
+  expect(f.saves.at(-1)).toEqual(
+    changed({ responsesModel: 'custom-responses', responsesEffort: 'high' }),
+  );
 });
 
 test('the reasoning picker retries a failed catalog and preserves the current ID after an empty success', async () => {
@@ -3654,7 +3652,7 @@ test('the reload prompt waits for call status and uses the remaining time from t
     'The call ended. Start a new call to continue.',
   );
   expect(dock()).toBeNull();
-  expect(named('Resume conversation')).toBeDefined();
+  expect(named('Start call')).toBeDefined();
   expect(named('Resume audio')).toBeUndefined();
 });
 
@@ -4088,7 +4086,7 @@ test('home keeps the central voice action and configuration is only in Settings'
   app.auth = 'signed-in';
   app.ports.api.liveSettings = () => Promise.reject(new Error('Catalog offline'));
   await render(app);
-  expect(page()).toContain('Ready to start');
+  expect(page()).not.toContain('Ready to start');
   for (const hidden of ['OpenAI GPT-Live', 'gpt-live-1.1', 'WebRTC', 'Effective configuration'])
     expect(page()).not.toContain(hidden);
   expect(get('Start conversation').closest('[role=group]')).toBeNull();
@@ -4223,7 +4221,7 @@ test('a provider failure before the first audio keeps Home available for retry',
   await click('End call');
   await click('New conversation');
   expect(get('Start conversation').closest('[role=group]')).toBeNull();
-  expect(page()).toContain('Ready to start');
+  expect(page()).not.toContain('Ready to start');
 });
 
 test('a running call and the address survive the settings page', async () => {
@@ -5381,7 +5379,7 @@ test('search retries, pages with keyboard focus and opens a saved contribution w
   app.ports.api.view = () => Promise.reject(new ApiError(404));
   await push(() => (result() as HTMLButtonElement).click());
   expect(page()).toContain('This search result is no longer available.');
-  expect(named('Resume conversation')).toBeUndefined();
+  expect(named('Start call')).toBeUndefined();
   expect(document.activeElement?.getAttribute('role')).toBe('log');
   await click('Clear search');
   expect(document.activeElement).toBe(input);
@@ -5959,11 +5957,12 @@ test('Messages offers a reasoning effort only when the model supports one and sa
   await click('Release notes');
   await click('Model and reasoning');
   expect(page()).toContain('Thinking');
-  expect(reasonSelect('Text thinking').textContent).toContain('Use default · Medium');
+  expect(reasonSelect('Text thinking').textContent).toContain('Medium');
+  expect(page()).not.toContain('Use default');
   await chooseFrom(reasonSelect('Text thinking'), 'high');
   expect(writes).toEqual([{ id: conversationId(2), effort: 'high' }]);
   expect(reasonSelect('Text thinking').textContent).toContain('High');
-  await chooseFrom(reasonSelect('Text thinking'), 'conversation-default');
+  await chooseFrom(reasonSelect('Text thinking'), 'medium');
   expect(writes.at(-1)).toEqual({ id: conversationId(2), effort: null });
   await closeTextPicker();
   supported.value = false;
@@ -5997,11 +5996,61 @@ test('Home text choice is applied before the first message and remains local to 
   expect(f.writes.at(-1)).toEqual({ id: conversationId(2), model: 'text-other' });
   await click('Import test');
   await click('Model and reasoning');
-  await chooseFrom(reasonSelect('Text model'), 'conversation-default');
+  await chooseFrom(reasonSelect('Text model'), 'text-default');
   await closeTextPicker();
   expect(f.writes.at(-1)).toEqual({ id: conversationId(1), model: null });
   expect(f.choices.get(conversationId(2))).toBe('text-other');
   expect(f.saves).toEqual([]);
+});
+
+test('Home offers the thinking level and saves it with the new conversation', async () => {
+  const app = fakes();
+  const f = conversationPickerFixture(app);
+  const efforts: { id: string; effort: string | null }[] = [];
+  app.ports.api.saveConversationTextEffort = (id, effort) => {
+    efforts.push({ id, effort });
+    return Promise.resolve({
+      model: 'text-default',
+      defaultModel: 'text-default',
+      selectable: true,
+    });
+  };
+  await render(app);
+  await click('Model and reasoning');
+  expect(page()).toContain('Thinking');
+  expect(page()).not.toContain('Use default');
+  expect(reasonSelect('Text thinking').textContent).toContain('Low');
+  await chooseFrom(reasonSelect('Text thinking'), 'high');
+  expect(efforts).toEqual([]);
+  expect(f.writes).toEqual([]);
+  await closeTextPicker();
+  await composerText('First message');
+  await click('Send');
+  expect(efforts).toEqual([{ id: conversationId(1), effort: 'high' }]);
+});
+
+test('Home drops a pending thinking level that the next model does not support', async () => {
+  const app = fakes();
+  const f = conversationPickerFixture(app);
+  const order: string[] = [];
+  app.ports.api.saveConversationTextEffort = (_id, effort) => {
+    order.push('effort:' + effort);
+    return Promise.resolve({ model: 'text-other', selectable: true, defaultModel: 'text-default' });
+  };
+  const model = app.ports.api.saveConversationTextModel.bind(app.ports.api);
+  app.ports.api.saveConversationTextModel = (id, value) => {
+    order.push('model:' + value);
+    return model(id, value);
+  };
+  await render(app);
+  await click('Model and reasoning');
+  await chooseFrom(reasonSelect('Text thinking'), 'high');
+  await chooseFrom(reasonSelect('Text model'), 'text-other');
+  await closeTextPicker();
+  await composerText('First message');
+  await click('Send');
+  expect(order).toEqual(['model:text-other']);
+  expect(f.writes).toEqual([{ id: conversationId(1), model: 'text-other' }]);
 });
 
 test('starting without a text choice never writes text preferences even when that route fails', async () => {
@@ -6154,7 +6203,7 @@ for (const explicit of [false, true]) {
     );
     await click('Model and reasoning');
     expect(reasonSelect('Text model').textContent).toContain(
-      explicit ? 'conversation-fixed' : 'Use default · Text other',
+      explicit ? 'conversation-fixed' : 'Text other',
     );
     expect(f.writes).toEqual([]);
   });
@@ -6438,7 +6487,7 @@ test('an unknown, deleted, foreign or unreadable address shows one quiet page', 
     expect(page()).toContain('This conversation isn’t available');
     expect(named('Start a new conversation')).toBeDefined();
     expect(document.querySelector('textarea')).toBeNull();
-    expect(named('Resume conversation')).toBeUndefined();
+    expect(named('Start call')).toBeUndefined();
     if (!failure) expect(requested).toEqual([]);
     await click('Start a new conversation');
     expect(app.env.route.path()).toBe('/');

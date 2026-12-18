@@ -148,7 +148,9 @@ for (const size of [
         if (screenshots) await page.screenshot({ path: join(screenshots, 'usage-1440x900.png') });
       }
       await dock(page).getByRole('button', { name: 'End call', exact: true }).click();
-      await page.getByRole('button', { name: 'Resume conversation', exact: true }).waitFor();
+      // An attached file keeps the field's one action as Send; the phone key returns without it.
+      if (phone) await page.getByRole('button', { name: 'Remove IMG_2368.jpeg' }).click();
+      await page.getByRole('button', { name: 'Start call', exact: true }).waitFor();
     } finally {
       await browser.close();
       runtime.close();

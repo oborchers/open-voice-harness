@@ -4,6 +4,7 @@ import { mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { conversationId, effectiveConfig } from '@ovh/core';
+import { liveInstructionMeasurement, liveStartupContextSize } from '@ovh/live';
 import type { AudioWelcome, ConversationSelection, LiveTransport } from '@ovh/core/contracts';
 import { start } from '@ovh/server';
 import { liveRegistry } from '../../packages/server/src/bootstrap/live-registry';
@@ -47,12 +48,21 @@ store=${store}
     return registry.resolveLive(profile);
   };
   let selection = writeProfile(true);
+  let startupSize: ReturnType<typeof liveStartupContextSize>;
   previousMessageRouting({ cwd, home });
   const startRuntime = () =>
     start(
       { cwd, home, port: 0 },
       {
-        live: () => selection.create({ ...peer.ports, secret: () => () => 'test-only' }),
+        live: () => {
+          const live = selection.create({ ...peer.ports, secret: () => () => 'test-only' });
+          const connect = live.connect.bind(live);
+          live.connect = (input, recording) => {
+            startupSize = liveStartupContextSize('gpt-live', input, contextLimit);
+            connect(input, recording);
+          };
+          return live;
+        },
       },
     );
   let app = startRuntime();
@@ -69,6 +79,9 @@ store=${store}
   return {
     id,
     peer,
+    get startupSize() {
+      return startupSize;
+    },
     get store() {
       return app.store;
     },
@@ -331,12 +344,26 @@ test('WebRTC respects storage disabled by the provider even if the request enabl
 });
 
 test('the fork appends the prefix that the provider never received at the previous startup', async () => {
-  // The window is the measured startup size (instructions, state brief, tools) plus a few tokens.
-  // Token estimates are deterministic, so the test does not flake. It fails on purpose once new
-  // instruction text grows the startup size past 8200 (DR-1634). Shorten the text before raising it.
-  const f = fixture('websocket', 8200);
+  const window = 8200;
+  const probe = fixture('websocket', window);
+  let startup: NonNullable<typeof probe.startupSize>;
   try {
-    const history = 'older chunk '.repeat(4000) + 'last saved part';
+    const call = probe.call();
+    await startupAfter(probe, 0, 'websocket');
+    probe.peer.receive({ type: 'session.started', session: { id: 'measurement' } });
+    await call.ready;
+    startup = probe.startupSize!;
+  } finally {
+    probe.close();
+  }
+  const { size } = liveInstructionMeasurement('gpt-live');
+  // Exceed measured history capacity, while reserving most of the fork window
+  // for its inherited checkpoint and the quote metadata around the missing prefix.
+  const historyBudget = startup.limit - startup.used + Math.floor(window / 4);
+  const chunk = 'older chunk ';
+  const history = chunk.repeat(Math.ceil(historyBudget / size(chunk))) + 'last saved part';
+  const f = fixture('websocket', window);
+  try {
     typed(f, history);
     f.store.transcript(f.id, {
       role: 'agent',

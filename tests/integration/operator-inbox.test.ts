@@ -651,3 +651,70 @@ test('filters questions and results by read state with the counts of their lists
     result: { unread: 1, read: 0 },
   });
 });
+
+test('model recap clears unread remote replies from an ended origin call across browser devices', async () => {
+  const f = fixture();
+  const { store, messages } = f.runtime;
+  const origin = messages.ports.sessionId;
+  const folder = store.session(origin).folder;
+  const ids = Array.from({ length: 3 }, () => parseId('call', messages.ports.ids.next('call')));
+  for (const id of ids) {
+    store.putRecord({
+      id,
+      sessionId: origin,
+      state: 'succeeded',
+      data: {
+        scope: 'live:1',
+        providerCallId: id,
+        providerGen: 1,
+        name: 'ask_session',
+        input: {},
+        remoteTask: {
+          server: 'fixture',
+          endpoint: 'fixture',
+          account: 'fixture',
+          tool: 'ask_session',
+          state: 'completed',
+          taskId: id,
+          createdAt: clock.now(),
+          result: { text: 'Checks passed.' },
+        },
+      },
+    });
+    store.transcript(origin, {
+      role: 'agent',
+      origin: 'agent',
+      hearing: 'uncertain',
+      text: 'Checks passed.',
+      toolEvent: {
+        kind: 'task_reply',
+        state: 'completed',
+        source: 'fixture',
+        tool: 'ask_session',
+        callId: id,
+      },
+    });
+  }
+  store.voice.endCall(origin);
+  const selected = store.create(folder).id;
+  f.restart();
+  expect(await body(await f.request('/v1/inbox/status'))).toMatchObject({ unreadCount: 3 });
+  const start = f.runtime.store.watermark();
+  expect(await f.recall('recap')).toMatchObject({
+    results: { items: [] },
+    olderUnread: { total: 3, nextBefore: null, items: [...ids].reverse().map((id) => ({ id })) },
+  });
+  await f.recall('shared_notices');
+  expect(await f.recall('recap', 5)).toMatchObject({ olderUnread: { items: [], total: 0 } });
+  expect(await body(await f.request('/v1/inbox/status'))).toMatchObject({ unreadCount: 0 });
+  expect((await f.page('result', undefined, 'Phone fixture', 'unread')).items).toEqual([]);
+  expect((await f.page('result', undefined, 'Desktop fixture', 'read')).items).toHaveLength(3);
+  expect(
+    f.runtime.store
+      .events(start, 100, selected, { folder, inbox: true })
+      .filter((e) => e.type === 'inbox.changed'),
+  ).toHaveLength(1);
+  expect(f.modelCalls).toBe(0);
+  f.restart();
+  expect(await body(await f.request('/v1/inbox/status'))).toMatchObject({ unreadCount: 0 });
+});
