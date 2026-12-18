@@ -172,7 +172,7 @@ export class TypedConversation {
     const { store, session, live } = this.options;
     const audio = this.options.audio();
     const call = audio.callState;
-    const callId = audio.callId;
+    const callId = audio.callId();
     if (call.active && callId && !message.input.attachments?.length && this.supportsLiveText())
       return {
         kind: 'live',
@@ -261,7 +261,7 @@ export class TypedConversation {
   ): Promise<void> {
     const { live } = this.options;
     const audio = this.options.audio();
-    const sameCall = () => audio.callState.active && audio.callId === route.callId;
+    const sameCall = () => audio.callState.active && audio.callId() === route.callId;
     const ready = sameCall() && (await audio.waitForReady(signal));
     signal.throwIfAborted();
     if (!ready || !sameCall()) {
