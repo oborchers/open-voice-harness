@@ -1,7 +1,7 @@
 import { Ellipsis, Mic, MicOff, PhoneOff, Play, Square, Volume2, VolumeX } from 'lucide-react';
 import type { ComponentProps, ElementType, ReactNode } from 'react';
 import type { BrowserEnv } from '../platform/browser';
-import { CallElapsed } from './active-call';
+import { CallElapsed, clockDuration, useElapsedSeconds } from './active-call';
 import type { DisplayedCall, useActiveCall } from './active-call';
 import { Button } from './button';
 import { cn } from './cn';
@@ -17,7 +17,7 @@ export function finishCall(
   ws: Workspace,
   local: boolean,
 ) {
-  if (!call) ws.call.finish();
+  if (!call || (local && ws.state.status === 'reload_resume')) ws.call.finish();
   else if (
     local &&
     call.state !== 'disconnected' &&
@@ -56,10 +56,12 @@ function DockStatus({
   model,
   status,
   env,
+  reloading,
 }: {
   model: DockModel;
   status: Reading;
   env: BrowserEnv;
+  reloading: boolean;
 }) {
   const { call, label, note, warn, local } = model;
   return (
@@ -76,9 +78,29 @@ function DockStatus({
         {label}
       </span>
       {note && <span className="text-muted">{note}</span>}
-      {call && <CallElapsed env={env} reading={status} seconds={call.durationSeconds} />}
+      {reloading ? (
+        <ReloadCountdown env={env} status={status} />
+      ) : (
+        call && <CallElapsed env={env} reading={status} seconds={call.durationSeconds} />
+      )}
       {call && !local && <span className="text-muted">{call.device ?? 'Elsewhere'}</span>}
     </div>
+  );
+}
+
+function ReloadCountdown({ env, status }: { env: BrowserEnv; status: Reading }) {
+  const remaining = status.call?.reloadRemainingMs;
+  const elapsed = useElapsedSeconds(env, remaining === undefined ? undefined : status.observedAt);
+  if (remaining === undefined) return null;
+  const seconds = Math.max(0, Math.ceil(remaining / 1000) - elapsed);
+  return (
+    <span
+      role="timer"
+      aria-label="Time left to resume"
+      className="shrink-0 whitespace-nowrap text-muted tabular-nums"
+    >
+      {clockDuration(seconds)} left
+    </span>
   );
 }
 
@@ -179,7 +201,12 @@ export function CallDock({
     <section aria-label="Current call" className="call-dock" data-phase={model.phase}>
       <div className="call-dock-inner">
         <div className="call-dock-line">
-          <DockStatus model={model} status={status} env={env} />
+          <DockStatus
+            model={model}
+            status={status}
+            env={env}
+            reloading={model.local && ws.state.status === 'reload_resume'}
+          />
           {model.speaking && (
             <Button
               className="call-dock-stop"
