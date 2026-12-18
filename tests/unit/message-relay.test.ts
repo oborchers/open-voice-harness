@@ -158,7 +158,12 @@ for (const kind of ['ask', 'notify'] as const)
       }
       f.time.advance(60000);
       expect(attempts()).toHaveLength(2);
-      expect(f.injected.filter((part) => part.mode === 'spoken')).toHaveLength(2);
+      expect(
+        f.injected.filter((part) => part.mode === 'spoken' && typeof part.text !== 'string'),
+      ).toHaveLength(2);
+      expect(
+        f.store.events(0).filter((event) => event.type === 'live.answer_followup'),
+      ).toHaveLength(kind === 'ask' ? 1 : 0);
       expect(f.messages.get(view.message.id).message.state).toBe('uncertain');
     } finally {
       f.finish();

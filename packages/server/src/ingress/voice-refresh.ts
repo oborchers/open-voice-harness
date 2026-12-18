@@ -7,6 +7,7 @@ import type {
   Scheduler,
   SessionId,
 } from '@ovh/core/contracts';
+import { VoiceAnswerFollowup } from './voice-answer-followup';
 import { summaryBrief } from './summary-context';
 import { resumeLine, voiceContext, voiceSnapshot } from './voice-context';
 
@@ -17,6 +18,7 @@ interface RejectedContext {
 
 /** Refresh changed execution state or context pressure, without inventing engine events. */
 export class VoiceRefresh {
+  private readonly answers: VoiceAnswerFollowup;
   private generation = -1;
   private pending = false;
   private ratio: number | undefined;
@@ -35,8 +37,11 @@ export class VoiceRefresh {
       profile: RuntimeConfig['profile'];
     },
     private readonly holdAttention: () => boolean,
-  ) {}
+  ) {
+    this.answers = new VoiceAnswerFollowup(options, holdAttention);
+  }
   event(event: LiveEvent): void {
+    this.answers.event(event);
     if (event.type === 'usage') this.pressure(event.contextUsageRatio);
     if (
       event.type === 'outputEnded' &&
@@ -130,6 +135,7 @@ export class VoiceRefresh {
     );
   }
   close(): void {
+    this.answers.close();
     this.cancel?.();
     this.cancel = undefined;
     this.watermark = -1;
