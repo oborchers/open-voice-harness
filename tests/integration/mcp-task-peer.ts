@@ -30,6 +30,7 @@ export interface ServerOptions {
   /** Give every tools/call its own task ID, suffixed with the call count. */
   distinctTasks?: boolean;
   immediate?: boolean;
+  expectClientTasks?: boolean;
   syncTool?: () => { name: string; text: string } | undefined;
 }
 
@@ -116,7 +117,7 @@ export function taskServer(options: ServerOptions = {}) {
           ],
         });
       expect(params._meta['io.modelcontextprotocol/clientCapabilities']).toEqual(
-        fixture.clientCapabilities,
+        options.expectClientTasks === false ? {} : fixture.clientCapabilities,
       );
       const routed = params.name ?? params.taskId!;
       expect(request.headers.get('mcp-name')).toBe(

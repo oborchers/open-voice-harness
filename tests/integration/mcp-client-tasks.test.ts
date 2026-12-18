@@ -11,6 +11,7 @@ import type {
   McpSettings,
   SessionId,
   TranscriptEntry,
+  TypedMessage,
   UserTranscriptProof,
 } from '@ovh/core/contracts';
 import { threadItems } from '../../apps/web/state/thread';
@@ -67,6 +68,10 @@ ${serverConfig === 'transcript_proof=true' ? '' : serverConfig}`,
     const peer = provider();
     const runtime = start(options, {
       liveSockets: peer.factory,
+      textModel: {
+        turn: () =>
+          Promise.resolve({ text: 'I received the image.', toolCalls: [], finish: 'stop' }),
+      },
       ...(remoteTime ? { remoteTaskTiming: remoteTime } : {}),
     });
     let open = true;
@@ -1074,14 +1079,27 @@ function callMeta(app: App) {
   return app.server.metas.find(({ method }) => method === 'tools/call')!.meta;
 }
 
-test('a forwarded call names the attachments since the last answer by reference', async () => {
+test('a forwarded call names images shared during the call even after a spoken reply', async () => {
   const app = setup(undefined, 'http', undefined, 'diagnostic_context=true');
   const old = await upload(app, 0);
   send(app, [old]);
-  send(app, [], 'assistant');
+  await app.runtime.mcp.discover('sessions');
+  await client(app.runtime.url, cleanup);
   const fresh = await Promise.all([1, 2].map((index) => upload(app, index)));
-  send(app, fresh);
-  await ask(app);
+  const session = app.runtime.messages.ports.sessionId;
+  const response = await fetch(
+    new URL(`/v1/conversations/${conversationId(session)}/messages`, app.runtime.url),
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'share-images' },
+      body: JSON.stringify({ text: '', attachments: fresh.map(({ id }) => id) }),
+    },
+  );
+  expect(response.status).toBe(200);
+  const message = (await response.json()) as TypedMessage;
+  await until(() => app.runtime.store.typed.get(message.id)?.state === 'completed');
+  send(app, [], 'assistant');
+  await question(app.peer, 'forward-shared-images');
   await until(() => app.server.metas.some(({ method }) => method === 'tasks/get'));
   const listed = callMeta(app)[attachmentsKey] as { id: string; path: string }[];
   expect(listed).toEqual(
@@ -1108,11 +1126,35 @@ test('a forwarded call names the attachments since the last answer by reference'
 
 test('a forwarded call carries at most ten attachments, the newest ones', async () => {
   const app = setup(undefined, 'http', undefined, 'diagnostic_context=true');
+  await app.runtime.mcp.discover('sessions');
+  await client(app.runtime.url, cleanup);
   const files = await Promise.all(Array.from({ length: 12 }, (_, index) => upload(app, index)));
-  send(app, files);
-  await ask(app);
+  send(app, files.slice(0, 7));
+  send(app, [], 'assistant');
+  send(app, files.slice(7));
+  await question(app.peer, 'forward-newest-images');
   const listed = callMeta(app)[attachmentsKey] as { id: string }[];
   expect(listed.map(({ id }) => id)).toEqual(files.slice(2).map(({ id }) => id));
+}, 10000);
+
+test('outside a voice call, a forwarded call only names images shared since the last answer', async () => {
+  const app = setup(
+    { immediate: true, expectClientTasks: false },
+    'http',
+    undefined,
+    'diagnostic_context=true',
+  );
+  await app.runtime.mcp.discover('sessions');
+  send(app, [await upload(app, 0)]);
+  send(app, [], 'assistant');
+  const fresh = await upload(app, 1);
+  send(app, [fresh]);
+  await app.runtime.tools.invoke('mcp_call', {
+    name: 'sessions__ask_session',
+    arguments: JSON.stringify(askInput),
+  });
+  const listed = callMeta(app)[attachmentsKey] as { id: string }[];
+  expect(listed.map(({ id }) => id)).toEqual([fresh.id]);
 }, 10000);
 
 test('a call without attachments or without the diagnostic switch carries no list', async () => {
@@ -1120,7 +1162,9 @@ test('a call without attachments or without the diagnostic switch carries no lis
   await ask(quiet);
   expect(callMeta(quiet)).not.toHaveProperty([attachmentsKey]);
   const off = setup();
+  await off.runtime.mcp.discover('sessions');
+  await client(off.runtime.url, cleanup);
   send(off, [await upload(off, 0)]);
-  await ask(off);
+  await question(off.peer, 'forward-with-diagnostics-off');
   expect(callMeta(off)).not.toHaveProperty([attachmentsKey]);
 }, 10000);

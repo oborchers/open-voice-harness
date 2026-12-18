@@ -4525,7 +4525,7 @@ export interface McpToolRequestMeta {
    */
   "io.github.oborchers.open-voice-harness/conversationId"?: string;
   /**
-   * References to the attachments the call relates to: those the user sent since the model's last answer, at most 10, oldest first. Only tools/call carries them. Never file content.
+   * References to attachments shared during the current voice call, or since the model's last answer outside a voice call. At most 10, oldest first. Only tools/call carries them. Never file content.
    *
    * @minItems 1
    * @maxItems 10
