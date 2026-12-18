@@ -62,3 +62,26 @@ export const browserScheduler = {
     return () => clearTimeout(timer);
   },
 };
+
+/** Radio loss need not close a browser socket. Keep this watch across retries. */
+export function watchBrowserNetwork(
+  changed: (online: boolean) => void,
+  environment: Pick<
+    Window,
+    'addEventListener' | 'removeEventListener' | 'navigator' | 'document'
+  > = globalThis,
+): () => void {
+  const update = () => changed(environment.navigator?.onLine !== false);
+  const visible = () => {
+    if (environment.document.visibilityState === 'visible') update();
+  };
+  environment.addEventListener?.('online', update);
+  environment.addEventListener?.('offline', update);
+  environment.document?.addEventListener('visibilitychange', visible);
+  update();
+  return () => {
+    environment.removeEventListener?.('online', update);
+    environment.removeEventListener?.('offline', update);
+    environment.document?.removeEventListener('visibilitychange', visible);
+  };
+}

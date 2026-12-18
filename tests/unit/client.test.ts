@@ -731,6 +731,8 @@ test('network reconnect keeps one device and sends rotated token with actual las
   f.network.closed();
   expect(f.client.phase).toBe('reconnecting');
   expect(f.counts.closes).toBe(0);
+  // Keep the provider peer alive until the replacement hello is accepted.
+  expect(f.peersClosed).toBe(0);
   f.time.advance(250);
   f.network.open();
   const hello = JSON.parse(f.sent.at(-1) as string) as unknown;

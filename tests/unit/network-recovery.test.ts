@@ -1,0 +1,111 @@
+import { expect, test } from 'bun:test';
+import { Reconnect } from '../../apps/web/client/reconnect';
+import { watchBrowserNetwork } from '../../apps/web/platform/network';
+import type { ClientPorts } from '../../apps/web/client/ports';
+import { virtualTime } from './time';
+
+test('network return cancels backoff, reuses the call and ignores events after hangup', () => {
+  const time = virtualTime();
+  let changed!: (online: boolean) => void;
+  let events!: Parameters<ClientPorts['connect']>[0];
+  let connections = 0;
+  let losses = 0;
+  let unwatched = 0;
+  const reconnect = new Reconnect(
+    {
+      scheduler: time.scheduler,
+      networkEvents: (listener) => {
+        changed = listener;
+        return () => {
+          unwatched++;
+        };
+      },
+      connect(listener) {
+        events = listener;
+        connections++;
+        return { send: () => true, close() {} };
+      },
+    },
+    {
+      open() {},
+      data() {},
+      lost() {
+        losses++;
+      },
+    },
+  );
+  reconnect.start();
+  // A dead socket can emit a failure before the browser reports radio loss.
+  events.closed();
+  expect(time.pending).toBe(1);
+  changed(false);
+  changed(false);
+  expect(time.pending).toBe(0);
+  const stale = events;
+  time.advance(60_000);
+  expect(connections).toBe(1);
+  changed(true);
+  changed(true);
+  expect(connections).toBe(2);
+  stale.closed();
+  expect(losses).toBe(2);
+  reconnect.connected();
+  reconnect.close();
+  expect(unwatched).toBe(1);
+  changed(false);
+  changed(true);
+  time.advance(60_000);
+  expect(connections).toBe(2);
+  expect(time.pending).toBe(0);
+});
+
+test('a call started offline waits for online instead of opening a socket', () => {
+  let changed!: (online: boolean) => void;
+  let connections = 0;
+  const reconnect = new Reconnect(
+    {
+      scheduler: virtualTime().scheduler,
+      networkEvents(listener) {
+        changed = listener;
+        listener(false);
+        return () => {};
+      },
+      connect() {
+        connections++;
+        return { send: () => true, close() {} };
+      },
+    },
+    { open() {}, data() {}, lost() {} },
+  );
+  reconnect.start();
+  expect(connections).toBe(0);
+  changed(true);
+  expect(connections).toBe(1);
+  reconnect.close();
+});
+
+test('browser network observation reads online on foreground return and removes its listeners', () => {
+  const view = new EventTarget();
+  const document = Object.assign(new EventTarget(), { visibilityState: 'hidden' });
+  const navigator = { onLine: true };
+  const environment = Object.assign(view, { document, navigator });
+  const online: boolean[] = [];
+  const stop = watchBrowserNetwork(
+    (value) => online.push(value),
+    environment as unknown as Parameters<typeof watchBrowserNetwork>[1],
+  );
+  navigator.onLine = false;
+  view.dispatchEvent(new Event('offline'));
+  navigator.onLine = true;
+  document.dispatchEvent(new Event('visibilitychange'));
+  expect(online).toEqual([true, false]);
+  document.visibilityState = 'visible';
+  document.dispatchEvent(new Event('visibilitychange'));
+  view.dispatchEvent(new Event('online'));
+  expect(online).toEqual([true, false, true, true]);
+  stop();
+  navigator.onLine = false;
+  view.dispatchEvent(new Event('offline'));
+  document.dispatchEvent(new Event('visibilitychange'));
+  expect(online).toEqual([true, false, true, true]);
+});

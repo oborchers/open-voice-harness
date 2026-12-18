@@ -57,6 +57,7 @@ export interface ClientPorts {
     data(value: string | Uint8Array): void;
     closed(): void;
   }): ClientLink;
+  networkEvents?(changed: (online: boolean) => void): () => void;
   status(key: string, message?: string): void;
   startFailure?(error: unknown): string;
   diagnosticEvents?(

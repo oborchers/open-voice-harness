@@ -75,9 +75,7 @@ export class VoiceClient {
         return;
       }
       this.startup.mark('conversation_selected');
-      this.link = new Reconnect({
-        connect: (events) => this.ports.connect(events),
-        scheduler: this.ports.scheduler,
+      this.link = new Reconnect(this.ports, {
         open: (current) => {
           if (this.device?.position) {
             void this.device
@@ -100,7 +98,7 @@ export class VoiceClient {
           if (token !== this.token) return;
           this.socketReady = false;
           this.ports.output?.(false);
-          this.device?.disconnect?.();
+          this.device?.rtcProviderReady?.(false);
           this.providerReady = false;
           this.phase = 'reconnecting';
           this.ports.status('reconnecting');
