@@ -113,6 +113,25 @@ export async function abortable<T>(work: Promise<T>, signal?: AbortSignal): Prom
   }
 }
 
+/**
+ * The last synchronous step before a request leaves. It asks to hand the call over and starts
+ * the request in the same turn. Only then can an observer see the dispatch, so no provider event
+ * can fall between the hand-over and the SDK call.
+ */
+export function handOff<T>(
+  options: DispatchOptions | undefined,
+  signal: AbortSignal | undefined,
+  send: () => T,
+): T {
+  if (options?.handOver && !options.handOver()) {
+    signal?.throwIfAborted();
+    throw new DOMException('MCP call abandoned before dispatch', 'AbortError');
+  }
+  const request = send();
+  options?.dispatched?.();
+  return request;
+}
+
 /** Who owns a request: the original call and the conversation that started it. */
 export interface CallScope {
   callId?: string | undefined;
@@ -131,5 +150,6 @@ export interface DispatchOptions extends CallScope {
   userTranscript?: UserTranscriptProof | undefined;
   attempt?: DiagnosticAttempt | undefined;
   dispatched?: () => void;
+  handOver?: (() => boolean) | undefined;
   dispatching?: (tasks: boolean, account: string | undefined) => JsonValue | void;
 }

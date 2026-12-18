@@ -20,7 +20,7 @@ import type { RuntimePorts, VoiceRuntimePorts } from './conversation-runtime';
 import { conversationRuntimes } from './conversation-runtimes';
 import { serverLock } from '../platform/server-lock';
 import { assertWebBuild } from '../platform/web-build';
-import { Store, Tokens, BrowserSessions } from '@ovh/core';
+import { Store, Tokens, BrowserSessions, ToolCalls } from '@ovh/core';
 import { browserPages } from './secret-settings';
 import { digest, environment, globalFolder, identity } from '../platform/runtime';
 import {
@@ -362,7 +362,9 @@ function assembleRuntime(
     current: runtimes.id,
     use: runtimes.use,
   });
-  for (const id of store.remoteMcp.owners(loaded.cwd)) runtimes.load(id);
+  const owners = store.remoteMcp.owners(loaded.cwd);
+  ToolCalls.interruptOrphans(store, loaded.cwd, [session.id, ...owners]);
+  for (const id of owners) runtimes.load(id);
   const access = { browserAuth, attachments, earcons, settings };
   const stopTitles = configuredTitles(loaded, ports, store);
   cleanup.unshift(stopTitles);

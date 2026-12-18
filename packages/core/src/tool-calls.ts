@@ -16,6 +16,8 @@ function interruptedState(state: Call['state']): 'cancelled' | 'unknown' | undef
   return undefined;
 }
 
+const unfinished: Call['state'][] = ['requested', 'running', 'waiting_input'];
+
 /** Durable deduplication is scoped to the OVH session, not a provider connection. */
 export class ToolCalls {
   constructor(
@@ -24,6 +26,11 @@ export class ToolCalls {
     private readonly ids: Identity,
   ) {
     this.interrupt(true);
+  }
+  /** A crash can leave voice calls in conversations whose runtime is not loaded at start. */
+  static interruptOrphans(store: Store, folder: string, loaded: readonly SessionId[]): void {
+    for (const call of store.remoteMcp.orphans(folder, loaded))
+      store.putRecord({ ...call, state: interruptedState(call.state)! });
   }
   data(call: Call): ToolCallData {
     if (!validData(call.data)) throw new Error('Invalid persisted tool call');
@@ -76,9 +83,17 @@ export class ToolCalls {
     if (call?.sessionId !== this.sessionId) return;
     this.markInterrupted(call);
   }
-  finish(call: Call, result: ExternalEnvelope | undefined, state: Call['state']): boolean {
+  /** An abandoned call never sent anything, so its abort may already have marked it unknown. */
+  finish(
+    call: Call,
+    result: ExternalEnvelope | undefined,
+    state: Call['state'],
+    abandoned = false,
+  ): boolean {
     const current = this.store.record(call.id) as Call | undefined;
-    if (current?.sessionId !== this.sessionId || !interruptedState(current.state)) return false;
+    if (current?.sessionId !== this.sessionId) return false;
+    if (!(abandoned ? [...unfinished, 'unknown'] : unfinished).includes(current.state))
+      return false;
     call.data = result
       ? {
           ...this.data(current),

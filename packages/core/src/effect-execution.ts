@@ -5,6 +5,7 @@ import type {
   JsonValue,
   TaskId,
   ToolBoundary,
+  ToolExecutionContext,
   PendingTranscriptProof,
   UserTranscriptProof,
 } from './contracts';
@@ -22,6 +23,7 @@ interface ExecutionContext {
   allowedTools?: readonly string[];
   approvalDenial?: string | undefined;
   onStart?: () => void;
+  handOver?: () => boolean;
   taskId?: TaskId;
   userTranscript?: PendingTranscriptProof | UserTranscriptProof;
 }
@@ -29,6 +31,21 @@ interface ExecutionContext {
 function transcriptForCall(id: string, proof: ExecutionContext['userTranscript']) {
   if (!proof || 'callId' in proof) return proof;
   return { ...proof, callId: parseId('call', id) };
+}
+function handlerContext(
+  id: string,
+  approvalKey: string | undefined,
+  context: ExecutionContext,
+): ToolExecutionContext {
+  return {
+    invocationId: id,
+    approvalKey,
+    voiceCallId: context.voice ? id : undefined,
+    ...context.owner,
+    taskId: context.taskId,
+    userTranscript: transcriptForCall(id, context.userTranscript),
+    handOver: context.handOver,
+  };
 }
 type ExecutionStatus =
   | 'succeeded'
@@ -176,14 +193,11 @@ export class EffectExecution {
       } else {
         this.start(id, name, context);
         handling = true;
-        result = await entry.handler(input, context.signal, {
-          invocationId: id,
-          approvalKey: target.approvalKey,
-          voiceCallId: context.voice ? id : undefined,
-          ...context.owner,
-          taskId: context.taskId,
-          userTranscript: transcriptForCall(id, context.userTranscript),
-        });
+        result = await entry.handler(
+          input,
+          context.signal,
+          handlerContext(id, target.approvalKey, context),
+        );
         status = resultState(result);
       }
     } catch (error) {

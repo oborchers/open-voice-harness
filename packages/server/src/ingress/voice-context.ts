@@ -10,6 +10,13 @@ import type { Store } from '@ovh/core';
 import type { ExternalEnvelope, SessionId, RuntimeConfig } from '@ovh/core/contracts';
 import { parseMessageData } from '@ovh/core';
 
+/** Sent calls that are not finished, including a Task that the peer still works on. */
+function openCalls(store: Store, id: SessionId): object[] {
+  const calls = new Map<string, object>();
+  for (const call of [...store.actionableCalls(id), ...store.remoteMcp.pending(id)])
+    calls.set(call.id, call);
+  return [...calls.values()];
+}
 export function voiceSnapshot(store: Store, id: SessionId) {
   const snapshot = store.snapshot(id);
   const callGeneration = store.voice.callGeneration(id);
@@ -40,7 +47,7 @@ export function voiceSnapshot(store: Store, id: SessionId) {
         .map(({ id, state }) => ({ id, state })),
       ...deferred.map(({ id }) => ({ id, state: 'deferred' as const })),
     ],
-    calls: store.actionableCalls(id),
+    calls: openCalls(store, id),
   };
 }
 export function voiceContext(store: Store, id: SessionId): ExternalEnvelope {

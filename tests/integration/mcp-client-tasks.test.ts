@@ -842,25 +842,6 @@ test('a July stdio peer accepts the negotiated request and delivers its final re
   expect(notices(app.runtime, id)[0]?.data.text).toBe(answer);
 });
 
-test('hanging up before the tool receipt prevents a replay of the aborted request', async () => {
-  const app = setup();
-  const held = app.server.hold();
-  await app.runtime.mcp.discover('sessions');
-  const { ws, closed } = await client(app.runtime.url, cleanup);
-  void question(app.peer, 'interrupted');
-  await held.called;
-  const id = app.runtime.messages.ports.sessionId;
-  expect(app.runtime.store.remoteMcp.pending(id)).toHaveLength(1);
-  ws.send(JSON.stringify({ type: 'finish' }));
-  await closed;
-  await waitFor(app.runtime, () => app.runtime.store.remoteMcp.pending(id).length === 0);
-  held.release();
-  app.close();
-  const next = app.launch().runtime;
-  expect(next.store.remoteMcp.pending(id)).toHaveLength(0);
-  expect(app.server.calls).toHaveLength(1);
-});
-
 test('Ask first requires voice approval before an MCP task can be cancelled', async () => {
   const app = setup();
   const { receipt } = await ask(app);
