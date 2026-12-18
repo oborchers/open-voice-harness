@@ -171,14 +171,18 @@ An update does not restore data. To return to older data, see
 
 ## GitHub Actions
 
-[Runtime checks](../.github/workflows/check.yml) runs `bun run check` on
-`ubuntu-latest` for pull requests and pushes to main. It includes the native
-standalone smoke test on Linux. The same gate runs locally if you
+[Runtime checks](../.github/workflows/check.yml) runs the full `bun run check`
+in parallel parts on `ubuntu-latest` for pull requests and pushes to main.
+Four integration shards include the native standalone smoke test on Linux.
+Their coverage merges with unit coverage before checking every production module.
+The required `check (ubuntu-latest)` job succeeds only when all parts pass.
+Use `bun run check:fast` locally. The full gate still runs locally if you
 enable the [optional pre-push hook](../CONTRIBUTING.md#optional-pre-push-hook).
 
 The workflow caches Bun, lockfile-keyed workspace dependencies and the two gate
 tools separately for each operating system and architecture. It cancels older
-runs on the same ref. The job has a 20-minute timeout. A run with empty caches
+runs on the same ref. Each part has its own timeout, including seven minutes
+for each integration shard and the browser suite. A run with empty caches
 also downloads and builds the gate tools.
 
 [Platform builds and release](../.github/workflows/platform-builds.yml) starts

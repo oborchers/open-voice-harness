@@ -22,8 +22,9 @@ type Workflow = {
     string,
     {
       'runs-on': string;
+      name?: string;
       if?: string;
-      needs?: string;
+      needs?: string | string[];
       permissions?: Record<string, string>;
       steps: {
         if?: string;
@@ -31,7 +32,7 @@ type Workflow = {
         run?: string;
         with?: Record<string, string | boolean>;
       }[];
-      strategy?: { matrix: { os?: string[]; include?: { target: string; runner: string }[] } };
+      strategy?: { matrix: { shard?: number[]; include?: { target: string; runner: string }[] } };
     }
   >;
 };
@@ -41,32 +42,51 @@ async function workflow(name: string): Promise<Workflow> {
 
 test('PR checks run only on Linux and retain caching, cancellation and the full local gate', async () => {
   const check = await workflow('check');
-  expect(Object.keys(check.jobs)).toEqual(['check']);
+  const parts = ['static', 'build', 'unit', 'integration', 'browser', 'coverage'];
+  expect(Object.keys(check.jobs)).toEqual([...parts, 'check']);
   expect(Object.keys(check.on).sort()).toEqual(['pull_request', 'push']);
+  expect(check.on.push).toEqual({ branches: ['main'] });
   expect(check.permissions).toEqual({ contents: 'read' });
   expect(check.concurrency['cancel-in-progress']).toBe(true);
   expect(check.concurrency.group).toContain('github.ref');
-  const job = check.jobs.check!;
-  expect(check.on.push).toEqual({ branches: ['main'] });
-  expect(job.strategy?.matrix.os).toEqual(['ubuntu-latest']);
-  expect(job['runs-on']).toBe('${{ matrix.os }}');
-  expect(job.permissions).toBeUndefined();
-  expect(
-    job.steps.find((step) => step.uses?.startsWith('oven-sh/setup-bun@'))?.with?.['bun-version'],
-  ).toBe('1.4.5');
-  expect(job.steps.filter((step) => step.uses?.startsWith('actions/cache@'))).toHaveLength(3);
-  const paths = job.steps.flatMap((step) => step.with?.path ?? []);
-  expect(paths).toContain('~/.bun');
-  expect(paths.some((path) => String(path).includes('node_modules'))).toBe(true);
-  expect(job.steps.some((step) => String(step.with?.key).includes("hashFiles('bun.lock')"))).toBe(
-    true,
-  );
-  expect(
-    Number(
-      job.steps.find((step) => step.uses?.startsWith('actions/checkout@'))?.with?.['fetch-depth'],
-    ),
-  ).toBe(0);
-  expect(job.steps.some((step) => step.run === 'bun run check')).toBe(true);
+  for (const [name, job] of Object.entries(check.jobs)) {
+    expect(job['runs-on']).toBe('ubuntu-latest');
+    expect(job.permissions).toBeUndefined();
+    if (name === 'check') {
+      expect(job.name).toBe('check (ubuntu-latest)');
+      expect(job.if).toBe('always()');
+      expect(job.needs).toEqual(parts);
+      expect(job.steps[0]?.run).toContain("job['result'] != 'success'");
+      continue;
+    }
+    expect(
+      job.steps.find((step) => step.uses?.startsWith('oven-sh/setup-bun@'))?.with?.['bun-version'],
+    ).toBe('1.4.5');
+    const caches = job.steps.filter((step) => step.uses?.startsWith('actions/cache@'));
+    expect(caches).toHaveLength(['static', 'coverage'].includes(name) ? 3 : 2);
+    const paths = caches.flatMap((step) => step.with?.path ?? []);
+    expect(paths).toContain('~/.bun');
+    expect(paths.some((path) => String(path).includes('node_modules'))).toBe(true);
+    expect(caches.some((step) => String(step.with?.key).includes("hashFiles('bun.lock')"))).toBe(
+      true,
+    );
+    expect(
+      Number(
+        job.steps.find((step) => step.uses?.startsWith('actions/checkout@'))?.with?.['fetch-depth'],
+      ),
+    ).toBe(0);
+    const command =
+      name === 'integration'
+        ? 'bun run check integration ${{ matrix.shard }}'
+        : name === 'coverage'
+          ? 'bun run check coverage sharded'
+          : `bun run check ${name}`;
+    expect(job.steps.some((step) => step.run === command)).toBe(true);
+  }
+  expect(check.jobs.integration?.strategy?.matrix.shard).toEqual([1, 2, 3, 4]);
+  expect(check.jobs.integration?.needs).toBe('build');
+  expect(check.jobs.browser?.needs).toBe('build');
+  expect(check.jobs.coverage?.needs).toEqual(['unit', 'integration']);
 });
 
 test('tag pushes publish after all platform and Homebrew checks', async () => {

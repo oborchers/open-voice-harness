@@ -96,6 +96,30 @@ fixtures and fake providers. Do not introduce paid probes into automated tests
 or the delivery gate. No paid service or production credential is required for
 `bun run check`.
 
+### Fast local verification
+
+```sh
+bun run check:fast
+```
+
+This runs formatting, strict types, lint, dependency directions and every unit
+test without coverage instrumentation. It also runs affected integration and
+browser tests. Selection follows imports and executable path references from
+tracked changes and untracked files against the same baseline as the full gate.
+Changes to the built web client select all browser tests. Schema, dependency and
+build changes select all integration and browser tests. Broad changes can exceed
+the two-minute target. No tests are truncated to meet a time limit.
+
+Add test paths for runtime dependencies that are not expressed through imports
+or source paths. Explicit paths extend automatic selection:
+
+```sh
+bun run check:fast -- tests/integration/platform.test.ts
+```
+
+The fast check builds assets before affected tests and the native archive before
+distribution tests. The full Linux CI remains required for every pull request.
+
 ### Focused tests
 
 Pass a file to Bun to run one test suite. Keep the network-blocking preload
@@ -117,16 +141,26 @@ bun run build:distribution --target=native
 bun run test:distribution
 ```
 
-### Full verification
+### Full verification in Linux CI
 
 Install Python 3.9 or later (`python3`), `gitleaks`, `oasdiff`, and `openssl`
-on PATH for the delivery gate.
+on PATH to reproduce the full gate locally when diagnosing a CI failure.
+Routine local work uses `bun run check:fast`.
 
 ```sh
 bun run check
 ```
 
-The gate builds the native archive and runs the tests. It also checks strict
+The gate builds the native archive and runs every test. CI runs its static,
+build, browser, unit, integration and coverage parts as separate jobs. Four
+integration shards cover every discovered integration test once. Their Istanbul
+reports merge with unit coverage before the unchanged per-module thresholds and
+module completeness checks. Browser tests run together in one Bun invocation.
+The required `check (ubuntu-latest)` job succeeds only when every part succeeds.
+The optional pre-push hook still runs the full gate if enabled. Existing hooks
+are never changed by installation.
+
+The gate also checks strict
 TypeScript, formatting, dependency directions, generated artifacts, guardrail
 fixtures, coverage, dependency licenses, and advisories. Full release verification
 includes the [platform smoke checks](docs/distribution.md). Report any skipped
@@ -152,8 +186,8 @@ skipping listening. Live probes can incur provider costs.
 ## Submit a pull request
 
 Fetch and merge `upstream/main` into your branch when updating it. Inspect the
-complete diff and run the full gate before delivery. Push your branch to your
-fork with `git push -u origin my-change`. Open a pull request from your fork's
+complete diff and run the fast check locally. The full Linux gate must pass
+before merge. Push your branch to your fork with `git push -u origin my-change`. Open a pull request from your fork's
 branch into `oborchers/open-voice-harness:main`.
 
 The GitHub Actions check on Linux is required. The first workflow
