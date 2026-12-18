@@ -15,7 +15,7 @@ import { callHello, callWarning, endTone, Reconnect, terminalBeforeWelcome } fro
 import { CallStartup } from './call-startup';
 import { FirstExchange } from './first-exchange';
 import { limitLine } from '../state/call';
-import type { ClientPorts, DeviceEvents, VoiceDevice } from './ports';
+import type { ClientPorts, VoiceDevice } from './ports';
 
 /** Conversation lifecycle. Browser sockets, audio and model loading are injected. */
 export class VoiceClient {
