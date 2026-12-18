@@ -4,13 +4,13 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-test('composer input works when a non-React DOM suite runs first', async () => {
+test('composer input works after a previous DOM has been torn down', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'ovh-web-dom-order-'));
   const report = join(directory, 'results.xml');
   const env: NodeJS.ProcessEnv = { ...process.env, OVH_COVERAGE_FILE: '' };
   delete env['AI_AGENT'];
   delete env['CLAUDECODE'];
-  const files = ['tests/unit/call-scroll.test.ts', 'tests/unit/web-composer.test.tsx'];
+  const files = ['tests/unit/web-composer.test.tsx'];
   const child = Bun.spawn(
     [
       process.execPath,
@@ -19,6 +19,8 @@ test('composer input works when a non-React DOM suite runs first', async () => {
       './tests/coverage.preload.ts',
       '--preload',
       './tests/unit/preload.ts',
+      '--preload',
+      './tests/fixtures/web-dom-teardown.ts',
       '--reporter=junit',
       `--reporter-outfile=${report}`,
       ...files,
