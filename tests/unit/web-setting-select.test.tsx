@@ -117,3 +117,25 @@ test('busy closes an open list and it stays closed afterwards', async () => {
   expect(trigger.getAttribute('aria-expanded')).toBe('false');
   expect(document.querySelector('[role=listbox]')).toBeNull();
 });
+
+test('a pending select shows a placeholder instead of the value and cannot open', async () => {
+  document.body.innerHTML = '<div id="root"></div>';
+  await act(async () => {
+    const root = mountApp(document, fakes().ports);
+    unmount = () => root.unmount();
+    root.render(
+      <SettingSelect
+        label="Voice provider"
+        value="a"
+        options={[{ value: 'a', label: 'A' }]}
+        change={() => {}}
+        pending
+      />,
+    );
+    await Promise.resolve();
+  });
+  const trigger = document.querySelector<HTMLButtonElement>('[aria-label="Voice provider"]')!;
+  expect(trigger.querySelector('[data-skeleton]')?.getAttribute('aria-hidden')).toBe('true');
+  expect(trigger.textContent).not.toContain('A');
+  expect(trigger.getAttribute('aria-disabled')).toBe('true');
+});

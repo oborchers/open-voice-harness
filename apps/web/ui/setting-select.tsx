@@ -1,6 +1,7 @@
 import { Select } from 'radix-ui';
 import { Check, ChevronDown } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
+import { Skeleton } from './skeleton';
 
 /**
  * A busy field stays focusable and keeps focus, but cannot open or change. A field
@@ -44,6 +45,7 @@ export function SettingSelect({
   disabled,
   hideLabel = false,
   valueLabel,
+  pending = false,
 }: {
   label: string;
   value: string;
@@ -52,10 +54,14 @@ export function SettingSelect({
   disabled?: boolean;
   hideLabel?: boolean;
   valueLabel?: string;
+  /** The value is still loading: a placeholder takes its place, and the field cannot open. */
+  pending?: boolean;
 }) {
   const id = useId();
-  const { busy, root, trigger } = useBusyGuard(disabled, options.length);
-  const selected = options.find((option) => option.value === value);
+  const { busy, root, trigger } = useBusyGuard(disabled || pending, options.length);
+  const label2 = options.find((option) => option.value === value)?.label;
+  const shownValue =
+    valueLabel ?? label2 ?? (value ? value.replace(/^model:/, '') : 'Not configured');
   return (
     <div className={hideLabel ? 'min-w-0' : 'min-w-0 space-y-2'}>
       <label htmlFor={id} className={hideLabel ? 'sr-only' : 'block text-sm font-medium'}>
@@ -76,11 +82,7 @@ export function SettingSelect({
           className="flex h-11 w-full min-w-0 items-center justify-between gap-2 rounded-xl border border-line bg-raise px-3 text-left text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset disabled:opacity-50 aria-disabled:opacity-50"
         >
           <span className="truncate">
-            <Select.Value>
-              {valueLabel ??
-                selected?.label ??
-                (value ? value.replace(/^model:/, '') : 'Not configured')}
-            </Select.Value>
+            <Select.Value>{pending ? <Skeleton /> : shownValue}</Select.Value>
           </span>
           <Select.Icon>
             <ChevronDown className="size-4 shrink-0 text-muted" />
