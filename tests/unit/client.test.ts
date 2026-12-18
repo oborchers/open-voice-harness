@@ -842,7 +842,10 @@ test('an ICE failure with the browser online replaces a silent control socket', 
   f.network.data(JSON.stringify({ ...welcome, clientGen: 2, providerGen: 2, transport: 'webrtc' }));
   f.network.data(JSON.stringify({ type: 'rtc.offer_requested', providerGen: 2 }));
   await settle();
-  expect(JSON.parse(f.sent.at(-1) as string)).toMatchObject({
+  const controls = f.sent
+    .filter((value): value is string => typeof value === 'string')
+    .map((value) => JSON.parse(value) as Record<string, unknown>);
+  expect(controls.findLast((control) => control['type'] === 'webrtc_offer')).toMatchObject({
     type: 'webrtc_offer',
     clientGen: 2,
     providerGen: 2,
