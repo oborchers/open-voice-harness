@@ -2305,3 +2305,32 @@ test('a fixed injected text connection rejects a model change and a missing conn
     missing.close();
   }
 });
+
+for (const text of ['Partial answer', '']) {
+  test(`typed output limit retains text and finish through events, API and restart (${text || 'empty'})`, async () => {
+    const f = fixture({ model: { turn: async () => ({ text, toolCalls: [], finish: 'limit' }) } });
+    const events: unknown[] = [];
+    const stop = f.runtime.store.subscribe((event) => {
+      if (event.type === 'conversation.message') events.push(event.data);
+    });
+    try {
+      const message = await submit(f, 'Long answer');
+      const expected = { state: 'interrupted', response: text, finish: 'limit' };
+      expect(await f.complete(message.id)).toMatchObject(expected);
+      expect(events.at(-1)).toMatchObject(expected);
+      if (text)
+        expect(f.runtime.store.conversations.history(f.initial).at(-1)).toMatchObject({
+          role: 'assistant',
+          text,
+          typedMessageId: message.id,
+        });
+      f.restart();
+      expect(await (await f.request(`${f.base}/messages/${message.id}`)).json()).toMatchObject(
+        expected,
+      );
+    } finally {
+      stop();
+      f.close();
+    }
+  });
+}

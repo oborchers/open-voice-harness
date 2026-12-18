@@ -7,6 +7,7 @@ import type {
   LiveTool,
   ModelExchange,
   ModelProvider,
+  ModelStep,
   ToolBatchRunner,
   SessionId,
   TypedMessage,
@@ -277,7 +278,7 @@ export class TypedConversation {
       signal.throwIfAborted();
       active.inject = true;
       this.voiceContext(message);
-      const answer = await cancellable(
+      const { text: answer, finish } = await cancellable(
         this.answer(message, signal, start, instructions, model),
         signal,
       );
@@ -294,7 +295,12 @@ export class TypedConversation {
             hearing: 'received',
             typedMessageId: id,
           });
-        this.save({ ...message, state: 'completed', response: answer });
+        this.save({
+          ...message,
+          state: finish === 'limit' ? 'interrupted' : 'completed',
+          response: answer,
+          finish,
+        });
       });
     } catch (error) {
       if (signal.aborted) return;
@@ -313,7 +319,7 @@ export class TypedConversation {
     start: TranscriptStart,
     instructions: ReturnType<typeof profileText>,
     model: ModelProvider,
-  ): Promise<string> {
+  ): Promise<Pick<ModelStep, 'text' | 'finish'>> {
     const turn = this.context.turn(model, message);
     const { store, session } = this.options;
     const through = store.conversations.typedSequence(session, message.id);
@@ -343,9 +349,10 @@ export class TypedConversation {
           true,
         );
       answer = appendAnswer(answer, response.text);
+      if (response.finish === 'limit') return { text: answer, finish: response.finish };
       if (!response.toolCalls.length) {
         if (!response.text.trim()) throw new InputError('Text model returned no answer');
-        return answer;
+        return { text: answer, finish: response.finish };
       }
       const userTranscript = store.conversations.userTranscript(session, {
         start,

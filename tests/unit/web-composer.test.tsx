@@ -655,3 +655,33 @@ test('an answer draft returns after a reload apart from the message draft', asyn
   expect(again.answers).toEqual([]);
   expect(again.sent).toEqual([]);
 });
+
+for (const text of ['Partial answer', '']) {
+  test(`a truncated typed answer shows its limit hint under the answer after history reload (${text || 'empty'})`, async () => {
+    const app = fakes();
+    const id = 'txt_9' as never;
+    app.histories[conversationId(2)] = [
+      { ...entry(2, 1, 'user', 'Question'), origin: 'typed', typedMessageId: id },
+      ...(text
+        ? [{ ...entry(2, 2, 'assistant', text), origin: 'typed' as const, typedMessageId: id }]
+        : []),
+    ];
+    app.states['txt_9'] = {
+      id,
+      conversationId: conversationId(2),
+      input: { text: 'Question' },
+      state: 'interrupted',
+      response: text,
+      finish: 'limit',
+    };
+    await render(app);
+    await push(() => app.events().snapshot(snapshot(2)));
+    await click('Release notes');
+    if (text) expect(page()).toContain(text);
+    expect(page()).toContain('Incomplete answer: the model reached its output limit.');
+    const hint = [...document.querySelectorAll('[role=status]')].find((node) =>
+      node.textContent.includes('Incomplete answer'),
+    );
+    expect(hint?.parentElement?.textContent).toContain(text);
+  });
+}
