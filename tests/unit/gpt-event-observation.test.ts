@@ -123,3 +123,23 @@ for (const transport of ['websocket', 'webrtc'] as const) {
     }
   });
 }
+
+test('minimal lifecycle events omit absent fields and retain a direct response reference', async () => {
+  const { observeGptEvent } = await import('../../packages/live/src/gpt-event-observation');
+  const observations: object[] = [];
+  observeGptEvent({ type: 'response.failed', response_id: 'failed-response' }, 3, (event) =>
+    observations.push(event),
+  );
+  observeGptEvent({ type: 'input_audio_buffer.speech_stopped' }, 3, (event) =>
+    observations.push(event),
+  );
+  expect(observations).toEqual([
+    {
+      type: 'providerEvent',
+      providerGen: 3,
+      eventType: 'response.failed',
+      responseId: 'failed-response',
+    },
+    { type: 'providerEvent', providerGen: 3, eventType: 'input_audio_buffer.speech_stopped' },
+  ]);
+});
