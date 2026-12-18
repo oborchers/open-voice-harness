@@ -2498,14 +2498,26 @@ Use `mcp_tasks` to list outstanding work in the current conversation. It reports
 `input_required` in the list and sends that state to the voice model on the
 back-channel. Supply a call ID to `mcp_tasks` to read a saved result, even after
 the task closes. Use `mcp_task_cancel` with that ID to request cancellation. Add both tools to an
-explicit profile tool allowlist to make them available to voice. For
-`ask_session` and `ask_chief` tools that declare `request_id`, Open Voice Harness
-uses a stable key and saves the exact arguments before sending. If the receipt
-is lost, it can recover the handle during the first 24 hours by repeating those
-same arguments with the original account. When that window ends without a
-receipt, the outcome is unknown. An aborted call without a receipt is never
-replayed. Other tool calls keep the existing unknown-outcome behavior after
-an ambiguous dispatch.
+explicit profile tool allowlist to make them available to voice. For receipt recovery, the owning integration must declare `idempotency_keys` in
+its server configuration. This maps each eligible tool name to its string key
+argument. The declaration guarantees that identical arguments with the same
+nonempty key cause no second effect and return the original task or stored result
+for at least 24 hours. Tool names, the presence of a `request_id` property, and MCP
+annotation hints alone provide no guarantee.
+
+For declared tools whose effective arguments pass schema validation, Open Voice
+Harness supplies the durable call ID as the key when absent, preserves an
+existing nonempty key, and saves the exact arguments before sending. If the
+receipt is lost, it can recover the handle during the first 24 hours by repeating
+those arguments with the original account. Recovery checks the integration's
+current declaration too. A missing guarantee or invalid key ends recovery as
+unknown without dispatch. When that window ends without a receipt, the outcome
+is unknown. Cancellation before handoff removes the recovery entry. An abort
+after handoff preserves it because the request may have arrived. Calls without
+a declared guarantee retain their unknown outcome after ambiguous dispatch and
+are never replayed automatically. Omitting `idempotency_keys` or setting it to
+`{}` disables receipt recovery. Known task handles continue to use `tasks/get`
+without repeating `tools/call`.
 
 Voice provider calls enter the reusable core `EffectGate`, which owns the existing
 durable `ToolCalls` journal, validation, hooks and execution. The tool dispatch code

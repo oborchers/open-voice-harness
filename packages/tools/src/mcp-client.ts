@@ -556,6 +556,9 @@ export class McpClient {
     proof: UserTranscriptProof,
     conversationId?: string,
   ) {
+    const key = this.source.config.idempotency_keys?.[name];
+    const value = key && jsonObject(input)?.[key];
+    if (typeof value !== 'string' || !value.trim()) return { status: 'invalid' as const };
     const params = this.toolParams(name, input, proof);
     const scope = { callId: proof.callId, conversationId };
     const response = await this.taskRequest('tools/call', params, signal, scope);

@@ -123,6 +123,29 @@ Status checks run at the interval the server asks for, so a long task on an
 enabled server records two observations for each check. Leave the switch off
 when that volume matters.
 
+## Declare safe recovery after a lost task receipt
+
+Configure `idempotency_keys` only when the receiving integration guarantees that
+identical arguments with the same nonempty string key cannot repeat an effect.
+It must return the original task or stored result for at least 24 hours. This is
+an integration contract, not an inference from a tool name or an MCP annotation.
+For example, an integration with two question tools can declare:
+
+```toml
+[servers.sessions]
+transport = "http"
+url = "http://localhost:3000/mcp"
+idempotency_keys = { ask_session = "request_id", ask_chief = "request_id" }
+```
+
+A different tool can use its own argument, for example
+`idempotency_keys = { enqueue_research = "operation_key" }`. OVH validates the
+arguments, fills a missing key with its durable call ID, and stores them before
+handoff. Recovery repeats the exact arguments using the original account.
+Removing the declaration stops pending receipt recovery. Without it, an ambiguous
+call remains unknown and is not sent again. An empty map disables this recovery.
+Status checks for an acknowledged task do not require a replay guarantee.
+
 ## Verify the user's words on inbound voice tool calls
 
 Set `transcript_proof = true` in the receiving server's table in `mcp.toml` to
