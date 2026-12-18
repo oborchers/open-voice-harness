@@ -64,7 +64,7 @@ type UsageReading = UsageMeasure & {
 };
 
 type UsageReader = Pick<DatabasePort, 'query'>;
-type Row = { value: string };
+type Row = { value: string; closed_at?: string | null };
 const unconfirmed = 'final_connection_usage_unconfirmed';
 const pageSize = 100;
 
@@ -411,7 +411,10 @@ function periodEvidence(
   closedAt: string | null,
 ) {
   if (entry.time < from)
-    return entry.gap === unconfirmed && (closedAt === null || closedAt > from) ? entry : undefined;
+    return (entry.gap === unconfirmed || entry.gap === 'connection_usage_pending') &&
+      (closedAt === null || closedAt > from)
+      ? entry
+      : undefined;
   if (entry.since && entry.since < until && (entry.since < from || entry.time >= until))
     return crossingEvidence(entry);
   if (entry.time < until) return entry;
@@ -428,7 +431,7 @@ export async function costWarningReport(
   const from = windows.map((window) => window.from).reduce(earliest);
   for (const rows of costRows(db, from)) {
     for (const row of rows) {
-      const entry = JSON.parse(row.value) as UsageEvidence;
+      const entry = readEvidence(row);
       for (const period of periods) period.add(entry, row.closed_at);
     }
     await yieldToRuntime();
@@ -480,9 +483,9 @@ function summarize(
 
 function* conversationEvidence(db: UsageReader, session: SessionId) {
   const query = db.query(
-    `SELECT value FROM usage_evidence
-       WHERE json_extract(value,'$.sessionId')=? AND (time,id)>(?,?)
-       ORDER BY time,id LIMIT 256`,
+    `SELECT e.value, c.closed_at FROM usage_evidence e LEFT JOIN usage_connections c USING(id)
+       WHERE json_extract(e.value,'$.sessionId')=? AND (e.time,e.id)>(?,?)
+       ORDER BY e.time,e.id LIMIT 256`,
   );
   let time = '';
   let id = '';
@@ -490,11 +493,17 @@ function* conversationEvidence(db: UsageReader, session: SessionId) {
     const rows = query.all(session, time, id) as Row[];
     if (!rows.length) return;
     for (const row of rows) {
-      const entry = JSON.parse(row.value) as UsageEvidence;
+      const entry = readEvidence(row);
       ({ time, id } = entry);
       yield entry;
     }
   }
+}
+
+function readEvidence(row: Row): UsageEvidence {
+  const entry = JSON.parse(row.value) as UsageEvidence;
+  if (entry.gap === unconfirmed && row.closed_at === null) entry.gap = 'connection_usage_pending';
+  return entry;
 }
 
 function trackedSince(db: UsageReader | undefined): string | null {
@@ -507,7 +516,7 @@ function trackedSince(db: UsageReader | undefined): string | null {
 
 function* evidenceIn(db: UsageReader, range: { from: string; until: string }) {
   const query = db.query(
-    `SELECT e.value FROM usage_evidence e LEFT JOIN usage_connections c USING(id)
+    `SELECT e.value, c.closed_at FROM usage_evidence e LEFT JOIN usage_connections c USING(id)
       WHERE (e.time,e.id)>(?,?) AND (
         (e.time>=? AND e.time<?) OR
         (e.time>=? AND json_extract(e.value,'$.since')<?) OR
@@ -531,7 +540,7 @@ function* evidenceIn(db: UsageReader, range: { from: string; until: string }) {
     ) as Row[];
     if (!rows.length) return;
     for (const row of rows) {
-      const entry = JSON.parse(row.value) as UsageEvidence;
+      const entry = readEvidence(row);
       time = entry.time;
       id = entry.id;
       if (entry.since && (entry.since < range.from || entry.time >= range.until)) {
