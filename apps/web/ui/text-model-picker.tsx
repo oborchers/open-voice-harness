@@ -1,12 +1,12 @@
-import type { ReactNode } from 'react';
 import type { LivePreferences } from './live-preferences';
 import { reasoningSettings } from './reasoning-controls';
 import { CatalogStatus } from './catalog-status';
 import { Button } from './button';
+import { PanelField } from './panel-field';
 import { SettingSelect } from './setting-select';
 import { effortLabel } from './effort-label';
 
-const inherited = 'conversation-default';
+const providerDefault = 'provider-default';
 
 function textChoices(preferences: LivePreferences) {
   const { settings } = preferences;
@@ -25,21 +25,94 @@ function textChoices(preferences: LivePreferences) {
   }));
 }
 
-export function pickerSelection(preferences: LivePreferences) {
-  const { settings, textChoice: choice } = preferences;
-  const options = textChoices(preferences);
+function connectionChoice(preferences: LivePreferences, model: string | undefined) {
+  const connection = preferences.settings?.modelRoles?.dispatcher;
+  return model ? connection?.choices.find((choice) => choice.model === model) : undefined;
+}
+
+/** The level a shared call connection uses for a model, known before a conversation exists. */
+function sharedDefault(preferences: LivePreferences, model: string | undefined) {
+  const shared = reasoningSettings(preferences.settings);
+  if (!shared?.sharesTyped || !model) return undefined;
+  const set =
+    shared.adapter.defaults[shared.effort.key] ?? shared.adapter.values[shared.effort.key];
+  if (typeof set === 'string' && set !== 'provider-default') return set;
+  const known = shared.effort.optionsBy?.defaults ?? {};
+  return Object.hasOwn(known, model) && known[model] !== 'provider-default'
+    ? known[model]
+    : undefined;
+}
+
+/** The efforts a model supports, known before a conversation exists. */
+function effortsOf(preferences: LivePreferences, model: string | undefined) {
+  const listed = connectionChoice(preferences, model)?.efforts;
+  if (listed) return listed;
+  const shared = reasoningSettings(preferences.settings);
+  const byModel = shared?.sharesTyped ? shared.effort.optionsBy?.options : undefined;
+  return model && byModel && Object.hasOwn(byModel, model) ? byModel[model]! : [];
+}
+
+/** The level a model uses without a conversation choice, before a conversation exists. */
+function homeDefaultEffort(preferences: LivePreferences, model: string | undefined) {
+  const connection = preferences.settings?.modelRoles?.dispatcher;
+  const configured =
+    model === connection?.model
+      ? (connection?.reasoningEffort ?? connection?.inheritedEffort)
+      : undefined;
+  return (
+    configured ??
+    connectionChoice(preferences, model)?.defaultEffort ??
+    sharedDefault(preferences, model)
+  );
+}
+
+/** The thinking level of the open conversation, or the pending one on the start page. */
+function effortState(preferences: LivePreferences, model: string | undefined) {
+  const { textChoice: choice } = preferences;
   const current = choice.value;
-  const override = current?.override ?? choice.pending;
+  return current
+    ? {
+        efforts: current.efforts ?? [],
+        defaultEffort: current.defaultEffort,
+        effortOverride: current.reasoningEffort,
+      }
+    : {
+        efforts: effortsOf(preferences, model),
+        defaultEffort: homeDefaultEffort(preferences, model),
+        effortOverride: choice.pendingEffort ?? undefined,
+      };
+}
+
+/** The model in effect, its default, and whether the user may pick another. */
+function modelState(preferences: LivePreferences, optionCount: number) {
+  const { settings, textChoice: choice } = preferences;
+  const current = choice.value;
   const profileModel = settings?.typedInput?.model;
+  const override = current?.override ?? choice.pending;
   return {
-    choice,
-    options,
     override,
     model: override ?? current?.model ?? profileModel,
     defaultModel: current?.defaultModel ?? profileModel,
     selectable: current
       ? current.selectable
-      : !!settings?.typedInput?.selectable || options.length > 1,
+      : !!settings?.typedInput?.selectable || optionCount > 1,
+  };
+}
+
+export function pickerSelection(preferences: LivePreferences) {
+  const options = textChoices(preferences);
+  const state = modelState(preferences, options.length);
+  const { efforts, defaultEffort, effortOverride } = effortState(preferences, state.model);
+  return {
+    choice: preferences.textChoice,
+    options,
+    ...state,
+    efforts,
+    defaultEffort,
+    effortOverride,
+    /** The level in effect, whether chosen or the default. */
+    effort: effortOverride ?? defaultEffort ?? preferences.textChoice.value?.effort,
+    effortsOf: (next: string) => effortsOf(preferences, next),
   };
 }
 export type Selection = ReturnType<typeof pickerSelection>;
@@ -49,7 +122,8 @@ export function hasTextChoice(selection: Selection) {
     !!selection.model ||
     selection.choice.loading ||
     !!selection.choice.problem ||
-    !!selection.choice.value?.reasoningEffort
+    selection.efforts.length > 0 ||
+    !!selection.effortOverride
   );
 }
 
@@ -61,8 +135,7 @@ export function textLabel(selection: Selection) {
 
 /** The model and its thinking level, as one line for a collapsed section. */
 export function textSummary(selection: Selection) {
-  const value = selection.choice.value;
-  const effort = value?.reasoningEffort ?? value?.defaultEffort;
+  const effort = selection.effort;
   return effort ? `${textLabel(selection)} · ${effortLabel(effort)}` : textLabel(selection);
 }
 
@@ -86,29 +159,28 @@ export function TextModelPanel({
   preferences: LivePreferences;
   selection: Selection;
 }) {
+  const { choice } = selection;
   return (
-    <div className="space-y-3">
+    <div className="space-y-3" aria-busy={choice.loading || choice.busy || undefined}>
       <CatalogStatus
         preferences={preferences}
         unavailable={textCatalogProblem(preferences)}
         empty={selection.options.length ? undefined : 'No alternative text models are available.'}
       />
-      <ChoiceStatus choice={selection.choice} />
+      <ChoiceStatus choice={choice} />
       <ModelOptions selection={selection} />
-      <EffortOptions
-        selection={selection}
-        listFailed={textCatalogProblem(preferences) || preferences.catalog === 'loading'}
-      />
+      <EffortOptions selection={selection} />
     </div>
   );
 }
 
+/** A failed load keeps its message and retry. Loading and saving only dim the fields. */
 function ChoiceStatus({ choice }: { choice: Selection['choice'] }) {
   return (
     <>
-      {choice.loading && (
-        <p role="status" className="text-sm text-muted">
-          Loading conversation choice…
+      {(choice.loading || choice.busy) && (
+        <p role="status" className="sr-only">
+          {choice.loading ? 'Loading' : 'Saving'}
         </p>
       )}
       {choice.problem && (
@@ -124,49 +196,7 @@ function ChoiceStatus({ choice }: { choice: Selection['choice'] }) {
           {choice.value.problem}
         </p>
       )}
-      {choice.busy && (
-        <p role="status" className="text-sm text-muted">
-          Saving text choice…
-        </p>
-      )}
     </>
-  );
-}
-
-function Field({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className="space-y-1">
-      <p className="text-xs text-muted">{title}</p>
-      {children}
-    </div>
-  );
-}
-
-function ModelOptions({ selection }: { selection: Selection }) {
-  const { choice, override, defaultModel, selectable, options } = selection;
-  const choices = [
-    ...(defaultModel || override
-      ? [
-          {
-            value: inherited,
-            label: `Use default${defaultModel ? ` · ${modelName(options, defaultModel)}` : ''}`,
-          },
-        ]
-      : []),
-    ...(selectable ? options.map(({ model, label }) => ({ value: model, label })) : []),
-  ];
-  return (
-    <Field title="Model">
-      <SettingSelect
-        hideLabel
-        label="Text model"
-        value={override ?? inherited}
-        options={choices}
-        {...(override ? { valueLabel: modelName(options, override) } : {})}
-        change={(value) => void choice.choose(value === inherited ? null : value)}
-        disabled={choice.busy || choice.loading || !!choice.problem}
-      />
-    </Field>
   );
 }
 
@@ -174,44 +204,56 @@ function modelName(options: Selection['options'], model: string) {
   return options.find((option) => option.model === model)?.label ?? model;
 }
 
-function effortDefaultLabel(defaultEffort: string | undefined) {
-  return `Use default · ${defaultEffort ? effortLabel(defaultEffort) : 'Provider default'}`;
+function ModelOptions({ selection }: { selection: Selection }) {
+  const { choice, model, defaultModel, selectable, options } = selection;
+  const shown = selectable ? options : [];
+  const choices = [
+    ...[model, defaultModel]
+      .filter((known, at, all): known is string => !!known && all.indexOf(known) === at)
+      .filter((known) => !shown.some((option) => option.model === known))
+      .map((known) => ({ model: known, label: modelName(options, known) })),
+    ...shown,
+  ].map(({ model: value, label }) => ({ value, label }));
+  return (
+    <PanelField title="Model">
+      <SettingSelect
+        hideLabel
+        label="Text model"
+        value={model ?? ''}
+        options={choices}
+        change={(value) =>
+          void choice.choose(value === defaultModel ? null : value, selection.effortsOf(value))
+        }
+        disabled={!selectable || choice.busy || choice.loading || !!choice.problem}
+      />
+    </PanelField>
+  );
 }
 
-/** Offered only when the chosen model supports an effort on this connection. */
-function EffortOptions({
-  selection,
-  listFailed,
-}: {
-  selection: Selection;
-  /** The model list failed, so the level in effect stays visible without its alternatives. */
-  listFailed: boolean;
-}) {
-  const { choice } = selection;
-  const value = choice.value;
-  if (!value?.efforts?.length && !value?.reasoningEffort) {
-    return listFailed && value?.defaultEffort ? (
-      <Field title="Thinking">
-        <p className="flex min-h-11 items-center rounded-xl border border-line px-3 text-sm text-muted">
-          {effortLabel(value.defaultEffort)}
-        </p>
-      </Field>
-    ) : null;
-  }
+/** Offered whenever the model supports an effort, on the start page too. */
+function EffortOptions({ selection }: { selection: Selection }) {
+  const { choice, efforts, effort, defaultEffort } = selection;
+  if (!efforts.length && !selection.effortOverride) return null;
+  const value = effort ?? providerDefault;
+  const options = [...(effort && !efforts.includes(effort) ? [effort] : []), ...efforts].map(
+    (next) => ({ value: next, label: effortLabel(next) }),
+  );
   return (
-    <Field title="Thinking">
+    <PanelField title="Thinking">
       <SettingSelect
         hideLabel
         label="Text thinking"
-        value={value.reasoningEffort ?? inherited}
-        options={[
-          { value: inherited, label: effortDefaultLabel(value.defaultEffort) },
-          ...(value.efforts ?? []).map((effort) => ({ value: effort, label: effortLabel(effort) })),
-        ]}
-        {...(value.reasoningEffort ? { valueLabel: effortLabel(value.reasoningEffort) } : {})}
-        change={(next) => void choice.chooseEffort(next === inherited ? null : next)}
+        value={value}
+        options={
+          defaultEffort
+            ? options
+            : [{ value: providerDefault, label: 'Provider default' }, ...options]
+        }
+        change={(next) =>
+          void choice.chooseEffort(next === providerDefault || next === defaultEffort ? null : next)
+        }
         disabled={choice.busy || choice.loading || !!choice.problem}
       />
-    </Field>
+    </PanelField>
   );
 }

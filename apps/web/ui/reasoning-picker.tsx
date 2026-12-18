@@ -58,7 +58,7 @@ export function ReasoningPanel({ preferences }: { preferences: LivePreferences }
     preferences.catalog === 'failed' || reasoning.adapter.catalog === 'unavailable';
   return (
     <div className="space-y-3">
-      <ReasoningControls settings={reasoning} save={save} disabled={status.busy} compact />
+      <ReasoningControls settings={reasoning} save={save} disabled={status.busy} />
       <CatalogStatus
         preferences={preferences}
         unavailable={unavailable}

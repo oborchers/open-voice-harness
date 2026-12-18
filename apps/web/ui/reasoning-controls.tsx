@@ -9,7 +9,8 @@ import type {
 } from '@ovh/core/contracts';
 import { Button } from './button';
 import { SettingSelect } from './setting-select';
-import { settingSource } from './setting-source';
+import { PanelField } from './panel-field';
+import { effortLabel } from './effort-label';
 
 const inherit = 'inherit-profile';
 const custom = 'custom-model';
@@ -125,80 +126,58 @@ export function CustomModel({
   );
 }
 
-function inheritEffortLabel({ adapter, effort }: ReasoningSettings, model: string) {
-  const profileEffort = adapter.defaults[effort.key];
-  const origin = adapter.defaultOrigins?.[effort.key] ?? 'defaults';
-  const fallback = knownDefault(effort, model);
-  const label = (value: typeof profileEffort) =>
-    effort.options?.find((option) => option.value === value)?.label ?? String(value);
-  if (profileEffort !== undefined && profileEffort !== providerDefault)
-    return `Inherit ${label(profileEffort)} (${settingSource(origin)})`;
-  const detail = [
-    ...(fallback !== providerDefault ? [label(fallback)] : []),
-    ...(origin !== 'defaults' ? [settingSource(origin)] : []),
-  ].join(', ');
-  return detail ? `Inherit provider default (${detail})` : 'Inherit provider default';
-}
-
-function reasoningEffortOptions(settings: ReasoningSettings, model: string) {
-  const { adapter, effort } = settings;
-  const profileEffort = adapter.defaults[effort.key];
-  const inheritDisabled =
-    typeof profileEffort === 'string' && !allowed(effort, model, profileEffort);
-  const unsupported = `Not supported by ${modelLabel(settings, model)}`;
-  const inheritLabel = inheritEffortLabel(settings, model);
-  return [
-    {
-      value: inherit,
-      label: inheritDisabled ? `${inheritLabel} (${unsupported})` : inheritLabel,
-      disabled: inheritDisabled,
-    },
-    ...(effort.options ?? []).map(({ value, label }) => {
-      const disabled = !allowed(effort, model, value);
-      return { value, label: disabled ? `${label} (${unsupported})` : label, disabled };
-    }),
-  ];
-}
-
+/** The call model and thinking level inside the panel: values only, no source of a value. */
 export function ReasoningControls({
   settings,
   save,
   disabled,
-  compact = false,
 }: {
   settings: ReasoningSettings;
   save: Save;
   disabled: boolean;
-  /** Inside the model panel: fixed field names, and no explanation that is always shown. */
-  compact?: boolean;
 }) {
   const { adapter, model, effort } = settings;
   const [editing, setEditing] = useState(false);
   const modelValue = String(adapter.values[model.key] ?? '');
   const listed = model.options ?? [];
   const isCustom = !listed.some(({ value }) => value === modelValue);
-  const modelOptions = listed.map(({ value, label }) => ({ value: `model:${value}`, label }));
-  const choices = [...modelOptions, { value: custom, label: 'Enter a custom model ID…' }];
-  const effortOptions = reasoningEffortOptions(settings, modelValue);
+  const choices = [
+    ...listed.map(({ value, label }) => ({ value: `model:${value}`, label })),
+    { value: custom, label: 'Enter a custom model ID…' },
+  ];
+  const profileEffort = adapter.defaults[effort.key];
+  const shownDefault = String(
+    profileEffort === undefined || profileEffort === providerDefault
+      ? knownDefault(effort, modelValue)
+      : profileEffort,
+  );
+  const effective = String(adapter.overrides[effort.key] ?? shownDefault);
+  const listedEfforts = effort.options ?? [];
+  const labelOf = (value: string) =>
+    value === providerDefault ? 'Provider default' : effortLabel(value);
+  const efforts = [
+    ...[effective, shownDefault]
+      .filter((value, at, all) => all.indexOf(value) === at)
+      .filter((value) => !listedEfforts.some((option) => option.value === value))
+      .map((value) => ({ value, label: labelOf(value) })),
+    ...listedEfforts.map(({ value, label }) => ({ value, label })),
+  ].map((option) => ({ ...option, disabled: !allowed(effort, modelValue, option.value) }));
   return (
     <div className="space-y-3">
-      {settings.sharesTyped && !compact && (
-        <p className="text-xs text-muted">
-          This model and reasoning effort are shared by call reasoning and typed replies sent to the
-          text model.
-        </p>
-      )}
-      <SettingSelect
-        label={compact ? 'Model' : model.label}
-        value={editing ? custom : `model:${modelValue}`}
-        options={choices}
-        disabled={disabled}
-        change={(value) => {
-          setEditing(value === custom);
-          if (value !== custom)
-            saveReasoning(settings, { model: value.slice('model:'.length) }, save);
-        }}
-      />
+      <PanelField title="Model">
+        <SettingSelect
+          hideLabel
+          label="Model"
+          value={editing ? custom : `model:${modelValue}`}
+          options={choices}
+          disabled={disabled}
+          change={(value) => {
+            setEditing(value === custom);
+            if (value !== custom)
+              saveReasoning(settings, { model: value.slice('model:'.length) }, save);
+          }}
+        />
+      </PanelField>
       {editing && (
         <CustomModel
           initial={isCustom ? modelValue : ''}
@@ -209,13 +188,23 @@ export function ReasoningControls({
           }}
         />
       )}
-      <SettingSelect
-        label={compact ? 'Thinking' : effort.label}
-        value={String(adapter.overrides[effort.key] ?? inherit)}
-        options={effortOptions}
-        disabled={disabled}
-        change={(value) => saveReasoning(settings, { effort: value }, save)}
-      />
+      <PanelField title="Thinking">
+        <SettingSelect
+          hideLabel
+          label="Thinking"
+          value={effective}
+          options={efforts}
+          disabled={disabled}
+          change={(value) =>
+            saveReasoning(
+              settings,
+              // The shown default is not stored as a choice of its own.
+              { effort: value === shownDefault ? inherit : value },
+              save,
+            )
+          }
+        />
+      </PanelField>
     </div>
   );
 }
