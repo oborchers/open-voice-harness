@@ -1,0 +1,69 @@
+import { expect, test } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createCoverageMap } from 'istanbul-lib-coverage';
+import { createInstrumenter } from 'istanbul-lib-instrument';
+import { affectedTests } from '../../scripts/check-affected';
+import { integrationFiles, partitionTests } from '../../scripts/check-shards';
+import { coverageFailures, coverageReport } from '../../scripts/coverage';
+
+test('integration shards run every discovered test exactly once', () => {
+  const all = integrationFiles();
+  const shards = ['1', '2', '3', '4'].map(integrationFiles);
+  expect(shards.flat().sort()).toEqual(all);
+  expect(new Set(shards.flat()).size).toBe(all.length);
+  expect(
+    Math.max(...shards.map((files) => files.length)) -
+      Math.min(...shards.map((files) => files.length)),
+  ).toBeLessThanOrEqual(1);
+  expect(partitionTests(['c', 'a', 'b'], 1, 2)).toEqual(['a', 'c']);
+  expect(() => integrationFiles('5')).toThrow('Unknown integration shard');
+  expect(() => partitionTests(all, 0, 4)).toThrow('Invalid test shard');
+});
+
+test('affected tests include transitive dependents, helpers, deleted sources and changed tests', () => {
+  const graph = new Map([
+    ['helper.ts', ['removed.ts']],
+    ['tests/integration/a.test.ts', ['helper.ts']],
+    ['tests/browser/b.test.ts', ['helper.ts']],
+    ['cycle.ts', ['helper.ts', 'cycle.ts']],
+    ['tests/integration/unrelated.test.ts', ['other.ts']],
+  ]);
+  const tests = [...graph.keys()].filter((path) => path.endsWith('.test.ts'));
+  expect(affectedTests(['removed.ts'], graph, tests)).toEqual([
+    'tests/browser/b.test.ts',
+    'tests/integration/a.test.ts',
+  ]);
+  expect(affectedTests(['tests/integration/unrelated.test.ts'], graph, tests)).toEqual([
+    'tests/integration/unrelated.test.ts',
+  ]);
+  expect(affectedTests(['docs/guide.md'], graph, tests)).toEqual([]);
+});
+
+test('coverage merges complementary branches before applying unchanged per-module floors', async () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'ovh-check-coverage-'));
+  try {
+    const path = join(process.cwd(), 'packages/core/src/merge-example.ts');
+    const instrumenter = createInstrumenter();
+    instrumenter.instrumentSync('function choose(x) { return x ? 1 : 0; } choose(true);', path);
+    const template = instrumenter.lastFileCoverage();
+    const reports = [true, false].map((first) => {
+      const report = structuredClone(template);
+      for (const id of Object.keys(report.s)) report.s[id] = 1;
+      for (const id of Object.keys(report.f)) report.f[id] = 1;
+      for (const id of Object.keys(report.b)) report.b[id] = first ? [1, 0] : [0, 1];
+      return createCoverageMap({ [path]: report }).toJSON();
+    });
+    const files = [join(cwd, 'one.json'), join(cwd, 'two.json')];
+    await Promise.all(files.map((file, index) => Bun.write(file, JSON.stringify(reports[index]))));
+    expect(coverageFailures(await coverageReport([files[0]!]))).toHaveLength(1);
+    const rows = await coverageReport(files);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.branches).toBe(100);
+    expect(coverageFailures(rows)).toEqual([]);
+    await expect(coverageReport([...files, join(cwd, 'missing.json')])).rejects.toThrow();
+  } finally {
+    rmSync(cwd, { force: true, recursive: true });
+  }
+});

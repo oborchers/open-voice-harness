@@ -27,9 +27,11 @@ export function coverageFailures(rows: CoverageRow[]): string[] {
       : [];
   });
 }
-export async function coverageReport(): Promise<CoverageRow[]> {
+export async function coverageReport(
+  files = ['coverage/unit.json', 'coverage/integration.json'],
+): Promise<CoverageRow[]> {
   const map = createCoverageMap({});
-  for (const path of ['coverage/unit.json', 'coverage/integration.json']) {
+  for (const path of files) {
     map.merge((await Bun.file(path).json()) as CoverageMapData);
   }
   return map.files().map((path) => {
@@ -43,9 +45,22 @@ export async function coverageReport(): Promise<CoverageRow[]> {
     };
   });
 }
-if (import.meta.main) {
-  const rows = await coverageReport();
+export async function verifyCoverage(sharded = false): Promise<void> {
+  const files = sharded
+    ? ['coverage/unit.json', ...[1, 2, 3, 4].map((part) => `coverage/integration-${part}.json`)]
+    : undefined;
+  const rows = await coverageReport(files);
+  const production = [
+    ...new Bun.Glob('packages/*/src/**/*.ts').scanSync('.'),
+    ...new Bun.Glob('apps/cli/**/*.ts').scanSync('.'),
+    ...new Bun.Glob('apps/web/**/*.{ts,tsx}').scanSync('.'),
+  ].filter((path) => !/\/(generated|contracts)\//.test(path) && !path.endsWith('.d.ts'));
+  const missing = production.filter((path) => !rows.some((row) => row.path === path));
+  const failures = [
+    ...coverageFailures(rows),
+    ...missing.map((path) => `Missing coverage: ${path}`),
+  ];
   console.table(rows);
-  const failures = coverageFailures(rows);
   if (failures.length) throw new Error(failures.join('\n'));
 }
+if (import.meta.main) await verifyCoverage(process.argv[2] === 'sharded');
