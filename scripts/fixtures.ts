@@ -16,6 +16,7 @@ import { licenseAllowed, highAdvisory } from './supply';
 import { coverageFailures } from './coverage';
 import type { CoverageRow } from './coverage';
 import { rejects } from './run';
+import { sizeRatchetFixtures } from './size-ratchet-fixtures';
 
 const base = 'tests/fixtures/';
 const text = (path: string) => Bun.file(base + path).text();
@@ -39,7 +40,7 @@ function rejected(condition: boolean, name: string) {
   if (!condition) throw new Error(`Guardrail did not reject ${name}`);
 }
 export async function fixtures(): Promise<number> {
-  let count = await contractFixtures();
+  let count = (await contractFixtures()) + (await sizeRatchetFixtures());
   for (const [fixture, rule] of Object.entries(shape)) {
     const [result] = await lint.lintText(await text(`shape/${fixture}.txt`), {
       filePath: 'packages/core/src/store.ts',

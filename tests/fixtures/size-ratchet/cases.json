@@ -1,0 +1,75 @@
+[
+  {
+    "name": "new file at 400",
+    "lines": 400,
+    "fails": false
+  },
+  {
+    "name": "new file at 401",
+    "lines": 401,
+    "fails": true
+  },
+  {
+    "name": "existing large file unchanged",
+    "base": 450,
+    "lines": 450,
+    "fails": false
+  },
+  {
+    "name": "existing large file shrinks",
+    "base": 450,
+    "lines": 420,
+    "fails": false
+  },
+  {
+    "name": "existing large file grows",
+    "base": 450,
+    "lines": 451,
+    "fails": true
+  },
+  {
+    "name": "existing small file grows to 400",
+    "base": 399,
+    "lines": 400,
+    "fails": false
+  },
+  {
+    "name": "existing small file crosses 400",
+    "base": 399,
+    "lines": 401,
+    "fails": true
+  },
+  {
+    "name": "large rename",
+    "base": 450,
+    "lines": 450,
+    "rename": true,
+    "fails": true
+  },
+  {
+    "name": "suppressed rule",
+    "lines": 401,
+    "suppress": true,
+    "fails": true
+  },
+  {
+    "name": "missing baseline",
+    "lines": 1,
+    "missingBase": true,
+    "fails": true
+  },
+  {
+    "name": "local main committed growth",
+    "base": 450,
+    "lines": 451,
+    "localMain": true,
+    "fails": true
+  },
+  {
+    "name": "local main unchanged large file",
+    "base": 450,
+    "lines": 450,
+    "localMain": true,
+    "fails": false
+  }
+]
