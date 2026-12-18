@@ -138,7 +138,7 @@ test('stock asset helpers preserve custom URLs and report missing audio', async 
     fetcher.mockResolvedValue(new Response(new Uint8Array([1, 2])));
     expect(new Uint8Array(await audioAsset('/earcons/ready.wav'))).toEqual(new Uint8Array([1, 2]));
     fetcher.mockResolvedValue(new Response(null, { status: 404 }));
-    await expect(audioAsset('/earcons/ready.wav')).rejects.toThrow('Audio asset unavailable');
+    expect(audioAsset('/earcons/ready.wav')).rejects.toThrow('Audio asset unavailable');
   } finally {
     fetcher.mockRestore();
   }
