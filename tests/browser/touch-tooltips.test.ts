@@ -82,7 +82,11 @@ test('on a touch screen no tooltip stays after a menu closes and returns focus',
     const more = page.locator('main > header').getByRole('button', { name: /^More/ });
     await more.tap();
     await page.getByRole('menu').waitFor();
-    await page.touchscreen.tap(20, 600);
+    // The first tap right after opening can be taken as part of the opening gesture.
+    for (let i = 0; i < 4 && (await page.getByRole('menu').count()) > 0; i += 1) {
+      await page.waitForTimeout(300);
+      await page.touchscreen.tap(20, 600);
+    }
     await page.getByRole('menu').waitFor({ state: 'detached' });
     await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'More');
     await page.waitForTimeout(700);
@@ -93,7 +97,7 @@ test('on a touch screen no tooltip stays after a menu closes and returns focus',
 
 test('after a touch the keyboard shows tooltips again', async () => {
   await withCall(true, async (page) => {
-    await page.getByRole('button', { name: 'Interrupt', exact: true }).first().tap();
+    await page.getByRole('button', { name: 'Mute microphone', exact: true }).first().tap();
     await page.keyboard.press('Tab');
     for (let i = 0; i < 30 && (await tips(page).count()) === 0; i += 1) {
       await page.keyboard.press('Tab');
