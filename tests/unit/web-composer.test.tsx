@@ -1,5 +1,5 @@
 import { unregisterDom, registerDom } from './web-dom';
-import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
+import { afterAll, afterEach, expect, test } from 'bun:test';
 import {
   conversationId,
   entry,
@@ -12,8 +12,8 @@ import {
 } from './web-fakes';
 import type { Fakes } from './web-fakes';
 
-beforeAll(registerDom);
 afterAll(unregisterDom);
+registerDom();
 const { act } = await import('react');
 const { mountApp } = await import('../../apps/web/ui/mount');
 const { touchQuery } = await import('../../apps/web/platform/browser');

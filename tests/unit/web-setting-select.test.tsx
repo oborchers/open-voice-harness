@@ -1,12 +1,12 @@
 import { registerDom, unregisterDom } from './web-dom';
-import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
+import { afterAll, afterEach, expect, test } from 'bun:test';
 import { fakes } from './web-fakes';
-import { SettingSelect } from '../../apps/web/ui/setting-select';
 
+afterAll(unregisterDom);
+registerDom();
 const { act } = await import('react');
 const { mountApp } = await import('../../apps/web/ui/mount');
-beforeAll(registerDom);
-afterAll(unregisterDom);
+const { SettingSelect } = await import('../../apps/web/ui/setting-select');
 let unmount = () => {};
 afterEach(async () => {
   await act(async () => {
