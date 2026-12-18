@@ -4283,7 +4283,7 @@ export interface TaskEffectCall {
 export interface InboxReadInput {
   view: "recap" | "history" | "shared_notices" | "notice_history";
   /**
-   * Recap: nextBefore cursor.
+   * For recap olderUnread continuation, pass its nextBefore revision. Use null or omit for the newest unread older results. Independent of offset.
    */
   older_before?: number | null;
   offset: number | null;
