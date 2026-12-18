@@ -1,12 +1,76 @@
 import { expect, test } from 'bun:test';
 import { profileText } from '@ovh/core';
-import { parseId } from '@ovh/core/contracts';
+import { parseId, voiceBlocks, voiceBlockText } from '@ovh/core/contracts';
 import type { LiveSocketEvents } from '@ovh/core/contracts';
 import { GptLive, GptWebRtc } from '@ovh/live';
 import { threadItems } from '../../apps/web/state/thread';
 import { rememberTranscript } from '../../packages/server/src/ingress/relay-output';
 import { harness } from './helpers';
 import { virtualTime } from './time';
+import { entry } from './web-fakes';
+
+test.each(['.', '!', '?'])('timed speech omits an orphan %s at the start of history', (ending) => {
+  const first = {
+    ...entry(1, 1, 'user', `${ending} A sample, with punctuation.`),
+    providerTiming: { startMs: 1000, endMs: 1200 },
+  };
+  expect(voiceBlockText(voiceBlocks([first]).get(1)!)).toBe('A sample, with punctuation.');
+});
+
+test.each(['Hello. ', 'Hello! ', 'Hello? ', 'Hello… '])(
+  'delayed punctuation does not duplicate the ending of %s',
+  (text) => {
+    const first = { ...entry(1, 1, 'user', text), providerTiming: { startMs: 0, endMs: 200 } };
+    const next = {
+      ...entry(1, 2, 'user', '. Next.'),
+      providerTiming: { startMs: 2000, endMs: 2200 },
+    };
+    const blocks = voiceBlocks([first, next]);
+    expect(voiceBlockText(blocks.get(1)!)).toBe(text.trimEnd());
+    expect(voiceBlockText(blocks.get(2)!)).toBe('Next.');
+  },
+);
+
+test('a leading ellipsis stays with its own utterance', () => {
+  const first = { ...entry(1, 1, 'user', 'Hello'), providerTiming: { startMs: 0, endMs: 200 } };
+  const next = {
+    ...entry(1, 2, 'user', '… Next.'),
+    providerTiming: { startMs: 2000, endMs: 2200 },
+  };
+  const blocks = voiceBlocks([first, next]);
+  expect(voiceBlockText(blocks.get(1)!)).toBe('Hello');
+  expect(voiceBlockText(blocks.get(2)!)).toBe('… Next.');
+});
+
+test('timed speech assigns delayed sentence punctuation to the preceding block', () => {
+  const fragment = (
+    sequence: number,
+    role: 'user' | 'assistant',
+    text: string,
+    startMs: number,
+  ) => ({
+    ...entry(1, sequence, role, text),
+    origin: 'voice' as const,
+    providerGen: 1,
+    providerTiming: { startMs, endMs: startMs + 200 },
+  });
+  const history = [fragment(1, 'user', 'Hello', 1000), fragment(2, 'assistant', 'Welcome.', 1000)];
+  const incoming = [
+    fragment(3, 'user', '. Could', 4200),
+    fragment(4, 'user', ' you read', 4400),
+    fragment(5, 'user', ' this, please?', 4800),
+  ];
+  const live = Object.fromEntries(incoming.map((part) => [part.sequence, part]));
+  const expected = ['Hello.', 'Welcome.', 'Could you read this, please?'];
+  expect(threadItems(history, live, history[0]!.conversationId).map((row) => row.text)).toEqual(
+    expected,
+  );
+  expect(
+    threadItems([...history, ...incoming], {}, history[0]!.conversationId).map((row) => row.text),
+  ).toEqual(expected);
+  expect(history[0]!.text).toBe('Hello');
+  expect(incoming[0]!.text).toBe('. Could');
+});
 
 for (const transport of ['WebSocket', 'WebRTC'] as const) {
   test(`GPT-Live ${transport} replays the word break around a task reply at sequence 3975`, async () => {

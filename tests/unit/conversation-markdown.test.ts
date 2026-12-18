@@ -15,6 +15,30 @@ const conversation: Conversation = {
   lastActivityAt: '2026-12-15T08:30:00Z',
 };
 
+test('Markdown exports corrected sentence boundaries without changing stored fragments', () => {
+  const fragment = (
+    sequence: number,
+    role: 'user' | 'assistant',
+    text: string,
+    startMs: number,
+  ) => ({
+    ...entry(1, sequence, role, text),
+    providerTiming: { startMs, endMs: startMs + 200 },
+  });
+  const entries = [
+    fragment(1, 'user', 'Hello', 1000),
+    fragment(2, 'assistant', 'Welcome.', 1000),
+    fragment(3, 'user', '. Could', 4200),
+    fragment(4, 'user', ' you read this?', 4400),
+  ];
+  const saved = conversationMarkdown(conversation, entries);
+  expect(saved).toContain('~~~\nHello.\n~~~');
+  expect(saved).toContain('~~~\nCould you read this?\n~~~');
+  expect(saved).not.toContain('. Could');
+  expect(entries[0]!.text).toBe('Hello');
+  expect(entries[2]!.text).toBe('. Could');
+});
+
 test('Markdown keeps literal text, orders entries and distinguishes playback uncertainty from a missing file', () => {
   const first = '  Grüße aus Köln\n\n```ts\nconst größe = "München";\n```\n~~~\n';
   const timed = {

@@ -154,7 +154,6 @@ function Controls({
   details: ((trigger: ReactNode) => ReactNode) | undefined;
   end: () => void;
 }) {
-  const connecting = model.phase === 'connecting';
   const { ending } = model;
   return (
     <div role="group" aria-label="Call controls" className="call-dock-keys">
@@ -163,8 +162,8 @@ function Controls({
         {details?.(<DockKey label="More" text="More" icon={Ellipsis} />)}
       </div>
       <DockKey
-        label={connecting ? 'Cancel' : 'End call'}
-        text={ending ? 'Ending…' : connecting ? 'Cancel' : 'End'}
+        label="End call"
+        text={ending ? 'Ending…' : 'End'}
         icon={PhoneOff}
         tone="end"
         disabled={!model.canEnd}
