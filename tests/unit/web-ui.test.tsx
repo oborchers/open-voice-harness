@@ -1906,6 +1906,33 @@ test('narrow screens use drawers that close after a choice', async () => {
   });
   expect(named('New conversation')).toBeDefined();
 });
+test('a side area takes focus, closes with Escape on a desktop', async () => {
+  const app = fakes();
+  await render(app);
+  await click('Start conversation');
+  await click('Usage');
+  const area = () => document.querySelector('aside[aria-label="Usage"]');
+  expect(area()).not.toBeNull();
+  expect(document.activeElement?.textContent).toBe('Usage');
+  await push(() =>
+    area()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
+  );
+  expect(area()).toBeNull();
+  await click('Tasks');
+  expect(named('Close tasks')).toBeDefined();
+  await click('Close tasks');
+});
+test('a side area on a phone is a page with Back', async () => {
+  const area = () => document.querySelector('aside[aria-label="Usage"]');
+  const phone = fakes([narrowQuery]);
+  await render(phone);
+  await click('Start conversation');
+  await openMenu(get('More'));
+  await click('Usage');
+  expect(named('Close usage')).toBeUndefined();
+  await click('Back');
+  expect(area()).toBeNull();
+});
 test('a drawer also closes from the keyboard', async () => {
   const app = fakes([narrowQuery]);
   await render(app);
