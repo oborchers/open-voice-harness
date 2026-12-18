@@ -1,0 +1,114 @@
+import { useCallback, useMemo } from 'react';
+import type { ConversationSearchHit, InboxItem, TypedMessage } from '@ovh/core/contracts';
+import { threadItems } from '../state/thread';
+import { transcriptItemId } from '@ovh/core/contracts';
+import type { SessionState } from '../state/session';
+import { useConversationRoute } from './conversation-route';
+import { useFullHistory, useHistory, type History, type HistoryTarget } from './history';
+import type { Ports } from './hooks';
+
+/**
+ * The conversation in view and its history window. The window reads once when it opens.
+ * The first stream snapshot is not a reason to read again: only a later one is, or a new file.
+ */
+export function useViewedHistory(
+  ports: Ports,
+  { conversationId, snapshots, historyReloads, entries }: SessionState,
+) {
+  const { viewed, unreadable, target, show, showing } = useConversationRoute(ports.env.route);
+  const whole = useFullHistory(ports, viewed);
+  const openTarget = (id: string, from: HistoryTarget['from'], sequence?: number) =>
+    // Re-read even if this conversation or entry is already open.
+    show(id, 'push', { from, ...(sequence === undefined ? {} : { sequence }) });
+  const savedFile = useMemo(
+    () =>
+      Object.values(entries)
+        .reverse()
+        .find(
+          (entry) =>
+            entry.conversationId === viewed &&
+            (entry.attachments?.length || entry.toolEvent?.kind === 'agent_result'),
+        ),
+    [entries, viewed],
+  );
+  // A conversation other than the selected one has no version to compare, so every new
+  // snapshot reads it once more. The selected one reads again only after its version moved.
+  const reads = viewed === conversationId ? historyReloads : snapshots;
+  const { history, loadOlder, loadNewer } = useHistory(
+    ports,
+    viewed,
+    `${Math.max(reads - 1, 0)} ${savedFile?.sequence}`,
+    target,
+    snapshots,
+  );
+  const latest = useCallback(() => viewed && show(viewed, 'push'), [show, viewed]);
+  return {
+    viewed,
+    view: { show, showing },
+    history,
+    edges: { loadOlder, loadNewer, latest },
+    target,
+    unavailable: unreadable || history?.missing === true,
+    signInNeeded: history?.unauthorized === true,
+    destination: historyDestination(target, history),
+    openResult: (hit: ConversationSearchHit) =>
+      openTarget(hit.conversation.id, 'search', hit.sequence),
+    openInboxOrigin: ({ origin }: InboxItem) =>
+      openTarget(origin.conversationId, 'inbox', origin.sequence),
+    openMessage: (sequence: number) => viewed && openTarget(viewed, 'files', sequence),
+    files: {
+      conversation: viewed,
+      checked: whole.entries ?? history?.entries,
+      whole: whole.entries,
+      stale: whole.failed || (history?.failed ?? false),
+      refresh: whole.refresh,
+    },
+  };
+}
+
+function historyDestination(target: HistoryTarget | undefined, history: History | undefined) {
+  if (!target || !history) return;
+  const entry = history.entries.find(({ sequence }) => sequence === target.sequence);
+  const missing = history.missing || (!history.failed && target.sequence !== undefined && !entry);
+  return {
+    target,
+    itemId: entry ? transcriptItemId(entry) : undefined,
+    unavailable: missing,
+  };
+}
+
+type Location = Pick<ReturnType<typeof useViewedHistory>, 'files' | 'edges'>;
+
+/** What the thread and the file list show: the window, and the whole transcript once it was read. */
+export function useWindowView(
+  history: History | undefined,
+  location: Location,
+  session: SessionState,
+  viewed: string | undefined,
+  typed: Record<string, TypedMessage>,
+) {
+  // Entries from the stream join the window only at its end. Elsewhere they would look adjacent.
+  const live = history && history.newer !== undefined ? noEntries : session.entries;
+  const items = useMemo(
+    () => (viewed ? threadItems(history?.entries ?? [], live, viewed, typed) : []),
+    [viewed, history, live, typed],
+  );
+  const { whole } = location.files;
+  const fileItems = useMemo(
+    () => (viewed && whole ? threadItems(whole, session.entries, viewed, typed) : items),
+    [viewed, whole, session.entries, typed, items],
+  );
+  return {
+    items,
+    files: { ...location.files, items: fileItems },
+    // Which ends of the window have more, and what the read of them is doing.
+    edges: {
+      ...location.edges,
+      older: history?.older !== undefined,
+      newer: history?.newer !== undefined,
+      ...(history?.loading ? { loading: history.loading } : {}),
+      ...(history?.moreFailed ? { failed: history.moreFailed } : {}),
+    },
+  };
+}
+const noEntries = {};

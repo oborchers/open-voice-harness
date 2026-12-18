@@ -1793,7 +1793,8 @@ test('conversation files group exact references, keep their sources, and recover
   await click('Import test');
   expect((get('Files, None yet') as HTMLButtonElement).disabled).toBe(true);
   await click('Release notes');
-  await click('Files, 3 in this conversation');
+  // The window holds only the newest entries, so the count may be short until the list opens.
+  await click('Files, 3+ in this conversation');
   const list = document.querySelector('[aria-label="Conversation files"]')!;
   expect(list.querySelectorAll('li')).toHaveLength(3);
   expect(list.textContent).toContain('Reference only');

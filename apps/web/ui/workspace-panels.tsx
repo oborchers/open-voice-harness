@@ -165,6 +165,10 @@ export function FilesActivity({
           refresh={ws.files.refresh}
           narrow={panels.narrow}
           close={close}
+          open={(sequence) => {
+            if (panels.narrow) panels.closeArea();
+            ws.openMessage(sequence);
+          }}
           visit={(target) => {
             // On a phone the page closes first; the message takes focus when it is gone.
             if (panels.narrow) {

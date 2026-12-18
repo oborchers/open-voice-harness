@@ -145,6 +145,12 @@ export function WorkspaceHeader({
   );
 }
 
+function fileSummary(count: number, complete: boolean) {
+  if (count)
+    return { disabled: false, meta: `${count}${complete ? '' : '+'} in this conversation` };
+  return { disabled: complete, meta: complete ? 'None yet' : undefined };
+}
+
 export function useAreas({
   ports,
   ws,
@@ -166,7 +172,9 @@ export function useAreas({
   };
   const inboxEnabled = Boolean(auth && auth !== 'signed-out' && !ws.signInRequired);
   const inboxStatus = useInboxStatus(ports, ws.inboxRevision, inboxEnabled);
-  const files = useConversationFileList(ws.files.conversation, ws.items, ws.files.checked);
+  const files = useConversationFileList(ws.files.conversation, ws.files.items, ws.files.checked);
+  // A window can hide files above it. Only the whole transcript, or a window with no more, is complete.
+  const complete = ws.files.whole !== undefined || !ws.edges.older;
   const usageId = ws.viewed ?? activeConversation ?? (ws.calling ? ws.live : undefined);
   const usageEnabled =
     Boolean(usageId) && (auth === 'signed-in' || auth === 'none') && !ws.signInRequired;
@@ -185,8 +193,7 @@ export function useAreas({
       button: buttons.files,
       open: panels.area === 'files',
       toggle: panels.toggleFiles,
-      disabled: files.length === 0,
-      meta: files.length ? `${files.length} in this conversation` : 'None yet',
+      ...fileSummary(files.length, complete),
     },
     usage: {
       button: buttons.usage,

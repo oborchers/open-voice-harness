@@ -182,6 +182,7 @@ function ConversationContent({
         inCall={here}
         playing={state.playing === true}
         sentCount={ws.sentCount}
+        edges={ws.edges}
         empty={emptyText(ws, here)}
         footer={<TranscriptFooter ws={ws} panels={panels} ended={expired} />}
         head={<ConversationHead ws={ws} />}
@@ -230,9 +231,11 @@ export interface ContentProps {
 }
 function emptyText(ws: Workspace, here: boolean): string {
   if (ws.destination?.unavailable)
-    return ws.target?.from === 'inbox'
-      ? 'This inbox source is no longer available.'
-      : 'This search result is no longer available.';
+    return {
+      inbox: 'This inbox source is no longer available.',
+      files: 'This message is no longer available.',
+      search: 'This search result is no longer available.',
+    }[ws.target?.from ?? 'search'];
   if (ws.historyFailed) return 'This conversation could not be loaded.';
   if (ws.loading) return 'Loading';
   return here ? 'Speak after the tone.' : 'Nothing here yet.';

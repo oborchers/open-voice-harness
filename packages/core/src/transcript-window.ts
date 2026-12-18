@@ -1,3 +1,4 @@
+import { joinsVoiceContribution } from './contracts';
 import type { DatabasePort, SessionId, TranscriptEntry } from './contracts';
 
 /** Which part of a transcript a read asks for. */
@@ -54,7 +55,25 @@ function after(db: DatabasePort, id: SessionId, cursor: number, limit: number): 
   };
 }
 
-function window(db: DatabasePort, id: SessionId, found: Row[]): TranscriptSlice {
+/** A spoken turn arrives in fragments. A window never starts in the middle of one. */
+const maxFragments = 200;
+function whole(db: DatabasePort, id: SessionId, found: Row[]): Row[] {
+  const first = found[0];
+  if (!first) return found;
+  const earlier = rows(db, id, 'sequence<', first.sequence, 'DESC', maxFragments);
+  let start = entry(first);
+  const joined: Row[] = [];
+  for (const row of earlier) {
+    const candidate = entry(row);
+    if (!joinsVoiceContribution(candidate, start, true)) break;
+    joined.unshift(row);
+    start = candidate;
+  }
+  return [...joined, ...found];
+}
+
+function window(db: DatabasePort, id: SessionId, rowsFound: Row[]): TranscriptSlice {
+  const found = whole(db, id, rowsFound);
   const first = found[0]?.sequence;
   const last = found.at(-1)?.sequence;
   return {

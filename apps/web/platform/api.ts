@@ -1,3 +1,4 @@
+import { historyPath, readWhole, type HistoryRead } from './history-read';
 import { readInbox, type InboxAccess } from './inbox-api';
 import type {
   AgentCheck,
@@ -129,6 +130,8 @@ export interface Api {
     id: string,
     options?: { includeAttachmentStatus: boolean },
   ): Promise<{ conversation: Conversation; entries: TranscriptEntry[] }>;
+  /** One bounded read of a transcript, oldest entry first. It reads and selects nothing else. */
+  window(id: string, read: HistoryRead, signal?: AbortSignal): Promise<ConversationView>;
   conversationUsage(id: string, signal?: AbortSignal): Promise<ConversationUsage>;
   conversationTextModel(id: string): Promise<ConversationTextModelSettings>;
   saveConversationTextModel(
@@ -332,20 +335,6 @@ function callControlApi(
   };
 }
 
-async function readConversation(json: Json, id: string, includeAttachmentStatus = false) {
-  const entries: TranscriptEntry[] = [];
-  const attachmentStatus = includeAttachmentStatus ? '&includeAttachmentStatus=true' : '';
-  let cursor = 0;
-  for (;;) {
-    const page = await json<ConversationView>(
-      `${base}/${id}?limit=100&cursor=${cursor}${attachmentStatus}`,
-    );
-    entries.push(...page.entries);
-    if (page.nextCursor === undefined) return { conversation: page.conversation, entries };
-    cursor = page.nextCursor;
-  }
-}
-
 function conversationReads(
   fetch: typeof globalThis.fetch,
   json: Json,
@@ -356,6 +345,7 @@ function conversationReads(
   | 'organizeConversation'
   | 'searchConversations'
   | 'view'
+  | 'window'
   | 'conversationTextModel'
   | 'saveConversationTextModel'
   | 'saveConversationTextEffort'
@@ -387,7 +377,25 @@ function conversationReads(
         ...(signal ? { signal } : {}),
       }).then(jsonResponse<ConversationSearchPage>);
     },
-    view: (id, options) => readConversation(json, id, options?.includeAttachmentStatus),
+    view: (id, options) =>
+      readWhole((after) =>
+        json(
+          historyPath(
+            base,
+            id,
+            { after },
+            {
+              limit: 100,
+              attachmentStatus: options?.includeAttachmentStatus === true,
+            },
+          ),
+        ),
+      ),
+    window: (id, read, signal) =>
+      fetch(historyPath(base, id, read), {
+        credentials: 'same-origin',
+        ...(signal ? { signal } : {}),
+      }).then(jsonResponse<ConversationView>),
     async downloadAttachment(conversation, id) {
       const path = `${base}/${encodeURIComponent(conversation)}/attachments/${encodeURIComponent(id)}`;
       const response = await fetch(path, { method: 'GET', credentials: 'same-origin' });

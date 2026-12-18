@@ -8,7 +8,7 @@ import { harness } from './helpers';
 function fixture(count: number) {
   const h = harness();
   const first = h.store.resume('/project');
-  const user = { role: 'user', origin: 'voice', hearing: 'received' } as const;
+  const user = { role: 'user', origin: 'typed', hearing: 'received' } as const;
   const sequences = Array.from(
     { length: count },
     (_, index) => h.store.transcript(first.id, { ...user, text: `Entry ${index + 1}.` })!.sequence,
@@ -117,6 +117,37 @@ test('a read names one position only', async () => {
     ])
       expect((await f.read(query)).status).toBe(400);
     expect((await f.read('latest=false')).status).toBe(200);
+  } finally {
+    f.store.close();
+  }
+});
+
+test('a window does not start in the middle of one spoken turn', async () => {
+  const f = fixture(0);
+  try {
+    const first = f.store.resume('/project');
+    const spoken = { role: 'assistant', origin: 'voice', hearing: 'played' } as const;
+    for (const text of ['Before.', 'One ', 'turn ', 'in ', 'parts.', 'After.'])
+      f.store.transcript(first.id, {
+        ...spoken,
+        text,
+        ...(text === 'Before.' || text === 'After.'
+          ? { responseId: text }
+          : { responseId: 'turn' }),
+      });
+    const all = (await f.read('latest=true')).view.entries;
+    const turn = all.filter((entry) => entry.responseId === 'turn');
+    expect(turn).toHaveLength(4);
+    // A window of two would start at "in "; the rest of the turn comes with it.
+    const { view } = await f.read('latest=true&limit=3');
+    expect(view.entries.map((entry) => entry.text)).toEqual([
+      'One ',
+      'turn ',
+      'in ',
+      'parts.',
+      'After.',
+    ]);
+    expect(view.previousCursor).toBe(turn[0]!.sequence);
   } finally {
     f.store.close();
   }
