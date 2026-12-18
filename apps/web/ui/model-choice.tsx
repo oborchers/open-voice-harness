@@ -183,6 +183,43 @@ function Section({
   );
 }
 
+/** The settings icon, marked with what the next input uses, and a dot when the list failed. */
+function ModelTrigger({
+  disabled,
+  active,
+  failed,
+  label,
+}: {
+  disabled: boolean;
+  active: Scope;
+  failed: boolean;
+  label: string;
+}) {
+  return (
+    <Popover.Trigger
+      type="button"
+      disabled={disabled}
+      aria-label="Model and reasoning"
+      className="relative inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted hover:bg-soft hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50 data-[state=open]:bg-soft data-[state=open]:text-ink"
+    >
+      <SlidersHorizontal className="size-5" aria-hidden="true" />
+      <span
+        aria-hidden="true"
+        className="absolute right-1 bottom-1 grid size-4 place-items-center rounded-full border border-line bg-raise text-accent"
+      >
+        {active === 'call' ? <AudioLines className="size-2.5" /> : <Type className="size-2.5" />}
+      </span>
+      {failed && (
+        <span
+          aria-hidden="true"
+          className="absolute top-1.5 right-1.5 size-2 rounded-full bg-warn"
+        />
+      )}
+      <span className="sr-only">{label}</span>
+    </Popover.Trigger>
+  );
+}
+
 function ModelMenu({
   preferences,
   inCall,
@@ -201,7 +238,6 @@ function ModelMenu({
     !both ||
     picked === scope ||
     (scope === 'call' ? callCatalogProblem(preferences) : textCatalogProblem(preferences));
-  const failed = preferences.catalog === 'failed';
   const calls = fixed ? (
     <p className="text-sm text-muted">{callLabel}</p>
   ) : (
@@ -215,27 +251,12 @@ function ModelMenu({
         if (!preferences.status.busy) void preferences.loadCatalog();
       }}
     >
-      <Popover.Trigger
-        type="button"
+      <ModelTrigger
         disabled={disabled}
-        aria-label="Model and reasoning"
-        className="relative inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted hover:bg-soft hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50 data-[state=open]:bg-soft data-[state=open]:text-ink"
-      >
-        <SlidersHorizontal className="size-5" aria-hidden="true" />
-        <span
-          aria-hidden="true"
-          className="absolute right-1 bottom-1 grid size-4 place-items-center rounded-full border border-line bg-raise text-accent"
-        >
-          {active === 'call' ? <AudioLines className="size-2.5" /> : <Type className="size-2.5" />}
-        </span>
-        {failed && (
-          <span
-            aria-hidden="true"
-            className="absolute top-1.5 right-1.5 size-2 rounded-full bg-warn"
-          />
-        )}
-        <span className="sr-only">{label}</span>
-      </Popover.Trigger>
+        active={active}
+        failed={preferences.catalog === 'failed'}
+        label={label}
+      />
       <Popover.Portal>
         <Popover.Content
           side="top"

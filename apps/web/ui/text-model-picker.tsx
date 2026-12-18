@@ -1,9 +1,9 @@
-import { Check } from 'lucide-react';
-import { RadioGroup } from 'radix-ui';
+import type { ReactNode } from 'react';
 import type { LivePreferences } from './live-preferences';
 import { reasoningSettings } from './reasoning-controls';
 import { CatalogStatus } from './catalog-status';
 import { Button } from './button';
+import { SettingSelect } from './setting-select';
 import { effortLabel } from './effort-label';
 
 const inherited = 'conversation-default';
@@ -130,26 +130,45 @@ function ChoiceStatus({ choice }: { choice: Selection['choice'] }) {
   );
 }
 
+function Field({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="space-y-1">
+      <p className="text-xs text-muted">{title}</p>
+      {children}
+    </div>
+  );
+}
+
 function ModelOptions({ selection }: { selection: Selection }) {
   const { choice, override, defaultModel, selectable, options } = selection;
+  const choices = [
+    ...(defaultModel || override
+      ? [
+          {
+            value: inherited,
+            label: `Use default${defaultModel ? ` · ${modelName(options, defaultModel)}` : ''}`,
+          },
+        ]
+      : []),
+    ...(selectable ? options.map(({ model, label }) => ({ value: model, label })) : []),
+  ];
   return (
-    <RadioGroup.Root
-      aria-label="Conversation text model"
-      value={override ?? inherited}
-      onValueChange={(value) => void choice.choose(value === inherited ? null : value)}
-      disabled={choice.busy || choice.loading || !!choice.problem}
-      className="space-y-1"
-    >
-      {(defaultModel || override) && (
-        <ModelOption
-          value={inherited}
-          label={`Use default${defaultModel ? ` · ${defaultModel}` : ''}`}
-        />
-      )}
-      {selectable &&
-        options.map(({ model, label }) => <ModelOption key={model} value={model} label={label} />)}
-    </RadioGroup.Root>
+    <Field title="Model">
+      <SettingSelect
+        hideLabel
+        label="Text model"
+        value={override ?? inherited}
+        options={choices}
+        {...(override ? { valueLabel: modelName(options, override) } : {})}
+        change={(value) => void choice.choose(value === inherited ? null : value)}
+        disabled={choice.busy || choice.loading || !!choice.problem}
+      />
+    </Field>
   );
+}
+
+function modelName(options: Selection['options'], model: string) {
+  return options.find((option) => option.model === model)?.label ?? model;
 }
 
 function effortDefaultLabel(defaultEffort: string | undefined) {
@@ -169,40 +188,27 @@ function EffortOptions({
   const value = choice.value;
   if (!value?.efforts?.length && !value?.reasoningEffort) {
     return listFailed && value?.defaultEffort ? (
-      <p className="text-sm text-muted">Thinking · {effortLabel(value.defaultEffort)}</p>
+      <Field title="Thinking">
+        <p className="flex min-h-11 items-center rounded-xl border border-line px-3 text-sm text-muted">
+          {effortLabel(value.defaultEffort)}
+        </p>
+      </Field>
     ) : null;
   }
   return (
-    <div className="space-y-1">
-      <p id="text-effort-label" className="text-sm font-medium">
-        Thinking
-      </p>
-      <RadioGroup.Root
-        aria-labelledby="text-effort-label"
+    <Field title="Thinking">
+      <SettingSelect
+        hideLabel
+        label="Text thinking"
         value={value.reasoningEffort ?? inherited}
-        onValueChange={(next) => void choice.chooseEffort(next === inherited ? null : next)}
+        options={[
+          { value: inherited, label: effortDefaultLabel(value.defaultEffort) },
+          ...(value.efforts ?? []).map((effort) => ({ value: effort, label: effortLabel(effort) })),
+        ]}
+        {...(value.reasoningEffort ? { valueLabel: effortLabel(value.reasoningEffort) } : {})}
+        change={(next) => void choice.chooseEffort(next === inherited ? null : next)}
         disabled={choice.busy || choice.loading || !!choice.problem}
-        className="space-y-1"
-      >
-        <ModelOption value={inherited} label={effortDefaultLabel(value.defaultEffort)} />
-        {(value.efforts ?? []).map((effort) => (
-          <ModelOption key={effort} value={effort} label={effortLabel(effort)} />
-        ))}
-      </RadioGroup.Root>
-    </div>
-  );
-}
-
-function ModelOption({ value, label }: { value: string; label: string }) {
-  return (
-    <RadioGroup.Item
-      value={value}
-      className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-2 py-2 text-left text-sm hover:bg-soft focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"
-    >
-      <span className="min-w-0 break-words">{label}</span>
-      <RadioGroup.Indicator>
-        <Check className="size-4 shrink-0" aria-hidden="true" />
-      </RadioGroup.Indicator>
-    </RadioGroup.Item>
+      />
+    </Field>
   );
 }

@@ -2723,7 +2723,7 @@ for (const background of ['unchecked', 'summary unavailable', 'other adapter una
     await render(app);
     await click('Model and reasoning');
     await click('Show text settings');
-    expect(named('Text other')).toBeDefined();
+    expect(reasonSelect('Text model')).toBeDefined();
     expect(page()).not.toContain('Couldn’t load the model list');
     await click('Show call settings');
     expect(reasonSelect('Model').dataset['value']).toBe('model:gpt-6-luna');
@@ -5632,11 +5632,11 @@ test('Messages offers a reasoning effort only when the model supports one and sa
   await click('Release notes');
   await click('Model and reasoning');
   expect(page()).toContain('Thinking');
-  expect(get('Use default · Medium')).toBeDefined();
-  await click('High');
+  expect(reasonSelect('Text thinking').textContent).toContain('Use default · Medium');
+  await chooseFrom(reasonSelect('Text thinking'), 'high');
   expect(writes).toEqual([{ id: conversationId(2), effort: 'high' }]);
-  expect(get('High').getAttribute('aria-checked')).toBe('true');
-  await click('Use default · Medium');
+  expect(reasonSelect('Text thinking').textContent).toContain('High');
+  await chooseFrom(reasonSelect('Text thinking'), 'conversation-default');
   expect(writes.at(-1)).toEqual({ id: conversationId(2), effort: null });
   await closeTextPicker();
   supported.value = false;
@@ -5651,7 +5651,7 @@ test('Home text choice is applied before the first message and remains local to 
   const f = conversationPickerFixture(app);
   await render(app);
   await click('Model and reasoning');
-  await click('Text other');
+  await chooseFrom(reasonSelect('Text model'), 'text-other');
   expect(f.writes).toEqual([]);
   expect(app.log).not.toContain('create');
   expect(f.saves).toEqual([]);
@@ -5665,12 +5665,12 @@ test('Home text choice is applied before the first message and remains local to 
   await click('Release notes');
   expect(get('Model and reasoning').textContent).toContain('Text default');
   await click('Model and reasoning');
-  await click('Text other');
+  await chooseFrom(reasonSelect('Text model'), 'text-other');
   await closeTextPicker();
   expect(f.writes.at(-1)).toEqual({ id: conversationId(2), model: 'text-other' });
   await click('Import test');
   await click('Model and reasoning');
-  await click('Use default · text-default');
+  await chooseFrom(reasonSelect('Text model'), 'conversation-default');
   await closeTextPicker();
   expect(f.writes.at(-1)).toEqual({ id: conversationId(1), model: null });
   expect(f.choices.get(conversationId(2))).toBe('text-other');
@@ -5823,7 +5823,9 @@ for (const explicit of [false, true]) {
       explicit ? 'conversation-fixed' : 'Text other',
     );
     await click('Model and reasoning');
-    expect(named('Use default · text-other')).toBeDefined();
+    expect(reasonSelect('Text model').textContent).toContain(
+      explicit ? 'conversation-fixed' : 'Use default · Text other',
+    );
     expect(f.writes).toEqual([]);
   });
 }
@@ -5846,7 +5848,7 @@ test('conversation choice read and save failures preserve the effective model an
     new ApiError(400, 'Configured effort is incompatible'),
   ]) {
     app.ports.api.saveConversationTextModel = () => Promise.reject(error);
-    await click('Text other');
+    await chooseFrom(reasonSelect('Text model'), 'text-other');
     expect(page()).toContain(
       error instanceof ApiError ? error.reason! : 'Text choice could not be saved',
     );
@@ -5855,7 +5857,7 @@ test('conversation choice read and save failures preserve the effective model an
     await click('Try again');
   }
   app.ports.api.saveConversationTextModel = save;
-  await click('Text other');
+  await chooseFrom(reasonSelect('Text model'), 'text-other');
   expect(get('Model and reasoning').textContent).toContain('Text other');
   expect(f.saves).toEqual([]);
 });

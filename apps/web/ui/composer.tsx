@@ -206,6 +206,64 @@ function EndAction({
   return null;
 }
 
+/** Why the send action is off: nothing to send to, a save in flight, or a refusal. */
+function sendBlocked(composer: ComposerProps, blocked: boolean) {
+  const { draft, busy = false, livePreferences } = composer;
+  return (
+    busy ||
+    draft.sending ||
+    blocked ||
+    !!livePreferences?.textChoice.busy ||
+    !!livePreferences?.textChoice.loading
+  );
+}
+
+/** The input row: attach, field, model icon and the one action on the right. */
+function InputRow({
+  composer,
+  noAttachments,
+  direct,
+  sendDisabled,
+}: {
+  composer: ComposerProps;
+  noAttachments: boolean;
+  direct: boolean;
+  sendDisabled: boolean;
+}) {
+  const { draft, busy = false, touch, asked, inCall, bare, livePreferences, actions } = composer;
+  const placeholder = asked ? 'Answer the agent' : direct ? 'Write to the call' : 'Message';
+  const content = !!draft.text.trim() || !!draft.files.length;
+  return (
+    <div className="flex items-end gap-1">
+      <AttachMenu
+        touch={touch}
+        accept={draft.accept}
+        disabled={busy || draft.sending || !!asked || noAttachments}
+        add={draft.add}
+        {...(actions ? { actions } : {})}
+      />
+      <div className="min-w-0 flex-1">
+        <Field
+          draft={draft}
+          disabled={busy}
+          placeholder={placeholder}
+          sendDisabled={sendDisabled}
+        />
+      </div>
+      {livePreferences && !asked && (
+        <ModelChoice
+          preferences={livePreferences}
+          inCall={inCall}
+          direct={direct}
+          home={!!bare}
+          disabled={busy || draft.sending}
+        />
+      )}
+      <EndAction composer={composer} content={content} sendDisabled={sendDisabled} />
+    </div>
+  );
+}
+
 function MessageEntry({
   composer,
   blocked,
@@ -217,47 +275,18 @@ function MessageEntry({
   noAttachments: boolean;
   direct: boolean;
 }) {
-  const { draft, busy = false, touch, asked, inCall, bare, livePreferences, actions } = composer;
-  const sendDisabled =
-    busy ||
-    draft.sending ||
-    blocked ||
-    !!livePreferences?.textChoice.busy ||
-    !!livePreferences?.textChoice.loading;
-  const placeholder = asked ? 'Answer the agent' : direct ? 'Write to the call' : 'Message';
-  const content = !!draft.text.trim() || !!draft.files.length;
+  const { draft, asked, inCall, livePreferences } = composer;
   return (
     <>
       <DraftFiles files={draft.files} disabled={draft.sending} remove={draft.remove} />
       <UncertainNote draft={draft} />
       <LostFiles draft={draft} />
-      <div className="flex items-end gap-1">
-        <AttachMenu
-          touch={touch}
-          accept={draft.accept}
-          disabled={busy || draft.sending || !!asked || noAttachments}
-          add={draft.add}
-          {...(actions ? { actions } : {})}
-        />
-        <div className="min-w-0 flex-1">
-          <Field
-            draft={draft}
-            disabled={busy}
-            placeholder={placeholder}
-            sendDisabled={sendDisabled}
-          />
-        </div>
-        {livePreferences && !asked && (
-          <ModelChoice
-            preferences={livePreferences}
-            inCall={inCall}
-            direct={direct}
-            home={!!bare}
-            disabled={busy || draft.sending}
-          />
-        )}
-        <EndAction composer={composer} content={content} sendDisabled={sendDisabled} />
-      </div>
+      <InputRow
+        composer={composer}
+        noAttachments={noAttachments}
+        direct={direct}
+        sendDisabled={sendBlocked(composer, blocked)}
+      />
       {livePreferences && !asked && <CallNotices preferences={livePreferences} inCall={inCall} />}
     </>
   );
