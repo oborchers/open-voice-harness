@@ -86,7 +86,7 @@ function transcriptRequest(url: URL): TranscriptRequest {
   if (latest !== null && latest !== 'true' && latest !== 'false')
     throw new InputError('Invalid latest');
   const named = ['cursor', 'before', 'around'].filter((name) => query.has(name));
-  if (latest === 'true') named.push('latest');
+  if (latest !== null) named.push('latest');
   if (named.length > 1) throw new InputError('Use only one of cursor, before, around and latest');
   const max = Number.MAX_SAFE_INTEGER;
   if (latest === 'true') return { latest: true };

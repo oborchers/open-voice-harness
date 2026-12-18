@@ -33,8 +33,9 @@ sequence. A transcript read can also ask for a window instead of the oldest page
 sequence, and `around=<sequence>` a window that holds that sequence with entries on
 both sides. Every window lists its entries oldest first. `previousCursor` is set
 while older entries exist and goes back as `before`. `nextCursor` is set while newer
-entries exist and goes back as `cursor`. Supply one of `cursor`, `before`, `around`
-and `latest`, or the request returns 400. The browser reads the newest 50 entries,
+entries exist and goes back as `cursor`. Supply at most one of `cursor`, `before`,
+`around` and `latest`, or the request returns 400. A window never starts inside a spoken
+turn, so it can hold more entries than `limit` (up to 200 more). The browser reads the newest 50 entries,
 loads older ones as you scroll up, and reads the whole transcript only for export,
 downloads and the file list. Creation and last activity timestamps use UTC. Titles use the first
 nonempty user transcript text, normalized and capped at 120 characters, with

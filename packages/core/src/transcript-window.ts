@@ -1,4 +1,4 @@
-import { joinsVoiceContribution } from './contracts';
+import { joinsVoiceContribution, voiceContributionId } from './contracts';
 import type { DatabasePort, SessionId, TranscriptEntry } from './contracts';
 
 /** Which part of a transcript a read asks for. */
@@ -63,15 +63,26 @@ function whole(db: DatabasePort, id: SessionId, found: Row[]): Row[] {
   const first = found[0];
   if (!first) return found;
   const earlier = rows(db, id, ['sequence<', first.sequence], 'DESC', maxFragments);
-  let start = entry(first);
-  const joined: Row[] = [];
-  for (const row of earlier) {
+  const start = entry(first);
+  const contribution = voiceContributionId(start);
+  let reach = 0;
+  let chain = true;
+  let previous = start;
+  for (const [index, row] of earlier.entries()) {
     const candidate = entry(row);
-    if (!joinsVoiceContribution(candidate, start, true)) break;
-    joined.unshift(row);
-    start = candidate;
+    // An identified turn continues across other entries. Fragments without an ID only when adjacent.
+    const identified =
+      contribution !== undefined &&
+      voiceContributionId(candidate) === contribution &&
+      candidate.role === start.role &&
+      candidate.providerGen === start.providerGen;
+    if (identified || (chain && joinsVoiceContribution(candidate, previous, true))) {
+      reach = index + 1;
+      previous = candidate;
+    } else chain = false;
+    if (!chain && contribution === undefined) break;
   }
-  return [...joined, ...found];
+  return [...earlier.slice(0, reach).reverse(), ...found];
 }
 
 function window(db: DatabasePort, id: SessionId, rowsFound: Row[]): TranscriptSlice {

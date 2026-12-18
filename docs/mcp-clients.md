@@ -82,8 +82,8 @@ conversation. The key is sent only with `diagnostic_context = true`.
 `tools/call` also carries one more key. It is a list of references, never file
 content:
 
-| Key                                                  | Value                                                                                                                                                                                  |
-| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Key                                                  | Value                                                                                                                                                                                                                                       |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `io.github.oborchers.open-voice-harness/attachments` | The attachments the user sent during the current voice call, or since the last model answer outside a voice call, oldest first, at most 10. Each entry is `{id, name, mediaType, size, path}`. The name is cut to its first 200 characters. |
 
 Screenshots sent during a call stay eligible for later requests in that call,

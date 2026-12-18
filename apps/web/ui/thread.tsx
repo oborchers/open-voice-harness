@@ -12,7 +12,7 @@ import { groupToolCalls, type ThreadRow } from '../state/tool-groups';
 import type { BrowserEnv } from '../platform/browser';
 import { AssistantMessage, focusTranscriptItem, MessageEnv, UserMessage } from './message';
 import { JumpToEnd } from './jump-to-end';
-import { EarlierMessages, NewerMessages, nearTop, useKeepPlace } from './history-edges';
+import { EarlierMessages, NewerMessages, useKeepPlace } from './history-edges';
 import type { Ports } from './hooks';
 import type { Workspace } from './workspace';
 
@@ -150,7 +150,7 @@ export function Thread({
   const log = useRef<HTMLDivElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
   useDestinationFocus(env, log, destination, items);
-  useKeepPlace(viewport, edges.loading === 'older', items[0]?.id);
+  const onScroll = useKeepPlace(viewport, edges, items[0]?.id);
   const last = items.at(-1);
   const liveId = inCall && last?.role === 'user' ? last.id : undefined;
   const playingId = inCall && playing ? playingAnswer(items) : undefined;
@@ -170,7 +170,7 @@ export function Thread({
         <ThreadPrimitive.Root className="relative flex min-h-0 flex-1 flex-col">
           <ThreadPrimitive.Viewport
             ref={viewport}
-            onScroll={(event) => event.currentTarget.scrollTop < nearTop && edges.loadOlder()}
+            onScroll={onScroll}
             className="fade-top min-h-0 flex-1 overflow-y-auto px-4 [overflow-anchor:none]"
             scrollToBottomOnInitialize={!openingResult}
             scrollToBottomOnThreadSwitch={!openingResult}

@@ -1,5 +1,5 @@
-import { useLayoutEffect, useRef } from 'react';
-import type { RefObject } from 'react';
+import { useCallback, useLayoutEffect, useRef } from 'react';
+import type { RefObject, UIEvent } from 'react';
 import { Button } from './button';
 import type { Workspace } from './workspace';
 
@@ -8,27 +8,47 @@ type Edges = Workspace['edges'];
 /** How close to the top, in pixels, reading starts to load older entries. */
 export const nearTop = 300;
 
+const anchors = '[id^="transcript-"],[id^="tool-"],[id^="result-"]';
+
 /**
- * Older entries arrive above what is being read. Scrolling is kept at the same message by
- * adding the height that arrived. The browser's own anchoring is off, so only this applies.
+ * Older entries arrive above what is being read. A message that is on screen is remembered with
+ * its position, on every scroll, and put back there when the entries have arrived. Scrolling
+ * during the read and growth at the end are therefore not counted. The browser's own anchoring
+ * is off, so only this applies. The returned handler goes on the scrolling area; it also loads older entries near the top.
  */
 export function useKeepPlace(
   viewport: RefObject<HTMLElement | null>,
-  loadingOlder: boolean,
+  edges: Edges,
   first: string | undefined,
 ) {
-  const before = useRef<{ height: number; top: number }>(undefined);
+  const loadingOlder = edges.loading === 'older';
+  const anchor = useRef<{ element: Element; top: number }>(undefined);
+  const waiting = useRef(false);
+  const remember = useCallback(() => {
+    const area = viewport.current;
+    if (!area) return;
+    const edge = area.getBoundingClientRect().top;
+    const element = [...area.querySelectorAll(anchors)].find(
+      (candidate) => candidate.getBoundingClientRect().bottom > edge + 1,
+    );
+    anchor.current = element && { element, top: element.getBoundingClientRect().top };
+  }, [viewport]);
   useLayoutEffect(() => {
     const area = viewport.current;
-    const saved = before.current;
-    before.current = undefined;
-    if (area && saved) area.scrollTop = saved.top + (area.scrollHeight - saved.height);
-  }, [viewport, first]);
+    const saved = anchor.current;
+    if (!waiting.current || !area || !saved?.element.isConnected) return;
+    waiting.current = false;
+    area.scrollTop += saved.element.getBoundingClientRect().top - saved.top;
+    remember();
+  }, [viewport, first, remember]);
   useLayoutEffect(() => {
-    const area = viewport.current;
-    before.current =
-      loadingOlder && area ? { height: area.scrollHeight, top: area.scrollTop } : undefined;
-  }, [viewport, loadingOlder]);
+    waiting.current = loadingOlder;
+    if (loadingOlder) remember();
+  }, [loadingOlder, remember]);
+  return (event: UIEvent<HTMLElement>) => {
+    remember();
+    if (event.currentTarget.scrollTop < nearTop) edges.loadOlder();
+  };
 }
 
 function Retry({ message, retry }: { message: string; retry: () => void }) {

@@ -152,3 +152,27 @@ test('a window does not start in the middle of one spoken turn', async () => {
     f.store.close();
   }
 });
+
+test('an identified spoken turn is whole even with another entry between its fragments', async () => {
+  const f = fixture(0);
+  try {
+    const first = f.store.resume('/project');
+    const say = (role: 'user' | 'assistant', text: string, responseId?: string) =>
+      f.store.transcript(first.id, {
+        role,
+        origin: 'voice',
+        hearing: 'received',
+        text,
+        ...(responseId ? { responseId } : {}),
+      });
+    say('assistant', 'Start ', 'turn');
+    say('user', 'Hm.');
+    say('assistant', 'middle ', 'turn');
+    say('assistant', 'end.', 'turn');
+    const { view } = await f.read('latest=true&limit=1');
+    expect(view.entries.map((entry) => entry.text)).toEqual(['Start ', 'Hm.', 'middle ', 'end.']);
+    expect(view.previousCursor).toBeUndefined();
+  } finally {
+    f.store.close();
+  }
+});

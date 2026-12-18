@@ -119,6 +119,8 @@ export function useHistory(
   const opened = useRef<string>(undefined);
   const revisionNow = useRef(revision);
   revisionNow.current = revision;
+  const targetNow = useRef(target);
+  targetNow.current = target;
   useEffect(() => {
     if (latest.current?.failed) setAttempt((count) => count + 1);
   }, [retry]);
@@ -138,7 +140,7 @@ export function useHistory(
     opened.current = revision;
     const shown = latest.current;
     // The opening read has not answered yet, so it starts again on the newer version.
-    if (!shown || shown.id !== id) {
+    if (!shown || shown.id !== id || shown.target !== targetNow.current) {
       setAttempt((count) => count + 1);
       return;
     }

@@ -88,7 +88,15 @@ export function useWindowView(
   typed: Record<string, TypedMessage>,
 ) {
   // Entries from the stream join the window only at its end. Elsewhere they would look adjacent.
-  const live = history && history.newer !== undefined ? noEntries : session.entries;
+  const start = history?.entries[0]?.sequence;
+  const live = useMemo(() => {
+    if (history && history.newer !== undefined) return noEntries;
+    if (start === undefined) return session.entries;
+    // Entries from before the window would sit next to it with a gap between.
+    return Object.fromEntries(
+      Object.entries(session.entries).filter(([sequence]) => Number(sequence) >= start),
+    );
+  }, [history, start, session.entries]);
   const items = useMemo(
     () => (viewed ? threadItems(history?.entries ?? [], live, viewed, typed) : []),
     [viewed, history, live, typed],

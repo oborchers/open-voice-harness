@@ -8,12 +8,12 @@ Request a maintainer listening check only when a specific change or reported
 regression could affect what a person hears and an automated check leaves
 that question open. The version number alone does not determine the risk.
 
-| Change and remaining question | Candidate check |
-| --- | --- |
-| Documentation, settings layout, transcript attribution, packaging, cost accounting or server deadlines with verified state transitions | Record why automated evidence is sufficient. Skip listening unless there is an audible symptom. |
-| Playback buffering, sample rate or a new audio transport | Check the affected path for clicks, delay and missing speech. |
-| Echo cancellation, microphone routing, ducking or interruption | Use the affected device and reproduce the relevant speaker, switch or interruption scene. |
-| A report of unwanted speech, a missing spoken result or a clipped wake-up | Reproduce that sequence on the affected provider if a replay cannot establish the audible result. |
+| Change and remaining question                                                                                                          | Candidate check                                                                                   |
+| -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Documentation, settings layout, transcript attribution, packaging, cost accounting or server deadlines with verified state transitions | Record why automated evidence is sufficient. Skip listening unless there is an audible symptom.   |
+| Playback buffering, sample rate or a new audio transport                                                                               | Check the affected path for clicks, delay and missing speech.                                     |
+| Echo cancellation, microphone routing, ducking or interruption                                                                         | Use the affected device and reproduce the relevant speaker, switch or interruption scene.         |
+| A report of unwanted speech, a missing spoken result or a clipped wake-up                                                              | Reproduce that sequence on the affected provider if a replay cannot establish the audible result. |
 
 For example, test a new idle deadline with a controlled clock. If the change
 also affects the first syllable after wake, listen to the wake scene.

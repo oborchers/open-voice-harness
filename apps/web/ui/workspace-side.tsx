@@ -174,7 +174,7 @@ export function useAreas({
   const inboxStatus = useInboxStatus(ports, ws.inboxRevision, inboxEnabled);
   const files = useConversationFileList(ws.files.conversation, ws.files.items, ws.files.checked);
   // A window can hide files above it. Only the whole transcript, or a window with no more, is complete.
-  const complete = ws.files.whole !== undefined || !ws.edges.older;
+  const complete = ws.files.whole !== undefined || (!ws.edges.older && !ws.edges.newer);
   const usageId = ws.viewed ?? activeConversation ?? (ws.calling ? ws.live : undefined);
   const usageEnabled =
     Boolean(usageId) && (auth === 'signed-in' || auth === 'none') && !ws.signInRequired;
