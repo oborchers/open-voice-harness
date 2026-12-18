@@ -36,6 +36,37 @@ Design for voice first. A user can speak, interrupt, hang up and return to the
 same work. Text shares that history. Keep external session management in the
 integration that owns those sessions.
 
+### Domain ownership and direction
+
+Core uses these ranks. A domain may import another domain only at a lower
+rank, including type imports. Domains at the same rank remain independent.
+Imports within one domain are allowed. Upward collaboration uses IDs and narrow
+ports owned by the consuming domain. Composition connects those ports.
+
+| Rank | Domain or role                       | Responsibility                                                                              |
+| ---- | ------------------------------------ | ------------------------------------------------------------------------------------------- |
+| 0    | kernel, contracts, generated, schema | Storage, transactions, event log, replay, cursors, idempotency, validation and shared types |
+| 1    | usage, access, settings, diagnostics | Costs and usage, authenticated senders, configuration and runtime failures                  |
+| 2    | conversation                         | Conversation, Viewed, Selected, transcript and typed interaction                            |
+| 3    | call                                 | Call, Connection and voice recovery                                                         |
+| 4    | request                              | Open requests, answers and Approval                                                         |
+| 5    | agent-task, tool-call                | Agent task and Result; Tool call and remote protocol tasks                                  |
+| 6    | message                              | Notice, Question, Delivery attempt, relevance and routing queries                           |
+| 7    | inbox                                | Cross-conversation views and read state                                                     |
+| 8    | composition                          | Domain assembly, shared transaction use cases and the Store facade                          |
+
+A Question is a delivered message linked to an open request. Request owns the
+answer and approval state. Inbox reads several domains, so it remains separate
+from message. These boundaries refine the original interaction terms to match
+the built product. They do not change those terms or the public contract.
+
+Each domain owns its records and write rules. Composition injects the central
+write command and shared transaction service. Domains never bypass that command.
+Store keeps its public facade while domain logic moves to its owners.
+See the [core domain map](docs/core-domains.md) for all module assignments,
+current migration exceptions and the distinction between target rules and
+checks enforced today.
+
 ### Conversation and call
 
 - **Conversation** means the durable thread in one working folder. Its public
