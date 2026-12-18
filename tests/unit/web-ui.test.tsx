@@ -3357,6 +3357,7 @@ const disconnectedCall = {
 
 function awaitingReload() {
   const app = fakes([narrowQuery]);
+  app.env.route.replace(`/c/${conversationId(1)}`);
   const make = app.ports.createCall;
   let update!: Parameters<typeof make>[0];
   app.ports.createCall = (changed) => {
@@ -3376,6 +3377,15 @@ function awaitingReload() {
 test('the reload prompt waits for call status and uses the remaining time from the server', async () => {
   const { app, show } = awaitingReload();
   const initial = Promise.withResolvers<CallStatus>();
+  const later = app.env.later;
+  let expire: (() => void) | undefined;
+  app.env.later = (work, delay) => {
+    if (!delay) return later(work, delay);
+    expire = work;
+    return () => {
+      expire = undefined;
+    };
+  };
   const timers = spyOn(app.env, 'later');
   app.ports.api.callStatus = () => initial.promise;
   await render(app);
@@ -3385,6 +3395,7 @@ test('the reload prompt waits for call status and uses the remaining time from t
 
   await push(() => initial.resolve({ call: disconnectedCall }));
   expect(named('Resume audio')).toBeDefined();
+  expect(dock().querySelector('[role=timer]')).toBeNull();
   expect(timers.mock.calls.some(([, delay]) => delay !== undefined && delay > 0)).toBe(false);
 
   app.ports.api.callStatus = () =>
@@ -3393,7 +3404,13 @@ test('the reload prompt waits for call status and uses the remaining time from t
   expect(
     timers.mock.calls.some(([, delay]) => delay !== undefined && delay > 3000 && delay <= 4000),
   ).toBe(true);
-  expect(page()).toContain('The call ended. Start a new call to continue.');
+  expect(dock().querySelector('[role=timer]')?.textContent).toBe('0:04 left');
+  await push(() => expire!());
+  expect(document.querySelector('[role=log]')?.textContent).toContain(
+    'The call ended. Start a new call to continue.',
+  );
+  expect(dock()).toBeNull();
+  expect(named('Resume conversation')).toBeDefined();
   expect(named('Resume audio')).toBeUndefined();
 });
 

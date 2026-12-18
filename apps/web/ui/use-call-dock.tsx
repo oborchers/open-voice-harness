@@ -13,11 +13,18 @@ import type { Workspace } from './workspace';
 type Reading = ReturnType<typeof useActiveCall>;
 
 function titledCall(reading: Reading, ws: Workspace): Reading {
-  const title = reading.call && ws.titleOf(reading.call.conversationId);
-  return reading.call && title
+  const { call } = reading;
+  if (
+    ws.state.status === 'resume_expired' &&
+    call?.reloadRemainingMs !== undefined &&
+    call.conversationId === ws.live
+  )
+    return { ...reading, call: null };
+  const title = call && ws.titleOf(call.conversationId);
+  return call && title
     ? {
         ...reading,
-        call: { ...reading.call, title: title.title, titleSource: title.titleSource! },
+        call: { ...call, title: title.title, titleSource: title.titleSource! },
       }
     : reading;
 }

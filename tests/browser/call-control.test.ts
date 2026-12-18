@@ -332,8 +332,8 @@ test('one tap resumes the same phone call after reloading the page', async () =>
   }
 }, 25_000);
 
-test('the phone offers a new call after the configured reload window expires', async () => {
-  const leaveSeconds = 5;
+test('the phone keeps the history visible while the reload countdown runs and after it expires', async () => {
+  const leaveSeconds = 7;
   const fixture = callFixture(leaveSeconds);
   try {
     const browser = await chromium.launch();
@@ -342,20 +342,39 @@ test('the phone offers a new call after the configured reload window expires', a
     await phone.getByRole('button', { name: 'Start conversation', exact: true }).tap();
     const dock = banner(phone);
     await dock.getByText('Listening', { exact: true }).waitFor();
+    const original = (await status(phone))!;
+    const line = 'Keep this line visible when the page reloads.';
+    fixture.live.say(line);
+    const history = phone.getByRole('log');
+    await history.getByText(line, { exact: true }).waitFor();
 
     await phone.reload();
     await dock.getByRole('button', { name: 'Resume audio', exact: true }).waitFor();
+    await history.getByText(line, { exact: true }).waitFor();
+    expect(await phone.getByRole('dialog').count()).toBe(0);
+    const historyBox = (await history.boundingBox())!;
+    expect(historyBox.y + historyBox.height).toBeLessThanOrEqual((await dock.boundingBox())!.y);
     const away = (await status(phone))!;
     expect(away.state).toBe('disconnected');
     expect(away.reloadRemainingMs!).toBeGreaterThan(0);
     expect(away.reloadRemainingMs!).toBeLessThanOrEqual(leaveSeconds * 1000);
-    await phone
+    const countdown = dock.getByRole('timer', { name: 'Time left to resume' });
+    await countdown.filter({ hasText: /0:0[1-7] left/ }).waitFor();
+    const first = (await countdown.textContent())!;
+    await countdown.filter({ hasNotText: first }).waitFor();
+    await history
       .getByText('The call ended. Start a new call to continue.', { exact: true })
       .waitFor();
-    expect(await dock.getByRole('button', { name: 'Resume audio', exact: true }).count()).toBe(0);
-    await phone.getByRole('button', { name: 'Resume conversation', exact: true }).waitFor();
-    expect(await status(phone)).toBeNull();
+    expect(await dock.count()).toBe(0);
+    expect(await history.getByText(line, { exact: true }).isVisible()).toBe(true);
     expect(fixture.live.connections).toBe(1);
+    const start = phone.getByRole('button', { name: 'Resume conversation', exact: true });
+    expect(await start.isVisible()).toBe(true);
+    await start.tap();
+    await dock.getByText('Listening', { exact: true }).waitFor();
+    const successor = (await status(phone))!;
+    expect(successor.conversationId).toBe(original.conversationId);
+    expect(successor.id).not.toBe(original.id);
   } finally {
     for (const close of fixture.cleanup) await close();
   }
