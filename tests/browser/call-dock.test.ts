@@ -142,6 +142,8 @@ test('the call dock keeps its keys, the history and the field in reach at every 
       }
       if (screenshots) await page.screenshot({ path: join(screenshots, `dock-${tag}.png`) });
       await dock(page).getByRole('button', { name: 'End call', exact: true }).click();
+      // The draft keeps the field's one action as Send; the phone key returns when it is empty.
+      await field.fill('');
       await page.getByRole('button', { name: 'Start call', exact: true }).waitFor();
       await page.close();
     }
