@@ -274,10 +274,12 @@ test('operator cleanup persists across devices and restart while one week of sou
     ).status,
   ).toBe(403);
 
-  const sourceBefore = await left.get(id);
+  let sourceBefore = await left.get(id);
   expect(await body(await f.hide(id))).toEqual({ id, hidden: true });
   expect(await body(await f.hide(id))).toEqual({ id, hidden: true });
   await verifyAfterCleanup(f, seeded, sourceBefore, 'Phone fixture');
+  sourceBefore = await left.get(id);
+  expect(sourceBefore.message.state).toBe('context_accepted');
   f.restart();
   await verifyAfterCleanup(f, seeded, sourceBefore, 'Desktop fixture');
   expect(f.runtime.store.conversations.selected(folder)).toBe(selected);
@@ -427,7 +429,12 @@ test('personal preferences synchronize across devices and restart without changi
     readState: 'unread',
     readRevision: 0,
   });
+  expect(await sender.get(id)).toEqual(original);
   await f.recall('shared_notices');
+  const accepted = await sender.get(id);
+  expect(accepted.message.state).toBe('context_accepted');
+  expect(accepted.attempts).toEqual(original.attempts);
+  expect(accepted.details.text).toBe(original.details.text);
   expect((await body<InboxDetail>(await f.lookup(id))).item.readState).toBe('read');
   expect(await count()).toMatchObject({ unreadCount: 1 });
   expect((await body<InboxItem>(await change(id, 'unread'))).readState).toBe('unread');
@@ -440,7 +447,7 @@ test('personal preferences synchronize across devices and restart without changi
   expect((await f.page('notice')).items[0]?.readState).toBe('unread');
   await change(question.message.id, 'read');
   expect((await sender.get(question.message.id)).message.state).not.toBe('answered');
-  expect(await sender.get(id)).toEqual(original);
+  expect(await sender.get(id)).toEqual(accepted);
   expect(await count()).toMatchObject({ unreadCount: 1 });
   expect(
     (
