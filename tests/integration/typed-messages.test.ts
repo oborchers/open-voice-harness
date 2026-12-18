@@ -196,15 +196,21 @@ test('typed context drops a notice replaced after the previous turn', async () =
         body: JSON.stringify({ sender: 'Worker', priority: 'silent', key: 'build', text }),
       });
       expect(response.status).toBe(200);
+      return ((await response.json()) as MessageView).message.id;
     };
-    await notify('Previous estimate.');
+    const previous = await notify('Previous estimate.');
+    const { preferences } = f.runtime.store.conversations.inbox;
+    expect(preferences.state(previous, 0)).toBe('unread');
     const first = await submit(f, 'What is the estimate?');
     await f.complete(first.id);
     expect(f.turns[0]!.summary?.text).toContain('Previous estimate.');
-    await notify('Updated estimate.');
+    expect(preferences.state(previous, 0)).toBe('read');
+    const updated = await notify('Updated estimate.');
+    expect(preferences.state(updated, 0)).toBe('unread');
     const second = await submit(f, 'What is the estimate now?');
     await f.complete(second.id);
     expect(f.turns[1]!.summary?.text).toContain('Updated estimate.');
+    expect(preferences.state(updated, 0)).toBe('read');
     expect(f.turns[1]!.summary?.text).not.toContain('Previous estimate.');
   } finally {
     f.close();

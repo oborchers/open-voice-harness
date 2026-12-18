@@ -3,6 +3,7 @@ import type { Store } from '@ovh/core';
 import type {
   ConversationAttachments,
   ExternalEnvelope,
+  MessageId,
   ModelAttachmentSource,
   ModelProvider,
   ModelTurn,
@@ -13,7 +14,7 @@ import type {
 const cacheCharacters = 512 * 1024;
 
 export class TypedContext {
-  private cached: { before: number; text: string; until: number } | undefined;
+  private cached: { before: number; text: string; until: number; quotes: MessageId[] } | undefined;
   constructor(
     private readonly options: {
       store: Store;
@@ -25,7 +26,7 @@ export class TypedContext {
   invalidate(): void {
     this.cached = undefined;
   }
-  private history(before: number): string {
+  private history(before: number) {
     const {
       session,
       store: { conversations },
@@ -35,9 +36,12 @@ export class TypedContext {
       this.cached && this.cached.before <= before && asOf < this.cached.until
         ? this.cached
         : undefined;
+    const quotes = [...(prefix?.quotes ?? [])];
     const history = [
       prefix?.text,
-      ...conversations.modelHistory.before(session, (prefix?.before ?? 1) - 1, before, asOf),
+      ...conversations.modelHistory.before(session, (prefix?.before ?? 1) - 1, before, asOf, (id) =>
+        quotes.push(id),
+      ),
     ]
       .filter(Boolean)
       .join(',');
@@ -46,20 +50,25 @@ export class TypedContext {
         ? {
             before,
             text: history,
+            quotes,
             until: prefix?.until ?? conversations.modelHistory.nextNoticeExpiry(session, asOf),
           }
         : undefined;
-    return [history, ...conversations.modelHistory.lateReplies(session, before)]
+    const text = [history, ...conversations.modelHistory.lateReplies(session, before)]
       .filter(Boolean)
       .join(',');
+    return { text, quotes };
   }
-  private summary(message: TypedMessage, before: number): ExternalEnvelope {
+  private summary(message: TypedMessage, before: number) {
     const { store, session } = this.options;
-    const history = this.history(before);
+    const { text, quotes } = this.history(before);
     const { summary } = store.conversation.read(session);
     const memory = summary === undefined ? '' : `,"summary":${JSON.stringify(summary)}`;
     const current = JSON.stringify(message.input);
-    return this.envelope(message.id, `{"history":[${history}]${memory},"current":${current}}`);
+    return {
+      summary: this.envelope(message.id, `{"history":[${text}]${memory},"current":${current}}`),
+      quotes,
+    };
   }
   private envelope(id: string, text: string): ExternalEnvelope {
     return storedExternalEnvelope({
@@ -92,13 +101,21 @@ export class TypedContext {
     const attachments = lazy
       ? undefined
       : sources.map(({ load, ...source }) => ({ ...source, data: load() }));
-    return (input: ModelTurn, signal: AbortSignal, onText: (delta: string) => void) => {
+    return async (input: ModelTurn, signal: AbortSignal, onText: (delta: string) => void) => {
+      const { summary, quotes } = this.summary(message, before);
       const turn = {
         ...input,
-        summary: this.summary(message, before),
+        summary,
         ...(attachments && { attachments }),
       };
-      return lazy ? lazy(turn, signal, onText, sources) : model.turn(turn, signal, onText);
+      const result = await (lazy
+        ? lazy(turn, signal, onText, sources)
+        : model.turn(turn, signal, onText));
+      store.markInboxRead(
+        session,
+        quotes.map((id) => ({ id, revision: 0 })),
+      );
+      return result;
     };
   }
 }

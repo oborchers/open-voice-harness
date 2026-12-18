@@ -49,12 +49,13 @@ export class InboxPreferences {
   markRead(id: string, revision: number): boolean {
     this.db
       .query(
-        `INSERT INTO inbox_read_preferences(record_id,revision,state) VALUES(?,?,'read')
+        `INSERT INTO inbox_read_preferences(record_id,revision,state)
+      SELECT id,?,'read' FROM records WHERE id=?
         ON CONFLICT(record_id) DO UPDATE SET revision=excluded.revision,state='read'
         WHERE inbox_read_preferences.revision<excluded.revision
           OR (inbox_read_preferences.revision=excluded.revision AND inbox_read_preferences.state='unknown')`,
       )
-      .run(id, revision);
+      .run(revision, id);
     return (this.db.query('SELECT changes() AS total').get() as { total: number }).total > 0;
   }
 

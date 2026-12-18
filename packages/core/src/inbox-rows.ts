@@ -1,17 +1,18 @@
 import { InboxPreferences } from './inbox-preferences';
-import { voiceBlockText, voiceBlocks, voiceContributionId } from './contracts';
+import { parseId, voiceBlockText, voiceBlocks, voiceContributionId } from './contracts';
 import type {
   Attempt,
   CallId,
   DatabasePort,
   Message,
   MessageId,
+  MessageView,
   NoticeValidity,
   SessionId,
   TaskId,
   TranscriptEntry,
 } from './contracts';
-import { outcomesQuery, questionsQuery, noticesQuery } from './inbox-queries';
+import { outcomesQuery, questionsQuery, noticesQuery, outcomes } from './inbox-queries';
 import type { InboxLookup as Lookup } from './inbox-queries';
 export { inboxPageSize } from './inbox-queries';
 import { transcriptInputId, transcriptProviderGen, transcriptUserVoice } from './sqlite-schema';
@@ -88,6 +89,35 @@ export class InboxRows {
       return;
     const block = voiceBlocks(fragments).get(first.sequence);
     if (block?.length === fragments.length) return voiceBlockText(block);
+  }
+
+  outcomeRevision(session: SessionId, id: TaskId | CallId, message?: MessageId) {
+    // A task notice snapshots the task before this message's transcript entry. A tool
+    // reply is itself the outcome. Both links survive retries and newer revisions.
+    const filter = !message
+      ? ''
+      : id.startsWith('task_')
+        ? `AND t.sequence < (SELECT sequence FROM transcript
+          WHERE session_id=t.session_id AND json_extract(value,'$.messageId')=? LIMIT 1)`
+        : "AND json_extract(t.value,'$.messageId')=?";
+    const row = this.db
+      .query(
+        `SELECT max(t.sequence) AS revision FROM transcript t INDEXED BY transcript_inbox_outcomes
+        JOIN records r ON r.id=coalesce(json_extract(t.value,'$.taskId'),
+          json_extract(t.value,'$.toolEvent.callId')) AND r.session_id=t.session_id
+        WHERE t.session_id=? AND r.id=? AND (${outcomes}) ${filter}`,
+      )
+      .get(session, id, ...(message ? [message] : [])) as { revision: number | null };
+    return row.revision === null ? undefined : { id, revision: row.revision };
+  }
+
+  deliveryRead({ message, details }: MessageView) {
+    if (details.principal !== 'runtime') return { id: message.id, revision: 0 };
+    const origin = details.originId;
+    if (origin?.startsWith('task_') || origin?.startsWith('call_')) {
+      const id = parseId(origin.startsWith('task_') ? 'task' : 'call', origin);
+      return this.outcomeRevision(message.sessionId, id, message.id);
+    }
   }
 
   outcomes(input: Lookup): OutcomeRow[] {

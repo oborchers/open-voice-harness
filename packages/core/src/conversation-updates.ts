@@ -26,13 +26,15 @@ export function conversationUpdates(messages: Messages, inputs: PendingInputs) {
       return { since: end?.time ?? null, results, openQuestions: pending.length };
     }
     if (id) return questionDetail(messages, pending, id, start);
-    return page(
+    const result = page(
       pending.slice(start, start + pageSize + 1).map((input) => ({
         ...questionTarget(messages, input),
         preview: textPage(input.question, 0, 160).text,
       })),
       start,
     );
+    markMessages(messages, result.items);
+    return result;
   };
 }
 
@@ -51,7 +53,20 @@ function outcomes(
     limit: pageSize + 1,
     offset,
   });
-  const result = { since: end?.time ?? null, ...page(items, offset) };
+  store.markInboxRead(
+    sessionId,
+    items.slice(0, pageSize).map((item) => ({
+      id: 'taskId' in item ? item.taskId : item.callId,
+      revision: item.sequence,
+    })),
+  );
+  const result = {
+    since: end?.time ?? null,
+    ...page(
+      items.map(({ sequence: _revision, ...item }) => item),
+      offset,
+    ),
+  };
   if (view === 'history') return result;
   const counts = store.outcomes.counts(sessionId, end?.sequence ?? null);
   const count = Object.values(counts).reduce(
@@ -70,6 +85,7 @@ function questionDetail(messages: Messages, pending: PendingInput[], id: string,
     .find((item) => item.target.id === id);
   if (!found) throw new InputError('Question is not open in this conversation');
   const { target, input } = found;
+  markMessages(messages, [target]);
   return {
     ...target,
     ...readText(input.question, offset),
@@ -135,6 +151,7 @@ function notices(
         ? describe(record as Message)
         : undefined;
     if (!item) throw new InputError('Notice is unavailable in this conversation');
+    markMessages(messages, [item.reference]);
     return { asOf, ...item.reference, ...readText(item.details.text, start) };
   }
   const tasks = new Set<string>();
@@ -151,7 +168,23 @@ function notices(
       }
       return [{ ...item.reference, preview: textPage(item.details.text, 0, 160).text }];
     });
-  return { asOf, ...page(items.slice(start, start + pageSize + 1), start) };
+  const result = page(items.slice(start, start + pageSize + 1), start);
+  markMessages(messages, result.items);
+  return { asOf, ...result };
+}
+
+function markMessages(messages: Messages, items: readonly { id: string }[]) {
+  const { store, sessionId } = messages.ports;
+  store.markInboxRead(
+    sessionId,
+    items.flatMap(({ id }) => {
+      const record = store.record(id);
+      const details = id.startsWith('msg_') ? readMessageData(record?.data) : undefined;
+      return details?.principal !== undefined && details.principal !== 'runtime'
+        ? [{ id, revision: 0 }]
+        : [];
+    }),
+  );
 }
 
 function page<T>(items: T[], offset: number) {

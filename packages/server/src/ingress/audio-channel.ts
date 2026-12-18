@@ -111,7 +111,7 @@ export class AudioChannel {
     try {
       const claim = store.claimVoice(sessionId, expected, { ...control, resumeOnly }, digest);
       // A new connection starts with sound on. The browser repeats it while it is off.
-      store.resultReading.resetSound(sessionId);
+      store.voice.resetSound(sessionId);
       return claim;
     } catch (error) {
       const unavailable = error instanceof Conflict && error.message === 'resume_unavailable';
@@ -215,7 +215,7 @@ export class AudioChannel {
   private sound(link: ClientLink, off: boolean): void {
     const { store, sessionId, lease } = this.options;
     if (link !== lease.current) throw new AudioFrameError('Control before hello');
-    store.resultReading.setSound(sessionId, off);
+    store.voice.setSound(sessionId, off);
     store.recordEvent(sessionId, 'playback.sound', { type: 'sound', off });
   }
 

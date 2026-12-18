@@ -58,7 +58,6 @@ import { agentTranscript, callTranscript } from './tool-transcript';
 import { eventCount, snapshotVersions } from './event-versions';
 import { ConversationOutcomes } from './conversation-outcomes';
 import { MessageAccess } from './message-access';
-import { ResultReading } from './result-reading';
 
 export class Conflict extends Error {}
 export class CursorExpired extends Error {}
@@ -79,7 +78,6 @@ export class Store {
   readonly textModels: ConversationTextModels;
   readonly textEfforts: ConversationTextEfforts;
   readonly messageAccess: MessageAccess;
-  readonly resultReading: ResultReading;
   readonly acpOutput: AcpOutput;
   readonly remoteMcp: RemoteMcpJournal;
   readonly outcomes: ConversationOutcomes;
@@ -101,7 +99,6 @@ export class Store {
     this.textModels = new ConversationTextModels(db);
     this.textEfforts = new ConversationTextEfforts(db);
     this.messageAccess = new MessageAccess(db);
-    this.resultReading = new ResultReading(db, this.conversations.inbox.preferences, clock);
     this.conversation = new ConversationMemory(db, clock);
     this.voice = new VoiceState(db, clock);
     this.acpOutput = new AcpOutput(db);
@@ -435,9 +432,20 @@ export class Store {
         this.conversation.append(id, input.role, input.text);
       }
       this.append(session, 'conversation.transcript', 'runtime', [id], entry);
-      if (this.resultReading.changesInbox(id, entry))
+      if (entry.toolEvent?.kind === 'agent_result' || entry.toolEvent?.kind === 'task_reply')
         this.append(session, 'inbox.changed', 'runtime', [], {});
       return entry;
+    });
+  }
+  /** Record just the revisions provided to the model, preserving explicit read preferences. */
+  markInboxRead(session: SessionId, entries: readonly { id: string; revision: number }[]): void {
+    if (!entries.length) return;
+    this.transaction(() => {
+      const { preferences } = this.conversations.inbox;
+      let changed = false;
+      for (const { id, revision } of entries)
+        changed = preferences.markRead(id, revision) || changed;
+      if (changed) this.recordEvent(session, 'inbox.changed', {});
     });
   }
   markTranscript(

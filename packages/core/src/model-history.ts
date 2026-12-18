@@ -140,7 +140,13 @@ export class ModelHistory {
         .get(id, providerGen),
     );
   }
-  *before(id: SessionId, after: number, before: number, asOf: number): Iterable<string> {
+  *before(
+    id: SessionId,
+    after: number,
+    before: number,
+    asOf: number,
+    onQuote?: (id: MessageId) => void,
+  ): Iterable<string> {
     const history = this.db.query(`SELECT sequence,model_value,
       CASE WHEN json_extract(value,'$.role')='agent' THEN json_extract(value,'$.messageId') END AS message_id
       FROM transcript WHERE session_id=? AND sequence>? AND sequence<? ${modelVisible}
@@ -153,6 +159,7 @@ export class ModelHistory {
         const { text } = JSON.parse(row.model_value) as { text: string };
         const external = this.messageQuote(id, row.message_id, text, undefined, asOf);
         if ((external?.validity ?? 'current') !== 'current') return '';
+        if (external?.kind === 'notify' || external?.kind === 'ask') onQuote?.(row.message_id);
         return external ? JSON.stringify({ role: 'agent', external }) : row.model_value;
       },
     );

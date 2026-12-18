@@ -322,7 +322,7 @@ test('the sound control reaches the result reading, and a new call starts with s
   const c = f.client();
   f.hello(c);
   const since = f.time.clock.now();
-  const silenced = () => f.store.resultReading.silencedSince(f.state().id, since);
+  const silenced = () => f.store.voice.silencedSince(f.state().id, since);
   expect(silenced()).toBe(false);
   control(f, c, { type: 'sound', off: true });
   expect(silenced()).toBe(true);
@@ -331,7 +331,7 @@ test('the sound control reaches the result reading, and a new call starts with s
   control(f, c, { type: 'sound', off: false });
   expect(silenced()).toBe(true);
   f.time.advance(1);
-  expect(f.store.resultReading.silencedSince(f.state().id, f.time.clock.now())).toBe(false);
+  expect(f.store.voice.silencedSince(f.state().id, f.time.clock.now())).toBe(false);
   control(f, c, { type: 'sound', off: true });
   expect(silenced()).toBe(true);
   // Any new connection of the client starts with sound on, until the client says otherwise.

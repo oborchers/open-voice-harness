@@ -122,7 +122,9 @@ export class RemoteMcpTasks implements McpTaskPort {
   detail(callId: string, offset: number): JsonValue {
     const task = this.current(callId);
     if (!task) return { status: 'unavailable' };
-    return { task: taskView(callId, task), result: this.result(callId, offset) ?? null };
+    const result = this.result(callId, offset) ?? null;
+    if (result === null) this.markResultRead(callId);
+    return { task: taskView(callId, task), result };
   }
   async cancel(callId: string): Promise<JsonValue> {
     const task = this.open(callId)?.task;
@@ -141,12 +143,18 @@ export class RemoteMcpTasks implements McpTaskPort {
     if (result === undefined) return;
     const json = JSON.stringify(result);
     const { end, text } = textPage(json, offset, resultPageSize);
+    this.markResultRead(callId);
     return {
       resultId: callId,
       output: text,
       total: json.length,
       nextOffset: end < json.length ? end : null,
     };
+  }
+  private markResultRead(callId: string): void {
+    const { store, sessionId } = this.options;
+    const entry = store.conversations.inbox.outcomeRevision(sessionId, parseId('call', callId));
+    if (entry) store.markInboxRead(sessionId, [entry]);
   }
   resultSource(callId: string): string | undefined {
     const task = this.current(callId);
