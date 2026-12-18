@@ -226,12 +226,12 @@ test('a reminder waits for outputEnded without starting another deadline', () =>
   try {
     f.ask();
     f.say();
-    f.refresh.event({ type: 'outputStarted', providerGen: 0 });
+    f.refresh.event({ type: 'outputStarted', providerGen: 0, observation: 'observed' });
     f.time.advance(5000);
     expect(f.injected).toEqual([]);
-    f.refresh.event({ type: 'outputEnded', providerGen: 0 });
+    f.refresh.event({ type: 'outputEnded', providerGen: 0, observation: 'observed' });
     expect(f.injected).toHaveLength(1);
-    f.refresh.event({ type: 'outputEnded', providerGen: 0 });
+    f.refresh.event({ type: 'outputEnded', providerGen: 0, observation: 'observed' });
     expect(f.injected).toHaveLength(1);
   } finally {
     f.done();

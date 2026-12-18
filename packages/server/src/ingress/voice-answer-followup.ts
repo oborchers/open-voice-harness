@@ -23,6 +23,7 @@ export class VoiceAnswerFollowup {
   private pending: string[] = [];
   private due = false;
   private output = false;
+  private playback = false;
   private userTurn = false;
   private userTranscriptAt = '';
   private userProviderEventId: string | null = null;
@@ -72,7 +73,9 @@ export class VoiceAnswerFollowup {
       (event.type === 'transcript' && event.role === 'assistant')
     )
       this.userTurn = false;
-    if (event.type !== 'transcript' || event.role !== 'user' || !event.text.trim()) return;
+    if (event.type === 'transcript' && event.role === 'user' && event.text.trim()) this.arm(event);
+  }
+  private arm(event: Extract<LiveEvent, { type: 'transcript' }>): void {
     const { live, profile, scheduler, store } = this.options;
     this.userTranscriptAt = new Date(store.voice.now()).toISOString();
     this.userProviderEventId = event.providerEventId ?? null;
@@ -95,8 +98,8 @@ export class VoiceAnswerFollowup {
     if (event.sessionId !== this.options.sessionId) return;
     const data = object(event.data);
     if (event.type === 'playback.media_output' && data['providerGen'] === this.generation) {
-      this.output = data['playing'] === true;
-      if (!this.output) this.flush();
+      this.playback = data['playing'] === true;
+      if (!this.playback) this.flush();
     }
     if (
       event.type !== 'tool.requested' ||
@@ -114,7 +117,13 @@ export class VoiceAnswerFollowup {
   private flush(): void {
     const { store, sessionId, live, profile } = this.options;
     if (store.session(sessionId).providerGen !== this.generation) return this.close();
-    if (!this.due || this.output || live.immediateWork || store.voice.hasLiveCalls(sessionId))
+    if (
+      !this.due ||
+      this.output ||
+      this.playback ||
+      live.immediateWork ||
+      store.voice.hasLiveCalls(sessionId)
+    )
       return;
     const remaining = this.questions().filter((id) => this.pending.includes(id));
     this.clear();
@@ -149,6 +158,6 @@ export class VoiceAnswerFollowup {
     this.unsubscribe?.();
     this.unsubscribe = undefined;
     this.clear();
-    this.output = this.userTurn = false;
+    this.output = this.playback = this.userTurn = false;
   }
 }
