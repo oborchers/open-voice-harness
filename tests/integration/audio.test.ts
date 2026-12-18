@@ -13,6 +13,7 @@ import type { AudioWelcome, AudioPacket, AgentEvent } from '@ovh/core/contracts'
 import { fitsAppend } from '../../packages/live/src/gpt-injection';
 import { gptSockets } from '../live/transport';
 import { scheduler } from '../../packages/server/src/platform/provider';
+import { virtualTime } from '../unit/time';
 import { fixture as relayFixture } from '../unit/relay-fixture';
 import { listen } from '../../packages/server/src/platform/listener';
 import { provider as gptPeer } from './live-tool-helper';
@@ -327,7 +328,7 @@ test('platform gracefully closes a provider with bounded fallback when no close 
 }, 4000);
 test('provider WebSocket classifies real HTTP upgrade rejection separately from a server outage', async () => {
   process.env['OVH_TEST_LIVE_CREDENTIAL'] = 'nonfunctional-test-value';
-  for (const status of [401, 403, 404, 503]) {
+  for (const status of [400, 401, 403, 404, 422, 408, 409, 429, 500, 503]) {
     const peer = Bun.serve({
       hostname: '127.0.0.1',
       port: 0,
@@ -342,7 +343,7 @@ test('provider WebSocket classifies real HTTP upgrade rejection separately from 
           error: resolve,
         });
       });
-      expect(failure).toBe(status < 500 ? 'rejected' : undefined);
+      expect(failure).toBe([400, 401, 403, 404, 422].includes(status) ? 'rejected' : undefined);
     } finally {
       await peer.stop(true);
     }
@@ -865,5 +866,72 @@ test.each([false, true])(
     expect(peer.requests.filter((request) => request['type'] === 'session.start')).toHaveLength(
       active ? 2 : 1,
     );
+  },
+);
+
+test.each([400, 401, 403, 404, 422, 408, 429, 500, 503])(
+  'HTTP %s upgrades stop on rejection or recover with increasing delays',
+  async (status) => {
+    process.env['OVH_TEST_LIVE_CREDENTIAL'] = 'nonfunctional-test-value';
+    const time = virtualTime();
+    let attempts = 0;
+    const peer = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch(request, server) {
+        if (++attempts <= 2) return new Response(null, { status });
+        if (server.upgrade(request)) return;
+        return new Response(null, { status: 400 });
+      },
+      websocket: {
+        message(socket, raw) {
+          if ((JSON.parse(String(raw)) as { type: string }).type === 'session.start')
+            socket.send(JSON.stringify({ type: 'session.started' }));
+        },
+      },
+    });
+    cleanup.push(() => {
+      void peer.stop(true);
+    });
+    const runtime = start(options(true), {
+      liveSockets: gptSockets('OVH_TEST_LIVE_CREDENTIAL', `ws://127.0.0.1:${peer.port}`),
+      liveScheduler: time.scheduler,
+    });
+    cleanup.push(() => runtime.close());
+    const client = browser(runtime.url);
+    await client.opened;
+    client.socket.send(JSON.stringify({ type: 'hello', version: 1 }));
+    expect(await client.next()).toMatchObject({ type: 'welcome' });
+    const until = async (type: string, reason?: string) => {
+      for (;;) {
+        const event = (await client.next()) as { type: string; reason?: string };
+        if (event.type === type && (!reason || event.reason === reason)) return;
+      }
+    };
+    if ([400, 401, 403, 404, 422].includes(status)) {
+      await client.closed;
+      expect(attempts).toBe(1);
+      time.advance(1000);
+      expect(attempts).toBe(1);
+      return;
+    }
+    await until('connection', 'reconnecting');
+    expect(attempts).toBe(1);
+    time.advance(249);
+    expect(attempts).toBe(1);
+    time.advance(1);
+    await until('connection', 'provider_generation');
+    await until('connection', 'reconnecting');
+    expect(attempts).toBe(2);
+    time.advance(499);
+    expect(attempts).toBe(2);
+    time.advance(1);
+    await until('ready');
+    expect(attempts).toBe(3);
+    expect(client.socket.readyState).toBe(WebSocket.OPEN);
+    expect(runtime.store.events(0).filter((event) => event.type === 'call.started')).toHaveLength(
+      1,
+    );
+    expect(runtime.store.events(0).some((event) => event.type === 'call.ended')).toBe(false);
   },
 );

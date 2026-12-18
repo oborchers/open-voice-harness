@@ -561,8 +561,11 @@ their active rate. Token-priced adapters use reported token usage. Dispatcher
 and tool charges are outside the Live estimate.
 
 Transient provider loss retries with delays that increase from about 250 ms
-to 30 seconds. The delays include random variation. HTTP 4xx handshake
-responses end the connection attempt with a provider rejection message.
+to 30 seconds. The delays include random variation. WebSocket handshakes and
+WebRTC session requests share the same classification: HTTP 400, 401, 403,
+404 and 422 end the attempt with a provider rejection message. HTTP 408, 429
+and 5xx use the existing recovery path with increasing delays. Other HTTP
+failures remain recoverable, as in WebRTC.
 `recovery.renewalMinSeconds` adds optional spacing between sessions, with zero
 as the default. `recovery.maxRenewals` can cap consecutive renewals. Omitting
 it allows continuing recovery. `idle.maxWakesPerHour` can cap wakes separately,

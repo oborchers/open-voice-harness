@@ -1,6 +1,6 @@
 import { diagnosticMessage, redactDiagnostic } from '@ovh/core/contracts';
 import { rememberDiagnosticSecret } from './diagnostic-secrets';
-import { LiveConnectionRejected } from '@ovh/core/contracts';
+import { LiveConnectionRejected, liveHttpRejected } from '@ovh/core/contracts';
 import type {
   LiveAuthorization,
   LiveHttpRequest,
@@ -108,7 +108,7 @@ function openSocket(options: LiveSocketOptions, events: LiveSocketEvents, key: s
       event instanceof ErrorEvent ? redactDiagnostic(event.message, [key]) : 'WebSocket error';
     const match = /Expected 101 status code: (\d{3})$/.exec(message);
     const status = match ? Number(match[1]) : undefined;
-    events.error(status && status >= 400 && status < 500 ? 'rejected' : undefined, {
+    events.error(status !== undefined && liveHttpRejected(status) ? 'rejected' : undefined, {
       message,
       ...(status === undefined ? {} : { status }),
     });

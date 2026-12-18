@@ -196,3 +196,8 @@ export interface RegisteredLiveAdapter {
 
 /** Credentials, configuration or a protocol handshake were definitively rejected. */
 export class LiveConnectionRejected extends Error {}
+
+/** Only definitive request, credential and endpoint failures stop live recovery. */
+export function liveHttpRejected(status: number): boolean {
+  return [400, 401, 403, 404, 422].includes(status);
+}
