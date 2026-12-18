@@ -37,6 +37,7 @@ import {
 import type { Fakes } from './web-fakes';
 import { ApiError } from '../../apps/web/platform/api';
 import { microphoneKey } from '../../apps/web/platform/microphones';
+import { money } from '../../apps/web/ui/usage-display';
 import { settingSource } from '../../apps/web/ui/setting-source';
 
 afterAll(unregisterDom);
@@ -334,6 +335,11 @@ test('call cost shows the total and at most three lines, without gaps or details
   await push(app.env.tick);
   expect(document.querySelector('[aria-label="Total cost"]')?.textContent).toBe('Unavailable');
   expect(document.querySelector('[aria-label="Cost lines"]')).toBeNull();
+});
+
+test('a price below the smallest unit is shown as a bound, not as zero', () => {
+  expect(money(0.0000001).replace(/\s/g, ' ')).toBe('< USD 0.000001');
+  expect(money(0).replace(/\s/g, ' ')).toBe('USD 0.00');
 });
 
 test('the call dock keeps microphone, sound, warnings and input with their owner', async () => {
