@@ -232,6 +232,44 @@ test('worklet output is sent only after the local hearing-test opt-in', async ()
   }
 });
 
+test('the sound key reaches the worklet and the server, repeats after a new connection and drops hearing evidence while off', async () => {
+  const f = fixture();
+  const controls: AudioControl[] = [];
+  const device = new BrowserDevice(
+    { ...f.events, control: (event) => controls.push(event) },
+    f.environment,
+  );
+  await device.prepare();
+  try {
+    await device.configure({ ...welcome, hearingCapture: true });
+    const sounds = () => controls.filter((control) => control.type === 'sound');
+    // A call that starts with sound on tells the server nothing.
+    expect(sounds()).toEqual([]);
+    device.setSound(true);
+    expect(f.controls.at(-1)).toMatchObject({ type: 'sound', off: true });
+    expect(sounds()).toMatchObject([{ type: 'sound', off: true }]);
+    f.emit({
+      type: 'hearing-output',
+      pcm: Uint8Array.of(0, 32),
+      frame: 24000,
+      rate: 24000,
+      progress: undefined,
+    });
+    expect(controls.filter((control) => control.type === 'hearing_pcm')).toHaveLength(0);
+    // The next connection configures the device again and repeats the state while it is off.
+    await device.configure({ ...welcome, hearingCapture: true });
+    expect(sounds()).toHaveLength(2);
+    expect(f.controls.filter((control) => control.type === 'sound')).toHaveLength(2);
+    device.setSound(false);
+    expect(f.controls.at(-1)).toMatchObject({ type: 'sound', off: false });
+    expect(sounds().at(-1)).toMatchObject({ type: 'sound', off: false });
+    await device.configure({ ...welcome, hearingCapture: true });
+    expect(sounds()).toHaveLength(3);
+  } finally {
+    await device.close();
+  }
+});
+
 test('one context and one stream feed the worklet, Silero, earcons and actual device diagnostics', async () => {
   const f = fixture();
   const device = new BrowserDevice(f.events, f.environment);

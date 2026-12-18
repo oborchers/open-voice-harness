@@ -141,3 +141,15 @@ test('paused audio keeps the sound state and warns before the sound note', () =>
     label: 'Audio paused. Tap to resume your call.',
   });
 });
+
+test('the sound note stays visible while the connection restores or the call connects', () => {
+  expect(
+    dockState(input({ soundOff: true }, { phase: 'reconnecting' }), reading({ call: reported() })),
+  ).toMatchObject({ note: 'Sound off', warn: true });
+  expect(
+    dockState(input({ soundOff: true }, { phase: 'starting' }), reading({ call: reported() })),
+  ).toMatchObject({ note: 'Sound off' });
+  expect(dockState(input({ soundOff: true }, { audioInterrupted: true }), reading())).toMatchObject(
+    { audio: 'paused', note: 'Sound off' },
+  );
+});

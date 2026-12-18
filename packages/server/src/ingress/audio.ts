@@ -246,8 +246,6 @@ export class VoiceRelay implements AudioRelay {
     if (!this.started || link !== this.options.lease.current)
       throw new AudioFrameError('Control before hello');
     if (control.type === 'finish') return this.finish('user_ended', 'receive.control.finish');
-    // The sound key is a state of this call and client link, whichever provider generation runs.
-    if (control.type === 'sound') return this.sound(control);
     const g = controlGeneration(control);
     if (
       !this.options.store.accepts(this.session.id, {
@@ -272,13 +270,6 @@ export class VoiceRelay implements AudioRelay {
       this.recordControl(control);
       if (control.type === 'receipt') this.receipt(control.progress);
     }
-  }
-  /** The sound key is a call state, not playback evidence, so no playback epoch gates it. */
-  private sound(control: Extract<AudioControl, { type: 'sound' }>): void {
-    const { store } = this.options;
-    store.resultReading.setSound(this.session.id, control.off);
-    this.turnPlayback.sound(control.off);
-    store.recordEvent(this.session.id, 'playback.sound', control);
   }
   private receipt(progress: Extract<AudioControl, { type: 'receipt' }>['progress']): void {
     if (progress.samplePosition !== undefined) this.buffer.acknowledge(progress.samplePosition);
@@ -316,11 +307,7 @@ export class VoiceRelay implements AudioRelay {
       this.options.digest,
     );
     if (!claim) return;
-    if (newStart) {
-      this.recovery.reset();
-      this.options.store.resultReading.resetSound(this.session.id);
-      this.turnPlayback.sound(false);
-    }
+    if (newStart) this.recovery.reset();
     if (!this.claimed) this.options.callLifecycle?.startCall();
     if (this.claimed && !claim.resumed) {
       this.options.store.voice.detached(this.session.id);

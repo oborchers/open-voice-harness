@@ -213,7 +213,28 @@ test('the sound key turns the output off and on and leaves the microphone alone'
       const page = await browser.newPage({ baseURL: runtime.url, viewport: size });
       page.setDefaultTimeout(7500);
       await page.addInitScript(simulatedAudio);
+      // Record what the page sends to the server, to see that the sound key reaches it.
+      await page.addInitScript(() => {
+        const sent: string[] = [];
+        Object.assign(window, { sentControls: sent });
+        const send = Object.getOwnPropertyDescriptor(WebSocket.prototype, 'send')!.value as (
+          this: WebSocket,
+          data: string,
+        ) => void;
+        WebSocket.prototype.send = function (data: string) {
+          if (typeof data === 'string') sent.push(data);
+          return send.call(this, data);
+        };
+      });
       await start(page);
+      const sounds = () =>
+        page.evaluate(() =>
+          (window as unknown as { sentControls: string[] }).sentControls
+            .map((raw) => JSON.parse(raw) as { type: string; off?: boolean })
+            .filter((control) => control.type === 'sound')
+            .map((control) => control.off),
+        );
+      expect(await sounds()).toEqual([]);
       const tag = `${size.width}x${size.height}`;
       const off = dock(page).getByRole('button', { name: 'Turn sound off', exact: true });
       expect(await off.getAttribute('aria-pressed')).toBe('false');
@@ -224,6 +245,7 @@ test('the sound key turns the output off and on and leaves the microphone alone'
       const on = dock(page).getByRole('button', { name: 'Turn sound on', exact: true });
       expect(await on.getAttribute('aria-pressed')).toBe('true');
       await dock(page).getByRole('status').getByText('Sound off').waitFor();
+      expect(await sounds()).toEqual([true]);
       const mic = dock(page).getByRole('button', { name: 'Mute microphone', exact: true });
       expect(await mic.getAttribute('aria-pressed')).toBe('false');
       expect(await dock(page).getByRole('button', { name: 'Resume audio' }).count()).toBe(0);
@@ -243,6 +265,7 @@ test('the sound key turns the output off and on and leaves the microphone alone'
       expect(await on.getAttribute('aria-pressed')).toBe('true');
       await on.click();
       await dock(page).getByRole('button', { name: 'Turn sound off', exact: true }).waitFor();
+      expect(await sounds()).toEqual([true, false]);
       await dock(page).getByRole('button', { name: 'End call', exact: true }).click();
       await page.getByRole('button', { name: 'Resume conversation', exact: true }).waitFor();
       await page.close();

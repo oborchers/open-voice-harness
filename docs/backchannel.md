@@ -356,9 +356,15 @@ began, no spoken answer counts as heard: the player and the RTC counters do not 
 the silenced samples as rendered, and the inbox does not mark a result as read through
 either path of read-on-delivery (the delivery attempt that began playing, and the first
 spoken answer after an `agent_result` retrieval). A typed answer still counts, because it
-appears on screen. The server forgets the state when a new call starts. If the server
+appears on screen. The same holds for the rendering evidence of a turn: a turn that played
+while the sound was off, at any time, is never confirmed as played in the transcript. The
+state belongs to the client link and is not checked against provider generations. Every
+new connection of the client, including a reload or a second tab, starts with the sound on,
+and the browser repeats `sound` while it is off after every connection. If the server
 restarts while the sound is off, results can count as read until the browser repeats the
-state on its next connection.
+state on its next connection. A spoken answer that began with the sound on counts as read
+even if the person turns the sound off during it, as the rule for read-on-delivery is
+deliberately generous at the start of the answer.
 
 A pending delivery can collect evidence for as long as it remains active.
 A confirmed manual stop suppresses automatic delivery. The transcript and

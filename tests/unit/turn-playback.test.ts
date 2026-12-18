@@ -2,9 +2,11 @@ import { test, expect } from 'bun:test';
 import type { LiveEvent, PlaybackProgress } from '@ovh/core/contracts';
 import { TurnPlayback } from '../../packages/server/src/ingress/turn-playback';
 import { harness } from './helpers';
+import { virtualTime } from './time';
 
 function fixture() {
-  const h = harness();
+  const time = virtualTime();
+  const h = harness(undefined, time.clock);
   const id = h.store.create('/test').id;
   const session = h.store.snapshot(id).session;
   const playback = new TurnPlayback(h.store, id);
@@ -47,7 +49,7 @@ function fixture() {
       providerGen,
     });
   const hearing = () => h.store.conversations.history(id).map((entry) => entry.hearing);
-  return { ...h, id, session, playback, turn, receipt, append, hearing };
+  return { ...h, time, id, session, playback, turn, receipt, append, hearing };
 }
 test('complete turn rendering updates every correlated fragment durably without duplicating text or history', () => {
   const f = fixture();
@@ -235,15 +237,20 @@ test('six Gemini hearing-test ranges can finish with quiet trimming and no lost 
 test('a turn that played with the sound off, now or at any time, is never confirmed as played', () => {
   for (const when of ['before', 'during', 'pending'] as const) {
     const f = fixture();
+    const sound = (off: boolean) => {
+      f.time.advance(1);
+      f.store.resultReading.setSound(f.id, off);
+      f.time.advance(1);
+    };
     f.append();
-    if (when === 'before') f.playback.sound(true);
+    if (when === 'before') sound(true);
     f.playback.audio(f.session);
     if (when === 'during') {
-      f.playback.sound(true);
-      f.playback.sound(false);
+      sound(true);
+      sound(false);
     }
     f.playback.turn(f.turn);
-    if (when === 'pending') f.playback.sound(true);
+    if (when === 'pending') sound(true);
     f.playback.receipt(f.receipt);
     expect(f.hearing()).toEqual(['uncertain']);
     f.db.close();
@@ -253,8 +260,10 @@ test('a turn that played with the sound off, now or at any time, is never confir
 test('a turn after the sound is on again is confirmed as played', () => {
   const f = fixture();
   f.append();
-  f.playback.sound(true);
-  f.playback.sound(false);
+  f.store.resultReading.setSound(f.id, true);
+  f.time.advance(1);
+  f.store.resultReading.setSound(f.id, false);
+  f.time.advance(1);
   f.playback.audio(f.session);
   f.playback.turn(f.turn);
   f.playback.receipt(f.receipt);

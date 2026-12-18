@@ -9,6 +9,7 @@ import { connectBrowser, browserScheduler } from './network';
 import { unmuteSettleMs } from './mobile-call';
 import type { MobileCall } from './mobile-call';
 import { callResume } from './call-resume';
+import { CallKeys } from './call-keys';
 
 export interface Call {
   /** Runs in the user's tap. The conversation is selected after microphone permission. */
@@ -82,12 +83,28 @@ const diagnosticEvents: NonNullable<ClientPorts['diagnosticEvents']> = (record) 
   };
 };
 
-const voiceClient: ClientFactory = (
-  status,
-  claim,
-  { mobile, record, microphone, audioOutput, health, output, context },
-) =>
-  new VoiceClient({
+const voiceClient: ClientFactory = (status, claim, effects) => {
+  let device: BrowserDevice | undefined;
+  const client = browserClient(status, claim, effects, (opened) => (device = opened));
+  // The sound key belongs to the device. The client only starts and ends the call.
+  return Object.assign(client, { setSound: (off: boolean) => device?.setSound(off) });
+};
+
+function browserClient(
+  status: Parameters<ClientFactory>[0],
+  claim: Parameters<ClientFactory>[1],
+  {
+    mobile,
+    record,
+    microphone,
+    audioOutput,
+    health,
+    output,
+    context,
+  }: Parameters<ClientFactory>[2],
+  opened: (device: BrowserDevice) => void,
+): VoiceClient {
+  return new VoiceClient({
     status,
     startFailure,
     diagnosticEvents,
@@ -117,9 +134,11 @@ const voiceClient: ClientFactory = (
         await prepare();
         await select();
       };
+      opened(device);
       return device;
     },
   });
+}
 
 function callSignals(mobile: MobileCall | undefined, changed: () => void) {
   const values: Pick<CallState, 'playing' | 'context' | 'idleWarning' | 'providerWarning'> = {};
@@ -169,30 +188,28 @@ export function createCall(
   let attempt = 0;
   let recovering = false;
   let notice: Pick<CallState, 'status' | 'message'> = { status: '' };
-  let muted = false;
-  let soundOff = false;
-  let interrupted = false;
   let settling: ReturnType<typeof setTimeout> | undefined;
+  const keys = new CallKeys({ client: () => client, mobile, record, changed: () => publish() });
   const publish = () => {
-    const state = callState(client.phase, notice, { muted, soundOff }, interrupted, values);
+    const state = callState(client.phase, notice, keys, keys.interrupted, values);
     mobile?.update(state);
     changed(state);
   };
   const report = (next: string, detail?: string) => {
     if (warning(next, detail)) return;
     if (client.phase === 'idle' || client.phase === 'ending') {
-      muted = interrupted = soundOff = false;
+      keys.reset();
       reset();
     }
-    const covered = !interrupted && !!mobile?.tapForCapture;
+    const covered = !keys.interrupted && !!mobile?.tapForCapture;
     notice = callNotice(client.phase, next, detail, covered, record);
     publish();
   };
   const health = () => {
     if (!mobile?.tapForCapture || client.phase === 'idle' || client.phase === 'ending') return;
     const next = mobile.audioInterrupted() || client.audioInterrupted?.() === true;
-    if (next === interrupted) return;
-    interrupted = next;
+    if (next === keys.interrupted) return;
+    keys.interrupted = next;
     record?.('audio recovery', next ? 'needed' : 'ready');
     if (!next && ['interrupted', 'suspended', 'audio_resume_failed'].includes(notice.status))
       notice = { status: client.phase };
@@ -212,26 +229,19 @@ export function createCall(
       const own = ++attempt;
       const current = () => own === attempt;
       pending = () => (current() ? next(current) : Promise.resolve());
-      mobile?.begin({ finish: call.finish, toggleMute: () => call.mute(!muted) });
+      mobile?.begin({ finish: call.finish, toggleMute: () => call.mute(!keys.muted) });
       void client.start(exchanged, resumeToken).catch((e: unknown) => report(startFailure(e)));
     },
     stopPlayback: () => client.stopPlayback(),
     mute(next) {
-      muted = next;
-      muteDevice(client, mobile, record, next);
-      publish();
+      keys.mute(next);
       settling = judgeAgain(next, health, settling, options.settleMs);
     },
-    setSound(off) {
-      soundOff = off;
-      client.setSound?.(off);
-      record?.('sound', `off=${off}`);
-      publish();
-    },
+    setSound: (off) => keys.setSound(off),
     finish: () => end(() => client.finish()),
     leave: () => end(() => (client.leave ?? client.finish).call(client)),
     resumeAudio() {
-      if (!interrupted || recovering) return;
+      if (!keys.interrupted || recovering) return;
       const own = attempt;
       recovering = true;
       record?.('audio recovery', 'resume tapped');
@@ -245,27 +255,6 @@ export function createCall(
     ...(mobile ? { watch: () => mobile.watch(health) } : {}),
   };
   return { ...call, keepCall: () => client.keepCall?.() };
-}
-
-function muteDevice(
-  client: CallClient,
-  mobile: MobileCall | undefined,
-  record: RecordEvent | undefined,
-  muted: boolean,
-): void {
-  mobile?.mute(muted);
-  client.mute(muted);
-  record?.('microphone mute', muteDetail(muted, client, mobile));
-}
-
-function muteDetail(muted: boolean, client: CallClient, mobile: MobileCall | undefined): string {
-  return [
-    `muted=${muted}`,
-    client.audioDiagnostics?.(),
-    mobile && `audioSession.state=${mobile.audioState()}`,
-  ]
-    .filter(Boolean)
-    .join(', ');
 }
 
 /** After unmuting, the audio system gets time to restore the microphone before it is judged. */

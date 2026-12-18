@@ -36,9 +36,6 @@ export class VoiceClient {
   private rtcReady = false;
   private localCapture = false;
   private latencyFault = false;
-  private soundOff = false;
-  /** The server may hold the sound off: the last report said so, was lost, or the call is a resumed one. */
-  private serverSoundOff = false;
   private replayGap = false;
   private stopReason: 'manual' | 'device' | undefined;
   private lastSpeech: SpeechEvent | undefined;
@@ -64,8 +61,6 @@ export class VoiceClient {
     this.everReady = false;
     this.latencyFault = false;
     this.replayGap = false;
-    this.soundOff = false;
-    this.serverSoundOff = resumeToken !== undefined;
     this.providerReady = false;
     this.ports.status('starting');
     this.stopDiagnostics =
@@ -225,8 +220,8 @@ export class VoiceClient {
     const w = this.welcome!;
     return { clientGen: w.clientGen, providerGen: w.providerGen, playbackEpoch: w.playbackEpoch };
   }
-  private send(control: AudioControl): boolean {
-    return this.socketReady && (this.link?.send(JSON.stringify(control)) ?? false);
+  private send(control: AudioControl): void {
+    if (this.socketReady) this.link?.send(JSON.stringify(control));
   }
   private diagnostic(kind: 'error' | 'unhandledrejection', message: string, id: string) {
     if (!this.socketReady || !this.welcome || this.diagnosticCount >= 20) return;
@@ -362,8 +357,6 @@ export class VoiceClient {
     await this.device!.configure({ ...welcome });
     if (token !== this.token || configuration !== this.configuration) return;
     this.prepared = true;
-    this.device?.setSound?.(this.soundOff);
-    this.restoreSound();
     this.startup.mark('device_configured');
     for (const packet of this.pendingAudio) this.device?.receive(packet);
     this.pendingAudio.length = 0;
@@ -547,22 +540,6 @@ export class VoiceClient {
   }
   mute(muted: boolean): void {
     this.device?.mute?.(muted);
-  }
-  /** The sound key. The server learns it, because it decides what counts as heard or read. */
-  setSound(off: boolean): void {
-    this.soundOff = off;
-    this.device?.setSound?.(off);
-    this.restoreSound();
-  }
-  /**
-   * Send the sound state after every change and every configuration while it is off or the
-   * server may still hold it off. A lost message, a reconnect, a new provider or a reloaded page
-   * cannot leave the server with another state. A call that starts with sound on sends nothing.
-   */
-  private restoreSound(): void {
-    if (!this.welcome || !(this.soundOff || this.serverSoundOff)) return;
-    const sent = this.send({ type: 'sound', ...this.generations(), off: this.soundOff });
-    this.serverSoundOff = !sent || this.soundOff;
   }
   /** The page is unloading. The server keeps the call for a short window so a reload can resume. */
   leave(): Promise<void> {

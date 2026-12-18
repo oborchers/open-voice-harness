@@ -109,7 +109,10 @@ export class AudioChannel {
     const resumeOnly =
       control.capabilities?.some((capability) => capability === 'resume-only') ?? false;
     try {
-      return store.claimVoice(sessionId, expected, { ...control, resumeOnly }, digest);
+      const claim = store.claimVoice(sessionId, expected, { ...control, resumeOnly }, digest);
+      // A new connection starts with sound on. The browser repeats it while it is off.
+      store.resultReading.resetSound(sessionId);
+      return claim;
     } catch (error) {
       const unavailable = error instanceof Conflict && error.message === 'resume_unavailable';
       this.reject(link, unavailable ? 'resume_unavailable' : 'taken_over');
@@ -194,6 +197,7 @@ export class AudioChannel {
         path += `.${control.type}`;
         if (control.type === 'hello' && this.terminalRecovery && !explicitCallStart(control))
           return this.reject(link, this.terminalRecovery);
+        if (control.type === 'sound') return this.sound(link, control.off);
         this.relay.control(control, link);
         return;
       }
@@ -205,6 +209,14 @@ export class AudioChannel {
       if (error instanceof AudioFrameError) this.discard(link, path, error.message);
       else this.fail(link, path);
     }
+  }
+
+  /** The sound key belongs to the call and its client link, whichever provider generation runs. */
+  private sound(link: ClientLink, off: boolean): void {
+    const { store, sessionId, lease } = this.options;
+    if (link !== lease.current) throw new AudioFrameError('Control before hello');
+    store.resultReading.setSound(sessionId, off);
+    store.recordEvent(sessionId, 'playback.sound', { type: 'sound', off });
   }
 
   private discard(link: ClientLink, path: string, error: string): void {

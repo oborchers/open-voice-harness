@@ -3490,7 +3490,7 @@
         {
           "type": "object",
           "additionalProperties": false,
-          "description": "Whether this browser plays the call audio. Off leaves the microphone as it is. While off, the server counts no answer as heard or read. The browser repeats the state when it reconnects.",
+          "description": "Whether this browser plays the call audio. Off leaves the microphone as it is. While off, the server counts no answer as heard or read. It belongs to the call and the client link, so the server does not check its generations. The browser repeats it while it is off after every connection, and every new connection starts with sound on.",
           "properties": {
             "type": { "const": "sound" },
             "clientGen": { "type": "integer", "minimum": 0 },

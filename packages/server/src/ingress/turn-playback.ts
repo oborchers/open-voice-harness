@@ -8,16 +8,14 @@ interface Evidence {
   playbackEpoch: number;
   lost: number;
   missing: number;
+  /** When the first audio of the turn arrived. */
+  since: string;
 }
 /** Confirm device rendering of the supplied audio range. Text alignment remains unknown. */
 export class TurnPlayback {
   private latest: PlaybackProgress | undefined;
   private current: Evidence | undefined;
   private interrupted = false;
-  /** The browser plays no sound. Rendering evidence then proves nothing about what was heard. */
-  private soundOff = false;
-  /** The sound was off at some point while the current turn played. */
-  private silenced = false;
   /** Ended turns a stop reached before their confirmation. The next receipt settles them. */
   private stopped: Turn[] = [];
   private readonly pending: { turn: Turn; evidence: Evidence }[] = [];
@@ -33,13 +31,13 @@ export class TurnPlayback {
       latest.playbackEpoch === session.playbackEpoch
         ? latest
         : undefined;
-    if (!this.current) this.silenced = this.soundOff;
     this.current ??= {
       clientGen: session.clientGen,
       providerGen: session.providerGen,
       playbackEpoch: session.playbackEpoch,
       lost: matching ? lostSamples(matching) : 0,
       missing: matching?.missing ?? 0,
+      since: this.store.resultReading.now(),
     };
   }
   interrupt(): void {
@@ -48,16 +46,7 @@ export class TurnPlayback {
     this.stopped.push(...this.pending.map(({ turn }) => turn));
     this.pending.length = 0;
   }
-  /** The sound key. Turns that played with sound off at any time are never confirmed as played. */
-  sound(off: boolean): void {
-    this.soundOff = off;
-    if (!off) return;
-    this.pending.length = 0;
-    this.stopped = [];
-    this.silenced = this.current !== undefined;
-  }
   reset(): void {
-    this.silenced = false;
     this.current = this.latest = undefined;
     this.stopped = [];
     this.interrupted = false;
@@ -72,8 +61,7 @@ export class TurnPlayback {
   turn(turn: Turn): void {
     if (
       this.current &&
-      !this.silenced &&
-      !this.soundOff &&
+      !this.silenced(this.current) &&
       !this.interrupted &&
       !turn.interrupted &&
       turn.endPosition > turn.startPosition
@@ -92,10 +80,18 @@ export class TurnPlayback {
     this.stopped = [];
     this.confirm(progress);
   }
+  /** Rendering evidence proves nothing about what was heard if the sound was off during the turn. */
+  private silenced({ since }: Evidence): boolean {
+    return this.store.resultReading.silencedSince(this.id, since);
+  }
   private confirm(progress: PlaybackProgress): void {
     this.latest = progress;
     for (let i = this.pending.length - 1; i >= 0; i--) {
       const { turn, evidence } = this.pending[i]!;
+      if (this.silenced(evidence)) {
+        this.pending.splice(i, 1);
+        continue;
+      }
       if (
         progress.clientGen === evidence.clientGen &&
         progress.providerGen === evidence.providerGen &&

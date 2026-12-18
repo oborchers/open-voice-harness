@@ -284,7 +284,7 @@
 }
 
 /* Five keys (microphone, sound, resume, more, end) need smaller discs on a narrow phone. */
-@container call-workspace (max-width: 25rem) {
+@container dock-stack (max-width: 23.75rem) {
   .call-dock-keys:has(.call-dock-main > .call-dock-key:nth-child(4)) {
     gap: 0.25rem;
   }

@@ -286,12 +286,16 @@ export class Player {
     this.record(consumed, output.length, now);
     // Activity measures source output, before local attenuation.
     if (!this.suppression) this.output.render(output);
+    this.attenuate(output, frame);
+    channels.slice(1).forEach((channel) => channel.set(output));
+    return stop;
+  }
+  /** Local ducking, or nothing at all while the sound is off. */
+  private attenuate(output: Float32Array, frame: number): void {
     for (let i = 0; i < output.length; i++)
       output[i] = this.silenced
         ? 0
         : output[i]! * this.ducking.gain(((frame + i) / this.rate) * 1000);
-    channels.slice(1).forEach((channel) => channel.set(output));
-    return stop;
   }
   hearingProgress(): PlaybackProgress {
     const progress = this.progress();

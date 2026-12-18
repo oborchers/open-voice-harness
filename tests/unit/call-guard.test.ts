@@ -333,7 +333,15 @@ test('the sound control reaches the result reading, and a new call starts with s
   f.time.advance(1);
   expect(f.store.resultReading.silencedSince(f.state().id, f.time.clock.now())).toBe(false);
   control(f, c, { type: 'sound', off: true });
-  f.store.resultReading.resetSound(f.state().id);
+  expect(silenced()).toBe(true);
+  // Any new connection of the client starts with sound on, until the client says otherwise.
+  const again = f.client();
+  f.hello(again, { resumeToken: c.controls()[0]!.resumeToken });
+  expect(silenced()).toBe(false);
+  // A second tab that takes the call over without a token starts with sound on as well.
+  control(f, again, { type: 'sound', off: true });
+  expect(silenced()).toBe(true);
+  f.hello(f.client());
   expect(silenced()).toBe(false);
   f.done();
 });

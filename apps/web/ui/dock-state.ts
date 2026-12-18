@@ -69,14 +69,20 @@ function restoring({ state }: DockInput, local: boolean) {
   return local && (state.phase === 'reconnecting' || state.status === 'reconnecting');
 }
 
+/** What the person turned off: the microphone, the sound, or both. */
+function offNotes({ muted, soundOff }: Pick<DockModel, 'muted' | 'soundOff'>): string[] {
+  return [muted && 'Microphone muted', soundOff && 'Sound off'].filter(Boolean) as string[];
+}
+
 function describe(
   model: Omit<DockModel, 'label' | 'note' | 'warn'>,
   input: DockInput,
   reading: DockReading,
   local: boolean,
 ) {
-  const { call, phase, ending, audio, speaking, muted, soundOff } = model;
-  const off = [muted && 'Microphone muted', soundOff && 'Sound off'].filter(Boolean) as string[];
+  const { call, phase, ending, audio, speaking } = model;
+  const off = offNotes(model);
+  const note = off.join(', ') || undefined;
   if (ending) return { label: 'Ending call', note: undefined, warn: false };
   if (!local)
     return {
@@ -84,17 +90,12 @@ function describe(
       note: undefined,
       warn: reading.stale || call?.state === 'disconnected',
     };
-  if (audio !== 'ok')
-    return { label: audioNotice[audio], note: off.length ? off.join(', ') : undefined, warn: true };
+  if (audio !== 'ok') return { label: audioNotice[audio], note, warn: true };
   // A warning about the connection outranks the plain statement that the assistant speaks.
   if (speaking && callLabel(input.state) === callLabel({ phase: 'active', status: '' }))
-    return {
-      label: 'Assistant speaking',
-      note: off.length ? off.join(', ') : undefined,
-      warn: off.length > 0,
-    };
+    return { label: 'Assistant speaking', note, warn: off.length > 0 };
   if (phase === 'live' && off.length) return { label: off[0]!, note: off[1], warn: true };
-  return { label: callLabel(input.state), note: undefined, warn: restoring(input, local) };
+  return { label: callLabel(input.state), note, warn: restoring(input, local) };
 }
 
 /** One description of the call for the dock. It covers a call here, behind another view and elsewhere. */

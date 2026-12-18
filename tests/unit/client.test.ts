@@ -66,7 +66,6 @@ function fixture(
   let prepare = Promise.resolve();
   let configure = Promise.resolve();
   const sent: (string | Uint8Array)[] = [];
-  const soundCalls: boolean[] = [];
   const states: string[] = [];
   const plays: string[] = [];
   const providerCapture: boolean[] = [];
@@ -103,7 +102,6 @@ function fixture(
         ...(withPosition ? { position: () => cursor } : {}),
         finalPosition: () => finalPosition,
         audioInterrupted: () => audioResumes === 0,
-        setSound: (off) => void soundCalls.push(off),
         resumeAudio: () => {
           audioResumes++;
           return Promise.resolve();
@@ -206,7 +204,6 @@ function fixture(
     },
     time,
     sent,
-    soundCalls,
     states,
     plays,
     providerCapture,
@@ -1525,57 +1522,4 @@ test('call diagnostics observe transport, capture, output and received test word
   await f.client.finish();
   f.audio.health?.();
   expect(f.health).toBe(3);
-});
-
-test('the sound key reaches the player and the server, and is repeated after a new provider generation', async () => {
-  const f = fixture();
-  await f.start();
-  const sounds = () =>
-    f.sent
-      .filter((data): data is string => typeof data === 'string')
-      .map((data) => JSON.parse(data) as { type: string; off?: boolean })
-      .filter((control) => control.type === 'sound')
-      .map((control) => control.off);
-  expect(sounds()).toEqual([]);
-  f.client.setSound(true);
-  expect(f.soundCalls.at(-1)).toBe(true);
-  expect(sounds()).toEqual([true]);
-  for (const data of f.sent)
-    if (typeof data === 'string' && data.includes('"sound"')) parseAudioControl(JSON.parse(data));
-  f.network.data(
-    JSON.stringify({
-      type: 'connection',
-      reason: 'provider_generation',
-      providerGen: 2,
-      playbackEpoch: 1,
-    }),
-  );
-  await settle();
-  expect(sounds()).toEqual([true, true]);
-  f.client.setSound(false);
-  expect(sounds()).toEqual([true, true, false]);
-  f.network.data(
-    JSON.stringify({
-      type: 'connection',
-      reason: 'provider_generation',
-      providerGen: 3,
-      playbackEpoch: 1,
-    }),
-  );
-  await settle();
-  expect(sounds()).toEqual([true, true, false]);
-});
-
-test('a resumed call tells the server that the sound is on, because the old call may have left it off', async () => {
-  const f = fixture();
-  await f.client.start(undefined, 'resume-token');
-  f.network.open();
-  f.network.data(JSON.stringify({ type: 'ready', providerGen: 1 }));
-  f.network.data(JSON.stringify(welcome));
-  await settle();
-  const sounds = f.sent
-    .filter((data): data is string => typeof data === 'string')
-    .map((data) => JSON.parse(data) as { type: string; off?: boolean })
-    .filter((control) => control.type === 'sound');
-  expect(sounds.map((control) => control.off)).toEqual([false]);
 });

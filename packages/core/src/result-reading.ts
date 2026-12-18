@@ -27,7 +27,12 @@ export class ResultReading {
     this.sound.set(session, { off, until });
   }
 
-  /** A new call starts with sound on. */
+  /** The time of the clock that orders sound changes against turns and delivery attempts. */
+  now(): string {
+    return this.clock.now();
+  }
+
+  /** A new connection starts with sound on. */
   resetSound(session: SessionId): void {
     this.sound.delete(session);
   }
