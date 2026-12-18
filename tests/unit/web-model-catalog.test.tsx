@@ -1,9 +1,11 @@
 import { registerDom, unregisterDom } from './web-dom';
-import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
+import { afterAll, afterEach, expect, test } from 'bun:test';
 import type { LiveSettings } from '@ovh/core/contracts';
 import { fakes } from './web-fakes';
 import { useModelCatalog } from '../../apps/web/ui/model-catalog';
 
+afterAll(unregisterDom);
+registerDom();
 const { act, StrictMode, useEffect } = await import('react');
 const { mountApp } = await import('../../apps/web/ui/mount');
 async function change(work: () => void) {
@@ -12,8 +14,6 @@ async function change(work: () => void) {
     await Promise.resolve();
   });
 }
-beforeAll(registerDom);
-afterAll(unregisterDom);
 let unmount = () => {};
 afterEach(async () => {
   await change(() => unmount());
