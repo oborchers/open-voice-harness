@@ -151,12 +151,12 @@ export class CallGuard {
   describe(
     owner: string,
     state: VoiceStatus['state'],
-    reloadRemaining: (elapsedMs: number) => number | undefined,
+    reloadRemaining?: (elapsedMs: number) => number | undefined,
   ): DisplayedCall | undefined {
     if (!this.displayed || !this.ownedBy(owner)) return;
     const { id, startedAt, device, awayAt } = this.displayed;
     const now = this.now();
-    const reloadRemainingMs = awayAt === undefined ? undefined : reloadRemaining(now - awayAt);
+    const reloadRemainingMs = awayAt === undefined ? undefined : reloadRemaining?.(now - awayAt);
     return {
       id,
       state: state === 'inactive' ? 'disconnected' : state,
