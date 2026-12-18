@@ -23,7 +23,10 @@ test('only current versioned public files are immutable, including with browser 
     for (const name of ['index.html', 'meta.json', '../index.html', 'private.json'])
       expect(await webAsset(request(`/assets/${version}/${name}`), root)).toBeUndefined();
     writeFileSync(join(root, 'meta.json'), JSON.stringify({ sourceVersion: 'b'.repeat(64) }));
-    expect(await webAsset(request(`/assets/${version}/client.js`), root)).toBeUndefined();
+    writeFileSync(join(root, 'client.js'), 'updated public build');
+    const stale = await webAsset(request(`/assets/${version}/client.js`), root);
+    expect(await stale?.text()).toBe('updated public build');
+    expect(stale?.headers.get('cache-control')).toBe('no-store');
     const auth = {} as BrowserAuth;
     const serve = browserAssets(auth);
     const metadata = (await Bun.file('dist/web/meta.json').json()) as { sourceVersion: string };

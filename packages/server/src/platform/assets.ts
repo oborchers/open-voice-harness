@@ -31,11 +31,14 @@ async function requestedAsset(path: string, directory: URL) {
     const stamp = Bun.file(new URL('meta.json', directory));
     if (!(await stamp.exists())) return undefined;
     const metadata = (await stamp.json()) as { sourceVersion: string };
-    if (versioned[1] !== metadata.sourceVersion || versioned[2] === 'index.html') return undefined;
+    if (versioned[2] === 'index.html') return undefined;
+    // Open tabs retain the previous build's URLs across a server update.
+    // Serve their public dependencies without pinning new bytes to an old cache key.
+    return { name: versioned[2]!, versioned: versioned[1] === metadata.sourceVersion };
   }
   return {
-    name: view ? 'index.html' : (versioned?.[2] ?? path.slice(1)),
-    versioned: Boolean(versioned),
+    name: view ? 'index.html' : path.slice(1),
+    versioned: false,
   };
 }
 

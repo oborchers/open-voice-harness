@@ -112,6 +112,60 @@ test('a second opening reuses public build assets and voice downloads follow the
   }
 }, 20_000);
 
+for (const stale of [false, true]) {
+  test(`an immediate call survives a delayed model download with ${stale ? 'previous' : 'current'} build URLs`, async () => {
+    const home = mkdtempSync(join(tmpdir(), 'ovh-browser-delayed-voice-'));
+    const runtime = startTestRuntime({ home, cwd: home, port: 0 });
+    const browser = await chromium.launch();
+    const page = await browser.newPage();
+    const previous = 'a'.repeat(64);
+    const responses: { path: string; cache: string | undefined }[] = [];
+    let release!: () => void;
+    const modelGate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    try {
+      await page.addInitScript(() => {
+        navigator.mediaDevices.getUserMedia = () =>
+          Promise.resolve(new AudioContext().createMediaStreamDestination().stream);
+      });
+      await page.goto(runtime.url);
+      page.on('response', (response) => {
+        const path = new URL(response.url()).pathname;
+        if (path.includes(`/assets/${previous}/`))
+          responses.push({ path, cache: response.headers()['cache-control'] });
+      });
+      await page.route('**/assets/**', async (route) => {
+        const url = new URL(route.request().url());
+        if (url.pathname.endsWith('.onnx')) await modelGate;
+        if (stale)
+          url.pathname = url.pathname.replace(/\/assets\/[a-f0-9]{64}\//, `/assets/${previous}/`);
+        await route.continue({ url: url.href });
+      });
+      const requested = page.waitForRequest(/\.onnx$/);
+      await page.getByRole('button', { name: 'Start conversation', exact: true }).click();
+      await requested;
+      await page.getByRole('button', { name: 'End call', exact: true }).waitFor();
+      release();
+      await page
+        .getByRole('region', { name: 'Current call' })
+        .getByText('Listening', { exact: true })
+        .waitFor();
+      if (stale) {
+        for (const suffix of ['/worklet.js', '.onnx', '.wasm', '.mjs'])
+          expect(responses.some((response) => response.path.endsWith(suffix))).toBe(true);
+        expect(responses.every((response) => response.cache === 'no-store')).toBe(true);
+      }
+      await page.getByRole('button', { name: 'End call', exact: true }).click();
+    } finally {
+      release();
+      await browser.close();
+      runtime.close();
+      rmSync(home, { recursive: true, force: true });
+    }
+  }, 20_000);
+}
+
 test('focusing the call action warms voice before the deferred download and a call starts', async () => {
   const home = mkdtempSync(join(tmpdir(), 'ovh-browser-voice-intent-'));
   const runtime = startTestRuntime({ home, cwd: home, port: 0 });
