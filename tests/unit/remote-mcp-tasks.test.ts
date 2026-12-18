@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { OperatorInbox } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
 import type { JsonValue } from '@ovh/core/contracts';
 import { RemoteMcpTasks } from '../../packages/server/src/bootstrap/remote-mcp-tasks';
@@ -149,6 +150,22 @@ test('unavailable MCP tasks back off to a minute, then poll only 96 times per da
     expect(f.attempts.length - attempts).toBe(96);
     expect(f.state()?.state).toBe('working');
     expect(f.store.messages(f.sessionId)).toHaveLength(0);
+  } finally {
+    f.close();
+  }
+});
+
+test('reading a finished remote tool result marks its revision without playback', async () => {
+  const f = setup();
+  try {
+    const inbox = new OperatorInbox(f.store, '/test', f.clock);
+    f.tasks.detail(callId, 0);
+    expect(inbox.detail(callId, 0)).toBeUndefined();
+    f.respond('completed');
+    await f.advance(1000);
+    expect(inbox.detail(callId, 0)?.item.readState).toBe('unread');
+    expect(f.tasks.detail(callId, 0)).toMatchObject({ result: { output: JSON.stringify(reply) } });
+    expect(inbox.detail(callId, 0)?.item.readState).toBe('read');
   } finally {
     f.close();
   }

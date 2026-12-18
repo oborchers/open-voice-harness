@@ -412,7 +412,9 @@ test('personal preferences synchronize across devices and restart without changi
     readRevision: 0,
   });
   await f.recall('shared_notices');
-  expect((await body<InboxDetail>(await f.lookup(id))).item.readState).toBe('unread');
+  expect((await body<InboxDetail>(await f.lookup(id))).item.readState).toBe('read');
+  expect(await count()).toMatchObject({ unreadCount: 1 });
+  expect((await body<InboxItem>(await change(id, 'unread'))).readState).toBe('unread');
   expect(await count()).toMatchObject({ unreadCount: 2 });
   expect((await body<InboxItem>(await change(id, 'read'))).readState).toBe('read');
   expect((await f.page('notice', undefined, 'Desktop fixture')).items[0]?.readState).toBe('read');

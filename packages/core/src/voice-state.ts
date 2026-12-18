@@ -28,6 +28,7 @@ export class VoiceState {
   readonly calls: ConversationCalls;
   // Presence belongs to a running relay. A restart can leave a durable session marked live.
   private readonly attachedSince = new Map<SessionId, string>();
+  private readonly sound = new Map<SessionId, { off: boolean; until: number | undefined }>();
 
   constructor(
     private readonly db: DatabasePort,
@@ -53,6 +54,21 @@ export class VoiceState {
   }
   now(): number {
     return Date.parse(this.clock.now());
+  }
+  setSound(id: SessionId, off: boolean): void {
+    const previous = this.sound.get(id);
+    if (!previous && !off) return;
+    const until = previous?.off && !off ? this.now() : previous?.until;
+    this.sound.set(id, { off, until });
+  }
+  resetSound(id: SessionId): void {
+    this.sound.delete(id);
+  }
+  silencedSince(id: SessionId, since: number): boolean {
+    const state = this.sound.get(id);
+    return (
+      state !== undefined && (state.off || (state.until !== undefined && state.until >= since))
+    );
   }
   attached(id: SessionId): void {
     if (!this.attachedSince.has(id)) this.attachedSince.set(id, this.clock.now());

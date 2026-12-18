@@ -3,6 +3,7 @@ import type { CallId, DatabasePort, SessionId, TaskId } from './contracts';
 type OutcomeState = 'completed' | 'failed' | 'cancelled' | 'unknown';
 type Period = 'sinceCallEnd' | 'earlier' | 'unclassified';
 type OutcomeDetails = {
+  sequence: number;
   source: string;
   title: string;
   state: OutcomeState;
@@ -68,7 +69,7 @@ export class ConversationOutcomes {
   ): Outcome[] {
     return this.db
       .query(
-        `${outcomes} SELECT state,time,${period} AS period,
+        `${outcomes} SELECT sequence,state,time,${period} AS period,
         substr(source,1,160) AS source,substr(title,1,160) AS title,
         CASE kind WHEN 'task' THEN id END AS taskId,
         CASE kind WHEN 'call' THEN id END AS callId

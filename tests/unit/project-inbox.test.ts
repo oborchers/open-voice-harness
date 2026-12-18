@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { conversationId, ProjectInbox, Tokens } from '@ovh/core';
+import { conversationId, OperatorInbox, ProjectInbox, Tokens } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
 import { digest } from './helpers';
 import { messagesFixture } from './messages-fixture';
@@ -62,7 +62,11 @@ test('inbox keeps result IDs across pages and reads the whole saved remote resul
       },
     });
     const read = new ProjectInbox(f.messages);
+    const inbox = new OperatorInbox(f.store, '/test', f.clock);
+    expect(inbox.detail(id, 0)?.item.readState).toBe('unread');
     const first = read.read(recap);
+    expect(inbox.detail(id, 0)?.item.readState).toBe('read');
+    expect(inbox.detail(earlier, 0)?.item.readState).toBe('unread');
     const next = read.read({ ...recap, offset: 5 });
     if (!('results' in first) || !('results' in next))
       throw new Error('Inbox outcome pages are missing');
@@ -79,6 +83,7 @@ test('inbox keeps result IDs across pages and reads the whole saved remote resul
       text: 'The checks passed.',
       period: 'earlier',
     });
+    expect(inbox.detail(earlier, 0)?.item.readState).toBe('read');
 
     const page = read.read({ ...recap, id });
     if (!('text' in page)) throw new Error('Remote result is unavailable');

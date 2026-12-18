@@ -1,3 +1,4 @@
+import { markInboxRead } from './model-inbox-read';
 import { InputError, parseId } from './contracts';
 import type {
   AttentionDelivery,
@@ -265,9 +266,7 @@ export class MessageDelivery implements AttentionDelivery {
         this.finish(attempt, data, view, outcome);
         break;
       case 'accepted':
-        if (view.details.priority === 'silent')
-          this.finish(attempt, data, view, 'context_accepted');
-        else this.evidence(attempt, { ...data, accepted: true }, view);
+        this.modelAccepted(attempt, data, view);
         break;
       case 'attributed':
         if (receipt.evidence) this.evidence(attempt, { ...data, evidence: receipt.evidence }, view);
@@ -330,7 +329,6 @@ export class MessageDelivery implements AttentionDelivery {
           view,
           state === 'interrupted' ? (data.interruptionReason ? 'uncertain' : 'queued') : state,
         );
-      this.presented(attempt, data, view, state);
       if (state === 'heard' && !data.beforeResume && view.details.originId?.startsWith('task_')) {
         const origin = store.record(view.details.originId);
         if (origin && 'conversationId' in origin && JSON.stringify(origin) === view.details.text)
@@ -342,28 +340,14 @@ export class MessageDelivery implements AttentionDelivery {
     });
     attention.ready('pause');
   }
-  /** A spoken notice that began playing presents the task result, even when playback ended early. */
-  private presented(
-    attempt: Attempt,
-    data: AttemptData,
-    view: MessageView,
-    state: 'heard' | 'context_accepted' | 'interrupted' | 'uncertain',
-  ): void {
+  private modelAccepted(attempt: Attempt, data: AttemptData, view: MessageView): void {
     const { store } = this.messages.ports;
-    const origin = view.details.originId;
-    if (
-      state === 'context_accepted' ||
-      data.beforeResume ||
-      view.details.priority === 'silent' ||
-      !origin?.startsWith('task_') ||
-      !(state === 'heard' || data.accepted === true) ||
-      !store.resultReading.spokeSince(attempt.sessionId, data.createdAt) ||
-      // Spoken into a muted speaker is not read.
-      store.resultReading.silencedSince(attempt.sessionId, data.createdAt)
-    )
-      return;
-    if (store.resultReading.markRead(attempt.sessionId, parseId('task', origin)))
-      store.recordEvent(attempt.sessionId, 'inbox.changed', {});
+    store.transaction(() => {
+      const entry = store.conversations.inbox.deliveryRead(view);
+      if (entry) markInboxRead(store, attempt.sessionId, [entry]);
+      if (view.details.priority === 'silent') this.finish(attempt, data, view, 'context_accepted');
+      else this.evidence(attempt, { ...data, accepted: true }, view);
+    });
   }
   private materialize(): void {
     const { store, sessionId } = this.messages.ports;

@@ -138,6 +138,12 @@ test('agent service durably accepts before dispatch, deduplicates, announces com
   expect(s.store.conversations.voiceHistory(s.session.id)).toEqual([]);
   expect(s.store.record(accepted.taskId)?.data).toHaveProperty('finishedAt', clock.now());
   expect(s.signals).toEqual(['pause']);
+  const rows = s.store.conversations.inbox;
+  const entry = rows.outcomeRevision(s.session.id, accepted.taskId)!;
+  await s.agents.fetchResult(accepted.taskId);
+  expect(rows.preferences.state(entry.id, entry.revision)).toBe('unread');
+  await s.agents.fetchResult(accepted.taskId, true);
+  expect(rows.preferences.state(entry.id, entry.revision)).toBe('read');
   expect(await s.agents.cancel(accepted.taskId)).toBe('requested');
   expect(() => s.agents.result(parseId('task', 'task_' + '9'.repeat(26)))).toThrow('Unknown');
   const foreign = s.store.create('/other');
