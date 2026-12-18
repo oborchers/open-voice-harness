@@ -4083,6 +4083,8 @@ export interface ConversationOrganization {
   archived?: boolean;
 }
 /**
+ * At least one of model and reasoningEffort is required. The server rejects an empty object.
+ *
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "ConversationTextModelInput".
  */

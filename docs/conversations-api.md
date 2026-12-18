@@ -67,7 +67,7 @@ effort is rejected rather than silently changing the effort.
 
 `PUT /v1/conversations/{id}/text-model` also accepts `{ "reasoningEffort": "high" }`.
 `{ "reasoningEffort": null }` restores the profile default. Omitted fields stay
-unchanged, and at least one field is required. The response lists `efforts`,
+unchanged, and at least one field is required (an empty object is rejected with 400). The response lists `efforts`,
 the values the effective model supports according to the capability matrix.
 `effort` is the value in use, `defaultEffort` the value without a conversation
 choice and `reasoningEffort` the saved choice. Without a choice, and without a

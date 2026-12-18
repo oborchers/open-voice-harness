@@ -17288,7 +17288,7 @@
             "description": "Conversation-only reasoning effort for typed replies. Null restores the profile default and omits the provider field when none is configured. Omit it to leave the effort unchanged. A model change that does not support the saved effort clears it."
           }
         },
-        "minProperties": 1
+        "description": "At least one of model and reasoningEffort is required. The server rejects an empty object."
       },
       "ConversationTextModelSettings": {
         "type": "object",

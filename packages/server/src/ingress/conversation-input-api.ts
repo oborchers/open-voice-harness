@@ -114,6 +114,8 @@ async function textModelApi(
       });
     if (request.method !== 'PUT') return;
     const change = parseConversationTextModelInput(await boundedJson(request, 4096));
+    if (change.model === undefined && change.reasoningEffort === undefined)
+      throw new InputError('Choose a model, a reasoning effort or both.');
     if (!identity.valid()) return revoked();
     return Response.json(control.textModel(sessionId, change), {
       headers: { 'Cache-Control': 'no-store' },
