@@ -37,6 +37,13 @@ One settings icon (sliders) sits in the same place on every screen: the start pa
 - The bar has no status line. The call time sits in the header next to the sidebar button and reads "Connecting…" while the call connects. A note appears only when it changes a decision: a warning, a muted microphone, a call on another device.
 - No price in the call bar. Cost is in Usage.
 
+### Full screen call
+
+- The entry is the button "Full screen call" in the header, next to More. It exists while a call exists and never sits in the call bar.
+- The page shows the status and the call time at the top, the four keys of the call bar in the same order (Mute, Sound, Interrupt, End) as a large two by two block at the bottom, and "Back to conversation" under them. Resume audio is the only extra key and sits above the four.
+- Going in and out is a change of view. It never opens a new connection, and "Back to conversation" never hangs up.
+- On a phone in landscape the status is on the left and the keys and the way back are on the right. Ending the call closes the page, and Escape goes back like the button. The page names another device or another conversation when the call is not here.
+
 ### Side areas
 
 Inbox, Tasks, Files, Usage and Settings are one component. Only the content differs.

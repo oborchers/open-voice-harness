@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import { fitVisualViewport } from '../platform/visual-viewport';
 import { ActiveCall, useActiveCall } from './active-call';
 import { CallClock, CallDock, finishCall } from './call-dock';
+import { useFullscreenCall } from './use-fullscreen-call';
 import { CostWarningNotice, costWarningNotice, useCostWarnings } from './cost-warnings';
 import { dockState } from './dock-state';
 import type { HomeAuth } from './home';
@@ -70,6 +71,16 @@ function useWorkspaceCall(ports: Ports, authorized: boolean, ws: Workspace) {
   return titledCall(useActiveCall(ports, authorized, ws.callStatusRevision, ws.state.phase), ws);
 }
 
+/** The slim settings line ends a call that this browser holds. */
+function hangUpLocal(ws: Workspace, status: Reading, local: boolean) {
+  const { call } = status;
+  if (!local || !call) return undefined;
+  return {
+    finish: () => finishCall(call, status, ws, true),
+    ending: ws.state.phase === 'ending',
+  };
+}
+
 export function useCallDock({
   ports,
   ws,
@@ -110,6 +121,13 @@ export function useCallDock({
     { call: reported, stale: activeCall.stale, ending: activeCall.ending },
   );
   const notice = <CostWarningNotice reading={costs} open={openCostSettings} />;
+  const fullscreen = useFullscreenCall({
+    model,
+    status: activeCall,
+    ws,
+    env: ports.env,
+    end: () => finishCall(reported, activeCall, ws, model?.local ?? false),
+  });
   return {
     /** Above the page content, and on the settings pages. */
     notice,
@@ -121,14 +139,7 @@ export function useCallDock({
           status={activeCall}
           local={local}
           viewed={ws.viewed}
-          hangUpLocal={
-            local && reported
-              ? {
-                  finish: () => finishCall(reported, activeCall, ws, true),
-                  ending: ws.state.phase === 'ending',
-                }
-              : undefined
-          }
+          hangUpLocal={hangUpLocal(ws, activeCall, local)}
           open={open}
         />
         {notice}
@@ -143,6 +154,7 @@ export function useCallDock({
         requests={waitingRequests(ws, model.conversationId, showTasks)}
       />
     ),
+    ...fullscreen,
     /** The call time for the header. */
     clock: model && <CallClock model={model} status={activeCall} env={ports.env} />,
     displayedCall: activeCall.stale ? null : reported,
