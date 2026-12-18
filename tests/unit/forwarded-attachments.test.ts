@@ -18,7 +18,7 @@ const entry = (index: number) => ({
   name: `shot-${index}.png`,
   mediaType: 'image/png',
   size: 4,
-  path: `/home/.ovh/state/attachments/ses/upl_${index}`,
+  path: `/srv/ovh/state/attachments/ses/upl_${index}`,
 });
 
 test('the diagnostic context lists attachments by reference and caps them at ten', () => {
