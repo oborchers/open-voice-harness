@@ -614,6 +614,11 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
         selectable: true,
         ...(model ? { model, override: model } : {}),
       }),
+    saveConversationTextEffort: (_id, effort) =>
+      Promise.resolve({
+        selectable: true,
+        ...(effort ? { reasoningEffort: effort } : {}),
+      }),
     create: async () => {
       const created = await run('create', () => selection(1));
       await value.slow;

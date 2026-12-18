@@ -4088,9 +4088,13 @@ export interface ConversationOrganization {
  */
 export interface ConversationTextModelInput {
   /**
-   * Conversation-only text model. Null restores the current profile default.
+   * Conversation-only text model. Null restores the current profile default. Omit it to leave the model unchanged.
    */
-  model: string | null;
+  model?: string | null;
+  /**
+   * Conversation-only reasoning effort for typed replies. Null restores the profile default and omits the provider field when none is configured. Omit it to leave the effort unchanged. A model change that does not support the saved effort clears it.
+   */
+  reasoningEffort?: string | null;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -4100,6 +4104,22 @@ export interface ConversationTextModelSettings {
   model?: string;
   defaultModel?: string;
   override?: string;
+  /**
+   * Reasoning efforts the effective model supports on this connection. Absent or empty means the connection offers no choice.
+   */
+  efforts?: string[];
+  /**
+   * Effective reasoning effort. Absent means the provider default applies.
+   */
+  effort?: string;
+  /**
+   * Reasoning effort used without a conversation choice. Absent means the provider default applies.
+   */
+  defaultEffort?: string;
+  /**
+   * Conversation reasoning effort choice, if any.
+   */
+  reasoningEffort?: string;
   selectable: boolean;
   problem?: string;
 }

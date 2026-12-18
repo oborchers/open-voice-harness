@@ -17272,12 +17272,23 @@
                 "type": "null"
               }
             ],
-            "description": "Conversation-only text model. Null restores the current profile default."
+            "description": "Conversation-only text model. Null restores the current profile default. Omit it to leave the model unchanged."
+          },
+          "reasoningEffort": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Conversation-only reasoning effort for typed replies. Null restores the profile default and omits the provider field when none is configured. Omit it to leave the effort unchanged. A model change that does not support the saved effort clears it."
           }
         },
-        "required": [
-          "model"
-        ]
+        "minProperties": 1
       },
       "ConversationTextModelSettings": {
         "type": "object",
@@ -17291,6 +17302,25 @@
           },
           "override": {
             "type": "string"
+          },
+          "efforts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Reasoning efforts the effective model supports on this connection. Absent or empty means the connection offers no choice."
+          },
+          "effort": {
+            "type": "string",
+            "description": "Effective reasoning effort. Absent means the provider default applies."
+          },
+          "defaultEffort": {
+            "type": "string",
+            "description": "Reasoning effort used without a conversation choice. Absent means the provider default applies."
+          },
+          "reasoningEffort": {
+            "type": "string",
+            "description": "Conversation reasoning effort choice, if any."
           },
           "selectable": {
             "type": "boolean"

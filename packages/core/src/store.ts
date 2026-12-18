@@ -1,5 +1,6 @@
 import { inboxSourceChanged } from './inbox-preferences';
 import { ConversationTextModels } from './conversation-text-models';
+import { ConversationTextEfforts } from './conversation-text-efforts';
 import { eventQuery, type EventScope } from './event-scope';
 export type { EventScope } from './event-scope';
 import { UsageLedger } from './usage-ledger';
@@ -76,6 +77,7 @@ export class Store {
   readonly conversation: ConversationMemory;
   readonly conversations: Conversations;
   readonly textModels: ConversationTextModels;
+  readonly textEfforts: ConversationTextEfforts;
   readonly messageAccess: MessageAccess;
   readonly resultReading: ResultReading;
   readonly acpOutput: AcpOutput;
@@ -97,6 +99,7 @@ export class Store {
     this.approvals = new ApprovalModes(db);
     this.conversations = new Conversations(db, clock, options.digest);
     this.textModels = new ConversationTextModels(db);
+    this.textEfforts = new ConversationTextEfforts(db);
     this.messageAccess = new MessageAccess(db);
     this.resultReading = new ResultReading(db, this.conversations.inbox.preferences, clock);
     this.conversation = new ConversationMemory(db, clock);

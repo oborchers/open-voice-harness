@@ -5528,6 +5528,45 @@ async function closeTextPicker() {
   );
 }
 
+test('Messages offers a reasoning effort only when the model supports one and saves it per conversation', async () => {
+  const app = fakes();
+  conversationPickerFixture(app);
+  const efforts = new Map<string, string>();
+  const supported = { value: true };
+  const writes: { id: string; effort: string | null }[] = [];
+  const read = (id: string) =>
+    Promise.resolve({
+      model: 'text-default',
+      defaultModel: 'text-default',
+      selectable: true,
+      ...(supported.value ? { efforts: ['low', 'medium', 'high'], defaultEffort: 'medium' } : {}),
+      ...(efforts.has(id) ? { reasoningEffort: efforts.get(id)! } : {}),
+    });
+  app.ports.api.conversationTextModel = read;
+  app.ports.api.saveConversationTextEffort = async (id, effort) => {
+    writes.push({ id, effort });
+    if (effort === null) efforts.delete(id);
+    else efforts.set(id, effort);
+    return read(id);
+  };
+  await render(app);
+  await click('Release notes');
+  await click('Model and reasoning');
+  expect(page()).toContain('Reasoning effort');
+  expect(get('Use default · Medium')).toBeDefined();
+  await click('High');
+  expect(writes).toEqual([{ id: conversationId(2), effort: 'high' }]);
+  expect(get('High').getAttribute('aria-checked')).toBe('true');
+  await click('Use default · Medium');
+  expect(writes.at(-1)).toEqual({ id: conversationId(2), effort: null });
+  await closeTextPicker();
+  supported.value = false;
+  await click('Import test');
+  await click('Model and reasoning');
+  expect(page()).not.toContain('Reasoning effort');
+  await closeTextPicker();
+});
+
 test('Home text choice is applied before the first message and remains local to its conversation', async () => {
   const app = fakes();
   const f = conversationPickerFixture(app);
