@@ -87,31 +87,9 @@ export class ProjectInbox {
     olderBefore?: number,
   ) {
     const { store } = this.messages.ports;
-    const questions = store.conversations.inbox.questions(lookup);
-    const results = store.conversations.inbox.outcomes(lookup);
-    if (!lookup.id) {
-      const older = lookup.history
-        ? undefined
-        : store.conversations.inbox.olderUnread({
-            ...lookup,
-            ...(olderBefore !== undefined && { before: olderBefore }),
-          });
-      this.markPage(results, questions, older?.items ?? []);
-      const lastOlder = older?.items[inboxPageSize - 1];
-      return {
-        asOf: lookup.now,
-        results: page(results, start),
-        questions: page(questions, start),
-        ...(older && {
-          olderUnread: {
-            items: page(older.items, 0).items,
-            total: older.total,
-            nextBefore: older.items.length > inboxPageSize ? lastOlder!.sequence : null,
-          },
-        }),
-      };
-    }
-    const item = questions[0] ?? results[0];
+    if (!lookup.id) return this.recapPage(lookup, start, olderBefore);
+    const item =
+      store.conversations.inbox.questions(lookup)[0] ?? store.conversations.inbox.outcomes(lookup)[0];
     const detail = this.detail(item, start);
     if (!item || !('kind' in item)) return detail;
     const details = readMessageData(store.record(item.id)?.data);
@@ -120,6 +98,32 @@ export class ProjectInbox {
       ...detail,
       options: details?.options?.map((option) => ({ ...option })) ?? [],
       answerRef,
+    };
+  }
+
+  private recapPage(lookup: ReturnType<ProjectInbox['lookup']>, start: number, olderBefore?: number) {
+    const { store } = this.messages.ports;
+    const questions = store.conversations.inbox.questions(lookup);
+    const results = store.conversations.inbox.outcomes(lookup);
+    const older = lookup.history
+      ? undefined
+      : store.conversations.inbox.olderUnread({
+          ...lookup,
+          ...(olderBefore !== undefined && { before: olderBefore }),
+        });
+    this.markPage(results, questions, older?.items ?? []);
+    const lastOlder = older?.items[inboxPageSize - 1];
+    return {
+      asOf: lookup.now,
+      results: page(results, start),
+      questions: page(questions, start),
+      ...(older && {
+        olderUnread: {
+          items: page(older.items, 0).items,
+          total: older.total,
+          nextBefore: older.items.length > inboxPageSize ? lastOlder!.sequence : null,
+        },
+      }),
     };
   }
 
