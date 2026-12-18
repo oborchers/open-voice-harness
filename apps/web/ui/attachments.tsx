@@ -31,7 +31,7 @@ export function Attachments({
                 <img
                   src={reference}
                   alt={name}
-                  className="aspect-square w-60 max-w-full object-cover"
+                  className="aspect-square w-60 max-w-full bg-soft object-contain"
                 />
               ) : (
                 <>
