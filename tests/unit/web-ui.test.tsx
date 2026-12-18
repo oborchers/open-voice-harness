@@ -488,8 +488,8 @@ test('the dock of a call elsewhere keeps its target while an end request is unce
   await render(app);
   expect(dock().textContent).toContain('Call connection lost');
   expect(dock().textContent).toContain('iPhone');
-  expect(dockAction('Mute microphone')).toBeUndefined();
-  expect(dockAction('Turn sound off')).toBeUndefined();
+  expect((dockAction('Mute microphone') as HTMLButtonElement).disabled).toBe(true);
+  expect((dockAction('Turn sound off') as HTMLButtonElement).disabled).toBe(true);
   offline = true;
   await push(app.env.tick);
   expect(dock().textContent).toContain('Call status unavailable');
@@ -990,7 +990,7 @@ test('a start can be cancelled before the microphone is allowed', async () => {
   await click('Start conversation');
   expect(page()).toContain('Connecting');
   expect((get('Interrupt') as HTMLButtonElement).disabled).toBe(true);
-  expect(named('Mute microphone')).toBeUndefined();
+  expect((get('Mute microphone') as HTMLButtonElement).disabled).toBe(true);
   await click('Cancel');
   await push(allow);
   expect(app.log).not.toContain('create');

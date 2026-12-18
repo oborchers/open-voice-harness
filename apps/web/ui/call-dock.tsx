@@ -150,26 +150,24 @@ function CallKeys({ model, ws }: { model: DockModel; ws: Workspace }) {
   const resume = audio !== 'ok';
   return (
     <>
-      {live && (
-        <DockKey
-          label={muted ? 'Unmute microphone' : 'Mute microphone'}
-          text={muted ? 'Unmute' : 'Mute'}
-          icon={muted ? MicOff : Mic}
-          aria-pressed={muted}
-          {...(muted ? { tone: 'off' as const } : {})}
-          onClick={ws.toggleMute}
-        />
-      )}
-      {live && (
-        <DockKey
-          label={soundOff ? 'Turn sound on' : 'Turn sound off'}
-          text={soundOff ? 'Sound off' : 'Sound'}
-          icon={soundOff ? VolumeX : Volume2}
-          aria-pressed={soundOff}
-          {...(soundOff ? { tone: 'off' as const } : {})}
-          onClick={ws.toggleSound}
-        />
-      )}
+      <DockKey
+        label={muted ? 'Unmute microphone' : 'Mute microphone'}
+        text={muted ? 'Unmute' : 'Mute'}
+        icon={muted ? MicOff : Mic}
+        aria-pressed={muted}
+        {...(muted ? { tone: 'off' as const } : {})}
+        disabled={!live}
+        onClick={ws.toggleMute}
+      />
+      <DockKey
+        label={soundOff ? 'Turn sound on' : 'Turn sound off'}
+        text={soundOff ? 'Sound off' : 'Sound'}
+        icon={soundOff ? VolumeX : Volume2}
+        aria-pressed={soundOff}
+        {...(soundOff ? { tone: 'off' as const } : {})}
+        disabled={!live}
+        onClick={ws.toggleSound}
+      />
       {resume && (
         <DockKey
           label="Resume audio"
