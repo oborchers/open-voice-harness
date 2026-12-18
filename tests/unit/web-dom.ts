@@ -1,4 +1,4 @@
-/** A DOM for component tests. Import first: React reads these globals when it loads. */
+/** Register before UI imports in every suite: React and Radix cache DOM feature detection. */
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 
 const { fetch, WebSocket } = globalThis;
@@ -11,4 +11,3 @@ export function registerDom(): void {
 export async function unregisterDom(): Promise<void> {
   if (GlobalRegistrator.isRegistered) await GlobalRegistrator.unregister();
 }
-registerDom();
