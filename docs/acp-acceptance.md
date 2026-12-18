@@ -70,10 +70,10 @@ The activity projection follows the official ACP v1
 This client does not advertise the optional identified-plan capability, so
 adapters use legacy `plan` checklists. Unknown extensions remain unclaimed.
 
-| Adapter                                                      | Subagent evidence                                                                                                                                                                                                                 | Plan evidence                                                                                        |
-| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Claude Code, `@agentclientprotocol/claude-agent-acp` 0.117.1 | Exact `name: Task` or `Agent`, also `_meta.claudeCode.toolName` on updates. A background launch retains `run_in_background` as a boolean. Completing that launch does not complete the child.                                     | `TodoWrite` and task checklist operations emit whole `plan` snapshots.                               |
-| Codex, `@agentclientprotocol/codex-acp` 2.13.0               | Collaboration `rawInput` has `senderThreadId`, `receiverThreadIds` and `agentsStates`. Only `spawnAgent` with this structure marks a launch. Child status comes from `agentsStates`, including later `wait` or interaction calls. | Structured plan events map `step` to `content`, `inProgress` to `in_progress`, priority to `medium`. |
+| Adapter | Subagent evidence | Plan evidence |
+| --- | --- | --- |
+| Claude Code, `@agentclientprotocol/claude-agent-acp` 0.117.1 | Exact `name: Task` or `Agent`, also `_meta.claudeCode.toolName` on updates. A background launch retains `run_in_background` as a boolean. Completing that launch does not complete the child. | `TodoWrite` and task checklist operations emit whole `plan` snapshots. |
+| Codex, `@agentclientprotocol/codex-acp` 2.13.0 | Collaboration `rawInput` has `senderThreadId`, `receiverThreadIds` and `agentsStates`. Only `spawnAgent` with this structure marks a launch. Child status comes from `agentsStates`, including later `wait` or interaction calls. | Structured plan events map `step` to `content`, `inProgress` to `in_progress`, priority to `medium`. |
 
 Claude source revision is `b8e62260816aa7dcc0840cc4b2cd2dedc758bb78`:
 [renderer](https://github.com/agentclientprotocol/claude-agent-acp/blob/b8e62260816aa7dcc0840cc4b2cd2dedc758bb78/src/tool-calls/renderer.ts),
@@ -111,6 +111,7 @@ The full path test reads a recorded task and plan through the voice tool, REST,
 MCP and the session report. A burst test sends 1,000 metadata updates and verifies
 one coalesced journal write, immediate status changes and a final flush. No paid
 probe was needed or performed for this increment. Probe cost: USD 0.
+
 
 ## Parallel tasks and queue
 
@@ -150,6 +151,7 @@ queue overflow, handshake failure, stale callbacks and real-exit slot release.
 The process recovery case kills OVH with two active tasks and one queued task,
 then verifies all three unknown with no new process or prompt on restart or
 idempotency retry. No paid model run or spoken acoustic acceptance is claimed.
+
 
 ## Session settings, continuation and full output
 

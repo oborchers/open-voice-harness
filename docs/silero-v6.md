@@ -53,12 +53,12 @@ latency. False stops count starts in non-user fixtures. Additional starts during
 user speech are segmentation, not false stops. The older 300 ms release splits
 the two-sentence fixture into two starts; the 800 ms candidate keeps one start.
 
-| Fixture              | v5, 64/300                     | v6.3, 64/300                   | v6.3, 20/800                  |
-| -------------------- | ------------------------------ | ------------------------------ | ----------------------------- |
-| User speech          | 0 false stops, 2 starts, 86 ms | 0 false stops, 2 starts, 86 ms | 0 false stops, 1 start, 54 ms |
-| Silence              | 0 false stops                  | 0 false stops                  | 0 false stops                 |
-| Music                | 1 false stop, 588 ms           | 0 false stops                  | 0 false stops                 |
-| Residual speech echo | 1 false stop, 90 ms            | 1 false stop, 122 ms           | 1 false stop, 90 ms           |
+| Fixture | v5, 64/300 | v6.3, 64/300 | v6.3, 20/800 |
+| --- | --- | --- | --- |
+| User speech | 0 false stops, 2 starts, 86 ms | 0 false stops, 2 starts, 86 ms | 0 false stops, 1 start, 54 ms |
+| Silence | 0 false stops | 0 false stops | 0 false stops |
+| Music | 1 false stop, 588 ms | 0 false stops | 0 false stops |
+| Residual speech echo | 1 false stop, 90 ms | 1 false stop, 122 ms | 1 false stop, 90 ms |
 
 These are short fixture results, not general error rates. The faster candidate
 also reacts 32 ms faster to residual speech echo than v6.3 with the old settings. A speech classifier alone cannot

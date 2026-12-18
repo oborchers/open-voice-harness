@@ -107,6 +107,7 @@ Its negative control skips the gate's running transition during child module
 loading. The full sequence assertion must fail on the missing transition,
 not on a loader error or timeout. This adds no stronger effect guarantee.
 
+
 ## Built-in model tasks
 
 [Built-in integration cases](../tests/integration/builtin.test.ts) exercise the
@@ -125,6 +126,7 @@ The unit task-gate cases separately cover a pending authorization hook, original
 canonical argument validation, frozen-catalog enforcement and an unknown result
 returned as an external envelope. No automatic effect retry or loop resume is
 claimed. Real Ollama, microphone and acoustic playback remain manual acceptance.
+
 
 ## Parallel ACP recovery
 
@@ -150,12 +152,12 @@ posts authenticated task events through the agent back channel.
 an ACP job. That API still runs the agent process on the OVH host, as exercised
 by [the ACP session tests](../tests/integration/acp-session.test.ts).
 
-| Interruption                         | Local agent via ACP                                                                                                                                      | External agent via `external-mcp`                                                                                                                                                                                             |
-| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Hang up in A, talk in B, return to A | One confirmed prompt keeps running. A records one result with the task ID and agent name.                                                                | The peer acknowledges one submission. Its completion callback, including a retry, produces one result in A with the task ID and agent name. A different sender is rejected.                                                   |
-| Connection loss                      | The voice client reconnects with the same pending permission. Losing the agent process makes its outcome unknown.                                        | The voice client reconnects with the same pending permission. If the MCP endpoint becomes unreachable, a status read makes the task unknown. The same submission key returns the original acceptance.                         |
-| OVH process killed after acceptance  | The unfinished task becomes unknown. Its unanswered permission expires. An old answer is rejected and retrying the submission key starts zero processes. | The unfinished task becomes unknown. Its unanswered permission expires. Startup does not reattach the outstanding task. The late callback and old answer fail. Retry returns the first acceptance and sends zero submissions. |
-| Input while the agent is reachable   | After reconnect, one explicit rejection reaches the subprocess. An identical retry has no further effect.                                                | The configured sender can open one permission, including after a repeated event. After reconnect, one explicit rejection reaches the mapped answer tool. An identical retry has no further effect.                            |
+| Interruption | Local agent via ACP | External agent via `external-mcp` |
+| --- | --- | --- |
+| Hang up in A, talk in B, return to A | One confirmed prompt keeps running. A records one result with the task ID and agent name. | The peer acknowledges one submission. Its completion callback, including a retry, produces one result in A with the task ID and agent name. A different sender is rejected. |
+| Connection loss | The voice client reconnects with the same pending permission. Losing the agent process makes its outcome unknown. | The voice client reconnects with the same pending permission. If the MCP endpoint becomes unreachable, a status read makes the task unknown. The same submission key returns the original acceptance. |
+| OVH process killed after acceptance | The unfinished task becomes unknown. Its unanswered permission expires. An old answer is rejected and retrying the submission key starts zero processes. | The unfinished task becomes unknown. Its unanswered permission expires. Startup does not reattach the outstanding task. The late callback and old answer fail. Retry returns the first acceptance and sends zero submissions. |
+| Input while the agent is reachable | After reconnect, one explicit rejection reaches the subprocess. An identical retry has no further effect. | The configured sender can open one permission, including after a repeated event. After reconnect, one explicit rejection reaches the mapped answer tool. An identical retry has no further effect. |
 
 ## Sent MCP requests
 
