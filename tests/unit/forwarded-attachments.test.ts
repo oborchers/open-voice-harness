@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseId } from '@ovh/core/contracts';
@@ -33,7 +33,7 @@ function files() {
   const root = mkdtempSync(join(tmpdir(), 'ovh-forward-'));
   const policy: AttachmentPolicy = { maxBytes: 1024, maxPerMessage: 10, mediaTypes: ['image/png'] };
   const store = new AttachmentFiles(root, policy);
-  return { root, store, done: () => rmSync(root, { recursive: true, force: true }) };
+  return { root, store, policy, done: () => rmSync(root, { recursive: true, force: true }) };
 }
 const session = 'ses_01HZX3QY8K9V6M2N4P5R7S8T9W' as SessionId;
 
@@ -71,8 +71,21 @@ test('forwarding keeps only readable uploads of this conversation, with absolute
         path: join(f.root, session, one.id),
       },
     ]);
-    writeFileSync(join(f.root, session, one.id), 'abcd');
-    expect(f.store.forward(session, [])).toEqual([]);
+    // A replaced file, a symbolic link and a broken metadata file each lose only their own entry.
+    const path = join(f.root, session, one.id);
+    rmSync(path);
+    symlinkSync(join(f.root, 'elsewhere'), path);
+    expect(f.store.forward(session, references)).toEqual([]);
+    const long = f.store.upload(session, {
+      name: `${'x'.repeat(250)}.png`,
+      mediaType: 'image/png',
+      data: 'AAECAw==',
+    });
+    const [listed] = f.store.forward(session, [{ kind: 'image', reference: long.reference }]);
+    expect(listed!.name).toHaveLength(200);
+    writeFileSync(join(f.root, session, `${long.id}.json`), '{');
+    const fresh = new AttachmentFiles(f.root, f.policy);
+    expect(fresh.forward(session, [{ kind: 'image', reference: long.reference }])).toEqual([]);
   } finally {
     f.done();
   }

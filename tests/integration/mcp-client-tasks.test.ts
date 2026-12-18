@@ -1101,6 +1101,7 @@ test('a forwarded call names the attachments since the last answer by reference'
   const fresh = await Promise.all([1, 2].map((index) => upload(app, index)));
   send(app, fresh);
   await ask(app);
+  await until(() => app.server.metas.some(({ method }) => method === 'tasks/get'));
   const listed = callMeta(app)[attachmentsKey] as { id: string; path: string }[];
   expect(listed).toEqual(
     fresh.map(({ id, name, mediaType, size }) => ({
@@ -1120,6 +1121,7 @@ test('a forwarded call names the attachments since the last answer by reference'
   for (const { path } of listed) expect(lstatSync(path).isFile()).toBe(true);
   expect(JSON.stringify(callMeta(app))).not.toContain('AAECAw');
   const later = app.server.metas.filter(({ method }) => method !== 'tools/call');
+  expect(later.length).toBeGreaterThan(0);
   for (const { meta } of later) expect(meta).not.toHaveProperty([attachmentsKey]);
 }, 10000);
 

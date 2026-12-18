@@ -19136,6 +19136,7 @@
           "io.github.oborchers.open-voice-harness/attachments": {
             "description": "References to the attachments the call relates to: those the user sent since the model's last answer, at most 10, oldest first. Only tools/call carries them. Never file content.",
             "type": "array",
+            "minItems": 1,
             "maxItems": 10,
             "items": {
               "$ref": "#/components/schemas/ForwardedAttachment"
@@ -19159,7 +19160,8 @@
             "$ref": "#/components/schemas/AttachmentId"
           },
           "name": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 200
           },
           "mediaType": {
             "type": "string"

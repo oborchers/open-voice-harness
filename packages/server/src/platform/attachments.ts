@@ -5,6 +5,7 @@ import {
   readFileSync,
   writeFileSync,
   existsSync,
+  lstatSync,
   rmSync,
   statSync,
 } from 'node:fs';
@@ -43,6 +44,8 @@ function readableFile(path: string): AttachmentAvailability {
   }
 }
 
+/** The longest display name a receiver is asked to accept. */
+const nameLimit = 200;
 /** The most references one call carries. */
 export const forwardedAttachmentLimit = 10;
 
@@ -152,11 +155,21 @@ export class AttachmentFiles implements ConversationAttachments {
     const forwarded: ForwardedAttachment[] = [];
     for (const { reference } of references) {
       const id = reference.match(localReference(conversation))?.[1] as AttachmentId | undefined;
-      if (!id || this.availability(session, id) !== 'available') continue;
-      const { name, mediaType, size } = this.metadata(session, id);
-      forwarded.push({ id, name, mediaType, size, path: resolve(this.path(session, id)) });
+      const entry = id && this.forwardable(session, id);
+      if (entry) forwarded.push(entry);
     }
     return forwarded;
+  }
+  /** A broken or replaced file costs its own entry, never the call. */
+  private forwardable(session: SessionId, id: AttachmentId): ForwardedAttachment | undefined {
+    try {
+      const path = resolve(this.path(session, id));
+      if (this.availability(session, id) !== 'available' || !lstatSync(path).isFile()) return;
+      const { name, mediaType, size } = this.metadata(session, id);
+      return { id, name: [...name].slice(0, nameLimit).join(''), mediaType, size, path };
+    } catch {
+      return undefined;
+    }
   }
   remove(session: SessionId): void {
     const prefix = `${this.folder(session)}/`;

@@ -95,7 +95,7 @@ so the receiving session can open it after the call. Only regular files that
 exist and belong to this conversation are listed. Without such attachments the
 key is absent. If the user sent more than 10, the newest 10 are listed. Status
 checks and a cancel do not carry it, and neither does a repeat of the call
-after a restart. The key is sent only with `diagnostic_context = true`; the
+after a lost receipt, also after a restart. The key is sent only with `diagnostic_context = true`; the
 receiving side decides what to trust, for example path, file type, size and
 name.
 

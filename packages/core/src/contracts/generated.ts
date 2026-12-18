@@ -4487,10 +4487,10 @@ export interface McpToolRequestMeta {
   /**
    * References to the attachments the call relates to: those the user sent since the model's last answer, at most 10, oldest first. Only tools/call carries them. Never file content.
    *
+   * @minItems 1
    * @maxItems 10
    */
   "io.github.oborchers.open-voice-harness/attachments"?:
-    | []
     | [ForwardedAttachment]
     | [ForwardedAttachment, ForwardedAttachment]
     | [ForwardedAttachment, ForwardedAttachment, ForwardedAttachment]
