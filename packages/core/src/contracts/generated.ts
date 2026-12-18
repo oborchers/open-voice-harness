@@ -765,6 +765,13 @@ export type InboxReadState = "unknown" | "unread" | "read";
  */
 export type InboxItem = InboxNotice | InboxQuestion | InboxResult;
 /**
+ * Which side of the personal read preference a view shows. Unknown earlier items count as read, as in the unread count.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "InboxReadFilter".
+ */
+export type InboxReadFilter = "unread" | "read";
+/**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "CapabilityTool".
  */
@@ -4723,13 +4730,32 @@ export interface InboxReadChange {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "InboxCount".
+ */
+export interface InboxCount {
+  unread: number;
+  /**
+   * Entries a view filtered with readState read lists in full, earlier entries with unknown status included.
+   */
+  read: number;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "InboxStatus".
  */
 export interface InboxStatus {
   /**
-   * New unread visible entries across all categories and pages of this working folder. Unknown pre-upgrade entries are excluded.
+   * New unread visible entries across all categories and pages of this working folder. Unknown pre-upgrade entries are excluded. Equals the sum of the unread counts.
    */
   unreadCount: number;
+  /**
+   * Entries per category, split with the same rule as the readState filter of GET /v1/inbox.
+   */
+  counts: {
+    notice: InboxCount;
+    question: InboxCount;
+    result: InboxCount;
+  };
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

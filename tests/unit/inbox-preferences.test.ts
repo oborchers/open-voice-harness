@@ -53,11 +53,11 @@ test('upgrade preserves unknown earlier revisions without deriving personal evid
     );
     for (const id of [notice, result])
       expect(f.inbox.detail(id, 0)?.item.readState).toBe('unknown');
-    expect(f.inbox.status()).toEqual({ unreadCount: 0 });
+    expect(f.inbox.status()).toMatchObject({ unreadCount: 0 });
     const added = f.notice('Later');
     expect(f.inbox.detail(added, 0)?.item.readState).toBe('unread');
-    expect(f.inbox.status()).toEqual({ unreadCount: 1 });
-    expect(f.inbox.readAll()).toEqual({ unreadCount: 0 });
+    expect(f.inbox.status()).toMatchObject({ unreadCount: 1 });
+    expect(f.inbox.readAll()).toMatchObject({ unreadCount: 0 });
     expect(f.inbox.detail(notice, 0)?.item.readState).toBe('read');
     expect(f.store.record(notice)?.state).toBe('heard');
     expect(f.db.query('PRAGMA foreign_key_check').all()).toEqual([]);
@@ -91,10 +91,10 @@ test('preferences respect folder boundaries, server order, no-op writes and dele
     const all = f.store.watermark();
     f.inbox.readAll();
     expect(f.store.watermark()).toBe(all);
-    expect(new OperatorInbox(f.store, '/other', clock).status()).toEqual({ unreadCount: 1 });
+    expect(new OperatorInbox(f.store, '/other', clock).status()).toMatchObject({ unreadCount: 1 });
     f.store.conversations.remove(f.source);
     expect(f.inbox.setRead(id, { readState: 'unread', readRevision: 0 })).toBeUndefined();
-    expect(f.inbox.status()).toEqual({ unreadCount: 0 });
+    expect(f.inbox.status()).toMatchObject({ unreadCount: 0 });
   } finally {
     f.store.close();
   }

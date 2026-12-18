@@ -607,14 +607,14 @@ test('inbox pages, details and cleanup address only the inbox routes', async () 
     path.includes('/missing?') ? Response.json({}, { status: 404 }) : Response.json({}),
   );
   const signal = new AbortController().signal;
-  await api.inbox.list('notice', undefined, signal);
-  await api.inbox.list('notice', 'old|next', signal);
+  await api.inbox.list('notice', 'unread', undefined, signal);
+  await api.inbox.list('notice', 'read', 'old|next', signal);
   await api.inbox.detail('msg_1', 4000, signal);
   expect(await api.inbox.detail('missing', 0, signal)).toBeNull();
   await api.inbox.hide('msg_1');
   expect(sent.map((call) => `${call.method} ${call.path}`)).toEqual([
-    'GET /v1/inbox?kind=notice',
-    'GET /v1/inbox?kind=notice&cursor=old%7Cnext',
+    'GET /v1/inbox?kind=notice&readState=unread',
+    'GET /v1/inbox?kind=notice&readState=read&cursor=old%7Cnext',
     'GET /v1/inbox/msg_1?offset=4000',
     'GET /v1/inbox/missing?offset=0',
     'PUT /v1/inbox/msg_1/hide',

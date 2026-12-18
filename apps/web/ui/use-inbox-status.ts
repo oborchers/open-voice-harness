@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
+import type { InboxStatus } from '@ovh/core/contracts';
 import type { Ports } from './hooks';
 
 /** Refresh on actual changes and recovery, never on a timer or transcript activity. */
 export function useInboxStatus(ports: Ports, remoteRevision: number, enabled: boolean) {
   const [revision, setRevision] = useState(0);
   const [count, setCount] = useState<number>();
+  const [counts, setCounts] = useState<InboxStatus['counts']>();
   const [failed, setFailed] = useState(false);
   const refresh = useCallback(() => setRevision((value) => value + 1), []);
   useEffect(
@@ -21,6 +23,7 @@ export function useInboxStatus(ports: Ports, remoteRevision: number, enabled: bo
       (status) => {
         if (controller.signal.aborted) return;
         setCount(status.unreadCount);
+        setCounts(status.counts);
         setFailed(false);
       },
       () => {
@@ -29,5 +32,5 @@ export function useInboxStatus(ports: Ports, remoteRevision: number, enabled: bo
     );
     return () => controller.abort();
   }, [ports, remoteRevision, revision, enabled]);
-  return { count, failed, refresh, revision: `${remoteRevision}:${revision}` };
+  return { count, counts, failed, refresh, revision: `${remoteRevision}:${revision}` };
 }
