@@ -55,6 +55,9 @@ class VoiceAudio extends AudioWorkletProcessor {
       case 'position':
         this.post({ type: 'position', progress: this.player.progress() });
         break;
+      case 'sound':
+        this.player.setSound(control.off);
+        break;
       case 'power':
         if (control.state === 'closed') {
           this.streaming = false;

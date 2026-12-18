@@ -390,7 +390,7 @@ test('the dock of a call elsewhere keeps its target while an end request is unce
   expect(dock().textContent).toContain('Call connection lost');
   expect(dock().textContent).toContain('iPhone');
   expect(dockAction('Mute microphone')).toBeUndefined();
-  expect(dockAction('Sound')).toBeUndefined();
+  expect(dockAction('Turn sound off')).toBeUndefined();
   offline = true;
   await push(app.env.tick);
   expect(dock().textContent).toContain('Call status unavailable');
@@ -3263,6 +3263,44 @@ test('call audio recovery remains a separate tap from starting or ending the cal
   expect(page()).toContain('Audio could not resume.');
   await push(() => update({ phase: 'active', status: 'active' }));
   expect(named('Resume audio')).toBeUndefined();
+});
+
+test('the sound key turns the output off and on without touching the microphone or audio recovery', async () => {
+  const value = fakes();
+  let resumed = 0;
+  const make = value.ports.createCall;
+  let update!: Parameters<typeof make>[0];
+  value.ports.createCall = (changed) => {
+    update = changed;
+    return {
+      ...make(changed),
+      resumeAudio: () => {
+        resumed++;
+      },
+    };
+  };
+  await render(value);
+  await click('Start conversation');
+  await push(() => update({ phase: 'active', status: 'active' }));
+  expect(get('Turn sound off').getAttribute('aria-pressed')).toBe('false');
+  expect(named('Resume audio')).toBeUndefined();
+  await click('Turn sound off');
+  expect(value.log).toContain('sound off true');
+  expect(value.log).not.toContain('mute true');
+  await push(() => update({ phase: 'active', status: 'active', soundOff: true }));
+  expect(get('Turn sound on').getAttribute('aria-pressed')).toBe('true');
+  expect(page()).toContain('Sound off');
+  expect(get('Mute microphone').getAttribute('aria-pressed')).toBe('false');
+  await push(() =>
+    update({ phase: 'active', status: 'interrupted', audioInterrupted: true, soundOff: true }),
+  );
+  expect(get('Turn sound on')).toBeDefined();
+  await click('Resume audio');
+  expect(resumed).toBe(1);
+  expect(value.log).not.toContain('sound off false');
+  await push(() => update({ phase: 'active', status: 'active', soundOff: true }));
+  await click('Turn sound on');
+  expect(value.log).toContain('sound off false');
 });
 
 test('settings keep a slim call line, audio recovery and the way back to the call', async () => {

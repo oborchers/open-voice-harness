@@ -80,6 +80,7 @@ export class BrowserDevice implements VoiceDevice {
   private recovering: Promise<void> = Promise.resolve();
   private capturing = false;
   private muted = false;
+  private soundOff = false;
   private settleUntil = 0;
   private awaitingProvider = false;
   private contextState: AudioContextState;
@@ -267,6 +268,8 @@ export class BrowserDevice implements VoiceDevice {
         ? { warmupUntil: this.context.currentTime * 1000 + mobileEchoWarmupMs }
         : {}),
     });
+    // A new player starts with sound on.
+    if (this.soundOff && !this.rtc) this.post({ type: 'sound', off: true });
     this.ducking = welcome.player.ducking;
     await Promise.all([this.updateDucking(), (this.setup ??= this.configureAudio(welcome))]);
     if (!this.closed) this.events.state(this.state());
@@ -345,7 +348,8 @@ export class BrowserDevice implements VoiceDevice {
     else if (!this.rtc) this.events.audio(event);
   }
   private hearingOutput(event: HearingOutput): void {
-    if (!this.closed && this.hearingWelcome)
+    // Sound that nobody hears is no hearing evidence.
+    if (!this.closed && this.hearingWelcome && !this.soundOff)
       this.events.control?.(
         browserHearingPcm(event, this.hearingWelcome, this.context.currentTime),
       );
@@ -360,6 +364,12 @@ export class BrowserDevice implements VoiceDevice {
   }
   answer(sdp: string): Promise<void> {
     return this.rtc?.answer(sdp) ?? Promise.resolve();
+  }
+  /** The sound key. The microphone, the audio context and the connection stay as they are. */
+  setSound(off: boolean): void {
+    this.soundOff = off;
+    if (this.rtc) this.rtc.setSound(off);
+    else this.post({ type: 'sound', off });
   }
   mute(muted: boolean): void {
     // After unmuting the system restores the track on its own time. Until then it is not lost.

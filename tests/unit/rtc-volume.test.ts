@@ -153,3 +153,47 @@ test('hidden RTC recovery is audible synchronously even when timers would wait a
   expect(audio.volume).toBe(1);
   volume.close();
 });
+
+test('the sound key silences the element volume, survives ducking and fades, and restores it', () => {
+  const f = fixture();
+  f.volume.silence(true);
+  expect(f.audio).toEqual({ volume: 0, muted: false });
+  f.volume.suspect(true);
+  f.time.advance(100);
+  f.volume.suspect(false);
+  f.time.advance(1000);
+  expect(f.audio.volume).toBe(0);
+  f.volume.stop();
+  f.time.advance(20);
+  f.volume.resume();
+  f.time.advance(100);
+  expect(f.audio.volume).toBe(0);
+  f.volume.silence(false);
+  expect(f.audio.volume).toBeGreaterThan(0);
+  f.time.advance(100);
+  expect(f.audio.volume).toBe(1);
+  expect(f.audio.muted).toBe(false);
+});
+
+test('where the element ignores volume the sound key uses the gain node, set before and after attach', () => {
+  const time = virtualTime();
+  // An element that ignores volume, like Safari on iPhone.
+  const audio = {
+    muted: false,
+    get volume() {
+      return 1;
+    },
+    set volume(_: number) {},
+  };
+  const clock = { scheduler: time.scheduler, now: () => Date.parse(time.clock.now()) };
+  const volume = new RtcVolume(audio as unknown as HTMLAudioElement, clock, {});
+  const gain = { value: 1 };
+  volume.silence(true);
+  volume.attach({ playback: () => gain as AudioParam, rms: () => 0, close() {} });
+  expect(gain.value).toBe(0);
+  expect(audio.muted).toBe(true);
+  volume.silence(false);
+  expect(gain.value).toBe(1);
+  volume.silence(true);
+  expect(gain.value).toBe(0);
+});

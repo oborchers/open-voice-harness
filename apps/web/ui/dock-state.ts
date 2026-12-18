@@ -12,6 +12,8 @@ export interface DockInput {
   /** The conversation the person reads. */
   viewed: string | undefined;
   muted: boolean;
+  /** The sound is off. The microphone is separate. */
+  soundOff: boolean;
   state: CallState;
 }
 
@@ -32,7 +34,7 @@ export interface DockModel {
   elsewhere: boolean;
   /** This browser holds the call, so it can mute and hear it. */
   local: boolean;
-  /** Only a live call offers the microphone and the sound key. */
+  /** Only a live call offers the microphone and the sound key. A broken audio path offers the resume key. */
   phase: 'connecting' | 'live' | 'limited' | 'remote';
   ending: boolean;
   label: string;
@@ -41,6 +43,7 @@ export interface DockModel {
   warn: boolean;
   speaking: boolean;
   muted: boolean;
+  soundOff: boolean;
   audio: AudioHealth;
   canEnd: boolean;
 }
@@ -72,7 +75,8 @@ function describe(
   reading: DockReading,
   local: boolean,
 ) {
-  const { call, phase, ending, audio, speaking, muted } = model;
+  const { call, phase, ending, audio, speaking, muted, soundOff } = model;
+  const off = [muted && 'Microphone muted', soundOff && 'Sound off'].filter(Boolean) as string[];
   if (ending) return { label: 'Ending call', note: undefined, warn: false };
   if (!local)
     return {
@@ -85,10 +89,10 @@ function describe(
   if (speaking && callLabel(input.state) === callLabel({ phase: 'active', status: '' }))
     return {
       label: 'Assistant speaking',
-      note: muted ? 'Microphone muted' : undefined,
-      warn: muted,
+      note: off.length ? off.join(', ') : undefined,
+      warn: off.length > 0,
     };
-  if (phase === 'live' && muted) return { label: 'Microphone muted', note: undefined, warn: true };
+  if (phase === 'live' && off.length) return { label: off[0]!, note: off[1], warn: true };
   return { label: callLabel(input.state), note: undefined, warn: restoring(input, local) };
 }
 
@@ -110,6 +114,7 @@ export function dockState(input: DockInput, reading: DockReading): DockModel | n
     audio: audioHealth(local, state),
     speaking: phase === 'live' && state.playing === true,
     muted: input.muted,
+    soundOff: input.soundOff,
     canEnd: false,
   };
   return {

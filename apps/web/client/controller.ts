@@ -36,6 +36,8 @@ export class VoiceClient {
   private rtcReady = false;
   private localCapture = false;
   private latencyFault = false;
+  private soundOff = false;
+  private soundReported = false;
   private replayGap = false;
   private stopReason: 'manual' | 'device' | undefined;
   private lastSpeech: SpeechEvent | undefined;
@@ -61,6 +63,7 @@ export class VoiceClient {
     this.everReady = false;
     this.latencyFault = false;
     this.replayGap = false;
+    this.soundOff = this.soundReported = false;
     this.providerReady = false;
     this.ports.status('starting');
     this.stopDiagnostics =
@@ -357,6 +360,8 @@ export class VoiceClient {
     await this.device!.configure({ ...welcome });
     if (token !== this.token || configuration !== this.configuration) return;
     this.prepared = true;
+    this.device?.setSound?.(this.soundOff);
+    this.restoreSound();
     this.startup.mark('device_configured');
     for (const packet of this.pendingAudio) this.device?.receive(packet);
     this.pendingAudio.length = 0;
@@ -540,6 +545,19 @@ export class VoiceClient {
   }
   mute(muted: boolean): void {
     this.device?.mute?.(muted);
+  }
+  /** The sound key. The server learns it, because it decides what counts as heard or read. */
+  setSound(off: boolean): void {
+    this.soundOff = off;
+    this.device?.setSound?.(off);
+    this.restoreSound();
+  }
+  /** Send the sound state again after a reconnect or a new provider, as the server forgets it. */
+  private restoreSound(): void {
+    if (!this.welcome || !this.socketReady) return;
+    if (this.soundOff || this.soundReported)
+      this.send({ type: 'sound', ...this.generations(), off: this.soundOff });
+    this.soundReported = this.soundOff;
   }
   /** The page is unloading. The server keeps the call for a short window so a reload can resume. */
   leave(): Promise<void> {

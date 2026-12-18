@@ -63,6 +63,7 @@ export class RtcMedia {
   private quietSince: number | undefined;
   private resumeArmed = false;
   private mutedSoundSince: number | undefined;
+  private soundOff = false;
   private silenceRms = 0.001;
   private silenceMs = 600;
   private diagnosticState: DeviceState | undefined;
@@ -118,6 +119,8 @@ export class RtcMedia {
     this.audio = audio;
     this.routedSink = '';
     this.volume = new RtcVolume(audio, this.environment, this.welcome.player.ducking);
+    this.volume.silence(this.soundOff);
+    this.counts.silenced = this.soundOff;
     if (!this.duckingAllowed) this.volume.allowDucking(false);
     audio.autoplay = true;
     audio.setAttribute('playsinline', '');
@@ -424,6 +427,12 @@ export class RtcMedia {
     void this.freshPosition().then((progress) => {
       if (progress.evidence?.rtcSamples) this.receipt(progress);
     });
+  }
+  /** The sound key. Samples counted while the sound is off are no rendering evidence. */
+  setSound(off: boolean): void {
+    this.soundOff = off;
+    this.volume?.silence(off);
+    if (this.counts) this.counts.silenced = off;
   }
   allowDucking(allowed: boolean): void {
     this.duckingAllowed = allowed;

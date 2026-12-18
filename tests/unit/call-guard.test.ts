@@ -316,3 +316,24 @@ test('the maximum timer rechecks wall time before ending the call', () => {
   guard.close();
   store.close();
 });
+
+test('the sound control reaches the result reading, and a new call starts with sound on', () => {
+  const f = fixture();
+  const c = f.client();
+  f.hello(c);
+  const since = f.time.clock.now();
+  const silenced = () => f.store.resultReading.silencedSince(f.state().id, since);
+  expect(silenced()).toBe(false);
+  control(f, c, { type: 'sound', off: true });
+  expect(silenced()).toBe(true);
+  expect(f.store.events(0).some((event) => event.type === 'playback.sound')).toBe(true);
+  f.time.advance(10);
+  control(f, c, { type: 'sound', off: false });
+  expect(silenced()).toBe(true);
+  f.time.advance(1);
+  expect(f.store.resultReading.silencedSince(f.state().id, f.time.clock.now())).toBe(false);
+  control(f, c, { type: 'sound', off: true });
+  f.store.resultReading.resetSound(f.state().id);
+  expect(silenced()).toBe(false);
+  f.done();
+});

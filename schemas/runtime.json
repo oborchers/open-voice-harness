@@ -3490,6 +3490,19 @@
         {
           "type": "object",
           "additionalProperties": false,
+          "description": "Whether this browser plays the call audio. Off leaves the microphone as it is. While off, the server counts no answer as heard or read. The browser repeats the state when it reconnects.",
+          "properties": {
+            "type": { "const": "sound" },
+            "clientGen": { "type": "integer", "minimum": 0 },
+            "providerGen": { "type": "integer", "minimum": 0 },
+            "playbackEpoch": { "type": "integer", "minimum": 0 },
+            "off": { "type": "boolean" }
+          },
+          "required": ["type", "clientGen", "providerGen", "playbackEpoch", "off"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
           "properties": {
             "type": {
               "const": "webrtc_stats"

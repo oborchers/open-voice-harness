@@ -418,6 +418,13 @@ export type AudioControl =
       time: number;
     }
   | {
+      type: "sound";
+      clientGen: number;
+      providerGen: number;
+      playbackEpoch: number;
+      off: boolean;
+    }
+  | {
       type: "webrtc_stats";
       clientGen: number;
       providerGen: number;

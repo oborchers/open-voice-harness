@@ -88,6 +88,7 @@ export function useCallDock({
       live: ws.live,
       viewed: ws.viewed,
       muted: ws.muted,
+      soundOff: ws.soundOff,
       state: ws.state,
     },
     { call: reported, stale: activeCall.stale, ending: activeCall.ending },

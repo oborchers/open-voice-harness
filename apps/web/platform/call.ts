@@ -20,6 +20,8 @@ export interface Call {
   ): void;
   stopPlayback(): void;
   mute(muted: boolean): void;
+  /** Turns the call sound off or on. The microphone stays as it is. */
+  setSound(off: boolean): void;
   finish(this: void): void;
   /** The page is unloading: a reload can take the call back, closing the tab ends it. */
   leave?(this: void): void;
@@ -29,6 +31,7 @@ export interface Call {
 }
 interface CallClient {
   mute(muted: boolean): void;
+  setSound?(off: boolean): void;
   readonly phase: Phase;
   start(exchanged?: () => void, resumeToken?: string): Promise<void>;
   stopPlayback(): void;
@@ -167,17 +170,18 @@ export function createCall(
   let recovering = false;
   let notice: Pick<CallState, 'status' | 'message'> = { status: '' };
   let muted = false;
+  let soundOff = false;
   let interrupted = false;
   let settling: ReturnType<typeof setTimeout> | undefined;
   const publish = () => {
-    const state = callState(client.phase, notice, muted, interrupted, values);
+    const state = callState(client.phase, notice, { muted, soundOff }, interrupted, values);
     mobile?.update(state);
     changed(state);
   };
   const report = (next: string, detail?: string) => {
     if (warning(next, detail)) return;
     if (client.phase === 'idle' || client.phase === 'ending') {
-      muted = interrupted = false;
+      muted = interrupted = soundOff = false;
       reset();
     }
     const covered = !interrupted && !!mobile?.tapForCapture;
@@ -217,6 +221,12 @@ export function createCall(
       muteDevice(client, mobile, record, next);
       publish();
       settling = judgeAgain(next, health, settling, options.settleMs);
+    },
+    setSound(off) {
+      soundOff = off;
+      client.setSound?.(off);
+      record?.('sound', `off=${off}`);
+      publish();
     },
     finish: () => end(() => client.finish()),
     leave: () => end(() => (client.leave ?? client.finish).call(client)),
@@ -292,7 +302,7 @@ function callNotice(
 function callState(
   phase: Phase,
   notice: Pick<CallState, 'status' | 'message'>,
-  muted: boolean,
+  controls: { muted: boolean; soundOff: boolean },
   audioInterrupted: boolean,
   signals: Pick<CallState, 'playing' | 'context' | 'idleWarning' | 'providerWarning'>,
 ): CallState {
@@ -300,7 +310,8 @@ function callState(
     phase,
     ...notice,
     ...(phase === 'idle' ? {} : signals),
-    ...(muted ? { muted } : {}),
+    ...(controls.muted ? { muted: true } : {}),
+    ...(controls.soundOff ? { soundOff: true } : {}),
     ...(audioInterrupted ? { audioInterrupted } : {}),
   };
 }

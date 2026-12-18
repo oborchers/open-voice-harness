@@ -255,6 +255,7 @@ export class VoiceRelay implements AudioRelay {
     )
       return;
     if (control.type === 'keep_call') return this.guard.keepCall();
+    if (control.type === 'sound') return this.sound(control);
     if (control.type === 'hearing_pcm')
       return captureBrowserOutput(this.options, this.session, control, link);
     if (this.idle.powerControl(control, this.session.playbackEpoch)) return;
@@ -270,6 +271,12 @@ export class VoiceRelay implements AudioRelay {
       this.recordControl(control);
       if (control.type === 'receipt') this.receipt(control.progress);
     }
+  }
+  /** The sound key is a call state, not playback evidence, so no playback epoch gates it. */
+  private sound(control: Extract<AudioControl, { type: 'sound' }>): void {
+    const { store } = this.options;
+    store.resultReading.setSound(this.session.id, control.off);
+    store.recordEvent(this.session.id, 'playback.sound', control);
   }
   private receipt(progress: Extract<AudioControl, { type: 'receipt' }>['progress']): void {
     if (progress.samplePosition !== undefined) this.buffer.acknowledge(progress.samplePosition);
@@ -307,7 +314,10 @@ export class VoiceRelay implements AudioRelay {
       this.options.digest,
     );
     if (!claim) return;
-    if (newStart) this.recovery.reset();
+    if (newStart) {
+      this.recovery.reset();
+      this.options.store.resultReading.resetSound(this.session.id);
+    }
     if (!this.claimed) this.options.callLifecycle?.startCall();
     if (this.claimed && !claim.resumed) {
       this.options.store.voice.detached(this.session.id);

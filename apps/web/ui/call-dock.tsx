@@ -1,4 +1,4 @@
-import { Ellipsis, Mic, MicOff, PhoneOff, Square, Volume2, VolumeX } from 'lucide-react';
+import { Ellipsis, Mic, MicOff, PhoneOff, Play, Square, Volume2, VolumeX } from 'lucide-react';
 import type { ComponentProps, ElementType, ReactNode } from 'react';
 import type { BrowserEnv } from '../platform/browser';
 import { CallElapsed } from './active-call';
@@ -83,7 +83,7 @@ function DockStatus({
 }
 
 function CallKeys({ model, ws }: { model: DockModel; ws: Workspace }) {
-  const { muted, audio } = model;
+  const { muted, soundOff, audio } = model;
   const live = model.phase === 'live';
   const resume = audio !== 'ok';
   return (
@@ -98,13 +98,22 @@ function CallKeys({ model, ws }: { model: DockModel; ws: Workspace }) {
           onClick={ws.toggleMute}
         />
       )}
-      {(live || resume) && (
+      {live && (
         <DockKey
-          label={resume ? 'Resume audio' : 'Sound'}
-          text={resume ? 'Resume' : 'Sound'}
-          icon={resume ? VolumeX : Volume2}
-          disabled={!resume}
-          {...(resume ? { tone: 'ask' as const } : {})}
+          label={soundOff ? 'Turn sound on' : 'Turn sound off'}
+          text={soundOff ? 'Sound off' : 'Sound'}
+          icon={soundOff ? VolumeX : Volume2}
+          aria-pressed={soundOff}
+          {...(soundOff ? { tone: 'off' as const } : {})}
+          onClick={ws.toggleSound}
+        />
+      )}
+      {resume && (
+        <DockKey
+          label="Resume audio"
+          text="Resume"
+          icon={Play}
+          tone="ask"
           onClick={ws.call.resumeAudio}
         />
       )}

@@ -249,3 +249,107 @@ test('a retrieval followed by many tool entries is still linked, but not beyond 
     }
   }
 });
+
+test('a spoken result stays unread while the sound is off, however delivery ends', () => {
+  for (const outcome of ['uncertain', 'interrupted'] as const) {
+    const f = fixture();
+    try {
+      f.store.resultReading.setSound(f.sessionId, true);
+      f.settleSpoken(outcome, true);
+      expect(f.read()).toBe('unread');
+      expect(f.inbox.status()).toEqual({ unreadCount: 1 });
+    } finally {
+      f.close();
+    }
+  }
+});
+
+test('turning the sound on in the middle of a spoken result does not make it read', () => {
+  const f = fixture();
+  try {
+    const item = f.delivery.take('pause')!;
+    f.delivery.settle(item.attemptId, { outcome: 'accepted' });
+    f.time.advance(1000);
+    f.store.resultReading.setSound(f.sessionId, true);
+    f.time.advance(1000);
+    f.store.resultReading.setSound(f.sessionId, false);
+    f.time.advance(1000);
+    f.say({ role: 'assistant', origin: 'voice' });
+    f.delivery.settle(item.attemptId, { outcome: 'uncertain' });
+    expect(f.read()).toBe('unread');
+  } finally {
+    f.close();
+  }
+});
+
+test('a spoken result is read when the sound was on again before the delivery began', () => {
+  const f = fixture();
+  try {
+    f.store.resultReading.setSound(f.sessionId, true);
+    f.time.advance(1000);
+    f.store.resultReading.setSound(f.sessionId, false);
+    f.time.advance(1000);
+    f.settleSpoken('uncertain', true);
+    expect(f.read()).toBe('read');
+  } finally {
+    f.close();
+  }
+});
+
+test('an answer after retrieving the result does not mark it read while the sound is off', () => {
+  const f = fixture();
+  try {
+    f.say({ role: 'user', origin: 'voice' });
+    f.retrieve();
+    f.store.resultReading.setSound(f.sessionId, true);
+    f.say({ role: 'assistant', origin: 'voice', text: 'Hier das Ergebnis' });
+    expect(f.read()).toBe('unread');
+    expect(f.inbox.status()).toEqual({ unreadCount: 1 });
+  } finally {
+    f.close();
+  }
+});
+
+test('sound turned on after a retrieval does not make the answer read, a later retrieval does', () => {
+  const f = fixture();
+  try {
+    f.store.resultReading.setSound(f.sessionId, true);
+    f.time.advance(1000);
+    f.retrieve();
+    f.time.advance(1000);
+    f.store.resultReading.setSound(f.sessionId, false);
+    f.say({ role: 'assistant', origin: 'voice' });
+    expect(f.read()).toBe('unread');
+    f.time.advance(1000);
+    f.say({ role: 'user', origin: 'voice' });
+    f.retrieve();
+    f.say({ role: 'assistant', origin: 'voice' });
+    expect(f.read()).toBe('read');
+  } finally {
+    f.close();
+  }
+});
+
+test('a typed answer marks the result read with the sound off, because it appears on screen', () => {
+  const f = fixture();
+  try {
+    f.store.resultReading.setSound(f.sessionId, true);
+    f.retrieve();
+    f.say({ role: 'assistant', origin: 'typed', hearing: 'received' });
+    expect(f.read()).toBe('read');
+  } finally {
+    f.close();
+  }
+});
+
+test('a new call starts with the sound on', () => {
+  const f = fixture();
+  try {
+    f.store.resultReading.setSound(f.sessionId, true);
+    f.store.resultReading.resetSound(f.sessionId);
+    f.settleSpoken('uncertain', true);
+    expect(f.read()).toBe('read');
+  } finally {
+    f.close();
+  }
+});

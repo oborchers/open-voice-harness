@@ -5,6 +5,8 @@ export class RtcOutput {
   discarded = 0;
   concealed = 0;
   observed = false;
+  /** The sound is off: samples arrive and pass the jitter buffer, but nobody hears them. */
+  silenced = false;
   private lastRow: RTCInboundRtpStreamStats | undefined;
   private stopped = false;
   private stoppedMs = 0;
@@ -33,7 +35,7 @@ export class RtcOutput {
     const fraction = Math.min(1, this.stoppedMs / Math.max(1, now - this.sampledAt));
     const discarded = Math.round(emitted * fraction);
     this.discarded += discarded;
-    if (!paused) this.rendered += emitted - discarded;
+    if (!paused && !this.silenced) this.rendered += emitted - discarded;
     this.stoppedMs = 0;
     this.sampledAt = now;
   }

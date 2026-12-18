@@ -37,6 +37,7 @@ export interface VoiceDevice {
   rtcConnected?(): boolean;
   rtcProviderReady?(ready: boolean): void;
   mute?(muted: boolean): void;
+  setSound?(off: boolean): void;
   confirmUser?(): void;
   disconnect?(): void;
   position?(): Promise<PlaybackProgress | undefined>;

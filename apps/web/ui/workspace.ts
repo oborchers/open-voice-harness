@@ -100,6 +100,8 @@ export function useWorkspace(ports: Ports) {
     ...typedActivity(typed, viewed),
     muted: state.muted === true,
     toggleMute: () => call.mute(!state.muted),
+    soundOff: state.soundOff === true,
+    toggleSound: () => call.setSound(state.soundOff !== true),
     download: (id: string) => downloadConversation(ports, id),
     copyLink: (id: string) => copyConversationLink(ports, id),
     ...actions,

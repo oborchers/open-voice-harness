@@ -65,7 +65,7 @@ const sizes = [
 ];
 
 const dock = (page: Page) => page.getByRole('region', { name: 'Current call' });
-const keyNames = ['Mute microphone', 'Sound', 'More', 'End call'];
+const keyNames = ['Mute microphone', 'Turn sound off', 'More', 'End call'];
 const rect = async (locator: ReturnType<Page['locator']>) => (await locator.boundingBox())!;
 const disc = (page: Page, name: string) =>
   dock(page).getByRole('button', { name, exact: true }).locator('.call-dock-disc');
@@ -217,8 +217,9 @@ test('the sound key resumes paused audio and leaves the muted microphone alone',
     page.setDefaultTimeout(7500);
     await page.addInitScript(simulatedAudio);
     await start(page);
-    const sound = dock(page).getByRole('button', { name: 'Sound', exact: true });
-    expect(await sound.isDisabled()).toBe(true);
+    const sound = dock(page).getByRole('button', { name: 'Turn sound off', exact: true });
+    expect(await sound.isDisabled()).toBe(false);
+    expect(await sound.getAttribute('aria-pressed')).toBe('false');
     await dock(page).getByRole('button', { name: 'Mute microphone' }).click();
     const muted = dock(page).getByRole('button', { name: 'Unmute microphone' });
     expect(await muted.getAttribute('aria-pressed')).toBe('true');
@@ -242,7 +243,7 @@ test('the sound key resumes paused audio and leaves the muted microphone alone',
         .getByRole('button', { name: 'Unmute microphone' })
         .getAttribute('aria-pressed'),
     ).toBe('true');
-    expect(await sound.isDisabled()).toBe(true);
+    expect(await sound.isDisabled()).toBe(false);
   } finally {
     await browser.close();
     runtime.close();

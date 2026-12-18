@@ -12,6 +12,7 @@ export type WorkletControl =
   | { type: 'duck'; speaking: boolean; time: number }
   | { type: 'stop'; requestedFrame: number }
   | { type: 'power'; state: string }
+  | { type: 'sound'; off: boolean }
   | { type: 'prefix' }
   | { type: 'position' };
 export type WorkletEvent =

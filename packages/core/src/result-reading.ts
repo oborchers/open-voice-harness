@@ -1,4 +1,4 @@
-import type { DatabasePort, SessionId, TaskId, TranscriptEntry } from './contracts';
+import type { Clock, DatabasePort, SessionId, TaskId, TranscriptEntry } from './contracts';
 import { outcomes } from './inbox-queries';
 import type { InboxPreferences } from './inbox-preferences';
 
@@ -10,10 +10,35 @@ type Row = { sequence: number; value: string };
  * Reading answers no question and grants no approval.
  */
 export class ResultReading {
+  /** Per call: whether the browser plays sound, and when it last stopped doing so. */
+  private readonly sound = new Map<SessionId, { off: boolean; until: string | undefined }>();
+
   constructor(
     private readonly db: DatabasePort,
     private readonly preferences: InboxPreferences,
+    private readonly clock: Clock,
   ) {}
+
+  /** The browser reports its sound key. An answer spoken with sound off was not heard. */
+  setSound(session: SessionId, off: boolean): void {
+    const was = this.sound.get(session);
+    if (!was && !off) return;
+    const until = was?.off && !off ? this.clock.now() : was?.until;
+    this.sound.set(session, { off, until });
+  }
+
+  /** A new call starts with sound on. */
+  resetSound(session: SessionId): void {
+    this.sound.delete(session);
+  }
+
+  /** Sound was off at any time since `since`, so speech in that span may not have been heard. */
+  silencedSince(session: SessionId, since: string): boolean {
+    const state = this.sound.get(session);
+    return (
+      state !== undefined && (state.off || (state.until !== undefined && state.until >= since))
+    );
+  }
 
   /** True when the assistant began a spoken answer in this session at or after `since`. */
   spokeSince(session: SessionId, since: string): boolean {
@@ -53,10 +78,12 @@ export class ResultReading {
     if (entry.role !== 'assistant') return false;
     const last = this.db
       .query(
-        "SELECT json_extract(value,'$.role') AS role FROM transcript WHERE session_id=? AND sequence<? ORDER BY sequence DESC LIMIT 1",
+        "SELECT json_extract(value,'$.role') AS role, json_extract(value,'$.time') AS time FROM transcript WHERE session_id=? AND sequence<? ORDER BY sequence DESC LIMIT 1",
       )
-      .get(session, entry.sequence) as { role: string } | null;
+      .get(session, entry.sequence) as { role: string; time: string } | null;
     if (last?.role !== 'agent') return false;
+    // The answer began after the retrieval. With sound off it did not reach the person.
+    if (entry.origin === 'voice' && this.silencedSince(session, last.time)) return false;
     return this.markAll(session, this.retrievals(session, entry.sequence));
   }
 
