@@ -65,23 +65,38 @@ export const browserScheduler = {
 
 /** Radio loss need not close a browser socket. Keep this watch across retries. */
 export function watchBrowserNetwork(
-  changed: (online: boolean) => void,
+  changed: (online: boolean, stale?: boolean) => void,
   environment: Pick<
     Window,
     'addEventListener' | 'removeEventListener' | 'navigator' | 'document'
   > = globalThis,
+  now: () => number = Date.now,
 ): () => void {
+  let hiddenAt = environment.document?.visibilityState === 'hidden' ? now() : undefined;
   const update = () => changed(environment.navigator?.onLine !== false);
+  const hidden = () => {
+    hiddenAt ??= now();
+  };
+  const returned = () => {
+    const stale = hiddenAt !== undefined && now() - hiddenAt > 5000;
+    hiddenAt = undefined;
+    changed(environment.navigator?.onLine !== false, stale);
+  };
   const visible = () => {
-    if (environment.document.visibilityState === 'visible') update();
+    if (environment.document.visibilityState === 'hidden') hidden();
+    else returned();
   };
   environment.addEventListener?.('online', update);
   environment.addEventListener?.('offline', update);
   environment.document?.addEventListener('visibilitychange', visible);
+  environment.addEventListener?.('pagehide', hidden);
+  environment.addEventListener?.('pageshow', returned);
   update();
   return () => {
     environment.removeEventListener?.('online', update);
     environment.removeEventListener?.('offline', update);
     environment.document?.removeEventListener('visibilitychange', visible);
+    environment.removeEventListener?.('pagehide', hidden);
+    environment.removeEventListener?.('pageshow', returned);
   };
 }

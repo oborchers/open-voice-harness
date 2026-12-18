@@ -16,6 +16,7 @@ export class Reconnect {
   private cancel: (() => void) | undefined;
   private stopped = false;
   private helloSent = false;
+  private helloAttempted = false;
   private online = true;
   private readonly stopWatching: (() => void) | undefined;
   constructor(
@@ -26,8 +27,12 @@ export class Reconnect {
       lost: () => void;
     },
   ) {
-    this.stopWatching = network.networkEvents?.((online) => {
-      if (this.stopped || online === this.online) return;
+    this.stopWatching = network.networkEvents?.((online, stale) => {
+      if (this.stopped) return;
+      if (online === this.online) {
+        if (online && stale) this.restart();
+        return;
+      }
       this.online = online;
       if (online) this.start();
       else this.lost();
@@ -62,7 +67,15 @@ export class Reconnect {
     return false;
   }
   hello(data: string): void {
+    this.helloAttempted = true;
     this.helloSent = this.send(data);
+  }
+  get attemptedHello(): boolean {
+    return this.helloAttempted;
+  }
+  restart(): void {
+    this.lost();
+    this.start();
   }
   private lost(): void {
     if (this.stopped) return;

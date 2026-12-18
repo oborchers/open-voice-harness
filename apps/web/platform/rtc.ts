@@ -2,6 +2,7 @@ import { routeAudio } from './audio-output';
 import { requestJitterTarget } from './rtc-target';
 import { preferRed } from './rtc-codecs';
 import { RtcRecovery } from './rtc-recovery';
+import { RtcConnection } from './rtc-connection';
 import { RtcVolume } from './rtc-volume';
 import { RtcMetrics } from './rtc-metrics';
 import { candidateKinds, selectedPair } from './rtc-startup';
@@ -54,7 +55,7 @@ export class RtcMedia {
   private routedSink = '';
   private cancel: (() => void) | undefined;
   private cancelIce: (() => void) | undefined;
-  private cancelPeerConnect: (() => void) | undefined;
+  private connection: RtcConnection | undefined;
   private meter: RtcMeter | undefined;
   private lastSound = 0;
   private playing = false;
@@ -164,14 +165,9 @@ export class RtcMedia {
         this.events.startup?.('ice_connected');
       }
     };
-    peer.onconnectionstatechange = () => {
-      if (this.peer !== peer) return;
-      if (peer.connectionState === 'connected') {
-        this.clearPeerDeadline();
-        this.events.startup?.('peer_connected');
-        this.events.mediaReady?.();
-      } else if (peer.connectionState === 'failed') this.failPeer();
-    };
+    this.connection = new RtcConnection(peer, this.environment.scheduler, this.events, () => {
+      if (this.peer === peer) this.failPeer();
+    });
     const offer = await this.localOffer(peer);
     if (!offer || this.peer !== peer) return;
     return this.gatherOffer(peer, offer);
@@ -239,12 +235,7 @@ export class RtcMedia {
   async answer(sdp: string): Promise<void> {
     const peer = this.peer;
     if (!peer) return;
-    this.clearPeerDeadline();
-    this.cancelPeerConnect = this.environment.scheduler.after(10_000, () => {
-      if (this.peer !== peer || this.connected()) return;
-      this.events.startup?.('peer_connect_timeout');
-      this.failPeer();
-    });
+    this.connection?.wait();
     await peer.setRemoteDescription({ type: 'answer', sdp });
     if (this.peer === peer) {
       this.events.startup?.('sdp_remote', { candidateKinds: candidateKinds(sdp) });
@@ -254,10 +245,6 @@ export class RtcMedia {
   }
   connected(): boolean {
     return this.peer?.connectionState === 'connected';
-  }
-  private clearPeerDeadline(): void {
-    this.cancelPeerConnect?.();
-    this.cancelPeerConnect = undefined;
   }
   private failPeer(): void {
     this.closePeer();
@@ -490,7 +477,8 @@ export class RtcMedia {
     else this.receipt();
   }
   closePeer(): void {
-    this.clearPeerDeadline();
+    this.connection?.close();
+    this.connection = undefined;
     this.resetSpeech();
     this.recovery.reset();
     const peer = this.peer;

@@ -103,7 +103,8 @@ export class VoiceClient {
           this.phase = 'reconnecting';
           this.ports.status('reconnecting');
           if (this.everReady && !this.reconnecting) void this.device?.play('lost').catch(() => {});
-          this.reconnecting = true;
+          this.reconnecting =
+            this.everReady || !!this.resumeToken || this.link?.attemptedHello === true;
         },
       });
       this.link.start();
@@ -115,6 +116,7 @@ export class VoiceClient {
     const device = this.ports.device({
       control: (control) => {
         if (token !== this.token || !this.welcome) return;
+        if (control.type === 'webrtc_failed') return this.link?.restart();
         if (control.type === 'media_output') this.ports.output?.(control.playing);
         if (control.type === 'clear') this.welcome.playbackEpoch = control.playbackEpoch;
         this.send(control);

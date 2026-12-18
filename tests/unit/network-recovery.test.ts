@@ -109,3 +109,58 @@ test('browser network observation reads online on foreground return and removes 
   document.dispatchEvent(new Event('visibilitychange'));
   expect(online).toEqual([true, false, true, true]);
 });
+
+test('foreground and pageshow replace an online socket after five seconds away, once per return', () => {
+  const time = virtualTime();
+  const view = new EventTarget();
+  const document = Object.assign(new EventTarget(), { visibilityState: 'visible' });
+  const environment = Object.assign(view, { document, navigator: { onLine: true } });
+  let connections = 0;
+  let losses = 0;
+  const reconnect = new Reconnect(
+    {
+      scheduler: time.scheduler,
+      networkEvents: (changed) =>
+        watchBrowserNetwork(
+          changed,
+          environment as unknown as Parameters<typeof watchBrowserNetwork>[1],
+          () => Date.parse(time.clock.now()),
+        ),
+      connect() {
+        connections++;
+        return { send: () => true, close() {} };
+      },
+    },
+    {
+      open() {},
+      data() {},
+      lost() {
+        losses++;
+      },
+    },
+  );
+  reconnect.start();
+  document.visibilityState = 'hidden';
+  document.dispatchEvent(new Event('visibilitychange'));
+  time.advance(5001);
+  document.visibilityState = 'visible';
+  document.dispatchEvent(new Event('visibilitychange'));
+  expect(connections).toBe(2);
+  view.dispatchEvent(new Event('pageshow'));
+  expect(connections).toBe(2);
+  view.dispatchEvent(new Event('pagehide'));
+  time.advance(5001);
+  view.dispatchEvent(new Event('pageshow'));
+  expect(connections).toBe(3);
+  expect(losses).toBe(2);
+  view.dispatchEvent(new Event('pagehide'));
+  time.advance(5000);
+  view.dispatchEvent(new Event('pageshow'));
+  expect(connections).toBe(3);
+  reconnect.close();
+  view.dispatchEvent(new Event('pagehide'));
+  time.advance(5001);
+  view.dispatchEvent(new Event('pageshow'));
+  expect(connections).toBe(3);
+  expect(time.pending).toBe(0);
+});
