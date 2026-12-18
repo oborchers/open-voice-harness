@@ -41,7 +41,7 @@
     "version": "1",
     "source": "earcons/dialing.wav",
     "target": "earcons/dialing.wav",
-    "sha256": "c7dc2c53b3c8230629e90a6b9b390a6288b7d9c5ff93db182cb3e5f01743a7c5",
+    "sha256": "cb3aaf16a96bd1297613e19c0dda2f3f5cfed9e61394943372dd2f4d7fefee2e",
     "license": "MIT",
     "upstream": "scripts/generate-earcons.ts"
   },

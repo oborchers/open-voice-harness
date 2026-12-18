@@ -39,7 +39,6 @@ export class VoiceClient {
   private replayGap = false;
   private stopReason: 'manual' | 'device' | undefined;
   private lastSpeech: SpeechEvent | undefined;
-  private lastDeviceState = '';
   private lastProgress: PlaybackProgress | undefined;
   private readonly startup: CallStartup;
   private exchange: FirstExchange | undefined;
@@ -57,7 +56,6 @@ export class VoiceClient {
     this.startup.start();
     this.phase = 'starting';
     this.prepared = false;
-    this.lastDeviceState = '';
     this.everReady = false;
     this.latencyFault = false;
     this.replayGap = false;
@@ -143,7 +141,7 @@ export class VoiceClient {
       },
       state: (state) => {
         if (token !== this.token) return;
-        this.observeDevice(state);
+        this.startup.observeDevice(state, this.ports);
         if (this.welcome) {
           this.send({ type: 'diagnostic', ...this.generations(), ...state });
           if (state.audioState && state.audioState !== 'running') {
@@ -183,17 +181,6 @@ export class VoiceClient {
       },
     });
     return device;
-  }
-  private observeDevice(state: Parameters<DeviceEvents['state']>[0]): void {
-    if (!state.audioState && !state.microphoneState) return;
-    const value = [state.audioState, state.microphoneState, state.microphoneReason]
-      .filter(Boolean)
-      .join(' / ');
-    if (this.lastDeviceState !== value) {
-      this.lastDeviceState = value;
-      this.ports.record?.('audio context / microphone', value);
-    }
-    this.ports.health?.();
   }
   audioInterrupted(): boolean {
     return this.device?.audioInterrupted?.() ?? false;
@@ -428,7 +415,7 @@ export class VoiceClient {
       !['starting', 'reconnecting', ...(rtc ? ['waking'] : [])].includes(this.phase)
     )
       return;
-    this.device?.setDialing?.(false);
+    this.setDialing(false);
     this.phase = 'active';
     this.everReady = true;
     this.localCapture = false;
@@ -443,6 +430,9 @@ export class VoiceClient {
     void this.startup
       .playReady(this.device!, tone, () => token === this.token)
       .catch(() => this.finish('error'));
+  }
+  private setDialing(active: boolean): void {
+    this.device?.setDialing?.(active);
   }
   private rtcEstablished(): boolean {
     return this.rtcReady && (this.device?.rtcConnected?.() ?? true);
@@ -575,7 +565,7 @@ export class VoiceClient {
     this.stopDiagnostics();
     this.stopDiagnostics = () => {};
     const device = this.device;
-    device?.setDialing?.(false);
+    this.setDialing(false);
     const link = this.link;
     const { leaving, finishLink, cancelReconnect } = endPlan(
       reason,

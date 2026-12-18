@@ -829,9 +829,11 @@ The first successful connection plays `ready`. Normal hang-up stops microphone
 capture immediately, then lets `ended` finish before closing the audio context.
 The original D-major call sounds are 48 kHz stereo WAV files, about -20 LUFS,
 with a natural room tail. Start, hang-up, standby and wake last 2.2 seconds. Lost and restored last
-2.6 seconds. Dialing is a six-second loop with decaying stereo echoes.
-It starts after the welcome configures the sounds while the call is connecting,
-and stops immediately when the call becomes ready, is cancelled or fails.
+2.6 seconds. Dialing is a two-second loop with decaying stereo echoes.
+It loads first after the welcome while the call is connecting.
+The other sounds load in the background without delaying call readiness.
+The loop stops immediately when the call becomes ready, is cancelled or fails.
+Stopping dialing fades the loop over 25 ms to prevent a click.
 The other sounds have no fade of the reverb tail.
 A timeout at the tone duration plus 500 ms releases playback if its completion
 event is missing, for example after an audio-context interruption.

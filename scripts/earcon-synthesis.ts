@@ -201,7 +201,7 @@ export function callEarcon(ending: boolean, sampleRate = rate): Stereo {
 
 export type EarconName = 'ready' | 'ended' | 'dialing' | 'lost' | 'restored' | 'standby' | 'wake';
 
-/** Selected Seide motifs. Dialing is a steady-state six-second loop. */
+/** Selected Seide motifs. Dialing is a steady-state two-second loop. */
 export function earcon(name: EarconName, sampleRate = rate): Stereo {
   if (name === 'ready' || name === 'ended') return callEarcon(name === 'ended', sampleRate);
   const looping = name === 'dialing';
@@ -241,7 +241,9 @@ export function earcon(name: EarconName, sampleRate = rate): Stereo {
     warning ? 1.6 : 1.3,
     sampleRate,
   );
-  return looping ? (rendered.map((channel) => channel.slice(6 * sampleRate)) as Stereo) : rendered;
+  return looping
+    ? (rendered.map((channel) => channel.slice(6 * sampleRate, 8 * sampleRate)) as Stereo)
+    : rendered;
 }
 
 function echo(audio: Stereo, sampleRate: number): void {

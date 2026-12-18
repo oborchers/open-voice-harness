@@ -1,5 +1,5 @@
 import type { CallStartMark } from '@ovh/core/contracts';
-import type { StartupDetail, VoiceDevice } from './ports';
+import type { StartupDetail, VoiceDevice, DeviceEvents, ClientPorts } from './ports';
 
 /** Queue early observations until the server identifies the call generation. */
 export class CallStartup {
@@ -7,6 +7,7 @@ export class CallStartup {
   private readonly pending: CallStartMark[] = [];
   private readonly phases = new Set<CallStartMark['phase']>();
   private enabled = false;
+  private lastDeviceState = '';
   constructor(
     private readonly clock: (() => number) | undefined,
     private readonly send: (mark: CallStartMark) => void,
@@ -15,6 +16,7 @@ export class CallStartup {
   start(): void {
     this.clickedAt = this.clock?.();
     this.pending.length = 0;
+    this.lastDeviceState = '';
     this.enabled = false;
     this.newProvider();
     this.mark('click');
@@ -40,6 +42,20 @@ export class CallStartup {
     this.mark('welcome');
     this.enabled = enabled;
     for (const mark of this.pending.splice(0)) if (enabled) this.send(mark);
+  }
+  observeDevice(
+    state: Parameters<DeviceEvents['state']>[0],
+    ports: Pick<ClientPorts, 'record' | 'health'>,
+  ): void {
+    if (!state.audioState && !state.microphoneState) return;
+    const value = [state.audioState, state.microphoneState, state.microphoneReason]
+      .filter(Boolean)
+      .join(' / ');
+    if (this.lastDeviceState !== value) {
+      this.lastDeviceState = value;
+      ports.record?.('audio context / microphone', value);
+    }
+    ports.health?.();
   }
   async playReady(
     device: VoiceDevice,
