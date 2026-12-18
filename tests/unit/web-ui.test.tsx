@@ -5325,10 +5325,12 @@ test('the header carries no title and a running call shows its duration once', a
   expect(triggers()[0]!.closest('section[aria-label="Current call"]')).not.toBeNull();
   expect(named('Call cost')).toBeUndefined();
   await click('More');
-  expect(page()).toContain('0:12');
+  // The cost panel shows no time: the running call's duration stays the one in the call bar.
+  expect(page()).not.toContain('0:12');
+  expect(page().replace(/\s/g, ' ')).toContain('USD 0.25');
   expect(document.querySelectorAll('[aria-label="Call duration"]')).toHaveLength(1);
   expect(page()).not.toContain('Total call time');
-  expect(page()).toContain('All calls here');
+  expect(page()).not.toContain('All calls here');
   expect(page()).not.toContain('Your call is in another conversation');
 });
 
