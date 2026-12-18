@@ -336,7 +336,7 @@ test('without touch the plus menu offers photos and files but no camera', async 
   expect(opened).toBe(true);
   expect(labelled('Choose files').getAttribute('accept')).toBe('image/png,text/plain');
 });
-test('typed text goes to the call and an attachment visibly moves it to the text model', async () => {
+test('typed text goes to the call and an attachment moves it to the text model, shown only by the model icon', async () => {
   const app = fakes();
   const read = app.ports.api.liveSettings.bind(app.ports.api);
   app.ports.api.liveSettings = async (catalog) => ({
@@ -348,17 +348,15 @@ test('typed text goes to the call and an attachment visibly moves it to the text
   await click('Start conversation');
   expect(labelled<HTMLTextAreaElement>('Message').placeholder).toBe('Write to the call');
   expect(page()).not.toContain('Text · text-a');
-  const note = 'With an attachment, this message goes to the text model, not into the call.';
-  expect(page()).not.toContain(note);
   await fire(
     labelled('Message'),
     'paste',
     'clipboardData',
     transfer([file('shelf.png', 'image/png')]),
   );
-  expect(page()).toContain(note);
+  expect(page()).not.toContain('goes to the text model');
   expect(labelled<HTMLTextAreaElement>('Message').placeholder).toBe('Message');
-  expect(named('Model and reasoning')?.textContent).toContain('Text · text-a');
+  expect(named('Model and reasoning')?.textContent).toContain('Text · ');
 });
 test('the plus menu keeps rare actions below the attachments', async () => {
   const app = fakes();

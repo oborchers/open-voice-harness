@@ -1,12 +1,25 @@
-import { ChevronDown } from 'lucide-react';
-import { Popover, Tabs } from 'radix-ui';
-import { useId, useState } from 'react';
+import { AudioLines, ChevronRight, SlidersHorizontal, Type } from 'lucide-react';
+import { Popover } from 'radix-ui';
+import { useState } from 'react';
+import type { ReactNode } from 'react';
 import type { LivePreferences } from './live-preferences';
-import { callTriggerLabel, ReasoningPanel } from './reasoning-picker';
+import {
+  callCatalogProblem,
+  callScope,
+  callTriggerLabel,
+  ReasoningPanel,
+} from './reasoning-picker';
 import { reasoningSettings } from './reasoning-controls';
-import { hasTextChoice, pickerSelection, TextModelPanel, textLabel } from './text-model-picker';
+import {
+  hasTextChoice,
+  pickerSelection,
+  TextModelPanel,
+  textCatalogProblem,
+  textLabel,
+  textSummary,
+} from './text-model-picker';
 
-type Tab = 'messages' | 'calls';
+type Scope = 'call' | 'text';
 
 /** A running call whose model cannot change shows it as a fact, not as a control. */
 function fixedCall(preferences: LivePreferences, inCall: boolean) {
@@ -15,9 +28,6 @@ function fixedCall(preferences: LivePreferences, inCall: boolean) {
   const canUpdate = inCall && (callReasoningApplies === 'next-response' || call?.selectable);
   return call && !canUpdate ? call : undefined;
 }
-
-const tab =
-  'min-h-11 flex-1 rounded-full px-3 text-sm font-medium text-muted outline-none focus-visible:outline-2 focus-visible:outline-accent data-[state=active]:bg-raise data-[state=active]:text-ink data-[state=active]:shadow-sm';
 
 type Selection = ReturnType<typeof pickerSelection>;
 type Fixed = ReturnType<typeof fixedCall>;
@@ -28,7 +38,7 @@ interface MenuView {
   hasMessages: boolean;
   hasCalls: boolean;
   callLabel: string | undefined;
-  target: Tab;
+  active: Scope;
   label: string;
 }
 
@@ -38,7 +48,7 @@ function isFixedText({ selectable, override, choice }: Selection) {
   );
 }
 
-/** What the button shows when there is nothing to choose: plain text, or nothing at all. */
+/** What the control shows when there is nothing to choose: plain text, or nothing at all. */
 function plainText(
   preferences: LivePreferences,
   inCall: boolean,
@@ -53,34 +63,44 @@ function plainText(
   return !hasCalls && isFixedText(selection) ? prefix + textLabel(selection) : undefined;
 }
 
+/**
+ * The scope that a choice applies to right now: a typed message goes into the call while one
+ * runs and carries no attachment, and to the text model otherwise. The start page opens on the
+ * call, because its main action is starting one.
+ */
 function menuView(
-  inCall: boolean,
-  direct: boolean,
+  scope: { inCall: boolean; direct: boolean; home: boolean },
   view: Pick<MenuView, 'selection' | 'hasMessages' | 'hasCalls' | 'callLabel' | 'fixed'>,
 ): MenuView {
   const { selection, hasMessages, hasCalls, callLabel, fixed } = view;
-  const target: Tab = (direct && hasCalls) || !hasMessages ? 'calls' : 'messages';
+  const wanted: Scope = scope.inCall ? (scope.direct ? 'call' : 'text') : scope.home ? 'call' : 'text';
+  const active: Scope =
+    wanted === 'call' ? (hasCalls ? 'call' : 'text') : hasMessages ? 'text' : 'call';
   const label =
-    target === 'calls'
+    active === 'call'
       ? `Call · ${fixed ? fixed.model : callLabel}`
-      : `${inCall ? 'Text · ' : ''}${textLabel(selection)}`;
-  return { ...view, target, label };
+      : `${scope.inCall ? 'Text · ' : ''}${textLabel(selection)}`;
+  return { ...view, active, label };
 }
 
 /**
- * One compact button for the model and its thinking level. Its tabs say what a choice applies to:
- * "Messages" for typed replies, "Calls" for the voice call and its reasoning.
+ * One settings icon for the model and its thinking level, in the same place on every screen. Its
+ * panel holds the Call and the Text choice. The one that the next input uses opens first, the
+ * other is a single line that opens on a tap.
  */
 export function ModelChoice({
   preferences,
   inCall,
   direct,
+  home = false,
   disabled,
 }: {
   preferences: LivePreferences;
   inCall: boolean;
   /** Typed text goes into the running call instead of to the text model. */
   direct: boolean;
+  /** The start page, where no conversation is open yet. */
+  home?: boolean;
   disabled: boolean;
 }) {
   const selection = pickerSelection(preferences);
@@ -108,8 +128,52 @@ export function ModelChoice({
       preferences={preferences}
       inCall={inCall}
       disabled={disabled || selection.choice.busy}
-      view={menuView(inCall, direct, base)}
+      view={menuView({ inCall, direct, home }, base)}
     />
+  );
+}
+
+function Section({
+  title,
+  summary,
+  scope,
+  expanded,
+  collapsible,
+  open,
+  children,
+}: {
+  title: string;
+  summary: string;
+  scope: string;
+  expanded: boolean;
+  collapsible: boolean;
+  open: () => void;
+  children: ReactNode;
+}) {
+  if (!expanded)
+    return (
+      <button
+        type="button"
+        aria-expanded="false"
+        aria-label={`Show ${title.toLowerCase()} settings`}
+        onClick={open}
+        className="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg px-1 text-left text-sm text-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+      >
+        <span>{title}</span>
+        <span className="flex min-w-0 items-center gap-1">
+          <span className="truncate text-ink">{summary}</span>
+          <ChevronRight className="size-4 shrink-0" aria-hidden="true" />
+        </span>
+      </button>
+    );
+  return (
+    <section aria-label={title} className="space-y-3" data-collapsible={collapsible || undefined}>
+      <div className="flex items-baseline justify-between gap-3">
+        <h3 className="text-sm font-medium">{title}</h3>
+        <p className="text-xs text-muted">{scope}</p>
+      </div>
+      {children}
+    </section>
   );
 }
 
@@ -124,68 +188,77 @@ function ModelMenu({
   disabled: boolean;
   view: MenuView;
 }) {
-  const { selection, fixed, hasMessages, hasCalls, callLabel, target, label } = view;
-  const [picked, setPicked] = useState<Tab>(target);
-  const targetId = useId();
-  const messages = <TextModelPanel preferences={preferences} selection={selection} />;
+  const { selection, fixed, hasMessages, hasCalls, callLabel, active, label } = view;
+  const [picked, setPicked] = useState<Scope>(active);
+  const both = hasMessages && hasCalls;
+  const shown = (scope: Scope) =>
+    !both ||
+    picked === scope ||
+    (scope === 'call' ? callCatalogProblem(preferences) : textCatalogProblem(preferences));
+  const failed = preferences.catalog === 'failed';
   const calls = fixed ? (
     <p className="text-sm text-muted">{callLabel}</p>
   ) : (
-    reasoningSettings(preferences.settings) && (
-      <ReasoningPanel preferences={preferences} inCall={inCall} />
-    )
+    reasoningSettings(preferences.settings) && <ReasoningPanel preferences={preferences} />
   );
-  const shown: Tab = (picked === 'calls' ? hasCalls : hasMessages) ? picked : target;
   return (
     <Popover.Root
       onOpenChange={(open) => {
         if (!open) return;
-        setPicked(target);
-        void preferences.loadCatalog();
+        setPicked(active);
+        if (!preferences.status.busy) void preferences.loadCatalog();
       }}
     >
       <Popover.Trigger
         type="button"
         disabled={disabled}
         aria-label="Model and reasoning"
-        aria-describedby={targetId}
-        className="inline-flex min-h-11 min-w-0 max-w-full items-center gap-1.5 rounded-full px-3 py-1 text-left text-sm font-medium text-muted hover:bg-soft hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"
+        className="relative inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted hover:bg-soft hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50 data-[state=open]:bg-soft data-[state=open]:text-ink"
       >
-        <span id={targetId} className="break-all">
-          {label}
+        <SlidersHorizontal className="size-5" aria-hidden="true" />
+        <span
+          aria-hidden="true"
+          className="absolute right-1 bottom-1 grid size-4 place-items-center rounded-full border border-line bg-raise text-accent"
+        >
+          {active === 'call' ? <AudioLines className="size-2.5" /> : <Type className="size-2.5" />}
         </span>
-        <ChevronDown className="size-4 shrink-0" aria-hidden="true" />
+        {failed && (
+          <span aria-hidden="true" className="absolute top-1.5 right-1.5 size-2 rounded-full bg-warn" />
+        )}
+        <span className="sr-only">{label}</span>
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content
           side="top"
-          align="start"
+          align="end"
           sideOffset={8}
           collisionPadding={16}
           aria-label="Model and reasoning"
           className="z-[60] max-h-[var(--radix-popover-content-available-height)] w-[min(22rem,calc(100vw-2rem))] space-y-3 overflow-y-auto rounded-2xl border border-line bg-raise p-3 text-ink shadow-lg"
         >
-          {hasMessages && hasCalls ? (
-            <Tabs.Root value={shown} onValueChange={(value) => setPicked(value as Tab)}>
-              <Tabs.List aria-label="Applies to" className="flex gap-1 rounded-full bg-soft p-1">
-                <Tabs.Trigger value="messages" className={tab}>
-                  Messages
-                </Tabs.Trigger>
-                <Tabs.Trigger value="calls" className={tab}>
-                  Calls
-                </Tabs.Trigger>
-              </Tabs.List>
-              <Tabs.Content value="messages" className="pt-3 outline-none">
-                {messages}
-              </Tabs.Content>
-              <Tabs.Content value="calls" className="pt-3 outline-none">
-                {calls}
-              </Tabs.Content>
-            </Tabs.Root>
-          ) : hasMessages ? (
-            messages
-          ) : (
-            calls
+          {hasCalls && (
+            <Section
+              title="Call"
+              summary={callLabel ?? ''}
+              scope={callScope(preferences.settings, inCall)}
+              expanded={shown('call')}
+              collapsible={both}
+              open={() => setPicked('call')}
+            >
+              {calls}
+            </Section>
+          )}
+          {hasMessages && (
+            <Section
+              title="Text"
+              summary={textSummary(selection)}
+              scope="Applies to the next message"
+              expanded={shown('text')}
+              collapsible={both}
+              open={() => setPicked('text')}
+            >
+              <TextModelPanel preferences={preferences} selection={selection} />
+            </Section>
           )}
         </Popover.Content>
       </Popover.Portal>

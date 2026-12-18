@@ -2,6 +2,7 @@ import { Check } from 'lucide-react';
 import { RadioGroup } from 'radix-ui';
 import type { LivePreferences } from './live-preferences';
 import { reasoningSettings } from './reasoning-controls';
+import { CatalogStatus } from './catalog-status';
 import { Button } from './button';
 import { effortLabel } from './effort-label';
 
@@ -52,8 +53,29 @@ export function hasTextChoice(selection: Selection) {
   );
 }
 
+/** A model is always shown by its list label, and by its ID only when the list lacks it. */
 export function textLabel(selection: Selection) {
-  return selection.model ?? 'Text model';
+  const { model, options } = selection;
+  return model ? (options.find((option) => option.model === model)?.label ?? model) : 'Text model';
+}
+
+/** The model and its thinking level, as one line for a collapsed section. */
+export function textSummary(selection: Selection) {
+  const value = selection.choice.value;
+  const effort = value?.reasoningEffort ?? value?.defaultEffort;
+  return effort ? `${textLabel(selection)} · ${effortLabel(effort)}` : textLabel(selection);
+}
+
+/** The text list failed to load. */
+export function textCatalogProblem(preferences: LivePreferences) {
+  const role = preferences.settings?.modelRoles?.dispatcher;
+  const adapter = preferences.settings?.adapters.find(
+    ({ descriptor }) => descriptor.id === preferences.settings?.selected,
+  );
+  return (
+    preferences.catalog !== 'loading' &&
+    (preferences.catalog === 'failed' || (role?.catalog ?? adapter?.catalog) === 'unavailable')
+  );
 }
 
 /** Text replies choose independently from call reasoning, even on a shared connection. */
@@ -66,19 +88,14 @@ export function TextModelPanel({
 }) {
   return (
     <div className="space-y-3">
-      <p className="text-sm text-muted">
-        Applies to the next text reply, including attachments. Accepted messages keep their model.
-        Calls and agent tasks keep their own models.
-      </p>
-      <CatalogStatus preferences={preferences} empty={!selection.options.length} />
+      <CatalogStatus
+        preferences={preferences}
+        unavailable={textCatalogProblem(preferences)}
+        empty={selection.options.length ? undefined : 'No alternative text models are available.'}
+      />
       <ChoiceStatus choice={selection.choice} />
       <ModelOptions selection={selection} />
-      <EffortOptions selection={selection} />
-      {selection.override && (
-        <p className="break-words text-xs text-muted">
-          Current conversation choice: {selection.override}
-        </p>
-      )}
+      <EffortOptions selection={selection} listFailed={textCatalogProblem(preferences)} />
     </div>
   );
 }
@@ -140,14 +157,25 @@ function effortDefaultLabel(defaultEffort: string | undefined) {
 }
 
 /** Offered only when the chosen model supports an effort on this connection. */
-function EffortOptions({ selection }: { selection: Selection }) {
+function EffortOptions({
+  selection,
+  listFailed,
+}: {
+  selection: Selection;
+  /** The model list failed, so the level in effect stays visible without its alternatives. */
+  listFailed: boolean;
+}) {
   const { choice } = selection;
   const value = choice.value;
-  if (!value?.efforts?.length && !value?.reasoningEffort) return null;
+  if (!value?.efforts?.length && !value?.reasoningEffort) {
+    return listFailed && value?.defaultEffort ? (
+      <p className="text-sm text-muted">Thinking · {effortLabel(value.defaultEffort)}</p>
+    ) : null;
+  }
   return (
     <div className="space-y-1">
       <p id="text-effort-label" className="text-sm font-medium">
-        Reasoning effort
+        Thinking
       </p>
       <RadioGroup.Root
         aria-labelledby="text-effort-label"
@@ -179,32 +207,3 @@ function ModelOption({ value, label }: { value: string; label: string }) {
   );
 }
 
-function CatalogStatus({ preferences, empty }: { preferences: LivePreferences; empty: boolean }) {
-  const role = preferences.settings?.modelRoles?.dispatcher;
-  const adapter = preferences.settings?.adapters.find(
-    ({ descriptor }) => descriptor.id === preferences.settings?.selected,
-  );
-  const unavailable = (role?.catalog ?? adapter?.catalog) === 'unavailable';
-  if (preferences.catalog === 'loading')
-    return (
-      <p role="status" className="text-sm text-muted">
-        Loading available models… Your current choice stays in effect.
-      </p>
-    );
-  if (preferences.catalog === 'failed' || unavailable)
-    return (
-      <div className="space-y-2">
-        <p role="status" className="text-sm text-muted">
-          Model list unavailable. Your current choice stays in effect.
-        </p>
-        <Button onClick={() => void preferences.refreshCatalog()}>Try again</Button>
-      </div>
-    );
-  if (empty)
-    return (
-      <p role="status" className="text-sm text-muted">
-        No alternative text models are available on this connection.
-      </p>
-    );
-  return null;
-}

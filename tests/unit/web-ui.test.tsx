@@ -2593,8 +2593,9 @@ test('the composer shows an explicit dispatcher as a fixed model', async () => {
     typedInput: { direct: false, model: 'dispatcher-fixture' },
   });
   await render(app);
-  expect(page()).toContain('dispatcher-fixture');
   expect(named('Model and reasoning')).toBeDefined();
+  await click('Model and reasoning');
+  expect(page()).toContain('dispatcher-fixture');
 });
 
 for (const managed of [false, true]) {
@@ -2618,7 +2619,7 @@ for (const managed of [false, true]) {
     await click('Start conversation');
     expect(page()).toContain('Text · text-dispatcher');
     await click('Model and reasoning');
-    await click('Calls');
+    await click('Show call settings');
     expect(page()).toContain(managed ? 'Call reasoning · call-model' : 'Call model · voice-model');
     expect(named('Agent routes')).toBeUndefined();
     expect(document.querySelector('[aria-label="Agent execution routes"]')).toBeNull();
@@ -2634,7 +2635,7 @@ test('direct GPT-Live text keeps the reasoning picker available during a call', 
     typedInput: { direct: true, model: 'gpt-6-luna', selectable: true },
   });
   await render(app);
-  expect(page()).toContain('gpt-6-luna');
+  expect(page()).toContain('GPT-6 Luna');
   expect(named('Model and reasoning')).toBeDefined();
   f.set({
     model: 'gpt-6.1-terra',
@@ -2646,7 +2647,7 @@ test('direct GPT-Live text keeps the reasoning picker available during a call', 
   expect(page()).toContain('Switching…');
   await click('Model and reasoning');
   expect(page()).toContain(
-    'Supported changes apply to the next answer after the provider confirms.',
+    'Applies to the next answer',
   );
 });
 
@@ -2685,7 +2686,7 @@ test('Gemini text works at call startup while the settings refresh is pending', 
   }
 });
 
-test('the model button has Messages and Calls tabs and Calls works without a call', async () => {
+test('one model icon opens a panel with Call first and Text on a tap, and Call works without a call', async () => {
   const app = fakes();
   reasoningFixture(app);
   const read = app.ports.api.liveSettings.bind(app.ports.api);
@@ -2694,13 +2695,13 @@ test('the model button has Messages and Calls tabs and Calls works without a cal
     typedInput: { direct: false, model: 'text-a', selectable: true },
   });
   await render(app);
-  expect(get('Model and reasoning').textContent).toContain('text-a');
+  expect(get('Model and reasoning').textContent).toContain('Call · GPT-6 Luna');
   await click('Model and reasoning');
-  expect(get('Messages').getAttribute('aria-selected')).toBe('true');
-  expect(page()).toContain('Applies to the next text reply');
-  await click('Calls');
-  expect(get('Calls').getAttribute('aria-selected')).toBe('true');
-  expect(page()).toContain('Changes apply when you start the next call.');
+  expect(page()).toContain('Applies to the next call');
+  expect(named('Show text settings')).toBeDefined();
+  await click('Show text settings');
+  expect(page()).toContain('Applies to the next message');
+  expect(named('Show call settings')).toBeDefined();
 });
 
 for (const background of ['unchecked', 'summary unavailable', 'other adapter unavailable']) {
@@ -2723,11 +2724,12 @@ for (const background of ['unchecked', 'summary unavailable', 'other adapter una
     };
     await render(app);
     await click('Model and reasoning');
+    await click('Show text settings');
     expect(named('Text other')).toBeDefined();
-    expect(page()).not.toContain('Model list unavailable');
-    await click('Calls');
+    expect(page()).not.toContain('Couldn’t load the model list');
+    await click('Show call settings');
     expect(reasonSelect('Model').dataset['value']).toBe('model:gpt-6-luna');
-    expect(page()).not.toContain('The model list is unavailable.');
+    expect(page()).not.toContain('Couldn’t load the model list. Your current choice stays in effect.');
   });
 }
 
@@ -2746,35 +2748,31 @@ test('Calls still offers retry when the selected adapter catalog is unavailable'
   };
   await render(app);
   await click('Model and reasoning');
-  expect(page()).not.toContain('Model list unavailable');
-  await click('Calls');
-  expect(page()).toContain('The model list is unavailable.');
-  expect(named('Retry model list')).toBeDefined();
+  expect(named('Show text settings')).toBeDefined();
+  expect(page()).toContain('Couldn’t load the model list. Your current choice stays in effect.');
+  expect(named('Try again')).toBeDefined();
 });
 
-test('the start button shows the next call model, changes it in place and still starts in one tap', async () => {
+test('the start page changes the next call model in the shared panel and still starts in one tap', async () => {
   const app = fakes();
   const f = reasoningFixture(app);
   await render(app);
-  const next = () =>
-    [...document.querySelectorAll<HTMLElement>('button')].find((node) =>
-      node.textContent.startsWith('Next call ·'),
-    );
-  expect(next()?.textContent).toContain('Next call · GPT-6 Luna');
-  await push(() => next()!.click());
-  expect(page()).toContain('Saved for the voice connection. It applies to every new call');
-  await chooseFrom(reasonSelect('Reasoning effort'), 'high');
+  expect(get('Model and reasoning').textContent).toContain('Call · GPT-6 Luna');
+  expect(page()).not.toContain('Next call ·');
+  await click('Model and reasoning');
+  expect(page()).toContain('Applies to the next call');
+  expect(page()).not.toContain('Saved for the voice connection');
+  await chooseFrom(reasonSelect('Thinking'), 'high');
   expect(f.saves.at(-1)).toEqual(changed({ responsesEffort: 'high' }));
   await push(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
   await click('Start conversation');
   expect(page()).toContain('Listening');
-  expect(next()).toBeUndefined();
   await click('End call');
   expect(named('Resume conversation')).toBeDefined();
-  expect(next()?.textContent).toContain('Next call · ');
+  expect(get('Model and reasoning')).toBeDefined();
 });
 
-test('the next call choice is absent when the connection offers no reasoning settings', async () => {
+test('no next call line appears when the connection offers no reasoning settings', async () => {
   const app = fakes();
   await render(app);
   expect(named('Start conversation')).toBeDefined();
@@ -2792,7 +2790,7 @@ test('the call composer keeps compatible reasoning model and effort choices sepa
   expect(named('Model and reasoning')).toBeDefined();
   await click('Start conversation');
   await click('Model and reasoning');
-  expect(page()).toContain('Changes apply when you start the next call.');
+  expect(page()).toContain('Applies to the next call');
   await chooseFrom(reasonSelect('Model'), 'model:gpt-6.3-astra');
   expect(f.saves.at(-1)).toEqual(
     changed({
@@ -2800,7 +2798,7 @@ test('the call composer keeps compatible reasoning model and effort choices sepa
       responsesEffort: 'provider-default',
     }),
   );
-  await openMenu(reasonSelect('Reasoning effort'));
+  await openMenu(reasonSelect('Thinking'));
   await act(() => Bun.sleep(20));
   const options = [...document.querySelectorAll<HTMLElement>('[role=option]')];
   expect(
@@ -2829,7 +2827,7 @@ test('the call composer keeps compatible reasoning model and effort choices sepa
   });
   await click('Use model');
   expect(f.saves.at(-1)?.adapters?.['gpt-live']?.values['responsesModel']).toBe('custom-responses');
-  await chooseFrom(reasonSelect('Reasoning effort'), 'inherit-profile');
+  await chooseFrom(reasonSelect('Thinking'), 'inherit-profile');
   expect(f.saves.at(-1)).toEqual(changed({ responsesModel: 'custom-responses' }));
 });
 
@@ -2854,11 +2852,11 @@ test('the reasoning picker retries a failed catalog and preserves the current ID
   await click('Model and reasoning');
   expect(page()).toContain('Loading models…');
   await push(() => pending.reject(new Error('Fixture model catalog unavailable')));
-  expect(page()).toContain('The model list is unavailable.');
-  await click('Retry model list');
+  expect(page()).toContain('Couldn’t load the model list. Your current choice stays in effect.');
+  await click('Try again');
   expect(requests).toEqual([false, true]);
-  expect(page()).toContain('This connection lists no suitable reasoning models.');
-  expect(page()).not.toContain('The model list is unavailable.');
+  expect(page()).toContain('This connection lists no suitable models.');
+  expect(page()).not.toContain('Couldn’t load the model list. Your current choice stays in effect.');
   expect(reasonSelect('Model').dataset['value']).toBe('model:gpt-6-luna');
   expect(f.saves).toHaveLength(0);
 });
@@ -2915,11 +2913,11 @@ test.each([false, true])(
       confirmed ? 'Call · GPT-6.3 Astra' : 'Call · Unconfirmed',
     );
     await click('Model and reasoning');
-    const popup = reasonSelect('Reasoning effort').closest('[role=dialog]')!;
-    expect(popup.textContent).toContain('The saved setting applies from the next call.');
-    expect(popup.textContent).toContain('Choose another model or effort to try during this call.');
+    const popup = reasonSelect('Thinking').closest('[role=dialog]')!;
+    expect(popup.textContent).toContain('Applies to the next call');
+    expect(page()).toContain('The saved setting applies from the next call.');
     expect(popup.textContent).not.toContain('Supported changes apply to the next answer');
-    await chooseFrom(reasonSelect('Reasoning effort'), 'high');
+    await chooseFrom(reasonSelect('Thinking'), 'high');
     expect(f.saves.at(-1)).toEqual(changed({ responsesEffort: 'high' }));
   },
 );
@@ -2943,10 +2941,7 @@ test('the call picker polls briefly, reads provider status again after reconnect
   await click('Start conversation');
   expect(page()).toContain('Switching…');
   await click('Model and reasoning');
-  expect(page()).toContain(
-    'Supported changes apply to the next answer after the provider confirms.',
-  );
-  expect(page()).toContain('A running answer may finish with the previous model.');
+  expect(page()).toContain('Applies to the next answer');
   f.fail(true);
   await push(() => app.env.tick());
   f.fail(false);
@@ -5634,7 +5629,7 @@ test('Messages offers a reasoning effort only when the model supports one and sa
   await render(app);
   await click('Release notes');
   await click('Model and reasoning');
-  expect(page()).toContain('Reasoning effort');
+  expect(page()).toContain('Thinking');
   expect(get('Use default · Medium')).toBeDefined();
   await click('High');
   expect(writes).toEqual([{ id: conversationId(2), effort: 'high' }]);
@@ -5645,7 +5640,7 @@ test('Messages offers a reasoning effort only when the model supports one and sa
   supported.value = false;
   await click('Import test');
   await click('Model and reasoning');
-  expect(page()).not.toContain('Reasoning effort');
+  expect(page()).not.toContain('Thinking');
   await closeTextPicker();
 });
 
@@ -5664,9 +5659,9 @@ test('Home text choice is applied before the first message and remains local to 
   await click('Send');
   expect(f.writes).toEqual([{ id: conversationId(1), model: 'text-other' }]);
   expect(app.sent).toEqual([{ text: 'First message' }]);
-  expect(get('Model and reasoning').textContent).toContain('text-other');
+  expect(get('Model and reasoning').textContent).toContain('Text other');
   await click('Release notes');
-  expect(get('Model and reasoning').textContent).toContain('text-default');
+  expect(get('Model and reasoning').textContent).toContain('Text default');
   await click('Model and reasoning');
   await click('Text other');
   await closeTextPicker();
@@ -5715,11 +5710,11 @@ test('a failed empty catalog on Home stays reachable for retry and preserves the
   await render(app);
   expect(requests.some(({ catalog }) => catalog)).toBe(false);
   await click('Model and reasoning');
-  expect(page()).toContain('Loading available models');
+  expect(page()).toContain('Loading models');
   const unavailable = structuredClone(f.initial);
   unavailable.modelRoles!.dispatcher!.catalog = 'unavailable';
   await push(() => gate.resolve(unavailable));
-  expect(page()).toContain('Model list unavailable');
+  expect(page()).toContain('Couldn’t load the model list');
   await closeTextPicker();
   expect(get('Model and reasoning').textContent).toContain('text-default');
   await click('Model and reasoning');
@@ -5770,7 +5765,7 @@ test('adapter text catalog failure keeps retry and the effective model visible w
   };
   await render(app);
   await click('Model and reasoning');
-  expect(page()).toContain('Model list unavailable');
+  expect(page()).toContain('Couldn’t load the model list');
   expect(named('Try again')).toBeDefined();
   expect(page()).not.toContain('No alternative text models are available');
   await closeTextPicker();
@@ -5786,7 +5781,7 @@ test('Home shows a fixed text connection as text even if its model role has a re
   initial.modelRoles = roles;
   initial.typedInput = { direct: false, model: 'text-default' };
   await render(app);
-  expect(page()).toContain('text-default');
+  expect(page()).toContain('Text default');
   expect(named('Model and reasoning')).toBeUndefined();
 });
 
@@ -5823,7 +5818,7 @@ for (const explicit of [false, true]) {
     expect(roles.dispatcher!.model).toBe('text-other');
     await click('Back to app');
     expect(get('Model and reasoning').textContent).toContain(
-      explicit ? 'conversation-fixed' : 'text-other',
+      explicit ? 'conversation-fixed' : 'Text other',
     );
     await click('Model and reasoning');
     expect(named('Use default · text-other')).toBeDefined();
@@ -5853,13 +5848,13 @@ test('conversation choice read and save failures preserve the effective model an
     expect(page()).toContain(
       error instanceof ApiError ? error.reason! : 'Text choice could not be saved',
     );
-    expect(get('Model and reasoning').textContent).toContain('text-default');
+    expect(get('Model and reasoning').textContent).toContain('Text default');
     expect(f.choices.has(conversationId(1))).toBe(false);
     await click('Try again');
   }
   app.ports.api.saveConversationTextModel = save;
   await click('Text other');
-  expect(get('Model and reasoning').textContent).toContain('text-other');
+  expect(get('Model and reasoning').textContent).toContain('Text other');
   expect(f.saves).toEqual([]);
 });
 
