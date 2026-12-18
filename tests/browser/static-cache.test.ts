@@ -132,7 +132,7 @@ for (const stale of [false, true]) {
       await page.goto(runtime.url);
       page.on('response', (response) => {
         const path = new URL(response.url()).pathname;
-        if (path.includes(`/assets/${previous}/`))
+        if (path.includes('/assets/'))
           responses.push({ path, cache: response.headers()['cache-control'] });
       });
       await page.route('**/assets/**', async (route) => {
