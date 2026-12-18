@@ -111,6 +111,11 @@ for (const size of [
         await page.keyboard.press('Escape');
         // The keyboard shrinks the visible area; nothing overlaps and the keys stay in line.
         await page.setViewportSize({ width: 390, height: 420 });
+        await page.getByLabel('Choose files').setInputFiles({
+          name: 'IMG_2368.jpeg',
+          mimeType: 'image/jpeg',
+          buffer: Buffer.from('test'),
+        });
         await page.getByRole('textbox', { name: 'Message' }).focus();
         expect(await interrupt.isVisible()).toBe(true);
         if (screenshots) await page.screenshot({ path: join(screenshots, 'keyboard-390x420.png') });
