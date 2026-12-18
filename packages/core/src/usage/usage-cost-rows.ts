@@ -1,4 +1,4 @@
-import type { DatabasePort } from './contracts';
+import type { DatabasePort } from '../contracts';
 
 type CostRow = { value: string; time: string; id: string; closed_at: string | null };
 

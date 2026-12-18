@@ -1,6 +1,6 @@
 /// <reference lib="esnext.temporal" />
 
-import type { CostWarningPeriod, CostWarningPreferences } from './contracts';
+import type { CostWarningPeriod, CostWarningPreferences } from '../contracts';
 
 type Window = Pick<CostWarningPeriod, 'period' | 'from' | 'until' | 'thresholdUsd'>;
 

@@ -1,7 +1,19 @@
+const { readdirSync } = require('node:fs');
+const { join } = require('node:path');
+const { domainEntryRules } = require('./.dependency-cruiser-domain.cjs');
+
 const forbidden = [
   { name: 'no-cycles', from: {}, to: { circular: true } },
   { name: 'resolved-imports', from: {}, to: { couldNotResolve: true } },
 ];
+// Infrastructure directories are not domain entry points.
+const coreDomains = readdirSync(join(__dirname, 'packages/core/src'), { withFileTypes: true })
+  .filter(
+    (entry) =>
+      entry.isDirectory() && !['contracts', 'generated', 'migrations'].includes(entry.name),
+  )
+  .map((entry) => entry.name);
+forbidden.push(...domainEntryRules(coreDomains));
 const domains = ['core', 'live', 'tools', 'agents', 'server'];
 for (const domain of domains) {
   forbidden.push({
