@@ -1,6 +1,6 @@
 const { readdirSync } = require('node:fs');
 const { join } = require('node:path');
-const { domainEntryRules } = require('./scripts/domain-entry-rules.cjs');
+const { domainEntryRules } = require('./.dependency-cruiser-domain.cjs');
 
 const forbidden = [
   { name: 'no-cycles', from: {}, to: { circular: true } },
