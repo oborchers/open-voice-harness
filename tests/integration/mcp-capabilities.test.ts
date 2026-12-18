@@ -547,24 +547,42 @@ test.each(['resumed', 'expired', 'unresumable'] as const)(
 );
 
 test('MCP repeated progress values do not hide an idle invocation', async () => {
-  const finished = Promise.withResolvers<void>();
-  const peer = protocolPeer((call, respond) => {
-    if (call.method === 'tools/list') return respond({ tools: [tool] });
-    const progressToken = (call.params['_meta'] as Record<string, JsonValue>)['progressToken'];
-    return eventStream(async (emit) => {
-      for (let index = 0; index < 5; index++) {
-        emit({ method: 'notifications/progress', params: { progressToken, progress: 1 } });
-        await Bun.sleep(65);
-      }
-      emit({ id: call.id, result: { content: [] } });
-      finished.resolve();
-    });
-  });
+  const cancelled = Promise.withResolvers<void>();
+  const peer = protocolPeer(
+    (call, respond) => {
+      if (call.method === 'tools/list') return respond({ tools: [tool] });
+      const progressToken = (call.params['_meta'] as Record<string, JsonValue>)['progressToken'];
+      let timer: ReturnType<typeof setInterval>;
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            const progress = encoder.encode(
+              `data: ${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/progress', params: { progressToken, progress: 1 } })}\n\n`,
+            );
+            controller.enqueue(progress);
+            controller.enqueue(progress);
+            // Keep repeating until the client cancels, rather than racing a final reply.
+            timer = setInterval(() => controller.enqueue(progress), 65);
+            cleanup.push(() => clearInterval(timer));
+          },
+          cancel() {
+            clearInterval(timer);
+          },
+        }),
+        { headers: { 'Content-Type': 'text/event-stream' } },
+      );
+    },
+    capabilities,
+    (call) => {
+      if (call.method === 'notifications/cancelled') cancelled.resolve();
+      return Promise.resolve();
+    },
+  );
   const app = configured(peer.url, 200);
   await app.mcp.discover('remote');
   const result = await app.tools.invoke('mcp_call', { name: 'remote__echo', arguments: '{}' });
   expect(outcome(result)).toMatchObject({ status: 'unknown', result: { reason: 'idle_timeout' } });
-  await finished.promise;
+  await cancelled.promise;
   expect(peer.requests.filter(({ method }) => method === 'notifications/cancelled')).toHaveLength(
     1,
   );
