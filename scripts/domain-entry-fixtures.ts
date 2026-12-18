@@ -1,0 +1,25 @@
+import { rejects, run } from './run';
+
+export function domainEntryFixtures(): number {
+  const base = 'tests/fixtures/domain-entry/';
+  const command = [
+    'bun',
+    '--bun',
+    'node_modules/.bin/depcruise',
+    '--config',
+    base + 'config.cjs',
+    '--output-type',
+    'err',
+  ];
+  rejects([...command, base + 'packages/core/src/conversation/bypass.ts'], 'domain-entry-usage');
+  run(
+    [
+      ...command,
+      ...['conversation/allowed.ts', 'store.ts', 'usage/local.ts'].map(
+        (path) => base + 'packages/core/src/' + path,
+      ),
+    ],
+    { quiet: true },
+  );
+  return 4;
+}

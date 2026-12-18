@@ -1,7 +1,24 @@
+const { readdirSync } = require('node:fs');
+const { join } = require('node:path');
+
 const forbidden = [
   { name: 'no-cycles', from: {}, to: { circular: true } },
   { name: 'resolved-imports', from: {}, to: { couldNotResolve: true } },
 ];
+// Infrastructure directories are not domain entry points.
+const coreDomains = readdirSync(join(__dirname, 'packages/core/src'), { withFileTypes: true })
+  .filter(
+    (entry) =>
+      entry.isDirectory() && !['contracts', 'generated', 'migrations'].includes(entry.name),
+  )
+  .map((entry) => entry.name);
+for (const domain of coreDomains) {
+  forbidden.push({
+    name: `domain-entry-${domain}`,
+    from: { path: '^packages/core/src/', pathNot: `^packages/core/src/(${domain}/|store\\.ts$)` },
+    to: { path: `^packages/core/src/${domain}/(?!index\\.ts$)` },
+  });
+}
 const domains = ['core', 'live', 'tools', 'agents', 'server'];
 for (const domain of domains) {
   forbidden.push({
