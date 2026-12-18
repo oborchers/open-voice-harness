@@ -991,7 +991,7 @@ test('a start can be cancelled before the microphone is allowed', async () => {
   expect(page()).toContain('Connecting');
   expect(named('Interrupt')).toBeUndefined();
   expect(named('Mute microphone')).toBeUndefined();
-  await click('Cancel');
+  await click('End call');
   await push(allow);
   expect(app.log).not.toContain('create');
   expect(named('Start conversation')).toBeDefined();
@@ -1033,7 +1033,7 @@ test('cancelling during the selection leaves the view alone', async () => {
   let finish = () => {};
   app.slow = new Promise<void>((resolve) => (finish = resolve));
   await click('Start conversation');
-  await click('Cancel');
+  await click('End call');
   await push(finish);
   expect(app.log).toContain('create');
   expect(page()).toContain('What can I do for you?');
