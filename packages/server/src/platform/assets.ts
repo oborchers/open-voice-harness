@@ -31,7 +31,7 @@ export async function webAsset(request: Request, root?: string): Promise<Respons
     /^\/c\/[A-Za-z0-9_-]{1,64}$/.test(path);
   const name = view ? 'index.html' : path.slice(1);
   if (
-    !/^(index\.html|manifest\.webmanifest|icons\/ovh-(180|192|512)\.png|client\.js|client\.css|worklet\.js|ASSET-LICENSES\.txt|vad\/silero_vad_v6\.3\.onnx|ort\/ort-wasm-simd-threaded\.(mjs|wasm)|earcons\/(ready|ended|lost|restored|standby|wake)\.wav)$/.test(
+    !/^(index\.html|manifest\.webmanifest|icons\/ovh-(180|192|512)\.png|client\.js|client\.css|worklet\.js|ASSET-LICENSES\.txt|vad\/silero_vad_v6\.3\.onnx|ort\/ort-wasm-simd-threaded\.(mjs|wasm)|earcons\/(dialing|ready|ended|lost|restored|standby|wake)\.wav)$/.test(
       name,
     )
   )

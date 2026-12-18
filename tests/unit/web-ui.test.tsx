@@ -1012,7 +1012,7 @@ test('a start can be cancelled before the microphone is allowed', async () => {
   expect(page()).toContain('Connecting');
   expect(named('Interrupt')).toBeUndefined();
   expect(named('Mute microphone')).toBeUndefined();
-  await click('Cancel');
+  await click('End call');
   await push(allow);
   expect(app.log).not.toContain('create');
   expect(named('Start conversation')).toBeDefined();
@@ -1054,7 +1054,7 @@ test('cancelling during the selection leaves the view alone', async () => {
   let finish = () => {};
   app.slow = new Promise<void>((resolve) => (finish = resolve));
   await click('Start conversation');
-  await click('Cancel');
+  await click('End call');
   await push(finish);
   expect(app.log).toContain('create');
   expect(page()).toContain('What can I do for you?');
@@ -3188,6 +3188,16 @@ test('Sounds saves choices and switch changes immediately, previews one clip at 
   };
   await settings(value);
   await click('Voice & audio');
+  for (const label of [
+    'Call connecting',
+    'Call started',
+    'Call ended',
+    'Connection lost',
+    'Connection restored',
+    'Standby',
+    'Wake',
+  ])
+    expect(document.querySelector(`[aria-label="${label}"]`)).not.toBeNull();
   await click('Preview call started');
   expect(value.env.sounds.at(-1)?.path).toBe('/earcons/custom/fixture.wav');
   await click('Stop preview of call started');
@@ -3464,6 +3474,31 @@ test('the shipped call reads the microphone saved by this browser', async () => 
     window.localStorage.removeItem(microphoneKey);
     capture.mockRestore();
     context.mockRestore();
+  }
+});
+
+test('hangup keeps the End label while connecting, paused and recovering, and shows Ending during hangup', async () => {
+  const app = fakes();
+  const make = app.ports.createCall;
+  let update!: Parameters<typeof make>[0];
+  app.ports.createCall = (changed) => {
+    update = changed;
+    return make(changed);
+  };
+  await render(app);
+  await click('Start conversation');
+  const states = [
+    { phase: 'starting', status: 'connecting' },
+    { phase: 'starting', status: 'reload_resume', audioInterrupted: true },
+    { phase: 'active', status: 'interrupted', audioInterrupted: true },
+    { phase: 'reconnecting', status: 'reconnecting' },
+    { phase: 'active', status: 'listening' },
+    { phase: 'ending', status: 'ending' },
+  ] as const;
+  for (const state of states) {
+    await push(() => update(state));
+    expect(dockAction('End call')?.textContent).toBe(state.phase === 'ending' ? 'Ending…' : 'End');
+    expect(dockAction('Cancel')).toBeUndefined();
   }
 });
 

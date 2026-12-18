@@ -67,6 +67,7 @@ export class BrowserDevice implements VoiceDevice {
   private player: AudioWorkletNode | undefined;
   private detector: BargeInDetector | undefined;
   private closed = false;
+  private dialing = false;
   private rtc: RtcMedia | undefined;
   private setup: Promise<void> | undefined;
   private ducking: AudioWelcome['player']['ducking'];
@@ -282,7 +283,10 @@ export class BrowserDevice implements VoiceDevice {
   private async configureAudio(welcome: AudioWelcome): Promise<void> {
     const detector = this.configureDetector(welcome.detector);
     const earcons = this.earcons.configure(welcome.earcons, welcome.earconAssets ?? {}).then(() => {
-      if (!this.closed) this.events.startup?.('earcons_ready');
+      if (!this.closed) {
+        this.events.startup?.('earcons_ready');
+        if (this.dialing) this.earcons.loop('dialing');
+      }
     });
     await Promise.all([detector, earcons]);
   }
@@ -458,6 +462,11 @@ export class BrowserDevice implements VoiceDevice {
       requestedFrame: Math.floor(this.context.currentTime * this.context.sampleRate),
     });
   }
+  setDialing(active: boolean): void {
+    this.dialing = active && !this.closed;
+    if (this.dialing) this.earcons.loop('dialing');
+    else this.earcons.stopLoop();
+  }
   play(name: string, started?: () => void): Promise<void> {
     return this.earcons.play(name, started);
   }
@@ -507,6 +516,7 @@ export class BrowserDevice implements VoiceDevice {
   async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
+    this.setDialing(false);
     this.disconnect();
     this.positionReply?.(undefined);
     this.positionReply = undefined;

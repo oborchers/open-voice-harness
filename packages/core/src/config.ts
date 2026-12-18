@@ -133,6 +133,7 @@ const defaults: ConfigLayer = {
         'The provider could not maintain a stable connection. Start a new session to try again.',
     },
     earcon_assets: {
+      dialing: '/earcons/dialing.wav',
       ready: '/earcons/ready.wav',
       ended: '/earcons/ended.wav',
       lost: '/earcons/lost.wav',

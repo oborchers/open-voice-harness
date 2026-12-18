@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createToken } from '@ovh/server';
 import { startTestRuntime as start } from '../fixtures/runtime';
-import type { AudioWelcome, PublicConfig } from '@ovh/core/contracts';
+import type { AudioWelcome, PublicConfig, EarconSettings } from '@ovh/core/contracts';
 import { earconWav } from '../fixtures/earcons';
 
 test('configured local audio reaches the welcome frame and shares the asset Origin boundary', async () => {
@@ -45,6 +45,18 @@ ended=""
     const path = welcome.earconAssets?.['ready'];
     expect(path).toMatch(/^\/earcons\/custom\/[a-f0-9]{64}\.wav$/);
     expect(welcome.earconAssets?.['ended']).toBe('');
+    expect(welcome.earconAssets?.['dialing']).toBe('/earcons/dialing.wav');
+    const dialing = await fetch(new URL('/earcons/dialing.wav', runtime.url));
+    expect(dialing.status).toBe(200);
+    expect(new Uint8Array(await dialing.arrayBuffer())).toEqual(
+      await Bun.file('apps/web/earcons/dialing.wav').bytes(),
+    );
+    const settings = (await (
+      await fetch(new URL('/v1/settings/earcons', runtime.url))
+    ).json()) as EarconSettings;
+    expect(Object.keys(settings.stockPreviews).sort()).toEqual(
+      ['dialing', 'ready', 'ended', 'lost', 'restored', 'standby', 'wake'].sort(),
+    );
     const response = await fetch(new URL(path!, runtime.url));
     expect(response.status).toBe(200);
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(bytes);

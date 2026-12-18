@@ -198,3 +198,63 @@ function room(audio: Stereo, wet: number, rt: number, sampleRate: number): Stere
 export function callEarcon(ending: boolean, sampleRate = rate): Stereo {
   return synthesize(motifs[0]!, voices[0]!, ending, sampleRate);
 }
+
+export type EarconName = 'ready' | 'ended' | 'dialing' | 'lost' | 'restored' | 'standby' | 'wake';
+
+/** Selected Seide motifs. Dialing is a steady-state two-second loop. */
+export function earcon(name: EarconName, sampleRate = rate): Stereo {
+  if (name === 'ready' || name === 'ended') return callEarcon(name === 'ended', sampleRate);
+  const looping = name === 'dialing';
+  const notes = {
+    dialing: [7, 7, 7, 7],
+    lost: [-1, 5],
+    restored: [0, 4],
+    standby: [0, -5],
+    wake: [-5, 0],
+  }[name];
+  const seconds = looping ? 12 : name === 'lost' || name === 'restored' ? 2.6 : duration;
+  const audio: Stereo = [
+    new Float64Array(sampleRate * seconds),
+    new Float64Array(sampleRate * seconds),
+  ];
+  const warning = name === 'lost' || name === 'restored';
+  const voice = { ...voices[0]!, decay: looping ? 0.095 : warning ? 0.2 : 0.115 };
+  for (let group = 0; group < (looping ? 6 : 1); group++) {
+    notes.forEach((interval, position) =>
+      renderNote(
+        audio,
+        voice,
+        {
+          frequency: motifs[0]!.root * 2 ** (interval / 12),
+          onset: group * 2 + position * (looping ? 0.14 : 0.07),
+          final: position === notes.length - 1,
+          position,
+        },
+        sampleRate,
+      ),
+    );
+  }
+  if (looping) echo(audio, sampleRate);
+  const rendered = room(
+    audio,
+    looping ? 0.28 : warning ? 0.32 : 0.22,
+    warning ? 1.6 : 1.3,
+    sampleRate,
+  );
+  return looping
+    ? (rendered.map((channel) => channel.slice(6 * sampleRate, 8 * sampleRate)) as Stereo)
+    : rendered;
+}
+
+function echo(audio: Stereo, sampleRate: number): void {
+  const dry = audio.map((channel) => channel.slice());
+  for (let tap = 1; tap <= 5; tap++) {
+    const shift = Math.round(sampleRate * 0.115 * tap);
+    const gain = 0.46 ** tap;
+    for (let channel = 0; channel < 2; channel++) {
+      const source = dry[(channel + tap) % 2]!;
+      for (let frame = shift; frame < audio[0].length; frame++)
+        audio[channel]![frame] = audio[channel]![frame]! + source[frame - shift]! * gain;
+    }
+  }
+}

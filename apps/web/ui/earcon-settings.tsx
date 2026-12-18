@@ -11,6 +11,7 @@ import { SettingsFooter, useSaveStatus } from './settings-status';
 import { useSoundPreview } from './sound-preview';
 
 const labels: Record<string, string> = {
+  dialing: 'Call connecting',
   ready: 'Call started',
   ended: 'Call ended',
   lost: 'Connection lost',

@@ -42,7 +42,7 @@ test('only configured WAV slots are served, stock paths and individually disable
     const assets = f.load({ ready: 'earcons/custom.wav', ended: '' });
     expect(assets.paths['ended']).toBe('');
     expect(assets.paths['lost']).toBe('/earcons/lost.wav');
-    const names = ['ready', 'ended', 'lost', 'restored', 'standby', 'wake'];
+    const names = ['dialing', 'ready', 'ended', 'lost', 'restored', 'standby', 'wake'];
     const all = f.load(Object.fromEntries(names.map((name) => [name, 'earcons/custom.wav'])));
     expect(new Set(Object.values(all.paths)).size).toBe(names.length);
     for (const name of names) {

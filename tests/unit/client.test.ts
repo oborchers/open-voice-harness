@@ -68,6 +68,7 @@ function fixture(
   const sent: (string | Uint8Array)[] = [];
   const states: string[] = [];
   const plays: string[] = [];
+  const dialing: boolean[] = [];
   const providerCapture: boolean[] = [];
   const powers: string[] = [];
   const packets: AudioPacket[] = [];
@@ -146,6 +147,7 @@ function fixture(
         stop() {
           stops++;
         },
+        setDialing: (active) => void dialing.push(active),
         play(name, started) {
           plays.push(name);
           if (name === 'ended') return endTone;
@@ -206,6 +208,7 @@ function fixture(
     sent,
     states,
     plays,
+    dialing,
     providerCapture,
     powers,
     packets,
@@ -1522,4 +1525,41 @@ test('call diagnostics observe transport, capture, output and received test word
   await f.client.finish();
   f.audio.health?.();
   expect(f.health).toBe(3);
+});
+
+test('dialing spans connection setup and stops before the ready cue', async () => {
+  const f = fixture();
+  await f.client.start();
+  expect(f.dialing).toEqual([true]);
+  f.network.open();
+  f.network.data(JSON.stringify(welcome));
+  await settle();
+  expect(f.client.phase).toBe('starting');
+  expect(f.dialing).toEqual([true]);
+  f.network.data(JSON.stringify({ type: 'ready', providerGen: 1 }));
+  await settle();
+  expect(f.dialing).toEqual([true, false]);
+  expect(f.plays).toEqual(['ready']);
+  await f.client.finish();
+});
+
+test.each(['ended', 'error'])(
+  'dialing stops synchronously on %s while connecting',
+  async (reason) => {
+    const f = fixture();
+    await f.client.start();
+    const finished = f.client.finish(reason);
+    expect(f.dialing).toEqual([true, false]);
+    await finished;
+    expect(f.client.phase).toBe('idle');
+    expect(f.plays).not.toContain('ready');
+  },
+);
+
+test('a connection setup failure stops dialing without waiting for device close', async () => {
+  const f = fixture();
+  f.fail('prepare');
+  await f.client.start();
+  expect(f.dialing).toEqual([true, false]);
+  expect(f.client.phase).toBe('idle');
 });
