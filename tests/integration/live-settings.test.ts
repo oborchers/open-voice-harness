@@ -366,6 +366,34 @@ ended=""
   }
 });
 
+test('dialing can be disabled, restored and reset through browser settings across restart', async () => {
+  const f = fixtureRuntime();
+  const read = async () =>
+    (await (await f.sound()).json()) as import('@ovh/core/contracts').EarconSettings;
+  try {
+    const initial = await read();
+    expect(initial.values.assets?.['dialing']).toBe('stock');
+    expect((await f.sound({ assets: { dialing: 'off' } })).status).toBe(200);
+    expect((await read()).previews['dialing']).toBe('');
+    f.restart();
+    const disabled = await read();
+    expect(disabled.values.assets).toEqual({ ...initial.values.assets, dialing: 'off' });
+    expect(disabled.overrides.assets?.['dialing']).toBe('off');
+    expect((await f.sound({ assets: { dialing: 'stock' } })).status).toBe(200);
+    expect((await read()).previews['dialing']).toBe('/earcons/dialing.wav');
+    expect((await f.sound({ enabled: false, assets: { dialing: 'off' } })).status).toBe(200);
+    expect((await read()).values.enabled).toBe(false);
+    expect((await f.sound({})).status).toBe(200);
+    const reset = await read();
+    expect(reset.values).toEqual(initial.values);
+    expect(reset.overrides).toEqual({});
+    f.restart();
+    expect((await read()).values).toEqual(initial.values);
+  } finally {
+    f.close();
+  }
+});
+
 test('sound writes require the browser operator and remain isolated from the API listener', async () => {
   const f = fixtureRuntime('[auth]\nmode="token"\n[server]\napi_scope="local"');
   try {

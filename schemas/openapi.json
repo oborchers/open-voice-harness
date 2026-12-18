@@ -22490,6 +22490,7 @@
             },
             "propertyNames": {
               "enum": [
+                "dialing",
                 "ready",
                 "ended",
                 "lost",
