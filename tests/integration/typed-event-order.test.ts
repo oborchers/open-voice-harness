@@ -50,7 +50,7 @@ test('typed acceptance commits transcript before the audio-sourced message event
     expect(events[1]!.data).toMatchObject({ id: message.id, state: 'queued' });
   } finally {
     answer.resolve({ text: 'Passed', toolCalls: [], finish: 'stop' });
-    await runtime.close();
+    runtime.close();
     rmSync(root, { recursive: true, force: true });
   }
 });
