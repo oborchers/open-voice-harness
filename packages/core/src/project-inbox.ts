@@ -92,7 +92,10 @@ export class ProjectInbox {
     if (!lookup.id) {
       const older = lookup.history
         ? undefined
-        : store.conversations.inbox.olderUnread({ ...lookup, before: olderBefore });
+        : store.conversations.inbox.olderUnread({
+            ...lookup,
+            ...(olderBefore !== undefined && { before: olderBefore }),
+          });
       this.markPage(results, questions, older?.items ?? []);
       const lastOlder = older?.items[inboxPageSize - 1];
       return {

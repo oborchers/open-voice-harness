@@ -125,7 +125,7 @@ export class InboxRows {
     return this.db.query(sql).all(...values) as OutcomeRow[];
   }
 
-  olderUnread(input: Lookup) {
+  olderUnread({ before, ...input }: Lookup) {
     const lookup = {
       ...input,
       offset: 0,
@@ -133,8 +133,11 @@ export class InboxRows {
       olderOnly: true,
       readState: 'unread',
     } as const;
-    const query = outcomesQuery({ ...lookup, before: undefined }, true);
-    return { items: this.outcomes(lookup), total: this.preferences.count(query, 'unread') };
+    const query = outcomesQuery(lookup, true);
+    return {
+      items: this.outcomes({ ...lookup, ...(before !== undefined && { before }) }),
+      total: this.preferences.count(query, 'unread'),
+    };
   }
 
   questions(input: Lookup): QuestionRow[] {
