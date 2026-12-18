@@ -30,3 +30,14 @@ One settings icon (sliders) sits in the same place on every screen: the start pa
 - The right end of the input row has one action in one place: a stop square while a text reply runs ("Stop message"), the send arrow when there is content, the call icon ("Start call") when there is none and no call runs.
 - Attaching a file switches the mark to "T". There is no sentence that explains it.
 - The call bar keeps its own buttons and does not hold model choices.
+
+### Side areas
+
+Inbox, Tasks, Files, Usage and Settings are one component. Only the content differs. This is documented here and built in DR-1641.
+
+- **Head:** Back (on a phone) or Close, the title, and at most one main action such as "Mark all as read".
+- **List:** one row format: a title and exactly one meta line. Everything else is in the details.
+- **Details:** the detail view opens in the same area, not in a new one.
+- **Placement:** on a phone an area is a full page with Back. On a desktop it is a panel beside the conversation.
+- **Entry:** on a phone through "More" in the header, on a desktop through its own icons in the header. Settings is always at the bottom left of the sidebar.
+- **Numbers:** only unread inbox items get a number, on a phone shown on "More". Tasks show "n running" in the menu.
