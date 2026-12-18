@@ -129,20 +129,26 @@ for (const stale of [false, true]) {
         navigator.mediaDevices.getUserMedia = () =>
           Promise.resolve(new AudioContext().createMediaStreamDestination().stream);
       });
-      await page.goto(runtime.url);
       page.on('response', (response) => {
         const path = new URL(response.url()).pathname;
-        if (path.includes('/assets/'))
+        if (path.includes(`/assets/${previous}/`))
           responses.push({ path, cache: response.headers()['cache-control'] });
       });
       await page.route('**/assets/**', async (route) => {
         const url = new URL(route.request().url());
         if (url.pathname.endsWith('.onnx')) await modelGate;
-        if (stale)
-          url.pathname = url.pathname.replace(/\/assets\/[a-f0-9]{64}\//, `/assets/${previous}/`);
-        await route.continue({ url: url.href });
+        if (stale && url.pathname.endsWith('/client.js')) {
+          // A retained bundle has its previous asset base embedded in the code.
+          const response = await route.fetch();
+          const body = (await response.text()).replaceAll(
+            /\/assets\/[a-f0-9]{64}/g,
+            `/assets/${previous}`,
+          );
+          await route.fulfill({ response, body });
+        } else await route.continue();
       });
       const requested = page.waitForRequest(/\.onnx$/);
+      await page.goto(runtime.url);
       await page.getByRole('button', { name: 'Start conversation', exact: true }).click();
       await requested;
       await page.getByRole('button', { name: 'End call', exact: true }).waitFor();
@@ -152,7 +158,7 @@ for (const stale of [false, true]) {
         .getByText('Listening', { exact: true })
         .waitFor();
       if (stale) {
-        for (const suffix of ['/worklet.js', '.onnx', '.wasm', '/earcons/ready.wav'])
+        for (const suffix of ['.onnx', '.wasm', '.mjs', '/earcons/ready.wav'])
           expect(responses.map((response) => response.path).join('\n')).toContain(suffix);
         expect(responses.every((response) => response.cache === 'no-store')).toBe(true);
       }
