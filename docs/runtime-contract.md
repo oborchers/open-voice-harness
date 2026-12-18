@@ -564,9 +564,11 @@ Transient provider loss retries with delays that increase from about 250 ms
 to 30 seconds. The delays include random variation. HTTP 4xx handshake
 responses end the connection attempt with a provider rejection message.
 `recovery.renewalMinSeconds` adds optional spacing between sessions, with zero
-as the default. `recovery.maxRenewals` is the only cap on consecutive provider renewals, including
-failed connection attempts. Zero allows only the initial connection. Omitting
-it allows continuing recovery beyond ten retries with the same capped delays. `idle.maxWakesPerHour` can cap wakes separately,
+as the default. `recovery.maxRenewals` is the only cap on consecutive provider
+renewals, including failed connection attempts. Zero allows only the initial
+connection. Omitting it allows continuing recovery. Delays stay capped at
+30 seconds. A running call still ends by hangup, idle safety close or
+`idle.maxCallSeconds`. `idle.maxWakesPerHour` can cap wakes separately,
 and zero leaves it disabled. Configured limits use the matching profile
 announcement. Every new connection
 increments `providerGen` and restores separate user and assistant history plus
