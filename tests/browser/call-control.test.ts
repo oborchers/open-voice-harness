@@ -138,7 +138,7 @@ class ObservedLive extends FakeLive {
   }
 }
 
-function callFixture() {
+function callFixture(leaveSeconds = 20) {
   const cwd = mkdtempSync(join(tmpdir(), 'ovh-browser-calls-'));
   const cleanup: (() => void | Promise<void>)[] = [
     () => rmSync(cwd, { force: true, recursive: true }),
@@ -154,6 +154,8 @@ function callFixture() {
     writeFileSync(
       join(home, 'config.toml'),
       `config_version=1
+[profile.recovery]
+leaveSeconds=${leaveSeconds}
 [server]
 public_url="${proxy.url.origin}"
 [auth]
@@ -187,6 +189,17 @@ async function status(page: Page) {
   const result = await page.request.get('/v1/call');
   expect(result.status()).toBe(200);
   return ((await result.json()) as CallStatus).call;
+}
+
+function pullToRefreshSuppressed(page: Page) {
+  return page.locator('main > header').evaluate((target) => {
+    const drag = (type: string, clientY: number) =>
+      Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+        touches: [{ clientX: 20, clientY }],
+      });
+    target.dispatchEvent(drag('touchstart', 40));
+    return !target.dispatchEvent(drag('touchmove', 140));
+  });
 }
 
 async function phonePage(browser: Awaited<ReturnType<typeof chromium.launch>>, url: URL) {
@@ -273,6 +286,121 @@ function requests(fixture: ReturnType<typeof callFixture>, taskId: ReturnType<ty
   );
   return { replyId, permissionId, answers };
 }
+
+test('one tap resumes the same phone call after reloading the page', async () => {
+  const fixture = callFixture();
+  try {
+    const browser = await chromium.launch();
+    fixture.cleanup.unshift(() => browser.close());
+    const phone = await phonePage(browser, fixture.url);
+    await phone.addInitScript(() => {
+      // Reproduce Safari's suspended audio context before the new page has a tap.
+      window.AudioContext = class extends AudioContext {
+        override resume() {
+          if (!navigator.userActivation.isActive) return new Promise<void>(() => {});
+          return super.resume();
+        }
+      };
+    });
+    const dock = banner(phone);
+    await phone.getByRole('button', { name: 'Start conversation', exact: true }).tap();
+    await dock.getByText('Listening', { exact: true }).waitFor();
+    const original = (await status(phone))!;
+
+    await phone.reload();
+    await dock.getByText('Audio paused. Tap to resume your call.', { exact: true }).waitFor();
+    await phone.reload();
+    await dock.getByText('Audio paused. Tap to resume your call.', { exact: true }).waitFor();
+    expect(await status(phone)).toMatchObject({ id: original.id, state: 'disconnected' });
+    await dock.getByRole('button', { name: 'Resume audio', exact: true }).tap();
+    await dock.getByText('Listening', { exact: true }).waitFor();
+    expect(await status(phone)).toMatchObject({
+      id: original.id,
+      conversationId: original.conversationId,
+    });
+    expect(fixture.live.connections).toBe(1);
+    expect(
+      fixture.runtime.store.events(0).filter(({ type }) => type === 'call.started'),
+    ).toHaveLength(1);
+    await dock.getByRole('button', { name: 'End call', exact: true }).tap();
+    await phone.getByRole('button', { name: 'Resume conversation', exact: true }).waitFor();
+    await phone.reload();
+    await phone.getByRole('button', { name: 'Resume conversation', exact: true }).waitFor();
+    expect(await status(phone)).toBeNull();
+  } finally {
+    for (const close of fixture.cleanup) await close();
+  }
+}, 25_000);
+
+test('the phone keeps the history visible while the reload countdown runs and after it expires', async () => {
+  const leaveSeconds = 7;
+  const fixture = callFixture(leaveSeconds);
+  try {
+    const browser = await chromium.launch();
+    fixture.cleanup.unshift(() => browser.close());
+    const phone = await phonePage(browser, fixture.url);
+    await phone.getByRole('button', { name: 'Start conversation', exact: true }).tap();
+    const dock = banner(phone);
+    await dock.getByText('Listening', { exact: true }).waitFor();
+    const original = (await status(phone))!;
+    const line = 'Keep this line visible when the page reloads.';
+    fixture.live.say(line);
+    const history = phone.getByRole('log');
+    await history.getByText(line, { exact: true }).waitFor();
+
+    await phone.reload();
+    await dock.getByRole('button', { name: 'Resume audio', exact: true }).waitFor();
+    await history.getByText(line, { exact: true }).waitFor();
+    expect(await phone.getByRole('dialog').count()).toBe(0);
+    const historyBox = (await history.boundingBox())!;
+    expect(historyBox.y + historyBox.height).toBeLessThanOrEqual((await dock.boundingBox())!.y);
+    const away = (await status(phone))!;
+    expect(away.state).toBe('disconnected');
+    expect(away.reloadRemainingMs!).toBeGreaterThan(0);
+    expect(away.reloadRemainingMs!).toBeLessThanOrEqual(leaveSeconds * 1000);
+    const countdown = dock.getByRole('timer', { name: 'Time left to resume' });
+    await countdown.filter({ hasText: /0:0[1-7] left/ }).waitFor();
+    const first = (await countdown.textContent())!;
+    await countdown.filter({ hasNotText: first }).waitFor();
+    await history
+      .getByText('The call ended. Start a new call to continue.', { exact: true })
+      .waitFor();
+    expect(await dock.count()).toBe(0);
+    expect(await history.getByText(line, { exact: true }).isVisible()).toBe(true);
+    expect(fixture.live.connections).toBe(1);
+    const start = phone.getByRole('button', { name: 'Resume conversation', exact: true });
+    expect(await start.isVisible()).toBe(true);
+    await start.tap();
+    await dock.getByText('Listening', { exact: true }).waitFor();
+    const successor = (await status(phone))!;
+    expect(successor.conversationId).toBe(original.conversationId);
+    expect(successor.id).not.toBe(original.id);
+  } finally {
+    for (const close of fixture.cleanup) await close();
+  }
+}, 25_000);
+
+test('the phone page blocks pull to refresh for the duration of a call', async () => {
+  const fixture = callFixture();
+  try {
+    const browser = await chromium.launch();
+    fixture.cleanup.unshift(() => browser.close());
+    const phone = await phonePage(browser, fixture.url);
+    expect(await pullToRefreshSuppressed(phone)).toBe(false);
+    await phone.getByRole('button', { name: 'Start conversation', exact: true }).tap();
+    const dock = banner(phone);
+    await dock.getByText('Listening', { exact: true }).waitFor();
+    expect(await pullToRefreshSuppressed(phone)).toBe(true);
+    expect(
+      await phone.locator('html').evaluate((node) => getComputedStyle(node).overscrollBehaviorY),
+    ).toBe('none');
+    await dock.getByRole('button', { name: 'End call', exact: true }).tap();
+    await phone.getByRole('button', { name: 'Resume conversation', exact: true }).waitFor();
+    expect(await pullToRefreshSuppressed(phone)).toBe(false);
+  } finally {
+    for (const close of fixture.cleanup) await close();
+  }
+}, 25_000);
 
 test('phone call dock keeps live work and routes each answer to its own request', async () => {
   const fixture = callFixture();
