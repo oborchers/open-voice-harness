@@ -163,7 +163,8 @@ the original prefix.
 
 Restart OVH with the same startup command or service after upgrading to load
 the new version. Keep using the same OVH home to reopen your conversations.
-The first start saves a database backup before it upgrades an older database.
+The first access by the new version, a server start or a token command, saves
+a database backup before it upgrades an older database.
 An update does not restore data. To return to older data, see
 [restore old data after an update](restore-after-update.md). See the
 [service guide](local-service.md#update-and-restart).

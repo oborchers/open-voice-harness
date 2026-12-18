@@ -175,7 +175,8 @@ and [tool configuration](runtime-contract.md#tool-service-4a).
   Uncertain effects and disconnected backends have explicit outcomes. Startup
   checks the [SQLite schema version](runtime-contract.md#sqlite-schema-version)
   before creating or using runtime tables. An older database is upgraded in
-  place after OVH saves a backup. A newer or unversioned database is rejected.
+  place after OVH saves a backup. A newer database, or an unversioned one that already has tables, is
+  rejected. OVH initializes an empty database.
   See [restoring data after an update](restore-after-update.md).
 
 ### Context rollover

@@ -187,6 +187,7 @@ Version 14 stores the text-model choice separately for each conversation.
 Version 15 adds personal inbox read preferences keyed by the source record and
 exact outcome revision. Earlier records start unknown, later records unread.
 Deleting a source cascades its preference without changing message evidence.
+Version 16 adds an index for reading the latest inbox change of a snapshot.
 
 OVH rejects newer versions and unversioned databases with existing schema objects.
 The error reports the database path and the found and expected versions. The
@@ -214,7 +215,7 @@ left by an interrupted attempt. They contain files that OVH never published as
 backups.
 
 The copy contains the runtime database at the start of the upgrade. Keep
-your configuration, profiles, credentials, attachment files under
+your configuration, profiles, credentials, uploaded attachment files under
 `state/attachments` and any separate capture files with your own backups. Restoring a database cannot recover later writes or
 undo work performed outside OVH. Resume uncertain work by checking the
 agent's status in its own system.

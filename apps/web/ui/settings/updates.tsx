@@ -62,6 +62,17 @@ export function Updates({ api, env, signIn }: { api: Api; env: BrowserEnv; signI
             This server contacts GitHub when you open Updates. It only reads release information.
             This setting applies to everyone using this server.
           </p>
+          <p className="text-sm text-muted">
+            Your data stays in the OVH home after an update.{' '}
+            <a
+              href="https://github.com/oborchers/open-voice-harness/blob/main/docs/restore-after-update.md"
+              className="text-accent underline"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Restore old data after an update
+            </a>
+          </p>
           {save.notice && (
             <p
               role={save.failed ? 'alert' : 'status'}

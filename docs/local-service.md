@@ -224,8 +224,9 @@ curl --disable --noproxy '*' -fsS http://127.0.0.1:7878/healthz
 
 Launchd starts the service again after it shuts down. Repeat the health check
 once the new process starts and compare its version with the installed formula.
-The Cloudflare Tunnel can stay running. The first start of a newer version
-saves a database backup before it upgrades the database. See
+The Cloudflare Tunnel can stay running. The first access by a newer
+version, a server start or a token command, saves a database backup before
+it upgrades the database. See
 [restore old data after an update](restore-after-update.md).
 
 ### Standalone archives

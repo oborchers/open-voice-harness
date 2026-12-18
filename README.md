@@ -224,7 +224,7 @@ more than one working folder.
 
 An update keeps your conversations, settings and attachments in the OVH home.
 When OVH upgrades an older database, it first saves a backup next to it. The
-backup covers the database only, not attachment files or settings. To return
+backup covers the database only, not uploaded files or settings. To return
 to older data, follow [restore old data after an update](docs/restore-after-update.md).
 
 ### Add tools and agents
