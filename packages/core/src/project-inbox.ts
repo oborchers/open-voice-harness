@@ -89,7 +89,8 @@ export class ProjectInbox {
     const { store } = this.messages.ports;
     if (!lookup.id) return this.recapPage(lookup, start, olderBefore);
     const item =
-      store.conversations.inbox.questions(lookup)[0] ?? store.conversations.inbox.outcomes(lookup)[0];
+      store.conversations.inbox.questions(lookup)[0] ??
+      store.conversations.inbox.outcomes(lookup)[0];
     const detail = this.detail(item, start);
     if (!item || !('kind' in item)) return detail;
     const details = readMessageData(store.record(item.id)?.data);
@@ -101,7 +102,11 @@ export class ProjectInbox {
     };
   }
 
-  private recapPage(lookup: ReturnType<ProjectInbox['lookup']>, start: number, olderBefore?: number) {
+  private recapPage(
+    lookup: ReturnType<ProjectInbox['lookup']>,
+    start: number,
+    olderBefore?: number,
+  ) {
     const { store } = this.messages.ports;
     const questions = store.conversations.inbox.questions(lookup);
     const results = store.conversations.inbox.outcomes(lookup);
