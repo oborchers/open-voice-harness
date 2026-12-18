@@ -18269,6 +18269,15 @@
               "notice_history"
             ]
           },
+          "older_before": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "For recap olderUnread continuation, pass its nextBefore revision. Use null or omit for the newest unread older results. Independent of offset."
+          },
           "offset": {
             "type": [
               "integer",

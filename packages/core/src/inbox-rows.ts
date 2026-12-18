@@ -125,6 +125,18 @@ export class InboxRows {
     return this.db.query(sql).all(...values) as OutcomeRow[];
   }
 
+  olderUnread(input: Lookup) {
+    const lookup = {
+      ...input,
+      offset: 0,
+      history: true,
+      olderOnly: true,
+      readState: 'unread',
+    } as const;
+    const query = outcomesQuery({ ...lookup, before: undefined }, true);
+    return { items: this.outcomes(lookup), total: this.preferences.count(query, 'unread') };
+  }
+
   questions(input: Lookup): QuestionRow[] {
     const { sql, values } = questionsQuery(input);
     return this.db.query(sql).all(...values) as QuestionRow[];

@@ -439,6 +439,15 @@ back-channel questions. Its recap lists recent outcomes and open questions
 in separate pages of up to five. Recent means after the last confirmed call
 end at each origin when that boundary is available. If no boundary exists,
 the result is marked unclassified. `history` includes earlier outcomes.
+Each recap also supplies `olderUnread`, a separate block of up to five unread
+outcomes before those call-end boundaries, newest revision first. It includes
+the total remaining unread older outcomes and `nextBefore` for continuation.
+Pass that revision as `older_before` in the next recap request. This cursor is
+independent of `offset` and the recent-result pages. Follow it until null when
+reviewing unread results. Delivered previews mark only their revisions read,
+so reading this block does not shift recent-result pages or history pages.
+The block is empty when no unread older outcomes remain. History reads and
+exact-item reads keep their existing behavior.
 The current conversation keeps using `conversation_updates`. Moving an origin
 to a display folder such as Archive preserves its inbox items and reply path.
 

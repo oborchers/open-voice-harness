@@ -48,7 +48,10 @@ export interface ProjectInboxStorePort extends ModelInboxReadPort, InboxDetailPo
   session(id: SessionId): { folder: string };
   voice: Pick<VoiceState, 'deliveryGeneration'>;
   conversations: {
-    inbox: Pick<InboxRows, 'notices' | 'questions' | 'outcomes' | 'lastSequence' | 'voiceReply'> & {
+    inbox: Pick<
+      InboxRows,
+      'notices' | 'questions' | 'outcomes' | 'olderUnread' | 'lastSequence' | 'voiceReply'
+    > & {
       preferences: Pick<InboxPreferences, 'markRead'>;
     };
   };

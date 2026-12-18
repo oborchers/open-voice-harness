@@ -58,7 +58,7 @@ export class ProjectInbox {
 
   constructor(private readonly messages: ProjectInboxMessagesPort) {}
 
-  read({ view, offset, id, topic }: InboxReadInput, context?: ToolExecutionContext) {
+  read({ view, offset, id, topic, older_before }: InboxReadInput, context?: ToolExecutionContext) {
     const { store, clock } = this.messages.ports;
     const start = offset ?? 0;
     const asOf = clock.now();
@@ -77,20 +77,36 @@ export class ProjectInbox {
       this.markPage(items);
       return { asOf, ...page(items, start) };
     }
-    return this.recap(lookup, start, context);
+    return this.recap(lookup, start, context, older_before ?? undefined);
   }
 
   private recap(
     lookup: ReturnType<ProjectInbox['lookup']>,
     start: number,
     context?: ToolExecutionContext,
+    olderBefore?: number,
   ) {
     const { store } = this.messages.ports;
     const questions = store.conversations.inbox.questions(lookup);
     const results = store.conversations.inbox.outcomes(lookup);
     if (!lookup.id) {
-      this.markPage(results, questions);
-      return { asOf: lookup.now, results: page(results, start), questions: page(questions, start) };
+      const older = lookup.history
+        ? undefined
+        : store.conversations.inbox.olderUnread({ ...lookup, before: olderBefore });
+      this.markPage(results, questions, older?.items ?? []);
+      const lastOlder = older?.items[inboxPageSize - 1];
+      return {
+        asOf: lookup.now,
+        results: page(results, start),
+        questions: page(questions, start),
+        ...(older && {
+          olderUnread: {
+            items: page(older.items, 0).items,
+            total: older.total,
+            nextBefore: older.items.length > inboxPageSize ? lastOlder!.sequence : null,
+          },
+        }),
+      };
     }
     const item = questions[0] ?? results[0];
     const detail = this.detail(item, start);
