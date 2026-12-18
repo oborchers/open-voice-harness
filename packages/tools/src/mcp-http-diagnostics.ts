@@ -49,13 +49,11 @@ async function errorBody(response: Response, scheduler: McpRuntime['scheduler'])
   const decoder = new TextDecoder();
   let text = '';
   let bytes = 0;
-  let cancelDeadline = () => {};
-  const deadline = new Promise<undefined>((resolve) => {
-    cancelDeadline = scheduler.after(100, () => resolve(undefined));
-  });
+  const deadline = Promise.withResolvers<undefined>();
+  const cancelDeadline = scheduler.after(100, () => deadline.resolve(undefined));
   try {
     while (bytes < 4096) {
-      const part = await Promise.race([reader.read().catch(() => undefined), deadline]);
+      const part = await Promise.race([reader.read().catch(() => undefined), deadline.promise]);
       if (!part || part.done) break;
       const bounded = part.value.subarray(0, 4096 - bytes);
       bytes += bounded.byteLength;
