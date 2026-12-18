@@ -120,6 +120,7 @@ run(['bun', 'test', 'tests/browser/next-call-choice.test.ts']);
 run(['bun', 'test', 'tests/browser/draft-restore.test.ts']);
 run(['bun', 'test', 'tests/browser/live-model-selection.test.ts']);
 run(['bun', 'test', 'tests/browser/composer-layout.test.ts']);
+run(['bun', 'test', 'tests/browser/jump-to-end.test.ts']);
 run(['bun', 'test', 'tests/browser/device-settings.test.ts']);
 run(['bun', 'test', 'tests/browser/typed-after-call.test.ts']);
 run(['bun', 'test', 'tests/browser/conversation-export.test.ts']);

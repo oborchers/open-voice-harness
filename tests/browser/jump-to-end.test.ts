@@ -86,6 +86,10 @@ async function check(scheme: 'light' | 'dark', layout: (typeof layouts)[number])
     const reading = await scrollTop(page);
     say(30);
     await page.getByText('Entry 30.').waitFor({ state: 'attached' });
+    await page.waitForFunction(
+      () =>
+        new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true)))),
+    );
     await page.waitForTimeout(300);
     expect(await scrollTop(page)).toBe(reading);
     await shot(page, `jump-${layout.name}-${scheme}.png`);
@@ -104,7 +108,13 @@ async function check(scheme: 'light' | 'dark', layout: (typeof layouts)[number])
     // One tap reaches the newest entry and the button leaves.
     await jump(page).click();
     await jump(page).waitFor({ state: 'detached' });
-    expect(await page.getByText('Entry 30.').isVisible()).toBe(true);
+    await page.waitForFunction(() => {
+      const area = document.querySelector('.fade-top')!;
+      return area.scrollHeight - area.scrollTop - area.clientHeight <= 1;
+    });
+    const last = (await page.getByText('Entry 30.').boundingBox())!;
+    const area = (await viewport(page).boundingBox())!;
+    expect(last.y + last.height).toBeLessThanOrEqual(area.y + area.height + 1);
   } finally {
     await browser.close();
     runtime.close();
