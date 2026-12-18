@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { conversationUpdates, ProjectInbox } from '@ovh/core';
+import { parseId } from '@ovh/core/contracts';
 import { messagesFixture } from './messages-fixture';
 
 function start(f: ReturnType<typeof messagesFixture>, token: string) {
@@ -21,7 +22,7 @@ for (const kind of ['notify', 'ask', 'request'] as const) {
       if (kind === 'request') {
         f.inputs.add(
           {
-            requestId: `req_${'1'.repeat(26)}`,
+            requestId: parseId('req', f.ids.next('req')),
             source: 'worker',
             correlationId: 'between',
             kind: 'input',
@@ -59,9 +60,7 @@ for (const path of ['conversation', 'inbox'] as const) {
     try {
       start(f, 'first');
       f.store.voice.endCall(f.sessionId);
-      f.store.db
-        .query('INSERT INTO standalone_message_grants VALUES(?,?)')
-        .run('local', f.sessionId);
+      f.db.query('INSERT INTO standalone_message_grants VALUES(?,?)').run('local', f.sessionId);
       const notice = f.messages.notify({ sender: 'worker', text: 'Ready.', priority: 'pause' });
       start(f, 'second');
       if (path === 'conversation') {
@@ -70,7 +69,10 @@ for (const path of ['conversation', 'inbox'] as const) {
           f.inputs,
         )({ view: 'notices', offset: null, id: notice.message.id });
       } else {
-        new ProjectInbox(f.messages).read({
+        new ProjectInbox({
+          ports: { ...f.messages.ports, sessionId: f.store.create('/test').id },
+          answer: (id, text) => f.messages.answer(id, text),
+        }).read({
           view: 'shared_notices',
           offset: null,
           id: notice.message.id,

@@ -14,7 +14,7 @@ export function acceptRetrievedMessages(
     const record = store.record(id);
     if (!record || !['queued', 'uncertain'].includes(record.state)) continue;
     const details = readMessageData(record.data);
-    if (!details || details.callEnded || details.deferred) continue;
+    if (!details || details.type !== 'notify' || details.callEnded || details.deferred) continue;
     store.putRecord({ ...record, state: 'context_accepted' } as Message);
   }
 }

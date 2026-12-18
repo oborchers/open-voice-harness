@@ -502,3 +502,28 @@ test('injection failure is visible and does not lose the message or create a del
   expect(f.messages.get(message.message.id).attempts).toHaveLength(1);
   f.finish();
 });
+
+test('a notice stored after hangup is injected and marked read in the next call', () => {
+  const f = setup();
+  try {
+    f.control({ type: 'finish' });
+    const message = f.messages.notify(notice);
+    expect(f.messages.get(message.message.id).attempts).toHaveLength(0);
+    f.hello(f.newClient(), { newStart: true });
+    f.time.advance(500);
+    const attempt = f.messages.get(message.message.id).attempts[0]!;
+    expect(attempt).toBeDefined();
+    f.ack();
+    expect(f.store.conversations.inbox.preferences.state(message.message.id, 0)).toBe('read');
+    f.emit({
+      type: 'deliveryEvidence',
+      providerGen: f.state().providerGen,
+      attemptId: attempt.id,
+      evidence: proof,
+    });
+    f.receipt();
+    expect(f.messages.get(message.message.id).message.state).toBe('heard');
+  } finally {
+    f.finish();
+  }
+});
