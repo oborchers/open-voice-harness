@@ -1,5 +1,7 @@
 import { ChevronLeft, Mic, MicOff, PhoneOff, Play, Square, Volume2, VolumeX } from 'lucide-react';
+import { useLayoutEffect, useRef } from 'react';
 import type { ComponentProps, ElementType, Ref } from 'react';
+import { fitVisualViewport } from '../platform/visual-viewport';
 import type { BrowserEnv } from '../platform/browser';
 import { CallElapsed } from './active-call';
 import type { useActiveCall } from './active-call';
@@ -129,11 +131,19 @@ export function CallFullscreen({
   back: () => void;
   backRef: Ref<HTMLButtonElement>;
 }) {
+  // This page sits beside the workspace, so it fits the visible area itself (keyboard, browser bars).
+  const page = useRef<HTMLElement>(null);
+  useLayoutEffect(() => (page.current ? fitVisualViewport(page.current) : undefined), []);
+  const failed = model.call !== null && status.failedEnd === model.call.id;
   return (
     <section
+      ref={page}
       aria-label="Full screen call"
       data-phase={model.phase}
-      className="fixed inset-x-0 top-[var(--visible-top,0px)] z-30 flex h-[var(--visible-height,100dvh)] flex-col gap-4 overflow-hidden bg-bg px-[max(1rem,calc((100vw-42rem)/2))] pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-ink [@media(orientation:landscape)_and_(max-height:32rem)]:px-5 [@media(orientation:landscape)_and_(max-height:32rem)]:grid [@media(orientation:landscape)_and_(max-height:32rem)]:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] [@media(orientation:landscape)_and_(max-height:32rem)]:grid-rows-[1fr_auto]"
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') back();
+      }}
+      className="fixed inset-x-0 top-[var(--visible-top,0px)] z-30 flex h-[var(--visible-height,100dvh)] flex-col gap-4 overflow-hidden bg-bg pt-[max(1rem,env(safe-area-inset-top))] pr-[max(1rem,calc((100vw-42rem)/2),env(safe-area-inset-right))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,calc((100vw-42rem)/2),env(safe-area-inset-left))] text-ink [@media(orientation:landscape)_and_(max-height:32rem)]:grid [@media(orientation:landscape)_and_(max-height:32rem)]:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] [@media(orientation:landscape)_and_(max-height:32rem)]:grid-rows-[1fr_auto] [@media(orientation:landscape)_and_(max-height:32rem)]:px-5"
     >
       <div className="flex min-h-0 flex-1 flex-col gap-1 pt-2 [@media(orientation:landscape)_and_(max-height:32rem)]:row-span-2 [@media(orientation:landscape)_and_(max-height:32rem)]:justify-center">
         <p
@@ -150,6 +160,15 @@ export function CallFullscreen({
           {model.label}
         </p>
         {model.note && <p className="text-lg text-muted">{model.note}</p>}
+        {!model.local && model.call && (
+          <p className="text-lg text-muted">{model.call.device ?? 'Another device'}</p>
+        )}
+        {model.elsewhere && <p className="text-lg text-muted">In another conversation</p>}
+        {failed && (
+          <p role="alert" className="text-base text-warn">
+            Could not confirm that the call ended. Check the call status and try again.
+          </p>
+        )}
         <p role="timer" className="text-2xl text-muted tabular-nums">
           <FullClock model={model} status={status} env={env} />
         </p>

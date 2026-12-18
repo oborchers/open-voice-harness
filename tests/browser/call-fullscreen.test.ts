@@ -194,6 +194,12 @@ for (const scheme of ['light', 'dark'] as const)
           // Landscape: status on one side, the keys in a two by two block on the other.
           const landscape = { width: 844, height: 390 };
           await page.setViewportSize(landscape);
+          await page.waitForFunction(
+            () =>
+              document
+                .querySelector('section[aria-label="Full screen call"]')!
+                .getBoundingClientRect().height <= window.innerHeight,
+          );
           const wide = await positions(page);
           expectLargeKeysInReach(wide, landscape);
           const back = (await full(page)
@@ -201,12 +207,21 @@ for (const scheme of ['light', 'dark'] as const)
             .boundingBox())!;
           expectInside(back, landscape);
           for (const name of keys) expect(overlaps(wide[name]!, back)).toBe(false);
+          const statusBox = (await full(page).getByRole('status').boundingBox())!;
+          for (const name of keys)
+            expect(statusBox.x + statusBox.width).toBeLessThanOrEqual(wide[name]!.x);
           if (screenshots)
             await page.screenshot({
               path: join(screenshots, `fullscreen-844x390-${scheme}.png`),
             });
           await page.setViewportSize(size);
         }
+
+        // Escape goes back like the button, and the call goes on.
+        await page.keyboard.press('Escape');
+        await full(page).waitFor({ state: 'detached' });
+        await header(page).getByRole('button', { name: 'Full screen call' }).click();
+        await full(page).waitFor();
 
         // Back to the history: the call goes on and nothing reconnects.
         await full(page).getByRole('button', { name: 'Back to conversation' }).click();
