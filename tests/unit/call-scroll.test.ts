@@ -1,9 +1,9 @@
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { afterAll, expect, test } from 'bun:test';
 import { registerDom, unregisterDom } from './web-dom';
 import { browserEnv } from '../../apps/web/platform/browser';
 
-beforeAll(registerDom);
 afterAll(unregisterDom);
+registerDom();
 
 function touch(target: Element, type: string, x: number, y: number, fingers = 1) {
   const touches = Array.from({ length: fingers }, () => ({ clientX: x, clientY: y }));
