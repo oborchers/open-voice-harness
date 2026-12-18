@@ -189,18 +189,18 @@ export class ModelHistory {
     }
   }
 
-  /** Attachments the user sent after the model's last answer, oldest first, at most limit. */
-  recentAttachments(id: SessionId, limit: number): TranscriptAttachment[] {
+  /** Attachments from the current call, or since the last answer outside a call, oldest first. */
+  recentAttachments(id: SessionId, limit: number, callStart?: number): TranscriptAttachment[] {
     const rows = this.db
       .query(
         `SELECT json_extract(value,'$.attachments') AS attachments FROM transcript
         WHERE session_id=? AND json_extract(value,'$.role')='user'
           AND json_extract(value,'$.attachments') IS NOT NULL AND sequence>
-          COALESCE((SELECT MAX(sequence) FROM transcript WHERE session_id=?
+          COALESCE(?,(SELECT MAX(sequence) FROM transcript WHERE session_id=?
             AND json_extract(value,'$.role')='assistant'),0)
         ORDER BY sequence`,
       )
-      .all(id, id) as { attachments: string }[];
+      .all(id, callStart ?? null, id) as { attachments: string }[];
     const all = rows.flatMap(
       ({ attachments }) => JSON.parse(attachments) as TranscriptAttachment[],
     );

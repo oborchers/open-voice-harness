@@ -139,22 +139,28 @@ export function prepareVoice(
   },
 ) {
   const services = toolServices(store, sessionId, loaded, ports.searchBackends, ports);
+  let voice: ReturnType<typeof assembleVoice> | undefined;
   const gate = services.createGate(() =>
     context.files.forward(
       sessionId,
-      store.conversations.modelHistory.recentAttachments(sessionId, forwardedAttachmentLimit),
+      store.conversations.modelHistory.recentAttachments(
+        sessionId,
+        forwardedAttachmentLimit,
+        voice?.audio.callActive ? store.voice.transcriptStart(sessionId)?.sequence : undefined,
+      ),
     ),
   );
   const tools = services.bind(gate);
   const cleanup = [() => tools.close()];
   try {
-    return assembleVoice(loaded, ports, store, sessionId, {
+    voice = assembleVoice(loaded, ports, store, sessionId, {
       ...context,
       services,
       gate,
       tools,
       cleanup,
     });
+    return voice;
   } catch (error) {
     for (const close of cleanup) close();
     throw error;
