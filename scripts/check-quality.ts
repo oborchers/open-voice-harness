@@ -18,6 +18,7 @@ export async function checkQuality(parallel = false): Promise<void> {
       'examples/offline',
       'package.json',
       'tsconfig.json',
+      'tsconfig.core-ports.json',
       'eslint.config.mjs',
       'eslint-platform.mjs',
       'eslint-obsolete-terms.mjs',

@@ -2,7 +2,8 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "skipLibCheck": false,
-    "types": []
+    "types": [],
+    "lib": ["ESNext", "DOM", "DOM.Iterable"]
   },
   "include": ["packages/core/src/*-ports.d.ts"]
 }
