@@ -4283,7 +4283,18 @@ export interface TaskEffectCall {
 export interface InboxReadInput {
   view: "recap" | "history" | "shared_notices" | "notice_history";
   /**
-   * For recap olderUnread continuation, pass its nextBefore revision. Use null or omit for the newest unread older results. Independent of offset.
+   * Pass recap.nextCursor unchanged for the next unread page.
+   */
+  cursor?: {
+    resultsBefore: number | null;
+    questionsBefore: {
+      time: string;
+      id: string;
+    } | null;
+  } | null;
+  /**
+   * @deprecated
+   * Deprecated alias for cursor.resultsBefore. Accepted until at least 2027-01-18.
    */
   older_before?: number | null;
   offset: number | null;

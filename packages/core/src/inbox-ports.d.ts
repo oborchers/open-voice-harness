@@ -50,7 +50,7 @@ export interface ProjectInboxStorePort extends ModelInboxReadPort, InboxDetailPo
   conversations: {
     inbox: Pick<
       InboxRows,
-      'notices' | 'questions' | 'outcomes' | 'olderUnread' | 'lastSequence' | 'voiceReply'
+      'notices' | 'questions' | 'outcomes' | 'counts' | 'lastSequence' | 'voiceReply'
     > & {
       preferences: Pick<InboxPreferences, 'markRead'>;
     };

@@ -11,7 +11,6 @@ export type InboxLookup = {
   history: boolean;
   before?: { id: MessageId; time: string } | number;
   includeHidden?: true;
-  olderOnly?: true;
   /** Filters before paging, so a page of a filtered view is never empty while later pages match. */
   readState?: InboxReadFilter;
 };
@@ -73,7 +72,7 @@ export function outcomesQuery(input: InboxLookup, keys = false) {
       JOIN sessions s ON s.id=latest.session_id
       JOIN conversations c ON c.session_id=s.id
       LEFT JOIN voice_state v ON v.session_id=s.id
-      WHERE ${matchId} AND (?7 IS NULL OR t.sequence<?7) AND (${input.olderOnly ? `t.sequence<=${callEnd}` : `?4 OR ${callEnd} IS NULL OR t.sequence>${callEnd}`})
+      WHERE ${matchId} AND (?7 IS NULL OR t.sequence<?7) AND (?4 OR ${callEnd} IS NULL OR t.sequence>${callEnd})
         ${readClause(input, 't.sequence')}
         AND (CASE r.kind
           WHEN 'task' THEN r.state

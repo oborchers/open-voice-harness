@@ -4,6 +4,14 @@
 
 ### Changed
 
+- `inbox_read` recap now lists only unread outcomes and open questions, newest first, independent of call-end times. Retrieving a preview marks that revision read, including entries marked unread manually. `total` reports the unread count; continue with `nextCursor` as `cursor` until null. The separate `olderUnread` block is gone. Use `history` for already-read entries and offset paging; recap list offsets are ignored. Exact details still use bounded text offsets.
+
+### Deprecated
+
+- `inbox_read.older_before` remains accepted as an alias for `cursor.resultsBefore`. Use `cursor` instead. Earliest removal: 2027-01-18 (UTC), after publishing this deprecation.
+
+### Changed
+
 - A conversation without a call now offers one way to start a call: the phone key at the right end of the message field. The large **Resume conversation** button above the field is gone. The start page loses its permanent status line ("Ready to start", "Conversation in progress", "Connecting") under **Start conversation**; notices and the call bar still report real problems and the connecting state. The resume after a reload, with its time left, is unchanged.
 - The call bar keeps every key in place. **Interrupt** is always there, where **More** was, and is inactive while nothing plays. The status line is gone: the call time sits in the header next to the sidebar button ("Connecting…" while the call connects), and a note appears only for a warning, a muted microphone or a call on another device.
 - **More** moves to the header. On a phone it opens Inbox (with the unread count), Tasks, Files and Usage; on a desktop each has its own icon. Each area is the same component: a head with Back (phone) or Close, a title and at most one action. On a phone an area is a full page.

@@ -66,19 +66,19 @@ test('inbox keeps result IDs across pages and reads the whole saved remote resul
     expect(inbox.detail(id, 0)?.item.readState).toBe('unread');
     const first = read.read(recap);
     expect(inbox.detail(id, 0)?.item.readState).toBe('read');
-    expect(inbox.detail(earlier, 0)?.item.readState).toBe('read');
-    expect(first).toMatchObject({ olderUnread: { items: [{ id: earlier }], total: 1 } });
-    const next = read.read({ ...recap, offset: 5 });
+    expect(inbox.detail(earlier, 0)?.item.readState).toBe('unread');
+    if (!('nextCursor' in first)) throw new Error('Inbox cursor is missing');
+    const next = read.read({ ...recap, cursor: first.nextCursor });
     if (!('results' in first) || !('results' in next))
       throw new Error('Inbox outcome pages are missing');
-    expect(first).toMatchObject({ results: { nextOffset: 5 } });
+    expect(first).toMatchObject({ total: 8 });
     expect(first.results.items).toHaveLength(5);
-    expect(next.results.items).toHaveLength(2);
+    expect(next.results.items).toHaveLength(3);
     expect(next).toMatchObject({ results: { nextOffset: null } });
     const ids = [...first.results.items, ...next.results.items].map((item) => item.id);
-    expect(new Set(ids).size).toBe(7);
+    expect(new Set(ids).size).toBe(8);
     expect(ids[0]).toBe(id);
-    expect(ids).not.toContain(earlier);
+    expect(ids).toContain(earlier);
     expect(read.read({ ...recap, view: 'history', id: earlier })).toMatchObject({
       available: true,
       text: 'The checks passed.',
@@ -208,56 +208,78 @@ function olderResultsFixture(count: number) {
   return { ...f, ids, model, operator };
 }
 
-test('recap delivers three unread older results without a separate history request', () => {
+test('recap delivers all unread results regardless of call end, then only history repeats them', () => {
   const f = olderResultsFixture(3);
   try {
     expect(f.operator.status().unreadCount).toBe(3);
     const start = f.store.watermark();
     const first = f.model.read(recap);
     expect(first).toMatchObject({
-      results: { items: [], nextOffset: null },
-      olderUnread: {
-        total: 3,
-        nextBefore: null,
-        items: [...f.ids].reverse().map((id) => ({ id, period: 'earlier' })),
-      },
+      total: 3,
+      results: { items: [...f.ids].reverse().map((id) => ({ id })), nextOffset: null },
+      nextCursor: null,
     });
-    f.model.read({ ...recap, view: 'shared_notices' });
-    expect(f.model.read({ ...recap, offset: 5 })).toMatchObject({
-      results: { items: [] },
-      olderUnread: { items: [], total: 0, nextBefore: null },
-    });
+    expect(first).not.toHaveProperty('olderUnread');
+    expect(f.model.read(recap)).toMatchObject({ total: 0, results: { items: [] } });
     expect(f.operator.status().unreadCount).toBe(0);
     expect(f.store.events(start).filter((event) => event.type === 'inbox.changed')).toHaveLength(1);
+    expect(f.model.read({ ...recap, view: 'history' })).toMatchObject({
+      results: { items: [...f.ids].reverse().map((id) => ({ id })) },
+    });
   } finally {
     f.close();
   }
 });
 
-test('older unread results use a stable revision cursor while delivered entries become read', () => {
+test('unread pages use a stable cursor while delivered entries become read', () => {
   const f = olderResultsFixture(13);
   try {
-    const read = (older_before: number | null = null) =>
-      f.model.read({ ...recap, older_before }) as {
-        olderUnread: { items: { id: string }[]; nextBefore: number | null; total: number };
-      };
-    const first = read().olderUnread;
-    expect(first.items).toHaveLength(5);
+    const first = f.model.read(recap);
+    if (!('nextCursor' in first)) throw new Error('Inbox cursor is missing');
+    expect(first.results.items).toHaveLength(5);
     expect(first.total).toBe(13);
-    expect(first.nextBefore).toBeNumber();
-    expect(f.operator.status().unreadCount).toBe(13 - first.items.length);
-    const second = read(first.nextBefore).olderUnread;
-    const third = read(second.nextBefore).olderUnread;
-    expect(second.items).toHaveLength(5);
-    expect(third.items).toHaveLength(3);
-    const items = [...first.items, ...second.items, ...third.items];
+    expect(f.operator.status().unreadCount).toBe(8);
+    const second = f.model.read({ ...recap, cursor: first.nextCursor });
+    if (!('nextCursor' in second)) throw new Error('Inbox cursor is missing');
+    const third = f.model.read({ ...recap, cursor: second.nextCursor });
+    if (!('nextCursor' in third)) throw new Error('Inbox cursor is missing');
+    expect(second.results.items).toHaveLength(5);
+    expect(third.results.items).toHaveLength(3);
+    const items = [...first.results.items, ...second.results.items, ...third.results.items];
     expect(items.map(({ id }) => id)).toEqual([...f.ids].reverse());
     expect(new Set(items.map(({ id }) => id)).size).toBe(13);
-    expect(third.nextBefore).toBeNull();
+    expect(third.nextCursor).toBeNull();
     expect(f.operator.status().unreadCount).toBe(0);
     expect(f.model.read({ ...recap, view: 'history' })).toMatchObject({
       results: { nextOffset: 5 },
     });
+    f.operator.setRead(f.ids[0]!, {
+      readState: 'unread',
+      readRevision: f.operator.detail(f.ids[0]!, 0)!.item.readRevision,
+    });
+    expect(f.operator.status().unreadCount).toBe(1);
+    f.model.read(recap);
+    expect(f.operator.status().unreadCount).toBe(0);
+  } finally {
+    f.close();
+  }
+});
+
+test('the deprecated outcome cursor alias still bounds unread results', () => {
+  const f = olderResultsFixture(7);
+  try {
+    const first = f.model.read(recap);
+    if (!('nextCursor' in first)) throw new Error('Inbox cursor is missing');
+    const next = f.model.read({ ...recap, older_before: first.nextCursor!.resultsBefore });
+    expect(next).toMatchObject({
+      results: {
+        items: f.ids
+          .slice(0, 2)
+          .reverse()
+          .map((id) => ({ id })),
+      },
+    });
+    expect(f.operator.status().unreadCount).toBe(0);
   } finally {
     f.close();
   }

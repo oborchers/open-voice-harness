@@ -58,7 +58,10 @@ export class ProjectInbox {
 
   constructor(private readonly messages: ProjectInboxMessagesPort) {}
 
-  read({ view, offset, id, topic, older_before }: InboxReadInput, context?: ToolExecutionContext) {
+  read(
+    { view, offset, id, topic, cursor, older_before }: InboxReadInput,
+    context?: ToolExecutionContext,
+  ) {
     const { store, clock } = this.messages.ports;
     const start = offset ?? 0;
     const asOf = clock.now();
@@ -66,7 +69,7 @@ export class ProjectInbox {
       id,
       asOf,
       id ? 0 : start,
-      view === 'history' || view === 'notice_history',
+      Boolean(id) || view === 'history' || view === 'notice_history',
     );
     if (view === 'shared_notices' || view === 'notice_history') {
       const items = store.conversations.inbox.notices(
@@ -77,17 +80,18 @@ export class ProjectInbox {
       this.markPage(items);
       return { asOf, ...page(items, start) };
     }
-    return this.recap(lookup, start, context, older_before ?? undefined);
+    return this.recap(lookup, start, context, cursor, older_before ?? undefined);
   }
 
   private recap(
     lookup: ReturnType<ProjectInbox['lookup']>,
     start: number,
     context?: ToolExecutionContext,
+    cursor?: InboxReadInput['cursor'],
     olderBefore?: number,
   ) {
     const { store } = this.messages.ports;
-    if (!lookup.id) return this.recapPage(lookup, start, olderBefore);
+    if (!lookup.id) return this.recapPage(lookup, start, cursor, olderBefore);
     const item =
       store.conversations.inbox.questions(lookup)[0] ??
       store.conversations.inbox.outcomes(lookup)[0];
@@ -105,30 +109,44 @@ export class ProjectInbox {
   private recapPage(
     lookup: ReturnType<ProjectInbox['lookup']>,
     start: number,
+    cursor?: InboxReadInput['cursor'],
     olderBefore?: number,
   ) {
-    const { store } = this.messages.ports;
-    const questions = store.conversations.inbox.questions(lookup);
-    const results = store.conversations.inbox.outcomes(lookup);
-    const older = lookup.history
-      ? undefined
-      : store.conversations.inbox.olderUnread({
-          ...lookup,
-          ...(olderBefore !== undefined && { before: olderBefore }),
-        });
-    this.markPage(results, questions, older?.items ?? []);
-    const lastOlder = older?.items[inboxPageSize - 1];
+    const { inbox } = this.messages.ports.store.conversations;
+    if (lookup.history) {
+      const results = inbox.outcomes(lookup);
+      const questions = inbox.questions(lookup);
+      this.markPage(results, questions);
+      return { asOf: lookup.now, results: page(results, start), questions: page(questions, start) };
+    }
+    const unread = { ...lookup, history: true, offset: 0, readState: 'unread' } as const;
+    const counts = inbox.counts(unread);
+    const resultsBefore = cursor?.resultsBefore ?? olderBefore;
+    const questionsBefore = cursor?.questionsBefore;
+    const results = inbox.outcomes({ ...unread, before: resultsBefore ?? undefined });
+    const questions = inbox.questions({
+      ...unread,
+      before: questionsBefore
+        ? { time: questionsBefore.time, id: parseId('msg', questionsBefore.id) }
+        : undefined,
+    });
+    const lastResult = results.slice(0, inboxPageSize).at(-1);
+    const lastQuestion = questions.slice(0, inboxPageSize).at(-1);
+    this.markPage(results, questions);
     return {
       asOf: lookup.now,
-      results: page(results, start),
-      questions: page(questions, start),
-      ...(older && {
-        olderUnread: {
-          items: page(older.items, 0).items,
-          total: older.total,
-          nextBefore: older.items.length > inboxPageSize ? lastOlder!.sequence : null,
-        },
-      }),
+      total: counts.result.unread + counts.question.unread,
+      results: { ...page(results, 0), nextOffset: null },
+      questions: { ...page(questions, 0), nextOffset: null },
+      nextCursor:
+        results.length > inboxPageSize || questions.length > inboxPageSize
+          ? {
+              resultsBefore: lastResult?.sequence ?? resultsBefore ?? null,
+              questionsBefore: lastQuestion
+                ? { time: lastQuestion.time, id: lastQuestion.id }
+                : (questionsBefore ?? null),
+            }
+          : null,
     };
   }
 

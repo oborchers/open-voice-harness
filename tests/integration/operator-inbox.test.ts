@@ -99,9 +99,20 @@ function fixture() {
         get: (id: string) => send(token, 'get', { message_id: id }),
       };
     },
-    async recall<T>(view: InboxReadInput['view'], offset = 0, id: string | null = null) {
+    async recall<T>(
+      view: InboxReadInput['view'],
+      offset = 0,
+      id: string | null = null,
+      cursor?: InboxReadInput['cursor'],
+    ) {
       const topic = view === 'recap' ? null : 'LOCATION';
-      const response = await runtime.tools.invoke('inbox_read', { view, topic, offset, id });
+      const response = await runtime.tools.invoke('inbox_read', {
+        view,
+        topic,
+        offset,
+        id,
+        cursor,
+      });
       const { result, status } = JSON.parse(response.text) as { result: T; status: string };
       expect(status).toBe('succeeded');
       return result;
@@ -134,7 +145,7 @@ async function allItems(
 }
 
 type RecallPage = { items: Pick<InboxItem, 'id' | 'preview'>[] };
-type Recap = { questions: RecallPage };
+type Recap = { questions: RecallPage; nextCursor: InboxReadInput['cursor'] };
 
 function uncertainDelivery(f: ReturnType<typeof fixture>, { message }: MessageView) {
   const { store, messages } = f.runtime;
@@ -278,7 +289,7 @@ test('operator cleanup persists across devices and restart while one week of sou
   }
   expect(historical.sort()).toEqual([...ids].sort());
   const first = await f.recall<Recap>('recap');
-  const second = await f.recall<Recap>('recap', 5);
+  const second = await f.recall<Recap>('recap', 0, null, first.nextCursor);
   expect([...first.questions.items, ...second.questions.items].map(({ id }) => id).sort()).toEqual(
     [...questions].sort(),
   );
@@ -701,11 +712,12 @@ test('model recap clears unread remote replies from an ended origin call across 
   expect(await body(await f.request('/v1/inbox/status'))).toMatchObject({ unreadCount: 3 });
   const start = f.runtime.store.watermark();
   expect(await f.recall('recap')).toMatchObject({
-    results: { items: [] },
-    olderUnread: { total: 3, nextBefore: null, items: [...ids].reverse().map((id) => ({ id })) },
+    total: 3,
+    results: { items: [...ids].reverse().map((id) => ({ id })) },
+    nextCursor: null,
   });
   await f.recall('shared_notices');
-  expect(await f.recall('recap', 5)).toMatchObject({ olderUnread: { items: [], total: 0 } });
+  expect(await f.recall('recap')).toMatchObject({ total: 0, results: { items: [] } });
   expect(await body(await f.request('/v1/inbox/status'))).toMatchObject({ unreadCount: 0 });
   expect((await f.page('result', undefined, 'Phone fixture', 'unread')).items).toEqual([]);
   expect((await f.page('result', undefined, 'Desktop fixture', 'read')).items).toHaveLength(3);
