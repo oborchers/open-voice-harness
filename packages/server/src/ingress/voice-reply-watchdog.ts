@@ -1,4 +1,5 @@
 import { profileText } from '@ovh/core';
+import { voiceTurnRecovery } from './voice-turn-recovery';
 import type { Store } from '@ovh/core';
 import type {
   AudioControl,
@@ -13,6 +14,10 @@ export class VoiceReplyWatchdog {
   private cancel: (() => void) | undefined;
   private pending = false;
   private speaking = false;
+  private turn: number | undefined;
+  private get recovery() {
+    return voiceTurnRecovery(this.options.store, this.options.id);
+  }
   constructor(
     private readonly options: {
       store: Store;
@@ -26,15 +31,22 @@ export class VoiceReplyWatchdog {
   activity(speaking?: boolean): void {
     if (speaking === undefined) return;
     this.speaking = speaking;
+    this.recovery.activity(speaking);
     this.cancel?.();
     this.cancel = undefined;
     if (!speaking && this.pending) this.arm('client_activity');
   }
   event(event: LiveEvent): void {
     if (event.type === 'transcript' && event.role === 'user' && event.text.trim()) {
+      const turn = this.recovery.user(event);
+      if (turn === undefined) return;
+      this.turn = turn;
       this.pending = true;
       if (!this.speaking) this.arm('transcript_quiet');
     } else if (event.type === 'transcript' && event.role === 'assistant' && event.text.trim()) {
+      this.recovery.output(event.providerTiming?.endMs);
+      this.output();
+    } else if (event.type === 'toolRequested') {
       this.output();
     } else if (['ready', 'closed', 'rtc.disconnected', 'paused'].includes(event.type)) {
       this.reset();
@@ -51,6 +63,7 @@ export class VoiceReplyWatchdog {
       this.reset();
   }
   output(): void {
+    this.recovery.output();
     this.cancel?.();
     this.cancel = undefined;
     this.pending = false;
@@ -58,6 +71,8 @@ export class VoiceReplyWatchdog {
   reset(): void {
     this.output();
     this.speaking = false;
+    this.turn = undefined;
+    this.recovery.reset();
   }
   private arm(reason: 'client_activity' | 'transcript_quiet'): void {
     this.cancel?.();
@@ -69,6 +84,8 @@ export class VoiceReplyWatchdog {
       this.pending = false;
       const state = o.state();
       if (!state.ready || state.away || !state.active || this.speaking) return;
+      if (o.live.immediateWork || o.store.voice.hasLiveCalls(o.id)) return;
+      if (this.turn === undefined || !this.recovery.claim(this.turn)) return;
       const accepted = o.live.steer?.(profileText(o.instruction!)) === true;
       o.store.recordEvent(o.id, 'live.reply_recovery', {
         reason,

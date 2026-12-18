@@ -95,6 +95,8 @@ test('transcript quiet is an estimated fallback and new speech postpones recover
     f.activity(false);
     f.time.advance(8000);
     expect(f.steering).toHaveLength(1);
+    f.activity(true);
+    f.activity(false);
     f.transcript();
     f.time.advance(8000);
     expect(f.recoveries().at(-1)?.data).toMatchObject({ reason: 'transcript_quiet' });
@@ -129,15 +131,14 @@ test.each(['hangup', 'away', 'manual', 'disabled', 'provider'] as const)(
   },
 );
 
-test('recovery records a rejected steering command and never repeats pending tool work', () => {
+test('recovery records a rejected steering command once', () => {
   const f = setup({}, false);
   try {
-    Object.defineProperty(f.live, 'immediateWork', { value: true });
     f.transcript();
     f.time.advance(8000);
     expect(f.recoveries()[0]?.data).toMatchObject({
       accepted: false,
-      pendingWork: true,
+      pendingWork: false,
       providerAcceptance: 'unknown',
     });
     f.time.advance(20000);
@@ -175,6 +176,60 @@ test.each([
     expect(f.recoveries()).toEqual([]);
   } finally {
     watchdog.reset();
+    f.done();
+  }
+});
+
+test('pending provider work suppresses reply recovery', () => {
+  const f = setup();
+  try {
+    Object.defineProperty(f.live, 'immediateWork', { value: true });
+    f.transcript();
+    f.time.advance(8000);
+    expect(f.steering).toEqual([]);
+    expect(f.recoveries()).toEqual([]);
+  } finally {
+    f.done();
+  }
+});
+
+test('a tool request satisfies the reply wait even after the tool finishes', () => {
+  const f = setup();
+  try {
+    f.transcript();
+    f.time.advance(3000);
+    f.emit({
+      type: 'toolRequested',
+      providerGen: f.state().providerGen,
+      callId: 'tool',
+      name: 'read',
+      arguments: '{}',
+    });
+    f.time.advance(30000);
+    expect(f.steering).toEqual([]);
+    expect(f.recoveries()).toEqual([]);
+  } finally {
+    f.done();
+  }
+});
+
+test('late user fragments after an answer cannot rearm the same turn', () => {
+  const f = setup();
+  try {
+    f.activity(true);
+    f.transcript();
+    f.activity(false);
+    f.transcript('assistant', 'The answer');
+    f.time.advance(1000);
+    f.transcript('user', 'late tail');
+    f.time.advance(8000);
+    expect(f.steering).toEqual([]);
+    f.activity(true);
+    f.transcript('user', 'A new request');
+    f.activity(false);
+    f.time.advance(8000);
+    expect(f.steering).toHaveLength(1);
+  } finally {
     f.done();
   }
 });
