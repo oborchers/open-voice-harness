@@ -70,6 +70,7 @@ export class VoiceClient {
       // Called synchronously in the tap handler, before the first await.
       const device = this.createDevice(token);
       this.device = device;
+      device.setDialing?.(true);
       await device.prepare();
       if (token !== this.token) {
         await device.close();
@@ -427,6 +428,7 @@ export class VoiceClient {
       !['starting', 'reconnecting', ...(rtc ? ['waking'] : [])].includes(this.phase)
     )
       return;
+    this.device?.setDialing?.(false);
     this.phase = 'active';
     this.everReady = true;
     this.localCapture = false;
@@ -573,6 +575,7 @@ export class VoiceClient {
     this.stopDiagnostics();
     this.stopDiagnostics = () => {};
     const device = this.device;
+    device?.setDialing?.(false);
     const link = this.link;
     const { leaving, finishLink, cancelReconnect } = endPlan(
       reason,

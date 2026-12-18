@@ -36,5 +36,45 @@
     "sha256": "b4cad26d0a370e414c3d169b007a8c666ee9650ffd68abd150e2702b8f93ba85",
     "license": "MIT",
     "upstream": "scripts/generate-earcons.ts"
+  },
+  {
+    "version": "1",
+    "source": "earcons/dialing.wav",
+    "target": "earcons/dialing.wav",
+    "sha256": "c7dc2c53b3c8230629e90a6b9b390a6288b7d9c5ff93db182cb3e5f01743a7c5",
+    "license": "MIT",
+    "upstream": "scripts/generate-earcons.ts"
+  },
+  {
+    "version": "1",
+    "source": "earcons/lost.wav",
+    "target": "earcons/lost.wav",
+    "sha256": "9be8731728bc8e4efe7e9a4ebd990eb259a0eecd8a804b31fde263db37abd73b",
+    "license": "MIT",
+    "upstream": "scripts/generate-earcons.ts"
+  },
+  {
+    "version": "1",
+    "source": "earcons/restored.wav",
+    "target": "earcons/restored.wav",
+    "sha256": "03f6efe0392f42da5186f35deaf93138655e2c4c802f98d0989d9207df098def",
+    "license": "MIT",
+    "upstream": "scripts/generate-earcons.ts"
+  },
+  {
+    "version": "1",
+    "source": "earcons/standby.wav",
+    "target": "earcons/standby.wav",
+    "sha256": "e3e9aa50031d39213b3316d520cb92c0d08f3f5fc8778caf60e6b7f1442f1bf6",
+    "license": "MIT",
+    "upstream": "scripts/generate-earcons.ts"
+  },
+  {
+    "version": "1",
+    "source": "earcons/wake.wav",
+    "target": "earcons/wake.wav",
+    "sha256": "bbaceaeb26db935d2212cda7314d5c3d13e3792d4226f41912d211f77504739d",
+    "license": "MIT",
+    "upstream": "scripts/generate-earcons.ts"
   }
 ]

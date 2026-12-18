@@ -1431,3 +1431,57 @@ test('iPhone capture starts in the tap and only a new tap replaces an ended trac
   expect(rtc.peers).toHaveLength(1);
   await device.close();
 });
+
+test('device starts the configured dialing loop and cannot restart it after ready or close', async () => {
+  for (const ending of ['ready', 'close', 'disabled', 'running']) {
+    const f = fixture();
+    let starts = 0;
+    let stops = 0;
+    let disconnected = 0;
+    const source = {
+      buffer: null as AudioBuffer | null,
+      loop: false,
+      onended: undefined as (() => void) | undefined,
+      connect() {},
+      disconnect() {
+        disconnected++;
+      },
+      start() {
+        starts++;
+      },
+      stop() {
+        stops++;
+      },
+    };
+    f.context.createBufferSource = () => source;
+    let loaded!: (bytes: ArrayBuffer) => void;
+    f.environment.asset = () =>
+      new Promise((resolve) => {
+        loaded = resolve;
+      });
+    const device = new BrowserDevice(f.events, f.environment);
+    await device.prepare();
+    device.setDialing(true);
+    expect(starts).toBe(0);
+    const configured = device.configure({
+      ...welcome,
+      detector: { implementation: 'manual' },
+      earcons: ending !== 'disabled',
+      earconAssets: { dialing: '/earcons/dialing.wav' },
+    });
+    if (ending === 'ready') device.setDialing(false);
+    if (ending === 'close') await device.close();
+    if (ending !== 'disabled') loaded(new ArrayBuffer(1));
+    await configured;
+    expect(starts).toBe(ending === 'running' ? 1 : 0);
+    if (ending === 'running') {
+      expect(source.loop).toBe(true);
+      device.setDialing(false);
+      expect(stops).toBe(1);
+      expect(disconnected).toBe(1);
+    }
+    await device.close();
+    device.setDialing(true);
+    expect(starts).toBe(ending === 'running' ? 1 : 0);
+  }
+});

@@ -7,7 +7,7 @@ function fixture() {
   let stops = 0;
   let disconnected = 0;
   let stopFails = false;
-  const sources: { onended: (() => void) | null }[] = [];
+  const sources: { onended: (() => void) | null; loop: boolean }[] = [];
   const context = {
     state: 'running',
     destination: {},
@@ -15,6 +15,7 @@ function fixture() {
     createBufferSource() {
       const source = {
         buffer: null as AudioBuffer | null,
+        loop: false,
         onended: null as (() => void) | null,
         connect() {},
         start() {},
@@ -88,4 +89,35 @@ test('a destroyed source cannot prevent timeout cleanup after its context closes
   await playing;
   expect(f.counts).toEqual({ stops: 1, disconnected: 1 });
   expect(f.time.pending).toBe(0);
+});
+
+test('dialing loops without a duration timer and stops immediately, once', async () => {
+  const f = fixture();
+  await f.earcons.configure(true, { dialing: '/dialing.wav' });
+  f.earcons.loop('dialing');
+  expect(f.sources[0]!.loop).toBe(true);
+  expect(f.time.pending).toBe(0);
+  f.time.advance(60000);
+  expect(f.counts.stops).toBe(0);
+  f.earcons.stopLoop();
+  f.earcons.stopLoop();
+  expect(f.counts).toEqual({ stops: 1, disconnected: 1 });
+});
+
+test('dialing respects global and per-sound off, missing sounds and suspended audio', async () => {
+  const f = fixture();
+  f.earcons.loop('dialing');
+  await f.earcons.configure(false, { dialing: '/dialing.wav' });
+  f.earcons.loop('dialing');
+  await f.earcons.configure(true, { dialing: '' });
+  f.earcons.loop('dialing');
+  await f.earcons.configure(true, { dialing: '/dialing.wav' });
+  f.earcons.loop('missing');
+  f.context.state = 'suspended';
+  f.earcons.loop('dialing');
+  expect(f.sources).toHaveLength(0);
+  f.context.state = 'running';
+  f.earcons.loop('dialing');
+  await f.earcons.configure(false, {});
+  expect(f.counts).toEqual({ stops: 1, disconnected: 1 });
 });

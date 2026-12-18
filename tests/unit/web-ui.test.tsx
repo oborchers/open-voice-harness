@@ -3136,6 +3136,16 @@ test('Sounds saves choices and switch changes immediately, previews one clip at 
   };
   await settings(value);
   await click('Voice & audio');
+  for (const label of [
+    'Call connecting',
+    'Call started',
+    'Call ended',
+    'Connection lost',
+    'Connection restored',
+    'Standby',
+    'Wake',
+  ])
+    expect(document.querySelector(`[aria-label="${label}"]`)).not.toBeNull();
   await click('Preview call started');
   expect(value.env.sounds.at(-1)?.path).toBe('/earcons/custom/fixture.wav');
   await click('Stop preview of call started');
