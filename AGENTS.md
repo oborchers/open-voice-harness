@@ -112,6 +112,10 @@ Resuming A can make pending messages eligible for delivery. Distinguish a
 result from a fresh unsolicited message. Changes to who may send a new message
 or when it is spoken require an explicit contract change and routing tests.
 
+## Design
+
+UI text, controls and layout follow [DESIGN.md](DESIGN.md). Load it before changing `apps/web`.
+
 ## Boundaries
 
 - Wire payloads are authored only in `schemas/runtime.json`. Run `bun run generate`.
