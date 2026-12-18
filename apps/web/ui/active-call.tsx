@@ -113,8 +113,10 @@ export function useActiveCall(
     ...remoteEnd,
     call: enabled && !localEndPending ? reading.call : null,
     localEndFailed: enabled && localEndPending && reading.failed === true,
-    endLocal: (id: string | undefined, conversationId: string | undefined) =>
-      setLocalEnd({ id, conversationId }),
+    endLocal: (id: string | undefined, conversationId: string | undefined) => {
+      setLocalEnd({ id, conversationId });
+      setReading((previous) => ({ ...previous, failed: false }));
+    },
     refresh,
   };
 }
