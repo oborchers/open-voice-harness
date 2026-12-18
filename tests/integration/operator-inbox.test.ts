@@ -289,10 +289,15 @@ test('operator cleanup persists across devices and restart while one week of sou
   }
   expect(historical.sort()).toEqual([...ids].sort());
   const first = await f.recall<Recap>('recap');
+  const arrived = await left.question('arrived-between-pages');
   const second = await f.recall<Recap>('recap', 0, null, first.nextCursor);
   expect([...first.questions.items, ...second.questions.items].map(({ id }) => id).sort()).toEqual(
     [...questions].sort(),
   );
+  expect(await f.recall('recap')).toMatchObject({
+    questions: { items: [{ id: arrived.message.id }] },
+  });
+  expect(await f.recall('recap')).toMatchObject({ questions: { items: [] } });
 });
 
 test('operator details link identical outcomes to their exact entries and handle deleted origins', async () => {

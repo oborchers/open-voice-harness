@@ -69,7 +69,7 @@ export class ProjectInbox {
       id,
       asOf,
       id ? 0 : start,
-      Boolean(id) || view === 'history' || view === 'notice_history',
+      view === 'history' || view === 'notice_history' || (view === 'recap' && Boolean(id)),
     );
     if (view === 'shared_notices' || view === 'notice_history') {
       const items = store.conversations.inbox.notices(
@@ -123,12 +123,15 @@ export class ProjectInbox {
     const counts = inbox.counts(unread);
     const resultsBefore = cursor?.resultsBefore ?? olderBefore;
     const questionsBefore = cursor?.questionsBefore;
-    const results = inbox.outcomes({ ...unread, before: resultsBefore ?? undefined });
+    const results = inbox.outcomes({
+      ...unread,
+      ...(resultsBefore !== undefined && { before: resultsBefore }),
+    });
     const questions = inbox.questions({
       ...unread,
-      before: questionsBefore
-        ? { time: questionsBefore.time, id: parseId('msg', questionsBefore.id) }
-        : undefined,
+      ...(questionsBefore && {
+        before: { time: questionsBefore.time, id: parseId('msg', questionsBefore.id) },
+      }),
     });
     const lastResult = results.slice(0, inboxPageSize).at(-1);
     const lastQuestion = questions.slice(0, inboxPageSize).at(-1);

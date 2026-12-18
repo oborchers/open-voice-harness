@@ -188,8 +188,8 @@ test('shared notices use stable pages across origins with equal timestamps', () 
 function olderResultsFixture(count: number) {
   const f = messagesFixture();
   const source = f.store.create('/test').id;
-  const ids = Array.from({ length: count }, () => parseId('task', f.ids.next('task')));
-  for (const id of ids)
+  const addResult = () => {
+    const id = parseId('task', f.ids.next('task'));
     f.store.putRecord({
       id,
       sessionId: source,
@@ -202,10 +202,13 @@ function olderResultsFixture(count: number) {
         finishedAt: f.clock.now(),
       },
     });
+    return id;
+  };
+  const ids = Array.from({ length: count }, addResult);
   f.store.voice.endCall(source);
   const model = new ProjectInbox(f.messages);
   const operator = new OperatorInbox(f.store, '/test', f.clock);
-  return { ...f, ids, model, operator };
+  return { ...f, ids, model, operator, addResult };
 }
 
 test('recap delivers all unread results regardless of call end, then only history repeats them', () => {
@@ -220,6 +223,10 @@ test('recap delivers all unread results regardless of call end, then only histor
       nextCursor: null,
     });
     expect(first).not.toHaveProperty('olderUnread');
+    expect(f.model.read({ ...recap, id: f.ids[0]! })).toMatchObject({
+      available: true,
+      text: 'Checks passed.',
+    });
     expect(f.model.read(recap)).toMatchObject({ total: 0, results: { items: [] } });
     expect(f.operator.status().unreadCount).toBe(0);
     expect(f.store.events(start).filter((event) => event.type === 'inbox.changed')).toHaveLength(1);
@@ -239,6 +246,7 @@ test('unread pages use a stable cursor while delivered entries become read', () 
     expect(first.results.items).toHaveLength(5);
     expect(first.total).toBe(13);
     expect(f.operator.status().unreadCount).toBe(8);
+    const arrived = f.addResult();
     const second = f.model.read({ ...recap, cursor: first.nextCursor });
     if (!('nextCursor' in second)) throw new Error('Inbox cursor is missing');
     const third = f.model.read({ ...recap, cursor: second.nextCursor });
@@ -249,13 +257,15 @@ test('unread pages use a stable cursor while delivered entries become read', () 
     expect(items.map(({ id }) => id)).toEqual([...f.ids].reverse());
     expect(new Set(items.map(({ id }) => id)).size).toBe(13);
     expect(third.nextCursor).toBeNull();
+    expect(f.operator.status().unreadCount).toBe(1);
+    expect(f.model.read(recap)).toMatchObject({ results: { items: [{ id: arrived }] } });
     expect(f.operator.status().unreadCount).toBe(0);
     expect(f.model.read({ ...recap, view: 'history' })).toMatchObject({
       results: { nextOffset: 5 },
     });
     f.operator.setRead(f.ids[0]!, {
       readState: 'unread',
-      readRevision: f.operator.detail(f.ids[0]!, 0)!.item.readRevision,
+      readRevision: f.operator.detail(f.ids[0]!, 0)!.item.readRevision!,
     });
     expect(f.operator.status().unreadCount).toBe(1);
     f.model.read(recap);
