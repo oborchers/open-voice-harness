@@ -2308,7 +2308,9 @@ test('a fixed injected text connection rejects a model change and a missing conn
 
 for (const text of ['Partial answer', '']) {
   test(`typed output limit retains text and finish through events, API and restart (${text || 'empty'})`, async () => {
-    const f = fixture({ model: { turn: async () => ({ text, toolCalls: [], finish: 'limit' }) } });
+    const f = fixture({
+      model: { turn: () => Promise.resolve({ text, toolCalls: [], finish: 'limit' }) },
+    });
     const events: unknown[] = [];
     const stop = f.runtime.store.subscribe((event) => {
       if (event.type === 'conversation.message') events.push(event.data);

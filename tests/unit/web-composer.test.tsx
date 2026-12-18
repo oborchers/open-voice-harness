@@ -685,3 +685,30 @@ for (const text of ['Partial answer', '']) {
     expect(hint?.parentElement?.textContent).toContain(text);
   });
 }
+
+for (const status of [
+  { state: 'completed', finish: 'stop' },
+  { state: 'interrupted', error: 'Cancelled by user' },
+] as const) {
+  test(`typed ${status.state} without output limit shows no incomplete-answer hint`, async () => {
+    const app = fakes();
+    const id = 'txt_9' as never;
+    app.histories[conversationId(2)] = [
+      { ...entry(2, 1, 'user', 'Question'), origin: 'typed', typedMessageId: id },
+      { ...entry(2, 2, 'assistant', 'Answer'), origin: 'typed', typedMessageId: id },
+    ];
+    app.states['txt_9'] = {
+      id,
+      conversationId: conversationId(2),
+      input: { text: 'Question' },
+      response: 'Answer',
+      ...status,
+    };
+    await render(app);
+    await push(() => app.events().snapshot(snapshot(2)));
+    await click('Release notes');
+    expect(page()).toContain('Answer');
+    expect(page()).not.toContain('Incomplete answer');
+    if (status.state === 'interrupted') expect(page()).toContain('Cancelled by user');
+  });
+}
