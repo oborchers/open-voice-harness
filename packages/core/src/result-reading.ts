@@ -1,4 +1,12 @@
-import type { Clock, DatabasePort, SessionId, TaskId, TranscriptEntry } from './contracts';
+import type {
+  CallId,
+  Clock,
+  DatabasePort,
+  MessageId,
+  SessionId,
+  TaskId,
+  TranscriptEntry,
+} from './contracts';
 import { outcomes } from './inbox-queries';
 import type { InboxPreferences } from './inbox-preferences';
 
@@ -66,6 +74,19 @@ export class ResultReading {
       )
       .get(session, task) as { revision: number | null } | null;
     return row?.revision ? this.preferences.markRead(task, row.revision) : false;
+  }
+
+  /** A tool call can publish several updates. Only mark the outcome linked to this message. */
+  markToolReplyRead(session: SessionId, call: CallId, message: MessageId): boolean {
+    const row = this.db
+      .query(
+        `SELECT max(t.sequence) AS revision FROM transcript t INDEXED BY transcript_inbox_outcomes
+        JOIN records r ON r.id=? AND r.session_id=t.session_id
+        WHERE t.session_id=? AND json_extract(t.value,'$.toolEvent.callId')=r.id
+          AND json_extract(t.value,'$.messageId')=? AND (${outcomes})`,
+      )
+      .get(call, session, message) as { revision: number | null } | null;
+    return row?.revision ? this.preferences.markRead(call, row.revision) : false;
   }
 
   /** Outcome entries add an inbox row. An assistant answer may mark one read. */

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { conversationId, OperatorInbox } from '@ovh/core';
+import { conversationId, externalEnvelope, OperatorInbox } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
 import type { TranscriptInput } from '@ovh/core/contracts';
 import { messagesFixture } from './messages-fixture';
@@ -65,6 +65,111 @@ function fixture() {
   };
   return { ...f, inbox, taskId, task, say, retrieve, read, settleSpoken };
 }
+
+function toolReplyFixture() {
+  const f = messagesFixture();
+  const inbox = new OperatorInbox(f.store, '/test', f.time.clock);
+  const id = parseId('call', f.ids.next('call'));
+  const time = f.clock.now();
+  f.store.putRecord({
+    id,
+    sessionId: f.sessionId,
+    state: 'succeeded',
+    data: {
+      scope: 'live:1',
+      providerCallId: 'original',
+      providerGen: 1,
+      name: 'ask_session',
+      input: {},
+      remoteTask: {
+        server: 'fixture',
+        endpoint: 'fixture',
+        account: 'fixture',
+        tool: 'ask_session',
+        state: 'completed',
+        taskId: 'remote-task',
+        createdAt: time,
+        result: { text: 'The other session answered.' },
+      },
+    },
+  });
+  const notify = (state: 'completed' | 'input_required', text: string) =>
+    f.messages.toolResult(
+      'fixture',
+      externalEnvelope(f.store, f.sessionId, {
+        id,
+        kind: 'tool_result',
+        source: 'fixture',
+        time,
+        text,
+      }),
+      { kind: 'task_reply', state, source: 'fixture', tool: 'ask_session', callId: id },
+    );
+  const complete = () => notify('completed', 'The other session answered.');
+  const speak = () =>
+    f.store.transcript(f.sessionId, {
+      role: 'assistant',
+      origin: 'voice',
+      hearing: 'uncertain',
+      text: 'A spoken update.',
+    });
+  const read = () => inbox.page('result', null).items[0]!.readState;
+  return { ...f, inbox, notify, complete, speak, read };
+}
+
+for (const outcome of ['uncertain', 'interrupted'] as const) {
+  test(`an ask_session reply is read after speech even when delivery ends ${outcome}`, () => {
+    const f = toolReplyFixture();
+    try {
+      f.complete();
+      const item = f.delivery.take('pause')!;
+      f.delivery.settle(item.attemptId, { outcome: 'accepted' });
+      expect(f.read()).toBe('unread');
+      f.speak();
+      const start = f.store.watermark();
+      f.delivery.settle(item.attemptId, { outcome });
+      expect(f.read()).toBe('read');
+      expect(f.inbox.status()).toMatchObject({ unreadCount: 0 });
+      expect(f.store.events(start).some((event) => event.type === 'inbox.changed')).toBe(true);
+    } finally {
+      f.close();
+    }
+  });
+}
+
+for (const muted of [false, true]) {
+  test(`an ask_session reply stays unread ${muted ? 'with sound off' : 'without speech'}`, () => {
+    const f = toolReplyFixture();
+    try {
+      f.complete();
+      const item = f.delivery.take('pause')!;
+      f.delivery.settle(item.attemptId, { outcome: 'accepted' });
+      if (muted) {
+        f.store.resultReading.setSound(f.sessionId, true);
+        f.speak();
+      }
+      f.delivery.settle(item.attemptId, { outcome: 'uncertain' });
+      expect(f.read()).toBe('unread');
+    } finally {
+      f.close();
+    }
+  });
+}
+
+test('speaking a request for input does not mark a later reply to the same call read', () => {
+  const f = toolReplyFixture();
+  try {
+    f.notify('input_required', 'The other session needs input.');
+    const item = f.delivery.take('pause')!;
+    f.delivery.settle(item.attemptId, { outcome: 'accepted' });
+    f.complete();
+    f.speak();
+    f.delivery.settle(item.attemptId, { outcome: 'interrupted' });
+    expect(f.read()).toBe('unread');
+  } finally {
+    f.close();
+  }
+});
 
 for (const outcome of ['uncertain', 'interrupted'] as const) {
   test(`a spoken result that began playing is read when delivery ends ${outcome}`, () => {

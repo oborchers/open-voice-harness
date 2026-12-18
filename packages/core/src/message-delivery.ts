@@ -342,7 +342,7 @@ export class MessageDelivery implements AttentionDelivery {
     });
     attention.ready('pause');
   }
-  /** A spoken notice that began playing presents the task result, even when playback ended early. */
+  /** A spoken notice that began playing presents the result, even when playback ended early. */
   private presented(
     attempt: Attempt,
     data: AttemptData,
@@ -355,15 +355,21 @@ export class MessageDelivery implements AttentionDelivery {
       state === 'context_accepted' ||
       data.beforeResume ||
       view.details.priority === 'silent' ||
-      !origin?.startsWith('task_') ||
+      !(origin?.startsWith('task_') || origin?.startsWith('call_')) ||
       !(state === 'heard' || data.accepted === true) ||
       !store.resultReading.spokeSince(attempt.sessionId, data.createdAt) ||
       // Spoken into a muted speaker is not read.
       store.resultReading.silencedSince(attempt.sessionId, data.createdAt)
     )
       return;
-    if (store.resultReading.markRead(attempt.sessionId, parseId('task', origin)))
-      store.recordEvent(attempt.sessionId, 'inbox.changed', {});
+    const changed = origin.startsWith('task_')
+      ? store.resultReading.markRead(attempt.sessionId, parseId('task', origin))
+      : store.resultReading.markToolReplyRead(
+          attempt.sessionId,
+          parseId('call', origin),
+          view.message.id,
+        );
+    if (changed) store.recordEvent(attempt.sessionId, 'inbox.changed', {});
   }
   private materialize(): void {
     const { store, sessionId } = this.messages.ports;
