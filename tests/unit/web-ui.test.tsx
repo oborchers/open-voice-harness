@@ -37,7 +37,7 @@ import {
 import type { Fakes } from './web-fakes';
 import { ApiError } from '../../apps/web/platform/api';
 import { microphoneKey } from '../../apps/web/platform/microphones';
-import { money } from '../../apps/web/ui/usage-display';
+import { money, roundedMoney } from '../../apps/web/ui/usage-display';
 import { settingSource } from '../../apps/web/ui/setting-source';
 
 afterAll(unregisterDom);
@@ -226,12 +226,12 @@ test('usage refresh waits for visibility, preserves the last reading on network 
   await push(() => resolve(usageReading));
   const total = () =>
     document.querySelector('[aria-label="Total cost"]')?.textContent?.replace(/\s/g, ' ');
-  expect(total()).toBe('USD 0.25');
+  expect(total()).toBe('TotalUSD 0.25');
 
   next = () => Promise.reject(new Error('Network failed'));
   await push(app.env.tick);
   expect(page()).toContain('Last available reading');
-  expect(total()).toBe('USD 0.25');
+  expect(total()).toBe('TotalUSD 0.25');
 
   next = () => Promise.reject(new ApiError(403));
   await push(app.env.tick);
@@ -240,7 +240,7 @@ test('usage refresh waits for visibility, preserves the last reading on network 
 
   next = () => Promise.resolve(usageReading);
   await push(app.env.tick);
-  expect(total()).toBe('USD 0.25');
+  expect(total()).toBe('TotalUSD 0.25');
   expect(page()).not.toContain('Last available reading');
 });
 
@@ -311,11 +311,11 @@ test('call cost shows the total and at most three lines, without gaps or details
   await click('Usage');
   expect(
     document.querySelector('[aria-label="Total cost"]')?.textContent?.replace(/\s/g, ' '),
-  ).toBe('USD 0.84');
+  ).toBe('TotalUSD 0.84');
   const lines = [...document.querySelectorAll('[aria-label="Cost lines"] > *')].map((node) =>
     node.textContent?.replace(/\s/g, ' '),
   );
-  expect(lines).toEqual(['Voice', 'USD 0.61', 'Text', 'USD 0.17', 'Web search', 'USD 0.06']);
+  expect(lines).toEqual(['VoiceUSD 0.61', 'TextUSD 0.17', 'Web searchUSD 0.06']);
   for (const detail of [
     'partial',
     'missing',
@@ -340,6 +340,48 @@ test('call cost shows the total and at most three lines, without gaps or details
 test('a price below the smallest unit is shown as a bound, not as zero', () => {
   expect(money(0.0000001).replace(/\s/g, ' ')).toBe('< USD 0.000001');
   expect(money(0).replace(/\s/g, ' ')).toBe('USD 0.00');
+});
+
+test('call cost rounds to cents and shows the exact value on a tap', async () => {
+  expect(roundedMoney(0.637576).replace(/\s/g, ' ')).toBe('USD 0.64');
+  expect(roundedMoney(0.006597).replace(/\s/g, ' ')).toBe('USD 0.01');
+  expect(roundedMoney(0.004).replace(/\s/g, ' ')).toBe('< USD 0.01');
+  expect(roundedMoney(0).replace(/\s/g, ' ')).toBe('USD 0.00');
+  const app = fakes();
+  const priced = (
+    source: ConversationUsageGroup['source'],
+    usd: number,
+  ): ConversationUsageGroup => ({
+    ...knownUsageGroup,
+    source,
+    estimatedUsd: usd,
+  });
+  app.ports.api.conversationUsage = () =>
+    Promise.resolve({
+      time: { durationMs: 42000, complete: true, active: false },
+      costs: {
+        ...usageReading.costs,
+        knownUsd: 0.637576,
+        totals: [priced('voice', 0.630979), priced('text', 0.006597), priced('tool', 0.000004)],
+      },
+    });
+  await render(app);
+  await click('Start conversation');
+  await click('Usage');
+  const text = (selector: string) =>
+    document.querySelector(selector)?.textContent?.replace(/\s/g, ' ');
+  expect(text('[aria-label="Total cost"]')).toBe('TotalUSD 0.64');
+  const lines = [...document.querySelectorAll('[aria-label="Cost lines"] > *')].map((node) =>
+    node.textContent?.replace(/\s/g, ' '),
+  );
+  expect(lines).toEqual(['VoiceUSD 0.63', 'TextUSD 0.01', 'Web search< USD 0.01']);
+  expect(page()).not.toContain('0.637576');
+  await click('Total, exact value');
+  expect(text('[aria-label="Total cost"]')).toContain('USD 0.637576');
+  await click('Voice, exact value');
+  expect(page().replace(/\s/g, ' ')).toContain('USD 0.630979');
+  await click('Total, exact value');
+  expect(page()).not.toContain('0.637576');
 });
 
 test('the call dock keeps microphone, sound, warnings and input with their owner', async () => {

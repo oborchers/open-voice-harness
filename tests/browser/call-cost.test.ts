@@ -126,17 +126,16 @@ test('the call cost shows the total and three lines at every size and theme', as
         const panel = page.getByRole(phone ? 'dialog' : 'complementary', { name: 'Call cost' });
         await panel.getByLabel('Total cost').waitFor();
         expect((await panel.getByLabel('Total cost').textContent())?.replace(/\s/g, ' ')).toBe(
-          'USD 0.84',
+          'TotalUSD 0.84',
         );
         const lines = await panel.getByLabel('Cost lines').locator('> *').allTextContents();
         expect(lines.map((line) => line.replace(/\s/g, ' '))).toEqual([
-          'Voice',
-          'USD 0.61',
-          'Text',
-          'USD 0.17',
-          'Web search',
-          'USD 0.06',
+          'VoiceUSD 0.61',
+          'TextUSD 0.17',
+          'Web searchUSD 0.06',
         ]);
+        await panel.getByRole('button', { name: 'Voice, exact value' }).click();
+        await panel.getByText('USD 0.610000').waitFor();
         const box = (await panel.boundingBox())!;
         expect(box.x).toBeGreaterThanOrEqual(0);
         expect(box.x + box.width).toBeLessThanOrEqual(size.width);

@@ -1,9 +1,9 @@
-import { Fragment, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ConversationUsage, ConversationUsageGroup } from '@ovh/core/contracts';
 import { ApiError } from '../platform/api';
 import { SideArea } from './side-area';
 import type { Ports } from './hooks';
-import { money } from './usage-display';
+import { money, roundedMoney } from './usage-display';
 
 interface Reading {
   usage?: ConversationUsage | undefined;
@@ -68,6 +68,34 @@ function costLines({ costs }: ConversationUsage): [CostLine, number][] {
   return lineOrder.flatMap((line) => (sums.has(line) ? [[line, sums.get(line)!] as const] : []));
 }
 
+/** One amount, rounded. Tapping it shows the exact value below, tapping again hides it. */
+function Amount({ label, value, large }: { label: string; value: number; large?: boolean }) {
+  const [exact, setExact] = useState(false);
+  const rounded = roundedMoney(value);
+  const precise = money(value);
+  return (
+    <div className="border-b border-line last:border-b-0">
+      <button
+        type="button"
+        aria-expanded={exact}
+        aria-label={`${label}, exact value`}
+        onClick={() => setExact((open) => !open)}
+        className="flex min-h-14 w-full items-center justify-between gap-3 py-2 text-left"
+      >
+        <span className={large ? 'text-lg font-semibold' : 'text-lg text-muted'}>{label}</span>
+        <span
+          className={
+            large ? 'text-3xl font-semibold tabular-nums' : 'text-xl font-medium tabular-nums'
+          }
+        >
+          {rounded}
+        </span>
+      </button>
+      {exact && <p className="text-muted pb-2 text-right tabular-nums">{precise}</p>}
+    </div>
+  );
+}
+
 function CostDetails({ usage, failed }: Reading) {
   if (!usage)
     return (
@@ -80,22 +108,20 @@ function CostDetails({ usage, failed }: Reading) {
   return (
     <>
       <div role="group" aria-label="Total cost">
-        <p className="text-2xl font-semibold tabular-nums">
-          {amount === null || amount === undefined ? 'Unavailable' : money(amount)}
-        </p>
+        {amount === null || amount === undefined ? (
+          <p className="text-3xl font-semibold">Unavailable</p>
+        ) : (
+          <Amount label="Total" value={amount} large />
+        )}
       </div>
       {lines.length > 0 && (
-        <dl
-          aria-label="Cost lines"
-          className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 tabular-nums"
-        >
+        <div role="list" aria-label="Cost lines">
           {lines.map(([line, value]) => (
-            <Fragment key={line}>
-              <dt className="text-muted">{line}</dt>
-              <dd>{money(value)}</dd>
-            </Fragment>
+            <div role="listitem" key={line}>
+              <Amount label={line} value={value} />
+            </div>
           ))}
-        </dl>
+        </div>
       )}
       {failed && <p className="text-muted">Last available reading</p>}
     </>
