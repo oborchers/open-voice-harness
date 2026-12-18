@@ -101,7 +101,9 @@ await output(
   'packages/agents/src/generated/tools.ts',
   await format(
     "/* Generated from schemas/runtime.json. Do not edit. */\nimport type { LiveTool } from '@ovh/core/contracts';\nexport const agentDefinitions: LiveTool[] = " +
-      JSON.stringify(agentDefinitions) +
+      JSON.stringify(agentDefinitions, (key, value: unknown) =>
+        key === 'deprecated' || key === 'x-sunset' ? undefined : value,
+      ) +
       ';\n',
     {
       ...(await resolveConfig('packages/agents/src/generated/tools.ts')),

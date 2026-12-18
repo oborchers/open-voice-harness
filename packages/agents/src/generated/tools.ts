@@ -220,8 +220,8 @@ export const agentDefinitions: LiveTool[] = [
               type: ['object', 'null'],
               additionalProperties: false,
               properties: {
-                time: { type: 'string', format: 'date-time' },
-                id: { type: 'string', pattern: '^msg_[A-Z0-9]{26}$' },
+                time: { type: 'string', minLength: 1, maxLength: 40 },
+                id: { type: 'string', minLength: 30, maxLength: 30 },
               },
               required: ['time', 'id'],
             },
@@ -235,8 +235,6 @@ export const agentDefinitions: LiveTool[] = [
           maximum: 9007199254740991,
           description:
             'Deprecated alias for cursor.resultsBefore. Accepted until at least 2027-01-18.',
-          deprecated: true,
-          'x-sunset': '2027-01-18',
         },
         offset: { type: ['integer', 'null'], minimum: 0, maximum: 9007199254740991 },
         id: {

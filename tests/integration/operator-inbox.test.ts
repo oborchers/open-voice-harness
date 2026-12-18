@@ -111,7 +111,7 @@ function fixture() {
         topic,
         offset,
         id,
-        cursor,
+        ...(cursor !== undefined && { cursor }),
       });
       const { result, status } = JSON.parse(response.text) as { result: T; status: string };
       expect(status).toBe('succeeded');

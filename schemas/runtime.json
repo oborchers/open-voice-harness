@@ -7519,11 +7519,13 @@
               "properties": {
                 "time": {
                   "type": "string",
-                  "format": "date-time"
+                  "minLength": 1,
+                  "maxLength": 40
                 },
                 "id": {
                   "type": "string",
-                  "pattern": "^msg_[A-Z0-9]{26}$"
+                  "minLength": 30,
+                  "maxLength": 30
                 }
               },
               "required": ["time", "id"]
