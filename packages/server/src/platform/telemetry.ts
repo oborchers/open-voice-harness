@@ -38,6 +38,7 @@ interface ExportPorts {
   diagnostic?: (value: string) => void;
   deadlineMs?: number;
   credentialBackoffMs?: number;
+  now?: () => number;
 }
 export function telemetryExporter(
   config: TelemetryConfig,
@@ -133,12 +134,15 @@ class TelemetryExporter {
       this.schedule();
     }
   }
+  private now() {
+    return (this.ports.now ?? Date.now)();
+  }
   private headers() {
-    if (Date.now() < this.credentialRetryAt)
+    if (this.now() < this.credentialRetryAt)
       return Promise.reject(new Error('Telemetry credential cooldown'));
     this.credentials ??= telemetryHeaders(this.config, this.secrets).catch(() => {
       this.credentials = undefined;
-      this.credentialRetryAt = Date.now() + (this.ports.credentialBackoffMs ?? 1000);
+      this.credentialRetryAt = this.now() + (this.ports.credentialBackoffMs ?? 1000);
       throw new Error('Telemetry credential unavailable');
     });
     return this.credentials;
