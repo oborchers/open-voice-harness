@@ -377,9 +377,8 @@ export class Store {
     const clean = this.options.scrub?.text(text) ?? text;
     const preview = diagnosticPreview(clean);
     this.transaction(() => {
-      const row = this.db.query('SELECT value FROM sessions WHERE id=?').get(id) as Row | null;
-      if (!row) return;
-      const session = parseSession(JSON.parse(row.value));
+      const session = this.kernel.findSession(id);
+      if (!session) return;
       const event = this.append(session, type, 'diagnostic', [id], {
         ...data,
         [field]: preview,

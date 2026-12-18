@@ -14,7 +14,7 @@ import { eventCount } from '../event-versions';
 import { Conflict, CursorExpired } from '../kernel-errors';
 
 type Row = { value: string };
-export interface KernelOptions {
+interface KernelOptions {
   scrub?: { text(value: string): string; data(value: unknown): unknown };
 }
 
@@ -30,8 +30,13 @@ export class Kernel {
     initializeSchema(db);
   }
   session(id: SessionId): Session {
+    const session = this.findSession(id);
+    if (!session) throw new Error('Session not found');
+    return session;
+  }
+  findSession(id: SessionId): Session | undefined {
     const row = this.db.query('SELECT value FROM sessions WHERE id=?').get(id) as Row | null;
-    if (!row) throw new Error('Session not found');
+    if (!row) return;
     return parseSession(JSON.parse(row.value));
   }
   transaction<T>(work: () => T): T {
