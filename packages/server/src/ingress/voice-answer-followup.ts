@@ -80,7 +80,7 @@ export class VoiceAnswerFollowup {
   }
   private arm(event: Extract<LiveEvent, { type: 'transcript' }>): void {
     const { live, profile, scheduler, store, sessionId } = this.options;
-    const turn = voiceTurnRecovery(store, sessionId).user(event);
+    const turn = voiceTurnRecovery(store, sessionId).user(event, { includeAnswered: true });
     if (turn === undefined) return;
     if (turn !== this.recoveryTurn) this.userTurn = false;
     this.recoveryTurn = turn;

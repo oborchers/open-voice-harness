@@ -143,6 +143,12 @@ test('recovery records a rejected steering command once', () => {
     });
     f.time.advance(20000);
     expect(f.steering).toHaveLength(1);
+    f.activity(true);
+    f.transcript();
+    f.activity(false);
+    f.time.advance(8000);
+    expect(f.steering).toHaveLength(2);
+    expect(f.recoveries().at(-1)?.data).toMatchObject({ accepted: false });
   } finally {
     f.done();
   }
@@ -235,3 +241,26 @@ test('late user fragments after an answer cannot rearm the same turn', () => {
     f.done();
   }
 });
+
+test.each(['hangup', 'providerClosed'] as const)(
+  'a held recovery reservation cannot survive %s into the next call',
+  (kind) => {
+    const f = setup();
+    try {
+      f.transcript();
+      f.time.advance(8000);
+      expect(f.steering).toHaveLength(1);
+      if (kind === 'hangup') f.relay.receive(f.client.link, JSON.stringify({ type: 'finish' }));
+      else f.emit({ type: 'closed', providerGen: f.state().providerGen, reason: 'remote_hangup' });
+      f.time.advance(10000);
+      expect(f.steering).toHaveLength(1);
+      const next = f.client();
+      f.hello(next, { newStart: true });
+      f.transcript();
+      f.time.advance(8000);
+      expect(f.steering).toHaveLength(2);
+    } finally {
+      f.done();
+    }
+  },
+);

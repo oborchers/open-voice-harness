@@ -66,3 +66,20 @@ test('session timing permits new input after output and rejects a late tail of a
     store.close();
   }
 });
+
+test('answer reminders can read an answered turn without making a late fragment eligible for reply recovery', () => {
+  const { store } = harness();
+  try {
+    const recovery = voiceTurnRecovery(store, store.resume('/a').id);
+    const event: LiveEvent = { type: 'transcript', providerGen: 1, role: 'user', text: 'Red' };
+    const turn = recovery.user(event)!;
+    recovery.output();
+    const late = { ...event, text: 'Red, please' };
+    expect(recovery.user(late)).toBeUndefined();
+    expect(recovery.user(late, { includeAnswered: true })).toBe(turn);
+    expect(recovery.user(late)).toBeUndefined();
+    expect(recovery.claim(turn)).toBe(true);
+  } finally {
+    store.close();
+  }
+});

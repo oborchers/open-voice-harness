@@ -40,12 +40,12 @@ function setup() {
     f.delivery.settle(delivery.attemptId, { outcome: 'uncertain' });
   };
   ask();
-  const say = () => {
+  const say = (role: 'user' | 'assistant' = 'user', text = 'Red') => {
     const event: LiveEvent = {
       type: 'transcript',
       providerGen: f.store.session(f.sessionId).providerGen,
-      role: 'user',
-      text: 'Red',
+      role,
+      text,
     };
     watchdog.event(event);
     followup.event(event);
@@ -58,6 +58,7 @@ function setup() {
     injected,
     steering,
     watchdog,
+    followup,
     say,
     done() {
       followup.close();
@@ -106,6 +107,12 @@ test('reply recovery also prevents a later question reminder for the same unansw
     f.time.advance(10000);
     expect(f.injected).toEqual([]);
     expect(f.steering).toHaveLength(1);
+    f.watchdog.activity(true);
+    f.say();
+    f.watchdog.activity(false);
+    f.time.advance(8000);
+    expect(f.injected).toHaveLength(1);
+    expect(f.steering).toHaveLength(1);
   } finally {
     f.done();
   }
@@ -119,6 +126,41 @@ test('pending provider work suppresses both recovery policies', () => {
     f.time.advance(10000);
     expect(f.injected).toEqual([]);
     expect(f.steering).toEqual([]);
+  } finally {
+    f.done();
+  }
+});
+
+test('a spoken promise without ask_answer keeps the accepted question eligible after late user text', () => {
+  const f = setup();
+  try {
+    f.say();
+    f.say('assistant', 'I will send red back.');
+    f.time.advance(1000);
+    f.say('user', 'Red, please.');
+    f.time.advance(4999);
+    expect(f.injected).toEqual([]);
+    f.time.advance(1);
+    expect(f.injected).toHaveLength(1);
+    expect(String(f.injected[0])).toContain('ask_answer');
+    expect(f.store.openRequests(f.sessionId)).toHaveLength(1);
+    f.time.advance(8000);
+    expect(f.steering).toEqual([]);
+  } finally {
+    f.done();
+  }
+});
+
+test('a first user transcript after output begins still arms the question reminder', () => {
+  const f = setup();
+  try {
+    f.say('assistant', 'I will send red back.');
+    f.say('user', 'Red');
+    f.say('user', 'Please return it.');
+    f.time.advance(8000);
+    expect(f.injected).toHaveLength(1);
+    expect(f.steering).toEqual([]);
+    expect(f.store.openRequests(f.sessionId)).toHaveLength(1);
   } finally {
     f.done();
   }

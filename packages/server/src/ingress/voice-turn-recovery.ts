@@ -3,7 +3,7 @@ import type { Store } from '@ovh/core';
 
 /** One local recovery command per voice turn, shared by the two recovery policies. */
 class VoiceTurnRecovery {
-  private turn = 0;
+  private turn = 1;
   private claimed = false;
   private answered = false;
   private speaking = false;
@@ -19,23 +19,22 @@ class VoiceTurnRecovery {
     this.turn++;
     this.claimed = this.answered = false;
   }
-  user(event: LiveEvent): number | undefined {
-    if (event === this.lastEvent) return this.lastEligible ? this.turn : undefined;
-    this.lastEvent = event;
-    this.lastEligible = false;
+  user(event: LiveEvent, options: { includeAnswered?: true } = {}): number | undefined {
+    if (event.type !== 'transcript' || event.role !== 'user' || !event.text.trim()) return;
     if (event.providerGen !== this.generation) {
       if (this.generation !== undefined) this.reset();
       this.generation = event.providerGen;
     }
-    if (event.type !== 'transcript' || event.role !== 'user' || !event.text.trim()) return;
+    if (event === this.lastEvent)
+      return this.lastEligible || options.includeAnswered ? this.turn : undefined;
+    this.lastEvent = event;
     const afterOutput =
       event.providerTiming !== undefined &&
       this.outputEnd !== undefined &&
       event.providerTiming.startMs >= this.outputEnd;
-    if (this.answered && !afterOutput) return;
-    if (!this.turn || this.answered) this.begin();
-    this.lastEligible = true;
-    return this.turn;
+    this.lastEligible = !this.answered || afterOutput;
+    if (this.answered && afterOutput) this.begin();
+    return this.lastEligible || options.includeAnswered ? this.turn : undefined;
   }
   output(end?: number): void {
     this.answered = true;
@@ -50,6 +49,8 @@ class VoiceTurnRecovery {
     this.begin();
     this.outputEnd = undefined;
     this.speaking = false;
+    this.lastEvent = undefined;
+    this.lastEligible = false;
   }
 }
 
