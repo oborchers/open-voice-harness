@@ -88,3 +88,45 @@ for (const path of ['conversation', 'inbox'] as const) {
     }
   });
 }
+
+test('retrieval preserves questions and delivery evidence while accepting an uncertain notice', async () => {
+  const f = messagesFixture();
+  try {
+    const deferred = f.messages.notify({ sender: 'worker', text: 'Later.', priority: 'pause' });
+    f.delivery.defer(deferred.message.id);
+    const heard = f.messages.notify({ sender: 'worker', text: 'Heard.', priority: 'pause' });
+    const played = f.delivery.take('pause')!;
+    f.delivery.settle(played.attemptId, { outcome: 'uncertain' });
+    f.messages.save(f.messages.get(heard.message.id), 'heard');
+    const uncertain = f.messages.notify({
+      sender: 'worker',
+      text: 'Uncertain.',
+      priority: 'pause',
+    });
+    const attempt = f.delivery.take('pause')!;
+    f.delivery.settle(attempt.attemptId, { outcome: 'uncertain' });
+    const ended = f.messages.notify({ sender: 'worker', text: 'Ended.', priority: 'pause' });
+    const view = f.messages.get(ended.message.id);
+    view.details.callEnded = true;
+    f.messages.save(view, 'uncertain');
+    const question = f.messages.ask({
+      sender: 'worker',
+      question: 'Continue?',
+      idempotency_key: 'read',
+    });
+    const read = conversationUpdates(f.messages, f.inputs);
+    read({ view: 'notice_history', id: null, offset: null });
+    read({ view: 'questions', id: null, offset: null });
+    expect(f.messages.get(deferred.message.id).details.deferred).toBe(true);
+    expect(f.messages.get(deferred.message.id).message.state).toBe('queued');
+    expect(f.messages.get(heard.message.id).message.state).toBe('heard');
+    expect(f.messages.get(uncertain.message.id).message.state).toBe('context_accepted');
+    expect(f.messages.get(uncertain.message.id).attempts[0]!.state).toBe('uncertain');
+    expect(f.messages.get(ended.message.id).message.state).toBe('uncertain');
+    expect(f.messages.get(question.message.id).message.state).toBe('queued');
+    await f.messages.answer(question.message.id, 'Yes');
+    expect(f.messages.get(question.message.id).message.state).toBe('answered');
+  } finally {
+    f.close();
+  }
+});
