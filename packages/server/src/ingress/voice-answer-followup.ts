@@ -1,6 +1,8 @@
 import { askMessageForRequest, parseMessageData, profileText } from '@ovh/core';
 import type { Store } from '@ovh/core';
 import type {
+  Event,
+  JsonValue,
   LiveAdapter,
   LiveEvent,
   RuntimeConfig,
@@ -8,10 +10,22 @@ import type {
   SessionId,
 } from '@ovh/core/contracts';
 
+function object(value: JsonValue | undefined): { [key: string]: JsonValue } {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+}
+
 /** A reminder is not an answer, approval, delivery receipt or promise detector. */
 export class VoiceAnswerFollowup {
   private cancel: (() => void) | undefined;
   private unsubscribe: (() => void) | undefined;
+  private generation = -1;
+  private readonly handled = new Set<string>();
+  private pending: string[] = [];
+  private due = false;
+  private output = false;
+  private userTurn = false;
+  private userTranscriptAt = '';
+  private userProviderEventId: string | null = null;
   constructor(
     private readonly options: {
       store: Store;
@@ -29,55 +43,112 @@ export class VoiceAnswerFollowup {
       const messageId = askMessageForRequest(store, request);
       if (!messageId) return [];
       const details = parseMessageData(store.record(messageId)!.data);
-      return details.deferred ||
+      const accepted = store
+        .deliveryAttempts(sessionId, messageId)
+        .some(
+          ({ state, data }) =>
+            !data.beforeResume &&
+            (data.accepted === true || state === 'context_accepted' || state === 'heard'),
+        );
+      return !accepted ||
+        details.deferred ||
         (details.expiresAt && Date.parse(details.expiresAt) <= store.voice.now())
         ? []
         : [messageId];
     });
   }
   event(event: LiveEvent): void {
-    const { live, profile, store, sessionId, scheduler } = this.options;
-    if (event.type !== 'transcript' || event.role !== 'user' || !event.text.trim()) return;
-    this.close();
-    const instruction = profile.strings['answer_followup_instructions'];
-    if (!instruction || live.capabilities.contextInjection === 'unsupported') return;
-    const questions = this.questions();
-    if (!questions.length) return;
-    const generation = event.providerGen;
-    this.unsubscribe = store.subscribe((observed) => {
-      if (observed.sessionId !== sessionId || observed.type !== 'tool.requested') return;
-      const name =
-        observed.data && typeof observed.data === 'object' && !Array.isArray(observed.data)
-          ? observed.data['name']
-          : undefined;
-      if (name === 'ask_answer' || name === 'message_defer') this.close();
-    });
-    this.cancel = scheduler.after(5000, () => {
+    if (event.providerGen !== this.generation) {
       this.close();
-      if (
-        store.session(sessionId).providerGen !== generation ||
-        this.holdAttention() ||
-        store.voice.hasLiveCalls(sessionId)
-      )
-        return;
-      const remaining = this.questions().filter((id) => questions.includes(id));
-      if (!remaining.length) return;
-      const accepted = live.inject(
-        profileText(instruction.replaceAll('{messageIds}', JSON.stringify(remaining))),
-        'spoken',
-      );
-      store.recordEvent(sessionId, 'live.answer_followup', {
-        messageIds: remaining,
-        providerGen: generation,
-        accepted: accepted !== false,
-        providerAcceptance: 'unknown',
-      });
+      this.handled.clear();
+      this.generation = event.providerGen;
+    }
+    this.unsubscribe ??= this.options.store.subscribe((observed) => this.observe(observed));
+    if (event.type === 'outputStarted') this.output = true;
+    if (event.type === 'outputEnded' || event.type === 'outputInterrupted') this.output = false;
+    if (event.type === 'outputEnded') this.flush();
+    if (
+      event.type === 'outputStarted' ||
+      (event.type === 'transcript' && event.role === 'assistant')
+    )
+      this.userTurn = false;
+    if (event.type !== 'transcript' || event.role !== 'user' || !event.text.trim()) return;
+    const { live, profile, scheduler, store } = this.options;
+    this.userTranscriptAt = new Date(store.voice.now()).toISOString();
+    this.userProviderEventId = event.providerEventId ?? null;
+    if (
+      !profile.strings['answer_followup_instructions'] ||
+      live.capabilities.contextInjection === 'unsupported'
+    )
+      return;
+    if (!this.userTurn) this.pending = this.questions().filter((id) => !this.handled.has(id));
+    this.userTurn = true;
+    this.cancel?.();
+    this.due = false;
+    if (!this.pending.length) return;
+    this.cancel = scheduler.after(5000, () => {
+      this.due = true;
+      this.flush();
     });
+  }
+  private observe(event: Event): void {
+    if (event.sessionId !== this.options.sessionId) return;
+    const data = object(event.data);
+    if (event.type === 'playback.media_output' && data['providerGen'] === this.generation) {
+      this.output = data['playing'] === true;
+      if (!this.output) this.flush();
+    }
+    if (
+      event.type !== 'tool.requested' ||
+      !['ask_answer', 'message_defer'].includes(String(data['name']))
+    )
+      return;
+    const id = object(data['input'])['msg_id'];
+    const removed = this.pending.filter(
+      (candidate) => candidate === id || (id === null && data['name'] === 'message_defer'),
+    );
+    for (const candidate of removed) this.handled.add(candidate);
+    this.pending = this.pending.filter((candidate) => !removed.includes(candidate));
+    if (!this.pending.length) this.clear();
+  }
+  private flush(): void {
+    const { store, sessionId, live, profile } = this.options;
+    if (store.session(sessionId).providerGen !== this.generation) return this.close();
+    if (!this.due || this.output || live.immediateWork || store.voice.hasLiveCalls(sessionId))
+      return;
+    const remaining = this.questions().filter((id) => this.pending.includes(id));
+    this.clear();
+    this.userTurn = false;
+    if (!remaining.length || this.holdAttention()) return;
+    for (const id of remaining) this.handled.add(id);
+    const accepted = live.inject(
+      profileText(
+        profile.strings['answer_followup_instructions']!.replaceAll(
+          '{messageIds}',
+          JSON.stringify(remaining),
+        ),
+      ),
+      'spoken',
+    );
+    store.recordEvent(sessionId, 'live.answer_followup', {
+      messageIds: remaining,
+      providerGen: this.generation,
+      userTranscriptAt: this.userTranscriptAt,
+      userProviderEventId: this.userProviderEventId,
+      accepted: accepted !== false,
+      providerAcceptance: 'unknown',
+    });
+  }
+  private clear(): void {
+    this.cancel?.();
+    this.cancel = undefined;
+    this.pending = [];
+    this.due = false;
   }
   close(): void {
     this.unsubscribe?.();
     this.unsubscribe = undefined;
-    this.cancel?.();
-    this.cancel = undefined;
+    this.clear();
+    this.output = this.userTurn = false;
   }
 }

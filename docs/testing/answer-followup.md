@@ -4,21 +4,33 @@ A spoken promise does not return an answer or deliver a message. The Live profil
 requires the corresponding tool in the same turn, before confirming delivery.
 Only a successful tool result can support that confirmation.
 
-When a nonempty voice transcript arrives with an open back-channel question,
-the server schedules one reminder five seconds after the last transcript fragment.
+When a nonempty voice transcript arrives with an open back-channel question
+already accepted by the model, the server schedules one reminder five seconds
+after the last transcript fragment. A queued question without model acceptance
+is excluded. Uncertain playback with recorded model acceptance remains eligible,
+without claiming the user heard it. Each question gets at most one reminder per
+provider generation.
 It checks that the original questions remain open and are not deferred or expired.
 The reminder includes their IDs and asks the model to check the user's actual
 words. Ambiguous answers need clarification. Unrelated turns require no answer.
 The server never selects an answer or grants approval itself.
 
-Any `ask_answer` or `message_defer` tool attempt cancels that turn's reminder,
-even if its outcome is unknown. A running tool also suppresses the reminder.
-Provider replacement and close cancel pending work. An adapter that declares
+An `ask_answer` or `message_defer` tool attempt removes only its target question
+from the reminder, even if its outcome is unknown. Deferring all questions
+removes all pending targets. A running tool also suppresses the reminder.
+Provider replacement and close cancel pending work. During model output the
+reminder waits for `outputEnded`. GPT Live does not expose that event, so its
+browser output stop (`playback.media_output` with `playing: false`) releases
+the reminder instead. An adapter that declares
 context injection unsupported receives no reminder. Set the profile string
 `answer_followup_instructions` to an empty string to disable reminders.
 
 `live.answer_followup` records the affected message IDs and local injection
-acceptance. This event proves neither provider acceptance nor answer delivery.
+acceptance. It also includes `providerGen`, `userTranscriptAt` (server receipt
+time of the last user fragment) and `userProviderEventId` where available.
+Another recovery controller can observe an accepted followup for that user
+input and avoid a second intervention. This event proves neither provider
+acceptance nor answer delivery.
 The mechanism does not detect promises in arbitrary assistant text. Forwarding
 without an open question relies on the profile instruction and tool evidence.
 
