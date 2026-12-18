@@ -10,9 +10,9 @@ export function browserAssets(
   custom?: (request: Request) => Response | undefined,
 ) {
   return async (request: Request) => {
-    const response = custom?.(request) ?? (await webAsset(request));
+    const response = custom?.(request);
     if (browserAuth && response) response.headers.set('Cache-Control', 'no-store');
-    return response;
+    return response ?? (await webAsset(request));
   };
 }
 export function browserWatch(browserAuth: BrowserAuth | undefined) {

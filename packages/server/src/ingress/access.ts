@@ -154,6 +154,10 @@ const patterns: readonly [RegExp, Operation][] = [
   [/^POST \/v1\/conversations\/[^/]+\/messages\/[^/]+\/cancel$/, 'operator'],
   [/^GET \/(?:index\.html|client\.(?:js|css)|worklet\.js|ASSET-LICENSES\.txt)?$/, 'assets'],
   [/^GET \/manifest\.webmanifest$/, 'assets'],
+  [
+    /^GET \/assets\/[a-f0-9]{64}\/(?:client\.(?:js|css)|worklet\.js|ASSET-LICENSES\.txt|manifest\.webmanifest|icons\/ovh-(180|192|512)\.png|vad\/silero_vad_v6\.3\.onnx|ort\/ort-wasm-simd-threaded\.(mjs|wasm)|earcons\/(dialing|ready|ended|lost|restored|standby|wake)\.wav)$/,
+    'assets',
+  ],
   [/^GET \/icons\/ovh-(180|192|512)\.png$/, 'assets'],
   [/^GET \/vad\/silero_vad_v6\.3\.onnx$/, 'assets'],
   [/^GET \/ort\/ort-wasm-simd-threaded\.(mjs|wasm)$/, 'assets'],

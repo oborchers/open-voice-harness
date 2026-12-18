@@ -21,22 +21,41 @@ async function compressedAsset(request: Request, name: string, directory: URL) {
   if (await file.exists()) return file;
 }
 
-/** A fixed asset surface. No arbitrary file paths are exposed through HTTP. */
-export async function webAsset(request: Request, root?: string): Promise<Response | undefined> {
-  if (request.method !== 'GET') return undefined;
-  const path = new URL(request.url).pathname;
+async function requestedAsset(path: string, directory: URL) {
   const view =
     path === '/' ||
     /^\/settings(\/[a-z-]+)?$/.test(path) ||
     /^\/c\/[A-Za-z0-9_-]{1,64}$/.test(path);
-  const name = view ? 'index.html' : path.slice(1);
+  const versioned = /^\/assets\/([a-f0-9]{64})\/(.+)$/.exec(path);
+  if (versioned) {
+    const stamp = Bun.file(new URL('meta.json', directory));
+    if (!(await stamp.exists())) return undefined;
+    const metadata = (await stamp.json()) as { sourceVersion: string };
+    if (versioned[2] === 'index.html') return undefined;
+    // Open tabs retain the previous build's URLs across a server update.
+    // Serve their public dependencies without pinning new bytes to an old cache key.
+    return { name: versioned[2]!, versioned: versioned[1] === metadata.sourceVersion };
+  }
+  return {
+    name: view ? 'index.html' : path.slice(1),
+    versioned: false,
+  };
+}
+
+/** A fixed asset surface. No arbitrary file paths are exposed through HTTP. */
+export async function webAsset(request: Request, root?: string): Promise<Response | undefined> {
+  if (request.method !== 'GET') return undefined;
+  const directory = pathToFileURL(`${root ?? webRoot().directory}/`);
+  const asset = await requestedAsset(new URL(request.url).pathname, directory);
+  if (!asset) return undefined;
+  const { name, versioned } = asset;
   if (
     !/^(index\.html|manifest\.webmanifest|icons\/ovh-(180|192|512)\.png|client\.js|client\.css|worklet\.js|ASSET-LICENSES\.txt|vad\/silero_vad_v6\.3\.onnx|ort\/ort-wasm-simd-threaded\.(mjs|wasm)|earcons\/(dialing|ready|ended|lost|restored|standby|wake)\.wav)$/.test(
       name,
     )
   )
     return undefined;
-  const roots = [pathToFileURL(`${root ?? webRoot().directory}/`)];
+  const roots = [directory];
   for (const directory of roots) {
     const file = Bun.file(new URL(name, directory));
     if (await file.exists()) {
@@ -44,7 +63,7 @@ export async function webAsset(request: Request, root?: string): Promise<Respons
       return new Response(compressed ?? file, {
         headers: {
           'X-Content-Type-Options': 'nosniff',
-          'Cache-Control': 'no-store',
+          'Cache-Control': versioned ? 'private, max-age=31536000, immutable' : 'no-store',
           'Content-Type': name === 'manifest.webmanifest' ? 'application/manifest+json' : file.type,
           ...(compressedVoiceAssets.has(name) ? { Vary: 'Accept-Encoding' } : {}),
           ...(compressed ? { 'Content-Encoding': 'gzip' } : {}),
