@@ -510,6 +510,7 @@ export class McpClient {
       if (attempt) this.observation('task', { ...fields, ...evidence });
     };
     let dispatched = false;
+    let used: Client | undefined;
     try {
       if (this.status === 'needs auth' && this.taskAccount() !== undefined) {
         const previousState = this.status;
@@ -521,6 +522,7 @@ export class McpClient {
         if (!(client instanceof JulyClient) || !client.supportsTasks)
           throw new McpError(ErrorCode.MethodNotFound, 'MCP Tasks unavailable');
         dispatched = true;
+        used = client;
         note({ reason: 'dispatch_started', delivery: 'unknown' });
         return client.taskRequest(
           method,
@@ -532,7 +534,7 @@ export class McpClient {
       return { status: 'ok' as const, reply };
     } catch (error) {
       note({
-        ...mcpCallEvidence(error, signal, !!this.client && this.expired.has(this.client)),
+        ...mcpCallEvidence(error, signal, !!used && this.expired.has(used)),
         delivery: dispatched ? 'unknown' : 'not_sent',
       });
       signal.throwIfAborted();

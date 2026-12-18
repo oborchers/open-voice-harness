@@ -360,3 +360,53 @@ test('pre-dispatch login refusal reaches the report under its exact invocation I
   expect(remote.counts.initialize).toBe(0);
   expect(remote.counts.call).toBe(0);
 });
+
+test('a tasks/get status read after session expiry reports session_expired under its call ID', async () => {
+  const events: McpObservation[] = [];
+  const server = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    async fetch(request) {
+      if (request.method !== 'POST') return new Response(null, { status: 405 });
+      const message = (await request.json()) as { id?: number; method: string };
+      if (message.id === undefined) return new Response(null, { status: 202 });
+      if (message.method === 'tasks/get') return new Response(null, { status: 404 });
+      return Response.json(
+        {
+          jsonrpc: '2.0',
+          id: message.id,
+          result: {
+            resultType: 'complete',
+            supportedVersions: ['2026-07-28'],
+            capabilities: { tools: {}, extensions: { 'io.modelcontextprotocol/tasks': {} } },
+          },
+        },
+        { headers: { 'Mcp-Session-Id': 'fixture-session-secret' } },
+      );
+    },
+  });
+  cleanup.push(() => {
+    void server.stop(true);
+  });
+  const opts = workspace();
+  const client = new McpClient(
+    {
+      name: 'remote',
+      source: 'global',
+      config: { transport: 'http', url: server.url.href, diagnostic_context: true },
+    },
+    {
+      ...mcpRuntime(opts.cwd, join(opts.home, 'state')),
+      observe: (event) => events.push(event),
+    },
+  );
+  cleanup.push(() => client.close());
+  await client.discover();
+  const response = await client.getTask('task-1', new AbortController().signal, {
+    callId: 'call_status',
+  });
+  expect(response).toEqual({ status: 'unavailable' });
+  const task = events.filter(({ phase }) => phase === 'task');
+  expect(task.map(({ reason }) => reason)).toEqual(['dispatch_started', 'session_expired']);
+  expect(task[1]).toMatchObject({ delivery: 'unknown', callId: 'call_status' });
+});
