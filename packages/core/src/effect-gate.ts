@@ -42,7 +42,7 @@ export class EffectGate {
       toolSource?(name: string): string | undefined;
       toolDisplayName?(name: string): string | undefined;
       /** The user's recent attachments as references, read only when a call needs them. */
-      attachments?(): ForwardedAttachment[];
+      attachments?: (() => ForwardedAttachment[]) | undefined;
     },
   ) {
     this.journal = new ToolCalls(options.store, options.sessionId, options.identity);
@@ -127,7 +127,9 @@ export class EffectGate {
   }
   private owner() {
     const attachments = this.options.attachments?.bind(this.options);
-    return { conversationId: this.conversation(), ...(attachments ? { attachments } : {}) };
+    return {
+      owner: { conversationId: this.conversation(), ...(attachments ? { attachments } : {}) },
+    };
   }
   private directApprovalDenial(name: string): string | undefined {
     if (this.options.approval?.required(name)) return noApprovalChannel;

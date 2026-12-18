@@ -16,8 +16,7 @@ interface ExecutionContext {
   background?: boolean;
   model?: boolean;
   voice?: boolean;
-  conversationId?: string;
-  attachments?: () => ForwardedAttachment[];
+  owner?: { conversationId?: string; attachments?: () => ForwardedAttachment[] };
   retainResultSource?: boolean;
   signal?: AbortSignal;
   allowedTools?: readonly string[];
@@ -181,8 +180,7 @@ export class EffectExecution {
           invocationId: id,
           approvalKey: target.approvalKey,
           voiceCallId: context.voice ? id : undefined,
-          conversationId: context.conversationId,
-          attachments: context.attachments,
+          ...context.owner,
           taskId: context.taskId,
           userTranscript: transcriptForCall(id, context.userTranscript),
         });

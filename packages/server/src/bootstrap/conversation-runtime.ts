@@ -142,7 +142,7 @@ export function prepareVoice(
   const gate = services.createGate(() =>
     context.files.forward(
       sessionId,
-      store.conversations.recentAttachments(sessionId, forwardedAttachmentLimit),
+      store.conversations.modelHistory.recentAttachments(sessionId, forwardedAttachmentLimit),
     ),
   );
   const tools = services.bind(gate);

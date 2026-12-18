@@ -122,6 +122,11 @@ export interface CallScope {
   attachments?: (() => ForwardedAttachment[]) | undefined;
 }
 
+/** The ownership part of a tool context. */
+export function ownership({ conversationId, attachments }: CallScope): CallScope {
+  return { conversationId, attachments };
+}
+
 export interface DispatchOptions extends CallScope {
   userTranscript?: UserTranscriptProof | undefined;
   attempt?: DiagnosticAttempt | undefined;

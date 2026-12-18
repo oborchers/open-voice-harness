@@ -21,7 +21,7 @@ import type {
 } from '@ovh/core/contracts';
 import { plainMcpServer } from '@ovh/core/contracts';
 import { mcpDefinitions } from './generated/mcp';
-import type { DispatchOptions } from './mcp-client-support';
+import { ownership, type DispatchOptions } from './mcp-client-support';
 import type { Tools } from './registry';
 import {
   mcpProjection,
@@ -431,8 +431,7 @@ export class McpTools implements McpCall {
     if (!validate(input))
       return { status: 'failed', delivery: notSent(), reason: 'Invalid MCP arguments' };
     const userTranscript = route.server.transcriptProofEnabled ? context.userTranscript : undefined;
-    const { conversationId, attachments } = context;
-    const options = { userTranscript, conversationId, attachments };
+    const options = { userTranscript, ...ownership(context) };
     const result =
       context.voiceCallId && this.tasks
         ? await this.callForVoice(route, input, signal, { ...options, callId: context.voiceCallId })

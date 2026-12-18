@@ -99,7 +99,7 @@ test('only attachments after the last answer count, newest ten, oldest first', (
     'user',
     Array.from({ length: 7 }, (_, index) => `b${index}`),
   );
-  const names = store.conversations.recentAttachments(id, 10).map(({ name }) => name);
+  const names = store.conversations.modelHistory.recentAttachments(id, 10).map(({ name }) => name);
   expect(names).toEqual([
     'a4',
     'a5',
@@ -107,5 +107,5 @@ test('only attachments after the last answer count, newest ten, oldest first', (
     ...Array.from({ length: 7 }, (_, index) => `b${index}`),
   ]);
   send('assistant', []);
-  expect(store.conversations.recentAttachments(id, 10)).toEqual([]);
+  expect(store.conversations.modelHistory.recentAttachments(id, 10)).toEqual([]);
 });
