@@ -15922,6 +15922,11 @@
                     "minimum": 0,
                     "description": "Seconds since the first audio handshake, including time spent reconnecting."
                   },
+                  "reloadRemainingMs": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Time left to reclaim the call after its browser unloaded. Omitted for other disconnects."
+                  },
                   "device": {
                     "enum": [
                       "iPhone",

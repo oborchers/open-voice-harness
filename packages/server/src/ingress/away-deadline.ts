@@ -18,12 +18,16 @@ export class AwayDeadline {
 
   /** Starts the deadline for a browser that just went away. Returns whether one runs. */
   start(expire: (reload: boolean) => void): boolean {
-    const reload = this.leaving && this.leaveSeconds() > 0;
+    const reload = this.leaving;
     const wait = reload ? this.leaveSeconds() : (this.recovery?.graceSeconds ?? 0);
-    this.clear();
+    this.cancel?.();
     if (wait > 0) this.cancel = this.scheduler.after(wait * 1000, () => expire(reload));
     return wait > 0;
   }
+
+  reloadRemainingMs = (elapsedMs: number): number | undefined => {
+    if (this.leaving) return Math.max(0, Math.ceil(this.leaveSeconds() * 1000 - elapsedMs));
+  };
 
   private leaveSeconds(): number {
     return this.recovery?.leaveSeconds ?? 20;

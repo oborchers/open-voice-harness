@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { fitVisualViewport } from '../platform/visual-viewport';
 import { ActiveCall, useActiveCall } from './active-call';
@@ -13,11 +13,18 @@ import type { Workspace } from './workspace';
 type Reading = ReturnType<typeof useActiveCall>;
 
 function titledCall(reading: Reading, ws: Workspace): Reading {
-  const title = reading.call && ws.titleOf(reading.call.conversationId);
-  return reading.call && title
+  const { call } = reading;
+  if (
+    ws.state.status === 'resume_expired' &&
+    call?.reloadRemainingMs !== undefined &&
+    call.conversationId === ws.live
+  )
+    return { ...reading, call: null };
+  const title = call && ws.titleOf(call.conversationId);
+  return call && title
     ? {
         ...reading,
-        call: { ...reading.call, title: title.title, titleSource: title.titleSource! },
+        call: { ...call, title: title.title, titleSource: title.titleSource! },
       }
     : reading;
 }
@@ -51,6 +58,29 @@ function waitingRequests(ws: Workspace, id: string | undefined, showTasks: () =>
   };
 }
 
+function useReloadDeadline(ws: Workspace, reading: Reading, env: Ports['env']) {
+  const expire = ws.call.expireReload;
+  const waiting = ws.state.status === 'reload_resume';
+  const { call, stale, observedAt } = reading;
+  const ended = !stale && call === null;
+  const remaining = call?.reloadRemainingMs;
+  useEffect(() => {
+    if (!waiting || !expire || observedAt === undefined) return;
+    if (ended) return expire();
+    if (remaining === undefined) return;
+    const delay = observedAt + remaining - Date.now();
+    return delay <= 0 ? expire() : env.later(expire, delay);
+  }, [waiting, expire, observedAt, ended, remaining, env]);
+}
+
+function useFittedWorkspace(fitted: boolean) {
+  const workspace = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (fitted && workspace.current) return fitVisualViewport(workspace.current);
+  }, [fitted]);
+  return workspace;
+}
+
 export function useCallDock({
   ports,
   ws,
@@ -70,13 +100,11 @@ export function useCallDock({
 }) {
   const authorized = !ws.signInRequired && (auth === 'signed-in' || auth === 'none');
   const activeCall = titledCall(useActiveCall(ports, authorized, ws.callStatusRevision), ws);
+  useReloadDeadline(ws, activeCall, ports.env);
   const costs = costWarningNotice(useCostWarnings(ports, authorized && !costSettingsOpen));
   const reported = activeCall.call;
   const fitted = ws.calling || !!reported;
-  const workspace = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    if (fitted && workspace.current) return fitVisualViewport(workspace.current);
-  }, [fitted]);
+  const workspace = useFittedWorkspace(fitted);
   const local = ws.calling && !!reported && reported.conversationId === ws.live;
   const open = (id: string) => {
     ws.open(id);

@@ -2,6 +2,7 @@ import { ShieldQuestion } from 'lucide-react';
 import { useState } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
 import { touchQuery } from '../platform/browser';
+import { endNotice } from '../state/call';
 import type { Answer } from './approval-card';
 import { Button } from './button';
 import { Composer } from './composer';
@@ -19,10 +20,23 @@ import { useInput } from './use-input';
 import type { Workspace } from './workspace';
 import { rareActions, type Panels } from './workspace-panels';
 
-function Waiting({ ws, panels }: { ws: Workspace; panels: Panels }) {
+function TranscriptFooter({
+  ws,
+  panels,
+  ended,
+}: {
+  ws: Workspace;
+  panels: Panels;
+  ended: string | undefined;
+}) {
   const first = ws.board.loose[0] ?? ws.board.tasks.flatMap((task) => task.approvals)[0];
   return (
     <>
+      {ended && ws.viewed === ws.live && (
+        <p role="status" className="text-sm text-muted">
+          {ended}
+        </p>
+      )}
       {ws.working && (
         <p role="status" className="self-start text-sm text-muted motion-safe:animate-pulse">
           Working on it
@@ -150,12 +164,14 @@ function ConversationContent({
         />
       </>
     );
+  const expired = state.status === 'resume_expired' ? endNotice(state) : undefined;
+  const notice = stopError ?? (ws.notice === expired ? undefined : ws.notice);
   return (
     <DropZone add={writable ? attach : undefined}>
       {warning}
-      {(stopError ?? ws.notice) && (
+      {notice && (
         <p role="alert" className="px-4 py-1 text-center text-sm text-warn">
-          {stopError ?? ws.notice}
+          {notice}
         </p>
       )}
       <Thread
@@ -169,7 +185,7 @@ function ConversationContent({
         playing={state.playing === true}
         sentCount={ws.sentCount}
         empty={emptyText(ws, here)}
-        footer={<Waiting ws={ws} panels={panels} />}
+        footer={<TranscriptFooter ws={ws} panels={panels} ended={expired} />}
         head={<ConversationHead {...{ ports, ws, auth }} activeConversation={callConversation} />}
       />
       <DockStack>

@@ -8,7 +8,7 @@ import type { CallDiagnostics } from '../platform/call-diagnostics';
 import type { MobileCall } from '../platform/mobile-call';
 import type { connectEvents, EventConsumer } from '../platform/events';
 
-import type { CallState } from '../state/call';
+import { inCall, type CallState } from '../state/call';
 import { emptySession, sessionReducer } from '../state/session';
 import type {
   Conversation,
@@ -35,12 +35,16 @@ export function useCall(ports: Ports) {
     // A reload keeps the call recoverable. Closing the tab ends it after the server's short window.
     const unlisten = ports.env.onPageHide(() => (call.leave ?? call.finish)());
     const token = callResume.read();
-    if (token) call.start(() => Promise.resolve(), undefined, token);
+    if (token) call.restore?.(token);
     return () => {
       unwatch?.();
       unlisten();
     };
   }, [call, ports]);
+  const calling = inCall(state.phase);
+  useEffect(() => {
+    if (calling) return ports.env.preventCallOverscroll();
+  }, [calling, ports]);
   return { state, call };
 }
 

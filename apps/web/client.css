@@ -108,6 +108,11 @@
 }
 
 @layer base {
+  html.call-no-overscroll,
+  html.call-no-overscroll body {
+    overscroll-behavior-y: none;
+  }
+
   body {
     margin: 0;
     background: var(--bg);

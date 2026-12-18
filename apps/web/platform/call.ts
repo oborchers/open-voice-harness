@@ -19,6 +19,9 @@ export interface Call {
     /** The token of a call that survived a reload of this tab. */
     resumeToken?: string,
   ): void;
+  /** Restore a call after a reload, waiting for a tap when this device needs one. */
+  restore?(token: string): void;
+  expireReload?(this: void): void;
   stopPlayback(): void;
   mute(muted: boolean): void;
   /** Turns the call sound off or on. The microphone stays as it is. */
@@ -44,6 +47,49 @@ interface CallClient {
   resumeAudio?(): Promise<void> | undefined;
 }
 type RecordEvent = (event: string, detail: string) => void;
+
+function withReloadResume(
+  call: Call,
+  tapRequired: boolean,
+  report: (status: string) => void,
+): Call {
+  let pending: string | undefined;
+  const start = (token: string) => call.start(() => Promise.resolve(), undefined, token);
+  const dismiss = (status: string) => {
+    pending = undefined;
+    callResume.write();
+    report(status);
+  };
+  return {
+    ...call,
+    start(next, exchanged, token) {
+      if (!pending) call.start(next, exchanged, token);
+    },
+    restore(token) {
+      if (pending) return;
+      if (!tapRequired) return start(token);
+      pending = token;
+      report('reload_resume');
+    },
+    expireReload() {
+      if (pending) dismiss('resume_expired');
+    },
+    finish() {
+      if (pending) dismiss('ended');
+      else call.finish();
+    },
+    leave() {
+      if (!pending) call.leave?.();
+    },
+    resumeAudio() {
+      if (!pending) return call.resumeAudio?.();
+      const token = pending;
+      pending = undefined;
+      start(token);
+    },
+  };
+}
+
 interface CallEffects {
   /** Pause before a restored microphone is judged again after unmuting. */
   settleMs?: number;
@@ -240,6 +286,7 @@ export function createCall(
     setSound: (off) => keys.setSound(off),
     finish: () => end(() => client.finish()),
     leave: () => end(() => (client.leave ?? client.finish).call(client)),
+    keepCall: () => client.keepCall?.(),
     resumeAudio() {
       if (!keys.interrupted || recovering) return;
       const own = attempt;
@@ -254,7 +301,7 @@ export function createCall(
     },
     ...(mobile ? { watch: () => mobile.watch(health) } : {}),
   };
-  return { ...call, keepCall: () => client.keepCall?.() };
+  return withReloadResume(call, !!mobile?.tapForCapture, report);
 }
 
 /** After unmuting, the audio system gets time to restore the microphone before it is judged. */
@@ -295,12 +342,13 @@ function callState(
   audioInterrupted: boolean,
   signals: Pick<CallState, 'playing' | 'context' | 'idleWarning' | 'providerWarning'>,
 ): CallState {
+  const waitingForTap = notice.status === 'reload_resume';
   return {
-    phase,
+    phase: waitingForTap ? 'starting' : phase,
     ...notice,
     ...(phase === 'idle' ? {} : signals),
     ...(controls.muted ? { muted: true } : {}),
     ...(controls.soundOff ? { soundOff: true } : {}),
-    ...(audioInterrupted ? { audioInterrupted } : {}),
+    ...(audioInterrupted || waitingForTap ? { audioInterrupted: true } : {}),
   };
 }

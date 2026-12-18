@@ -3344,6 +3344,87 @@ test('call audio recovery remains a separate tap from starting or ending the cal
   expect(named('Resume audio')).toBeUndefined();
 });
 
+const disconnectedCall = {
+  id: 'reloading-call',
+  conversationId: conversationId(1),
+  title: 'Sample call',
+  state: 'disconnected',
+  durationSeconds: 30,
+} satisfies NonNullable<CallStatus['call']>;
+
+function awaitingReload() {
+  const app = fakes([narrowQuery]);
+  app.env.route.replace(`/c/${conversationId(1)}`);
+  const make = app.ports.createCall;
+  let update!: Parameters<typeof make>[0];
+  app.ports.createCall = (changed) => {
+    update = changed;
+    return {
+      ...make(changed),
+      expireReload: () => update({ phase: 'idle', status: 'resume_expired' }),
+    };
+  };
+  return {
+    app,
+    show: () =>
+      push(() => update({ phase: 'starting', status: 'reload_resume', audioInterrupted: true })),
+  };
+}
+
+test('the reload prompt waits for call status and uses the remaining time from the server', async () => {
+  const { app, show } = awaitingReload();
+  const initial = Promise.withResolvers<CallStatus>();
+  const later = app.env.later;
+  let expire: (() => void) | undefined;
+  app.env.later = (work, delay) => {
+    if (!delay) return later(work, delay);
+    expire = work;
+    return () => {
+      expire = undefined;
+    };
+  };
+  const timers = spyOn(app.env, 'later');
+  app.ports.api.callStatus = () => initial.promise;
+  await render(app);
+  await show();
+  expect(named('Resume audio')).toBeDefined();
+  expect(timers.mock.calls.some(([, delay]) => delay !== undefined && delay > 0)).toBe(false);
+
+  await push(() => initial.resolve({ call: disconnectedCall }));
+  expect(named('Resume audio')).toBeDefined();
+  expect(dock().querySelector('[role=timer]')).toBeNull();
+  expect(timers.mock.calls.some(([, delay]) => delay !== undefined && delay > 0)).toBe(false);
+
+  app.ports.api.callStatus = () =>
+    Promise.resolve({ call: { ...disconnectedCall, reloadRemainingMs: 4000 } });
+  await push(app.env.refreshPage);
+  expect(
+    timers.mock.calls.some(([, delay]) => delay !== undefined && delay > 3000 && delay <= 4000),
+  ).toBe(true);
+  expect(dock().querySelector('[role=timer]')?.textContent).toBe('0:04 left');
+  await push(() => expire!());
+  expect(document.querySelector('[role=log]')?.textContent).toContain(
+    'The call ended. Start a new call to continue.',
+  );
+  expect(dock()).toBeNull();
+  expect(named('Resume conversation')).toBeDefined();
+  expect(named('Resume audio')).toBeUndefined();
+});
+
+test.each([
+  ['the call is gone', null],
+  ['no time is left', { ...disconnectedCall, reloadRemainingMs: 0 }],
+] as const)('the reload prompt expires immediately when %s', async (_label, call) => {
+  const { app, show } = awaitingReload();
+  const timers = spyOn(app.env, 'later');
+  app.ports.api.callStatus = () => Promise.resolve({ call });
+  await render(app);
+  await show();
+  expect(page()).toContain('The call ended. Start a new call to continue.');
+  expect(named('Resume audio')).toBeUndefined();
+  expect(timers.mock.calls.some(([, delay]) => delay !== undefined && delay > 0)).toBe(false);
+});
+
 test('the sound key turns the output off and on without touching the microphone or audio recovery', async () => {
   const value = fakes();
   let resumed = 0;
