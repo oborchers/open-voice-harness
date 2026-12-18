@@ -1,28 +1,34 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { TypedMessage } from '@ovh/core/contracts';
 import type { History, Ports } from './hooks';
 
-/** Events only report changes, so the state of unanswered messages is read once. */
+/** Events only report changes, so typed completion reasons are read once. */
 export function useTypedStatus(
   { api }: Ports,
   history: History | undefined,
   live: Record<string, TypedMessage>,
 ): Record<string, TypedMessage> {
   const [read, setRead] = useState<Record<string, TypedMessage>>({});
+  const current = useRef({ read, live });
+  current.current = { read, live };
   useEffect(() => {
     if (!history) return;
     const entries = history.entries.filter((entry) => entry.typedMessageId);
-    const answered = new Set(
-      entries.filter((entry) => entry.role !== 'user').map((entry) => entry.typedMessageId),
-    );
-    for (const { typedMessageId: id } of entries.filter((e) => !answered.has(e.typedMessageId)))
+    for (const id of new Set(entries.map((entry) => entry.typedMessageId))) {
+      const cached = current.current;
+      if ([cached.read[id!], cached.live[id!]].some(terminal)) continue;
       api.message(history.id, id!).then(
         (message) => setRead((all) => ({ ...all, [message.id]: message })),
         () => {},
       );
+    }
   }, [api, history]);
   return useMemo(() => merge(read, live), [read, live]);
 }
+
+/** Sent still awaits the provider's context acknowledgement. */
+const terminal = (message: TypedMessage | undefined) =>
+  message && !['queued', 'running', 'sent'].includes(message.state);
 
 const unfinished = (message: TypedMessage) => ['queued', 'running'].includes(message.state);
 
