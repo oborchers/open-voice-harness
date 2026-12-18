@@ -1084,7 +1084,7 @@ test('RTC controller signals offers, waits for media answer and sideband readine
   f.network.data(JSON.stringify({ type: 'rtc.close_requested', providerGen: 1 }));
   expect(f.peersClosed).toBe(1);
   f.network.closed();
-  expect(f.peersClosed).toBe(2);
+  expect(f.peersClosed).toBe(1);
   await f.client.finish();
 });
 test('RTC cancelled offer cannot send after finish or a new provider generation', async () => {

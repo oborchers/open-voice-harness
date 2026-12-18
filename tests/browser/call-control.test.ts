@@ -224,12 +224,12 @@ test('a phone reconnects after offline without a socket close or a tap and plays
     await phone.context().setOffline(true);
     await dock.getByText('Restoring connection', { exact: true }).waitFor();
     await phone.waitForFunction(() =>
-      (window as Window & { testEarcons: string[] }).testEarcons.includes('lost.wav'),
+      (window as unknown as { testEarcons: string[] }).testEarcons.includes('lost.wav'),
     );
     await phone.context().setOffline(false);
     await dock.getByText('Listening', { exact: true }).waitFor();
     const tones = await phone.evaluate(
-      () => (window as Window & { testEarcons: string[] }).testEarcons,
+      () => (window as unknown as { testEarcons: string[] }).testEarcons,
     );
     expect(tones.filter((name) => ['lost.wav', 'restored.wav'].includes(name))).toEqual([
       'lost.wav',
