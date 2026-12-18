@@ -59,8 +59,8 @@ import { eventCount, snapshotVersions } from './event-versions';
 import { ConversationOutcomes } from './conversation-outcomes';
 import { MessageAccess } from './message-access';
 
-export class Conflict extends Error {}
-export class CursorExpired extends Error {}
+import { Conflict, CursorExpired } from './kernel-errors';
+export { Conflict, CursorExpired } from './kernel-errors';
 type Row = { value: string };
 interface StoreOptions {
   digest: Digest;

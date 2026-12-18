@@ -1,4 +1,4 @@
-import { Conflict } from './store';
+import { Conflict } from './kernel-errors';
 import { InputError, runtimeErrorClass } from './contracts';
 import { ApprovalScopes } from './approval-scopes';
 import type {
@@ -14,7 +14,7 @@ import type {
   Scheduler,
   SessionId,
 } from './contracts';
-import type { Store } from './store';
+import type { RequestStorePort } from './request-ports';
 import { parsePendingInput, parseRequestAnswer } from './validation';
 
 type Entry = {
@@ -44,7 +44,7 @@ export class PendingInputs implements PendingInputPort {
   private readonly openedAt: number;
   constructor(
     private readonly ports: {
-      store: Store;
+      store: RequestStorePort;
       sessionId: SessionId;
       clock: Clock;
       scheduler: Scheduler;

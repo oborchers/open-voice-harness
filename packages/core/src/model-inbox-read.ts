@@ -1,9 +1,9 @@
 import type { SessionId } from './contracts';
-import type { Store } from './store';
+import type { ModelInboxReadPort } from './inbox-ports';
 
 /** Record just the revisions provided to the model, preserving explicit preferences. */
 export function markInboxRead(
-  store: Store,
+  store: ModelInboxReadPort,
   session: SessionId,
   entries: readonly { id: string; revision: number }[],
 ): void {

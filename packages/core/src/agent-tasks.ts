@@ -46,7 +46,8 @@ import type {
   TaskId,
   Scheduler,
 } from './contracts';
-import { Conflict, type Store } from './store';
+import { Conflict } from './kernel-errors';
+import type { AgentTaskStorePort, StoredTaskResult } from './agent-task-ports';
 import { inspectTarget, type Target } from './agent-target';
 import type { PendingInputs } from './pending-input';
 import { parseAgentEvent } from './validation';
@@ -54,15 +55,13 @@ import { activityData } from './agent-presentation';
 import { resolveAgentAttachments } from './agent-attachments';
 import { agentCallTranscript } from './tool-transcript';
 
-type StoredTaskResult = AgentResult & Pick<Task['data'], 'agent' | 'title'>;
-
 export class AgentTasks {
   private readonly targets = new Map<string, Target>();
   private closed = false;
   private readonly starts = new Map<TaskId, () => void>();
   constructor(
     private readonly ports: {
-      store: Store;
+      store: AgentTaskStorePort;
       sessionId: SessionId;
       clock: Clock;
       ids: Identity;
