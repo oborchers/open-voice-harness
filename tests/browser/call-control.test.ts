@@ -691,6 +691,8 @@ test('End keeps the phone audio session until the hangup sound finishes naturall
           }
         })(),
       });
+      // Preserve the native method and call it with each actual context below.
+      // eslint-disable-next-line @typescript-eslint/unbound-method
       const create = AudioContext.prototype.createBufferSource;
       AudioContext.prototype.createBufferSource = function () {
         const source = create.call(this);
@@ -702,6 +704,7 @@ test('End keeps the phone audio session until the hangup sound finishes naturall
         };
         return source;
       };
+      // eslint-disable-next-line @typescript-eslint/unbound-method
       const close = AudioContext.prototype.close;
       AudioContext.prototype.close = function () {
         record('close');
