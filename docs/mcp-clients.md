@@ -84,11 +84,10 @@ content:
 
 | Key                                                  | Value                                                                                                                                                                                  |
 | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `io.github.oborchers.open-voice-harness/attachments` | The attachments the user sent since the model's last answer, oldest first, at most 10. Each entry is `{id, name, mediaType, size, path}`; the name is cut to its first 200 characters. |
+| `io.github.oborchers.open-voice-harness/attachments` | The attachments the user sent during the current voice call, or since the last model answer outside a voice call, oldest first, at most 10. Each entry is `{id, name, mediaType, size, path}`. The name is cut to its first 200 characters. |
 
-The list answers "which files does this request relate to": a screenshot sent
-in the conversation just before the model forwards the question. OVH sets it
-itself; the model never supplies or edits it. `id` is the `upl_` ID of the
+Screenshots sent during a call stay eligible for later requests in that call,
+including after a spoken reply. OVH sets the list itself. `id` is the `upl_` ID of the
 upload. `path` is the absolute path of the stored file below the attachment
 directory of the configured OVH home (`state/attachments/<ses_ID>/<upl_ID>`),
 so the receiving session can open it after the call. Only regular files that
