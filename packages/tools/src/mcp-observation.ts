@@ -1,4 +1,4 @@
-import { McpBackoff, authError, failureReason } from './mcp-client-support';
+import { McpBackoff, authError, failureReason, rejectedSessionRequest } from './mcp-client-support';
 import type { McpObservation } from '@ovh/core/contracts';
 import { McpError, ErrorCode } from '@modelcontextprotocol/sdk/types.js';
 import { StreamableHTTPError } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
@@ -36,4 +36,19 @@ export function mcpCallEvidence(error: unknown, signal: AbortSignal | undefined,
     return evidence.reason === 'timeout' ? evidence : { reason: 'cancelled' as const };
   }
   return mcpFailureEvidence(error, expired);
+}
+
+/** Only rejection of this request proves non-delivery, not an expired background stream. */
+export function mcpCallFailure(
+  error: unknown,
+  signal: AbortSignal | undefined,
+  expired: boolean,
+  dispatched: boolean,
+) {
+  const rejected = expired && rejectedSessionRequest(error);
+  return {
+    ...mcpCallEvidence(error, signal, expired),
+    delivery: dispatched && !rejected ? ('unknown' as const) : ('not_sent' as const),
+    rejected,
+  };
 }

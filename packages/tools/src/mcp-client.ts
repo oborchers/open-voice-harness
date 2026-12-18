@@ -21,7 +21,6 @@ import {
   failureReason,
   handOff,
   sessionExpired,
-  rejectedSessionRequest,
   watchMcpCatalog,
   McpSessionRejected,
   unsupportedDiscovery,
@@ -29,7 +28,7 @@ import {
   type CallScope,
   type DispatchOptions,
 } from './mcp-client-support';
-import { mcpCallEvidence, mcpFailureEvidence } from './mcp-observation';
+import { mcpCallEvidence, mcpCallFailure, mcpFailureEvidence } from './mcp-observation';
 import {
   DiagnosticContext,
   correlation,
@@ -164,7 +163,7 @@ export class McpClient {
       requestInit: { headers },
       fetch: julyHeaders(
         mcpHttpDiagnostics(oauth ? oauth.fetch : this.requestFetch, {
-          hash: this.runtime.digest.hash,
+          hash: (text) => this.runtime.digest.hash(text),
           redact: (text) => redactDiagnostic(oauth?.redact(text) ?? text, this.secrets),
           observe: (event) => this.observation('transport', event),
         }),
@@ -402,14 +401,13 @@ export class McpClient {
       this.observation('call', { reason: 'response_received', delivery: 'responded', ...tied });
       return this.redact(result);
     } catch (error) {
-      const expired = !!client && this.expired.has(client);
-      const rejected = expired && rejectedSessionRequest(error);
-      const evidence = mcpCallEvidence(error, signal, expired);
-      this.observation('call', {
-        ...evidence,
-        delivery: dispatched && !rejected ? 'unknown' : 'not_sent',
-        ...tied,
-      });
+      const { rejected, ...evidence } = mcpCallFailure(
+        error,
+        signal,
+        !!client && this.expired.has(client),
+        dispatched,
+      );
+      this.observation('call', { ...evidence, ...tied });
       signal?.throwIfAborted();
       if (rejected) throw new McpSessionRejected();
       if (!client) return { status: this.status, delivery: 'not_sent' };
