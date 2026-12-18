@@ -203,7 +203,12 @@ function EndAction({
         <Phone className="size-5" />
       </IconButton>
     );
-  return null;
+  // Nothing to send: the key stays in its place, inactive.
+  return (
+    <IconButton label="Send" variant="primary" disabled>
+      <ArrowUp className="size-5" />
+    </IconButton>
+  );
 }
 
 /** Why the send action is off: nothing to send to, a save in flight, or a refusal. */
@@ -256,6 +261,8 @@ function InputRow({
           inCall={inCall}
           direct={direct}
           home={!!bare}
+          files={!!draft.files.length}
+          text={!!draft.text.trim()}
           disabled={busy || draft.sending}
         />
       )}

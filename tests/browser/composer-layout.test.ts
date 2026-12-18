@@ -92,7 +92,7 @@ test('the composer is one row, send stays right at the end of the field and the 
       expect(text.width).toBeGreaterThan(frame.width - 4 * 44 - 24);
       expect(send.x + send.width).toBeGreaterThan(frame.x + frame.width - 16);
       expect(send.x).toBeGreaterThan(plus.x);
-      expect(send.y + send.height).toBeGreaterThanOrEqual(text.y + text.height - 8);
+      expect(Math.abs(send.y + send.height - (text.y + text.height))).toBeLessThan(16);
       await shot(page, `home-long-${tag}.png`);
       await field.fill('Hi');
       const short = await box(page, 'Send');
@@ -104,8 +104,9 @@ test('the composer is one row, send stays right at the end of the field and the 
       await page.keyboard.press('Escape');
 
       await page.getByRole('button', { name: 'Model and reasoning' }).click();
-      await page.getByRole('button', { name: 'Show text settings' }).waitFor();
-      await page.getByRole('button', { name: 'Show text settings' }).click();
+      // Typed text goes to the text model, so Text is open and Call is one line.
+      await page.getByRole('button', { name: 'Show call settings' }).waitFor();
+      await page.getByRole('button', { name: 'Show call settings' }).click();
       await shot(page, `model-calls-${tag}.png`);
       await page.keyboard.press('Escape');
 

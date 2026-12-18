@@ -36,6 +36,12 @@ export function callTriggerLabel(preferences: LivePreferences, inCall: boolean) 
   return switching ? 'Switching…' : pickerLabel(reasoning, preferences.settings, inCall);
 }
 
+/** The current call model and thinking level, also while the list loads or a change runs. */
+export function callSummary(preferences: LivePreferences, inCall: boolean) {
+  const reasoning = reasoningSettings(preferences.settings);
+  return reasoning ? pickerLabel(reasoning, preferences.settings, inCall) : undefined;
+}
+
 /** What a change to the call settings applies to, in one short line. */
 export function callScope(settings: LiveSettings | undefined, inCall: boolean) {
   const timing = reasoningTiming(settings);

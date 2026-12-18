@@ -1,11 +1,12 @@
 import { AudioLines, ChevronRight, SlidersHorizontal, Type } from 'lucide-react';
 import { Popover } from 'radix-ui';
-import { useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { LivePreferences } from './live-preferences';
 import {
   callCatalogProblem,
   callScope,
+  callSummary,
   callTriggerLabel,
   ReasoningPanel,
 } from './reasoning-picker';
@@ -63,23 +64,32 @@ function plainText(
   return !hasCalls && isFixedText(selection) ? prefix + textLabel(selection) : undefined;
 }
 
+interface NextInput {
+  inCall: boolean;
+  direct: boolean;
+  home: boolean;
+  files: boolean;
+  text: boolean;
+}
+
+/** An attachment, or typed text on the start page, goes to the text model. */
+function nextScope(scope: NextInput): Scope {
+  if (scope.files) return 'text';
+  if (scope.inCall) return scope.direct ? 'call' : 'text';
+  return scope.home && !scope.text ? 'call' : 'text';
+}
+
 /**
  * The scope that a choice applies to right now: a typed message goes into the call while one
  * runs and carries no attachment, and to the text model otherwise. The start page opens on the
  * call, because its main action is starting one.
  */
 function menuView(
-  scope: { inCall: boolean; direct: boolean; home: boolean },
+  scope: NextInput,
   view: Pick<MenuView, 'selection' | 'hasMessages' | 'hasCalls' | 'callLabel' | 'fixed'>,
 ): MenuView {
   const { selection, hasMessages, hasCalls, callLabel, fixed } = view;
-  const wanted: Scope = scope.inCall
-    ? scope.direct
-      ? 'call'
-      : 'text'
-    : scope.home
-      ? 'call'
-      : 'text';
+  const wanted = nextScope(scope);
   const active: Scope =
     wanted === 'call' ? (hasCalls ? 'call' : 'text') : hasMessages ? 'text' : 'call';
   const label =
@@ -99,6 +109,8 @@ export function ModelChoice({
   inCall,
   direct,
   home = false,
+  files = false,
+  text = false,
   disabled,
 }: {
   preferences: LivePreferences;
@@ -107,6 +119,9 @@ export function ModelChoice({
   direct: boolean;
   /** The start page, where no conversation is open yet. */
   home?: boolean;
+  /** The draft holds an attachment, or typed text. */
+  files?: boolean;
+  text?: boolean;
   disabled: boolean;
 }) {
   const selection = pickerSelection(preferences);
@@ -125,8 +140,8 @@ export function ModelChoice({
   if (plain === null) return null;
   if (plain !== undefined)
     return (
-      <p className="flex min-h-11 min-w-0 items-center px-3 text-sm text-muted">
-        <span className="break-all">{plain}</span>
+      <p className="flex min-h-11 max-w-[45%] min-w-0 shrink items-center px-2 text-sm text-muted">
+        <span className="truncate">{plain}</span>
       </p>
     );
   return (
@@ -134,7 +149,7 @@ export function ModelChoice({
       preferences={preferences}
       inCall={inCall}
       disabled={disabled || selection.choice.busy}
-      view={menuView({ inCall, direct, home }, base)}
+      view={menuView({ inCall, direct, home, files, text }, base)}
     />
   );
 }
@@ -156,13 +171,23 @@ function Section({
   open: () => void;
   children: ReactNode;
 }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const opened = useRef(false);
+  useEffect(() => {
+    // The row that was tapped is replaced by the section, so focus moves to its heading.
+    if (expanded && opened.current) heading.current?.focus();
+    opened.current = false;
+  }, [expanded]);
   if (!expanded)
     return (
       <button
         type="button"
         aria-expanded="false"
         aria-label={`Show ${title.toLowerCase()} settings`}
-        onClick={open}
+        onClick={() => {
+          opened.current = true;
+          open();
+        }}
         className="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg px-1 text-left text-sm text-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
       >
         <span>{title}</span>
@@ -175,7 +200,9 @@ function Section({
   return (
     <section aria-label={title} className="space-y-3" data-collapsible={collapsible || undefined}>
       <div className="flex items-baseline justify-between gap-3">
-        <h3 className="text-sm font-medium">{title}</h3>
+        <h3 ref={heading} tabIndex={-1} className="text-sm font-medium outline-none">
+          {title}
+        </h3>
         <p className="text-xs text-muted">{scope}</p>
       </div>
       {children}
@@ -195,11 +222,13 @@ function ModelTrigger({
   failed: boolean;
   label: string;
 }) {
+  const describedBy = useId();
   return (
     <Popover.Trigger
       type="button"
       disabled={disabled}
       aria-label="Model and reasoning"
+      aria-describedby={describedBy}
       className="relative inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted hover:bg-soft hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50 data-[state=open]:bg-soft data-[state=open]:text-ink"
     >
       <SlidersHorizontal className="size-5" aria-hidden="true" />
@@ -215,7 +244,9 @@ function ModelTrigger({
           className="absolute top-1.5 right-1.5 size-2 rounded-full bg-warn"
         />
       )}
-      <span className="sr-only">{label}</span>
+      <span id={describedBy} className="sr-only">
+        {label}
+      </span>
     </Popover.Trigger>
   );
 }
@@ -269,7 +300,7 @@ function ModelMenu({
           {hasCalls && (
             <Section
               title="Call"
-              summary={callLabel ?? ''}
+              summary={fixed ? (callLabel ?? '') : (callSummary(preferences, inCall) ?? '')}
               scope={callScope(preferences.settings, inCall)}
               expanded={shown('call')}
               collapsible={both}

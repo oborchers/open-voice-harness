@@ -55,6 +55,8 @@ afterEach(async () => {
     await Promise.resolve();
   });
   document.body.innerHTML = '';
+  // An unsent draft is restored on the next start and would change which scope the icon shows.
+  sessionStorage.clear();
 });
 
 async function settle() {
@@ -2799,6 +2801,27 @@ test('one model icon opens a panel with Call first and Text on a tap, and Call w
   await click('Show text settings');
   expect(page()).toContain('Applies to the next message');
   expect(named('Show call settings')).toBeDefined();
+});
+
+test('typed text or an attachment on the start page moves the icon to Text, and an empty call keeps an inactive send key', async () => {
+  const app = fakes();
+  reasoningFixture(app);
+  const read = app.ports.api.liveSettings.bind(app.ports.api);
+  app.ports.api.liveSettings = async (catalog) => ({
+    ...(await read(catalog)),
+    typedInput: { direct: true, model: 'text-a', selectable: true },
+  });
+  await render(app);
+  expect(get('Model and reasoning').textContent).toContain('Call · ');
+  expect(named('Start call')).toBeDefined();
+  await composerText('Hello');
+  expect(get('Model and reasoning').textContent).not.toContain('Call · ');
+  expect(named('Send')).toBeDefined();
+  await composerText('');
+  expect(get('Model and reasoning').textContent).toContain('Call · ');
+  await click('Start conversation');
+  expect(get('Model and reasoning').textContent).toContain('Call · ');
+  expect((get('Send') as HTMLButtonElement).disabled).toBe(true);
 });
 
 for (const background of ['unchecked', 'summary unavailable', 'other adapter unavailable']) {
@@ -5947,9 +5970,12 @@ test('adapter text catalog failure keeps retry and the effective model visible w
   };
   await render(app);
   await click('Model and reasoning');
-  expect(page()).toContain('Couldn’t load the model list');
-  expect(named('Try again')).toBeDefined();
-  expect(page()).not.toContain('No alternative text models are available');
+  // The failed list opens its own section, so no tap is needed.
+  const text = document.querySelector('[role=dialog] section[aria-label="Text"]')!;
+  expect(text.textContent).toContain('Couldn’t load the model list');
+  expect(text.textContent).toContain('Try again');
+  expect(text.textContent).not.toContain('No alternative text models are available');
+  expect(text.textContent).toContain('gpt-6-luna');
   await closeTextPicker();
   expect(get('Model and reasoning').textContent).toContain('gpt-6-luna');
 });
