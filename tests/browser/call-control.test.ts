@@ -677,7 +677,13 @@ test('End keeps the phone audio session until the hangup sound finishes naturall
       let type = 'auto';
       let ending = false;
       const record = (kind: string, duration?: number) => {
-        if (ending) events.push({ kind, type, time: performance.now(), duration });
+        if (ending)
+          events.push({
+            kind,
+            type,
+            time: performance.now(),
+            ...(duration === undefined ? {} : { duration }),
+          });
       };
       Object.defineProperty(navigator, 'audioSession', {
         value: new (class extends EventTarget {
