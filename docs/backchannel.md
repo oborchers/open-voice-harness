@@ -352,19 +352,11 @@ The fake tests exercise complete evidence independently of that provider limit.
 The sound key of a call is a separate fact from the microphone. The browser sends
 `sound` with `off` each time the key changes and repeats it after a reconnect or a new
 provider generation. While sound is off, or was off at any time since a delivery attempt
-began, no spoken answer counts as heard: the player and the RTC counters do not count
-the silenced samples as rendered, and the inbox does not mark a result as read through
-either path of read-on-delivery (the delivery attempt that began playing, and the first
-spoken answer after an `agent_result` retrieval). A typed answer still counts, because it
-appears on screen. The same holds for the rendering evidence of a turn: a turn that played
-while the sound was off, at any time, is never confirmed as played in the transcript. The
-state belongs to the client link and is not checked against provider generations. Every
-new connection of the client, including a reload or a second tab, starts with the sound on,
-and the browser repeats `sound` while it is off after every connection. If the server
-restarts while the sound is off, results can count as read until the browser repeats the
-state on its next connection. A spoken answer that began with the sound on counts as read
-even if the person turns the sound off during it, as the rule for read-on-delivery is
-deliberately generous at the start of the answer.
+began, no spoken answer counts as heard. The player and RTC counters exclude
+silenced samples from rendering evidence. A turn that played while the sound
+was off is never confirmed as played in the transcript. The sound state belongs
+to the client link. Each connection starts with sound on and the browser repeats
+its state after reconnecting.
 
 A pending delivery can collect evidence for as long as it remains active.
 A confirmed manual stop suppresses automatic delivery. The transcript and
@@ -411,7 +403,7 @@ source, time and task or call ID, and read that exact saved result. Distinguish
 similar job titles by their identifiers. If no match is found, describe the
 search and its uncertainty. Do not execute the work again to discover its result.
 History is fetched only on request, never injected or spoken at call startup.
-Reading leaves personal read marks, conversation selection and questions intact.
+Reading leaves conversation selection and open questions intact.
 
 Use `questions` for answer targets that remain open, or `notices` for relevant
 back-channel notices that are current at the read time. Use `notice_history`
@@ -527,27 +519,15 @@ pre-upgrade items with unknown status. A later arrival stays unread. An updated
 result starts unread again because its outcome sequence is a new revision.
 Earlier items show **Read status unknown** and do not inflate the unread count.
 
-Read state is independent of hiding, expiry, replies and model handoff.
+Read state is independent of hiding, expiry, replies and playback.
 Reading leaves a question open, grants no approval and never executes a result.
 The assistant can still use an already read notice.
 
-A result becomes read when it reached the owner, not only when playback was
-proven. Two events mark the current revision of a task result:
-
-- A spoken task notice whose injection the model accepted and after which the
-  assistant began speaking in that conversation. An interrupted or uncertain
-  delivery still counts. Without any assistant speech, such as a connection loss
-  before playback, the result stays unread.
-- The first assistant answer, spoken or typed, after the model retrieved the
-  result with `agent_result`. A retrieval alone, or a user turn in between,
-  leaves it unread. A failed retrieval does not count. The link is order only,
-  because no response ID reliably ties a spoken answer to the retrieval, so
-  speech about something else right after a retrieval also counts.
-
-The server records both with `inbox.changed`, so every device shows the same
-state. It never replaces a choice already stored for that revision, such as
-**Mark as unread**. A new revision of the result is unread again. Questions
-and ordinary notices keep the browser-only rule above.
+An inbox entry becomes read at the revision the voice or text model accepts or
+retrieves through a tool, regardless of playback or speaker settings.
+The server emits `inbox.changed` so all devices show the same state. A later
+revision starts unread, and automatic marking preserves an explicit preference
+for the same revision.
 
 **Remove from inbox** is available for replaced, expired and withdrawn notices.
 The server stores this choice across browsers and restarts. The source notice,

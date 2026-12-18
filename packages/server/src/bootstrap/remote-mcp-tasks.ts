@@ -1,4 +1,10 @@
-import { conversationId, externalEnvelope, type Messages, type Store } from '@ovh/core';
+import {
+  conversationId,
+  externalEnvelope,
+  markInboxRead,
+  type Messages,
+  type Store,
+} from '@ovh/core';
 import { diagnosticMessage, parseId, textPage } from '@ovh/core/contracts';
 import type {
   Clock,
@@ -122,7 +128,9 @@ export class RemoteMcpTasks implements McpTaskPort {
   detail(callId: string, offset: number): JsonValue {
     const task = this.current(callId);
     if (!task) return { status: 'unavailable' };
-    return { task: taskView(callId, task), result: this.result(callId, offset) ?? null };
+    const result = this.resultPage(callId, task, offset) ?? null;
+    this.markResultRead(callId);
+    return { task: taskView(callId, task), result };
   }
   async cancel(callId: string): Promise<JsonValue> {
     const task = this.open(callId)?.task;
@@ -137,9 +145,15 @@ export class RemoteMcpTasks implements McpTaskPort {
     return { status: 'cancelled', taskId: task.taskId };
   }
   result(callId: string, offset: number): JsonValue | undefined {
-    const result = this.current(callId)?.result;
-    if (result === undefined) return;
-    const json = JSON.stringify(result);
+    const task = this.current(callId);
+    if (!task) return;
+    const page = this.resultPage(callId, task, offset);
+    if (page) this.markResultRead(callId);
+    return page;
+  }
+  private resultPage(callId: string, task: RemoteMcpTask, offset: number): JsonValue | undefined {
+    if (task.result === undefined) return;
+    const json = JSON.stringify(task.result);
     const { end, text } = textPage(json, offset, resultPageSize);
     return {
       resultId: callId,
@@ -147,6 +161,11 @@ export class RemoteMcpTasks implements McpTaskPort {
       total: json.length,
       nextOffset: end < json.length ? end : null,
     };
+  }
+  private markResultRead(callId: string): void {
+    const { store, sessionId } = this.options;
+    const entry = store.conversations.inbox.outcomeRevision(sessionId, parseId('call', callId));
+    if (entry) markInboxRead(store, sessionId, [entry]);
   }
   resultSource(callId: string): string | undefined {
     const task = this.current(callId);
