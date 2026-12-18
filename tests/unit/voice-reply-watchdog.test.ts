@@ -146,3 +146,35 @@ test('recovery records a rejected steering command and never repeats pending too
     f.done();
   }
 });
+
+test.each([
+  { ready: false, active: true, away: false },
+  { ready: true, active: false, away: false },
+  { ready: true, active: true, away: true },
+])('an expired wait cannot steer an unavailable call: %j', async (state) => {
+  const { VoiceReplyWatchdog } =
+    await import('../../packages/server/src/ingress/voice-reply-watchdog');
+  const f = setup();
+  const watchdog = new VoiceReplyWatchdog({
+    store: f.store,
+    id: f.state().id,
+    live: f.live,
+    scheduler: f.time.scheduler,
+    instruction: 'Answer the latest spoken request.',
+    state: () => state,
+  });
+  try {
+    watchdog.event({
+      type: 'transcript',
+      providerGen: f.state().providerGen,
+      role: 'user',
+      text: 'Question',
+    });
+    f.time.advance(8000);
+    expect(f.steering).toEqual([]);
+    expect(f.recoveries()).toEqual([]);
+  } finally {
+    watchdog.reset();
+    f.done();
+  }
+});
