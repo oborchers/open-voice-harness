@@ -88,6 +88,57 @@ async function start(page: Page) {
   );
 }
 
+test('a locally ended call is not a remote call when server status fails', async () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'ovh-browser-dock-ended-'));
+  const home = join(cwd, 'home');
+  mkdirSync(home);
+  writeFileSync(join(home, 'config.toml'), config);
+  const runtime = startTestRuntime(
+    { home, cwd, port: 0 },
+    { liveSockets: providers, liveModelGet: () => Promise.resolve({ data: [] }) },
+  );
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({
+      baseURL: runtime.url,
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+    });
+    page.setDefaultTimeout(7500);
+    await page.addInitScript(simulatedAudio);
+    await start(page);
+    // Wait for a successful read of the actual call, not just the local audio handshake.
+    await page.getByLabel('Call duration').waitFor();
+    let failedReads = 0;
+    await page.route('**/v1/call', (route) => {
+      failedReads++;
+      return route.abort();
+    });
+    await dock(page).getByRole('button', { name: 'End call', exact: true }).click();
+    const ended = page.getByRole('region', { name: 'Local call ended' });
+    await ended.getByText('Call ended in this browser. Server status unavailable.').waitFor();
+    expect(failedReads).toBeGreaterThan(0);
+    expect(await dock(page).count()).toBe(0);
+    expect(await page.getByText('Elsewhere', { exact: true }).count()).toBe(0);
+    await page.getByRole('button', { name: 'Start call', exact: true }).waitFor();
+    const beforeRetry = failedReads;
+    const retried = page.waitForEvent('requestfailed', {
+      predicate: (request) => new URL(request.url()).pathname === '/v1/call',
+    });
+    await ended.getByRole('button', { name: 'Try again', exact: true }).click();
+    await retried;
+    expect(failedReads).toBeGreaterThan(beforeRetry);
+    await page.unroute('**/v1/call');
+    await ended.getByRole('button', { name: 'Try again', exact: true }).click();
+    await ended.waitFor({ state: 'detached' });
+    expect(await dock(page).count()).toBe(0);
+  } finally {
+    await browser.close();
+    runtime.close();
+    rmSync(cwd, { force: true, recursive: true });
+  }
+}, 30_000);
+
 test('the call dock keeps its keys, the history and the field in reach at every size', async () => {
   const cwd = mkdtempSync(join(tmpdir(), 'ovh-browser-dock-'));
   const home = join(cwd, 'home');
