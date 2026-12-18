@@ -210,7 +210,7 @@ export class McpClient {
         this.observation('transport', mcpFailureEvidence(error, true), previousState);
         // Keep the catalog callable and let pending POSTs settle before reconnecting.
         this.retryAt = 0;
-      } else if (this.client === client) {
+      } else if (this.client === client && !this.expired.has(client)) {
         this.observation('transport', mcpFailureEvidence(error));
       }
     };

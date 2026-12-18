@@ -3,6 +3,8 @@ import { join } from 'node:path';
 import { cleanup, launch, outcome, put, workspace } from './mcp-helpers';
 import { recoveryPeer, tool } from './mcp-recovery-helper';
 import type { McpObservation } from '@ovh/core/contracts';
+import { client, provider } from './live-tool-helper';
+import { startTestRuntime as start } from '../fixtures/runtime';
 
 afterEach(() =>
   cleanup
@@ -131,4 +133,38 @@ test('GET expiry diagnostics distinguish the stream from a rejected tool call', 
   expect(failure?.sessionIdHash).toMatch(/^[a-f0-9]{64}$/);
   expect(failure?.rpcMethod).toBeUndefined();
   expect(peer.counts.call).toBe(0);
+});
+
+test('a live voice invocation recovers a rejected call without another model step or call', async () => {
+  const peer = recoveryPeer();
+  const options = workspace(`[profile.live]
+adapter="gpt-live"
+[profile.live.adapters.gpt-live]
+model="gpt-live-1.1"
+voice="nuri"
+transport="websocket"
+responsesModel="fixture"`);
+  put(
+    join(options.home, 'mcp.toml'),
+    `config_version=1
+[servers.remote]
+transport="http"
+url="${peer.url}"`,
+  );
+  const live = provider();
+  const app = start(options, { liveSockets: live.factory });
+  cleanup.push(() => app.close());
+  await app.mcp.discover('remote');
+  const audio = await client(app.url, cleanup);
+  const sessionId = app.store.conversations.selected(options.cwd)!;
+  peer.rejectCalls();
+  const reply = live.result('one-invocation');
+  live.call('one-invocation', 'remote__echo', {});
+  const result = JSON.parse((await reply).item.output) as { external: { text: string } };
+  expect(JSON.parse(result.external.text)).toMatchObject({ status: 'succeeded' });
+  expect(peer.counts).toMatchObject({ initialize: 2, list: 2, refused: 1, call: 1 });
+  expect(app.store.conversations.selected(options.cwd)).toBe(sessionId);
+  expect(app.store.session(sessionId).state).toBe('live');
+  expect(audio.ws.readyState).toBe(WebSocket.OPEN);
+  expect(live.requests.filter((frame) => frame['type'] === 'session.start')).toHaveLength(1);
 });

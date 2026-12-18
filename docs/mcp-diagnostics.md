@@ -68,14 +68,12 @@ These events contain no request arguments, successful results, endpoints, header
 raw remote session identifiers, credentials or exception messages. HTTP error
 responses may quote request content, so their excerpts are external diagnostic
 material. The session hash supports correlation without retaining the header. The observer is optional and
-cannot change transport behavior. This adds no reconnect policy and no external
-monitoring. The deterministic proof uses only a synthetic loopback peer:
+cannot change transport behavior. This adds no external monitoring. The deterministic proof uses only a synthetic loopback peer:
 
 ```sh
 bun run build
 bun test tests/integration/mcp-diagnostics.test.ts
 ```
-
 
 ## Historical HTTP 400 evidence
 
