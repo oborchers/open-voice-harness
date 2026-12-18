@@ -18276,7 +18276,7 @@
             ],
             "minimum": 1,
             "maximum": 9007199254740991,
-            "description": "Recap cursor: olderUnread.nextBefore; null or omit starts newest."
+            "description": "Recap: nextBefore cursor."
           },
           "offset": {
             "type": [
