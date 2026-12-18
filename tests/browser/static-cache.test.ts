@@ -152,8 +152,8 @@ for (const stale of [false, true]) {
         .getByText('Listening', { exact: true })
         .waitFor();
       if (stale) {
-        for (const suffix of ['/worklet.js', '.onnx', '.wasm', '.mjs'])
-          expect(responses.some((response) => response.path.endsWith(suffix))).toBe(true);
+        for (const suffix of ['/worklet.js', '.onnx', '.wasm', '/earcons/ready.wav'])
+          expect(responses.map((response) => response.path).join('\n')).toContain(suffix);
         expect(responses.every((response) => response.cache === 'no-store')).toBe(true);
       }
       await page.getByRole('button', { name: 'End call', exact: true }).click();

@@ -36,6 +36,17 @@ test('only current versioned public files are immutable, including with browser 
       ),
     ).toContain('immutable');
     expect((await serve(request('/')))?.headers.get('cache-control')).toBe('no-store');
+    for (const name of [
+      'worklet.js',
+      'vad/silero_vad_v6.3.onnx',
+      'ort/ort-wasm-simd-threaded.mjs',
+      'ort/ort-wasm-simd-threaded.wasm',
+      'earcons/ready.wav',
+    ]) {
+      const old = await serve(request(`/assets/${version}/${name}`));
+      expect(old?.status).toBe(200);
+      expect(old?.headers.get('cache-control')).toBe('no-store');
+    }
     const custom = browserAssets(auth, () => new Response('private sound'));
     expect((await custom(request('/earcons/custom/sound.wav')))?.headers.get('cache-control')).toBe(
       'no-store',
