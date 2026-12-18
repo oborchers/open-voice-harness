@@ -6029,7 +6029,7 @@ test('Home drops a pending thinking level that the next model does not support',
   const app = fakes();
   const f = conversationPickerFixture(app);
   const order: string[] = [];
-  app.ports.api.saveConversationTextEffort = async (id, effort) => {
+  app.ports.api.saveConversationTextEffort = async (_id, effort) => {
     order.push('effort:' + effort);
     return { model: 'text-other', selectable: true, defaultModel: 'text-default' };
   };
