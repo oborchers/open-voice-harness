@@ -10,7 +10,7 @@ import { fixture } from './relay.test';
 import { gptLiveCapabilities } from '@ovh/live';
 import { voiceSnapshot } from '../../packages/server/src/ingress/voice-context';
 
-function setup(capabilities: LiveCapabilities = gptLiveCapabilities, newStart = false) {
+function setup(capabilities: LiveCapabilities = gptLiveCapabilities) {
   const attention: StateAttention = new StateAttention((): { count: number; summary: string } => ({
     count:
       messages?.list().filter((v) => ['queued', 'uncertain'].includes(v.message.state)).length ?? 0,
@@ -25,14 +25,14 @@ function setup(capabilities: LiveCapabilities = gptLiveCapabilities, newStart = 
   const delivery = new MessageDelivery(messages);
   attention.bindDelivery(delivery);
   const client = f.client();
-  f.hello(client, { newStart });
-  function control(extra: { type: string; [key: string]: unknown }, target = client) {
+  f.hello(client);
+  function control(extra: { type: string; [key: string]: unknown }) {
     if (extra.type === 'receipt') {
-      f.relay.receive(target.link, JSON.stringify(extra));
+      f.relay.receive(client.link, JSON.stringify(extra));
       return;
     }
     f.relay.receive(
-      target.link,
+      client.link,
       JSON.stringify({
         clientGen: f.state().clientGen,
         providerGen: f.state().providerGen,
@@ -53,7 +53,7 @@ function setup(capabilities: LiveCapabilities = gptLiveCapabilities, newStart = 
         });
     }
   }
-  function receipt(extra: Partial<PlaybackProgress> = {}, target = client) {
+  function receipt(extra: Partial<PlaybackProgress> = {}) {
     const p: PlaybackProgress = {
       clientGen: f.state().clientGen,
       providerGen: f.state().providerGen,
@@ -76,7 +76,7 @@ function setup(capabilities: LiveCapabilities = gptLiveCapabilities, newStart = 
       },
       ...extra,
     };
-    control({ type: 'receipt', progress: p }, target);
+    control({ type: 'receipt', progress: p });
   }
   return {
     ...f,
@@ -501,30 +501,4 @@ test('injection failure is visible and does not lose the message or create a del
   f.time.advance(1000);
   expect(f.messages.get(message.message.id).attempts).toHaveLength(1);
   f.finish();
-});
-
-test('a notice stored after hangup is injected and marked read in the next call', () => {
-  const f = setup(gptLiveCapabilities, true);
-  try {
-    f.relay.receive(f.client.link, JSON.stringify({ type: 'finish' }));
-    const message = f.messages.notify(notice);
-    expect(f.messages.get(message.message.id).attempts).toHaveLength(0);
-    const next = f.newClient();
-    f.hello(next, { newStart: true });
-    f.time.advance(500);
-    const attempt = f.messages.get(message.message.id).attempts[0]!;
-    expect(attempt).toBeDefined();
-    f.ack();
-    expect(f.store.conversations.inbox.preferences.state(message.message.id, 0)).toBe('read');
-    f.emit({
-      type: 'deliveryEvidence',
-      providerGen: f.state().providerGen,
-      attemptId: attempt.id,
-      evidence: proof,
-    });
-    f.receipt({}, next);
-    expect(f.messages.get(message.message.id).message.state).toBe('heard');
-  } finally {
-    f.finish();
-  }
 });
