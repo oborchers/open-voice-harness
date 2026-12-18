@@ -30,10 +30,17 @@ export async function voiceAssets(root = 'dist/web'): Promise<void> {
       await Bun.write(`${target}.gz`, Bun.gzipSync(bytes));
   }
   await Bun.write(`${root}/ASSET-LICENSES.txt`, Bun.file('apps/web/ASSET-LICENSES.txt'));
-  await Bun.write(`${root}/index.html`, Bun.file('apps/web/index.html'));
+  const prefix = `/assets/${webSourceVersion(process.cwd())}/`;
+  const page = await Bun.file('apps/web/index.html').text();
+  await Bun.write(`${root}/index.html`, page.replaceAll(/(href|src)="\/(?!\/)/g, `$1="${prefix}`));
   mkdirSync(`${root}/icons`, { recursive: true });
   for (const asset of installAssets)
-    await Bun.write(`${root}/${asset}`, Bun.file(`apps/web/${asset}`));
+    await Bun.write(
+      `${root}/${asset}`,
+      asset === 'manifest.webmanifest'
+        ? (await Bun.file(`apps/web/${asset}`).text()).replaceAll('/icons/', `${prefix}icons/`)
+        : Bun.file(`apps/web/${asset}`),
+    );
 }
 type Inputs = Record<string, unknown>;
 
@@ -45,7 +52,10 @@ export async function bundleClient(outdir = 'dist/web'): Promise<{ inputs: Input
     outdir,
     target: 'browser',
     minify: true,
-    define: { 'process.env.NODE_ENV': '"production"' },
+    define: {
+      'process.env.NODE_ENV': '"production"',
+      OVH_ASSET_BASE: JSON.stringify(`/assets/${webSourceVersion(process.cwd())}`),
+    },
     plugins: [tailwind],
     metafile: true,
   });

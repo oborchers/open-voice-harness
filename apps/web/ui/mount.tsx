@@ -9,6 +9,7 @@ import { createCall } from '../platform/call';
 import { microphoneKey } from '../platform/microphones';
 import { audioOutputKey } from '../platform/audio-output';
 import { connectEvents } from '../platform/events';
+import { deferVoiceWarmup } from '../platform/voice-warmup';
 import { warmSilero } from '../platform/model';
 import { App } from './app';
 import type { Ports } from './hooks';
@@ -39,7 +40,7 @@ export function browserPorts(): Ports {
         microphone: () => env.stored(microphoneKey),
         audioOutput: () => (env.outputs.supported() ? env.stored(audioOutputKey) : undefined),
       }),
-    warmVoiceDetector: warmSilero,
+    warmVoiceDetector: () => deferVoiceWarmup(warmSilero),
     ...(showDevice ? { device: { mobile, diagnostics } } : {}),
     subscribe: connectEvents,
   };
