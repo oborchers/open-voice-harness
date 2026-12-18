@@ -1,11 +1,11 @@
 import { unregisterDom, registerDom } from './web-dom';
-import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
+import { afterAll, afterEach, expect, test } from 'bun:test';
 import { fakes, type Fakes } from './web-fakes';
 import { ApiError } from '../../apps/web/platform/api';
 import type { AgentCheck, AgentSettingsTarget, CodingAgentTokenResult } from '@ovh/core/contracts';
 
-beforeAll(registerDom);
 afterAll(unregisterDom);
+registerDom();
 const { act } = await import('react');
 const { mountApp } = await import('../../apps/web/ui/mount');
 
