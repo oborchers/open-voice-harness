@@ -1416,7 +1416,7 @@ test('iPhone capture starts in the tap and only a new tap replaces an ended trac
   const requests: MediaStreamConstraints[] = [];
   f.environment.microphone = () =>
     captureMicrophone({
-      getUserMedia(constraints) {
+      getUserMedia(constraints = {}) {
         captures++;
         requests.push(structuredClone(constraints));
         return Promise.resolve(next);
