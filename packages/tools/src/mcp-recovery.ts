@@ -88,23 +88,22 @@ async function waitForRecovery(recovery: Recovery, signal?: AbortSignal) {
 }
 
 interface RetryableRoute {
+  server: McpClient;
   tool: string;
   schema: Tool['inputSchema'];
   validate?: ValidateFunction;
 }
 
-/** These tools define request_id as an idempotency key. Other MCP tools are never replayed. */
+/** Only the owning integration can promise that repeating a keyed call has no second effect. */
 export function retryableArguments(
   route: RetryableRoute,
   input: JsonValue,
   callId: string,
 ): JsonValue | undefined {
-  if (
-    !['ask_session', 'ask_chief'].includes(route.tool) ||
-    !route.schema.properties?.['request_id']
-  )
-    return;
+  const key = route.server.source.config.idempotency_keys?.[route.tool];
+  if (!key || !Object.hasOwn(route.schema.properties ?? {}, key)) return;
   const args = fields(input);
-  const effective = { ...args, request_id: args['request_id'] ?? callId };
+  const effective = { ...args, [key]: args[key] ?? callId };
+  if (typeof effective[key] !== 'string' || !effective[key].trim()) return;
   return route.validate?.(effective) ? effective : undefined;
 }

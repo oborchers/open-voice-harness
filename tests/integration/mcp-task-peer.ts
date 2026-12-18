@@ -20,6 +20,8 @@ type State =
   | 'invalid'
   | 'needs auth';
 export interface ServerOptions {
+  toolName?: string;
+  keyArgument?: string;
   now?: () => string;
   taskId?: string;
   answer?: string;
@@ -88,7 +90,7 @@ export function taskServer(options: ServerOptions = {}) {
           resultType: 'complete',
           tools: [
             {
-              name: 'ask_session',
+              name: options.toolName ?? 'ask_session',
               description: 'Ask a session',
               inputSchema: {
                 type: 'object',
@@ -97,7 +99,7 @@ export function taskServer(options: ServerOptions = {}) {
                 properties: {
                   name: { type: 'string' },
                   text: { type: 'string' },
-                  request_id: { type: 'string' },
+                  [options.keyArgument ?? 'request_id']: { type: 'string' },
                 },
               },
             },

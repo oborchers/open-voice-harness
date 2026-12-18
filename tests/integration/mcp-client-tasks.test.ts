@@ -92,6 +92,7 @@ function configure(home: string, url: URL, serverConfig = 'transcript_proof=true
 [servers.sessions]
 transport="http"
 ${serverConfig}
+${serverConfig.includes('idempotency_keys') ? '' : 'idempotency_keys={ask_session="request_id"}'}
 url="${url}mcp"
 `,
   );
@@ -104,10 +105,10 @@ async function ask({ peer, runtime }: App) {
   return { connection, receipt: await question(peer, 'question') };
 }
 
-async function question(peer: App['peer'], id: string) {
+async function question(peer: App['peer'], id: string, tool = 'ask_session') {
   const confirmation = peer.result(id);
   peer.call(id, 'mcp_call', {
-    name: 'sessions__ask_session',
+    name: `sessions__${tool}`,
     arguments: JSON.stringify(askInput),
   });
   const { item } = await confirmation;
@@ -1168,3 +1169,67 @@ test('a call without attachments or without the diagnostic switch carries no lis
   await question(off.peer, 'forward-with-diagnostics-off');
   expect(callMeta(off)).not.toHaveProperty([attachmentsKey]);
 }, 10000);
+
+test('a differently named tool recovers a lost receipt using its integration guarantee', async () => {
+  const time = virtualTime();
+  const app = setup(
+    { toolName: 'enqueue_research', keyArgument: 'operation_key' },
+    'http',
+    time,
+    'idempotency_keys={enqueue_research="operation_key"}',
+  );
+  app.server.loseReceipt();
+  await app.runtime.mcp.discover('sessions');
+  await client(app.runtime.url, cleanup);
+  expect((await question(app.peer, 'question', 'enqueue_research')).status).toBe('unknown');
+  const id = app.runtime.messages.ports.sessionId;
+  expect(app.runtime.store.remoteMcp.pending(id)).toHaveLength(1);
+  app.close();
+  app.server.set('completed');
+  const next = app.launch().runtime;
+  const done = delivered(next, id);
+  time.advance(5000);
+  await waitFor(next, () => app.server.calls.length === 2);
+  time.advance(250);
+  await done;
+  expect(app.server.calls).toHaveLength(2);
+  expect(app.server.calls[1]).toEqual(app.server.calls[0]);
+  expect(app.server.calls[0]).toMatchObject(askInput);
+  expect((app.server.calls[0] as { operation_key: string }).operation_key).toMatch(/^call_/);
+  expect(notices(next, id).map(({ data }) => data.text)).toEqual([answer]);
+});
+
+test('an ask_session without a guarantee keeps its lost receipt unknown across restart', async () => {
+  const time = virtualTime();
+  const app = setup(undefined, 'http', time, 'idempotency_keys={}');
+  app.server.loseReceipt();
+  const { receipt } = await ask(app);
+  expect(receipt.status).toBe('unknown');
+  const id = app.runtime.messages.ports.sessionId;
+  expect(app.server.calls[0]).toEqual(askInput);
+  expect(app.runtime.store.remoteMcp.pending(id)).toHaveLength(0);
+  app.close();
+  const next = app.launch().runtime;
+  time.advance(25 * hour);
+  expect(app.server.calls).toHaveLength(1);
+  expect(next.store.remoteMcp.pending(id)).toHaveLength(0);
+  expect(notices(next, id)).toHaveLength(0);
+});
+
+test('removing the guarantee before restart stops an unacknowledged call without replay', async () => {
+  const time = virtualTime();
+  const app = setup(undefined, 'http', time);
+  app.server.loseReceipt();
+  const { receipt } = await ask(app);
+  expect(receipt.status).toBe('unknown');
+  const id = app.runtime.messages.ports.sessionId;
+  const callId = app.runtime.store.remoteMcp.pending(id)[0]!.id;
+  app.close();
+  configure(app.options.home, app.server.url, 'idempotency_keys={}');
+  const next = app.launch().runtime;
+  const done = delivered(next, id);
+  time.advance(5000);
+  await done;
+  expect(app.server.calls).toHaveLength(1);
+  expect(next.store.remoteMcp.read(id, callId)?.data.remoteTask?.state).toBe('unknown');
+});

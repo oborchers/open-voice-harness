@@ -4,6 +4,8 @@
 
 ### Changed
 
+- Recovery after a lost MCP task receipt now requires an integration guarantee in `idempotency_keys`, mapping each eligible tool to its key argument. `ask_session` and `ask_chief` no longer qualify by name. Without an entry, an ambiguous outcome stays unknown and the call is not repeated. Discovery reports missing tools and key arguments in the diagnostic log and `mcp_list` warnings.
+
 - Inbox entries become read at the revision the voice or text model accepts or retrieves through a tool, regardless of speaker settings or playback.
 - The inbox splits into **New** and **Read**, with the categories beneath and a count on each. The server filters before it pages (`readState=unread|read` on `GET /v1/inbox`), so a page is never empty while later pages match. `GET /v1/inbox/status` adds `counts` per category, and each number equals the fully loaded list. An entry you mark while it is open stays until you fold it. Earlier entries show as "Earlier item" in Read, and the conversation appears once per entry with its references under Details. A late change from a second device can still overwrite a newer one, as before.
 
