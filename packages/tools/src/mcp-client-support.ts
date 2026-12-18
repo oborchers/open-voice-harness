@@ -6,7 +6,14 @@ import {
   StreamableHTTPError,
 } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { UnauthorizedError } from '@modelcontextprotocol/sdk/client/auth.js';
-import { McpError, ErrorCode } from '@modelcontextprotocol/sdk/types.js';
+import {
+  McpError,
+  ErrorCode,
+  ToolListChangedNotificationSchema,
+  ResourceListChangedNotificationSchema,
+  ResourceUpdatedNotificationSchema,
+  PromptListChangedNotificationSchema,
+} from '@modelcontextprotocol/sdk/types.js';
 import type {
   ForwardedAttachment,
   JsonValue,
@@ -16,6 +23,38 @@ import type {
 import type { DiagnosticAttempt } from './mcp-diagnostic-context';
 
 export class McpBackoff extends Error {}
+
+/** A direct HTTP 404 rejected a request carrying an established session ID. */
+export class McpSessionRejected extends Error {}
+
+export function rejectedSessionRequest(error: unknown): boolean {
+  return error instanceof StreamableHTTPError && error.code === 404;
+}
+
+export function watchMcpCatalog(
+  client: Client,
+  changes: { tools: number; resources: number; prompts: number },
+  onToolsChanged: () => void,
+): void {
+  const capabilities = client.getServerCapabilities();
+  if (capabilities?.tools?.listChanged)
+    client.setNotificationHandler(ToolListChangedNotificationSchema, () => {
+      changes.tools++;
+      onToolsChanged();
+    });
+  if (capabilities?.prompts?.listChanged)
+    client.setNotificationHandler(PromptListChangedNotificationSchema, () => {
+      changes.prompts++;
+    });
+  if (capabilities?.resources?.listChanged)
+    client.setNotificationHandler(ResourceListChangedNotificationSchema, () => {
+      changes.resources++;
+    });
+  if (capabilities?.resources?.subscribe)
+    client.setNotificationHandler(ResourceUpdatedNotificationSchema, () => {
+      changes.resources++;
+    });
+}
 
 export function unsupportedDiscovery(error: unknown): boolean {
   if (error instanceof McpError)

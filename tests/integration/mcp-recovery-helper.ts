@@ -4,7 +4,10 @@ import { classicDiscovery, cleanup } from './mcp-helpers';
 
 /** A real HTTP session whose idle event stream expires independently of tools/call. */
 export function recoveryPeer() {
-  const counts = { initialize: 0, list: 0, call: 0, discover: 0 };
+  const counts = { initialize: 0, list: 0, call: 0, discover: 0, refused: 0 };
+  let rejections = 0;
+  let rejectionStatus = 404;
+  let rejectionBody = 'Session not found';
   let closeStream: (() => void) | undefined;
   let broken = false;
   let unauthorized = false;
@@ -69,6 +72,11 @@ export function recoveryPeer() {
               : {}),
         });
       }
+      if (rejections > 0) {
+        rejections--;
+        counts.refused++;
+        return new Response(rejectionBody, { status: rejectionStatus });
+      }
       counts.call++;
       if (dropReply) {
         // The action was accepted. Only its response stream is lost.
@@ -84,6 +92,11 @@ export function recoveryPeer() {
   return {
     url: listener.url.href,
     counts,
+    rejectCalls: (count = 1, status = 404, body = 'Session not found') => {
+      rejectionBody = body;
+      rejections = count;
+      rejectionStatus = status;
+    },
     break: () => {
       broken = true;
     },

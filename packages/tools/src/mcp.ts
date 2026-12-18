@@ -20,7 +20,7 @@ import type {
 } from '@ovh/core/contracts';
 import { plainMcpServer } from '@ovh/core/contracts';
 import { mcpDefinitions } from './generated/mcp';
-import { ownership } from './mcp-client-support';
+import { McpSessionRejected } from './mcp-client-support';
 import type { Tools } from './registry';
 import {
   mcpProjection,
@@ -33,7 +33,7 @@ import {
 import { McpResults, mcpValue } from './mcp-limits';
 import { McpClient } from './mcp-client';
 import { McpRecovery } from './mcp-recovery';
-import { callForVoice, fields } from './mcp-voice-call';
+import { callMcpRoute, fields } from './mcp-voice-call';
 import { McpValidation } from './mcp-validation';
 
 function mcpNameHash(value: string, digest: Digest): string {
@@ -428,6 +428,7 @@ export class McpTools implements McpCall {
     input: JsonValue,
     signal?: AbortSignal,
     context: ToolExecutionContext = {},
+    retry = true,
   ): Promise<JsonValue> {
     const previous = this.knownRoute(name);
     const failure = await this.recoverRoute(previous, name, signal);
@@ -456,23 +457,17 @@ export class McpTools implements McpCall {
       };
     if (!validate(input))
       return { status: 'failed', delivery: notSent(), reason: 'Invalid MCP arguments' };
-    const userTranscript = route.server.transcriptProofEnabled ? context.userTranscript : undefined;
-    const { handOver } = context;
-    const options = { userTranscript, ...ownership(context), handOver };
-    const result =
-      context.voiceCallId && this.tasks
-        ? await callForVoice(this.tasks, route, {
-            ...options,
-            callId: context.voiceCallId,
-            input,
-            signal,
-          })
-        : await route.server.call(route.tool, input, signal, {
-            ...options,
-            callId: context.invocationId,
-          });
+    let result: JsonValue;
+    try {
+      result = await callMcpRoute(route, input, signal, context, this.tasks);
+    } catch (error) {
+      if (!(error instanceof McpSessionRejected)) throw error;
+      if (retry) return this.send(name, input, signal, { ...context, approvalKey }, false);
+      result = { status: 'unavailable', reason: 'session_expired', delivery: 'not_sent' };
+    }
     return this.results.pack(result, `mcp:${route.server.source.name}/${route.tool}`);
   }
+
   private async recoverRoute(previous: Route | undefined, name: string, signal?: AbortSignal) {
     try {
       previous?.server.grantStatus();
