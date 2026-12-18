@@ -506,7 +506,7 @@ test('injection failure is visible and does not lose the message or create a del
 test('a notice stored after hangup is injected and marked read in the next call', () => {
   const f = setup(gptLiveCapabilities, true);
   try {
-    f.control({ type: 'finish' });
+    f.relay.receive(f.client.link, JSON.stringify({ type: 'finish' }));
     const message = f.messages.notify(notice);
     expect(f.messages.get(message.message.id).attempts).toHaveLength(0);
     const next = f.newClient();
