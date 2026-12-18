@@ -24,6 +24,7 @@ export class VoiceAnswerFollowup {
   private due = false;
   private output = false;
   private playback = false;
+  private playbackExpiry: (() => void) | undefined;
   private userTurn = false;
   private userTranscriptAt = '';
   private userProviderEventId: string | null = null;
@@ -77,6 +78,9 @@ export class VoiceAnswerFollowup {
   }
   private arm(event: Extract<LiveEvent, { type: 'transcript' }>): void {
     const { live, profile, scheduler, store } = this.options;
+    this.playback = false;
+    this.playbackExpiry?.();
+    this.playbackExpiry = undefined;
     this.userTranscriptAt = new Date(store.voice.now()).toISOString();
     this.userProviderEventId = event.providerEventId ?? null;
     if (
@@ -99,6 +103,14 @@ export class VoiceAnswerFollowup {
     const data = object(event.data);
     if (event.type === 'playback.media_output' && data['providerGen'] === this.generation) {
       this.playback = data['playing'] === true;
+      this.playbackExpiry?.();
+      this.playbackExpiry = this.playback
+        ? this.options.scheduler.after(20000, () => {
+            this.playback = false;
+            this.playbackExpiry = undefined;
+            this.flush();
+          })
+        : undefined;
       if (!this.playback) this.flush();
     }
     const name = data['name'];
@@ -153,6 +165,8 @@ export class VoiceAnswerFollowup {
     this.due = false;
   }
   close(): void {
+    this.playbackExpiry?.();
+    this.playbackExpiry = undefined;
     this.unsubscribe?.();
     this.unsubscribe = undefined;
     this.clear();

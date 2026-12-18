@@ -315,3 +315,33 @@ test('deferring all questions cancels their reminders and followup records the t
     f.done();
   }
 });
+
+test('lost browser output-stop evidence expires after twenty seconds', () => {
+  const f = setup();
+  try {
+    f.ask();
+    f.say();
+    f.store.recordEvent(f.sessionId, 'playback.media_output', { providerGen: 0, playing: true });
+    f.time.advance(19999);
+    expect(f.injected).toEqual([]);
+    f.time.advance(1);
+    expect(f.injected).toHaveLength(1);
+  } finally {
+    f.done();
+  }
+});
+
+test('new user speech clears a previous browser playback flag without waiting for its expiry', () => {
+  const f = setup();
+  try {
+    f.ask();
+    f.say();
+    f.store.recordEvent(f.sessionId, 'playback.media_output', { providerGen: 0, playing: true });
+    f.time.advance(4000);
+    f.say('Red, please');
+    f.time.advance(5000);
+    expect(f.injected).toHaveLength(1);
+  } finally {
+    f.done();
+  }
+});

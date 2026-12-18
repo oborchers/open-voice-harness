@@ -21,7 +21,10 @@ removes all pending targets. A running tool also suppresses the reminder.
 Provider replacement and close cancel pending work. During model output the
 reminder waits for `outputEnded`. GPT Live does not expose that event, so its
 browser output stop (`playback.media_output` with `playing: false`) releases
-the reminder instead. An adapter that declares
+the reminder instead. A new user transcript clears stale browser playback
+state. Browser playback signals expire after 20 seconds without a new signal,
+so a lost stop message cannot block the reminder indefinitely. This expiry
+is a recovery estimate, not evidence that the audio actually ended. An adapter that declares
 context injection unsupported receives no reminder. Set the profile string
 `answer_followup_instructions` to an empty string to disable reminders.
 
