@@ -74,7 +74,7 @@ for (const outcome of ['uncertain', 'interrupted'] as const) {
       const start = f.store.watermark();
       f.settleSpoken(outcome, true);
       expect(f.read()).toBe('read');
-      expect(f.inbox.status()).toEqual({ unreadCount: 0 });
+      expect(f.inbox.status()).toMatchObject({ unreadCount: 0 });
       expect(f.store.events(start).some((event) => event.type === 'inbox.changed')).toBe(true);
     } finally {
       f.close();
@@ -87,7 +87,7 @@ test('a spoken result whose playback never began stays unread', () => {
   try {
     f.settleSpoken('uncertain', false);
     expect(f.read()).toBe('unread');
-    expect(f.inbox.status()).toEqual({ unreadCount: 1 });
+    expect(f.inbox.status()).toMatchObject({ unreadCount: 1 });
   } finally {
     f.close();
   }
@@ -120,7 +120,7 @@ test('a new revision of the result is unread again', () => {
       toolEvent: { kind: 'agent_result', tool: 'agent_submit', state: 'completed' },
     });
     expect(f.read()).toBe('unread');
-    expect(f.inbox.status()).toEqual({ unreadCount: 1 });
+    expect(f.inbox.status()).toMatchObject({ unreadCount: 1 });
   } finally {
     f.close();
   }
@@ -149,7 +149,7 @@ test('an answer after retrieving the result marks it read, a bare retrieval does
     expect(f.read()).toBe('unread');
     f.say({ role: 'assistant', origin: 'voice', text: 'Hier das Ergebnis' });
     expect(f.read()).toBe('read');
-    expect(f.inbox.status()).toEqual({ unreadCount: 0 });
+    expect(f.inbox.status()).toMatchObject({ unreadCount: 0 });
   } finally {
     f.close();
   }

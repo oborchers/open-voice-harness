@@ -1,5 +1,6 @@
-import type { MessageId, SessionId } from './contracts';
+import type { InboxReadFilter, MessageId, SessionId } from './contracts';
 import { noticeReadAccess } from './message-access';
+import { readPredicate } from './inbox-preferences';
 
 export type InboxLookup = {
   folder: string;
@@ -10,6 +11,8 @@ export type InboxLookup = {
   history: boolean;
   before?: { id: MessageId; time: string } | number;
   includeHidden?: true;
+  /** Filters before paging, so a page of a filtered view is never empty while later pages match. */
+  readState?: InboxReadFilter;
 };
 
 const scope = 's.folder=?1 AND s.id IS NOT ?2';
@@ -17,6 +20,8 @@ const matchId = '(?3 IS NULL OR r.id=?3)';
 const origin =
   "r.id,s.id AS sessionId,coalesce(nullif(substr(c.title,1,160),''),'New conversation') AS title,c.created_at AS originCreatedAt";
 const page = 'LIMIT ?6 OFFSET ?5';
+const readClause = (input: InboxLookup, revision: string) =>
+  input.readState ? ` AND ${readPredicate(input.readState, 'r.id', revision)}` : '';
 const olderMessage = (input: InboxLookup) => (input.before ? '(time,r.id)<(?7,?8)' : '?8 IS NULL');
 const visibleNotice = 'NOT EXISTS (SELECT 1 FROM inbox_hidden_notices h WHERE h.message_id=r.id)';
 const quote = (column: string) =>
@@ -68,6 +73,7 @@ export function outcomesQuery(input: InboxLookup, keys = false) {
       JOIN conversations c ON c.session_id=s.id
       LEFT JOIN voice_state v ON v.session_id=s.id
       WHERE ${matchId} AND (?7 IS NULL OR t.sequence<?7) AND (?4 OR ${callEnd} IS NULL OR t.sequence>${callEnd})
+        ${readClause(input, 't.sequence')}
         AND (CASE r.kind
           WHEN 'task' THEN r.state
           WHEN 'call' THEN CASE WHEN ${details('remoteTask.taskId')} IS NOT NULL
@@ -100,7 +106,7 @@ export function questionsQuery(input: InboxLookup, keys = false) {
         AND (?2 IS NULL OR CASE WHEN ${details('standalone')}=1 THEN ${explicitGrant}
           ELSE EXISTS (SELECT 1 FROM records task
             WHERE task.id=${details('taskId')} AND task.kind='task' AND task.session_id=s.id) END)
-        AND ${olderMessage(input)}
+        AND ${olderMessage(input)}${readClause(input, '0')}
       ORDER BY time DESC,r.id DESC ${page}`,
     values: [
       input.folder,
@@ -146,7 +152,7 @@ export function noticesQuery(
       WHERE ${scope} AND ${match} AND r.kind='msg'
         AND ${details('type')}='notify' AND ${details('principal')} IS NOT 'runtime'
         AND ${visible} AND ${filter} AND ${olderMessage(input)}
-        AND (?10 OR validity='current')
+        AND (?10 OR validity='current')${readClause(input, '0')}
       ORDER BY time DESC,r.id DESC ${page}`,
     values: [
       input.folder,

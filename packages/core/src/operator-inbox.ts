@@ -11,6 +11,7 @@ import type {
   InboxStatus,
   InboxNotice,
   InboxPage,
+  InboxReadFilter,
   MessageId,
   Task,
 } from './contracts';
@@ -92,9 +93,13 @@ export class OperatorInbox {
     };
   }
 
-  page(kind: InboxKind, cursor: string | null): InboxPage {
+  page(kind: InboxKind, cursor: string | null, readState?: InboxReadFilter): InboxPage {
     const before = readCursor(kind, cursor);
-    const lookup = { ...this.lookup(null), ...(before !== undefined && { before }) };
+    const lookup = {
+      ...this.lookup(null),
+      ...(before !== undefined && { before }),
+      ...(readState && { readState }),
+    };
     const rows =
       kind === 'notice'
         ? this.rows.notices(lookup)
@@ -160,15 +165,23 @@ export class OperatorInbox {
   }
 
   status(): InboxStatus {
-    return this.store.transaction(() => ({ unreadCount: this.rows.summarize(this.lookup(null)) }));
+    return this.store.transaction(() => this.statusNow());
+  }
+
+  private statusNow(): InboxStatus {
+    const counts = this.rows.counts(this.lookup(null));
+    return {
+      unreadCount: counts.notice.unread + counts.question.unread + counts.result.unread,
+      counts,
+    };
   }
 
   readAll(): InboxStatus {
     return this.store.transaction(() => {
-      const changed = this.rows.summarize(this.lookup(null), true);
+      const changed = this.rows.markAllRead(this.lookup(null));
       const session = this.store.conversations.selected(this.folder);
       if (changed && session) this.store.recordEvent(session, 'inbox.changed', {});
-      return { unreadCount: 0 };
+      return this.statusNow();
     });
   }
 

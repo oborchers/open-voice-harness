@@ -105,16 +105,29 @@ export class InboxRows {
     return this.db.query(sql).all(...values) as NoticeRow[];
   }
 
-  summarize(input: Lookup, markRead = false): number {
+  markAllRead(input: Lookup): number {
     let total = 0;
     for (const query of [
       noticesQuery({ ...input, reader: 'operator' }, undefined, true),
       questionsQuery(input, true),
       outcomesQuery(input, true),
     ]) {
-      total += this.preferences.summarize(query, markRead);
+      total += this.preferences.markAllRead(query);
     }
     return total;
+  }
+
+  /** Counts per category with the same predicate the filtered pages use. */
+  counts(input: Lookup) {
+    const count = (query: Parameters<InboxPreferences['count']>[0]) => ({
+      unread: this.preferences.count(query, 'unread'),
+      read: this.preferences.count(query, 'read'),
+    });
+    return {
+      notice: count(noticesQuery({ ...input, reader: 'operator' }, undefined, true)),
+      question: count(questionsQuery(input, true)),
+      result: count(outcomesQuery(input, true)),
+    };
   }
 
   hideNotice(id: MessageId): void {
