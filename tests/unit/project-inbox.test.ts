@@ -242,13 +242,14 @@ test('older unread results use a stable revision cursor while delivered entries 
         olderUnread: { items: { id: string }[]; nextBefore: number | null; total: number };
       };
     const first = read().olderUnread;
-    expect(first.items.length).toBeLessThanOrEqual(10);
-    expect(first.items.length).toBeGreaterThan(0);
+    expect(first.items).toHaveLength(5);
     expect(first.total).toBe(13);
     expect(first.nextBefore).toBeNumber();
     expect(f.operator.status().unreadCount).toBe(13 - first.items.length);
     const second = read(first.nextBefore).olderUnread;
     const third = read(second.nextBefore).olderUnread;
+    expect(second.items).toHaveLength(5);
+    expect(third.items).toHaveLength(3);
     const items = [...first.items, ...second.items, ...third.items];
     expect(items.map(({ id }) => id)).toEqual([...f.ids].reverse());
     expect(new Set(items.map(({ id }) => id)).size).toBe(13);
