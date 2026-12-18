@@ -174,8 +174,9 @@ and [tool configuration](runtime-contract.md#tool-service-4a).
 - **Server restart.** SQLite restores conversation state and completed results.
   Uncertain effects and disconnected backends have explicit outcomes. Startup
   checks the [SQLite schema version](runtime-contract.md#sqlite-schema-version)
-  before creating or using runtime tables. Start with a new state file when the
-  version differs.
+  before creating or using runtime tables. An older database is upgraded in
+  place after OVH saves a backup. A newer or unversioned database is rejected.
+  See [restoring data after an update](restore-after-update.md).
 
 ### Context rollover
 

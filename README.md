@@ -220,6 +220,13 @@ where it is. See [settings migration](docs/runtime-contract.md#settings-migratio
 for compatibility, restoring the previous start, and installations that use
 more than one working folder.
 
+### After an update
+
+An update keeps your conversations, settings and attachments in the OVH home.
+When OVH upgrades an older database, it first saves a backup next to it. The
+backup covers the database only, not attachment files or settings. To return
+to older data, follow [restore old data after an update](docs/restore-after-update.md).
+
 ### Add tools and agents
 
 First-run setup starts a voice profile without tools. Open **Settings**, then
