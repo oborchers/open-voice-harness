@@ -40,12 +40,13 @@ export function useModelCatalog(api: Api, replace: (value: LiveSettings) => void
           (settings) => {
             if (request !== generation.current) return;
             replace(settings);
-            loadedAt.current = Date.now();
             const roles = settings.modelRoles;
             const unavailable =
               settings.adapters.some(({ catalog }) => catalog === 'unavailable') ||
               roles?.dispatcher?.catalog === 'unavailable' ||
               roles?.summary?.catalog === 'unavailable';
+            // Only a complete answer counts as fresh, so a partial one is read again on opening.
+            loadedAt.current = unavailable ? 0 : Date.now();
             setCatalog(unavailable ? 'partial' : undefined);
           },
           () => request === generation.current && setCatalog('failed'),

@@ -69,7 +69,8 @@ test('the model panel keeps its box between opening and the catalog answer', asy
       let held = false;
       let answered = false;
       page.on('response', (response) => {
-        if (new URL(response.url()).pathname === '/v1/settings/live' && held) answered = true;
+        const url = new URL(response.url());
+        if (url.pathname === '/v1/settings/live' && url.search === '' && held) answered = true;
       });
       const gate = new Promise<void>((resolve) => (release = resolve));
       // Only the catalog read of an opened panel waits. The first page load stays fast.
