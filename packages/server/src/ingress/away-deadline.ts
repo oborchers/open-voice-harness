@@ -16,12 +16,21 @@ export class AwayDeadline {
     return this.leaving;
   }
 
+  get running(): boolean {
+    return this.cancel !== undefined;
+  }
+
   /** Starts the deadline for a browser that just went away. Returns whether one runs. */
   start(expire: (reload: boolean) => void): boolean {
     const reload = this.leaving;
     const wait = reload ? this.leaveSeconds() : (this.recovery?.graceSeconds ?? 0);
     this.cancel?.();
-    if (wait > 0) this.cancel = this.scheduler.after(wait * 1000, () => expire(reload));
+    this.cancel = undefined;
+    if (wait > 0)
+      this.cancel = this.scheduler.after(wait * 1000, () => {
+        this.cancel = undefined;
+        expire(reload);
+      });
     return wait > 0;
   }
 

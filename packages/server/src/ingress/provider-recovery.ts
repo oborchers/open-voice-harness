@@ -1,8 +1,13 @@
 import type { Store } from '@ovh/core';
 import { retryDelay } from '@ovh/core/contracts';
-import type { Scheduler, SessionId } from '@ovh/core/contracts';
-import { atProviderExpiry } from './relay-output';
+import type { LiveEvent, Scheduler, SessionId } from '@ovh/core/contracts';
+import { atProviderExpiry, type ProviderFailure } from './relay-output';
 import type { RecoveryKind } from './call-guard';
+
+/** An ended media peer may be replaced only while the browser has a bounded return window. */
+export function recoverableProviderHangup(event: LiveEvent, awayDeadlineRunning: boolean): boolean {
+  return awayDeadlineRunning && event.type === 'closed' && event.reason === 'remote_hangup';
+}
 
 export class ProviderRecovery {
   private attempts = 0;
@@ -19,11 +24,33 @@ export class ProviderRecovery {
       prepare(): boolean;
       open(): void;
       expired(): void;
+      hasWork(): boolean;
+      endExpired(path: string): void;
+      terminal(
+        reason: 'provider_unavailable' | 'provider_ended',
+        path: string,
+        details?: string,
+      ): void;
     },
   ) {}
 
   reset(): void {
     this.attempts = 0;
+  }
+
+  failure(failure: ProviderFailure, path: string, details?: string): void {
+    if (failure === 'provider_expired') {
+      if (this.actions.hasWork()) this.retry(failure, path);
+      else this.actions.endExpired(path);
+    } else if (failure === 'rejected' || failure === 'ended') {
+      this.actions.terminal(
+        failure === 'rejected' ? 'provider_unavailable' : 'provider_ended',
+        path,
+        details,
+      );
+    } else if (failure !== 'command') {
+      this.retry(failure, path, failure === 'go_away' ? 'handover' : 'loss');
+    }
   }
 
   allow(path: string, failure: string, kind: RecoveryKind = 'loss'): boolean {
