@@ -4,6 +4,7 @@ import { Button } from './button';
 import { Composer } from './composer';
 import type { ComposerProps } from './composer';
 import { Logo } from './logo';
+import { NextCallChoice } from './next-call-choice';
 
 export type HomeAuth = Awaited<ReturnType<Api['auth']>> | undefined;
 
@@ -38,6 +39,9 @@ export function Home({ auth, notice, connecting, busy, callReported, start, inpu
             <Button variant="primary" onClick={start} disabled={busy}>
               <Phone className="size-4" aria-hidden="true" /> Start conversation
             </Button>
+          )}
+          {!connecting && !busy && input.livePreferences && (
+            <NextCallChoice preferences={input.livePreferences} />
           )}
           {!callReported && (!notice || connecting || busy) && (
             <p role="status" className="mt-2 inline-flex items-center gap-2 text-sm text-muted">

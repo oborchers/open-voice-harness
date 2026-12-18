@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef } from 'react';
 import { AttachMenu } from './attach-menu';
 import type { RareAction } from './attach-menu';
 import { ModelChoice } from './model-choice';
+import { NextCallChoice } from './next-call-choice';
 import { CallNotices } from './reasoning-picker';
 import { Button, IconButton } from './button';
 import { cn } from './cn';
@@ -98,12 +99,18 @@ function Status({ draft, asked }: ComposerProps) {
   );
 }
 
-function ConversationControls({ inCall, start, stopMessage, busy }: ComposerProps) {
+function ConversationControls({
+  inCall,
+  start,
+  stopMessage,
+  busy,
+  livePreferences,
+}: ComposerProps) {
   const resume = !inCall && start;
   if (!resume && !stopMessage) return null;
   return (
     <div
-      className="flex flex-wrap justify-center gap-2"
+      className="flex flex-wrap items-center justify-center gap-2"
       role="group"
       aria-label="Conversation controls"
     >
@@ -113,6 +120,7 @@ function ConversationControls({ inCall, start, stopMessage, busy }: ComposerProp
         </Button>
       )}
       {stopMessage && <Button onClick={stopMessage}>Stop message</Button>}
+      {resume && livePreferences && !busy && <NextCallChoice preferences={livePreferences} />}
     </div>
   );
 }
