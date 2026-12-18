@@ -124,6 +124,10 @@ const mcpFields = new Set([
   'method',
   'traceId',
   'spanId',
+  'httpMethod',
+  'rpcMethod',
+  'sessionIdHash',
+  'responseExcerpt',
 ]);
 
 export function reportTimeline(events: Event[]) {
