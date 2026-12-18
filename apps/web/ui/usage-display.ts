@@ -10,6 +10,7 @@ export function money(value: number): string {
 }
 
 export const usageGaps: Record<string, string> = {
+  connection_usage_pending: 'Connection usage pending until the call ends',
   final_connection_usage_unconfirmed: 'Final connection usage missing',
   amount_unavailable: 'Price unavailable',
   payer_unknown: 'Payer unknown',

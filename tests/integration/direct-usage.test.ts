@@ -76,7 +76,7 @@ transport="websocket"
       const voice = missing.evidence.filter(({ source }) => source === 'voice');
       expect(voice).toHaveLength(1);
       expect(voice[0]).toMatchObject({
-        gap: 'final_connection_usage_unconfirmed',
+        gap: 'connection_usage_pending',
         model,
       });
       expect(voice[0]).not.toHaveProperty('usd');
@@ -219,13 +219,15 @@ transport="websocket"
     await second.closed;
     emit(1, { type: 'session.closed', event_id: 'closed-new', usage: { seconds: 360 } });
     const usage = readUsage(options, window);
-    expect(usage.knownUsd).toBeCloseTo(0.4);
+    expect(usage.knownUsd).toBeCloseTo(0.4000052, 8);
     expect(usage.totals.find(({ source }) => source === 'tool')).toMatchObject({
       requests: 1,
       missing: { hosted_tool_amount_unavailable: 1 },
     });
     expect(
-      usage.evidence.filter(({ usd }) => usd !== undefined).map(({ providerGen }) => providerGen),
+      usage.evidence
+        .filter(({ usd, source }) => usd !== undefined && source === 'voice')
+        .map(({ providerGen }) => providerGen),
     ).toEqual([1, 2]);
     expect(
       usage.totals.find(({ source, model }) => source === 'reasoning' && model === 'gpt-6-luna'),
@@ -233,10 +235,11 @@ transport="websocket"
       requests: 1,
       inputTokens: 7,
       outputTokens: 9,
-      missing: { amount_unavailable: 1 },
+      estimatedUsd: 0.0000052,
+      missing: {},
     });
     const beforeRestart = await scoped();
-    expect(beforeRestart.costs.knownUsd).toBeCloseTo(0.4);
+    expect(beforeRestart.costs.knownUsd).toBeCloseTo(0.4000052, 8);
     expect(beforeRestart.costs.totals.find(({ source }) => source === 'voice')).toMatchObject({
       seconds: 480,
       pricedSamples: 2,

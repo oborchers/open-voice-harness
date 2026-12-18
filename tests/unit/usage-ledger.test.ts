@@ -99,7 +99,7 @@ test('missing final evidence, unpriced tokens and an ambiguous boundary stay vis
     expect(all.knownUsd).toBeCloseTo(0.1);
     expect(all.complete).toBe(false);
     expect(all.totals.map(({ missing }) => missing)).toContainEqual({
-      final_connection_usage_unconfirmed: 1,
+      connection_usage_pending: 1,
     });
     expect(all.totals.map(({ missing }) => missing)).toContainEqual({
       amount_unavailable: 1,
@@ -172,7 +172,7 @@ test('a connection awaiting its final receipt leaves only overlapping periods in
     expect(report(january, half)).toMatchObject({
       complete: false,
       knownUsd: 0,
-      evidence: [{ gap: 'final_connection_usage_unconfirmed' }],
+      evidence: [{ gap: 'connection_usage_pending' }],
     });
     store.usage.closeVoice(a, 1);
     expect(report(january, half).complete).toBe(false);
@@ -221,6 +221,25 @@ test('a provider amount upgrades an estimate and the same model receipt still co
     expect(report().totals).toMatchObject([
       { requests: 1, inputTokens: 2, estimatedUsd: 0, reportedUsd: 0.03 },
     ]);
+  } finally {
+    store.close();
+  }
+});
+
+test('an active connection awaits usage, a closed connection can lack final usage', () => {
+  const { store, a, voice, report } = fixture();
+  try {
+    store.usage.openVoice(voice(), 0.05);
+    expect(store.usage.conversation(a, december).totals[0]?.missing).toEqual({
+      connection_usage_pending: 1,
+    });
+    expect(report().evidence[0]?.gap).toBe('connection_usage_pending');
+    store.usage.closeVoice(a, 1);
+    expect(store.usage.conversation(a, december).totals[0]?.missing).toEqual({
+      final_connection_usage_unconfirmed: 1,
+    });
+    store.usage.voice(a, 1, { reporting: 'cumulative', seconds: 10, final: true });
+    expect(store.usage.conversation(a, december).totals[0]?.missing).toEqual({});
   } finally {
     store.close();
   }

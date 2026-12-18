@@ -55,7 +55,7 @@ zero with missing evidence is only the sum of the available receipts.
 | Reasoning      | GPT-Live's hosted Responses supply input and output tokens separately from voice time. Client delegation records its model HTTP attempts and any returned usage.                                                                                                                 |
 | Text           | The separate text endpoint records each HTTP attempt. Text sent directly through Live references the owning connection in `includedIn`. Its pool of voice and hosted reasoning usage has no separately attributable amount for that input.                                       |
 | Summaries      | Responses supplies token counts. The configured summary tariff estimates the amount even if OVH cannot use the returned summary.                                                                                                                                                 |
-| Titles         | The opted-in connection records the HTTP attempt and uses its configured token rates to estimate the title cost, including a late reply after history deletion.                                                                                                                     |
+| Titles         | The opted-in connection records the HTTP attempt and uses its configured token rates to estimate the title cost, including a late reply after history deletion.                                                                                                                  |
 | Built-in agent | Each separate model request, including compaction, can record consumption. Existing configured token rates or already-fetched exact-model catalog rates supply estimates. A documented charge in an OpenRouter chat reply takes precedence.                                      |
 | Agent          | The acceptance records the execution route and any recorded working folder. The built-in task receipt carries its task ID. Its top-level acceptance carries no amount because the inference receipts account for those calls. An agent using its own login has a separate payer. |
 | Tools          | Hosted tool items, credentialed declarative HTTP calls and keyed built-in search calls are tracked. Exa can return an estimated amount. Tavily can return credits, which remain separate from USD. Generic tools and Brave Search can leave a pricing gap.                       |
@@ -92,3 +92,21 @@ Earlier periods are incomplete. Existing diagnostic events remain available in
 restarts and conversation and diagnostic history cleanup. It is local to the
 runtime database. The report performs no currency conversion or budget
 enforcement.
+
+## GPT-6 Luna estimates
+
+For direct OpenAI text requests and GPT-Live hosted Responses using exactly
+`gpt-6-luna`, OVH estimates standard token charges from the
+[official model rates](https://developers.openai.com/api/docs/models/gpt-6-luna),
+checked 2026-12-18. Per million tokens, input costs USD 0.10, cache reads USD 0.01,
+cache writes USD 0.125 and output USD 0.50. Requests above 272,000 input tokens
+multiply input and cache rates by two and output rates by 1.5. Output includes
+reasoning tokens. Explicit text rates take precedence. Other endpoints and
+models retain their configured or catalog rates. These estimates do not
+reconcile processing-mode or regional premiums with the provider invoice.
+
+An open voice connection reports `connection_usage_pending` until the provider
+supplies its final statement. This keeps the estimate incomplete without
+claiming the statement is missing before the call ends. After close or restart,
+`final_connection_usage_unconfirmed` identifies a genuinely unconfirmed ending.
+A late final statement clears that gap on its original connection.
