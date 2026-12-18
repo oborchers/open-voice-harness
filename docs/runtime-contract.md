@@ -835,7 +835,13 @@ inference uses one WASM thread. `/ASSET-LICENSES.txt` supplies their notices.
 The first successful connection plays `ready`. Normal hang-up stops microphone
 capture immediately, then lets `ended` finish before closing the audio context.
 The original D-major call sounds are 48 kHz stereo WAV files, about -20 LUFS,
-with a natural room tail. They last 2.2 seconds, with no fade of the reverb tail.
+with a natural room tail. Start, hang-up, standby and wake last 2.2 seconds. Lost and restored last
+2.6 seconds. Dialing is a two-second loop with decaying stereo echoes.
+It loads first after the welcome while the call is connecting.
+The other sounds load in the background without delaying call readiness.
+The loop stops immediately when the call becomes ready, is cancelled or fails.
+Stopping dialing fades the loop over 25 ms to prevent a click.
+The other sounds have no fade of the reverb tail.
 A timeout at the tone duration plus 500 ms releases playback if its completion
 event is missing, for example after an audio-context interruption.
 
@@ -850,6 +856,7 @@ lost = ""
 
 | Key        | Event                          |
 | ---------- | ------------------------------ |
+| `dialing`  | Call is connecting (loop)      |
 | `ready`    | First connection becomes ready |
 | `ended`    | Normal hang-up                 |
 | `lost`     | Connection failure             |
@@ -875,7 +882,7 @@ sounds. To restore a stock sound, use its built-in path, for example
 `ready = "/earcons/ready.wav"` or `ended = "/earcons/ended.wav"`.
 
 The MIT generator is `scripts/generate-earcons.ts`, with its synthesis in
-`scripts/earcon-synthesis.ts`. `bun run generate:earcons` reproduces the two
+`scripts/earcon-synthesis.ts`. `bun run generate:earcons` reproduces all seven
 committed WAV files with Bun 1.4.5 and FFmpeg 9.0.2. An optional output directory
 allows comparison without replacing them, for example
 `bun run generate:earcons /tmp/ovh-earcons`. The build verifies SHA-256 values

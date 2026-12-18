@@ -2,6 +2,8 @@ import { expect, test } from 'bun:test';
 import { rtcFixture } from './rtc-fixture';
 import { BrowserDevice, deviceEnvironment } from '../../apps/web/platform/device';
 import type { DeviceEnvironment } from '../../apps/web/platform/device';
+import { VoiceClient } from '../../apps/web/client/controller';
+import { virtualTime } from './time';
 import { Earcons } from '../../apps/web/platform/earcons';
 import { connectBrowser, signInPath } from '../../apps/web/platform/network';
 import { createCall } from '../../apps/web/platform/call';
@@ -11,7 +13,7 @@ import {
   microphoneDevices,
   microphoneKey,
 } from '../../apps/web/platform/microphones';
-import type { DeviceEvents, DeviceState } from '../../apps/web/client/ports';
+import type { DeviceEvents, DeviceState, ClientPorts } from '../../apps/web/client/ports';
 import type { ProbabilityModel, SpeechEvent } from '../../apps/web/audio/detector';
 import type { WorkletControl, WorkletEvent } from '../../apps/web/audio/bridge';
 import type { AudioWelcome, AudioControl } from '@ovh/core/contracts';
@@ -93,6 +95,11 @@ function fixture() {
   } as unknown as MediaStream;
   microphone = Promise.resolve(stream);
   const context = {
+    createGain: () => ({
+      connect() {},
+      disconnect() {},
+      gain: { value: 1, setValueAtTime() {}, linearRampToValueAtTime() {} },
+    }),
     state: 'running',
     sampleRate: 48000,
     currentTime: 1,
@@ -1430,4 +1437,132 @@ test('iPhone capture starts in the tap and only a new tap replaces an ended trac
   expect(rtc.peers[0]!.sender.track).toBe(replacementTrack.track as unknown as MediaStreamTrack);
   expect(rtc.peers).toHaveLength(1);
   await device.close();
+});
+
+test('device starts the configured dialing loop and cannot restart it after ready or close', async () => {
+  for (const ending of ['ready', 'close', 'disabled', 'running']) {
+    const f = fixture();
+    let starts = 0;
+    let stops = 0;
+    let disconnected = 0;
+    const source = {
+      buffer: null as AudioBuffer | null,
+      loop: false,
+      onended: undefined as (() => void) | undefined,
+      connect() {},
+      disconnect() {
+        disconnected++;
+      },
+      start() {
+        starts++;
+      },
+      stop() {
+        stops++;
+        source.onended?.();
+      },
+    };
+    f.context.createBufferSource = () => source;
+    let loaded!: (bytes: ArrayBuffer) => void;
+    f.environment.asset = () =>
+      new Promise((resolve) => {
+        loaded = resolve;
+      });
+    const device = new BrowserDevice(f.events, f.environment);
+    await device.prepare();
+    device.setDialing(true);
+    expect(starts).toBe(0);
+    const configured = device.configure({
+      ...welcome,
+      detector: { implementation: 'manual' },
+      earcons: ending !== 'disabled',
+      earconAssets: { dialing: '/earcons/dialing.wav' },
+    });
+    if (ending === 'ready') device.setDialing(false);
+    if (ending === 'close') await device.close();
+    if (ending !== 'disabled') loaded(new ArrayBuffer(1));
+    await configured;
+    expect(starts).toBe(ending === 'running' ? 1 : 0);
+    if (ending === 'running') {
+      expect(source.loop).toBe(true);
+      device.setDialing(false);
+      expect(stops).toBe(1);
+      expect(disconnected).toBe(1);
+    }
+    await device.close();
+    device.setDialing(true);
+    expect(starts).toBe(ending === 'running' ? 1 : 0);
+  }
+});
+
+test('a real device and controller reach ready while non-dialing sound downloads remain stalled', async () => {
+  const f = fixture();
+  const time = virtualTime();
+  let network!: Parameters<ClientPorts['connect']>[0];
+  let loaded!: (value: ArrayBuffer) => void;
+  const paths: string[] = [];
+  const playing: { loop: boolean }[] = [];
+  f.environment.asset = (path) => {
+    paths.push(path);
+    if (path === '/dialing.wav')
+      return new Promise((resolve) => {
+        loaded = resolve;
+      });
+    return new Promise(() => {});
+  };
+  f.context.createBufferSource = () => {
+    const source = {
+      buffer: null as AudioBuffer | null,
+      loop: false,
+      onended: undefined as (() => void) | undefined,
+      connect() {},
+      disconnect() {},
+      start() {
+        playing.push(source);
+      },
+      stop() {
+        source.onended?.();
+      },
+    };
+    return source;
+  };
+  const client = new VoiceClient({
+    device: (events) => new BrowserDevice(events, f.environment),
+    scheduler: time.scheduler,
+    status() {},
+    connect(events) {
+      network = events;
+      return { send: () => true, close() {} };
+    },
+  });
+  await client.start();
+  network.open();
+  network.data(
+    JSON.stringify({
+      ...welcome,
+      detector: { implementation: 'manual' },
+      earconAssets: {
+        dialing: '/dialing.wav',
+        ready: '/ready.wav',
+        ended: '/ended.wav',
+        lost: '/lost.wav',
+        restored: '/restored.wav',
+        standby: '/standby.wav',
+        wake: '/wake.wav',
+      },
+    }),
+  );
+  await settle();
+  expect(paths).toEqual(['/dialing.wav']);
+  expect(playing).toHaveLength(0);
+  loaded(new ArrayBuffer(1));
+  await settle();
+  expect(playing).toHaveLength(1);
+  expect(playing[0]!.loop).toBe(true);
+  expect(paths).toHaveLength(7);
+  expect(client.phase).toBe('starting');
+  network.data(JSON.stringify({ type: 'ready', providerGen: 1 }));
+  await settle();
+  expect(client.phase).toBe('active');
+  expect(playing).toHaveLength(1);
+  await client.finish();
 });

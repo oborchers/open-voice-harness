@@ -158,7 +158,7 @@ const patterns: readonly [RegExp, Operation][] = [
   [/^GET \/vad\/silero_vad_v6\.3\.onnx$/, 'assets'],
   [/^GET \/ort\/ort-wasm-simd-threaded\.(mjs|wasm)$/, 'assets'],
   [
-    /^GET \/earcons\/(?:custom\/[a-f0-9]{64}|ready|ended|lost|restored|standby|wake)\.wav$/,
+    /^GET \/earcons\/(?:custom\/[a-f0-9]{64}|dialing|ready|ended|lost|restored|standby|wake)\.wav$/,
     'assets',
   ],
 ];

@@ -2,7 +2,7 @@
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { callEarcon, rate } from './earcon-synthesis';
+import { earcon, rate } from './earcon-synthesis';
 type Stereo = [Float64Array, Float64Array];
 
 function wav(audio: Stereo): Uint8Array {
@@ -142,10 +142,17 @@ async function main(): Promise<void> {
   mkdirSync(output, { recursive: true });
   const temporary = mkdtempSync(join(tmpdir(), 'ovh-earcons-'));
   try {
-    for (const ending of [false, true]) {
-      const name = ending ? 'ended' : 'ready';
+    for (const name of [
+      'ready',
+      'ended',
+      'dialing',
+      'lost',
+      'restored',
+      'standby',
+      'wake',
+    ] as const) {
       const raw = join(temporary, `${name}.wav`);
-      await Bun.write(raw, wav(callEarcon(ending)));
+      await Bun.write(raw, wav(earcon(name)));
       const actual = await master(raw, join(output, `${name}.wav`));
       console.log(`${name}: ${actual.input_i} LUFS, ${actual.input_tp} dBTP`);
     }

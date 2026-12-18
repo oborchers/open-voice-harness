@@ -43,12 +43,13 @@ Stock earcons are original procedural sounds, MIT, copyright (c) 2026
 Open Voice Harness contributors. No speech, external samples, private recordings
 or service-generated sounds are included.
 
-Call connected (earcons/ready.wav) and normal hang-up (earcons/ended.wav):
+All seven call and connection sounds (earcons/*.wav):
 Original D-major "Seide" synthesis in scripts/earcon-synthesis.ts and
 scripts/generate-earcons.ts. Their source and generated WAV files are covered
 by the MIT terms above. Reproduce with Bun 1.4.5 and FFmpeg 9.0.2 using
 bun run generate:earcons. FFmpeg is a development tool, not distributed here.
-The remaining stock cues are synthesized by scripts/web-build.ts.
+Dialing uses a decaying stereo echo. Lost and restored resolve a tritone
+to a D-major third. Standby and wake form a descending/ascending pair.
 
 ElevenLabs assessment, checked 2026-12-12: no ElevenLabs audio is shipped.
 The Sound Effects terms permit incorporation into applications but restrict
