@@ -39,7 +39,6 @@ import {
   reserveProvider,
   VoiceReadyWaiters,
   providerFailure,
-  type ProviderFailure,
   providerStartFailure,
   recordLiveEvent,
 } from './relay-output';
@@ -131,7 +130,13 @@ export class VoiceRelay implements AudioRelay {
         this.channel.diagnose('provider.retry', path, error, options.lease.current, attempt),
       prepare: () => this.prepareRetry(),
       open: () => this.openProvider(true),
-      expired: () => this.handleFailure('provider_expired', 'provider.expiry'),
+      expired: () => this.recovery.failure('provider_expired', 'provider.expiry'),
+      hasWork: () => this.guard.hasWork(),
+      endExpired: (path) => this.endCall('provider_expired', 'provider_expired', path),
+      terminal: (reason, path, details) => {
+        this.signal(details ? 'instructions_too_long' : reason, details);
+        this.finish('error', path, details ? 'instructions_too_long' : reason);
+      },
     });
     this.turnPlayback = new TurnPlayback(options.store, options.sessionId);
     this.buffer = new RecoveryBuffer(options.profile.recovery?.bufferSeconds);
@@ -417,7 +422,7 @@ export class VoiceRelay implements AudioRelay {
       callId: this.guard.id,
       failed: (error) => {
         const [failure, details] = providerStartFailure(this.options, this.session, error);
-        this.handleFailure(failure, 'provider.connect', details);
+        this.recovery.failure(failure, 'provider.connect', details);
       },
     });
   }
@@ -505,27 +510,17 @@ export class VoiceRelay implements AudioRelay {
       this.interrupt();
       this.signal('provider_generation');
     }
+    // The disappearing browser can end direct media before its reload deadline.
+    // Keep the call and token; a returning browser negotiates a new provider peer.
+    if (event.type === 'closed' && event.reason === 'remote_hangup' && this.awayAt !== undefined)
+      return this.closeProvider('client_away');
     const failure = providerFailure(event);
-    if (failure) return this.handleFailure(failure, `live.${event.type}`);
+    if (failure) return this.recovery.failure(failure, `live.${event.type}`);
     this.channel.sendLive(event);
     this.context.event(event);
     if (event.type === 'paused') this.idle.observed('standby');
     if (event.type === 'resumed') this.idle.observed('active');
     if (event.type === 'ready') this.providerReady(event);
-  }
-  private handleFailure(failure: ProviderFailure, path: string, details?: string): void {
-    if (failure === 'provider_expired') {
-      if (this.guard.hasWork()) this.recovery.retry(failure, path);
-      else this.endCall('provider_expired', 'provider_expired', path);
-      return;
-    }
-    if (failure === 'rejected' || failure === 'ended') {
-      const reason = failure === 'rejected' ? 'provider_unavailable' : 'provider_ended';
-      this.signal(details ? 'instructions_too_long' : reason, details);
-      this.finish('error', path, details ? 'instructions_too_long' : reason);
-    } else if (failure !== 'command') {
-      this.recovery.retry(failure, path, failure === 'go_away' ? 'handover' : 'loss');
-    }
   }
   private providerReady(event: Extract<LiveEvent, { type: 'ready' }>): void {
     this.ready = true;

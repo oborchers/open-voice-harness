@@ -117,6 +117,9 @@ class ObservedLive extends FakeLive {
   say(text: string) {
     this.observe?.({ type: 'transcript', providerGen: this.providerGen, role: 'user', text });
   }
+  hangup() {
+    this.observe?.({ type: 'closed', providerGen: this.providerGen, reason: 'remote_hangup' });
+  }
   play() {
     // Controlled audio gives the real browser player an output to interrupt.
     for (let position = 0; position < 72_000; position += 2400) {
@@ -405,6 +408,54 @@ test('one tap resumes the same phone call after reloading the page', async () =>
     await phone.reload();
     await phone.getByRole('button', { name: 'Start call', exact: true }).waitFor();
     expect(await status(phone)).toBeNull();
+  } finally {
+    for (const close of fixture.cleanup) await close();
+  }
+}, 25_000);
+
+test('reload survives a provider hangup and resumes the same call with the remaining time', async () => {
+  const fixture = callFixture();
+  try {
+    const browser = await chromium.launch();
+    fixture.cleanup.unshift(() => browser.close());
+    const phone = await phonePage(browser, fixture.url);
+    await phone.getByRole('button', { name: 'Start conversation', exact: true }).tap();
+    const dock = banner(phone);
+    await dock.getByText('Listening', { exact: true }).waitFor();
+    const original = (await status(phone))!;
+    const line = 'Continue this conversation after reloading.';
+    fixture.live.say(line);
+    await phone.getByRole('log').getByText(line, { exact: true }).waitFor();
+    const stop = fixture.runtime.store.subscribe(({ type, data }) => {
+      if (type === 'session.voice' && (data as { state: string }).state === 'client_away')
+        fixture.live.hangup();
+    });
+    fixture.cleanup.unshift(stop);
+
+    await phone.reload();
+    expect(await status(phone)).toMatchObject({
+      id: original.id,
+      conversationId: original.conversationId,
+      state: 'disconnected',
+    });
+    await dock.getByRole('button', { name: 'Resume audio', exact: true }).waitFor();
+    await dock
+      .getByRole('timer', { name: 'Time left to resume' })
+      .filter({ hasText: /0:\d\d left/ })
+      .waitFor();
+    expect((await status(phone))!.reloadRemainingMs).toBeGreaterThan(0);
+    expect(fixture.live.connections).toBe(1);
+    await dock.getByRole('button', { name: 'Resume audio', exact: true }).tap();
+    await dock.getByText('Listening', { exact: true }).waitFor();
+    expect(await status(phone)).toMatchObject({
+      id: original.id,
+      conversationId: original.conversationId,
+    });
+    await phone.getByRole('log').getByText(line, { exact: true }).waitFor();
+    expect(fixture.live.connections).toBe(2);
+    expect(
+      fixture.runtime.store.events(0).filter(({ type }) => type === 'call.started'),
+    ).toHaveLength(1);
   } finally {
     for (const close of fixture.cleanup) await close();
   }
