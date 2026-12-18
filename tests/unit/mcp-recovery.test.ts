@@ -23,6 +23,9 @@ test('a catalog that is not ready ends recovery with its state and never repeats
 test('only a validated request key lets recovery repeat a call', () => {
   const route = (validate?: (value: unknown) => boolean) => ({
     tool: 'ask_session',
+    server: {
+      source: { config: { idempotency_keys: { ask_session: 'request_id' } } },
+    } as unknown as McpClient,
     schema,
     ...(validate ? { validate: validate as never } : {}),
   });
@@ -62,8 +65,53 @@ test('only a validated request key lets recovery repeat a call', () => {
     ),
   ).toBeUndefined();
   expect(retryableArguments(route(), {}, 'call_1')).toBeUndefined();
-  expect(retryableArguments({ tool: 'other', schema }, {}, 'call_1')).toBeUndefined();
   expect(
-    retryableArguments({ tool: 'ask_chief', schema: { type: 'object' } }, {}, 'call_1'),
+    retryableArguments({ tool: 'other', schema, server: route().server }, {}, 'call_1'),
   ).toBeUndefined();
+  expect(
+    retryableArguments(
+      { tool: 'ask_session', schema: { type: 'object' }, server: route().server },
+      {},
+      'call_1',
+    ),
+  ).toBeUndefined();
+});
+
+test('a differently named tool uses its declared idempotency argument', () => {
+  const route = {
+    tool: 'enqueue_research',
+    server: {
+      source: { config: { idempotency_keys: { enqueue_research: 'operation_key' } } },
+    } as unknown as McpClient,
+    schema: { type: 'object' as const, properties: { operation_key: { type: 'string' } } },
+    validate: (() => true) as never,
+  };
+  expect(retryableArguments(route, { text: 'Which build?' }, 'call_2')).toEqual({
+    text: 'Which build?',
+    operation_key: 'call_2',
+  });
+});
+
+test('the same tool name and request_id schema without a guarantee never permit replay', () => {
+  for (const tool of ['ask_session', 'ask_chief']) {
+    const route = {
+      tool,
+      schema,
+      server: { source: { config: {} } } as unknown as McpClient,
+      validate: (() => true) as never,
+    };
+    expect(retryableArguments(route, { request_id: 'known' }, 'call_3')).toBeUndefined();
+  }
+});
+
+test.each(['', ' ', 42, false])('an invalid explicit key %j never permits replay', (key) => {
+  const route = {
+    tool: 'enqueue_research',
+    schema,
+    server: {
+      source: { config: { idempotency_keys: { enqueue_research: 'request_id' } } },
+    } as unknown as McpClient,
+    validate: (() => true) as never,
+  };
+  expect(retryableArguments(route, { request_id: key }, 'call_4')).toBeUndefined();
 });

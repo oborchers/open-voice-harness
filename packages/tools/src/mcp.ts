@@ -24,6 +24,7 @@ import { ownership } from './mcp-client-support';
 import type { Tools } from './registry';
 import {
   mcpProjection,
+  McpIdempotencyDiagnostics,
   selectedTool,
   forgetMcpRoutes,
   clearInvalidatedMcpRoutes,
@@ -62,6 +63,7 @@ export class McpTools implements McpCall {
   private attachmentGate: ToolInvocation | undefined;
   private selected = new Set<string>();
   private readonly validation = new McpValidation();
+  private readonly idempotencyDiagnostics = new McpIdempotencyDiagnostics();
   constructor(
     sources: ResolvedSources,
     private readonly runtime: McpRuntime,
@@ -139,12 +141,16 @@ export class McpTools implements McpCall {
         name: server.source.name,
         status: this.disabled.has(server.source.name) ? 'disabled' : server.status,
         changes: { ...server.changes },
+        ...(this.idempotencyDiagnostics.warnings(server).length
+          ? { warnings: this.idempotencyDiagnostics.warnings(server) }
+          : {}),
         importedExecutable:
           server.source.source === 'codex' && server.source.config.transport === 'stdio',
       }));
   }
   private forget(server: McpClient, recoverable = false): void {
     this.completeCatalogs.delete(server);
+    this.idempotencyDiagnostics.clear(server);
     this.directBytes.delete(server);
     server.source.qualifiedNames = [];
     forgetMcpRoutes(server, this.routes, this.invalidated, this.registry, recoverable);
@@ -220,6 +226,9 @@ export class McpTools implements McpCall {
       return { status: 'failed', reason: 'MCP repeated cursor' };
     if (cursor === undefined) this.forget(server, this.recovery.active(server));
     const catalog = this.publish(server, page.tools);
+    this.idempotencyDiagnostics.observe(server, page.tools, !nextCursor, (name, text) =>
+      this.runtime.stderr?.(name, text),
+    );
     if (!nextCursor)
       clearInvalidatedMcpRoutes(server, this.routes, this.invalidated, this.registry);
     return {
@@ -265,6 +274,9 @@ export class McpTools implements McpCall {
     const before = this.serverRoutes(server);
     this.forget(server);
     this.publish(server, result.tools, before);
+    this.idempotencyDiagnostics.observe(server, result.tools, true, (name, text) =>
+      this.runtime.stderr?.(name, text),
+    );
     this.completeCatalogs.add(server);
     server.changes.tools++;
     const after = this.serverRoutes(server);

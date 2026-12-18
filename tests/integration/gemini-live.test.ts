@@ -418,7 +418,7 @@ test('Gemini example profile connects through local Gemini socket, clears playba
   }
 });
 
-test('typed Gemini input queues through slow startup and reconnect, and fails on explicit hangup', async () => {
+test('typed Gemini input queues through slow startup and reconnect, and is interrupted on explicit hangup', async () => {
   const { virtualTime } = await import('../unit/time');
   const time = virtualTime();
   const root = mkdtempSync(join(tmpdir(), 'ovh-gemini-typed-ready-'));
@@ -542,10 +542,10 @@ test('typed Gemini input queues through slow startup and reconnect, and fails on
     const stillWaiting = (await (
       await post(messages.href, 'hangup', { text: 'Nie zugestellt' })
     ).json()) as TypedMessage;
-    const failed = terminalMessage(runtime.store, stillWaiting.id);
+    const ended = terminalMessage(runtime.store, stillWaiting.id);
     ws.send(JSON.stringify({ type: 'finish' }));
-    expect(await failed).toMatchObject({
-      state: 'failed',
+    expect(await ended).toMatchObject({
+      state: 'interrupted',
       error: 'The voice connection ended before this message could be delivered.',
     });
     expect(requests.filter((value) => value['realtimeInput'])).toEqual([

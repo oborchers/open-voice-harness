@@ -587,6 +587,7 @@ export class VoiceRelay implements AudioRelay {
   get callState() {
     return { active: this.callActive, ready: this.active && this.ready };
   }
+  readonly callId = (): string | undefined => this.guard.id;
   waitForReady(signal: AbortSignal): Promise<boolean> {
     if (signal.aborted || !this.callActive) return Promise.resolve(false);
     if (!this.ready && this.options.lease.current) this.idle.wake('attention');

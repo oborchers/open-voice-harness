@@ -474,3 +474,39 @@ test('a cyclic recovery catalog stops without dispatching the authorized action'
   });
   expect(f.peer.counts).toMatchObject({ initialize: 2, list: 4, call: 0 });
 });
+
+test('discovery reports invalid replay declarations in status and logs after catalog pagination', async () => {
+  const peer = recoveryPeer();
+  peer.catalog([tool('echo'), tool('later')]);
+  const options = workspace();
+  put(
+    join(options.home, 'mcp.toml'),
+    `config_version=1
+[servers.remote]
+transport="http"
+url="${peer.url}"
+idempotency_keys={echo="wrong_key", later="also_wrong", absent="request_id"}
+`,
+  );
+  const app = launch(options);
+  const warnings = () => (app.mcp.list() as { warnings?: string[] }[])[0]?.warnings ?? [];
+  const first = (await app.mcp.discover('remote')) as { nextCursor: string };
+  expect(warnings()).toEqual([
+    'idempotency_keys: tool "echo" has no input argument "wrong_key"; lost receipts remain unknown.',
+  ]);
+  await app.mcp.discover('remote', undefined, first.nextCursor);
+  expect(warnings()).toHaveLength(3);
+  expect(warnings().join(' ')).toContain('tool "absent" is missing from the catalog');
+  const status = outcome(await app.tools.invoke('mcp_list', {})).result as { warnings: string[] }[];
+  expect(status[0]?.warnings).toEqual(warnings());
+  const logged = app.store
+    .events(0)
+    .filter(({ type }) => type === 'mcp.stderr')
+    .map(({ data }) => data as { source: string; stderr: string });
+  expect(logged.map(({ stderr }) => stderr)).toEqual(warnings());
+  expect(logged.every(({ source }) => source === 'remote')).toBe(true);
+  expect(peer.counts.call).toBe(0);
+  peer.catalog([tool('echo')]);
+  await app.mcp.reload('remote', new AbortController().signal);
+  expect(warnings().join(' ')).toContain('tool "later" is missing from the catalog');
+});

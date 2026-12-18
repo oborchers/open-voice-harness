@@ -2434,6 +2434,12 @@ export interface McpServerConfig {
    * Send a W3C traceparent, the original call ID and the public conv_ ID of the owning conversation in params._meta of tools/call, tasks/get and tasks/cancel to this server. tools/call also carries references to the user's recent attachments.
    */
   diagnostic_context?: boolean;
+  /**
+   * Integration guarantee mapping tool names to their string idempotency argument. Identical arguments with the same nonempty key must never repeat an effect and must return the original task or stored result for at least 24 hours. Omit or use an empty map to disable acknowledgement recovery.
+   */
+  idempotency_keys?: {
+    [k: string]: string;
+  };
   enabled_tools?: string[];
   disabled_tools?: string[];
   oauth?: boolean;

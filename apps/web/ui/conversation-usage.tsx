@@ -1,15 +1,13 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import type { ConversationUsage, ConversationUsageGroup } from '@ovh/core/contracts';
 import { ApiError } from '../platform/api';
 import { SideArea } from './side-area';
-import { clockDuration, useElapsedSeconds } from './active-call';
 import type { Ports } from './hooks';
-import { money, usageGaps } from './usage-display';
+import { money } from './usage-display';
 
 interface Reading {
   usage?: ConversationUsage | undefined;
   failed: boolean;
-  observedAt?: number;
 }
 
 function useConversationUsage({ api, env }: Ports, id: string, calling: boolean, revision: string) {
@@ -23,8 +21,7 @@ function useConversationUsage({ api, env }: Ports, id: string, calling: boolean,
       try {
         const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]);
         const usage = await api.conversationUsage(id, signal);
-        if (!controller.signal.aborted)
-          setReading({ usage, failed: false, observedAt: Date.now() });
+        if (!controller.signal.aborted) setReading({ usage, failed: false });
       } catch (error) {
         if (!controller.signal.aborted) {
           const denied = error instanceof ApiError && [401, 403, 404].includes(error.status);
@@ -47,167 +44,65 @@ function useConversationUsage({ api, env }: Ports, id: string, calling: boolean,
   return reading;
 }
 
-const units = new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 });
+type CostLine = 'Voice' | 'Text' | 'Web search';
+const lineOf: Record<ConversationUsageGroup['source'], CostLine> = {
+  voice: 'Voice',
+  reasoning: 'Voice',
+  text: 'Text',
+  summary: 'Text',
+  title: 'Text',
+  builtin: 'Text',
+  agent: 'Text',
+  tool: 'Web search',
+};
+const lineOrder: CostLine[] = ['Voice', 'Text', 'Web search'];
 
-function duration({ complete, durationMs }: ConversationUsage['time'], elapsed: number): string {
-  if (!complete && durationMs === 0) return 'Unavailable';
-  return `${clockDuration(Math.floor(durationMs / 1000) + elapsed)}${complete ? '' : ' recorded'}`;
+/** Direct costs by line. A line without a priced amount is left out. */
+function costLines({ costs }: ConversationUsage): [CostLine, number][] {
+  const sums = new Map<CostLine, number>();
+  for (const group of costs.totals) {
+    if (group.payer !== 'operator' || !group.pricedSamples) continue;
+    const line = lineOf[group.source] ?? 'Text';
+    sums.set(line, (sums.get(line) ?? 0) + group.reportedUsd + group.estimatedUsd);
+  }
+  return lineOrder.flatMap((line) => (sums.has(line) ? [[line, sums.get(line)!] as const] : []));
 }
 
-const sources = new Map([
-  ['voice', 'Voice'],
-  ['reasoning', 'Reasoning'],
-  ['text', 'Text'],
-  ['summary', 'Summary'],
-  ['title', 'Conversation title'],
-  ['builtin', 'Built-in agent'],
-  ['tool', 'Tool'],
-  ['agent', 'Agent'],
-]);
-const measures: Record<ConversationUsageGroup['measured'][number], string> = {
-  requests: 'requests',
-  credits: 'credits',
-  seconds: 'provider seconds',
-  inputTokens: 'input tokens',
-  outputTokens: 'output tokens',
-  totalTokens: 'total tokens',
-};
-const routes: Record<ConversationUsageGroup['executionRoute'], string> = {
-  direct_model_api: 'Direct API billing',
-  agent_managed: 'Billed separately by agent',
-  unknown: 'Billing route unknown',
-};
-
-function UsageGroup({ group }: { group: ConversationUsageGroup }) {
-  const { missing, source, payer, provider, model, transport, executionRoute, pricedSamples } =
-    group;
-  const identity = [provider, model, transport].filter(Boolean).join(' · ');
-  const measured = Object.entries(measures)
-    .filter(([field]) => group.measured.includes(field as keyof typeof measures))
-    .map(([field, label]) => {
-      const amount = group[field as keyof typeof measures];
-      return `${units.format(amount)} ${amount === 1 ? label.slice(0, -1) : label}`;
-    })
-    .join(' · ');
-  const basis = [
-    group.priceSource ?? (group.priceVersion ? 'Adapter pricing' : ''),
-    group.priceVersion,
-  ]
-    .filter(Boolean)
-    .join(' · ');
-  return (
-    <li className="space-y-0.5 border-t border-line py-2 wrap-anywhere">
-      <p className="font-medium text-ink">
-        {sources.get(source) ?? 'Other usage'} · {routes[executionRoute]}
-      </p>
-      {identity && <p>{identity}</p>}
-      {measured && <p>{measured}</p>}
-      {pricedSamples > 0 && (
-        <p>
-          {money(group.estimatedUsd + group.reportedUsd)} {basis || 'from recorded amounts'}
-        </p>
-      )}
-      {payer !== 'external' &&
-        Object.entries(missing).map(([gap, count]) => (
-          <p key={gap}>
-            {usageGaps[gap] ?? 'Cost evidence missing'}
-            {count > 1 ? ` (${count})` : ''}
-          </p>
-        ))}
-    </li>
-  );
-}
-
-function UsageDetails({ usage, failed }: Reading) {
+function CostDetails({ usage, failed }: Reading) {
   if (!usage)
     return (
-      <p>
-        {failed
-          ? 'Conversation usage is unavailable. Reconnecting automatically.'
-          : 'Loading conversation usage…'}
+      <p className="text-muted">
+        {failed ? 'Call cost is unavailable. Reconnecting automatically.' : 'Loading call cost…'}
       </p>
     );
-  const { time, costs } = usage;
-  const priority = (group: ConversationUsageGroup) =>
-    group.payer === 'external' ? 2 : group.payer === 'operator' && group.pricedSamples ? 0 : 1;
-  const groups = [...costs.totals].sort((a, b) => priority(a) - priority(b));
+  const amount = usage.costs.knownUsd;
+  const lines = costLines(usage);
   return (
     <>
-      {!time.complete && <p>Some call time could not be recovered.</p>}
-      {!costs.complete && <p>Some direct costs are missing from the estimate.</p>}
-      {groups.length > 0 && (
-        <ul className="mt-2">
-          {groups.map((group) => (
-            <UsageGroup
-              key={JSON.stringify([
-                group.source,
-                group.payer,
-                group.executionRoute,
-                group.provider,
-                group.model,
-                group.transport,
-                group.priceVersion,
-                group.priceSource,
-              ])}
-              group={group}
-            />
+      <div role="group" aria-label="Total cost">
+        <p className="text-2xl font-semibold tabular-nums">
+          {amount === null || amount === undefined ? 'Unavailable' : money(amount)}
+        </p>
+      </div>
+      {lines.length > 0 && (
+        <dl
+          aria-label="Cost lines"
+          className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 tabular-nums"
+        >
+          {lines.map(([line, value]) => (
+            <Fragment key={line}>
+              <dt className="text-muted">{line}</dt>
+              <dd>{money(value)}</dd>
+            </Fragment>
           ))}
-        </ul>
+        </dl>
       )}
+      {failed && <p className="text-muted">Last available reading</p>}
     </>
   );
 }
 
-/** The total first, then the three largest items. Everything else is under Details. */
-function UsageSummary({ usage }: { usage: ConversationUsage }) {
-  const total = usage.costs.knownUsd;
-  const lines = usage.costs.totals
-    .filter((group) => group.pricedSamples > 0)
-    .map((group) => ({
-      label: [sources.get(group.source) ?? 'Other usage', group.model].filter(Boolean).join(' · '),
-      amount: group.estimatedUsd + group.reportedUsd,
-    }))
-    .sort((a, b) => b.amount - a.amount)
-    .slice(0, 3);
-  return (
-    <div>
-      <p className="text-3xl font-semibold tabular-nums" aria-label="Total cost">
-        {total === null || total === undefined ? 'Unavailable' : money(total)}
-      </p>
-      {lines.length > 0 && (
-        <ul className="mt-2">
-          {lines.map((line) => (
-            <li
-              key={line.label}
-              className="flex justify-between gap-3 border-t border-line py-2 tabular-nums"
-            >
-              <span className="min-w-0 wrap-anywhere">{line.label}</span>
-              <span className="shrink-0 font-medium">{money(line.amount)}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
-
-function UsageTotals({ usage, elapsed }: { usage: ConversationUsage; elapsed: number }) {
-  const amount = usage.costs.knownUsd;
-  return (
-    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 tabular-nums">
-      <dt className="text-muted">All calls here</dt>
-      <dd>{duration(usage.time, elapsed)}</dd>
-      <dt className="text-muted">Direct cost</dt>
-      <dd>
-        {amount === null || amount === undefined
-          ? 'Unavailable'
-          : `Estimated ${money(amount)}${usage.costs.complete ? '' : ' (partial)'}`}
-      </dd>
-    </dl>
-  );
-}
-
-/** Usage is a side area like Inbox and Tasks: time and direct cost of the conversation. */
+/** Usage is a side area like Inbox and Tasks: the total price and its lines. */
 export function UsageArea({
   ports,
   id,
@@ -224,32 +119,10 @@ export function UsageArea({
   close: () => void;
 }) {
   const reading = useConversationUsage(ports, id, calling, revision);
-  const usage = reading.usage;
-  const elapsed = useElapsedSeconds(
-    ports.env,
-    usage?.time.active && !reading.failed ? reading.observedAt : undefined,
-  );
   return (
     <SideArea title="Usage" narrow={narrow} close={close}>
-      <div className="space-y-3 text-sm">
-        {usage && <UsageSummary usage={usage} />}
-        {reading.failed && (
-          <p className="text-muted">{usage ? 'Last available reading' : 'Unavailable'}</p>
-        )}
-        {/* Totals first; the individual items only on request. */}
-        <details className="group">
-          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-medium [&::-webkit-details-marker]:hidden">
-            Details
-          </summary>
-          {usage && <UsageTotals usage={usage} elapsed={elapsed} />}
-          <div
-            role="region"
-            aria-label="Usage breakdown"
-            className="text-muted focus-visible:outline-2 focus-visible:outline-accent"
-          >
-            <UsageDetails {...reading} />
-          </div>
-        </details>
+      <div className="space-y-2 text-sm">
+        <CostDetails {...reading} />
       </div>
     </SideArea>
   );
