@@ -62,6 +62,12 @@ estimate, and a delayed caption from an older answer can satisfy a wait. An
 accepted instruction does not guarantee audible speech. Recovery is deliberately
 one attempt per unanswered input, not an unbounded retry loop.
 
+The five-second reminder for an unanswered back-channel question and the
+eight-second reply watchdog share one recovery reservation per user turn.
+Whichever policy sends first prevents the other from sending for that turn,
+even if its transport result is rejected or uncertain. New local speech or
+provably later input timing permits a new reservation.
+
 ## Manual provider verification
 
 No paid service is part of the automated tests. On an approved candidate:

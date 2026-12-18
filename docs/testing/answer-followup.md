@@ -74,3 +74,8 @@ one short call, then inspect Usage for its actual cost. Do not run this as CI.
 Both immediate tool calls and their successful delivery evidence remain an open
 live check until observed with a real provider. Offline tests prove the reminder
 and tool path, not that a model will always obey an instruction.
+
+The question reminder and missing-reply watchdog share one local recovery
+reservation per user turn. A reminder already sent for that turn suppresses
+the eight-second watchdog. A watchdog instruction already sent suppresses a
+later reminder for the same turn. Transport acceptance never proves speech.
