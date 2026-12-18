@@ -14,6 +14,12 @@
 - Inbox entries become read at the revision the voice or text model accepts or retrieves through a tool, regardless of speaker settings or playback.
 - The inbox splits into **New** and **Read**, with the categories beneath and a count on each. The server filters before it pages (`readState=unread|read` on `GET /v1/inbox`), so a page is never empty while later pages match. `GET /v1/inbox/status` adds `counts` per category, and each number equals the fully loaded list. An entry you mark while it is open stays until you fold it. Earlier entries show as "Earlier item" in Read, and the conversation appears once per entry with its references under Details. A late change from a second device can still overwrite a newer one, as before.
 
+- `inbox_read` recap now lists only unread outcomes and open questions, newest first, independent of call-end times. Retrieving a preview marks that revision read, including entries marked unread manually. `total` reports the unread count; continue with `nextCursor` as `cursor` until null. The separate `olderUnread` block is gone. Use `history` for already-read entries and offset paging; recap list offsets are ignored. Exact details still use bounded text offsets.
+
+### Deprecated
+
+- `inbox_read.older_before` remains accepted as an alias for `cursor.resultsBefore`. Use `cursor` instead. Earliest removal: 2027-01-18 (UTC), after publishing this deprecation.
+
 ### Added
 
 - Long conversations open at their end. The browser reads the newest 50 entries first and loads older ones as you scroll up, without moving what you are reading. A search result or inbox link loads the entries around its place, with a button to load newer ones. The opening read now runs once, not twice: a conversation with 2,237 entries no longer costs 46 requests and 1.4 MB, and a long visible history no longer blocks the page while it renders. Export, downloads and the file list still read the whole conversation. `GET /v1/conversations/{id}` accepts `latest=true`, `before` and `around` and returns `previousCursor` while older entries exist. The existing `cursor` pages are unchanged, and there is no database change.

@@ -822,7 +822,7 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
       details: { answer: { text: corrected } },
     });
     expect(await app.tool('recap-again', 'inbox_read', inbox)).toMatchObject({
-      result: { results: { items: [{ id: taskId, preview: answer }] }, questions: { items: [] } },
+      result: { results: { items: [] }, questions: { items: [] } },
     });
     expect(runtime.store.conversations.inbox.preferences.state(fresh.message.id, 0)).toBe('read');
     expect(runtime.store.conversations.selected(app.options.cwd)).toBe(b);
@@ -942,7 +942,10 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
       expect(await app.tool('equal-questions', 'inbox_read', inbox)).toMatchObject({
         result: { questions: { nextOffset: null } },
       });
-      const open = await app.tool('same-questions-again', 'inbox_read', inbox);
+      const open = await app.tool('same-questions-again', 'inbox_read', {
+        ...inbox,
+        view: 'history',
+      });
       const items = (open.result as { questions: { items: { id: string; sourceRef: string }[] } })
         .questions.items;
       expect(

@@ -45,7 +45,7 @@ export class InboxPreferences {
     return (this.db.query('SELECT changes() AS total').get() as { total: number }).total;
   }
 
-  /** Marks a newer revision read. An existing choice for this or a later revision stays, unknown excepted. */
+  /** Marks a newer revision read. Retrieval also clears an explicit unread choice for this revision. */
   markRead(id: string, revision: number): boolean {
     this.db
       .query(
@@ -53,7 +53,7 @@ export class InboxPreferences {
       SELECT id,?,'read' FROM records WHERE id=?
         ON CONFLICT(record_id) DO UPDATE SET revision=excluded.revision,state='read'
         WHERE inbox_read_preferences.revision<excluded.revision
-          OR (inbox_read_preferences.revision=excluded.revision AND inbox_read_preferences.state='unknown')`,
+          OR (inbox_read_preferences.revision=excluded.revision AND inbox_read_preferences.state!='read')`,
       )
       .run(revision, id);
     return (this.db.query('SELECT changes() AS total').get() as { total: number }).total > 0;

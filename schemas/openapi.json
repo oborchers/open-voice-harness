@@ -18269,6 +18269,51 @@
               "notice_history"
             ]
           },
+          "cursor": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "resultsBefore": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              "questionsBefore": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "time": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  },
+                  "id": {
+                    "type": "string",
+                    "minLength": 30,
+                    "maxLength": 30
+                  }
+                },
+                "required": [
+                  "time",
+                  "id"
+                ]
+              }
+            },
+            "required": [
+              "resultsBefore",
+              "questionsBefore"
+            ],
+            "description": "Pass recap.nextCursor unchanged for the next unread page."
+          },
           "older_before": {
             "type": [
               "integer",
@@ -18276,7 +18321,9 @@
             ],
             "minimum": 1,
             "maximum": 9007199254740991,
-            "description": "For recap olderUnread continuation, pass its nextBefore revision. Use null or omit for the newest unread older results. Independent of offset."
+            "description": "Deprecated alias for cursor.resultsBefore. Accepted until at least 2027-01-18.",
+            "deprecated": true,
+            "x-sunset": "2027-01-18"
           },
           "offset": {
             "type": [
