@@ -1,12 +1,11 @@
 import { registerDom, unregisterDom } from './web-dom';
 import { afterAll, afterEach, expect, test } from 'bun:test';
+import { fakes } from './web-fakes';
 
 afterAll(unregisterDom);
 registerDom();
 const { act } = await import('react');
-const { createRoot } = await import('react-dom/client');
-const { Tooltip } = await import('radix-ui');
-const { IconButton } = await import('../../apps/web/ui/button');
+const { mountApp } = await import('../../apps/web/ui/mount');
 const { lastInputWasTouch } = await import('../../apps/web/ui/input-modality');
 let unmount = () => {};
 afterEach(async () => {
@@ -17,19 +16,18 @@ afterEach(async () => {
   document.body.innerHTML = '';
 });
 
+/** The first icon button with a tooltip, taken from the real app. */
 async function render() {
   document.body.innerHTML = '<div id="root"></div>';
   await act(async () => {
-    const root = createRoot(document.getElementById('root')!);
+    const root = mountApp(document, fakes().ports);
     unmount = () => root.unmount();
-    root.render(
-      <Tooltip.Provider>
-        <IconButton label="Full screen call">x</IconButton>
-      </Tooltip.Provider>,
-    );
     await Promise.resolve();
   });
-  return document.querySelector<HTMLButtonElement>('[aria-label="Full screen call"]')!;
+  for (let i = 0; i < 4; i++) await act(() => Bun.sleep(1));
+  return document.querySelector<HTMLButtonElement>(
+    'button[aria-label][data-state]:not([aria-haspopup])',
+  )!;
 }
 
 function press(pointerType: string) {
