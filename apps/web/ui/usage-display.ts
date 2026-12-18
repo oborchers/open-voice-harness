@@ -9,6 +9,19 @@ export function money(value: number): string {
   return value > 0 && value < 0.000001 ? `< ${usd.format(0.000001)}` : usd.format(value);
 }
 
+const usdRounded = new Intl.NumberFormat(undefined, {
+  style: 'currency',
+  currency: 'USD',
+  currencyDisplay: 'code',
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+/** An amount rounded to cents for an overview. A positive amount below one cent reads "< 0.01". */
+export function roundedMoney(value: number): string {
+  return value > 0 && value < 0.005 ? `< ${usdRounded.format(0.01)}` : usdRounded.format(value);
+}
+
 export const usageGaps: Record<string, string> = {
   connection_usage_pending: 'Connection usage pending until the call ends',
   final_connection_usage_unconfirmed: 'Final connection usage missing',
