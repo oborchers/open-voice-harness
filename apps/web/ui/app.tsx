@@ -193,6 +193,7 @@ function WorkspaceView({ ports, theme, ws, setupHint, finishAgents }: WorkspaceV
   const { auth, settings, inSettings, livePreferences, answerFeedback, answer, callView } =
     useWorkspaceView(ports, ws, panels);
   const { settingsStatus, notice, dock, activeConversation, fitted, workspace } = callView;
+  const { fullscreenView, fullscreenOpen } = callView;
   const side = useAreas({ ports, ws, panels, auth, activeConversation });
 
   return (
@@ -201,7 +202,7 @@ function WorkspaceView({ ports, theme, ws, setupHint, finishAgents }: WorkspaceV
       <div
         ref={workspace}
         className={`flex h-[var(--visible-height,100dvh)] overflow-hidden bg-bg text-ink ${fitted ? 'call-workspace fixed inset-x-0 top-[var(--visible-top,0px)]' : ''}`}
-        inert={inSettings}
+        inert={inSettings || fullscreenOpen}
       >
         <Navigation
           ports={ports}
@@ -217,6 +218,7 @@ function WorkspaceView({ ports, theme, ws, setupHint, finishAgents }: WorkspaceV
             areas={side.areas}
             moreButton={side.buttons.more}
             clock={callView.clock}
+            fullscreen={callView.fullscreen}
           />
           {!inSettings && notice}
           {setupHint}
@@ -235,6 +237,7 @@ function WorkspaceView({ ports, theme, ws, setupHint, finishAgents }: WorkspaceV
         />
         <DeleteDialog deletion={ws.deletion} confirm={ws.remove} close={ws.cancelDelete} />
       </div>
+      {!inSettings && fullscreenView}
       <WorkspaceSettings
         {...{
           ports,

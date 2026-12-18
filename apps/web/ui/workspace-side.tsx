@@ -104,6 +104,7 @@ export function WorkspaceHeader({
   areas,
   moreButton,
   clock,
+  fullscreen,
 }: {
   moreButton: RefObject<HTMLButtonElement | null>;
   ws: Workspace;
@@ -112,6 +113,7 @@ export function WorkspaceHeader({
   tasksButton: RefObject<HTMLButtonElement | null>;
   areas: HeaderAreas;
   clock: ReactNode;
+  fullscreen: HeaderProps['fullscreen'];
 }) {
   const { board } = ws;
   const running =
@@ -134,6 +136,7 @@ export function WorkspaceHeader({
       narrow={panels.narrow}
       moreButton={moreButton}
       clock={clock}
+      fullscreen={fullscreen}
       board={board}
       otherActivity={ws.activityElsewhere}
       context={viewedCallContext(ws)}
