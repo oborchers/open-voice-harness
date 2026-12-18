@@ -1,3 +1,4 @@
+import { markInboxRead } from './model-inbox-read';
 import { conversationId } from './backend-contracts';
 import { InputError, parseId, textPage } from './contracts';
 import type {
@@ -14,6 +15,10 @@ type Question = ReturnType<InboxRows['questions']>[number];
 type Outcome = ReturnType<InboxRows['outcomes']>[number];
 type Notice = ReturnType<InboxRows['notices']>[number];
 type Item = Question | Outcome | Notice;
+
+function revision(item: Item) {
+  return { id: item.id, revision: 'sequence' in item ? item.sequence : 0 };
+}
 
 function describe(item: Item) {
   const { id, sessionId, title, originCreatedAt, time, source } = item;
@@ -68,7 +73,9 @@ export class ProjectInbox {
         { ...lookup, reader: 'model' },
         topic?.trim() || undefined,
       );
-      return id ? this.detail(items[0], start) : { asOf, ...page(items, start) };
+      if (id) return this.detail(items[0], start);
+      this.markPage(items);
+      return { asOf, ...page(items, start) };
     }
     return this.recap(lookup, start, context);
   }
@@ -81,8 +88,10 @@ export class ProjectInbox {
     const { store } = this.messages.ports;
     const questions = store.conversations.inbox.questions(lookup);
     const results = store.conversations.inbox.outcomes(lookup);
-    if (!lookup.id)
+    if (!lookup.id) {
+      this.markPage(results, questions);
       return { asOf: lookup.now, results: page(results, start), questions: page(questions, start) };
+    }
     const item = questions[0] ?? results[0];
     const detail = this.detail(item, start);
     if (!item || !('kind' in item)) return detail;
@@ -100,11 +109,21 @@ export class ProjectInbox {
     return { id, now, offset, history, session, folder: store.session(session).folder };
   }
 
+  private markPage(...pages: Item[][]) {
+    const { store, sessionId } = this.messages.ports;
+    markInboxRead(
+      store,
+      sessionId,
+      pages.flatMap((items) => items.slice(0, inboxPageSize).map(revision)),
+    );
+  }
+
   private detail(item: Item | undefined, offset: number) {
     if (!item) return { available: false, error: 'Inbox source is unavailable for this view' };
-    const { store } = this.messages.ports;
+    const { store, sessionId } = this.messages.ports;
     const value = inboxDetailText(store, item);
     const { text, end } = textPage(value, offset, 4000);
+    markInboxRead(store, sessionId, [revision(item)]);
     return {
       available: true,
       ...describe(item),

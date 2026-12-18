@@ -110,3 +110,5 @@ export type { UsageOwner, UsageMeasure } from './usage-ledger';
 export { OperatorInbox } from './operator-inbox';
 
 export { parseInboxReadChange } from './validation';
+
+export { markInboxRead } from './model-inbox-read';

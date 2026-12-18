@@ -1,7 +1,6 @@
 import { expect, test } from 'bun:test';
-import { conversationId, OperatorInbox } from '@ovh/core';
+import { conversationId, externalEnvelope, OperatorInbox } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
-import type { TranscriptInput } from '@ovh/core/contracts';
 import { messagesFixture } from './messages-fixture';
 
 function fixture() {
@@ -22,333 +21,164 @@ function fixture() {
     },
   };
   f.store.putRecord(task);
-  const say = (input: Partial<TranscriptInput> & Pick<TranscriptInput, 'role' | 'origin'>) =>
-    f.store.transcript(f.sessionId, {
-      hearing: input.role === 'user' ? 'received' : 'uncertain',
-      text: 'text',
-      ...input,
-    });
-  const retrieve = (
-    result: 'completed' | 'failed' = 'completed',
-    detail: string = JSON.stringify({ task_id: taskId }),
-    tool = 'agent_result',
-  ) => {
-    const toolEvent = {
-      kind: 'tool_call' as const,
-      callId: parseId('call', f.ids.next('call')),
-      source: 'Runtime',
-      tool,
-      state: 'running' as const,
-      detail,
-    };
-    f.store.transcript(f.sessionId, {
-      role: 'agent',
-      origin: 'agent',
-      hearing: 'received',
-      text: '',
-      toolEvent,
-    });
-    f.store.transcript(f.sessionId, {
-      role: 'agent',
-      origin: 'agent',
-      hearing: 'received',
-      text: '',
-      toolEvent: { ...toolEvent, kind: 'tool_result', state: result },
-    });
-  };
   const read = () => inbox.page('result', null).items[0]!.readState;
-  const settleSpoken = (outcome: 'uncertain' | 'interrupted', speak: boolean) => {
-    const item = f.delivery.take('pause')!;
-    f.delivery.settle(item.attemptId, { outcome: 'accepted' });
-    if (speak) say({ role: 'assistant', origin: 'voice' });
-    f.delivery.settle(item.attemptId, { outcome });
-  };
-  return { ...f, inbox, taskId, task, say, retrieve, read, settleSpoken };
+  return { ...f, inbox, taskId, task, read };
 }
 
-for (const outcome of ['uncertain', 'interrupted'] as const) {
-  test(`a spoken result that began playing is read when delivery ends ${outcome}`, () => {
-    const f = fixture();
-    try {
-      expect(f.read()).toBe('unread');
-      const start = f.store.watermark();
-      f.settleSpoken(outcome, true);
-      expect(f.read()).toBe('read');
-      expect(f.inbox.status()).toMatchObject({ unreadCount: 0 });
-      expect(f.store.events(start).some((event) => event.type === 'inbox.changed')).toBe(true);
-    } finally {
-      f.close();
-    }
+function toolReplyFixture() {
+  const f = messagesFixture();
+  const inbox = new OperatorInbox(f.store, '/test', f.time.clock);
+  const id = parseId('call', f.ids.next('call'));
+  const time = f.clock.now();
+  f.store.putRecord({
+    id,
+    sessionId: f.sessionId,
+    state: 'succeeded',
+    data: {
+      scope: 'live:1',
+      providerCallId: 'original',
+      providerGen: 1,
+      name: 'ask_session',
+      input: {},
+      remoteTask: {
+        server: 'fixture',
+        endpoint: 'fixture',
+        account: 'fixture',
+        tool: 'ask_session',
+        state: 'completed',
+        taskId: 'remote-task',
+        createdAt: time,
+        result: { text: 'The other session answered.' },
+      },
+    },
   });
+  const notify = (state: 'completed' | 'input_required', text: string) =>
+    f.messages.toolResult(
+      'fixture',
+      externalEnvelope(f.store, f.sessionId, {
+        id,
+        kind: 'tool_result',
+        source: 'fixture',
+        time,
+        text,
+      }),
+      { kind: 'task_reply', state, source: 'fixture', tool: 'ask_session', callId: id },
+    );
+  const read = () => inbox.page('result', null).items[0]!.readState;
+  return { ...f, inbox, notify, read };
 }
 
-test('a spoken result whose playback never began stays unread', () => {
-  const f = fixture();
+test('a remote tool reply is read on model acceptance with the speaker off', () => {
+  const f = toolReplyFixture();
   try {
-    f.settleSpoken('uncertain', false);
+    f.notify('completed', 'The other session answered.');
+    const item = f.delivery.take('pause')!;
+    f.store.voice.setSound(f.sessionId, true);
     expect(f.read()).toBe('unread');
-    expect(f.inbox.status()).toMatchObject({ unreadCount: 1 });
+    const start = f.store.watermark();
+    f.delivery.settle(item.attemptId, { outcome: 'accepted' });
+    expect(f.read()).toBe('read');
+    expect(f.inbox.status().unreadCount).toBe(0);
+    expect(f.store.events(start).some((event) => event.type === 'inbox.changed')).toBe(true);
+    f.delivery.settle(item.attemptId, { outcome: 'interrupted' });
+    expect(f.read()).toBe('read');
   } finally {
     f.close();
   }
 });
 
-test('a silent notice and a refused injection do not mark the result', () => {
+test('a remote tool reply sent to the transport without model acceptance stays unread', () => {
+  const f = toolReplyFixture();
+  try {
+    f.notify('completed', 'The other session answered.');
+    const item = f.delivery.take('pause')!;
+    f.delivery.settle(item.attemptId, { outcome: 'transportAccepted' });
+    expect(f.read()).toBe('unread');
+  } finally {
+    f.close();
+  }
+});
+
+test('accepting a request for input leaves a later reply to the same call unread', () => {
+  const f = toolReplyFixture();
+  try {
+    f.notify('input_required', 'The other session needs input.');
+    const item = f.delivery.take('pause')!;
+    f.notify('completed', 'The other session answered.');
+    f.delivery.settle(item.attemptId, { outcome: 'accepted' });
+    expect(f.read()).toBe('unread');
+  } finally {
+    f.close();
+  }
+});
+
+test('accepting an older agent notice leaves the newer result unread', () => {
   const f = fixture();
   try {
     const item = f.delivery.take('pause')!;
-    f.say({ role: 'assistant', origin: 'voice' });
-    f.delivery.settle(item.attemptId, { outcome: 'uncertain' });
-    expect(f.read()).toBe('unread');
-  } finally {
-    f.close();
-  }
-});
-
-test('a new revision of the result is unread again', () => {
-  const f = fixture();
-  try {
-    f.settleSpoken('uncertain', true);
-    expect(f.read()).toBe('read');
-    f.store.putRecord({ ...f.task, data: { ...f.task.data, output: 'Second run' } });
+    const original = f.inbox.page('result', null).items[0]!;
     f.store.transcript(f.sessionId, {
       role: 'agent',
       origin: 'agent',
       hearing: 'uncertain',
-      text: 'Second run',
       taskId: f.taskId,
+      text: 'Updated',
       toolEvent: { kind: 'agent_result', tool: 'agent_submit', state: 'completed' },
     });
-    expect(f.read()).toBe('unread');
-    expect(f.inbox.status()).toMatchObject({ unreadCount: 1 });
+    f.delivery.settle(item.attemptId, { outcome: 'accepted' });
+    const updated = f.inbox.page('result', null).items[0]!;
+    expect(updated.readRevision).toBeGreaterThan(original.readRevision!);
+    expect(updated.readState).toBe('unread');
+    expect(f.store.conversations.inbox.preferences.state(original.id, original.readRevision!)).toBe(
+      'read',
+    );
   } finally {
     f.close();
   }
 });
 
-test('reading never overrides a choice made for the same revision', () => {
+test('model acceptance does not override a manual preference for the same revision', () => {
   const f = fixture();
   try {
-    const item = f.inbox.page('result', null).items[0]!;
-    const change = (readState: 'read' | 'unread') =>
-      f.inbox.setRead(item.id, { readState, readRevision: item.readRevision! });
-    change('read');
-    change('unread');
-    f.settleSpoken('uncertain', true);
-    expect(f.read()).toBe('unread');
-  } finally {
-    f.close();
-  }
-});
-
-test('an answer after retrieving the result marks it read, a bare retrieval does not', () => {
-  const f = fixture();
-  try {
-    f.say({ role: 'user', origin: 'voice' });
-    f.retrieve();
-    expect(f.read()).toBe('unread');
-    f.say({ role: 'assistant', origin: 'voice', text: 'Hier das Ergebnis' });
-    expect(f.read()).toBe('read');
-    expect(f.inbox.status()).toMatchObject({ unreadCount: 0 });
-  } finally {
-    f.close();
-  }
-});
-
-test('a typed answer marks the retrieved result read, a later unrelated answer does not repeat it', () => {
-  const f = fixture();
-  try {
-    f.retrieve();
-    f.say({ role: 'assistant', origin: 'typed', hearing: 'received' });
-    expect(f.read()).toBe('read');
-    const item = f.inbox.page('result', null).items[0]!;
-    f.inbox.setRead(item.id, { readState: 'unread', readRevision: item.readRevision! });
-    f.say({ role: 'assistant', origin: 'voice' });
-    expect(f.read()).toBe('unread');
-  } finally {
-    f.close();
-  }
-});
-
-test('a user turn between retrieval and answer keeps the result unread', () => {
-  const f = fixture();
-  try {
-    f.retrieve();
-    f.say({ role: 'user', origin: 'voice' });
-    f.say({ role: 'assistant', origin: 'voice' });
-    expect(f.read()).toBe('unread');
-  } finally {
-    f.close();
-  }
-});
-
-test('a failed retrieval does not mark the result read', () => {
-  const f = fixture();
-  try {
-    f.retrieve('failed');
-    f.say({ role: 'assistant', origin: 'voice', text: 'Der Abruf ist fehlgeschlagen' });
-    expect(f.read()).toBe('unread');
-  } finally {
-    f.close();
-  }
-});
-
-test('an earlier unknown status becomes read when the same revision is delivered', () => {
-  const f = fixture();
-  try {
-    const item = f.inbox.page('result', null).items[0]!;
-    f.db
-      .query("INSERT INTO inbox_read_preferences(record_id,revision,state) VALUES(?,?,'unknown')")
-      .run(item.id, item.readRevision!);
-    expect(f.read()).toBe('unknown');
-    f.settleSpoken('uncertain', true);
-    expect(f.read()).toBe('read');
-  } finally {
-    f.close();
-  }
-});
-
-test('retrievals with unusable input or another tool never mark a result', () => {
-  const f = fixture();
-  try {
-    f.retrieve('completed', 'not json');
-    f.retrieve('completed', JSON.stringify({ task_id: 7 }));
-    f.retrieve('completed', JSON.stringify({ task_id: 'task_nope' }));
-    f.retrieve('completed', JSON.stringify({ task_id: f.taskId }), 'agent_status');
-    f.retrieve('completed', JSON.stringify({ task_id: parseId('task', f.ids.next('task')) }));
-    f.say({ role: 'assistant', origin: 'voice' });
-    expect(f.read()).toBe('unread');
-  } finally {
-    f.close();
-  }
-});
-
-test('an answer to the first turn without earlier entries marks nothing', () => {
-  const f = fixture();
-  try {
-    f.say({ role: 'assistant', origin: 'typed', hearing: 'received' });
-    expect(f.read()).toBe('unread');
-  } finally {
-    f.close();
-  }
-});
-
-test('a retrieval followed by many tool entries is still linked, but not beyond the search window', () => {
-  for (const [count, expected] of [
-    [25, 'read'],
-    [70, 'unread'],
-  ] as const) {
-    const f = fixture();
-    try {
-      f.retrieve();
-      for (let i = 0; i < count; i++) f.retrieve('completed', '{}', 'agent_list');
-      f.say({ role: 'assistant', origin: 'voice' });
-      expect(f.read()).toBe(expected);
-    } finally {
-      f.close();
-    }
-  }
-});
-
-test('a spoken result stays unread while the sound is off, however delivery ends', () => {
-  for (const outcome of ['uncertain', 'interrupted'] as const) {
-    const f = fixture();
-    try {
-      f.store.resultReading.setSound(f.sessionId, true);
-      f.settleSpoken(outcome, true);
-      expect(f.read()).toBe('unread');
-      expect(f.inbox.status()).toMatchObject({ unreadCount: 1 });
-    } finally {
-      f.close();
-    }
-  }
-});
-
-test('turning the sound on in the middle of a spoken result does not make it read', () => {
-  const f = fixture();
-  try {
+    const original = f.inbox.page('result', null).items[0]!;
+    f.inbox.setRead(original.id, { readState: 'read', readRevision: original.readRevision! });
+    f.inbox.setRead(original.id, { readState: 'unread', readRevision: original.readRevision! });
     const item = f.delivery.take('pause')!;
     f.delivery.settle(item.attemptId, { outcome: 'accepted' });
-    f.time.advance(1000);
-    f.store.resultReading.setSound(f.sessionId, true);
-    f.time.advance(1000);
-    f.store.resultReading.setSound(f.sessionId, false);
-    f.time.advance(1000);
-    f.say({ role: 'assistant', origin: 'voice' });
-    f.delivery.settle(item.attemptId, { outcome: 'uncertain' });
     expect(f.read()).toBe('unread');
   } finally {
     f.close();
   }
 });
 
-test('a spoken result is read when the sound was on again before the delivery began', () => {
-  const f = fixture();
+test('an accepted silent notice is read without a response from the assistant', () => {
+  const f = messagesFixture();
   try {
-    f.store.resultReading.setSound(f.sessionId, true);
-    f.time.advance(1000);
-    f.store.resultReading.setSound(f.sessionId, false);
-    f.time.advance(1000);
-    f.settleSpoken('uncertain', true);
-    expect(f.read()).toBe('read');
+    const inbox = new OperatorInbox(f.store, '/test', f.clock);
+    const notice = f.messages.notify({ sender: 'worker', priority: 'silent', text: 'An update.' });
+    const item = f.delivery.take('silent')!;
+    expect(inbox.detail(notice.message.id, 0)?.item.readState).toBe('unread');
+    f.delivery.settle(item.attemptId, { outcome: 'accepted' });
+    expect(inbox.detail(notice.message.id, 0)?.item.readState).toBe('read');
   } finally {
     f.close();
   }
 });
 
-test('an answer after retrieving the result does not mark it read while the sound is off', () => {
-  const f = fixture();
+test('an accepted question becomes read and remains open', () => {
+  const f = messagesFixture();
   try {
-    f.say({ role: 'user', origin: 'voice' });
-    f.retrieve();
-    f.store.resultReading.setSound(f.sessionId, true);
-    f.say({ role: 'assistant', origin: 'voice', text: 'Hier das Ergebnis' });
-    expect(f.read()).toBe('unread');
-    expect(f.inbox.status()).toMatchObject({ unreadCount: 1 });
-  } finally {
-    f.close();
-  }
-});
-
-test('sound turned on after a retrieval does not make the answer read, a later retrieval does', () => {
-  const f = fixture();
-  try {
-    f.store.resultReading.setSound(f.sessionId, true);
-    f.time.advance(1000);
-    f.retrieve();
-    f.time.advance(1000);
-    f.store.resultReading.setSound(f.sessionId, false);
-    f.say({ role: 'assistant', origin: 'voice' });
-    expect(f.read()).toBe('unread');
-    f.time.advance(1000);
-    f.say({ role: 'user', origin: 'voice' });
-    f.retrieve();
-    f.say({ role: 'assistant', origin: 'voice' });
-    expect(f.read()).toBe('read');
-  } finally {
-    f.close();
-  }
-});
-
-test('a typed answer marks the result read with the sound off, because it appears on screen', () => {
-  const f = fixture();
-  try {
-    f.store.resultReading.setSound(f.sessionId, true);
-    f.retrieve();
-    f.say({ role: 'assistant', origin: 'typed', hearing: 'received' });
-    expect(f.read()).toBe('read');
-  } finally {
-    f.close();
-  }
-});
-
-test('a new call starts with the sound on', () => {
-  const f = fixture();
-  try {
-    f.store.resultReading.setSound(f.sessionId, true);
-    f.store.resultReading.resetSound(f.sessionId);
-    f.settleSpoken('uncertain', true);
-    expect(f.read()).toBe('read');
+    const inbox = new OperatorInbox(f.store, '/test', f.clock);
+    const question = f.messages.ask({
+      sender: 'worker',
+      question: 'Continue?',
+      idempotency_key: 'ask',
+    });
+    const item = f.delivery.take('pause')!;
+    expect(inbox.detail(question.message.id, 0)?.item.readState).toBe('unread');
+    f.delivery.settle(item.attemptId, { outcome: 'accepted' });
+    expect(inbox.detail(question.message.id, 0)?.item.readState).toBe('read');
+    expect(f.inputs.list()).toHaveLength(1);
   } finally {
     f.close();
   }

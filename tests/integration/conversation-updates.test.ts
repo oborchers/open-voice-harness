@@ -725,6 +725,8 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
       },
     });
     expect(JSON.stringify(recap)).not.toContain('Old progress');
+    expect(runtime.store.conversations.inbox.preferences.state(fresh.message.id, 0)).toBe('read');
+    expect(runtime.store.record(fresh.message.id)?.state).toBe('queued');
     const spoken = 'The tests passed. One question is still open.';
     app.playRecap(spoken);
     await until(() => runtime.store.conversations.history(b).some(({ text }) => text === spoken));
@@ -822,7 +824,7 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
     expect(await app.tool('recap-again', 'inbox_read', inbox)).toMatchObject({
       result: { results: { items: [{ id: taskId, preview: answer }] }, questions: { items: [] } },
     });
-    expect(runtime.store.conversations.inbox.preferences.state(fresh.message.id, 0)).toBe('unread');
+    expect(runtime.store.conversations.inbox.preferences.state(fresh.message.id, 0)).toBe('read');
     expect(runtime.store.conversations.selected(app.options.cwd)).toBe(b);
     expect(runtime.store.conversations.get(app.options.cwd, conversationId(a))).toMatchObject({
       archived: true,
@@ -866,9 +868,13 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
       const notice = { sender: 'Planner', priority: 'silent', expires_in: 3600 };
       const privateText = 'Private stop: railway depot.';
       const unrelatedText = 'Recipe: add juniper berries.';
-      await send(app, 'notify', { ...notice, text: privateText });
-      await send(app, 'notify', { ...notice, shared_topic: 'recipes', text: unrelatedText });
-      await send(app, 'notify', {
+      const privateNotice = await send(app, 'notify', { ...notice, text: privateText });
+      const unrelated = await send(app, 'notify', {
+        ...notice,
+        shared_topic: 'recipes',
+        text: unrelatedText,
+      });
+      const previous = await send(app, 'notify', {
         ...notice,
         shared_topic: 'location',
         key: 'city',
@@ -908,9 +914,10 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
       for (const text of [privateText, unrelatedText, 'Today in Bonn.', question])
         expect(JSON.stringify(result)).not.toContain(text);
       expect(app.runtime.store.record(secondQuestion.message.id)?.state).toBe('queued');
-      expect(app.runtime.store.conversations.inbox.preferences.state(current.message.id, 0)).toBe(
-        'unread',
-      );
+      const { preferences } = app.runtime.store.conversations.inbox;
+      expect(preferences.state(current.message.id, 0)).toBe('read');
+      for (const omitted of [privateNotice, unrelated, previous])
+        expect(preferences.state(omitted.message.id, 0)).toBe('unread');
 
       now += 86_400_000;
       app.user('What should I do today?');

@@ -239,7 +239,7 @@ test('a turn that played with the sound off, now or at any time, is never confir
     const f = fixture();
     const sound = (off: boolean) => {
       f.time.advance(1);
-      f.store.resultReading.setSound(f.id, off);
+      f.store.voice.setSound(f.id, off);
       f.time.advance(1);
     };
     f.append();
@@ -260,9 +260,9 @@ test('a turn that played with the sound off, now or at any time, is never confir
 test('a turn after the sound is on again is confirmed as played', () => {
   const f = fixture();
   f.append();
-  f.store.resultReading.setSound(f.id, true);
+  f.store.voice.setSound(f.id, true);
   f.time.advance(1);
-  f.store.resultReading.setSound(f.id, false);
+  f.store.voice.setSound(f.id, false);
   f.time.advance(1);
   f.playback.audio(f.session);
   f.playback.turn(f.turn);
