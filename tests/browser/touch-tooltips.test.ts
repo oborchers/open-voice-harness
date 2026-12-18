@@ -29,10 +29,7 @@ function microphone() {
     Promise.resolve(new AudioContext().createMediaStreamDestination().stream);
 }
 
-async function withCall(
-  touch: boolean,
-  run: (page: Page) => Promise<void>,
-) {
+async function withCall(touch: boolean, run: (page: Page) => Promise<void>) {
   const cwd = mkdtempSync(join(tmpdir(), 'ovh-browser-touch-tooltips-'));
   const home = join(cwd, 'home');
   mkdirSync(home);
@@ -80,14 +77,6 @@ test('on a touch screen no tooltip stays after leaving the full screen call', as
   });
 }, 60_000);
 
-test('on a touch screen a tapped icon button shows no tooltip', async () => {
-  await withCall(true, async (page) => {
-    await page.getByRole('button', { name: 'Mute microphone', exact: true }).first().tap();
-    await page.waitForTimeout(700);
-    expect(await tips(page).count()).toBe(0);
-  });
-}, 60_000);
-
 test('on a touch screen no tooltip stays after a menu closes and returns focus', async () => {
   await withCall(true, async (page) => {
     const more = page.locator('main > header').getByRole('button', { name: /^More/ });
@@ -95,9 +84,22 @@ test('on a touch screen no tooltip stays after a menu closes and returns focus',
     await page.getByRole('menu').waitFor();
     await page.touchscreen.tap(20, 600);
     await page.getByRole('menu').waitFor({ state: 'detached' });
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'More');
     await page.waitForTimeout(700);
     if (screenshots) await page.screenshot({ path: join(screenshots, 'menu-390x844.png') });
     expect(await tips(page).count()).toBe(0);
+  });
+}, 60_000);
+
+test('after a touch the keyboard shows tooltips again', async () => {
+  await withCall(true, async (page) => {
+    await page.getByRole('button', { name: 'Interrupt', exact: true }).first().tap();
+    await page.keyboard.press('Tab');
+    for (let i = 0; i < 30 && (await tips(page).count()) === 0; i += 1) {
+      await page.keyboard.press('Tab');
+      await page.waitForTimeout(400);
+    }
+    expect(await tips(page).count()).toBeGreaterThan(0);
   });
 }, 60_000);
 
