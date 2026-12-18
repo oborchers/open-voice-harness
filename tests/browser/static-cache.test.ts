@@ -46,6 +46,14 @@ test('opening the same page after an update fetches the new build despite a warm
   }
 });
 
+async function activeCall(page: Page) {
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll('button')].some(
+      (button) => button.getAttribute('aria-label') === 'Mute microphone' && !button.disabled,
+    ),
+  );
+}
+
 async function voiceDownloaded(page: Page) {
   await page.waitForFunction(
     () =>
@@ -153,10 +161,7 @@ for (const stale of [false, true]) {
       await requested;
       await page.getByRole('button', { name: 'End call', exact: true }).waitFor();
       release();
-      await page
-        .getByRole('region', { name: 'Current call' })
-        .getByText('Listening', { exact: true })
-        .waitFor();
+      await activeCall(page);
       if (stale) {
         for (const suffix of ['.onnx', '.wasm', '.mjs', '/earcons/ready.wav'])
           expect(responses.map((response) => response.path).join('\n')).toContain(suffix);
@@ -196,10 +201,7 @@ test('focusing the call action warms voice before the deferred download and a ca
     );
     await call.click();
     await page.getByRole('button', { name: 'End call', exact: true }).waitFor();
-    await page
-      .getByRole('region', { name: 'Current call' })
-      .getByText('Listening', { exact: true })
-      .waitFor();
+    await activeCall(page);
     await page.getByRole('button', { name: 'End call', exact: true }).click();
   } finally {
     await browser.close();
