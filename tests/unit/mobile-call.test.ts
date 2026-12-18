@@ -138,6 +138,8 @@ test('iPhone call metadata, native actions and screen lock follow the active cal
   f.handlers.get('hangup')?.();
   expect(controls).toEqual(['returned', 'returned', 'returned', 'mute', 'finish']);
   mobile.update({ phase: 'ending', status: 'ended' });
+  expect(f.session.type).toBe('play-and-record');
+  mobile.update({ phase: 'idle', status: 'ended' });
   expect(f.session.type).toBe('auto');
   expect(f.handlers.get('hangup')).toBeNull();
   expect(f.media.metadata).toBeNull();
@@ -166,6 +168,8 @@ test.each(['returns undefined', 'throws synchronously'])(
     expect(f.media.playbackState).toBe('playing');
     expect(f.locks).toHaveLength(1);
     mobile.update({ phase: 'ending', status: 'ended' });
+    expect(f.session.type).toBe('play-and-record');
+    mobile.update({ phase: 'idle', status: 'ended' });
 
     expect(f.microphone).toEqual([true, false]);
     expect(f.session.type).toBe('auto');

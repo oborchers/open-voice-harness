@@ -665,3 +665,84 @@ test('another signed-in browser can see and end exactly the call on the phone', 
     for (const close of fixture.cleanup) await close();
   }
 }, 30_000);
+
+test('End keeps the phone audio session until the hangup sound finishes naturally', async () => {
+  const fixture = callFixture();
+  try {
+    const browser = await chromium.launch();
+    fixture.cleanup.unshift(() => browser.close());
+    const phone = await phonePage(browser, fixture.url);
+    await phone.addInitScript(() => {
+      const events: { kind: string; type: string; time: number; duration?: number }[] = [];
+      let type = 'auto';
+      let ending = false;
+      const record = (kind: string, duration?: number) => {
+        if (ending) events.push({ kind, type, time: performance.now(), duration });
+      };
+      Object.defineProperty(navigator, 'audioSession', {
+        value: new (class extends EventTarget {
+          state = 'active';
+          get type() {
+            return type;
+          }
+          set type(value: string) {
+            type = value;
+            record('session');
+          }
+        })(),
+      });
+      const create = AudioContext.prototype.createBufferSource;
+      AudioContext.prototype.createBufferSource = function () {
+        const source = create.call(this);
+        const start = source.start.bind(source);
+        source.addEventListener('ended', () => record('ended'));
+        source.start = (...args) => {
+          record('start', source.buffer?.duration);
+          start(...args);
+        };
+        return source;
+      };
+      const close = AudioContext.prototype.close;
+      AudioContext.prototype.close = function () {
+        record('close');
+        return close.call(this);
+      };
+      Object.assign(window, {
+        hangupProbe: {
+          events,
+          begin: () => {
+            ending = true;
+          },
+        },
+      });
+    });
+    await phone.reload();
+    await phone.getByRole('button', { name: 'Start conversation', exact: true }).tap();
+    await banner(phone).getByText('Listening', { exact: true }).waitFor();
+    // Let the ready sound finish so its ended event cannot count as hangup completion.
+    await phone.waitForTimeout(3000);
+    await phone.evaluate(() =>
+      (window as unknown as { hangupProbe: { begin(): void } }).hangupProbe.begin(),
+    );
+    await banner(phone).getByRole('button', { name: 'End call', exact: true }).tap();
+    await phone.getByRole('button', { name: 'Start call', exact: true }).waitFor();
+    const events = await phone.evaluate(
+      () =>
+        (
+          window as unknown as {
+            hangupProbe: {
+              events: { kind: string; type: string; time: number; duration?: number }[];
+            };
+          }
+        ).hangupProbe.events,
+    );
+    expect(events.map(({ kind }) => kind)).toEqual(['start', 'ended', 'close', 'session']);
+    expect(events[0]!.type).toBe('play-and-record');
+    expect(events[1]!.type).toBe('play-and-record');
+    expect(events[1]!.time - events[0]!.time).toBeGreaterThan(events[0]!.duration! * 1000 - 100);
+    expect(events[3]!.type).toBe('auto');
+    expect(await status(phone)).toBeNull();
+  } finally {
+    for (const close of fixture.cleanup) await close();
+  }
+}, 25_000);
