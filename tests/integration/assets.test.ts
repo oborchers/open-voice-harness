@@ -4,6 +4,57 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { voiceAssets } from '../../scripts/web-build';
 import { webAsset } from '../../packages/server/src/platform/assets';
+import { browserAssets } from '../../packages/server/src/bootstrap/browser';
+import type { BrowserAuth } from '../../packages/server/src/ingress/browser-auth';
+
+test('only current versioned public files are immutable, including with browser authentication', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'ovh-cache-'));
+  const version = 'a'.repeat(64);
+  try {
+    writeFileSync(join(root, 'meta.json'), JSON.stringify({ sourceVersion: version }));
+    writeFileSync(join(root, 'client.js'), 'public build');
+    writeFileSync(join(root, 'index.html'), 'current page');
+    const request = (path: string) => new Request(`http://localhost${path}`);
+    const cached = await webAsset(request(`/assets/${version}/client.js`), root);
+    expect(await cached?.text()).toBe('public build');
+    expect(cached?.headers.get('cache-control')).toBe('private, max-age=31536000, immutable');
+    for (const path of ['/', '/index.html', '/client.js'])
+      expect((await webAsset(request(path), root))?.headers.get('cache-control')).toBe('no-store');
+    for (const name of ['index.html', 'meta.json', '../index.html', 'private.json'])
+      expect(await webAsset(request(`/assets/${version}/${name}`), root)).toBeUndefined();
+    writeFileSync(join(root, 'meta.json'), JSON.stringify({ sourceVersion: 'b'.repeat(64) }));
+    writeFileSync(join(root, 'client.js'), 'updated public build');
+    const stale = await webAsset(request(`/assets/${version}/client.js`), root);
+    expect(await stale?.text()).toBe('updated public build');
+    expect(stale?.headers.get('cache-control')).toBe('no-store');
+    const auth = {} as BrowserAuth;
+    const serve = browserAssets(auth);
+    const metadata = (await Bun.file('dist/web/meta.json').json()) as { sourceVersion: string };
+    expect(
+      (await serve(request(`/assets/${metadata.sourceVersion}/client.js`)))?.headers.get(
+        'cache-control',
+      ),
+    ).toContain('immutable');
+    expect((await serve(request('/')))?.headers.get('cache-control')).toBe('no-store');
+    for (const name of [
+      'worklet.js',
+      'vad/silero_vad_v6.3.onnx',
+      'ort/ort-wasm-simd-threaded.mjs',
+      'ort/ort-wasm-simd-threaded.wasm',
+      'earcons/ready.wav',
+    ]) {
+      const old = await serve(request(`/assets/${version}/${name}`));
+      expect(old?.status).toBe(200);
+      expect(old?.headers.get('cache-control')).toBe('no-store');
+    }
+    const custom = browserAssets(auth, () => new Response('private sound'));
+    expect((await custom(request('/earcons/custom/sound.wav')))?.headers.get('cache-control')).toBe(
+      'no-store',
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 test('static surface serves exact local bytes and refuses arbitrary paths or missing builds', async () => {
   const root = mkdtempSync(join(tmpdir(), 'ovh-assets-'));

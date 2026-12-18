@@ -8,6 +8,7 @@ import type { DeviceEvents, DeviceState, VoiceDevice } from '../client/ports';
 import { duckingDecision } from './ducking-devices';
 import { Earcons } from './earcons';
 import type { AudioAsset } from './earcons';
+import { assetURL, audioAsset } from './assets';
 import { loadSilero } from './model';
 import { RtcMedia, rtcEnvironment } from './rtc';
 import { browserHearingPcm } from './hearing-capture';
@@ -51,11 +52,7 @@ export const deviceEnvironment: DeviceEnvironment = {
       channelCountMode: 'explicit',
     }),
   model: loadSilero,
-  async asset(path) {
-    const response = await fetch(path);
-    if (!response.ok) throw new Error('Audio asset unavailable');
-    return response.arrayBuffer();
-  },
+  asset: audioAsset,
 };
 export class BrowserDevice implements VoiceDevice {
   private readonly context: AudioContext;
@@ -116,7 +113,7 @@ export class BrowserDevice implements VoiceDevice {
     }
     if (this.closed) return;
     await Promise.all([
-      this.context.audioWorklet.addModule('/worklet.js'),
+      this.context.audioWorklet.addModule(assetURL('/worklet.js')),
       this.environment.audioOutput ? this.routeContext() : undefined,
     ]);
     if (this.closed) return;
