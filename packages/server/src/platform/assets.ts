@@ -21,23 +21,31 @@ async function compressedAsset(request: Request, name: string, directory: URL) {
   if (await file.exists()) return file;
 }
 
-/** A fixed asset surface. No arbitrary file paths are exposed through HTTP. */
-export async function webAsset(request: Request, root?: string): Promise<Response | undefined> {
-  if (request.method !== 'GET') return undefined;
-  const path = new URL(request.url).pathname;
+async function requestedAsset(path: string, directory: URL) {
   const view =
     path === '/' ||
     /^\/settings(\/[a-z-]+)?$/.test(path) ||
     /^\/c\/[A-Za-z0-9_-]{1,64}$/.test(path);
   const versioned = /^\/assets\/([a-f0-9]{64})\/(.+)$/.exec(path);
-  const directory = pathToFileURL(`${root ?? webRoot().directory}/`);
   if (versioned) {
     const stamp = Bun.file(new URL('meta.json', directory));
     if (!(await stamp.exists())) return undefined;
     const metadata = (await stamp.json()) as { sourceVersion: string };
     if (versioned[1] !== metadata.sourceVersion || versioned[2] === 'index.html') return undefined;
   }
-  const name = view ? 'index.html' : (versioned?.[2] ?? path.slice(1));
+  return {
+    name: view ? 'index.html' : (versioned?.[2] ?? path.slice(1)),
+    versioned: Boolean(versioned),
+  };
+}
+
+/** A fixed asset surface. No arbitrary file paths are exposed through HTTP. */
+export async function webAsset(request: Request, root?: string): Promise<Response | undefined> {
+  if (request.method !== 'GET') return undefined;
+  const directory = pathToFileURL(`${root ?? webRoot().directory}/`);
+  const asset = await requestedAsset(new URL(request.url).pathname, directory);
+  if (!asset) return undefined;
+  const { name, versioned } = asset;
   if (
     !/^(index\.html|manifest\.webmanifest|icons\/ovh-(180|192|512)\.png|client\.js|client\.css|worklet\.js|ASSET-LICENSES\.txt|vad\/silero_vad_v6\.3\.onnx|ort\/ort-wasm-simd-threaded\.(mjs|wasm)|earcons\/(dialing|ready|ended|lost|restored|standby|wake)\.wav)$/.test(
       name,
