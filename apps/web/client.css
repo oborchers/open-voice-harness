@@ -145,14 +145,15 @@
   container: dock-stack / inline-size;
   display: flex;
   flex-shrink: 0;
-  flex-direction: column;
+  /* The call keys sit above the message field, as in the story prototype, at every size. */
+  flex-direction: column-reverse;
 }
 .dock-stack:has(.call-dock) .composer {
-  padding-bottom: 0.25rem;
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
 }
 .call-dock {
   flex-shrink: 0;
-  padding: 0 1rem max(0.5rem, env(safe-area-inset-bottom));
+  padding: 0 1rem 0.5rem;
 }
 .call-dock-inner {
   width: 100%;
@@ -348,7 +349,7 @@
     padding-top: 0.25rem;
   }
   .call-dock {
-    padding-bottom: max(0.25rem, env(safe-area-inset-bottom));
+    padding-bottom: 0.25rem;
   }
   .call-dock-disc {
     width: 2.75rem;
