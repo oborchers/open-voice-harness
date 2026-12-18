@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { fitVisualViewport } from '../platform/visual-viewport';
-import { ActiveCall, useActiveCall } from './active-call';
+import { ActiveCall, LocalCallEndStatus, useActiveCall } from './active-call';
 import { CallClock, CallDock, finishCall } from './call-dock';
 import { useFullscreenCall } from './use-fullscreen-call';
 import { CostWarningNotice, costWarningNotice, useCostWarnings } from './cost-warnings';
@@ -81,6 +81,19 @@ function hangUpLocal(ws: Workspace, status: Reading, local: boolean) {
   };
 }
 
+function workspaceDock(ws: Workspace, reading: Reading) {
+  return dockState(
+    {
+      calling: ws.calling,
+      live: ws.live,
+      viewed: ws.viewed,
+      ...ws.keys,
+      state: ws.state,
+    },
+    reading,
+  );
+}
+
 export function useCallDock({
   ports,
   ws,
@@ -110,16 +123,7 @@ export function useCallDock({
     ws.open(id);
     if (inSettings) ports.env.route.home();
   };
-  const model = dockState(
-    {
-      calling: ws.calling,
-      live: ws.live,
-      viewed: ws.viewed,
-      ...ws.keys,
-      state: ws.state,
-    },
-    { call: reported, stale: activeCall.stale, ending: activeCall.ending },
-  );
+  const model = workspaceDock(ws, activeCall);
   const notice = <CostWarningNotice reading={costs} open={openCostSettings} />;
   const fullscreen = useFullscreenCall({
     model,
@@ -142,10 +146,12 @@ export function useCallDock({
           hangUpLocal={hangUpLocal(ws, activeCall, local)}
           open={open}
         />
+        <LocalCallEndStatus status={activeCall} />
         {notice}
       </>
     ),
-    dock: model && (
+    finishLocal: () => finishCall(null, activeCall, ws, true),
+    dock: model ? (
       <CallDock
         model={model}
         status={activeCall}
@@ -153,6 +159,8 @@ export function useCallDock({
         env={ports.env}
         requests={waitingRequests(ws, model.conversationId, showTasks)}
       />
+    ) : (
+      <LocalCallEndStatus status={activeCall} />
     ),
     ...fullscreen,
     /** The call time for the header. */

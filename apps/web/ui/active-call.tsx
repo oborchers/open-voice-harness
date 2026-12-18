@@ -12,7 +12,31 @@ export type DisplayedCall = NonNullable<CallStatus['call']>;
 interface Reading {
   call: DisplayedCall | null;
   stale: boolean;
+  failed?: boolean;
   observedAt?: number;
+}
+
+function useRemoteEnd(
+  api: Ports['api'],
+  setReading: (update: (previous: Reading) => Reading) => void,
+  refresh: () => void,
+) {
+  const [ending, setEnding] = useState(false);
+  const [failedEnd, setFailedEnd] = useState<string>();
+  const finish = async (id: string) => {
+    setEnding(true);
+    setFailedEnd(undefined);
+    try {
+      await api.endDisplayedCall(id);
+      setReading((previous) => (previous.call?.id === id ? { ...previous, call: null } : previous));
+    } catch {
+      setFailedEnd(id);
+    } finally {
+      setEnding(false);
+      refresh();
+    }
+  };
+  return { ending, failedEnd, finish };
 }
 
 export function useActiveCall(
@@ -24,8 +48,12 @@ export function useActiveCall(
   const [reading, setReading] = useState<Reading>({ call: null, stale: false });
   const previousPhase = useRef(localPhase);
   const [revision, setRevision] = useState(0);
-  const [ending, setEnding] = useState(false);
-  const [failedEnd, setFailedEnd] = useState<string>();
+  const [localEnd, setLocalEnd] = useState<{
+    id: string | undefined;
+    conversationId: string | undefined;
+  }>();
+  const refresh = () => setRevision((value) => value + 1);
+  const remoteEnd = useRemoteEnd(api, setReading, refresh);
   useEffect(() => {
     const phaseChanged = previousPhase.current !== localPhase;
     previousPhase.current = localPhase;
@@ -37,7 +65,7 @@ export function useActiveCall(
     // A local transition may have ended this call. Disable its cached remote control
     // until confirmed, without hiding settings on ordinary server status updates.
     if (phaseChanged && (localPhase === 'ending' || localPhase === 'idle'))
-      setReading((previous) => ({ ...previous, stale: true }));
+      setReading((previous) => ({ ...previous, stale: true, failed: false }));
     let pending = false;
     const read = async () => {
       if (pending || !env.pageVisible()) return;
@@ -45,12 +73,16 @@ export function useActiveCall(
       try {
         const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]);
         const { call } = await api.callStatus(signal);
-        if (!controller.signal.aborted) setReading({ call, stale: false, observedAt: Date.now() });
+        if (!controller.signal.aborted) {
+          setReading({ call, stale: false, observedAt: Date.now() });
+          if (localPhase === 'idle') setLocalEnd(undefined);
+        }
       } catch (error) {
         if (!controller.signal.aborted)
           setReading(({ call, observedAt }) => ({
             call: error instanceof ApiError && [401, 403].includes(error.status) ? null : call,
             stale: true,
+            failed: true,
             ...(observedAt === undefined ? {} : { observedAt }),
           }));
       } finally {
@@ -69,26 +101,39 @@ export function useActiveCall(
     };
   }, [api, env, enabled, eventRevision, revision, localPhase]);
 
-  const finish = async (id: string) => {
-    setEnding(true);
-    setFailedEnd(undefined);
-    try {
-      await api.endDisplayedCall(id);
-      setReading((previous) => (previous.call?.id === id ? { ...previous, call: null } : previous));
-    } catch {
-      setFailedEnd(id);
-    } finally {
-      setEnding(false);
-      setRevision((value) => value + 1);
-    }
-  };
+  const localEndPending =
+    localPhase === 'idle' &&
+    localEnd !== undefined &&
+    (!reading.call ||
+      (localEnd.id
+        ? reading.call.id === localEnd.id
+        : reading.call.conversationId === localEnd.conversationId));
   return {
     ...reading,
-    call: enabled ? reading.call : null,
-    ending,
-    failedEnd,
-    finish,
+    ...remoteEnd,
+    call: enabled && !localEndPending ? reading.call : null,
+    localEndFailed: enabled && localEndPending && reading.failed === true,
+    endLocal: (id: string | undefined, conversationId: string | undefined) => {
+      setLocalEnd({ id, conversationId });
+      setReading((previous) => ({ ...previous, failed: false }));
+    },
+    refresh,
   };
+}
+
+/** Local audio has ended; this does not assert that the server has ended the call. */
+export function LocalCallEndStatus({ status }: { status: ReturnType<typeof useActiveCall> }) {
+  if (!status.localEndFailed) return null;
+  return (
+    <section aria-label="Local call ended" className="border-t border-line px-4 py-2 text-sm">
+      <div className="mx-auto flex max-w-3xl items-center gap-3">
+        <p role="status" className="min-w-0 flex-1 text-warn">
+          Call ended in this browser. Server status unavailable.
+        </p>
+        <Button onClick={status.refresh}>Try again</Button>
+      </div>
+    </section>
+  );
 }
 
 export const displayedCallLabel: Record<DisplayedCall['state'], string> = {
