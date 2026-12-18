@@ -469,7 +469,7 @@ test('calendar warnings follow live role changes and do not dispatch model work'
   });
   expect(
     current.find(({ source, model }) => source === 'text' && model === 'gpt-6.2-sol'),
-  ).not.toHaveProperty('usd');
+  ).toMatchObject({ usd: 0.000034, estimated: true });
   expect(current.find(({ source }) => source === 'title')).toMatchObject({
     model: 'gpt-6-luna',
     payer: 'operator',
@@ -494,7 +494,7 @@ test('calendar warnings follow live role changes and do not dispatch model work'
   expect(f.usage().find(({ source }) => source === 'summary')?.usd).toBeCloseTo(0.000045, 12);
   expect((await f.costs()).periods[0]).toMatchObject({
     reached: true,
-    missing: { amount_unavailable: 1 },
+    missing: { connection_usage_pending: 1 },
   });
   expect(first.ws.readyState).toBe(WebSocket.OPEN);
   expect(voice.requests.filter((frame) => frame['type'] === 'session.start')).toHaveLength(1);
