@@ -3,9 +3,6 @@ import { InputError } from './contracts';
 import { parseId } from './contracts';
 import type {
   AskInput,
-  AttentionSignal,
-  Clock,
-  Identity,
   JsonValue,
   Message,
   MessageData,
@@ -15,7 +12,6 @@ import type {
   PendingInput,
   RequestAnswer,
   Record as StateRecord,
-  Scheduler,
   SessionId,
   TaskId,
   TranscriptInput,
@@ -24,8 +20,7 @@ import type {
   VoiceStatusInput,
   WebhookNoticeReceipt,
 } from './contracts';
-import type { Store } from './store';
-import type { PendingInputs } from './pending-input';
+import type { MessageRuntimePorts, MessageRecordPort, MessageScopeKind } from './message-ports';
 import {
   parseAsk,
   parseMessageData,
@@ -39,26 +34,7 @@ import { noticeValidity } from './notice-validity';
 import { MessageAccessDenied } from './message-access';
 
 const jsonValue = (value: unknown): JsonValue => JSON.parse(JSON.stringify(value)) as JsonValue;
-type MessageScopeKind = 'notify' | 'ask' | 'webhook';
-export interface MessagePorts {
-  store: Store;
-  sessionId: SessionId;
-  clock: Clock;
-  ids: Identity;
-  scheduler: Scheduler;
-  inputs: PendingInputs;
-  attention: AttentionSignal;
-  readVoiceStatus?: (id: SessionId) => VoiceStatus | undefined;
-  voiceTarget?: (input: VoiceStatusInput, principal: string, backend?: string) => SessionId;
-  owner?: (id: SessionId) => Messages;
-  route?: (
-    input: NotifyInput | AskInput,
-    principal: string,
-    kind: MessageScopeKind,
-    operation: (owner: Messages, taskId?: TaskId, standalone?: true) => MessageView,
-    backend?: string,
-  ) => MessageView;
-}
+export type MessagePorts = MessageRuntimePorts<Messages>;
 export class VoiceInactive extends Error {
   constructor() {
     super('No active voice session in the destination conversation');
@@ -511,7 +487,10 @@ export class Messages {
   }
 }
 /** Only a reciprocal record link identifies a core-owned ask, never arbitrary backend details. */
-export function askMessageForRequest(store: Store, request: StateRecord): MessageId | undefined {
+export function askMessageForRequest(
+  store: MessageRecordPort,
+  request: StateRecord,
+): MessageId | undefined {
   if (!request.id.startsWith('req_')) return;
   const input = jsonObject(jsonObject(request.data)['input'] ?? null);
   const id = jsonObject(input['details'] ?? null)['messageId'];

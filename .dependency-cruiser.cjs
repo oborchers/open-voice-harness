@@ -1,8 +1,9 @@
 const { readdirSync } = require('node:fs');
 const { join } = require('node:path');
-const { domainEntryRules } = require('./.dependency-cruiser-domain.cjs');
+const { domainEntryRules, coreStoreBackrefRule } = require('./.dependency-cruiser-domain.cjs');
 
 const forbidden = [
+  coreStoreBackrefRule(),
   { name: 'no-cycles', from: {}, to: { circular: true } },
   { name: 'resolved-imports', from: {}, to: { couldNotResolve: true } },
 ];

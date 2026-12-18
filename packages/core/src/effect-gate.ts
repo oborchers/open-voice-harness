@@ -18,7 +18,7 @@ import type {
   TaskId,
   ToolInvocation,
 } from './contracts';
-import type { Store } from './store';
+import type { EffectStorePort } from './tool-call-ports';
 
 function executionPermit(): EffectPermit {
   return {} as EffectPermit;
@@ -33,7 +33,7 @@ export class EffectGate {
   private closed = false;
   constructor(
     private readonly options: {
-      store: Store;
+      store: EffectStorePort;
       sessionId: SessionId;
       identity: Identity;
       executor: EffectExecutor;

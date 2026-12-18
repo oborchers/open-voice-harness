@@ -1,0 +1,5 @@
+{
+  "extends": "../../../tsconfig.core-ports.json",
+  "include": ["invalid-ports.d.ts"],
+  "exclude": []
+}

@@ -18,6 +18,7 @@ export async function checkQuality(parallel = false): Promise<void> {
       'examples/offline',
       'package.json',
       'tsconfig.json',
+      'tsconfig.core-ports.json',
       'eslint.config.mjs',
       'eslint-platform.mjs',
       'eslint-obsolete-terms.mjs',
@@ -27,6 +28,7 @@ export async function checkQuality(parallel = false): Promise<void> {
       'docs/runtime-contract.md',
     ],
     ['bun', '--bun', 'node_modules/.bin/tsc', '--noEmit'],
+    ['bun', 'scripts/check-core-ports.ts'],
     ['bun', '--bun', 'node_modules/.bin/tsc', '--noEmit', '-p', 'apps/web'],
     [
       'bun',

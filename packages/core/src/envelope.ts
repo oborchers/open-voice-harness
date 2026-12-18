@@ -6,10 +6,13 @@ import type {
   SessionId,
 } from './contracts';
 import { parseExternal } from './validation';
-import type { Store } from './store';
+
+interface ExternalInputPort {
+  external(id: SessionId, data: unknown): void;
+}
 
 export function externalEnvelope(
-  store: Store,
+  store: ExternalInputPort,
   session: SessionId,
   input: ExternalInput,
 ): ExternalEnvelope {

@@ -1,5 +1,5 @@
 import { markInboxRead } from './model-inbox-read';
-import type { Store } from './store';
+import type { AgentResultReadPort } from './agent-task-ports';
 import { activityData } from './agent-presentation';
 import type {
   AgentActivity,
@@ -136,7 +136,7 @@ export function closedTaskResult(task: Task) {
 }
 
 export function markModelTaskResult(
-  { store, sessionId }: { store: Store; sessionId: SessionId },
+  { store, sessionId }: { store: AgentResultReadPort; sessionId: SessionId },
   result: AgentResult,
 ): void {
   if (!terminal(result.state) && result.state !== 'unknown') return;

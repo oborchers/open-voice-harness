@@ -6,4 +6,12 @@ function domainEntryRules(domains, root = 'packages/core/src') {
   }));
 }
 
-module.exports = { domainEntryRules };
+function coreStoreBackrefRule(root = 'packages/core/src') {
+  return {
+    name: 'core-store-backref',
+    from: { path: `^${root}/`, pathNot: `^${root}/index\\.ts$` },
+    to: { path: `^${root}/store\\.ts$` },
+  };
+}
+
+module.exports = { domainEntryRules, coreStoreBackrefRule };

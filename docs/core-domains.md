@@ -46,7 +46,7 @@ must fail the future completeness check.
 
 | Domain or role | Modules                                                                                                                                                                                                                                  |
 | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| kernel         | `backend-contracts.ts`, `envelope.ts`, `event-scope.ts`, `event-versions.ts`, `json.ts`, `sqlite-schema.ts`, `validation.ts`                                                                                                             |
+| kernel         | `backend-contracts.ts`, `envelope.ts`, `event-scope.ts`, `event-versions.ts`, `json.ts`, `kernel-errors.ts`, `sqlite-schema.ts`, `validation.ts`                                                                                         |
 | contracts      | Every file recursively in `contracts/`, including generated wire types.                                                                                                                                                                  |
 | generated      | Every file recursively in `generated/`.                                                                                                                                                                                                  |
 | schema         | Every file recursively in `migrations/`, plus `acp-result-file.ts`.                                                                                                                                                                      |
@@ -56,11 +56,11 @@ must fail the future completeness check.
 | diagnostics    | `runtime-failures.ts`                                                                                                                                                                                                                    |
 | conversation   | `conversation-folders.ts`, `conversation-listing.ts`, `conversation-memory.ts`, `conversation-search.ts`, `conversation-text-efforts.ts`, `conversation-text-models.ts`, `conversation-titles.ts`, `conversations.ts`, `typed-inputs.ts` |
 | call           | `conversation-calls.ts`, `voice-state.ts`                                                                                                                                                                                                |
-| request        | `approval-mode.ts`, `approval-scopes.ts`, `pending-input.ts`                                                                                                                                                                             |
-| agent-task     | `acp-output.ts`, `agent-attachments.ts`, `agent-cancellation.ts`, `agent-follow-up.ts`, `agent-presentation.ts`, `agent-target.ts`, `agent-task-folder.ts`, `agent-task-metadata.ts`, `agent-tasks.ts`                                   |
-| tool-call      | `effect-execution.ts`, `effect-gate.ts`, `remote-mcp.ts`, `tool-calls.ts`, `tool-transcript.ts`                                                                                                                                          |
-| message        | `message-access.ts`, `message-delivery.ts`, `message-relevance.ts`, `messages.ts`, `model-history.ts`, `notice-validity.ts`                                                                                                              |
-| inbox          | `conversation-outcomes.ts`, `conversation-updates.ts`, `inbox-preferences.ts`, `inbox-queries.ts`, `inbox-rows.ts`, `model-inbox-read.ts`, `operator-inbox.ts`, `project-inbox.ts`                                                       |
+| request        | `approval-mode.ts`, `approval-scopes.ts`, `pending-input.ts`, `request-ports.d.ts`                                                                                                                                                       |
+| agent-task     | `acp-output.ts`, `agent-attachments.ts`, `agent-cancellation.ts`, `agent-follow-up.ts`, `agent-presentation.ts`, `agent-target.ts`, `agent-task-folder.ts`, `agent-task-metadata.ts`, `agent-tasks.ts`, `agent-task-ports.d.ts`          |
+| tool-call      | `effect-execution.ts`, `effect-gate.ts`, `remote-mcp.ts`, `tool-calls.ts`, `tool-transcript.ts`, `tool-call-ports.d.ts`                                                                                                                  |
+| message        | `message-access.ts`, `message-delivery.ts`, `message-relevance.ts`, `messages.ts`, `model-history.ts`, `notice-validity.ts`, `message-ports.d.ts`                                                                                        |
+| inbox          | `conversation-outcomes.ts`, `conversation-updates.ts`, `inbox-preferences.ts`, `inbox-queries.ts`, `inbox-rows.ts`, `model-inbox-read.ts`, `operator-inbox.ts`, `project-inbox.ts`, `inbox-ports.d.ts`                                   |
 | composition    | `index.ts`, `store.ts`                                                                                                                                                                                                                   |
 
 ### Changes from the usage pilot map
@@ -121,18 +121,32 @@ They grant no exception to package, layer, cycle or effect-gate rules.
 | `agent-tasks.ts` imports `agentCallTranscript` from `tool-transcript.ts`                  | agent-task to tool-call | Use the same split. `tool-transcript.ts` has one current owner despite containing agent helpers.                                         |
 | `message-delivery.ts` imports `markInboxRead` from `model-inbox-read.ts`                  | message to inbox        | Message owns a port for model handoff; composition binds inbox.                                                                          |
 
-### Store imports and schema history
+### Store ports and schema history
 
-The existing Store imports remain migration exceptions in `messages.ts`,
-`pending-input.ts`, `agent-tasks.ts`, `agent-follow-up.ts`,
-`agent-task-metadata.ts`, `message-relevance.ts`, `model-inbox-read.ts`,
-`operator-inbox.ts`, `tool-calls.ts`, `effect-gate.ts` and `envelope.ts`.
-There are twelve import declarations, nine type-only. The other three import
-`Conflict` as a value. Replace Store types with consumer-owned ports. Move
-`Conflict` and `CursorExpired` to kernel and retain public re-exports.
-`envelope.ts` also needs a kernel-owned port instead of its upward Store type.
-Inbox must receive its own port instead of reaching Store through
-`messages.ports.store` in `conversation-updates.ts` and `project-inbox.ts`.
+The rule `core-store-backref` allows only the core `index.ts` to import
+`store.ts`. Type imports count. Fixtures reject both value and type backrefs
+and allow the public index to re-export Store.
+
+The former twelve Store imports in eleven modules now use consumer-owned
+structural ports. `request-ports.d.ts`, `agent-task-ports.d.ts`,
+`tool-call-ports.d.ts`, `message-ports.d.ts` and `inbox-ports.d.ts` declare only
+the commands and queries used by their consumers. `envelope.ts` owns its
+one-method external-input port. Store satisfies these ports structurally.
+`kernel-errors.ts` owns `Conflict` and `CursorExpired`; Store and the package
+index retain their public re-exports of the same classes.
+
+Both static and fast checks run `tsconfig.core-ports.json` with
+`skipLibCheck: false`. Its scope is the core `*-ports.d.ts` files and their
+imports, with no ambient dependency types. The invalid-port fixture proves
+that an unresolved declaration type fails this check instead of becoming
+`any`. Ports remain declaration files and add no runtime coverage modules.
+
+Inbox projections take their own structural message/port objects, rather than
+deriving their persistence type from `Messages['ports']['store']`.
+The existing `Messages.ports` object still carries the message, project-inbox
+and conversation-update port intersection for unchanged external callers.
+This preserves the current wiring until composition assembles the separate
+inbox and model-history views in the next extraction steps.
 
 `migrations/008.ts` may import only the retained schema helper
 `acp-result-file.ts` at its existing path. Keep this named dependency when

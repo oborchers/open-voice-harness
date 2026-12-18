@@ -1,7 +1,8 @@
 import { markInboxRead } from './model-inbox-read';
 import { InputError, textPage } from './contracts';
 import type { ConversationUpdatesInput, Message, PendingInput } from './contracts';
-import { askMessageForRequest, type Messages } from './messages';
+import { askMessageForRequest } from './messages';
+import type { ConversationUpdatesMessagesPort } from './inbox-ports';
 import type { PendingInputs } from './pending-input';
 import { noticeValidity } from './notice-validity';
 import { obsoleteProgress } from './message-relevance';
@@ -9,7 +10,10 @@ import { readMessageData } from './validation';
 
 const pageSize = 5;
 
-export function conversationUpdates(messages: Messages, inputs: PendingInputs) {
+export function conversationUpdates(
+  messages: ConversationUpdatesMessagesPort,
+  inputs: PendingInputs,
+) {
   const { sessionId, store, clock } = messages.ports;
   return ({ view, offset, id }: ConversationUpdatesInput) => {
     const start = offset ?? 0;
@@ -40,7 +44,7 @@ export function conversationUpdates(messages: Messages, inputs: PendingInputs) {
 }
 
 function outcomes(
-  messages: Messages,
+  messages: ConversationUpdatesMessagesPort,
   view: 'history' | 'results',
   offset: number,
   id: string | null,
@@ -81,7 +85,12 @@ function outcomes(
   };
 }
 
-function questionDetail(messages: Messages, pending: PendingInput[], id: string, offset: number) {
+function questionDetail(
+  messages: ConversationUpdatesMessagesPort,
+  pending: PendingInput[],
+  id: string,
+  offset: number,
+) {
   const found = pending
     .map((input) => ({ target: questionTarget(messages, input), input }))
     .find((item) => item.target.id === id);
@@ -97,7 +106,7 @@ function questionDetail(messages: Messages, pending: PendingInput[], id: string,
   };
 }
 
-function questionTarget(messages: Messages, input: PendingInput) {
+function questionTarget(messages: ConversationUpdatesMessagesPort, input: PendingInput) {
   const { store } = messages.ports;
   const record = store.record(input.requestId);
   const messageId = record && askMessageForRequest(store, record);
@@ -113,7 +122,7 @@ function questionTarget(messages: Messages, input: PendingInput) {
 }
 
 function notices(
-  messages: Messages,
+  messages: ConversationUpdatesMessagesPort,
   { start, id, history }: { start: number; id: string | null; history: boolean },
 ) {
   const { store, sessionId, clock } = messages.ports;
@@ -175,7 +184,7 @@ function notices(
   return { asOf, ...result };
 }
 
-function markMessages(messages: Messages, items: readonly { id: string }[]) {
+function markMessages(messages: ConversationUpdatesMessagesPort, items: readonly { id: string }[]) {
   const { store, sessionId } = messages.ports;
   markInboxRead(
     store,
