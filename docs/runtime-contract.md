@@ -498,7 +498,12 @@ tab's session storage. A reload reads the token and resumes the same call with a
 `resume-only` hello and keeps the call ID and conversation. Over the relayed socket transport it
 keeps the provider session. A direct WebRTC peer cannot be resumed, so that transport replaces
 its provider session once, as after any client replacement. Closing the tab clears the
-storage. The relay keeps a call that signalled `leaving` recoverable for
+storage. If the provider reports `remote_hangup` after the browser disconnects within an active
+leave or grace deadline, the relay
+closes that provider connection but retains the call and resume token. It opens no new
+provider session until the browser returns. Other terminal provider reasons still end
+the call. Without an active deadline, `remote_hangup` also ends the call.
+The relay keeps a call that signalled `leaving` recoverable for
 `recovery.leaveSeconds` (default 20) after the socket closes. When no browser returns in that
 window, the call ends with reason `tab_closed`. Zero turns the window off and `leaving`
 ends the call at once, like `finish`. Hangup still sends `finish`. A lost `leaving`

@@ -869,33 +869,60 @@ test('the replay safety cap retains the last packets and marks earlier unplayed 
   f.done();
 });
 
-test('leaving opens the reload window: a return resumes, silence ends the call as tab_closed', () => {
-  const f = fixture({ recovery: { leaveSeconds: 20 } });
+test.each([false, true])(
+  'reload keeps its original deadline even after provider hangup: %s',
+  (hangup) => {
+    const f = fixture({ recovery: { leaveSeconds: 20 } });
+    const a = f.client('operator');
+    f.hello(a);
+    const callId = f.relay.callId();
+    f.relay.receive(a.link, JSON.stringify({ type: 'leaving' }));
+    expect(f.live.accepts(1)).toBe(true);
+    f.relay.detach(a.link);
+    expect(f.relay.describeCall('operator')?.reloadRemainingMs).toBe(20000);
+    f.time.advance(19000);
+    if (hangup)
+      f.emit({ type: 'closed', providerGen: f.state().providerGen, reason: 'remote_hangup' });
+    expect(f.relay.describeCall('operator')?.reloadRemainingMs).toBe(1000);
+    expect(f.relay.describeCall('another-operator')).toBeUndefined();
+    expect(f.live.accepts(1)).toBe(!hangup);
+    const b = f.client('operator');
+    f.hello(b, { resumeToken: a.controls()[0]!.resumeToken });
+    expect(f.relay.describeCall('operator')?.reloadRemainingMs).toBeUndefined();
+    expect(f.state().providerGen).toBe(hangup ? 2 : 1);
+    expect(f.relay.callId()).toBe(callId);
+    f.time.advance(60000);
+    expect(f.live.accepts(f.state().providerGen)).toBe(true);
+    f.done();
+    const g = fixture({ recovery: { leaveSeconds: 20 } });
+    const c = g.client();
+    g.hello(c);
+    g.relay.receive(c.link, JSON.stringify({ type: 'leaving' }));
+    g.relay.detach(c.link);
+    g.time.advance(19000);
+    if (hangup)
+      g.emit({ type: 'closed', providerGen: g.state().providerGen, reason: 'remote_hangup' });
+    g.time.advance(1001);
+    expect(g.live.accepts(1)).toBe(false);
+    expect(g.relay.callActive).toBe(false);
+    g.done();
+  },
+);
+
+test('a provider hangup without an away timer ends the call instead of retaining an unbounded resume', () => {
+  const f = fixture({ recovery: { graceSeconds: 0 } });
   const a = f.client('operator');
   f.hello(a);
-  f.relay.receive(a.link, JSON.stringify({ type: 'leaving' }));
-  expect(f.live.accepts(1)).toBe(true);
+  const token = a.controls()[0]!.resumeToken;
   f.relay.detach(a.link);
-  expect(f.relay.describeCall('operator')?.reloadRemainingMs).toBe(20000);
-  f.time.advance(19000);
-  expect(f.relay.describeCall('operator')?.reloadRemainingMs).toBe(1000);
-  expect(f.relay.describeCall('another-operator')).toBeUndefined();
-  expect(f.live.accepts(1)).toBe(true);
+  f.emit({ type: 'closed', providerGen: f.state().providerGen, reason: 'remote_hangup' });
+  expect(f.relay.callActive).toBe(false);
+  expect(f.relay.describeCall('operator')).toBeUndefined();
   const b = f.client('operator');
-  f.hello(b, { resumeToken: a.controls()[0]!.resumeToken });
-  expect(f.relay.describeCall('operator')?.reloadRemainingMs).toBeUndefined();
-  expect(f.state().providerGen).toBe(1);
-  f.time.advance(60000);
-  expect(f.live.accepts(1)).toBe(true);
+  f.hello(b, { resumeToken: token, capabilities: ['resume-only'] });
+  expect(b.controls().some(({ reason }) => reason === 'resume_unavailable')).toBe(true);
+  expect(f.inputs).toHaveLength(1);
   f.done();
-  const g = fixture({ recovery: { leaveSeconds: 20 } });
-  const c = g.client();
-  g.hello(c);
-  g.relay.receive(c.link, JSON.stringify({ type: 'leaving' }));
-  g.relay.detach(c.link);
-  g.time.advance(20001);
-  expect(g.live.accepts(1)).toBe(false);
-  g.done();
 });
 test('leaving with the window off ends the call at once, like finish; a lost link without it keeps the grace rules', () => {
   const f = fixture({ recovery: { leaveSeconds: 0 } });
