@@ -3446,6 +3446,31 @@ test('the shipped call reads the microphone saved by this browser', async () => 
   }
 });
 
+test('hangup keeps the End label while connecting, paused, recovering and ending', async () => {
+  const app = fakes();
+  const make = app.ports.createCall;
+  let update!: Parameters<typeof make>[0];
+  app.ports.createCall = (changed) => {
+    update = changed;
+    return make(changed);
+  };
+  await render(app);
+  await click('Start conversation');
+  const states = [
+    { phase: 'starting', status: 'connecting' },
+    { phase: 'starting', status: 'reload_resume', audioInterrupted: true },
+    { phase: 'active', status: 'interrupted', audioInterrupted: true },
+    { phase: 'reconnecting', status: 'reconnecting' },
+    { phase: 'active', status: 'listening' },
+    { phase: 'ending', status: 'ending' },
+  ] as const;
+  for (const state of states) {
+    await push(() => update(state));
+    expect(dockAction('End call')?.textContent).toBe('End');
+    expect(dockAction('Cancel')).toBeUndefined();
+  }
+});
+
 test('call audio recovery remains a separate tap from starting or ending the call', async () => {
   const value = fakes();
   let resumed = 0;

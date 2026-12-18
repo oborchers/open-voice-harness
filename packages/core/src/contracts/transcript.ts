@@ -89,19 +89,30 @@ function* indexBlock(blocks: VoiceBlocks, fragments: TranscriptEntry[]): Generat
 function* indexTimedBlocks(blocks: VoiceBlocks, entries: TimedEntry[]): Generator<number, void> {
   let fragments: TimedEntry[] = [];
   let end = -Infinity;
-  for (const entry of entries.sort(audioOrder)) {
+  for (let entry of entries.sort(audioOrder)) {
     yield 1;
     const { startMs, endMs } = entry.providerTiming;
     const previous = fragments.at(-1);
     if (previous && (startMs > end + overlapGapMs || interruptionBetween(previous, entry))) {
+      entry = startTimedBlock(entry, fragments);
       yield* indexBlock(blocks, fragments);
       fragments = [];
       end = -Infinity;
     }
-    fragments.push(entry);
+    fragments.push(previous ? entry : startTimedBlock(entry, fragments));
     end = Math.max(end, endMs);
   }
   if (fragments.length) yield* indexBlock(blocks, fragments);
+}
+
+/** A provider may prefix the next utterance with the previous sentence's delayed ending. */
+function startTimedBlock(entry: TimedEntry, preceding: TimedEntry[]): TimedEntry {
+  const prefix = /^\s*([.!?…]+)\s*/u.exec(entry.text);
+  if (!prefix) return entry;
+  const previous = preceding.at(-1);
+  if (previous) preceding[preceding.length - 1] = { ...previous, text: previous.text + prefix[1] };
+  // Project corrected fragments without changing the provider's stored transcript evidence.
+  return { ...entry, text: entry.text.slice(prefix[0].length) };
 }
 
 function earlierUntimedBlock(
