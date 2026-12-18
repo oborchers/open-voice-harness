@@ -52,7 +52,7 @@ function detectInstallation(path: string | undefined): Installation {
 }
 
 const restart =
-  'After updating, restart OVH using the same command or service. Your data stays in the OVH home. To restore older data, see https://github.com/oborchers/open-voice-harness/blob/main/docs/restore-after-update.md';
+  'After updating, restart OVH using the same command or service. Your data stays in the OVH home. To restore older data, see "Restore old data after an update" (docs/restore-after-update.md) in the OVH repository.';
 
 const instructions = {
   archive: 'Run ovh update.',
