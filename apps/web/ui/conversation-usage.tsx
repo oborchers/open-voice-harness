@@ -84,7 +84,7 @@ function CostDetails({ usage, failed }: Reading) {
   const lines = costLines(usage);
   return (
     <>
-      <p className="text-3xl font-semibold tabular-nums" aria-label="Total cost">
+      <p className="text-2xl font-semibold tabular-nums" aria-label="Total cost">
         {amount === null || amount === undefined ? 'Unavailable' : money(amount)}
       </p>
       {failed && <p className="text-muted">Last available reading</p>}
