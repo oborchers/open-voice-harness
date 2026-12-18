@@ -12,6 +12,7 @@ import { connectEvents } from '../platform/events';
 import { deferVoiceWarmup } from '../platform/voice-warmup';
 import { warmSilero } from '../platform/model';
 import { App } from './app';
+import { watchInput } from './input-modality';
 import type { Ports } from './hooks';
 
 export function browserPorts(): Ports {
@@ -46,6 +47,7 @@ export function browserPorts(): Ports {
   };
 }
 export function mountApp(page: Document, ports: Ports = browserPorts()): Root {
+  watchInput(page);
   const root = createRoot(page.querySelector('#root')!);
   root.render(<App ports={ports} />);
   return root;
