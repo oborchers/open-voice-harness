@@ -34,10 +34,13 @@ function connectionChoice(preferences: LivePreferences, model: string | undefine
 function sharedDefault(preferences: LivePreferences, model: string | undefined) {
   const shared = reasoningSettings(preferences.settings);
   if (!shared?.sharesTyped || !model) return undefined;
-  const set = shared.adapter.defaults[shared.effort.key] ?? shared.adapter.values[shared.effort.key];
+  const set =
+    shared.adapter.defaults[shared.effort.key] ?? shared.adapter.values[shared.effort.key];
   if (typeof set === 'string' && set !== 'provider-default') return set;
   const known = shared.effort.optionsBy?.defaults ?? {};
-  return Object.hasOwn(known, model) && known[model] !== 'provider-default' ? known[model] : undefined;
+  return Object.hasOwn(known, model) && known[model] !== 'provider-default'
+    ? known[model]
+    : undefined;
 }
 
 /** The efforts a model supports, known before a conversation exists. */
@@ -61,8 +64,8 @@ export function pickerSelection(preferences: LivePreferences) {
   const defaultEffort = current
     ? current.defaultEffort
     : ((model === connection?.model
-      ? (connection?.reasoningEffort ?? connection?.inheritedEffort)
-      : undefined) ??
+        ? (connection?.reasoningEffort ?? connection?.inheritedEffort)
+        : undefined) ??
       connectionChoice(preferences, model)?.defaultEffort ??
       sharedDefault(preferences, model));
   const effortOverride = current ? current.reasoningEffort : (choice.pendingEffort ?? undefined);
@@ -133,6 +136,7 @@ export function TextModelPanel({
       <CatalogStatus
         preferences={preferences}
         unavailable={textCatalogProblem(preferences)}
+        empty={selection.options.length ? undefined : 'No alternative text models are available.'}
       />
       <ChoiceStatus choice={choice} />
       <ModelOptions selection={selection} />
@@ -202,17 +206,20 @@ function EffortOptions({ selection }: { selection: Selection }) {
   const { choice, efforts, effort, defaultEffort } = selection;
   if (!efforts.length && !selection.effortOverride) return null;
   const value = effort ?? providerDefault;
-  const options = [
-    ...(effort && !efforts.includes(effort) ? [effort] : []),
-    ...efforts,
-  ].map((next) => ({ value: next, label: effortLabel(next) }));
+  const options = [...(effort && !efforts.includes(effort) ? [effort] : []), ...efforts].map(
+    (next) => ({ value: next, label: effortLabel(next) }),
+  );
   return (
     <PanelField title="Thinking">
       <SettingSelect
         hideLabel
         label="Text thinking"
         value={value}
-        options={defaultEffort ? options : [{ value: providerDefault, label: 'Provider default' }, ...options]}
+        options={
+          defaultEffort
+            ? options
+            : [{ value: providerDefault, label: 'Provider default' }, ...options]
+        }
         change={(next) =>
           void choice.chooseEffort(next === providerDefault || next === defaultEffort ? null : next)
         }
