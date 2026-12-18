@@ -21508,10 +21508,14 @@
               "interrupted",
               "failed"
             ],
-            "description": "Sent awaits the provider's context acknowledgement. Delivered means the Live input was accepted and does not guarantee a reply. Completed means the text model returned an answer."
+            "description": "Sent awaits the provider's context acknowledgement. Delivered means the Live input was accepted and does not guarantee a reply. Completed means the text model returned a complete answer. An output limit leaves the message interrupted with its partial response and finish reason."
           },
           "error": {
             "type": "string"
+          },
+          "finish": {
+            "$ref": "#/components/schemas/ModelStep/properties/finish",
+            "description": "The text model completion reason. Limit means the response is incomplete."
           },
           "response": {
             "type": "string"

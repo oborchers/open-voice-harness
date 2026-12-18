@@ -1234,10 +1234,14 @@ export interface TypedMessage {
   conversationId: ConversationId;
   input: TypedMessageInput;
   /**
-   * Sent awaits the provider's context acknowledgement. Delivered means the Live input was accepted and does not guarantee a reply. Completed means the text model returned an answer.
+   * Sent awaits the provider's context acknowledgement. Delivered means the Live input was accepted and does not guarantee a reply. Completed means the text model returned a complete answer. An output limit leaves the message interrupted with its partial response and finish reason.
    */
   state: "queued" | "running" | "sent" | "delivered" | "completed" | "interrupted" | "failed";
   error?: string;
+  /**
+   * The text model completion reason. Limit means the response is incomplete.
+   */
+  finish?: "stop" | "tools" | "limit";
   response?: string;
 }
 /**

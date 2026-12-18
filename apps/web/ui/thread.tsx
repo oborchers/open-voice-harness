@@ -64,6 +64,7 @@ function converter({ conversation, liveId, playingId, inCall }: Now) {
             ? { answerText: item.text }
             : {}),
           ...(item.attachments ? { attachments: item.attachments } : {}),
+          outputLimited: item.outputLimited,
           ...(item.error ? { error: item.error } : {}),
         },
       },

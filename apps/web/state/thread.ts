@@ -20,6 +20,8 @@ export interface ThreadItem {
   /** Some of it came over the stream after the history was read. */
   fresh: boolean;
   attachments?: NonNullable<TranscriptEntry['attachments']>;
+  /** The text model stopped at its output limit. */
+  outputLimited?: true;
   /** Why a typed message got no answer. */
   error?: string;
 }
@@ -42,11 +44,16 @@ function source(entry: TranscriptEntry): NonNullable<ThreadItem['source']> {
   return entry.messageId ? 'Agent message' : 'Agent result';
 }
 function extras(entry: TranscriptEntry, typed: Record<string, TypedMessage>) {
-  const message = entry.role === 'user' ? typed[entry.typedMessageId ?? ''] : undefined;
+  const message = typed[entry.typedMessageId ?? ''];
   const failed = message?.state === 'failed' || message?.state === 'interrupted';
   return {
     ...(entry.attachments?.length ? { attachments: entry.attachments } : {}),
-    ...(failed ? { error: message.error ?? 'No answer' } : {}),
+    ...(entry.role === 'assistant' && message?.finish === 'limit'
+      ? { outputLimited: true as const }
+      : {}),
+    ...(entry.role === 'user' && failed && message.finish !== 'limit'
+      ? { error: message.error ?? 'No answer' }
+      : {}),
   };
 }
 function pendingAnswer(
@@ -57,11 +64,12 @@ function pendingAnswer(
   const id = entry.typedMessageId;
   if (entry.role !== 'user' || !id || answered.has(id)) return;
   const message = typed[id];
-  if (!message?.response) return;
+  if (!message || (!message.response && message.finish !== 'limit')) return;
   return {
     id,
     role: 'assistant',
-    text: message.response,
+    text: message.response ?? '',
+    ...(message.finish === 'limit' ? { outputLimited: true as const } : {}),
     time: entry.time,
     fresh: false,
   };

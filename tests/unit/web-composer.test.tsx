@@ -184,7 +184,7 @@ test('a draft on the start page cannot take over a running call', async () => {
   await click('New conversation');
   expect(named('Send')!.hasAttribute('disabled')).toBe(true);
 });
-test('the state of an unanswered message is read with the history', async () => {
+test('an unanswered message status is read once and its terminal state survives history reload', async () => {
   const app = fakes();
   app.histories[conversationId(2)] = [
     { ...entry(2, 1, 'user', 'Lost one'), origin: 'typed', typedMessageId: 'txt_9' as never },
@@ -199,12 +199,13 @@ test('the state of an unanswered message is read with the history', async () => 
   await render(app);
   await click('Release notes');
   expect(page()).toContain('Text response failed');
-  // A state that cannot be read leaves the transcript as it is.
+  // A known terminal state is retained without another request.
   app.fail.add('message 2 txt_9');
   app.log.length = 0;
   await push(() => app.events().snapshot(snapshot(1)));
-  expect(app.log).toContain('message 2 txt_9');
+  expect(app.log).not.toContain('message 2 txt_9');
   expect(page()).toContain('Lost one');
+  expect(page()).toContain('Text response failed');
 });
 test('a stored failure wins over a state the stream stopped following', async () => {
   const app = fakes();
@@ -652,4 +653,81 @@ test('an answer draft returns after a reload apart from the message draft', asyn
   expect(first.answers).toEqual([]);
   expect(again.answers).toEqual([]);
   expect(again.sent).toEqual([]);
+});
+
+for (const text of ['Partial answer', '']) {
+  test(`a truncated typed answer shows its limit hint under the answer after history reload (${text || 'empty'})`, async () => {
+    const app = fakes();
+    const id = 'txt_9' as never;
+    app.histories[conversationId(2)] = [
+      { ...entry(2, 1, 'user', 'Question'), origin: 'typed', typedMessageId: id },
+      ...(text
+        ? [{ ...entry(2, 2, 'assistant', text), origin: 'typed' as const, typedMessageId: id }]
+        : []),
+    ];
+    app.states['txt_9'] = {
+      id,
+      conversationId: conversationId(2),
+      input: { text: 'Question' },
+      state: 'interrupted',
+      response: text,
+      finish: 'limit',
+    };
+    await render(app);
+    await push(() => app.events().snapshot(snapshot(2)));
+    await click('Release notes');
+    if (text) expect(page()).toContain(text);
+    expect(page()).toContain('Incomplete answer: the model reached its output limit.');
+    const hint = [...document.querySelectorAll('[role=status]')].find((node) =>
+      node.textContent.includes('Incomplete answer'),
+    );
+    expect(hint?.parentElement?.textContent).toContain(text);
+  });
+}
+
+for (const status of [
+  { state: 'completed', finish: 'stop' },
+  { state: 'interrupted', error: 'Cancelled by user' },
+] as const) {
+  test(`typed ${status.state} without output limit shows no incomplete-answer hint`, async () => {
+    const app = fakes();
+    const id = 'txt_9' as never;
+    app.histories[conversationId(2)] = [
+      { ...entry(2, 1, 'user', 'Question'), origin: 'typed', typedMessageId: id },
+      { ...entry(2, 2, 'assistant', 'Answer'), origin: 'typed', typedMessageId: id },
+    ];
+    app.states['txt_9'] = {
+      id,
+      conversationId: conversationId(2),
+      input: { text: 'Question' },
+      response: 'Answer',
+      ...status,
+    };
+    await render(app);
+    await push(() => app.events().snapshot(snapshot(2)));
+    await click('Release notes');
+    expect(page()).toContain('Answer');
+    expect(page()).not.toContain('Incomplete answer');
+    if (status.state === 'interrupted') expect(page()).toContain('Cancelled by user');
+  });
+}
+
+test('a sent typed status is refreshed until the provider acknowledges delivery', async () => {
+  const app = fakes();
+  const id = 'txt_9' as never;
+  app.histories[conversationId(2)] = [
+    { ...entry(2, 1, 'user', 'Question'), origin: 'typed', typedMessageId: id },
+  ];
+  const message = { id, conversationId: conversationId(2), input: { text: 'Question' } };
+  app.states['txt_9'] = { ...message, state: 'sent' };
+  await render(app);
+  await click('Release notes');
+  expect(app.log).toContain('message 2 txt_9');
+  app.states['txt_9'] = { ...message, state: 'delivered' };
+  app.log.length = 0;
+  await push(() => app.events().snapshot(snapshot(1)));
+  expect(app.log).toContain('message 2 txt_9');
+  app.log.length = 0;
+  await push(() => app.events().snapshot(snapshot(2)));
+  expect(app.log).not.toContain('message 2 txt_9');
 });
