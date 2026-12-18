@@ -233,13 +233,21 @@ test('periods count the same evidence differently when a live connection spans a
         period: 'day',
         reportedUsd: 0.1,
         reached: false,
-        missing: { final_connection_usage_unconfirmed: 2, usage_crosses_period_boundary: 2 },
+        missing: {
+          final_connection_usage_unconfirmed: 1,
+          connection_usage_pending: 1,
+          usage_crosses_period_boundary: 2,
+        },
       },
       {
         period: 'month',
         reportedUsd: 8.2,
         reached: true,
-        missing: { final_connection_usage_unconfirmed: 2, usage_crosses_period_boundary: 1 },
+        missing: {
+          final_connection_usage_unconfirmed: 1,
+          connection_usage_pending: 1,
+          usage_crosses_period_boundary: 1,
+        },
       },
     ]);
   } finally {

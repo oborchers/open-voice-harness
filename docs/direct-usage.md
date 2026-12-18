@@ -55,7 +55,7 @@ zero with missing evidence is only the sum of the available receipts.
 | Reasoning      | GPT-Live's hosted Responses supply input and output tokens separately from voice time. Client delegation records its model HTTP attempts and any returned usage.                                                                                                                 |
 | Text           | The separate text endpoint records each HTTP attempt. Text sent directly through Live references the owning connection in `includedIn`. Its pool of voice and hosted reasoning usage has no separately attributable amount for that input.                                       |
 | Summaries      | Responses supplies token counts. The configured summary tariff estimates the amount even if OVH cannot use the returned summary.                                                                                                                                                 |
-| Titles         | The opted-in connection records the HTTP attempt and uses its configured token rates to estimate the title cost, including a late reply after history deletion.                                                                                                                     |
+| Titles         | The opted-in connection records the HTTP attempt and uses its configured token rates to estimate the title cost, including a late reply after history deletion.                                                                                                                  |
 | Built-in agent | Each separate model request, including compaction, can record consumption. Existing configured token rates or already-fetched exact-model catalog rates supply estimates. A documented charge in an OpenRouter chat reply takes precedence.                                      |
 | Agent          | The acceptance records the execution route and any recorded working folder. The built-in task receipt carries its task ID. Its top-level acceptance carries no amount because the inference receipts account for those calls. An agent using its own login has a separate payer. |
 | Tools          | Hosted tool items, credentialed declarative HTTP calls and keyed built-in search calls are tracked. Exa can return an estimated amount. Tavily can return credits, which remain separate from USD. Generic tools and Brave Search can leave a pricing gap.                       |
@@ -92,3 +92,33 @@ Earlier periods are incomplete. Existing diagnostic events remain available in
 restarts and conversation and diagnostic history cleanup. It is local to the
 runtime database. The report performs no currency conversion or budget
 enforcement.
+
+## OpenAI model estimates
+
+For direct OpenAI text requests and GPT-Live hosted Responses, OVH estimates
+standard token charges for the following models and their dated snapshot IDs.
+All rates were checked on 2026-12-18. Values are USD per million tokens.
+
+| Model         | Input | Cached input | 30-minute cache write | Output | Official source                                                      |
+| ------------- | ----- | ------------ | --------------------- | ------ | -------------------------------------------------------------------- |
+| gpt-6-luna    | 0.10  | 0.01         | 0.125                 | 0.50   | [Pricing](https://developers.openai.com/api/docs/pricing)            |
+| gpt-6.1-terra | 1     | 0.05         | 1.25                  | 5      | [Pricing](https://developers.openai.com/api/docs/pricing)            |
+| gpt-6.2-sol   | 2     | 0.10         | 2.50                  | 10     | [Pricing](https://developers.openai.com/api/docs/pricing)            |
+| gpt-6.3-astra | 8     | 0.40         | 10                    | 40     | [Pricing](https://developers.openai.com/api/docs/pricing)            |
+| gpt-6-astra   | 10    | 1            | 12.50                 | 50     | [Model](https://developers.openai.com/api/docs/models/gpt-6-astra)   |
+| gpt-6.2-astra | 8     | 0.40         | 10                    | 40     | [Model](https://developers.openai.com/api/docs/models/gpt-6.2-astra) |
+| gpt-6.1-sol   | 2     | 0.10         | 2.50                  | 10     | [Model](https://developers.openai.com/api/docs/models/gpt-6.1-sol)   |
+| gpt-6-sol     | 2     | 0.20         | 2.50                  | 10     | [Model](https://developers.openai.com/api/docs/models/gpt-6-sol)     |
+
+Requests above 272,000 input tokens multiply input and cache rates by two and
+output rates by 1.5. Output includes reasoning tokens. Explicit text rates take
+precedence. Other endpoints and models retain their configured or catalog rates.
+Models without a known rate keep their price unavailable. These standard
+estimates do not reconcile processing-mode or regional premiums, or extended
+cache-retention charges, with the provider invoice.
+
+An open voice connection reports `connection_usage_pending` until the provider
+supplies its final statement. This keeps the estimate incomplete without
+claiming the statement is missing before the call ends. After close or restart,
+`final_connection_usage_unconfirmed` identifies a genuinely unconfirmed ending.
+A late final statement clears that gap on its original connection.
