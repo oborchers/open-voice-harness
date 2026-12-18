@@ -20,10 +20,11 @@ const lifecycle = new Set<string>([
 ]);
 
 /** Record received events only. Realtime speech boundaries are not guaranteed by Live. */
-export function gptEventObservation(
+export function observeGptEvent(
   frame: Record<string, unknown>,
   providerGen: number,
-): Extract<LiveEvent, { type: 'providerEvent' }> | undefined {
+  emit: (event: Extract<LiveEvent, { type: 'providerEvent' }>) => void,
+): void {
   const nested = frame['type'] === gptProviderEvents.responseEvent;
   const event = nested ? object(frame['event']) : frame;
   const eventType = text(event['type']);
@@ -34,7 +35,7 @@ export function gptEventObservation(
   const providerEventId = text(frame['event_id']);
   const status = text(response['status']);
   const timing = gptTranscript('', event, providerGen).providerTiming;
-  return {
+  emit({
     type: 'providerEvent',
     providerGen,
     eventType,
@@ -43,5 +44,5 @@ export function gptEventObservation(
     ...(delegationId ? { delegationId } : {}),
     ...(status ? { status } : {}),
     ...(timing ? { providerTiming: timing } : {}),
-  };
+  });
 }

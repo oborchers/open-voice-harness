@@ -2,13 +2,13 @@ import { expect, test } from 'bun:test';
 import type { ProfileText } from '@ovh/core/contracts';
 import { fixture } from './relay-fixture';
 
-function setup(strings: Record<string, string> = {}) {
+function setup(strings: Record<string, string> = {}, accepted = true) {
   const f = fixture({ strings });
   const steering: ProfileText[] = [];
   Object.defineProperty(f.live, 'steer', {
     value: (instruction: ProfileText) => {
       steering.push(instruction);
-      return true;
+      return accepted;
     },
   });
   const client = f.client();
@@ -128,3 +128,21 @@ test.each(['hangup', 'away', 'manual', 'disabled', 'provider'] as const)(
     }
   },
 );
+
+test('recovery records a rejected steering command and never repeats pending tool work', () => {
+  const f = setup({}, false);
+  try {
+    Object.defineProperty(f.live, 'immediateWork', { value: true });
+    f.transcript();
+    f.time.advance(8000);
+    expect(f.recoveries()[0]?.data).toMatchObject({
+      accepted: false,
+      pendingWork: true,
+      providerAcceptance: 'unknown',
+    });
+    f.time.advance(20000);
+    expect(f.steering).toHaveLength(1);
+  } finally {
+    f.done();
+  }
+});

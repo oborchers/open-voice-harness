@@ -6,7 +6,7 @@ import { providerDiagnostic, type ProviderDiagnostic } from './provider-diagnost
 import { gptConnectionOptions } from './adapter-settings';
 import { audioSpec, LiveConnectionRejected } from '@ovh/core/contracts';
 import { gptAppendAcknowledgments, gptProviderEvents } from './provider-events';
-import { gptEventObservation, transcriptEvents } from './gpt-event-observation';
+import { observeGptEvent, transcriptEvents } from './gpt-event-observation';
 import type {
   ClientDispatcherPorts,
   AudioPacket,
@@ -289,8 +289,7 @@ export class GptLive implements LiveAdapter {
       return;
     }
     if (!this.active) return accountLateVoice(event, this.generation, this.lateVoiceUsage);
-    const observation = gptEventObservation(event, this.generation);
-    if (observation) this.emit(observation);
+    observeGptEvent(event, this.generation, (event) => this.emit(event));
     if (type === gptProviderEvents.sessionStarted) {
       this.started(event);
       return;

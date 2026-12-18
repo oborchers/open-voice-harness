@@ -111,7 +111,7 @@ for (const transport of ['websocket', 'webrtc'] as const) {
       time.advance(8000);
       const command = JSON.parse(f.peer.sent.at(-1)!) as { type: string; content: string };
       expect(command.type).toBe('session.instructions.append');
-      expect(command.content).toBe(f.profile.strings['reply_recovery']);
+      expect(command.content).toBe(f.profile.strings['reply_recovery']!);
       expect(
         f.peer.sent.some((raw) => (JSON.parse(raw) as { type: string }).type === 'response.create'),
       ).toBe(false);
