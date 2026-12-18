@@ -83,7 +83,12 @@ test('the start page shows the next call choice, saves a change and still starts
       await page.getByRole('button', { name: 'End call' }).click();
       await page.getByRole('button', { name: 'Resume conversation', exact: true }).waitFor();
       await shot(page, `resume-${tag}.png`);
-      await page.getByRole('button', choice).filter({ hasText: size.effort }).waitFor();
+      await page.getByRole('button', choice).click();
+      await page.getByRole('button', { name: 'Show call settings' }).click();
+      await page
+        .getByRole('combobox', { name: 'Thinking' })
+        .filter({ hasText: size.effort })
+        .waitFor();
       await page.close();
     }
   } finally {

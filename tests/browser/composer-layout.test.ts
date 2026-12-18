@@ -64,7 +64,7 @@ async function shot(page: Page, name: string) {
   if (screenshots) await page.screenshot({ path: join(screenshots, name) });
 }
 
-test('the composer field spans the width, send stays right and the target is readable', async () => {
+test('the composer is one row, send stays right at the end of the field and the target is readable', async () => {
   const cwd = mkdtempSync(join(tmpdir(), 'ovh-browser-composer-'));
   const home = join(cwd, 'home');
   mkdirSync(home);
@@ -89,10 +89,10 @@ test('the composer field spans the width, send stays right and the target is rea
       const text = (await field.boundingBox())!;
       const send = await box(page, 'Send');
       const plus = await box(page, 'Add attachment');
-      expect(text.width).toBeGreaterThan(frame.width - 24);
+      expect(text.width).toBeGreaterThan(frame.width - 4 * 44 - 24);
       expect(send.x + send.width).toBeGreaterThan(frame.x + frame.width - 16);
       expect(send.x).toBeGreaterThan(plus.x);
-      expect(send.y).toBeGreaterThanOrEqual(text.y + text.height - 1);
+      expect(send.y + send.height).toBeGreaterThanOrEqual(text.y + text.height - 8);
       await shot(page, `home-long-${tag}.png`);
       await field.fill('Hi');
       const short = await box(page, 'Send');
