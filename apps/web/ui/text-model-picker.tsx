@@ -83,29 +83,36 @@ function effortState(preferences: LivePreferences, model: string | undefined) {
       };
 }
 
-export function pickerSelection(preferences: LivePreferences) {
+/** The model in effect, its default, and whether the user may pick another. */
+function modelState(preferences: LivePreferences, optionCount: number) {
   const { settings, textChoice: choice } = preferences;
-  const options = textChoices(preferences);
   const current = choice.value;
-  const override = current?.override ?? choice.pending;
   const profileModel = settings?.typedInput?.model;
-  const model = override ?? current?.model ?? profileModel;
-  const { efforts, defaultEffort, effortOverride } = effortState(preferences, model);
+  const override = current?.override ?? choice.pending;
   return {
-    choice,
-    options,
     override,
-    model,
+    model: override ?? current?.model ?? profileModel,
+    defaultModel: current?.defaultModel ?? profileModel,
+    selectable: current
+      ? current.selectable
+      : !!settings?.typedInput?.selectable || optionCount > 1,
+  };
+}
+
+export function pickerSelection(preferences: LivePreferences) {
+  const options = textChoices(preferences);
+  const state = modelState(preferences, options.length);
+  const { efforts, defaultEffort, effortOverride } = effortState(preferences, state.model);
+  return {
+    choice: preferences.textChoice,
+    options,
+    ...state,
     efforts,
     defaultEffort,
     effortOverride,
     /** The level in effect, whether chosen or the default. */
-    effort: effortOverride ?? defaultEffort ?? current?.effort,
+    effort: effortOverride ?? defaultEffort ?? preferences.textChoice.value?.effort,
     effortsOf: (next: string) => effortsOf(preferences, next),
-    defaultModel: current?.defaultModel ?? profileModel,
-    selectable: current
-      ? current.selectable
-      : !!settings?.typedInput?.selectable || options.length > 1,
   };
 }
 export type Selection = ReturnType<typeof pickerSelection>;
