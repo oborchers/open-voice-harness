@@ -1,0 +1,130 @@
+import { expect, test } from 'bun:test';
+import type { ProfileText } from '@ovh/core/contracts';
+import { fixture } from './relay-fixture';
+
+function setup(strings: Record<string, string> = {}) {
+  const f = fixture({ strings });
+  const steering: ProfileText[] = [];
+  Object.defineProperty(f.live, 'steer', {
+    value: (instruction: ProfileText) => {
+      steering.push(instruction);
+      return true;
+    },
+  });
+  const client = f.client();
+  f.hello(client);
+  const control = (extra: { type: string; [key: string]: unknown }) =>
+    f.relay.receive(
+      client.link,
+      JSON.stringify({
+        clientGen: f.state().clientGen,
+        providerGen: f.state().providerGen,
+        playbackEpoch: f.state().playbackEpoch,
+        ...(extra.type === 'clear' ? {} : { time: 0 }),
+        ...(extra.type === 'activity' ? { probability: 1 } : {}),
+        ...extra,
+      }),
+    );
+  const transcript = (role: 'user' | 'assistant' = 'user', text = 'A request') =>
+    f.emit({
+      type: 'transcript',
+      providerGen: f.state().providerGen,
+      role,
+      text,
+    });
+  const activity = (speaking: boolean) => control({ type: 'activity', speaking });
+  const recoveries = () => f.store.events(0).filter((e) => e.type === 'live.reply_recovery');
+  return { ...f, steering, client, control, activity, transcript, recoveries };
+}
+
+test('silent Live input receives one recovery after eight seconds, even with a silent injection', () => {
+  const f = setup();
+  try {
+    f.activity(true);
+    f.transcript();
+    f.time.advance(20000);
+    expect(f.steering).toEqual([]);
+    f.activity(false);
+    f.time.advance(7999);
+    f.emit({ type: 'injectAck', providerGen: f.state().providerGen, id: 'state', mode: 'silent' });
+    expect(f.steering).toEqual([]);
+    f.time.advance(1);
+    expect(f.steering).toHaveLength(1);
+    expect(f.recoveries()).toHaveLength(1);
+    expect(f.recoveries()[0]?.data).toMatchObject({
+      accepted: true,
+      latencyMs: 8000,
+      reason: 'client_activity',
+    });
+    f.time.advance(60000);
+    expect(f.steering).toHaveLength(1);
+  } finally {
+    f.done();
+  }
+});
+
+test.each(['audio', 'caption', 'media'] as const)('a normal %s reply cancels recovery', (kind) => {
+  const f = setup();
+  try {
+    f.transcript();
+    f.time.advance(1000);
+    if (kind === 'audio') f.output();
+    if (kind === 'caption') f.transcript('assistant');
+    if (kind === 'media') f.control({ type: 'media_output', playing: true });
+    f.time.advance(10000);
+    expect(f.steering).toEqual([]);
+  } finally {
+    f.done();
+  }
+});
+
+test('transcript quiet is an estimated fallback and new speech postpones recovery', () => {
+  const f = setup();
+  try {
+    f.transcript('user', ' ');
+    f.activity(true);
+    f.activity(false);
+    f.time.advance(9000);
+    expect(f.steering).toEqual([]);
+    f.transcript();
+    f.time.advance(7000);
+    f.activity(true);
+    f.time.advance(12000);
+    expect(f.steering).toEqual([]);
+    f.transcript();
+    f.activity(false);
+    f.time.advance(8000);
+    expect(f.steering).toHaveLength(1);
+    f.transcript();
+    f.time.advance(8000);
+    expect(f.recoveries().at(-1)?.data).toMatchObject({ reason: 'transcript_quiet' });
+  } finally {
+    f.done();
+  }
+});
+
+test.each(['hangup', 'away', 'manual', 'disabled', 'provider'] as const)(
+  'recovery stops on %s',
+  (kind) => {
+    const f = setup(kind === 'disabled' ? { reply_recovery: '' } : {});
+    try {
+      f.transcript();
+      if (kind === 'hangup') f.relay.receive(f.client.link, JSON.stringify({ type: 'finish' }));
+      if (kind === 'away') f.relay.detach(f.client.link);
+      if (kind === 'manual')
+        f.control({
+          type: 'clear',
+          playbackEpoch: f.state().playbackEpoch + 1,
+          rendered: 0,
+          discarded: 0,
+          reason: 'manual',
+        });
+      if (kind === 'provider')
+        f.emit({ type: 'closed', providerGen: f.state().providerGen, reason: 'remote_hangup' });
+      f.time.advance(10000);
+      expect(f.steering).toEqual([]);
+    } finally {
+      f.done();
+    }
+  },
+);

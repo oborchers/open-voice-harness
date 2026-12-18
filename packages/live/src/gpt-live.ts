@@ -6,6 +6,7 @@ import { providerDiagnostic, type ProviderDiagnostic } from './provider-diagnost
 import { gptConnectionOptions } from './adapter-settings';
 import { audioSpec, LiveConnectionRejected } from '@ovh/core/contracts';
 import { gptAppendAcknowledgments, gptProviderEvents } from './provider-events';
+import { gptEventObservation, transcriptEvents } from './gpt-event-observation';
 import type {
   ClientDispatcherPorts,
   AudioPacket,
@@ -44,10 +45,6 @@ import { GptRecording, socketForkStart } from './gpt-recording';
 
 export { gptPriceVersion, gptActiveUsdPerMinute, gptLiveCapabilities } from './gpt-capabilities';
 
-const transcriptEvents: readonly string[] = [
-  gptProviderEvents.inputTranscriptDelta,
-  gptProviderEvents.outputTranscriptDelta,
-];
 let connectionSequence = 0;
 
 export class GptLive implements LiveAdapter {
@@ -292,6 +289,8 @@ export class GptLive implements LiveAdapter {
       return;
     }
     if (!this.active) return accountLateVoice(event, this.generation, this.lateVoiceUsage);
+    const observation = gptEventObservation(event, this.generation);
+    if (observation) this.emit(observation);
     if (type === gptProviderEvents.sessionStarted) {
       this.started(event);
       return;

@@ -13475,6 +13475,42 @@
             "additionalProperties": false,
             "properties": {
               "type": {
+                "const": "providerEvent"
+              },
+              "providerGen": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "eventType": {
+                "type": "string"
+              },
+              "providerEventId": {
+                "type": "string"
+              },
+              "responseId": {
+                "type": "string"
+              },
+              "delegationId": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "providerTiming": {
+                "$ref": "#/components/schemas/TranscriptTiming"
+              }
+            },
+            "required": [
+              "type",
+              "providerGen",
+              "eventType"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {
                 "const": "rtc.startup"
               },
               "providerGen": {

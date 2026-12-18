@@ -1,6 +1,9 @@
-import { profileText } from '@ovh/core';
+import type { Store } from '@ovh/core';
+import { externalEnvelope, profileText } from '@ovh/core';
 import type {
   AttentionSignal,
+  RuntimeConfig,
+  SessionId,
   AttentionItem,
   LiveAdapter,
   LiveEvent,
@@ -127,4 +130,32 @@ export class AttentionPlayback {
       for (const id of [this.current.id, ...this.current.others])
         this.options.attention.settle?.(id, receipt);
   }
+}
+
+/** Fallback for attention integrations without durable delivery attempts. */
+export function injectAttentionSnapshot(
+  o: {
+    store: Store;
+    id: SessionId;
+    live: LiveAdapter;
+    profile: RuntimeConfig['profile'];
+    attention?: AttentionSignal;
+  },
+  priority: 'now' | 'pause' | 'silent',
+): boolean {
+  const snapshot = o.attention?.snapshot();
+  if (!snapshot?.count) return false;
+  const now = o.store.voice.now();
+  const envelope = externalEnvelope(o.store, o.id, {
+    source: 'attention',
+    kind: 'state',
+    id: `attention_${now}`,
+    time: new Date(now).toISOString(),
+    text: snapshot.summary,
+  });
+  if (o.live.inject(envelope, 'silent') === false) return false;
+  const template = o.profile.strings['attention'];
+  if (priority !== 'silent' && template)
+    o.live.inject(profileText(template.replaceAll('{count}', String(snapshot.count))), 'spoken');
+  return true;
 }

@@ -114,6 +114,12 @@ leaves live acceptance of `max` unconfirmed.
 
 ### GPT-Live playback evidence
 
+[Missing reply recovery](live-reply-recovery.md) uses an eight-second local
+activity or transcript-quiet estimate on both transports. It sends one Live
+instruction, preserves actual provider lifecycle observations, and can be
+disabled with an empty `profile.strings.reply_recovery`. This is not a provider
+voice-turn completion signal.
+
 The [GPT-Live conversation guide][openai-context] and [sideband reference][openai-sideband]
 describe `session.output_transcript.delta` as a fragment with approximate session
 times. The fragment has no documented response ID, and the stream has no final
