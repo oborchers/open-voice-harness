@@ -34,7 +34,7 @@ function setup(strings: Record<string, string> = {}, accepted = true) {
     });
   const activity = (speaking: boolean) => control({ type: 'activity', speaking });
   const recoveries = () => f.store.events(0).filter((e) => e.type === 'live.reply_recovery');
-  return { ...f, steering, client, control, activity, transcript, recoveries };
+  return { ...f, newClient: f.client, steering, client, control, activity, transcript, recoveries };
 }
 
 test('silent Live input receives one recovery after eight seconds, even with a silent injection', () => {
@@ -254,7 +254,7 @@ test.each(['hangup', 'providerClosed'] as const)(
       else f.emit({ type: 'closed', providerGen: f.state().providerGen, reason: 'remote_hangup' });
       f.time.advance(10000);
       expect(f.steering).toHaveLength(1);
-      const next = f.client();
+      const next = f.newClient();
       f.hello(next, { newStart: true });
       f.transcript();
       f.time.advance(8000);

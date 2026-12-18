@@ -54,7 +54,9 @@ clear the wait. Recovery does not start a call or move work between conversation
 Set `profile.strings.reply_recovery = ""` to disable it. The default profile owns
 the recovery wording. Adapters without a steering port do not send recovery.
 
-Late user fragments cannot rearm a turn after output. A new local speech start
+Late user fragments cannot rearm the missing-reply watchdog after output.
+They can still arm the question reminder, because a spoken promise does not
+resolve an accepted back-channel question. A new local speech start
 or input timing after the latest output starts a new eligible turn.
 
 Residual limits: Live captions and local activity can arrive late. Quiet is an
@@ -65,7 +67,8 @@ one attempt per unanswered input, not an unbounded retry loop.
 The five-second reminder for an unanswered back-channel question and the
 eight-second reply watchdog share one recovery reservation per user turn.
 Whichever policy sends first prevents the other from sending for that turn,
-even if its transport result is rejected or uncertain. New local speech or
+even if its transport result is rejected or uncertain. If the watchdog wins,
+the question remains eligible for a reminder on the next user turn. New local speech or
 provably later input timing permits a new reservation.
 
 ## Manual provider verification

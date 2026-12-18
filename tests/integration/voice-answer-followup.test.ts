@@ -55,6 +55,11 @@ test('fake provider omits ask_answer, receives server correction and returns the
   runtime.messages.ports.attention.settle?.(delivery.attemptId, { outcome: 'uncertain' });
   peer.receive({ type: 'session.input_transcript.delta', delta: 'Red', event_id: 'red-input' });
   peer.receive({ type: 'session.output_transcript.delta', delta: 'I will send red back.' });
+  peer.receive({
+    type: 'session.input_transcript.delta',
+    delta: 'Please return red.',
+    event_id: 'red-tail',
+  });
   const corrections = () =>
     peer.requests.filter(
       (frame) =>

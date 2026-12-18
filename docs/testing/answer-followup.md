@@ -79,3 +79,8 @@ The question reminder and missing-reply watchdog share one local recovery
 reservation per user turn. A reminder already sent for that turn suppresses
 the eight-second watchdog. A watchdog instruction already sent suppresses a
 later reminder for the same turn. Transport acceptance never proves speech.
+
+A spoken promise does not block the reminder when later user fragments arrive.
+The shared turn number remains available after speech output, while only the
+missing-reply watchdog rejects those late fragments. If the watchdog has already
+reserved that turn, the question remains open and eligible on the next turn.
