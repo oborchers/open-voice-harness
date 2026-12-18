@@ -15,7 +15,6 @@ export class ProviderRecovery {
     private readonly actions: {
       mayRecover(kind: RecoveryKind): boolean;
       declined(path: string, failure: string): void;
-      exhausted(): void;
       diagnose(error: string, path: string, attempt: number): void;
       prepare(): boolean;
       open(): void;
@@ -39,8 +38,6 @@ export class ProviderRecovery {
 
   retry(error: string, path: string, kind?: RecoveryKind): void {
     if (!this.allow(path, error, kind)) return;
-    // Ten attempts span about two minutes with the capped exponential delay.
-    if (this.attempts >= 10) return this.actions.exhausted();
     this.actions.diagnose(error, path, this.attempts + 1);
     if (!this.actions.prepare()) return;
     this.delay(retryDelay(this.attempts++, this.options.scheduler), () => this.actions.open());
