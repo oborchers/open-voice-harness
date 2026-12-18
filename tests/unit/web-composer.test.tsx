@@ -101,7 +101,9 @@ test('Enter sends typed text from the start page into a new conversation', async
   expect(app.log).toContain('send 1');
   expect(app.log).not.toContain('start');
   expect(app.sent).toEqual([{ text: 'Hello' }]);
-  expect(named('Resume conversation')).toBeDefined();
+  expect(named('Start call')).toBeDefined();
+  expect(named('Resume conversation')).toBeUndefined();
+  expect(document.querySelectorAll('[aria-label="Start call"]').length).toBe(1);
 });
 test('sending into an older conversation selects it first and keeps drafts apart', async () => {
   const app = fakes();
@@ -147,7 +149,7 @@ test('a retry from the start page stays in the conversation it created', async (
   app.fail.clear();
   // Another conversation gets selected before the retry.
   await click('Release notes');
-  await click('Resume conversation');
+  await click('Start call');
   await click('End call');
   await click('New conversation');
   app.log.length = 0;
@@ -180,7 +182,7 @@ test('a draft on the start page cannot take over a running call', async () => {
   await render(app);
   await type('Message', 'later');
   await click('Release notes');
-  await click('Resume conversation');
+  await click('Start call');
   await click('New conversation');
   expect(named('Send')!.hasAttribute('disabled')).toBe(true);
 });
@@ -397,7 +399,7 @@ test('typing and muting work during a call; hanging up stays beside send', async
   expect(app.log.filter((line) => line.startsWith('resume'))).toEqual([]);
   await click('Mute microphone');
   await click('End call');
-  await click('Resume conversation');
+  await click('Start call');
   expect(named('Mute microphone')).toBeDefined();
 });
 test('typed messages show their attachments, progress and failure', async () => {

@@ -81,7 +81,6 @@ function HomeContent({
         notice={ws.notice}
         connecting={connecting}
         busy={ws.calling || reported}
-        callReported={reported}
         start={() => ws.start()}
       />
       <DockStack>{dock}</DockStack>

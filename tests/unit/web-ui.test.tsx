@@ -419,7 +419,7 @@ test('local hangup reconciles the dock without waiting for a terminal stream eve
   await push(() => reconciled.resolve({ call: null }));
   expect(dock() === null).toBe(true);
   expect(named('End call')).toBeUndefined();
-  expect(named('Resume conversation')).toBeDefined();
+  expect(named('Start call')).toBeDefined();
   expect(app.log.filter((line) => line === 'finish')).toHaveLength(1);
 });
 
@@ -629,7 +629,7 @@ test('start, interrupt and end run one call and failures are explained', async (
   expect(app.log).toContain('create');
   expect(page()).toContain('Listening');
   expect(page()).toContain('Speak after the tone.');
-  expect(named('Resume conversation')).toBeUndefined();
+  expect(named('Start call')).toBeUndefined();
   // The key keeps its place; it is inactive while nothing plays.
   expect((get('Interrupt') as HTMLButtonElement).disabled).toBe(true);
   await push(() => app.playing(true));
@@ -640,7 +640,7 @@ test('start, interrupt and end run one call and failures are explained', async (
     'stop',
     'finish',
   ]);
-  expect(named('Resume conversation')).toBeDefined();
+  expect(named('Start call')).toBeDefined();
   await click('New conversation');
   for (const reason of ['client_outdated', 'provider_unavailable']) {
     await push(() => app.status(reason, 'idle'));
@@ -682,7 +682,7 @@ test('the call header discloses context provenance and clears the value on hangu
   expect(page()).toContain('Estimated (fixture-adapter)');
   await click('End call');
   expect(named('Context window. 0% used, estimated')).toBeUndefined();
-  await click('Resume conversation');
+  await click('Start call');
   expect(named('Context window. Context value missing')).toBeDefined();
 });
 
@@ -714,7 +714,7 @@ test('opening a conversation only reads it; Resume selects it and starts the cal
   await click('Release notes');
   expect(page()).toContain('Write the notes');
   expect(app.log.filter((line) => line.startsWith('resume'))).toEqual([]);
-  await click('Resume conversation');
+  await click('Start call');
   expect(app.log).toContain('resume 2');
   expect(page()).toContain('Listening');
   await click('New conversation');
@@ -1195,7 +1195,7 @@ test('speech of the running call appears word by word, history at once', async (
   await click('Release notes');
   expect(page()).toContain('Write the notes');
   expect(document.querySelector('[role=log] .word')).toBeNull();
-  await click('Resume conversation');
+  await click('Start call');
   await push(() =>
     app.events().event(spoken({ ...entry(2, 9, 'user', 'one two three'), providerGen: 1 })),
   );
@@ -2980,7 +2980,7 @@ test('the start page changes the next call model in the shared panel and still s
   await click('Start conversation');
   expect(page()).toContain('Listening');
   await click('End call');
-  expect(named('Resume conversation')).toBeDefined();
+  expect(named('Start call')).toBeDefined();
   expect(get('Model and reasoning')).toBeDefined();
 });
 
@@ -3654,7 +3654,7 @@ test('the reload prompt waits for call status and uses the remaining time from t
     'The call ended. Start a new call to continue.',
   );
   expect(dock()).toBeNull();
-  expect(named('Resume conversation')).toBeDefined();
+  expect(named('Start call')).toBeDefined();
   expect(named('Resume audio')).toBeUndefined();
 });
 
@@ -4088,7 +4088,7 @@ test('home keeps the central voice action and configuration is only in Settings'
   app.auth = 'signed-in';
   app.ports.api.liveSettings = () => Promise.reject(new Error('Catalog offline'));
   await render(app);
-  expect(page()).toContain('Ready to start');
+  expect(page()).not.toContain('Ready to start');
   for (const hidden of ['OpenAI GPT-Live', 'gpt-live-1.1', 'WebRTC', 'Effective configuration'])
     expect(page()).not.toContain(hidden);
   expect(get('Start conversation').closest('[role=group]')).toBeNull();
@@ -4223,7 +4223,7 @@ test('a provider failure before the first audio keeps Home available for retry',
   await click('End call');
   await click('New conversation');
   expect(get('Start conversation').closest('[role=group]')).toBeNull();
-  expect(page()).toContain('Ready to start');
+  expect(page()).not.toContain('Ready to start');
 });
 
 test('a running call and the address survive the settings page', async () => {
@@ -5381,7 +5381,7 @@ test('search retries, pages with keyboard focus and opens a saved contribution w
   app.ports.api.view = () => Promise.reject(new ApiError(404));
   await push(() => (result() as HTMLButtonElement).click());
   expect(page()).toContain('This search result is no longer available.');
-  expect(named('Resume conversation')).toBeUndefined();
+  expect(named('Start call')).toBeUndefined();
   expect(document.activeElement?.getAttribute('role')).toBe('log');
   await click('Clear search');
   expect(document.activeElement).toBe(input);
@@ -6438,7 +6438,7 @@ test('an unknown, deleted, foreign or unreadable address shows one quiet page', 
     expect(page()).toContain('This conversation isn’t available');
     expect(named('Start a new conversation')).toBeDefined();
     expect(document.querySelector('textarea')).toBeNull();
-    expect(named('Resume conversation')).toBeUndefined();
+    expect(named('Start call')).toBeUndefined();
     if (!failure) expect(requested).toEqual([]);
     await click('Start a new conversation');
     expect(app.env.route.path()).toBe('/');

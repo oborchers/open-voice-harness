@@ -30,7 +30,7 @@ Open an older test conversation from the list and check that its transcript is
 visible. If the test account is empty, choose **New conversation**, then
 **Start conversation**. Say “For our sample, we chose teal,” confirm that the
 decision appears in the transcript, then end the call. Reopen that conversation
-from the list. Tap **Resume conversation** and refer aloud to the early decision
+from the list. Tap the phone key in the message field and refer aloud to the early decision
 without repeating it. Record whether the answer uses that context.
 
 In **Current call**, tap **Open call view** to open the full-screen view.
@@ -116,7 +116,7 @@ This probe needs no paid call. Use the call test log from **Settings → Device*
    provider connection. Record a close observation such as `live.closed`, or
    mark closure unconfirmed if you only have `provider.close_requested`.
 3. On the computer, open the same conversation from the list and verify the
-   earlier transcript. Choose **Resume conversation** to start a new call.
+   earlier transcript. Tap the phone key in the message field to start a new call.
    Confirm the same conversation ID and a new call ID. Refer to the early
    decision again and check that the new exchange appears in that transcript.
 4. End that call. On the computer, choose **New conversation**, then **Start

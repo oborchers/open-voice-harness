@@ -240,7 +240,7 @@ for (const scheme of ['light', 'dark'] as const)
         // End from the full screen call: the page closes and the conversation can resume.
         await full(page).getByRole('button', { name: 'End call', exact: true }).click();
         await full(page).waitFor({ state: 'detached' });
-        await page.getByRole('button', { name: 'Resume conversation', exact: true }).waitFor();
+        await page.getByRole('button', { name: 'Start call', exact: true }).waitFor();
         expect(await header(page).getByRole('button', { name: 'Full screen call' }).count()).toBe(
           0,
         );

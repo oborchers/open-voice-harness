@@ -118,7 +118,7 @@ async function seedCalls(page: Page, f: Fixture, phone: boolean) {
     .list(f.cwd, 100)
     .conversations.findIndex(({ sessionId }) => sessionId === f.a);
   await navigation.getByRole('button', { name: title, exact: true }).nth(index).click();
-  await pressButton(page, 'Resume conversation');
+  await pressButton(page, 'Start call');
   await page.getByText('Listening', { exact: true }).waitFor();
   const live = f.lives.get(f.a)!;
   const firstGen = live.generations.at(-1)!;
@@ -127,7 +127,7 @@ async function seedCalls(page: Page, f: Fixture, phone: boolean) {
     store.transcript(f.a, { ...voice, providerGen: firstGen, text, hearing: 'played' });
   }
   await endCall(page).press('Enter');
-  await pressButton(page, 'Resume conversation');
+  await pressButton(page, 'Start call');
   await page.getByText('Listening', { exact: true }).waitFor();
   const secondGen = f.lives.get(f.a)!.generations.at(-1)!;
   expect(secondGen).toBeGreaterThan(firstGen);
@@ -171,7 +171,7 @@ async function seedCalls(page: Page, f: Fixture, phone: boolean) {
     .locator('button:not([aria-current])')
     .and(button(page, title))
     .click();
-  await pressButton(page, 'Resume conversation');
+  await pressButton(page, 'Start call');
   await page.getByText('Listening', { exact: true }).waitFor();
   return { available, missing };
 }
