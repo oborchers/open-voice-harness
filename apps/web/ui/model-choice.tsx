@@ -301,7 +301,7 @@ function ModelMenu({
       onOpenChange={(open) => {
         if (!open) return;
         setPicked(first);
-        if (!preferences.status.busy) void preferences.ensureCatalog();
+        if (!preferences.status.busy) void preferences.loadCatalog();
       }}
     >
       <ModelTrigger
