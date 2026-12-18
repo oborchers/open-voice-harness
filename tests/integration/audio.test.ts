@@ -915,17 +915,21 @@ test.each([400, 401, 403, 404, 422, 408, 429, 500, 503])(
       expect(attempts).toBe(1);
       return;
     }
+    const openings = () =>
+      runtime.store.events(0).filter((event) => event.type === 'provider.opened').length;
     await until('connection', 'reconnecting');
     expect(attempts).toBe(1);
     time.advance(249);
-    expect(attempts).toBe(1);
+    expect(openings()).toBe(1);
     time.advance(1);
+    expect(openings()).toBe(2);
     await until('connection', 'provider_generation');
     await until('connection', 'reconnecting');
     expect(attempts).toBe(2);
     time.advance(499);
-    expect(attempts).toBe(2);
+    expect(openings()).toBe(2);
     time.advance(1);
+    expect(openings()).toBe(3);
     await until('ready');
     expect(attempts).toBe(3);
     expect(client.socket.readyState).toBe(WebSocket.OPEN);
