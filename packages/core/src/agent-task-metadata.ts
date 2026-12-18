@@ -1,4 +1,4 @@
-import { markInboxRead } from './inbox-preferences';
+import { markInboxRead } from './model-inbox-read';
 import type { Store } from './store';
 import { activityData } from './agent-presentation';
 import type {

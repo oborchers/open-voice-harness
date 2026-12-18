@@ -1,4 +1,4 @@
-import { markInboxRead } from './inbox-preferences';
+import { markInboxRead } from './model-inbox-read';
 import { InputError, parseId } from './contracts';
 import type {
   AttentionDelivery,

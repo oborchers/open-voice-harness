@@ -1,4 +1,3 @@
-import type { Store } from './store';
 import { readMessageData } from './validation';
 import type { DatabasePort, InboxReadFilter, InboxReadState, Record, SessionId } from './contracts';
 
@@ -75,19 +74,4 @@ export function inboxSourceChanged(record: Record): boolean {
     record.id.startsWith('req_') ||
     (record.id.startsWith('msg_') && readMessageData(record.data)?.principal !== 'runtime')
   );
-}
-
-/** Record just the revisions provided to the model, preserving explicit preferences. */
-export function markInboxRead(
-  store: Store,
-  session: SessionId,
-  entries: readonly { id: string; revision: number }[],
-): void {
-  if (!entries.length) return;
-  store.transaction(() => {
-    const { preferences } = store.conversations.inbox;
-    let changed = false;
-    for (const { id, revision } of entries) changed = preferences.markRead(id, revision) || changed;
-    if (changed) store.recordEvent(session, 'inbox.changed', {});
-  });
 }

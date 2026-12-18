@@ -111,4 +111,4 @@ export { OperatorInbox } from './operator-inbox';
 
 export { parseInboxReadChange } from './validation';
 
-export { markInboxRead } from './inbox-preferences';
+export { markInboxRead } from './model-inbox-read';

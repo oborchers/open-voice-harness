@@ -1,4 +1,4 @@
-import { markInboxRead } from './inbox-preferences';
+import { markInboxRead } from './model-inbox-read';
 import { InputError, textPage } from './contracts';
 import type { ConversationUpdatesInput, Message, PendingInput } from './contracts';
 import { askMessageForRequest, type Messages } from './messages';

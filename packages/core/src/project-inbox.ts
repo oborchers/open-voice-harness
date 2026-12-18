@@ -1,4 +1,4 @@
-import { markInboxRead } from './inbox-preferences';
+import { markInboxRead } from './model-inbox-read';
 import { conversationId } from './backend-contracts';
 import { InputError, parseId, textPage } from './contracts';
 import type {
