@@ -30,6 +30,7 @@ export interface MessageMeta {
   answerText?: string;
   attachments?: Attachment[];
   error?: string;
+  outputLimited?: true;
   toolEvent?: ThreadItem['toolEvent'];
   calls?: ThreadItem[];
   replyTo?: string;
@@ -429,6 +430,11 @@ export function AssistantMessage() {
       <div className="w-full min-w-0 text-base break-words">
         <MessagePrimitive.Parts components={{ Text: Markdown }} />
       </div>
+      {meta.outputLimited && (
+        <p role="status" className="mt-2 text-xs text-muted">
+          Incomplete answer: the model reached its output limit.
+        </p>
+      )}
       {meta.playback === 'interrupted' && <Interrupted />}
     </MessagePrimitive.Root>
   );

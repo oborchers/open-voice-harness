@@ -247,6 +247,10 @@ Entries include stable `sequence`, `conversationId`, UTC `time`, `role`, `text`,
 `origin` and `hearing`. `origin` is `voice`, `typed` or `agent`. Optional
 `attachments` contain image/file reference metadata. `typedMessageId` links a
 typed user input and its assistant answer to their durable processing status.
+The message's optional `finish` preserves the text model's completion reason.
+`finish: limit` leaves the message `interrupted`, retaining its partial `response`.
+The conversation view shows a short incomplete-answer hint beneath that response,
+including after history reload. This is separate from audio playback evidence.
 
 Runtime announcements carry optional `kind: input_request` or `kind: task_notice`.
 Their `text` is the readable question or task status, never the serialized runtime
