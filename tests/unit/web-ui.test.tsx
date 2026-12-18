@@ -3013,7 +3013,9 @@ test('the call composer keeps compatible reasoning model and effort choices sepa
   await openMenu(reasonSelect('Thinking'));
   await act(() => Bun.sleep(20));
   const options = [...document.querySelectorAll<HTMLElement>('[role=option]')];
-XX
+  expect(
+    options.find((node) => node.dataset['value'] === 'none')?.getAttribute('aria-disabled'),
+  ).toBe('true');
   expect(options.some((node) => node.dataset['value'] === 'inherit-profile')).toBe(false);
   expect(page()).not.toContain('Inherit');
   act(() => {
