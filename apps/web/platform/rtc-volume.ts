@@ -1,6 +1,5 @@
 import type { PlayerConfig, Scheduler } from '@ovh/core/contracts';
 import { Ducking } from '../audio/ducking';
-import type { RtcMeter } from './rtc-meter';
 
 /** Keep playback on the RTC audio element, independent of the upstream PCM meter. */
 export class RtcVolume {
@@ -8,7 +7,6 @@ export class RtcVolume {
   private cancel: (() => void) | undefined;
   private stopped = false;
   private fadeStarted = -Infinity;
-  private gain: AudioParam | undefined;
   private level = 1;
   private silenced = false;
   private readonly elementVolume: boolean;
@@ -22,25 +20,16 @@ export class RtcVolume {
     this.elementVolume = audio.volume === 0.5;
     audio.volume = 1;
   }
-  attach(meter: RtcMeter): void {
-    if (this.elementVolume) return;
-    this.gain = meter.playback?.();
-    if (this.gain) {
-      this.audio.muted = true;
-      this.gain.value = this.silenced ? 0 : this.level;
-    }
-  }
   private apply(level: number): void {
     this.level = level;
     const output = this.silenced ? 0 : level;
-    if (this.gain) this.gain.value = output;
-    else this.audio.volume = output;
+    if (this.elementVolume) this.audio.volume = output;
+    else this.audio.muted = output === 0;
   }
   /**
-   * The sound key. The level goes to zero where ducking already acts: the gain node where the
-   * element ignores `volume` (iOS Safari), the element volume elsewhere. The element keeps
-   * playing and stays unmuted, so autoplay permission, `paused` and the energy counters of
-   * Safari stay as they are, and the audio context keeps running for the microphone.
+   * Keep the remote stream on the audio element so browser echo cancellation retains its
+   * playback reference. Where volume is fixed (iOS Safari), only zero output mutes it.
+   * Partial ducking is unavailable there. The upstream meter remains independent of mute.
    */
   silence(off: boolean): void {
     this.silenced = off;
@@ -69,7 +58,7 @@ export class RtcVolume {
   stop(): void {
     this.cancel?.();
     this.stopped = true;
-    const from = this.gain?.value ?? this.audio.volume;
+    const from = this.elementVolume ? this.audio.volume : this.level;
     const started = this.clock.now();
     const step = () => {
       const elapsed = this.clock.now() - started;
@@ -90,7 +79,7 @@ export class RtcVolume {
     this.close();
     this.stopped = false;
     const now = this.clock.now();
-    this.audio.muted = !!this.gain;
+    this.audio.muted = false;
     if (this.clock.hidden?.()) {
       this.apply(this.ducking.gain(now));
       return;

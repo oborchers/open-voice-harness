@@ -4,7 +4,6 @@ import type { HearingOutput } from '../audio/hearing-capture';
 /** Read remote PCM upstream of local muting, using the existing device context. */
 export interface RtcMeter {
   rms(): number;
-  playback?(): AudioParam;
   close(): void;
 }
 
@@ -18,7 +17,6 @@ export function rtcMeter(
   analyser.fftSize = 2048;
   const samples = new Float32Array(analyser.fftSize);
   const silent = context.createGain();
-  let output: GainNode | undefined;
   silent.gain.value = 0;
   // The tap keeps receiving samples when HTMLAudioElement.muted stops energy counters.
   // Only the audio element plays sound. This branch is always inaudible.
@@ -34,20 +32,11 @@ export function rtcMeter(
       analyser.getFloatTimeDomainData(samples);
       return Math.sqrt(samples.reduce((sum, sample) => sum + sample * sample, 0) / samples.length);
     },
-    playback() {
-      if (!output) {
-        output = context.createGain();
-        output.gain.value = 0;
-        source.connect(output).connect(context.destination);
-      }
-      return output.gain;
-    },
     close() {
       closeTap?.();
       source.disconnect();
       analyser.disconnect();
       silent.disconnect();
-      output?.disconnect();
     },
   };
 }

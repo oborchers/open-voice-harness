@@ -532,27 +532,48 @@ test('device policy clears RTC attenuation and cannot release a confirmed stop',
   f.rtc.closePeer();
 });
 
-test('RTC uses upstream Web Audio gain when the browser ignores element volume', async () => {
+test('fixed-volume RTC keeps direct element playback through sound, interruption and reconnect', async () => {
   const f = rtcFixture();
   f.fixedElementVolume();
   await f.open();
-  expect(f.audios[0]).toMatchObject({ muted: true, volume: 1 });
-  expect(f.graphGain.value).toBe(1);
+  expect(f.audios[0]).toMatchObject({ muted: false, volume: 1 });
+  expect(f.audios[0]!.srcObject).toBe(f.stream);
+  expect(f.graphGain.value).toBe(0);
   await f.tick(true);
   f.rtc.suspect(true);
   await f.tick(true);
-  expect(f.graphGain.value).toBe(0.25);
+  expect(f.audios[0]!.muted).toBe(false);
+  expect(f.graphGain.value).toBe(0);
   expect(f.controls.filter((c) => c.type === 'media_output').at(-1)?.playing).toBe(true);
   expect(f.rtc.position().discarded).toBe(0);
+  f.rtc.setSound(true);
+  expect(f.audios[0]!.muted).toBe(true);
+  await f.tick(true);
+  f.rtc.setSound(false);
+  expect(f.audios[0]!.muted).toBe(false);
   f.rtc.speech();
   f.rtc.confirmUser();
   await f.tick(true);
   expect(f.graphGain.value).toBe(0);
+  expect(f.audios[0]!.muted).toBe(true);
   expect(f.rtc.position().discarded).toBeGreaterThan(0);
   f.rtc.speech(false);
   f.time.advance(440);
-  expect(f.graphGain.value).toBe(1);
+  expect(f.graphGain.value).toBe(0);
+  expect(f.audios[0]!.muted).toBe(false);
+  f.rtc.stop();
+  await f.tick(true);
   expect(f.audios[0]!.muted).toBe(true);
+  await f.tick();
+  for (let i = 0; i < 7; i++) await f.tick();
+  await f.tick(true);
+  f.time.advance(40);
+  expect(f.audios[0]!.muted).toBe(false);
+  f.rtc.closePeer();
+  await f.open();
+  expect(f.audios[1]!.srcObject).toBe(f.stream);
+  expect(f.audios[1]!.muted).toBe(false);
+  expect(f.graphGain.value).toBe(0);
   f.rtc.closePeer();
 });
 
