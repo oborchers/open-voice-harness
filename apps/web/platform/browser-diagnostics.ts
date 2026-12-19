@@ -77,6 +77,10 @@ function restoreQueue(value: unknown): BrowserDiagnosticBatch[] {
   return batches;
 }
 
+function completedStatus(status: number): boolean {
+  return (status >= 200 && status < 300) || [400, 404, 409, 413].includes(status);
+}
+
 /** Fixed vocabulary only. Never connect the local text/transcript log to this sink. */
 export class BrowserDiagnostics {
   private active = false;
@@ -168,10 +172,7 @@ export class BrowserDiagnostics {
       const response = await this.env.send(batch);
       delay = response.retryAfterMs ?? delay;
       rateLimited = response.status === 429;
-      if (
-        (response.status >= 200 && response.status < 300) ||
-        [400, 404, 409, 413].includes(response.status)
-      ) {
+      if (completedStatus(response.status)) {
         drained = true;
         delay = 250;
         this.queue.shift();
