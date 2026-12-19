@@ -38,9 +38,19 @@ export function rejectsRule(command: string[], name: string): void {
     stderr: 'pipe',
   });
   const report = JSON.parse(new TextDecoder().decode(result.stdout)) as {
-    summary: { violations: Array<{ rule: { name: string } }> };
+    summary: {
+      advisedExitCode: number;
+      violations: Array<{ rule: { name: string; severity: string } }>;
+    };
   };
-  if (result.exitCode === 0 || !report.summary.violations.some((item) => item.rule.name === name))
+  // JSON reporting exits successfully and records the validation exit code here.
+  if (
+    result.exitCode !== 0 ||
+    report.summary.advisedExitCode === 0 ||
+    !report.summary.violations.some(
+      (item) => item.rule.name === name && item.rule.severity === 'error',
+    )
+  )
     throw new Error(`Guardrail did not reject fixture (exact rule ${name})`);
 }
 
