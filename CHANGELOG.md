@@ -6,7 +6,6 @@
 
 - Pasting text together with files now keeps both the text and the attachments. Text insertion keeps the browser's selection and undo behavior.
 - On WebKit, pasting multiple plain-text clipboard items now recovers the remaining items when the first matches the native paste and the draft stays unchanged. Unsupported or denied clipboard reads keep the native paste.
-
 - Long messages are readable and editable on a phone. Text with several lines uses the full width of the field with the keys in a row below, and the field grows to 40% of the visible height, then scrolls in itself without moving the page. The workspace now follows the visible area, so an open keyboard no longer pushes the logo under the status bar.
 
 ### Added
