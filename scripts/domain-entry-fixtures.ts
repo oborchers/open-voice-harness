@@ -1,4 +1,4 @@
-import { rejects, run } from './run';
+import { rejectsRule, run } from './run';
 
 export function domainEntryFixtures(): number {
   const base = 'tests/fixtures/domain-entry/';
@@ -11,7 +11,10 @@ export function domainEntryFixtures(): number {
     '--output-type',
     'err',
   ];
-  rejects([...command, base + 'packages/core/src/conversation/bypass.ts'], 'domain-entry-billing');
+  rejectsRule(
+    [...command, base + 'packages/core/src/conversation/bypass.ts'],
+    'domain-entry-billing',
+  );
   run(
     [
       ...command,

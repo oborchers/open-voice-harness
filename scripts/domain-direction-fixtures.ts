@@ -1,4 +1,4 @@
-import { rejects, run } from './run';
+import { rejects, rejectsRule, run } from './run';
 
 export function domainDirectionFixtures(): number {
   const base = 'tests/fixtures/domain-direction/';
@@ -22,7 +22,7 @@ export function domainDirectionFixtures(): number {
     ['high/private-down.ts', 'domain-entry-low'],
   ] as const;
   for (const [path, rule] of invalid)
-    rejects([...command, base + 'packages/core/src/' + path], rule);
+    rejectsRule([...command, base + 'packages/core/src/' + path], rule);
   const allowed = [
     'high/down.ts',
     'high/contract.ts',
@@ -41,7 +41,7 @@ export function domainDirectionFixtures(): number {
   ])
     rejects(['bun', base + 'check-ownership.cjs', mode!], marker!);
   run(['bun', base + 'check-ownership.cjs', 'mixed'], { quiet: true });
-  rejects(
+  rejectsRule(
     [
       'bun',
       '--bun',

@@ -2,9 +2,9 @@
 
 This map assigns every production file under `packages/core/src` to one domain
 or infrastructure role. Paths below are relative to that directory. Ownership
-applies now, even where files remain flat. The ranks define the target import
-direction. The named exceptions describe code still awaiting extraction.
-This document changes no code, runtime contract or stored data.
+applies now, even where files remain flat. `.dependency-cruiser-ownership.cjs`
+enforces the ranks and module assignments through the dependency checks.
+The named migration exceptions retain the existing runtime contract and data.
 
 ## Ranks and data ownership
 
