@@ -11,9 +11,9 @@ import {
   type VoiceOption,
 } from './voice-options';
 
-/** The call language that the voice list sorts by: the saved one, else the profile default. */
-export const nextCall = 'Applies to the next call';
+const nextCall = 'Applies to the next call';
 
+/** The call language that the voice list sorts by: the saved one, else the profile default. */
 function callLanguage(preferences: LivePreferences): string | undefined {
   const { language } = preferences.settings ?? {};
   return language?.value ?? language?.default;

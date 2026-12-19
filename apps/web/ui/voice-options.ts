@@ -14,9 +14,6 @@ export interface VoiceGroup {
 
 /** The provider default: no voice is sent. */
 export const providerDefault = 'default';
-/** A voice ID that the list does not name, such as `voice_...` from Settings. */
-export const customKey = 'custom';
-
 // A few providers name a language by its three-letter code.
 const aliases: Record<string, string> = { zh: 'cmn', cmn: 'cmn', yue: 'yue' };
 
@@ -28,7 +25,7 @@ export function baseLanguage(tag: string | undefined): string | undefined {
 
 const names = new Intl.DisplayNames(['en'], { type: 'language' });
 /** The English name of a language tag, or the tag itself when it has none. */
-export function languageName(tag: string): string {
+function languageName(tag: string): string {
   try {
     return names.of(tag) ?? tag;
   } catch {
@@ -121,7 +118,7 @@ export function voiceSummary(
 }
 
 /** The first entry of a list: what a cleared choice falls back to. */
-export function defaultLabel(profileDefault: string | undefined, fallback = 'Default') {
+function defaultLabel(profileDefault: string | undefined, fallback = 'Default') {
   return profileDefault ? `Profile default (${profileDefault})` : fallback;
 }
 
