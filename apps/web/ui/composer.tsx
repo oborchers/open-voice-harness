@@ -59,7 +59,8 @@ function Field({
       onPaste={(event) => {
         const files = [...event.clipboardData.files];
         if (!files.length) return;
-        event.preventDefault();
+        // Keep native text insertion, selection and undo, also when files accompany text.
+        // An image may be a text preview, but dropping it could discard a real attachment.
         draft.add(files);
       }}
       onKeyDown={(event) => {

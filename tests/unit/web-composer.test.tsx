@@ -304,6 +304,39 @@ test('files can be dropped on the conversation and pasted into the field', async
   await fire(field, 'paste', 'clipboardData', transfer([file('paste.png', 'image/png')]));
   expect(labelled('Attachments').querySelectorAll('li')).toHaveLength(2);
 });
+test('pasting text with an image keeps native text insertion and attaches the image', async () => {
+  const app = fakes();
+  await render(app);
+  await click('Release notes');
+  const text = 'First message\nSecond message\nLast message\n';
+  const paste = await fire(labelled('Message'), 'paste', 'clipboardData', {
+    ...transfer([file('chat.png', 'image/png')]),
+    getData: () => text,
+  });
+  // Cancelling paste discards the browser's text insertion, including text beside files.
+  expect(paste.defaultPrevented).toBe(false);
+  // Happy DOM does not perform native paste. Model the input event it produces.
+  await type('Message', text);
+  expect(app.sent).toEqual([]);
+  expect(labelled<HTMLTextAreaElement>('Message').value).toBe(text);
+  expect(labelled('Attachments').querySelector('img')!.getAttribute('alt')).toBe('chat.png');
+  await click('Send');
+  expect(app.sent).toEqual([{ text, attachments: ['upl_1'] as never }]);
+});
+test('a multiline text paste stays native and does not send at its line breaks', async () => {
+  const app = fakes();
+  await render(app);
+  const text = Array.from({ length: 15 }, (_, i) => `Invented message ${i + 1}`).join('\n') + '\n';
+  const paste = await fire(labelled('Message'), 'paste', 'clipboardData', {
+    ...transfer([], ['text/plain', 'text/html']),
+    getData: () => text,
+  });
+  expect(paste.defaultPrevented).toBe(false);
+  await type('Message', text);
+  expect(app.sent).toEqual([]);
+  await click('Send');
+  expect(app.sent).toEqual([{ text }]);
+});
 test('a touch device offers camera, photos and files behind the plus', async () => {
   const app = fakes([touchQuery]);
   await render(app);

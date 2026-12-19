@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Pasting text together with files now keeps both the text and the attachments. Text insertion keeps the browser's selection and undo behavior.
+
 ### Added
 
 - GPT-Live 1.2 is now the default for audio calls when no model was saved. Explicit GPT-Live 1.1 and 1 choices remain unchanged. Unavailable 1.2 sessions offer 1.1 without an automatic fallback. First-time setup explicitly saves 1.1 with a visible notice when the account lists 1.1 but not 1.2.
