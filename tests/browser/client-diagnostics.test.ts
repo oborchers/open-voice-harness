@@ -259,6 +259,14 @@ for (const mode of ['resume', 'timeout', 'buffer_missing'] as const) {
               ).diagnosticProbe.microphone.getAudioTracks()[0]!.readyState,
           ),
         ).toBe('live');
+        expect(
+          await page.evaluate(
+            () =>
+              (
+                window as unknown as { diagnosticProbe: Probe }
+              ).diagnosticProbe.microphone.getAudioTracks()[0]!.enabled,
+          ),
+        ).toBe(false);
       }
       await page.getByRole('button', { name: 'Start call', exact: true }).waitFor();
       const outcome =

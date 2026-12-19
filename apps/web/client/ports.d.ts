@@ -47,6 +47,8 @@ export interface VoiceDevice {
   power?(state: string): void;
   setDialing?(active: boolean): void;
   stop(): void;
+  /** Silence capture without releasing the tracks needed by the hangup sound. */
+  pauseCapture?(): number;
   stopCapture?(): number;
   play(name: string, started?: () => void): Promise<void>;
   close(): Promise<void>;

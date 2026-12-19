@@ -12,7 +12,7 @@ import type { SpeechEvent } from '../audio/detector';
 import type { WorkletEvent } from '../audio/bridge';
 import { browserErrorControls, endPlan } from './call-controls';
 import { callHello, callWarning, Reconnect, terminalBeforeWelcome } from './reconnect';
-import { captureOff, finishCallAudio, isHangup } from './call-finish';
+import { captureOff, finishCallAudio } from './call-finish';
 import { CallStartup } from './call-startup';
 import { FirstExchange } from './first-exchange';
 import { limitLine } from '../state/call';
@@ -547,7 +547,7 @@ export class VoiceClient {
     this.stopReason = 'manual';
     this.device?.stop();
   }
-  private stopCapture(device: typeof this.device, reason: string): void {
+  private haltCapture(device: typeof this.device, reason: string): void {
     const observation = captureOff(device, reason);
     if (this.welcome && observation)
       this.send({ type: 'diagnostic', ...this.generations(), ...observation });
@@ -568,7 +568,7 @@ export class VoiceClient {
       this.reconnecting,
     );
     const finalPosition = this.socketReady ? device?.finalPosition?.() : undefined;
-    if (!isHangup(reason)) this.stopCapture(device, reason);
+    this.haltCapture(device, reason);
     if (!leaving) this.ports.resume?.write(undefined);
     this.socketReady = this.reconnecting = false;
     this.resumeToken = undefined;

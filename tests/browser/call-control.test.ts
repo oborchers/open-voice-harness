@@ -887,13 +887,15 @@ test('End keeps the phone audio session until the hangup sound finishes naturall
       'session',
       'start',
       'ended',
+      'session',
       'track-stop',
       'close',
       'session',
     ]);
-    expect(events.slice(0, 5).every((event) => event.type === 'playback')).toBe(true);
+    expect(events.slice(0, 3).every((event) => event.type === 'playback')).toBe(true);
     expect(events[2]!.time - events[1]!.time).toBeGreaterThan(events[1]!.duration! * 1000 - 100);
-    expect(events[5]!.type).toBe('auto');
+    expect(events[3]!.type).toBe('play-and-record');
+    expect(events[6]!.type).toBe('auto');
     expect(await status(phone)).toBeNull();
   } finally {
     for (const close of fixture.cleanup) await close();

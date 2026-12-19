@@ -77,6 +77,7 @@ function fixture(
   let closes = 0;
   let stops = 0;
   let captureStops = 0;
+  let capturePauses = 0;
   let confirmations = 0;
   let disconnected = 0;
   let peersClosed = 0;
@@ -120,6 +121,10 @@ function fixture(
         },
         ...(withCapture
           ? {
+              pauseCapture() {
+                capturePauses++;
+                return 0;
+              },
               stopCapture() {
                 captureStops++;
                 return 0;
@@ -199,6 +204,9 @@ function fixture(
     },
     get captureStops() {
       return captureStops;
+    },
+    get capturePauses() {
+      return capturePauses;
     },
     spoken,
     answers,
@@ -1526,12 +1534,18 @@ test('normal hangup sends finish immediately and keeps local resources until the
     }),
   );
   const finishing = f.client.finish();
+  expect(f.capturePauses).toBe(1);
   await settle();
   expect(f.captureStops).toBe(0);
   expect(f.plays).toEqual(['ready', 'ended']);
   expect(f.counts.closes).toBe(0);
   expect(f.counts.disconnected).toBe(0);
   expect(f.sent).toContain(JSON.stringify({ type: 'finish' }));
+  const off = f.sent.findIndex(
+    (data) => typeof data === 'string' && data.includes('"microphoneState":"off"'),
+  );
+  expect(off).toBeGreaterThan(0);
+  expect(f.sent.indexOf(JSON.stringify({ type: 'finish' }))).toBeGreaterThan(off);
   f.networkOnline(false);
   f.time.advance(30000);
   expect(f.counts.creates).toBe(1);

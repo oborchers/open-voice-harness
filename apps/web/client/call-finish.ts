@@ -8,7 +8,7 @@ export function isHangup(reason: string): boolean {
 }
 
 export function captureOff(device: VoiceDevice | undefined, reason: string) {
-  const time = device?.stopCapture?.();
+  const time = isHangup(reason) ? device?.pauseCapture?.() : device?.stopCapture?.();
   return time === undefined
     ? undefined
     : { time, microphoneState: 'off' as const, microphoneReason: reason };

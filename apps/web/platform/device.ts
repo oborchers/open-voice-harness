@@ -435,10 +435,6 @@ export class BrowserDevice implements VoiceDevice {
     else this.earcons.stopLoop();
   }
   play(name: string, started?: () => void): Promise<void> {
-    if (name === 'ended') {
-      this.capturing = false;
-      this.captureGeneration++;
-    }
     return this.earcons.play(name, started);
   }
   rtcConnected(): boolean {
@@ -448,16 +444,21 @@ export class BrowserDevice implements VoiceDevice {
     return deviceState(this.context, this.stream);
   }
 
-  stopCapture(): number {
+  pauseCapture(): number {
     this.capturing = false;
     this.captureGeneration++;
+    this.mute(true);
+    return this.context.currentTime * 1000;
+  }
+  stopCapture(): number {
+    const time = this.pauseCapture();
     this.unwatch?.();
     this.unwatch = undefined;
     this.stream?.getTracks().forEach((track) => track.stop());
     this.stream = undefined;
     this.pendingStream?.getTracks().forEach((track) => track.stop());
     this.pendingStream = undefined;
-    return this.context.currentTime * 1000;
+    return time;
   }
   async close(): Promise<void> {
     if (this.closed) return;

@@ -47,6 +47,7 @@ test('earcon diagnostics distinguish disabled, missing buffer and interrupted co
   await f.earcons.configure(true, { ended: '/ended.wav' });
   await Promise.resolve();
   f.context.state = 'interrupted';
+  f.context.resume = () => Promise.reject(new Error('Audio interrupted'));
   await f.earcons.play('ended');
   expect(
     f.events.filter((event) => event.outcome === 'skipped').map((event) => event.reason),
@@ -75,7 +76,33 @@ test('only the hangup tone switches to playback and resumes suspended audio befo
   });
   f.sources[1]!.onended!();
   await ending;
+  expect(session.type).toBe('play-and-record');
   expect(f.time.pending).toBe(0);
+});
+
+test('interrupted hangup audio resumes and restores routing for a second call after completion, timeout and skip', async () => {
+  const session = { type: 'auto' };
+  const f = fixture(session);
+  await f.earcons.configure(true, { ended: '/ended.wav' });
+  await Promise.resolve();
+  f.context.state = 'interrupted';
+  const first = f.earcons.play('ended');
+  for (let i = 0; i < 10; i++) await Promise.resolve();
+  expect(session.type).toBe('playback');
+  expect(f.context.state).toBe('running');
+  f.sources[0]!.onended!();
+  await first;
+  expect(session.type).toBe('auto');
+  session.type = 'play-and-record';
+  const second = f.earcons.play('ended');
+  expect(session.type).toBe('playback');
+  f.time.advance(600);
+  await second;
+  expect(session.type).toBe('play-and-record');
+  await f.earcons.configure(true, {});
+  await f.earcons.play('ended');
+  expect(session.type).toBe('play-and-record');
+  expect(f.events.at(-1)).toMatchObject({ outcome: 'skipped', reason: 'buffer_missing' });
 });
 
 test('a stalled hangup resume is bounded and reports the existing skip reason', async () => {

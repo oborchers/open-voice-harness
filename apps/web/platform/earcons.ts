@@ -70,17 +70,24 @@ export class Earcons {
     source.stop(now + 0.025);
   }
   play(name: string, started?: () => void): Promise<void> {
-    const prepared = name === 'ended' ? this.prepareHangup() : undefined;
-    if (prepared) return prepared.then(() => this.playLoaded(name, started));
-    return this.playLoaded(name, started);
+    if (name !== 'ended') return this.playLoaded(name, started);
+    const previousType = this.audioSession?.type;
+    this.setAudioType('playback');
+    const prepared = this.prepareHangup();
+    const playing = prepared
+      ? prepared.then(() => this.playLoaded(name, started))
+      : this.playLoaded(name, started);
+    return playing.finally(() => this.setAudioType(previousType));
   }
-  private prepareHangup(): Promise<void> | undefined {
+  private setAudioType(type: string | undefined): void {
     try {
-      if (this.audioSession) this.audioSession.type = 'playback';
+      if (this.audioSession && type !== undefined) this.audioSession.type = type;
     } catch {
       // Optional audio routing must not prevent the sound or resource cleanup.
     }
-    if (this.context.state !== 'suspended') return;
+  }
+  private prepareHangup(): Promise<void> | undefined {
+    if (this.context.state === 'running') return;
     return new Promise<void>((resolve) => {
       const cancel = this.scheduler.after(500, resolve);
       void this.context
