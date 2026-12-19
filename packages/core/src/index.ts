@@ -40,7 +40,7 @@ export { parsePendingInput, parseRequestAnswer, parseAgentEvent } from './valida
 
 export { AgentTasks, Messages, MessageDelivery } from './runtime-composition';
 
-export { ToolCalls, taskToolResults } from './tool-calls';
+export { ToolCalls, taskToolResults, EffectGate } from './tool-call';
 export { IdlePolicy } from './idle-policy';
 
 export { parseUserRequestAnswer } from './validation';
@@ -67,7 +67,6 @@ export type { BrowserSession } from './browser-sessions';
 
 export { conversationId, taskTitle, requireEffectGuarantee } from './backend-contracts';
 
-export { EffectGate } from './effect-gate';
 export { RuntimeFailure as isRuntimeFailure } from './generated/validators.js';
 export { initializeSchema, runtimeSchemaVersion } from './sqlite-schema';
 

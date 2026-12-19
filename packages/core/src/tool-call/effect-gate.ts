@@ -1,9 +1,9 @@
-import { externalEnvelope } from './envelope';
-import { ToolCalls } from './tool-calls';
+import { externalEnvelope } from '../envelope';
+import { ToolCalls } from './calls';
 import { EffectExecution } from './effect-execution';
-import { conversationId } from './backend-contracts';
-import { voiceToolName } from './contracts';
-import type { EffectExecutor, EffectPermit } from './contracts/effect-executor';
+import { conversationId } from '../backend-contracts';
+import { voiceToolName } from '../contracts';
+import type { EffectExecutor, EffectPermit } from '../contracts/effect-executor';
 import type {
   ExternalEnvelope,
   ForwardedAttachment,
@@ -17,8 +17,8 @@ import type {
   EffectRunOptions,
   TaskId,
   ToolInvocation,
-} from './contracts';
-import type { EffectStorePort } from './tool-call-ports';
+} from '../contracts';
+import type { EffectStorePort } from './ports';
 
 function executionPermit(): EffectPermit {
   return {} as EffectPermit;

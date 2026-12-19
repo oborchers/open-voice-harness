@@ -40,7 +40,7 @@ const speechRule = {
         if (
           (['ExternalEnvelope', 'ProfileText', 'TaskText'].includes(type) &&
             !filename.endsWith('/core/src/envelope.ts')) ||
-          (type === 'EffectPermit' && !filename.endsWith('/core/src/effect-gate.ts'))
+          (type === 'EffectPermit' && !filename.endsWith('/core/src/tool-call/effect-gate.ts'))
         )
           context.report({ node, messageId: 'brand' });
       },

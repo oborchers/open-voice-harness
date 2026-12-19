@@ -34,7 +34,6 @@ import { ConversationMemory } from './conversation-memory';
 import { noticeIsCurrent } from './notice-validity';
 import { CallConnections, type VoiceClaim } from './call';
 import {
-  actionableCalls,
   failedForwards,
   noticeReplacementCandidates,
   openMessages,
@@ -51,7 +50,7 @@ import { conversationId } from './backend-contracts';
 import { parseRecord } from './validation';
 import { AcpOutput } from './acp-output';
 import { RuntimeFailures } from './runtime-failures';
-import { RemoteMcpJournal } from './remote-mcp';
+import { RemoteMcpJournal } from './tool-call';
 import { agentTranscript, callTranscript } from './tool-transcript';
 import { snapshotVersions } from './event-versions';
 import { ConversationOutcomes } from './conversation-outcomes';
@@ -188,10 +187,10 @@ export class Store {
     });
   }
   calls(id: SessionId): Call[] {
-    return this.matchRecords<Call>(id, "kind='call'");
+    return this.toolCallQueries.calls(id);
   }
   actionableCalls(id: SessionId): Call[] {
-    return this.matchRecords<Call>(id, actionableCalls, [], 'records_actionable_calls');
+    return this.toolCallQueries.actionableCalls(id);
   }
   openRequests(id: SessionId): Snapshot['requests'] {
     return openRequestRecords(this.kernel, id);
@@ -238,12 +237,7 @@ export class Store {
     return this.toolCallQueries.interruptedCalls(id, all, taskId);
   }
   taskCalls(id: SessionId, taskId: ToolCallData['taskId']): Call[] {
-    return this.matchRecords<Call>(
-      id,
-      "kind='call' AND json_type(value,'$.data.result') IS NOT NULL AND json_extract(value,'$.data.taskId') IS ?",
-      [taskId ?? null],
-      'records_call_results',
-    );
+    return this.toolCallQueries.taskCalls(id, taskId);
   }
   hasWorkingTasks(id: SessionId): boolean {
     return !!this.db
@@ -285,12 +279,7 @@ export class Store {
       .get(id, origin, text);
   }
   hostedOnce(id: SessionId, resultId: string, work: () => void): void {
-    this.transaction(() => {
-      const added = this.db
-        .query('INSERT INTO hosted_results VALUES(?,?) ON CONFLICT DO NOTHING RETURNING id')
-        .get(id, resultId);
-      if (added) work();
-    });
+    this.toolCallQueries.hostedOnce(id, resultId, work);
   }
   external(id: SessionId, data: unknown): void {
     this.transaction(() => this.append(this.session(id), 'external.input', 'runtime', [id], data));

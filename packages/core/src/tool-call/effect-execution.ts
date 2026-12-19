@@ -8,10 +8,10 @@ import type {
   ToolExecutionContext,
   PendingTranscriptProof,
   UserTranscriptProof,
-} from './contracts';
-import { InputError, parseId, runtimeErrorClass } from './contracts';
-import { storedExternalEnvelope } from './envelope';
-import type { EffectExecutor, EffectPermit, ToolEffect } from './contracts/effect-executor';
+} from '../contracts';
+import { InputError, parseId, runtimeErrorClass } from '../contracts';
+import { storedExternalEnvelope } from '../envelope';
+import type { EffectExecutor, EffectPermit, ToolEffect } from '../contracts/effect-executor';
 
 interface ExecutionContext {
   background?: boolean;

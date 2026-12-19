@@ -1,14 +1,14 @@
-import type { ActiveVoiceTool, Call, DatabasePort, SessionId, ToolCallData } from './contracts';
-import { activeVoiceTool } from './contracts';
-import { parseRecord } from './validation';
-import type { Kernel } from './kernel';
-import { liveCalls, unfinishedCalls } from './sqlite-schema';
+import type { ActiveVoiceTool, Call, DatabasePort, SessionId, ToolCallData } from '../contracts';
+import { activeVoiceTool } from '../contracts';
+import { parseRecord } from '../validation';
+import type { Kernel } from '../kernel';
+import { actionableCalls, liveCalls, unfinishedCalls } from '../sqlite-schema';
 
 /** Tool activity is independent of the voice connection that observes it. */
 export class ToolCallQueries {
   constructor(
     private readonly db: DatabasePort,
-    private readonly records: Pick<Kernel, 'matchRecords'>,
+    private readonly records: Pick<Kernel, 'matchRecords' | 'transaction'>,
   ) {}
   callByKey(
     id: SessionId,
@@ -47,5 +47,27 @@ export class ToolCallQueries {
       )
       .all(id) as { value: string }[];
     return rows.flatMap(({ value }) => activeVoiceTool(JSON.parse(value) as Call) ?? []);
+  }
+  calls(id: SessionId): Call[] {
+    return this.records.matchRecords<Call>(id, "kind='call'");
+  }
+  actionableCalls(id: SessionId): Call[] {
+    return this.records.matchRecords<Call>(id, actionableCalls, [], 'records_actionable_calls');
+  }
+  taskCalls(id: SessionId, taskId: ToolCallData['taskId']): Call[] {
+    return this.records.matchRecords<Call>(
+      id,
+      "kind='call' AND json_type(value,'$.data.result') IS NOT NULL AND json_extract(value,'$.data.taskId') IS ?",
+      [taskId ?? null],
+      'records_call_results',
+    );
+  }
+  hostedOnce(id: SessionId, resultId: string, work: () => void): void {
+    this.records.transaction(() => {
+      const added = this.db
+        .query('INSERT INTO hosted_results VALUES(?,?) ON CONFLICT DO NOTHING RETURNING id')
+        .get(id, resultId);
+      if (added) work();
+    });
   }
 }

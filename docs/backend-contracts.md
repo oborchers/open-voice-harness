@@ -108,7 +108,7 @@ unknown and never causes an automatic retry.
 
 `Tools` retains registration, provider schema validation and compiled argument
 validators. Its raw handler lookup requires the gate's unique-symbol permit.
-Only the private factory in `effect-gate.ts` constructs that permit. The
+Only the private factory in `tool-call/effect-gate.ts` constructs that permit. The
 `effects-via-gate` dependency rule restricts the executor module and port;
 compiler and cast-lint fixtures reject bypasses. Bootstrap injects the registry
 and platform hook port without adding core imports from server or platform.
@@ -336,7 +336,7 @@ never creates a separate spoken notification. Failure uses the profile's
 
 | Backend                                             | Confirmation                                                                   | Missing evidence and deadline                                                                                                                                                                                      |
 | --------------------------------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| ACP (Claude, Codex or generic)                      | The agent creates or loads the session and the task prompt uses its valid ID | Failure to establish the session prevents the prompt. Startup waits indefinitely unless configured with a positive deadline.                                                                              |
+| ACP (Claude, Codex or generic)                      | The agent creates or loads the session and the task prompt uses its valid ID   | Failure to establish the session prevents the prompt. Startup waits indefinitely unless configured with a positive deadline.                                                                                       |
 | External MCP, including the example session mapping | `submit` returns `accepted` plus `sessionId` equal to the attached reference   | Bare `accepted` stays `accepted`, never `running`. It is opaque, unconfirmed acceptance and stays quiet. Failed submit, an invalid supplied ID or no acceptance by the deadline yields unknown plus a start error. |
 | Built-in loop                                       | The local loop registers the task and returns its task ID as the run reference | No native session is claimed. A rejected submission cannot confirm a start.                                                                                                                                        |
 | Fake                                                | Explicit deterministic run reference                                           | No real execution is claimed.                                                                                                                                                                                      |

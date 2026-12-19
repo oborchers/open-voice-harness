@@ -58,7 +58,7 @@ fail the recursive completeness check.
 | call           | `call/index.ts`, `call/calls.ts`, `call/state.ts`, `call/connections.ts`                                                                                                                                                                                         |
 | request        | `request/index.ts`, `request/pending-input.ts`, `request/answers.ts`, `request/attention.ts`, `request/mode.ts`, `request/scopes.ts`, `request/recovery.ts`, `request/queries.ts`, `request/ports.d.ts`                                                          |
 | agent-task     | `acp-output.ts`, `agent-attachments.ts`, `agent-cancellation.ts`, `agent-follow-up.ts`, `agent-presentation.ts`, `agent-target.ts`, `agent-task-folder.ts`, `agent-task-metadata.ts`, `agent-tasks.ts`, `agent-transcript.ts`, `agent-task-ports.d.ts`           |
-| tool-call      | `effect-execution.ts`, `effect-gate.ts`, `remote-mcp.ts`, `tool-calls.ts`, `tool-call-queries.ts`, `tool-call-transcript.ts`, `tool-call-ports.d.ts`                                                                                                             |
+| tool-call      | `tool-call/index.ts`, `tool-call/calls.ts`, `tool-call/effect-execution.ts`, `tool-call/effect-gate.ts`, `tool-call/remote-mcp.ts`, `tool-call/queries.ts`, `tool-call/transcript.ts`, `tool-call/ports.d.ts`                                                    |
 | message        | `message-access.ts`, `message-delivery.ts`, `message-delivery-content.ts`, `message-relevance.ts`, `message-read.ts`, `messages.ts`, `model-history.ts`, `message-routing.ts`, `notice-validity.ts`, `message-ports.d.ts`                                        |
 | inbox          | `conversation-outcomes.ts`, `conversation-updates.ts`, `inbox-preferences.ts`, `inbox-queries.ts`, `inbox-rows.ts`, `model-inbox-read.ts`, `operator-inbox.ts`, `project-inbox.ts`, `inbox-ports.d.ts`                                                           |
 | composition    | `index.ts`, `store.ts`, `store-views.ts`, `runtime-composition.ts`, `runtime-composition-ports.d.ts`, `tool-transcript.ts`                                                                                                                                       |
@@ -75,6 +75,9 @@ lifecycle, approval modes and scopes, recovery and readiness signals.
 - `conversation-updates.ts` and `conversation-outcomes.ts` belong to inbox.
 - `call/calls.ts` belongs to call, alongside `call/state.ts` and
   `call/connections.ts`. Other domains use `call/index.ts`.
+- Tool-call modules live in `tool-call/`. Other core domains and composition
+  use `tool-call/index.ts`. The private effect executor and permit factory keep
+  their path-bound guards, including graph and recovery fixtures.
 - `acp-result-file.ts` is schema infrastructure, not an agent-task module.
   Migration `migrations/008.ts` imports it. Freeze its helpers before moving
   agent-task files. Keep this path and exclude it from that move. This step
@@ -129,7 +132,7 @@ The retained historical migration dependency is described below.
   Composition resolves the exact inbox revision and marks it read within the
   existing shared transaction.
 - `agent-transcript.ts` owns agent submission, steering and result transcripts.
-  `tool-call-transcript.ts` owns tool invocation and result transcripts, including
+  `tool-call/transcript.ts` owns tool invocation and result transcripts, including
   failed agent-tool invocations. `tool-transcript.ts` is now a composition-only
   compatibility re-export for callers of the former mixed module.
 - `runtime-composition.ts` assembles the public `AgentTasks`, `Messages` and
@@ -146,15 +149,15 @@ and allow the public index to re-export Store.
 
 The former twelve Store imports in eleven modules now use consumer-owned
 structural ports. `request/ports.d.ts`, `agent-task-ports.d.ts`,
-`tool-call-ports.d.ts`, `message-ports.d.ts` and `inbox-ports.d.ts` declare only
+`tool-call/ports.d.ts`, `message-ports.d.ts` and `inbox-ports.d.ts` declare only
 the commands and queries used by their consumers. `envelope.ts` owns its
 one-method external-input port. Store satisfies these ports structurally.
 `kernel-errors.ts` owns `Conflict` and `CursorExpired`; Store and the package
 index retain their public re-exports of the same classes.
 
 Both static and fast checks run `tsconfig.core-ports.json` with
-`skipLibCheck: false`. Its scope is the core `*ports.d.ts` files recursively and their
-imports, with no ambient dependency types. The invalid-port fixture proves
+`skipLibCheck: false`. Its scope includes all core `*ports.d.ts` files recursively
+and their imports, with no ambient dependency types. The invalid-port fixture proves
 that an unresolved declaration type fails this check instead of becoming
 `any`. Ports remain declaration files and add no runtime coverage modules.
 
@@ -188,13 +191,13 @@ in later steps without changing the public facade.
 
 `model-history.ts` owns `voiceHistory`, including message visibility and validity.
 `message-routing.ts` owns `hasOwner` and `taskOwners`, exposed as
-`store.messageRouting`. `tool-call-queries.ts` owns `hasLiveCalls`, `activeTools`,
-`callByKey` and `interruptedCalls`, exposed as `store.toolCallQueries`. Their SQL
-predicates, indexes, bindings and ordering are unchanged. Production consumers
+`store.messageRouting`. `tool-call/queries.ts` owns `hasLiveCalls`, `activeTools`,
+`callByKey`, `interruptedCalls`, `calls`, `actionableCalls`, `taskCalls` and `hostedOnce`, exposed as
+`store.toolCallQueries`. Their SQL predicates, indexes, bindings and ordering are unchanged. Production consumers
 use these owner paths. `store-views.ts` supplies the old conversation and voice
-methods as bound forwarding functions. Store keeps its `callByKey` and
-`interruptedCalls` facades. Neither conversation nor call imports the higher
-domains to retain these paths.
+methods as bound forwarding functions. Store keeps its tool-call query and
+`hostedOnce` facades. The hosted-result claim and callback still share the same
+kernel transaction. Neither conversation nor call imports the higher domains to retain these paths.
 
 `conversations.ts` still contains the cross-domain `unused()` check and
 conversation deletion across tables. Composition must own the combined unused
