@@ -23,6 +23,8 @@ export async function checkQuality(parallel = false): Promise<void> {
       'eslint-platform.mjs',
       'eslint-obsolete-terms.mjs',
       '.dependency-cruiser.cjs',
+      '.dependency-cruiser-domain.cjs',
+      '.dependency-cruiser-ownership.cjs',
       'knip.json',
       '.prettierrc.json',
       'docs/runtime-contract.md',
