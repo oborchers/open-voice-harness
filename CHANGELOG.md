@@ -6,7 +6,7 @@
 
 - Pasting text together with files now keeps both the text and the attachments. Text insertion keeps the browser's selection and undo behavior.
 - On WebKit, pasting multiple plain-text clipboard items now recovers the remaining items when the first matches the native paste and the draft stays unchanged. Unsupported or denied clipboard reads keep the native paste.
-- Long messages are readable and editable on a phone. Text with several lines uses the full width of the field with the keys in a row below, and the field grows to 38% of the visible height, then scrolls in itself without moving the page. The workspace now follows the visible area, so an open keyboard no longer pushes the logo under the status bar. On touch, Return adds a new line and Cmd or Ctrl with Return sends. The key on the right is one place: Send when a draft exists, also while a reply runs, otherwise Stop.
+- Long messages are readable and editable on a phone. Text with several lines uses the full width of the field with the keys in a row below, and the field grows to 38% of the visible height, then scrolls in itself without moving the page. The workspace now follows the visible area, so an open keyboard no longer pushes the logo under the status bar. On touch, Return adds a new line and Cmd or Ctrl with Return sends. The key on the right is one place: Send when a draft exists, also while a reply runs, otherwise Stop. With several lines, a Clear text key sits left of the model icon; one tap empties only the text, keeps the attachments and the focus, and Undo clear brings the text and caret back for ten seconds.
 
 ### Added
 

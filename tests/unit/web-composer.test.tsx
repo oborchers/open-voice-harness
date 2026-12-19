@@ -1034,3 +1034,46 @@ test('while a reply runs the one key is Send with a draft and Stop without, and 
   await click('Stop message');
   expect(app.log).toContain('cancel message 1 txt_1');
 });
+
+test('Clear text empties only the text, keeps files and focus, and Undo brings text and caret back', async () => {
+  const app = fakes();
+  const timers: Array<() => void> = [];
+  const later = app.env.later.bind(app.env);
+  app.env.later = (work, milliseconds) => {
+    if (milliseconds !== 10_000) return later(work, milliseconds);
+    timers.push(work);
+    return () => {};
+  };
+  await render(app);
+  const field = labelled<HTMLTextAreaElement>('Message');
+  // One line has no clear key; a line break moves the keys into their own row and offers it.
+  await type('Message', 'single line');
+  expect(named('Clear text')).toBeUndefined();
+  const text = 'First line\nSecond line\nThird line';
+  await choose('Choose files', [file('a.png', 'image/png')]);
+  await type('Message', text);
+  field.focus();
+  field.setSelectionRange(5, 12);
+  await click('Clear text');
+  expect(field.value).toBe('');
+  expect(labelled('Attachments').querySelectorAll('li')).toHaveLength(1);
+  expect(document.activeElement).toBe(field);
+  expect(named('Clear text')).toBeUndefined();
+  await click('Undo clear');
+  expect(field.value).toBe(text);
+  expect([field.selectionStart, field.selectionEnd]).toEqual([5, 12]);
+  expect(named('Undo clear')).toBeUndefined();
+  expect(named('Clear text')).toBeDefined();
+
+  // The undo ends with the next input, with the time, and with a send.
+  await click('Clear text');
+  expect(named('Undo clear')).toBeDefined();
+  await type('Message', 'new');
+  expect(named('Undo clear')).toBeUndefined();
+  await type('Message', text);
+  await click('Clear text');
+  expect(named('Undo clear')).toBeDefined();
+  await push(() => timers.at(-1)!());
+  expect(named('Undo clear')).toBeUndefined();
+  expect(field.value).toBe('');
+});

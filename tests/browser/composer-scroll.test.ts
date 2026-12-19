@@ -233,3 +233,51 @@ test('without a call the workspace follows the visible area while the keyboard i
     rmSync(cwd, { force: true, recursive: true });
   }
 }, 60_000);
+
+test('Clear text empties the field and keeps focus, Undo clear brings text and caret back', async () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'ovh-browser-clear-'));
+  const home = join(cwd, 'home');
+  mkdirSync(home);
+  writeFileSync(join(home, 'config.toml'), config);
+  const runtime = startTestRuntime(
+    { home, cwd, port: 0 },
+    { liveSockets: providers, liveModelGet: () => Promise.resolve({ data: [] }) },
+  );
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({
+      baseURL: runtime.url,
+      viewport: { width: 390, height: 844 },
+    });
+    page.setDefaultTimeout(7500);
+    await page.goto('/');
+    const field = page.getByRole('textbox', { name: 'Message' });
+    await field.fill('Short');
+    expect(await page.getByRole('button', { name: 'Clear text' }).count()).toBe(0);
+    await field.fill(lines);
+    const clear = page.getByRole('button', { name: 'Clear text' });
+    const model = (await page.getByRole('button', { name: 'Model and reasoning' }).boundingBox())!;
+    const box = (await clear.boundingBox())!;
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    expect(box.x + box.width).toBeLessThanOrEqual(model.x + 1);
+    expect(Math.abs(box.y - model.y)).toBeLessThan(2);
+    await field.evaluate((node: HTMLTextAreaElement) => node.setSelectionRange(10, 25));
+    await clear.click();
+    expect(await field.inputValue()).toBe('');
+    expect(await field.evaluate((node) => node === document.activeElement)).toBe(true);
+    const undo = page.getByRole('button', { name: 'Undo clear' });
+    const where = (await undo.boundingBox())!;
+    expect(where.x + where.width).toBeLessThanOrEqual(model.x + 1);
+    await undo.click();
+    expect(await field.inputValue()).toBe(lines);
+    expect(
+      await field.evaluate((node: HTMLTextAreaElement) => [node.selectionStart, node.selectionEnd]),
+    ).toEqual([10, 25]);
+    expect(await page.getByRole('button', { name: 'Undo clear' }).count()).toBe(0);
+  } finally {
+    await browser.close();
+    runtime.close();
+    rmSync(cwd, { force: true, recursive: true });
+  }
+}, 60_000);

@@ -11,6 +11,8 @@ import { DraftFiles } from './draft-files';
 import type { LivePreferences } from './live-preferences';
 import type { Draft } from './use-draft';
 import { lineMeasure, narrowWidth, needsFullWidth } from './field-lines';
+import { ClearKey, useClearUndo } from './composer-clear';
+import type { ClearUndo } from './composer-clear';
 
 export interface ComposerProps {
   /** The agent question that the field currently answers. */
@@ -18,6 +20,8 @@ export interface ComposerProps {
   inCall: boolean;
   draft: Draft;
   touch: boolean;
+  /** Runs work after a delay and returns the way to cancel it. */
+  later: (work: () => void, milliseconds?: number) => () => void;
   livePreferences?: LivePreferences;
   stopMessage?: () => void;
   /** Starts a call from the phone key in the field, offered while no call runs. */
@@ -265,14 +269,17 @@ function ModelKey({
   composer,
   direct,
   full,
+  lead,
 }: {
   composer: ComposerProps;
   direct: boolean;
   full: boolean;
+  /** The first key on the right takes the free space before it. */
+  lead: boolean;
 }) {
   const { draft, busy = false, inCall, bare, livePreferences } = composer;
   return (
-    <div data-key className={cn(full && 'order-3 ml-auto')}>
+    <div data-key className={cn(full && 'order-3', full && lead && 'ml-auto')}>
       <ModelChoice
         preferences={livePreferences!}
         inCall={inCall}
@@ -286,41 +293,51 @@ function ModelKey({
   );
 }
 
-/** The keys that belong to the field: attach on the left, model and action on the right. */
-function Keys({
-  composer,
-  noAttachments,
-  direct,
-  sendDisabled,
-  full,
-  part,
-}: {
+type KeyProps = {
   composer: ComposerProps;
   noAttachments: boolean;
   direct: boolean;
   sendDisabled: boolean;
   full: boolean;
-  part: 'attach' | 'end';
-}) {
-  const { draft, busy = false, touch, asked, livePreferences, actions } = composer;
+  clearing: ClearUndo;
+};
+
+/** The attach key on the left. */
+function AttachKey({ composer, noAttachments, full }: KeyProps) {
+  const { draft, busy = false, touch, asked, actions } = composer;
+  return (
+    <div data-key className={cn(full && 'order-2')}>
+      <AttachMenu
+        touch={touch}
+        accept={draft.accept}
+        disabled={busy || draft.sending || !!asked || noAttachments}
+        add={draft.add}
+        {...(actions ? { actions } : {})}
+      />
+    </div>
+  );
+}
+
+/** The keys on the right: clear or undo, the model icon and the one action. */
+function EndKeys({ composer, direct, sendDisabled, full, clearing }: KeyProps) {
+  const { draft, busy = false, asked, livePreferences } = composer;
   const model = !!livePreferences && !asked;
-  if (part === 'attach')
-    return (
-      <div data-key className={cn(full && 'order-2')}>
-        <AttachMenu
-          touch={touch}
-          accept={draft.accept}
-          disabled={busy || draft.sending || !!asked || noAttachments}
-          add={draft.add}
-          {...(actions ? { actions } : {})}
-        />
-      </div>
-    );
   const content = !!draft.text.trim() || !!draft.files.length;
+  const clearKey = clearing.undoable || (full && !!draft.text);
   return (
     <>
-      {model && <ModelKey composer={composer} direct={direct} full={full} />}
-      <div data-key className={cn(full && 'order-4', full && !model && 'ml-auto')}>
+      {clearKey && (
+        <div data-key className={cn(full && 'order-3 ml-auto')}>
+          <ClearKey
+            clearing={clearing}
+            text={!!draft.text}
+            wide={full}
+            disabled={busy || draft.sending}
+          />
+        </div>
+      )}
+      {model && <ModelKey composer={composer} direct={direct} full={full} lead={!clearKey} />}
+      <div data-key className={cn(full && 'order-4', full && !model && !clearKey && 'ml-auto')}>
         <EndAction composer={composer} content={content} sendDisabled={sendDisabled} />
       </div>
     </>
@@ -341,9 +358,11 @@ function InputRow(props: {
   const { draft, busy = false, asked } = composer;
   const placeholder = asked ? 'Answer the agent' : direct ? 'Write to the call' : 'Message';
   const [full, setFull] = useState(false);
+  const row = useRef<HTMLDivElement>(null);
+  const clearing = useClearUndo(draft, row, composer.later);
   return (
-    <div data-row className="flex flex-wrap items-end gap-x-1">
-      <Keys {...props} full={full} part="attach" />
+    <div ref={row} data-row className="flex flex-wrap items-end gap-x-1">
+      <AttachKey {...props} full={full} clearing={clearing} />
       <div className={cn('min-w-0', full ? 'order-1 w-full' : 'flex-1')}>
         <Field
           draft={draft}
@@ -355,7 +374,7 @@ function InputRow(props: {
           setFull={setFull}
         />
       </div>
-      <Keys {...props} full={full} part="end" />
+      <EndKeys {...props} full={full} clearing={clearing} />
     </div>
   );
 }
