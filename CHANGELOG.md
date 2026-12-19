@@ -1,48 +1,85 @@
 # Changelog
 
-## Unreleased
+## v0.10.0
 
-### Changed
+Calls now hold up better on a phone. A short network loss or an accidental reload no longer has to end the call, the hangup tone plays in silent mode, and messages that arrive while you are away are read at the start of your next call in that conversation.
 
-- A conversation without a call now offers one way to start a call: the phone key at the right end of the message field. The large **Resume conversation** button above the field is gone. The start page loses its permanent status line ("Ready to start", "Conversation in progress", "Connecting") under **Start conversation**; notices and the call bar still report real problems and the connecting state. The resume after a reload, with its time left, is unchanged.
-- The call bar keeps every key in place. **Interrupt** is always there, where **More** was, and is inactive while nothing plays. The status line is gone: the call time sits in the header next to the sidebar button ("Connecting…" while the call connects), and a note appears only for a warning, a muted microphone or a call on another device.
-- **More** moves to the header. On a phone it opens Inbox (with the unread count), Tasks, Files and Usage; on a desktop each has its own icon. Each area is the same component: a head with Back (phone) or Close, a title and at most one action. On a phone an area is a full page.
-- The file list leaves the conversation. **Files** is its own area, and **Usage** (the call cost) replaces the popover on the call bar and the head menu.
-- The light and dark theme moves from the header to **Settings > Device**, with the choice "Same as device".
-- Recovery after a lost MCP task receipt now requires an integration guarantee in `idempotency_keys`, mapping each eligible tool to its key argument. `ask_session` and `ask_chief` no longer qualify by name. Without an entry, an ambiguous outcome stays unknown and the call is not repeated. Discovery reports missing tools and key arguments in the diagnostic log and `mcp_list` warnings.
+### Try it
 
-- Inbox entries become read at the revision the voice or text model accepts or retrieves through a tool, regardless of speaker settings or playback.
-- The inbox splits into **New** and **Read**, with the categories beneath and a count on each. The server filters before it pages (`readState=unread|read` on `GET /v1/inbox`), so a page is never empty while later pages match. `GET /v1/inbox/status` adds `counts` per category, and each number equals the fully loaded list. An entry you mark while it is open stays until you fold it. Earlier entries show as "Earlier item" in Read, and the conversation appears once per entry with its references under Details. A late change from a second device can still overwrite a newer one, as before.
+- Open OVH on your phone, start a call and open **Full screen call** for large Mute, Sound, Interrupt and End keys.
+- Turn on airplane mode for a few seconds, then turn it off. When the network returns, the call reconnects by itself as long as its recovery window is open.
+- Send a photo during the call. The voice model reacts briefly in its own words, and the full answer stays in the conversation as text.
 
-- `inbox_read` recap now lists only unread outcomes and open questions, newest first, independent of call-end times. Retrieving a preview marks that revision read, including entries marked unread manually. `total` reports the unread count; continue with `nextCursor` as `cursor` until null. The separate `olderUnread` block is gone. Use `history` for already-read entries and offset paging; recap list offsets are ignored. Exact details still use bounded text offsets.
+A maintainer checked the reconnect, the photo and the hangup tone with GPT-Live in Safari on an iPhone. If Safari reloads the page, tap **Resume** to take the call back.
 
-### Deprecated
+### Upgrading from v0.9.0
 
-- `inbox_read.older_before` remains accepted as an alias for `cursor.resultsBefore`. Use `cursor` instead. Earliest removal: 2027-01-18 (UTC), after publishing this deprecation.
+OVH backs up the runtime database before upgrading it from schema 15 to 17. Both migrations only add an index and a table. To return to v0.9.0, follow [restore old data after an update](https://github.com/oborchers/open-voice-harness/blob/v0.10.0/docs/restore-after-update.md). Changes made after the backup will be missing from the restored copy.
+
+Check these changes in behavior:
+
+- Notices and questions sent from outside while no call is running are now read at the start of the next call in that conversation. Turn off **Read missed notices** in the model panel to hear them only on request.
+- Repeating a tool call after a lost MCP task receipt now requires an entry in `idempotency_keys` for that server, mapping the tool to its key argument. `ask_session` and `ask_chief` no longer qualify by name. Without an entry, an unclear outcome stays unknown and the call is not repeated.
 
 ### Added
 
-- Long conversations open at their end. The browser reads the newest 50 entries first and loads older ones as you scroll up, without moving what you are reading. A search result or inbox link loads the entries around its place, with a button to load newer ones. The opening read now runs once, not twice: a conversation with 2,237 entries no longer costs 46 requests and 1.4 MB, and a long visible history no longer blocks the page while it renders. Export, downloads and the file list still read the whole conversation. `GET /v1/conversations/{id}` accepts `latest=true`, `before` and `around` and returns `previousCursor` while older entries exist. The existing `cursor` pages are unchanged, and there is no database change.
-- **Full screen call.** During a call, the button **Full screen call** in the header, next to **More**, opens a page made for use in a car: the status and the call time at the top, and the four keys of the call bar (Mute, Sound, Interrupt, End) as a large two by two block at the bottom. **Back to conversation** returns to the history without hanging up. Switching never opens a new connection, the keys keep their order, and landscape puts the keys beside the status. No server or database change.
-- A round arrow button appears at the lower right of the conversation while you have scrolled up and the newest entry is out of view. One tap jumps to the end, and the button disappears there. It sits above the input row and the call bar, so it covers neither with the keyboard open. New entries still never scroll the view while you read above. No server or database change.
-- Unsent text now comes back after you reload the tab. Each conversation keeps its own draft in the tab's session storage, and an answer to an agent's question keeps its own. The text only returns into the field and is never sent by itself. A draft is removed only after the server accepted the message. If the page went away while a message was on its way, the text returns with a note that the message may already have been sent. Files are not stored: the field names them so you can attach them again. Nothing is shared between tabs or devices, and no server or database change.
-- The input row of the start page and of a conversation without a call has a model icon beside the phone key. Its menu has a **Call** area with the model and thinking level of the next call, and a **Text** area for typed replies. A change in **Call** is saved for the voice connection and applies to every new call until you change it, not only to this conversation. Starting stays one tap on the phone key. The icon is inactive while a call connects, and **Call** shows no thinking level when the connection offers no reasoning settings. No database change.
-- **Database migration 17 (additive).** You can now choose a reasoning effort for typed replies per conversation, under **Messages** in the model menu. It appears only when the chosen text model supports an effort on this connection. The choice survives a reload and applies to the next typed reply. **Use default** leaves the provider field unset. Calls keep their own settings. `PUT /v1/conversations/{id}/text-model` accepts `reasoningEffort`, and `model` is now optional there. Changing the model clears a saved effort the new model cannot use. The upgrade adds the table `conversation_text_efforts` and rewrites no data.
-- The sound key in the call dock now turns the speaker output off and on without changing the microphone. While the sound is off, spoken answers remain unconfirmed in the transcript. The dock names **Sound off** next to **Microphone muted**, and **Resume audio** is its own key. The sound is on at the start of every call.
-- Opt in per MCP server with `diagnostic_context = true` to send a W3C `traceparent`, the original call ID and the public `conv_` ID of the owning conversation in `params._meta` of `tools/call`, `tasks/get` and `tasks/cancel`. The other side can then attribute its own observation to the same action and you can see which side holds the last evidence. It is off by default and changes nothing about approval, arguments or duplicate detection.
+#### Calls
 
-- With `diagnostic_context = true`, a `tools/call` to that server, such as ask_session or ask_chief, also carries references to the attachments the user sent since the model's last answer (at most 10, newest kept) in `params._meta`: ID, name, media type, size and absolute file path. No file content. The receiving session can open a forwarded screenshot after the call instead of searching the attachment folder.
+- Open **Full screen call** for a page with large keys, made for use in a car. Returning to the conversation keeps the call and its connection.
+- Turn the speaker output off and on with the **Sound** key without changing the microphone.
+- Hear a dialing tone while a call connects, and matching tones for warning, recovery, standby and wake. Each can be turned off in the sound settings.
+- Choose whether missed notices are read with **Read missed notices** in the model panel. The setting `betweenCallMessagesSpoken` is on by default and applies from the next call.
+- When the provider stays silent for eight seconds after you speak, OVH asks it once to answer. An empty `profile.strings.reply_recovery` turns this off.
+
+#### Conversations
+
+- Link to a conversation with **Copy link**. The address `/c/<conversation ID>` survives a reload and works with Back and Forward. Opening a link shows the history and never starts a call.
+- Long conversations open at their end with the newest 50 entries and load older ones as you scroll. A round arrow button jumps back to the end. `GET /v1/conversations/{id}` accepts `latest=true`, `before` and `around`, and returns `previousCursor`.
+- Unsent text comes back after a tab reload, separately for each conversation. It is never sent by itself. Attached files must be added again.
+- Choose the model and thinking level for calls and for typed replies in one panel beside the message field. A thinking level for typed replies applies to one conversation. `PUT /v1/conversations/{id}/text-model` accepts `reasoningEffort`.
+
+#### Integrations and diagnostics
+
+- Report tool calls to your own OpenTelemetry receiver. This is off by default and excludes arguments, results and transcript content.
+- Set `diagnostic_context = true` for an MCP server to send it a `traceparent`, the call ID, the conversation ID and references to attachments the user sent since the model's last answer. References include the absolute file path but no file content. This is off by default.
+- Browser events such as network loss, page reload and skipped tones now appear in the local session diagnostics. Local reports show connection loss and recovery for each MCP server.
+
+### Changed
+
+- The call bar keeps Mute, Sound, Interrupt and End in fixed places. **More** in the header opens Inbox, Tasks, Files and Usage. The theme moved to **Settings > Device**.
+- The phone key in the message field is the one way to start a call in a conversation.
+- Typed messages and images during a call always get a short spoken reaction. The full answer appears once as text.
+- The inbox is split into **New** and **Read** with a count for each category. `GET /v1/inbox` accepts `readState`, and `GET /v1/inbox/status` returns `counts`.
+- An inbox entry becomes read when a model retrieves it, when the voice provider confirms receiving it, or when the voice model starts speaking again after receiving it in the same call. Read does not mean that you heard it.
+- `inbox_read` lists only unread results and open questions by default, newest first. Use `history` for entries already read, and continue with `nextCursor` as `cursor`.
+- Usage shows amounts rounded to cents. Tap a line for the exact value.
+- Browsers cache unchanged app files, so repeated starts load less data.
+
+### Deprecated
+
+- `inbox_read.older_before` remains accepted as an alias for `cursor.resultsBefore`. Use `cursor` instead. Earliest removal: 2027-01-18 (UTC).
 
 ### Fixed
 
-- iPhone calls keep remote speech on the RTC audio element so Safari can use that playback for echo cancellation. The Web Audio meter stays silent. On iOS, speech suspicion no longer partially lowers the output volume. Sound off and confirmed or manual interruptions still mute playback, and browsers with writable element volume keep their existing ducking behavior.
+#### Calls
 
-- Pulling down during a call no longer refreshes the page. After a reload on iPhone or iPad, the dock shows **Resume** and the time left. When that time runs out, the conversation stays open with its normal call button.
+- A call reconnects without a tap when the network returns within its recovery window. Temporary provider errors no longer end it, and the fixed limit of ten reconnects is gone. `recovery.maxRenewals` still sets a limit if you want one.
+- Reloading the tab no longer ends the call. Closing the tab ends it after `recovery.leaveSeconds`, 20 seconds by default.
+- On iPhone, speech from the loudspeaker is less likely to return as your own words, because Safari can now apply its echo cancellation to it.
+- The hangup tone plays before the microphone is released, also in silent mode on iPhone.
+- The microphone continues after unmuting without **Resume audio**.
+- The note about audio that could not be replayed disappears after the next spoken turn or five seconds.
+- Pulling down during a call no longer refreshes the page.
+- The voice model no longer announces your own typed answers as a message from someone else, and no longer invents a statement when you send an image without text.
 
-- The documentation on updates and data recovery no longer contradicts itself. A new guide, [restore old data after an update](docs/restore-after-update.md), explains what the automatic database backup covers, how to return to an older version, and that attachment files and settings are stored separately. `ovh update` and **Settings > Updates** always name it.
-- Reloading the tab of a running call no longer ends it. The page signals that it is unloading, keeps its resume token in the tab's session storage and takes the same call back after the reload, with the same call ID and conversation. The relayed transport keeps its provider session; a direct WebRTC peer is replaced once, as after any client replacement. Closing the tab ends the call after `recovery.leaveSeconds` (default 20; 0 ends it at once). Hangup still ends it immediately.
-- When ask_session or ask_chief fails, the voice and text model now names the failure and waits. It offers a retry only for a confirmed failure. After an unknown outcome it says the request may have arrived and does not send it again. It no longer starts a local agent with the same name, such as codex for the session ovh-codex, or searches on its own as a silent replacement. agent_list marks its entries as local agents (kind local_agent) and the model says so when it switches after the user agrees.
-- Local reports show MCP connection loss and recovery per server, including idle session expiry. Correlate dispatch evidence with its tool call without recording payloads or secrets. A blocked or uncertain MCP action makes the report fail even when audio is healthy. Individual errors from other tools remain visible without changing the existing repeated-failure rule.
+#### Results and tools
+
+- Work that was already sent to an MCP server continues after hangup. Its result arrives once in the original conversation.
+- An expired MCP session no longer removes the server's tools during a call. OVH renews the session and repeats only a call that the server directly rejected.
+- When a request to another session fails, the model names the failure. It offers a retry only after a confirmed failure and no longer starts a local agent as a silent replacement.
+- Text answers cut off by the provider's output limit are marked as incomplete.
+- Inbox and history catch up by themselves after a lost connection.
+- A new guide explains what the automatic database backup covers and how to return to an older version.
 
 ## v0.9.0
 
