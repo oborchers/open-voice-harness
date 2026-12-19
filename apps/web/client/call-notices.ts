@@ -1,3 +1,4 @@
+import type { LiveEvent } from '@ovh/core/contracts';
 import type { ClientPorts } from './ports';
 
 /** Limits the replay warning to recovery and a short period of the resumed call. */
@@ -24,6 +25,10 @@ export class CallNotices {
   connected(ready: string): void {
     this.status(this.replayGap ? 'playback_replay_gap' : ready);
     if (this.replayGap) this.expire();
+  }
+
+  observe(event: LiveEvent, phase: string): void {
+    if (event.type === 'transcript' && phase === 'active' && event.text.trim()) this.spoken();
   }
 
   spoken(): void {

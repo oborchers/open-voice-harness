@@ -273,8 +273,7 @@ export class VoiceClient {
   }
   private observeLiveActivity(event: LiveEvent | AudioContext): void {
     if (event.type === 'context') return this.ports.context?.(event);
-    if (event.type === 'transcript' && this.phase === 'active' && event.text.trim())
-      this.notices.spoken();
+    this.notices.observe(event, this.phase);
     if (event.type === 'transcript' && this.everReady) this.exchange?.observe(event);
     if (event.type === 'transcript' && event.role === 'user')
       this.ports.record?.('received words', event.text);
