@@ -45,8 +45,7 @@ export function event(call: CallRuntime, event: LiveEvent): void {
 function relayEvent(call: CallRuntime, event: LiveEvent): void {
   call.rtc.event(event);
   if (event.type === 'transcript') {
-    for (const fragment of call.state.typedReplyEcho.transcript(event))
-      rememberTranscript(call.options.store, call.state.session.id, fragment);
+    rememberTranscript(call.options.store, call.state.session.id, event);
     call.options.summary?.refresh(event.role === 'user' && Boolean(event.text.trim()));
     call.idle.activity();
   }

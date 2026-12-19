@@ -15,7 +15,6 @@ for (const outcome of ['accepted', 'rejected', 'throws', 'unavailable', 'no-call
       input: { text: 'Explain this' },
       state: 'running',
     };
-    const expected: string[] = [];
     try {
       typedReply(
         {
@@ -38,9 +37,8 @@ for (const outcome of ['accepted', 'rejected', 'throws', 'unavailable', 'no-call
                 },
           audio: () => ({
             callState: { ready: outcome !== 'no-call' },
-            expectTypedReply: (text) => expected.push(text),
           }),
-          spokenReply: () => 'Read the answer.',
+          spokenReply: () => 'Respond briefly in your own words.',
         },
         message,
         'A complete answer.',
@@ -57,13 +55,6 @@ for (const outcome of ['accepted', 'rejected', 'throws', 'unavailable', 'no-call
       expect(
         store.events(0).filter((event) => event.type === 'conversation.reply_context_failed'),
       ).toHaveLength(failed ? 1 : 0);
-      expect(expected).toEqual(
-        outcome === 'no-call' || outcome === 'unavailable'
-          ? []
-          : failed
-            ? ['A complete answer.', '']
-            : ['A complete answer.'],
-      );
     } finally {
       store.close();
     }

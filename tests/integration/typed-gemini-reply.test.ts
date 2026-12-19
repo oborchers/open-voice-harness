@@ -107,7 +107,13 @@ model="gemini-4-live"
       });
       expect(
         runtime.store.conversations.history(session).filter((entry) => entry.role === 'assistant'),
-      ).toHaveLength(1);
+      ).toHaveLength(2);
+      expect(
+        runtime.store.conversations
+          .history(session)
+          .filter((entry) => entry.role === 'assistant')
+          .map((entry) => entry.origin),
+      ).toEqual(['typed', 'voice']);
     }
     const foreign = Promise.withResolvers<void>();
     const stop = runtime.store.subscribe((event) => {

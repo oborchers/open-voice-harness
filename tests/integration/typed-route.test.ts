@@ -269,7 +269,8 @@ for (const mode of ['responses', 'client']) {
         const answers = f.runtime.store.conversations
           .history(session)
           .filter((entry) => entry.role === 'assistant' && entry.text === 'Long answer');
-        expect(answers).toHaveLength(1);
+        expect(answers).toHaveLength(2);
+        expect(answers.map((entry) => entry.origin)).toEqual(['typed', 'voice']);
         expect(answers[0]!.typedMessageId).toBe(message.id);
         expect(
           f.runtime.store
@@ -315,13 +316,26 @@ for (const legacy of ['', 'typedResponseSpoken=false', 'typedResponseSpoken=true
         ['answer', 100, 200],
       ] as const) {
         f.voice.receive({ type: 'session.output_transcript.delta', delta, start_ms, end_ms });
+        const history = f.runtime.store.conversations.history(
+          f.runtime.store.events(0)[0]!.sessionId,
+        );
+        expect(history.at(-1)).toMatchObject({ origin: 'voice', text: delta });
       }
       const session = f.runtime.store.events(0)[0]!.sessionId;
       const answers = () =>
         f.runtime.store.conversations
           .history(session)
           .filter((entry) => entry.role === 'assistant');
-      expect(answers().map((entry) => entry.text)).toEqual(['Long answer']);
+      expect(
+        answers()
+          .filter((entry) => entry.origin === 'typed')
+          .map((entry) => entry.text),
+      ).toEqual(['Long answer']);
+      expect(
+        answers()
+          .filter((entry) => entry.origin === 'voice')
+          .map((entry) => entry.text),
+      ).toEqual(['Long ', 'answer']);
       expect(
         f.runtime.store.events(0).filter((event) => event.type === 'live.transcript'),
       ).toHaveLength(2);
@@ -352,7 +366,12 @@ for (const legacy of ['', 'typedResponseSpoken=false', 'typedResponseSpoken=true
         start_ms: 200,
         end_ms: 300,
       });
-      expect(answers().map((entry) => entry.text)).toEqual(['Long answer', 'A brief response.']);
+      expect(answers().map((entry) => entry.text)).toEqual([
+        'Long answer',
+        'Long ',
+        'answer',
+        'A brief response.',
+      ]);
     } finally {
       f.close();
     }
