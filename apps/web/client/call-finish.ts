@@ -3,7 +3,7 @@ import type { VoiceDevice } from './ports';
 import { endTone } from './reconnect';
 import type { Reconnect } from './reconnect';
 
-export function isHangup(reason: string): boolean {
+function isHangup(reason: string): boolean {
   return reason === 'ended' || reason === 'call_ended';
 }
 
