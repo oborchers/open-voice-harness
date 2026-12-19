@@ -17,7 +17,7 @@ import type { VoiceState } from './voice-state';
 export interface ModelInboxReadPort {
   transaction<T>(work: () => T): T;
   recordEvent(id: SessionId, type: string, data: unknown): void;
-  conversations: { inbox: { preferences: Pick<InboxPreferences, 'markRead'> } };
+  inbox: { preferences: Pick<InboxPreferences, 'markRead'> };
 }
 
 export interface InboxDetailPort {
@@ -28,19 +28,18 @@ export interface OperatorInboxStorePort extends InboxDetailPort {
   record(id: string): StateRecord | undefined;
   transaction<T>(work: () => T): T;
   recordEvent(id: SessionId, type: string, data: unknown): void;
-  conversations: Pick<Conversations, 'selected' | 'inboxOrigin'> & {
-    inbox: Pick<
-      InboxRows,
-      | 'notices'
-      | 'questions'
-      | 'outcomes'
-      | 'hideNotice'
-      | 'counts'
-      | 'markAllRead'
-      | 'messageSequence'
-      | 'deliveryAttempt'
-    > & { preferences: Pick<InboxPreferences, 'state' | 'set'> };
-  };
+  conversations: Pick<Conversations, 'selected' | 'inboxOrigin'>;
+  inbox: Pick<
+    InboxRows,
+    | 'notices'
+    | 'questions'
+    | 'outcomes'
+    | 'hideNotice'
+    | 'counts'
+    | 'markAllRead'
+    | 'messageSequence'
+    | 'deliveryAttempt'
+  > & { preferences: Pick<InboxPreferences, 'state' | 'set'> };
 }
 
 export interface ProjectInboxStorePort extends ModelInboxReadPort, InboxDetailPort {
@@ -48,13 +47,11 @@ export interface ProjectInboxStorePort extends ModelInboxReadPort, InboxDetailPo
   record(id: string): StateRecord | undefined;
   session(id: SessionId): { folder: string };
   voice: Pick<VoiceState, 'deliveryGeneration'>;
-  conversations: {
-    inbox: Pick<
-      InboxRows,
-      'notices' | 'questions' | 'outcomes' | 'counts' | 'lastSequence' | 'voiceReply'
-    > & {
-      preferences: Pick<InboxPreferences, 'markRead'>;
-    };
+  inbox: Pick<
+    InboxRows,
+    'notices' | 'questions' | 'outcomes' | 'counts' | 'lastSequence' | 'voiceReply'
+  > & {
+    preferences: Pick<InboxPreferences, 'markRead'>;
   };
 }
 

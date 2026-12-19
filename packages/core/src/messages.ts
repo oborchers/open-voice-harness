@@ -294,10 +294,7 @@ export class Messages {
   ): MessageId {
     const { store, sessionId } = this.ports;
     const id = parseId('msg', this.ports.ids.next('msg'));
-    const sourceRef = store.conversations.modelHistory.sourceReference(
-      sessionId,
-      details.principal,
-    );
+    const sourceRef = store.modelHistory.sourceReference(sessionId, details.principal);
     store.putRecord({
       id,
       sessionId,

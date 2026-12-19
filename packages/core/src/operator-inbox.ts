@@ -79,7 +79,7 @@ export class OperatorInbox {
   ) {}
 
   private get rows() {
-    return this.store.conversations.inbox;
+    return this.store.inbox;
   }
 
   private lookup(id: string | null): Lookup {
@@ -192,7 +192,7 @@ export class OperatorInbox {
 
   private describe(item: Item, detail = false): InboxItem {
     const { sessionId, time, source } = item;
-    const origin = this.store.conversations.inboxOrigin(this.folder, conversationId(sessionId));
+    const origin = this.store.inboxOrigin(this.folder, conversationId(sessionId));
     const preview = textPage(item.text, 0, 160).text;
     const readRevision = this.revision(item);
     const description = {

@@ -58,10 +58,10 @@ must fail the future completeness check.
 | call           | `conversation-calls.ts`, `voice-state.ts`                                                                                                                                                                                                |
 | request        | `approval-mode.ts`, `approval-scopes.ts`, `pending-input.ts`, `request-ports.d.ts`                                                                                                                                                       |
 | agent-task     | `acp-output.ts`, `agent-attachments.ts`, `agent-cancellation.ts`, `agent-follow-up.ts`, `agent-presentation.ts`, `agent-target.ts`, `agent-task-folder.ts`, `agent-task-metadata.ts`, `agent-tasks.ts`, `agent-task-ports.d.ts`          |
-| tool-call      | `effect-execution.ts`, `effect-gate.ts`, `remote-mcp.ts`, `tool-calls.ts`, `tool-transcript.ts`, `tool-call-ports.d.ts`                                                                                                                  |
-| message        | `message-access.ts`, `message-delivery.ts`, `message-relevance.ts`, `message-read.ts`, `messages.ts`, `model-history.ts`, `notice-validity.ts`, `message-ports.d.ts`                                                                     |
+| tool-call      | `effect-execution.ts`, `effect-gate.ts`, `remote-mcp.ts`, `tool-calls.ts`, `tool-call-queries.ts`, `tool-transcript.ts`, `tool-call-ports.d.ts`                                                                                          |
+| message        | `message-access.ts`, `message-delivery.ts`, `message-relevance.ts`, `message-read.ts`, `messages.ts`, `model-history.ts`, `message-routing.ts`, `notice-validity.ts`, `message-ports.d.ts`                                               |
 | inbox          | `conversation-outcomes.ts`, `conversation-updates.ts`, `inbox-preferences.ts`, `inbox-queries.ts`, `inbox-rows.ts`, `model-inbox-read.ts`, `operator-inbox.ts`, `project-inbox.ts`, `inbox-ports.d.ts`                                   |
-| composition    | `index.ts`, `store.ts`                                                                                                                                                                                                                   |
+| composition    | `index.ts`, `store.ts`, `store-views.ts`                                                                                                                                                                                                 |
 
 ### Changes from the usage pilot map
 
@@ -109,17 +109,15 @@ task's `noticePending` flag. Generic record writes must not replace owner comman
 These exceptions describe existing dependencies, not permission for new ones.
 They grant no exception to package, layer, cycle or effect-gate rules.
 
-### Seven domain imports awaiting replacement
+### Five domain imports awaiting replacement
 
-| Existing import                                                                           | Direction               | Replacement                                                                                                                              |
-| ----------------------------------------------------------------------------------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `conversations.ts` imports `InboxRows` from `inbox-rows.ts`                               | conversation to inbox   | Composition builds `store.inbox`; conversation stops owning the view.                                                                    |
-| `conversations.ts` imports `ModelHistory` and `voiceModelVisible` from `model-history.ts` | conversation to message | Composition builds `store.modelHistory`; move `voiceHistory` with message history.                                                       |
-| `agent-task-metadata.ts` imports `markInboxRead` from `model-inbox-read.ts`               | agent-task to inbox     | Agent-task owns a port for reporting that a result reached the model; composition binds inbox.                                           |
-| `agent-tasks.ts` imports `askMessageForRequest` from `messages.ts`                        | agent-task to message   | Inject a narrow query through composition. Keep message validity in message; request receives its own query for linked message validity. |
-| `agent-follow-up.ts` imports `agentCallTranscript` from `tool-transcript.ts`              | agent-task to tool-call | Split agent transcript helpers into agent-task. Keep tool transcript helpers in tool-call.                                               |
-| `agent-tasks.ts` imports `agentCallTranscript` from `tool-transcript.ts`                  | agent-task to tool-call | Use the same split. `tool-transcript.ts` has one current owner despite containing agent helpers.                                         |
-| `message-delivery.ts` imports `markInboxRead` from `model-inbox-read.ts`                  | message to inbox        | Message owns a port for model handoff; composition binds inbox.                                                                          |
+| Existing import                                                              | Direction               | Replacement                                                                                                                              |
+| ---------------------------------------------------------------------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `agent-task-metadata.ts` imports `markInboxRead` from `model-inbox-read.ts`  | agent-task to inbox     | Agent-task owns a port for reporting that a result reached the model; composition binds inbox.                                           |
+| `agent-tasks.ts` imports `askMessageForRequest` from `messages.ts`           | agent-task to message   | Inject a narrow query through composition. Keep message validity in message; request receives its own query for linked message validity. |
+| `agent-follow-up.ts` imports `agentCallTranscript` from `tool-transcript.ts` | agent-task to tool-call | Split agent transcript helpers into agent-task. Keep tool transcript helpers in tool-call.                                               |
+| `agent-tasks.ts` imports `agentCallTranscript` from `tool-transcript.ts`     | agent-task to tool-call | Use the same split. `tool-transcript.ts` has one current owner despite containing agent helpers.                                         |
+| `message-delivery.ts` imports `markInboxRead` from `model-inbox-read.ts`     | message to inbox        | Message owns a port for model handoff; composition binds inbox.                                                                          |
 
 ### Store ports and schema history
 
@@ -145,8 +143,11 @@ Inbox projections take their own structural message/port objects, rather than
 deriving their persistence type from `Messages['ports']['store']`.
 The existing `Messages.ports` object still carries the message, project-inbox
 and conversation-update port intersection for unchanged external callers.
-This preserves the current wiring until composition assembles the separate
-inbox and model-history views in the next extraction steps.
+Composition now builds `store.inbox` and `store.modelHistory` directly. Inbox
+and message ports consume those paths. The old `store.conversations.inbox` and
+`store.conversations.modelHistory` paths remain aliases assembled by
+`store-views.ts`, with the same repository instances. `Messages.ports.store`
+retains those compatibility paths for external callers.
 
 `migrations/008.ts` may import only the retained schema helper
 `acp-result-file.ts` at its existing path. Keep this named dependency when
@@ -162,11 +163,18 @@ then applies the existing transcript and inbox rules in the same transaction.
 Move domain queries and transcript, inbox and voice rules to their owners in
 later steps without changing the public facade.
 
-`conversations.ts` still contains routing queries over higher domains, the
-cross-domain `unused()` check and conversation deletion across tables. Move
-routing queries to message. Composition must own the combined unused check and
-deletion, with owner operations and the existing deletion order.
-`voice-state.ts` still reads tool calls; move that query to tool-call.
+`model-history.ts` owns `voiceHistory`, including message visibility and validity.
+`message-routing.ts` owns `hasOwner` and `taskOwners`, exposed as
+`store.messageRouting`. `tool-call-queries.ts` owns `hasLiveCalls`, `activeTools`
+`callByKey` and `interruptedCalls`, exposed as `store.toolCallQueries`. Their SQL predicates,
+indexes, bindings and ordering are unchanged. Production consumers use these
+owner paths. `store-views.ts` supplies the old conversation and voice methods
+as bound forwarding functions. Store keeps its `callByKey` and `interruptedCalls` facades. Neither
+conversation nor call imports the higher domains to retain these paths.
+
+`conversations.ts` still contains the cross-domain `unused()` check and
+conversation deletion across tables. Composition must own the combined unused
+check and deletion, with owner operations and the existing deletion order.
 These are migration work, not new rank permissions.
 
 ## Enforcement today and next steps

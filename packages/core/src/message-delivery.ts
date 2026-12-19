@@ -54,7 +54,7 @@ export class MessageDelivery implements AttentionDelivery {
                 },
           )
         : JSON.stringify({
-            ...store.conversations.modelHistory.quoteMessage(
+            ...store.modelHistory.quoteMessage(
               view.message.id,
               view.details.text,
               view.details,
@@ -343,7 +343,7 @@ export class MessageDelivery implements AttentionDelivery {
   private modelAccepted(attempt: Attempt, data: AttemptData, view: MessageView): void {
     const { store } = this.messages.ports;
     store.transaction(() => {
-      const entry = store.conversations.inbox.deliveryRead(view);
+      const entry = store.inbox.deliveryRead(view);
       if (entry) markInboxRead(store, attempt.sessionId, [entry]);
       if (view.details.priority === 'silent') this.finish(attempt, data, view, 'context_accepted');
       else this.evidence(attempt, { ...data, accepted: true }, view);

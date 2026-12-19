@@ -56,19 +56,24 @@ export interface MessageStorePort extends MessageRelevancePort {
     >,
   ): boolean;
   voice: Pick<VoiceState, 'deliveryGeneration' | 'callGeneration' | 'transcriptStart'>;
-  conversations: {
-    modelHistory: Pick<ModelHistory, 'sourceReference' | 'quoteMessage'>;
-    inbox: {
-      deliveryRead(view: MessageView): { id: string; revision: number } | undefined;
-      preferences: { markRead(id: string, revision: number): boolean };
-    };
+  modelHistory: Pick<ModelHistory, 'sourceReference' | 'quoteMessage'>;
+  inbox: {
+    deliveryRead(view: MessageView): { id: string; revision: number } | undefined;
+    preferences: { markRead(id: string, revision: number): boolean };
   };
 }
 
 export type MessageScopeKind = 'notify' | 'ask' | 'webhook';
 
 export interface MessageRuntimePorts<Owner> {
-  store: MessageStorePort & ProjectInboxStorePort & ConversationUpdatesStorePort;
+  store: MessageStorePort &
+    ProjectInboxStorePort &
+    ConversationUpdatesStorePort & {
+      conversations: {
+        modelHistory: MessageStorePort['modelHistory'];
+        inbox: ProjectInboxStorePort['inbox'] & MessageStorePort['inbox'];
+      };
+    };
   sessionId: SessionId;
   clock: Clock;
   ids: Identity;

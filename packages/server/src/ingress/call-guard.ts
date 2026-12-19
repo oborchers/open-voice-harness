@@ -178,7 +178,7 @@ export class CallGuard {
     const { live, store, sessionId, backgroundWork } = this.options;
     return (
       live.immediateWork === true ||
-      store.voice.hasLiveCalls(sessionId) ||
+      store.toolCallQueries.hasLiveCalls(sessionId) ||
       store.hasWorkingTasks(sessionId) ||
       store.remoteMcp.hasRunning(sessionId) ||
       backgroundWork?.() === true

@@ -19,11 +19,9 @@ export interface AgentTranscriptPort {
 export interface AgentResultReadPort {
   transaction<T>(work: () => T): T;
   recordEvent(id: SessionId, type: string, data: unknown): void;
-  conversations: {
-    inbox: {
-      outcomeRevision(session: SessionId, id: TaskId): { id: string; revision: number } | undefined;
-      preferences: { markRead(id: string, revision: number): boolean };
-    };
+  inbox: {
+    outcomeRevision(session: SessionId, id: TaskId): { id: string; revision: number } | undefined;
+    preferences: { markRead(id: string, revision: number): boolean };
   };
 }
 

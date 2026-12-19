@@ -31,7 +31,7 @@ const modelVisible = `AND coalesce(json_extract(value,'$.toolEvent.kind'), '')
     )
   )`;
 
-export const voiceModelVisible = `${modelVisible} AND NOT EXISTS (
+const voiceModelVisible = `${modelVisible} AND NOT EXISTS (
   SELECT 1 FROM records AS message
   WHERE message.id=json_extract(transcript.value,'$.messageId')
     AND json_extract(message.value,'$.data.only_if_active')=1
@@ -60,6 +60,18 @@ export class ModelHistory {
     private readonly digest: Digest,
     private readonly clock: Clock,
   ) {}
+  voiceHistory(id: SessionId): TranscriptEntry[] {
+    const rows = this.db
+      .query(
+        `SELECT sequence,value FROM transcript WHERE session_id=? AND sequence>? ${voiceModelVisible}
+          ORDER BY sequence LIMIT ?`,
+      )
+      .all(id, 0, Number.MAX_SAFE_INTEGER) as { sequence: number; value: string }[];
+    return rows.map((row) => ({
+      ...(JSON.parse(row.value) as TranscriptEntry),
+      sequence: row.sequence,
+    }));
+  }
   sourceReference(id: SessionId, principal: string): string | undefined {
     if (/^(token:tok_|oauth:|operator:)/.test(principal))
       return `source_${this.digest.hash(JSON.stringify([id, principal])).slice(0, 32)}`;

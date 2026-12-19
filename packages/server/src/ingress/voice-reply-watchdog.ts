@@ -84,7 +84,7 @@ export class VoiceReplyWatchdog {
       this.pending = false;
       const state = o.state();
       if (!state.ready || state.away || !state.active || this.speaking) return;
-      if (o.live.immediateWork || o.store.voice.hasLiveCalls(o.id)) return;
+      if (o.live.immediateWork || o.store.toolCallQueries.hasLiveCalls(o.id)) return;
       if (this.turn === undefined || !this.recovery.claim(this.turn)) return;
       const accepted = o.live.steer?.(profileText(o.instruction!)) === true;
       o.store.recordEvent(o.id, 'live.reply_recovery', {

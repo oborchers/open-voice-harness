@@ -138,7 +138,7 @@ export class VoiceAnswerFollowup {
       this.output ||
       this.playback ||
       live.immediateWork ||
-      store.voice.hasLiveCalls(sessionId)
+      store.toolCallQueries.hasLiveCalls(sessionId)
     )
       return;
     const remaining = this.questions().filter((id) => this.pending.includes(id));
