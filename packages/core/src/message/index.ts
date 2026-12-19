@@ -1,5 +1,4 @@
 export { Messages } from './messages';
-export type { MessagePorts } from './messages';
 export { MessageDelivery } from './delivery';
 export { VoiceInactive } from './creation';
 export { askMessageForRequest, messageScope } from './identity';
