@@ -205,7 +205,7 @@ test('a permanently rejected queue head does not block later valid reports', asy
   await diagnostics.flush();
   expect(f.stored()).toHaveLength(1);
   await diagnostics.flush();
-  expect(f.sent.map((batch) => batch.events[0]!.kind)).toEqual(['pagehide', 'online']);
+  expect(f.sent.map((batch) => batch.events[0].kind)).toEqual(['pagehide', 'online']);
   expect(f.stored()).toEqual([]);
   diagnostics.end();
   expect(f.time.pending).toBe(0);
