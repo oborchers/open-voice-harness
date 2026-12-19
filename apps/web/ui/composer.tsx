@@ -36,6 +36,7 @@ function Field({
   disabled,
   placeholder,
   sendDisabled,
+  touch,
   full,
   setFull,
 }: {
@@ -43,6 +44,7 @@ function Field({
   disabled: boolean;
   placeholder: string;
   sendDisabled: boolean;
+  touch: boolean;
   full: boolean;
   setFull: (full: boolean) => void;
 }) {
@@ -84,8 +86,11 @@ function Field({
         // An image may be a text preview, but dropping it could discard a real attachment.
         draft.add(files);
       }}
+      enterKeyHint={touch ? 'enter' : 'send'}
       onKeyDown={(event) => {
-        if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
+        if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+        // Cmd or Ctrl with Enter sends everywhere. Plain Enter sends on a desktop and adds a line on touch.
+        if (!(event.metaKey || event.ctrlKey || (!touch && !event.shiftKey))) return;
         event.preventDefault();
         if (!sendDisabled) draft.send();
       }}
@@ -191,18 +196,28 @@ function EndAction({
   sendDisabled: boolean;
 }) {
   const { draft, stopMessage, start, inCall, busy = false } = composer;
-  if (stopMessage)
-    return (
+  const send = (
+    <IconButton label="Send" variant="primary" onClick={draft.send} disabled={sendDisabled}>
+      <ArrowUp className="size-5" />
+    </IconButton>
+  );
+  if (stopMessage) {
+    const stop = (
       <IconButton label="Stop message" variant="primary" onClick={stopMessage}>
         <Square className="size-4 fill-current" />
       </IconButton>
     );
-  if (content)
-    return (
-      <IconButton label="Send" variant="primary" onClick={draft.send} disabled={sendDisabled}>
-        <ArrowUp className="size-5" />
-      </IconButton>
+    // While a reply runs, a draft can still be sent: the server queues it. Return only adds a line on touch.
+    return content ? (
+      <div className="flex gap-1">
+        {stop}
+        {send}
+      </div>
+    ) : (
+      stop
     );
+  }
+  if (content) return send;
   if (!inCall && start)
     return (
       <IconButton label="Start call" variant="primary" onClick={start} disabled={busy}>
@@ -319,6 +334,7 @@ function InputRow(props: {
           disabled={busy}
           placeholder={placeholder}
           sendDisabled={sendDisabled}
+          touch={composer.touch}
           full={full}
           setFull={setFull}
         />
