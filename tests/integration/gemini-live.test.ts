@@ -337,32 +337,26 @@ test('Gemini example profile connects through local Gemini socket, clears playba
     expect(restoration).toHaveLength(1);
     expect(restoration[0]).toMatchObject({ clientContent: { turnComplete: false } });
     const sent = nextMessage(connection.ws, (value) => isType(value, 'injectSent'));
-    const answerAudio = nextMessage(
-      connection.ws,
-      (value) => value instanceof Blob || value instanceof ArrayBuffer,
-    );
     remote!.send(
       JSON.stringify({ serverContent: { turnComplete: true, interactionStatus: 'IDLE' } }),
     );
-    expect(await sent).toMatchObject({ mode: 'spoken' });
-    await answerAudio;
+    expect(await sent).toMatchObject({ mode: 'silent', ids: [`${withFile.id}_answer`] });
     const batches = requests.slice(requests.indexOf(restoration[0]!) + 1).flatMap((r) =>
       r['clientContent']
         ? [
             r['clientContent'] as {
-              turns: { parts: { text: string }[] }[];
+              turns: { role: string; parts: { text: string }[] }[];
               turnComplete: boolean;
             },
           ]
         : [],
     );
     expect(batches).toHaveLength(1);
-    expect(batches[0]?.turnComplete).toBe(true);
-    const parts = batches[0]!.turns[0]!.parts;
-    const pending = parts.findIndex(({ text }) => text.includes('responsePending'));
-    const reply = parts.findIndex(({ text }) => text.includes('Datei gelesen.'));
-    expect(pending).toBe(-1);
-    expect(reply).toBeGreaterThanOrEqual(0);
+    expect(batches[0]?.turnComplete).toBe(false);
+    expect(batches[0]!.turns.map(({ role }) => role)).toEqual(['user', 'model']);
+    expect(batches[0]!.turns[1]!.parts).toEqual([{ text: 'Datei gelesen.' }]);
+    expect(JSON.stringify(batches)).not.toContain('responsePending');
+    expect(JSON.stringify(batches)).not.toContain('notify');
     remote!.send(JSON.stringify({ usageMetadata: { responseTokenCount: 100000 } }));
     await connection.closed;
     expect(runtime.store.events(0).some((e) => e.type === 'live.sessionLimit')).toBe(true);
