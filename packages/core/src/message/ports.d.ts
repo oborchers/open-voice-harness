@@ -54,7 +54,10 @@ export interface MessageStorePort extends MessageRelevancePort {
       Pick<Session, 'clientGen' | 'providerGen' | 'backendGen' | 'playbackEpoch'>
     >,
   ): boolean;
-  voice: Pick<VoiceState, 'deliveryGeneration' | 'callGeneration' | 'transcriptStart'>;
+  voice: Pick<
+    VoiceState,
+    'deliveryGeneration' | 'messageGeneration' | 'callGeneration' | 'transcriptStart'
+  >;
   modelHistory: Pick<ModelHistory, 'sourceReference' | 'quoteMessage'>;
 }
 
@@ -68,6 +71,7 @@ export interface MessageRuntimePorts<Owner> {
   scheduler: Scheduler;
   inputs: PendingInputs;
   attention: AttentionSignal;
+  betweenCallMessagesSpoken?: () => boolean;
   readVoiceStatus?: (id: SessionId) => VoiceStatus | undefined;
   voiceTarget?: (input: VoiceStatusInput, principal: string, backend?: string) => SessionId;
   owner?: (id: SessionId) => Owner;

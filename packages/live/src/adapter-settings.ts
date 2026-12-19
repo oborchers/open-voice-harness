@@ -85,3 +85,13 @@ export const typedResponseSpoken: LiveAdapterDescriptor['settings'][number] = {
   writable: 'browser',
   default: false,
 };
+
+export const betweenCallMessagesSpoken: LiveAdapterDescriptor['settings'][number] = {
+  key: 'betweenCallMessagesSpoken',
+  label: 'Read messages received between calls',
+  description:
+    'Deliver notices and questions at the start of the next call in the same conversation. Off keeps them available on request. Internal results stay on request.',
+  kind: 'boolean',
+  writable: 'browser',
+  default: true,
+};

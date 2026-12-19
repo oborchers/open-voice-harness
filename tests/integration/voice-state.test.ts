@@ -101,12 +101,17 @@ test('a saved call from an older client counts as a call even without a new-star
     ).run(id);
     expect(store.voice.callGeneration(id)).toBe(0);
     expect(store.voice.deliveryGeneration(id)).toBe(1);
+    expect(store.voice.messageGeneration(id)).toBe(1);
     expect(store.voice.lastCallEnd(id)).toBeUndefined();
     store.claimVoice(id, 1, { token: 'resume', resumeToken: 'legacy' }, digest);
     expect(store.voice.deliveryGeneration(id)).toBe(1);
     store.claimVoice(id, 2, { token: 'next' }, digest);
     expect(store.voice.deliveryGeneration(id)).toBe(2);
     expect(store.voice.callGeneration(id)).toBe(0);
+    expect(store.voice.messageGeneration(id)).toBe(2);
+    store.voice.endCall(id);
+    expect(store.voice.deliveryGeneration(id)).toBe(2);
+    expect(store.voice.messageGeneration(id)).toBe(3);
   } finally {
     store.close();
   }

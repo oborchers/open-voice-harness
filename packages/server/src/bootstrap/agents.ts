@@ -57,6 +57,7 @@ export function agentRuntime(ports: {
   ) => import('@ovh/core/contracts').AttachmentContent[];
   beforePermission?: (input: PendingInput) => Promise<{ allowed: boolean; reason: string }>;
   messageRouting?: MessageRouting;
+  betweenCallMessagesSpoken?: () => boolean;
 }) {
   const { store, sessionId } = ports;
   let closed = false;
@@ -65,6 +66,9 @@ export function agentRuntime(ports: {
   const unsubscribeMode = store.approvals.subscribe(() => inputs.modeChanged());
   const messages = new Messages({
     ...ports.messageRouting,
+    ...(ports.betweenCallMessagesSpoken
+      ? { betweenCallMessagesSpoken: ports.betweenCallMessagesSpoken }
+      : {}),
     store,
     sessionId,
     clock,

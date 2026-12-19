@@ -223,10 +223,15 @@ For an external sender that only needs to leave a silent notice, use the
 same explicit conversation grant.
 
 Receiving a granted message stores it for the user. It does not start a call
-or request model output. On request, voice can look up open questions and relevant notices. It can
-offer queued standalone items when the caller asks to hear them. Opening a
-call or delivering an unrelated update does not offer these items. A notice
-has no answer. A question can be answered through its exact open request, and
+or request model output. Spoken notices and questions received after hangup
+become eligible at the start of the next call in that same conversation, by
+default. This also applies to granted standalone messages. Set
+`betweenCallMessagesSpoken = false` in `[profile.live.adapters.<adapter>]` or
+through the existing Live settings API to keep the previous on-request behavior.
+The setting defaults to true and is read from the profile selected for each call.
+Silent notices and standalone messages received before the first call or during
+a call still wait for an explicit lookup or `message_resume`. Delivering an
+unrelated update does not offer those standalone items. A notice has no answer. A question can be answered through its exact open request, and
 the authenticated originating client can obtain that answer by the existing
 REST or MCP message handle. An answer to a question grants no permission.
 
@@ -418,8 +423,14 @@ Use the exact task ID with `agent_result` or the call ID
 with `mcp_tasks` for full results. A question or notice ID opens the full text
 for that item. Continue with `nextOffset` where present.
 
-On a return call, queued spoken progress, results and questions wait for a
-request. Linked progress for a finished task gives way to its outcome. Older
+On a return call, internal result and status announcements wait for a request.
+External spoken notices and questions received between calls use the next call's
+delivery window when `betweenCallMessagesSpoken` is enabled. They never start a
+call, move to another conversation, or create work. Expired, superseded and
+withdrawn notices are excluded. Explicit deferral and existing delivery evidence
+still apply. An idempotent retry keeps the original message and destination.
+Handoff is not proof of playback, and hearing a question does not answer it.
+Replies bind to the exact message and request. Linked progress for a finished task gives way to its outcome. Older
 notices without a verified task link keep their original attribution. An open
 question keeps its own deadline and answer target after the task finishes.
 Reopening or interrupting a recap leaves the underlying entries available.

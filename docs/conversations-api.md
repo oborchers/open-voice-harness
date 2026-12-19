@@ -333,7 +333,17 @@ Otherwise the request returns 409 instead of guessing. A supplied task must
 be open and belong to the authenticated principal for a new message. These
 optional fields work on REST and MCP. Notifications and questions enter their
 owning transcript even while its voice connection is inactive, then become
-available when it resumes. A verified task ID stays with each message and
+available when it resumes. Spoken external notices and questions accepted after
+hangup are eligible at the start of the next call in that same conversation.
+`betweenCallMessagesSpoken` defaults to true in `[profile.live.adapters.<adapter>]`
+and can be changed through the Live settings API. Each call reads its selected
+profile's value. With false, those messages remain available on request as before.
+Silent notices keep their priority. Internal result and status announcements
+remain on request. Receipt starts no call or model output. Expired, superseded,
+withdrawn and explicitly deferred notices are not automatically spoken. Retries
+keep their original message and destination, and answers bind to the exact
+question. Delivery attempts still distinguish handoff, acceptance and playback.
+A verified task ID stays with each message and
 transcript entry. For a question, this link identifies its subject while its
 message ID identifies the reply destination. The question keeps its own
 lifetime. See [the back-channel contract](backchannel.md#voice-presence-and-conditional-delivery)
