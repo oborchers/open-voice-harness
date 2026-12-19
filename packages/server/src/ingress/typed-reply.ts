@@ -1,0 +1,53 @@
+import { externalEnvelope, profileText } from '@ovh/core';
+import type { ModelStep, TypedMessage } from '@ovh/core/contracts';
+import type { TypedConversationOptions } from './typed-conversation';
+
+/** A completed answer is stored once and joins Live as the assistant's own context. */
+export function typedReply(
+  options: TypedConversationOptions,
+  message: TypedMessage,
+  answer: string,
+  finish: ModelStep['finish'],
+): void {
+  const { store, session, live } = options;
+  store.transaction(() => {
+    store.transcript(session, {
+      role: 'assistant',
+      text: answer,
+      origin: 'typed',
+      hearing: 'received',
+      typedMessageId: message.id,
+    });
+    const completed = {
+      ...message,
+      state: finish === 'limit' ? ('interrupted' as const) : ('completed' as const),
+      response: answer,
+      finish,
+    };
+    store.typed.put(session, completed);
+    store.recordEvent(session, 'conversation.message', completed);
+  });
+  if (!options.audio().callState.ready || !live.appendAssistant) return;
+  const input = externalEnvelope(store, session, {
+    id: `${message.id}_request`,
+    source: 'user:typed',
+    kind: 'typed',
+    time: options.now(),
+    text: JSON.stringify({
+      text: message.input.text,
+      attachments: (message.input.attachments ?? []).map((id) => {
+        const { kind, name, mediaType } = options.files.metadata(session, id);
+        return { kind, name, mediaType };
+      }),
+    }),
+  });
+  const response = externalEnvelope(store, session, {
+    id: `${message.id}_answer`,
+    source: 'assistant:typed',
+    kind: 'typed',
+    time: options.now(),
+    text: answer,
+  });
+  const reply = options.spokenReply?.();
+  live.appendAssistant(input, response, reply ? profileText(reply) : undefined);
+}

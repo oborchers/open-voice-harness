@@ -37,6 +37,10 @@ export class FakeLive implements LiveAdapter {
     if (!this.connected) throw new Error('Provider is disconnected');
     if (typeof envelope !== 'string') this.received.push(envelope);
   }
+  appendAssistant(_input: ExternalEnvelope, answer: ExternalEnvelope): boolean {
+    this.inject(answer, 'silent');
+    return true;
+  }
   sendAudio(frame: AudioPacket): boolean {
     if (!this.accepts(frame.header.providerGen)) return false;
     this.audio.push(frame);

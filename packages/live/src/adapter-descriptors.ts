@@ -153,6 +153,16 @@ const costLimit: Field = {
   unit: 'USD',
 };
 
+const typedResponseSpoken: LiveAdapterDescriptor['settings'][number] = {
+  key: 'typedResponseSpoken',
+  label: 'Read text-model answers aloud',
+  description:
+    'Read answers from the separate text model during a call. Off keeps them in text and voice context only.',
+  kind: 'boolean',
+  writable: 'browser',
+  default: false,
+};
+
 export const fakeDescriptor: LiveAdapterDescriptor & { id: 'fake' } = {
   id: 'fake',
   label: 'Offline test adapter',
@@ -166,6 +176,7 @@ export const fakeDescriptor: LiveAdapterDescriptor & { id: 'fake' } = {
   settings: [
     choice('transport', 'Transport', [websocket]),
     choice('delegation', 'Delegation', ['none', 'client'], 'none', 'profile'),
+    typedResponseSpoken,
     sessionTime,
     costLimit,
   ],
@@ -273,6 +284,7 @@ export const gptDescriptor: LiveAdapterDescriptor & { id: 'gpt-live' } = {
       description:
         'Controls how readily your device detects speech for local playback interruption.',
     },
+    typedResponseSpoken,
     sessionTime,
     costLimit,
     {
@@ -365,6 +377,7 @@ export const geminiDescriptor: LiveAdapterDescriptor & { id: 'gemini-live' } = {
       ...optionalChoice('startSensitivity', 'Start sensitivity', sensitivityOptions),
       group: 'detection',
     },
+    typedResponseSpoken,
     sessionTime,
     costLimit,
     {

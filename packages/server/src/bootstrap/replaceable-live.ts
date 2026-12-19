@@ -56,6 +56,8 @@ function bindOptionalPorts(adapter: LiveAdapter, current: LiveAdapter) {
   else delete adapter.updateDelegation;
   if (current.negotiate) adapter.negotiate = current.negotiate.bind(current);
   else delete adapter.negotiate;
+  if (current.appendAssistant) adapter.appendAssistant = current.appendAssistant.bind(current);
+  else delete adapter.appendAssistant;
   if (current.sendText) adapter.sendText = current.sendText.bind(current);
   else delete adapter.sendText;
   if (current.toolProgress) adapter.toolProgress = current.toolProgress.bind(current);

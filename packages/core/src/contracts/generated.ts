@@ -1827,6 +1827,10 @@ export interface LiveProfile {
  * via the `definition` "AdapterProfile".
  */
 export interface AdapterProfile {
+  /**
+   * Read separate text-model answers aloud during a call. Defaults to false. Own answers never use back-channel sender announcements.
+   */
+  typedResponseSpoken?: boolean;
   options?: {
     [k: string]: JsonValue;
   };
@@ -1835,6 +1839,7 @@ export interface AdapterProfile {
   };
   [k: string]:
     | AdapterSettingValue
+    | boolean
     | {
         [k: string]: JsonValue;
       }

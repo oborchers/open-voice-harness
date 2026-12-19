@@ -13,7 +13,7 @@ import type {
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { client, provider } from './live-tool-helper';
 
-function fixture(mode = 'responses', echoPending = false) {
+function fixture(mode = 'responses', echoPending = false, spoken = false) {
   const root = mkdtempSync(join(tmpdir(), 'ovh-typed-route-'));
   const home = join(root, 'home');
   mkdirSync(home);
@@ -30,6 +30,7 @@ adapter="gpt-live"
 model="gpt-live-1.1"
 voice="nuri"
 responsesModel="test-backend"
+typedResponseSpoken=${spoken}
 transport="websocket"
 delegation="${mode}"
 [profile.dispatcher]
@@ -231,40 +232,106 @@ for (const mode of ['responses', 'client']) {
           state: 'completed',
           response: 'Long answer',
         });
-        expect(f.spoken).toEqual(['Long answer']);
-        const commentary = appends().filter(
-          (frame) => frame['type'] === 'session.commentary.append',
+        expect(f.spoken).toEqual([]);
+        const thinking = appends().filter((frame) => frame['type'] === 'session.thinking.append');
+        const contributions = thinking.map(
+          (frame) =>
+            JSON.parse(String(frame['content'])) as {
+              assistantReply: {
+                role: string;
+                text: string;
+                replyTo: { external: { text: string } };
+              };
+            },
         );
-        const restored = commentary
-          .map((frame) => {
-            const envelope = JSON.parse(String(frame['content'])) as { external: { text: string } };
-            return envelope.external.text;
-          })
-          .join('');
-        const delivered = JSON.parse(restored) as {
-          quote: string;
-          callerInput: { external: { source: string; kind: string; text: string } };
-        };
-        expect(delivered.quote).toBe('Long answer');
-        expect(delivered.callerInput.external).toMatchObject({
-          source: 'user:typed',
-          kind: 'typed',
-        });
-        expect(JSON.parse(delivered.callerInput.external.text)).toEqual({
+        expect(contributions).toHaveLength(1);
+        expect(contributions[0]!.assistantReply.role).toBe('assistant');
+        expect(contributions[0]!.assistantReply.text).toBe('Long answer');
+        expect(JSON.parse(contributions[0]!.assistantReply.replyTo.external.text)).toEqual({
           text: caption,
           attachments: [{ kind: 'image', name: 'image.png', mediaType: 'image/png' }],
         });
-        expect(JSON.stringify(commentary)).not.toContain('YWJj');
-
+        expect(appends().some((frame) => frame['type'] === 'session.commentary.append')).toBe(
+          false,
+        );
+        expect(JSON.stringify(appends())).not.toContain('YWJj');
         expect(JSON.stringify(appends())).not.toContain('responsePending');
+        const session = f.runtime.store.events(0)[0]!.sessionId;
+        const answers = f.runtime.store.conversations
+          .history(session)
+          .filter((entry) => entry.role === 'assistant' && entry.text === 'Long answer');
+        expect(answers).toHaveLength(1);
+        expect(answers[0]!.typedMessageId).toBe(message.id);
         expect(
-          JSON.stringify(
-            appends().filter((frame) => frame['type'] === 'session.commentary.append'),
-          ),
-        ).toContain('Long answer');
+          f.runtime.store
+            .events(0)
+            .filter(
+              (event) =>
+                event.type === 'external.input' &&
+                JSON.stringify(event.data).includes('assistant') &&
+                JSON.stringify(event.data).includes('notify'),
+            ),
+        ).toEqual([]);
       } finally {
         f.close();
       }
     });
   }
 }
+
+test('read-aloud setting is published generically and changes own answer delivery without a notice', async () => {
+  const f = fixture('responses', false, true);
+  try {
+    await f.call();
+    const settings = await (await f.request('/v1/settings/live')).json();
+    const adapter = settings.adapters.find(
+      (value: { descriptor: { id: string } }) => value.descriptor.id === 'gpt-live',
+    );
+    expect(
+      adapter.descriptor.settings.find(
+        (field: { key: string }) => field.key === 'typedResponseSpoken',
+      ),
+    ).toMatchObject({ kind: 'boolean', writable: 'browser', default: false });
+    expect(adapter.values.typedResponseSpoken).toBe(true);
+    const image = (await (
+      await f.request(`${f.base}/attachments`, {
+        name: 'image.png',
+        mediaType: 'image/png',
+        data: 'YWJj',
+      })
+    ).json()) as ConversationAttachment;
+    const first = await f.submit('Read this answer', [image.id]);
+    await f.started;
+    f.release();
+    await f.settled(first.id);
+    expect(
+      f.voice.requests
+        .filter((frame) => frame['type'] === 'session.commentary.append')
+        .map((frame) => JSON.parse(String(frame['content'])).assistantReply.text),
+    ).toEqual(['Long answer']);
+    expect(
+      f.voice.requests.some(
+        (frame) =>
+          frame['type'] === 'session.instructions.append' &&
+          String(frame['content']).includes('without a sender'),
+      ),
+    ).toBe(true);
+    const changed = await f.request('/v1/settings/live', {
+      adapters: { 'gpt-live': { configVersion: 1, values: { typedResponseSpoken: false } } },
+    });
+    expect(changed.status).toBe(200);
+    const before = f.voice.requests.length;
+    await f.settled((await f.submit('Keep this answer silent', [image.id])).id);
+    const frames = f.voice.requests.slice(before);
+    expect(frames.some((frame) => frame['type'] === 'session.commentary.append')).toBe(false);
+    expect(
+      frames.some(
+        (frame) =>
+          frame['type'] === 'session.thinking.append' &&
+          String(frame['content']).includes('Second answer'),
+      ),
+    ).toBe(true);
+  } finally {
+    f.close();
+  }
+});

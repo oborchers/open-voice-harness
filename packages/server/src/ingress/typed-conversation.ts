@@ -1,5 +1,5 @@
 import { conversationId, externalEnvelope, taskText, profileText } from '@ovh/core';
-import type { EffectGate, Messages, Store } from '@ovh/core';
+import type { EffectGate, Store } from '@ovh/core';
 import { InputError, parseId, previewsAgentFolder } from '@ovh/core/contracts';
 import type {
   LiveAdapter,
@@ -19,6 +19,7 @@ import type {
 import type { ConversationAttachments } from '@ovh/core/contracts';
 import type { VoiceRelay } from './audio';
 import { TypedContext } from './typed-context';
+import { typedReply } from './typed-reply';
 
 function allowedInBatch(
   tools: readonly LiveTool[],
@@ -68,7 +69,7 @@ export interface TypedConversationOptions {
   gate: EffectGate;
   live: LiveAdapter;
   audio(): VoiceRelay;
-  messages: Messages;
+  spokenReply?(): string;
   policy?(): (name: string, input?: JsonValue) => boolean;
   resolveToolInput?(name: string, input: JsonValue): JsonValue;
 }
@@ -312,24 +313,7 @@ export class TypedConversation {
       );
       signal.throwIfAborted();
       if (answer.trim()) this.options.audio().typedActivity(false);
-      store.transaction(() => {
-        if (this.options.audio().callState.active && this.canInject)
-          this.options.messages.reply(id, answer, id);
-        else
-          store.transcript(session, {
-            role: 'assistant',
-            text: answer,
-            origin: 'typed',
-            hearing: 'received',
-            typedMessageId: id,
-          });
-        this.save({
-          ...message,
-          state: finish === 'limit' ? 'interrupted' : 'completed',
-          response: answer,
-          finish,
-        });
-      });
+      typedReply(this.options, message, answer, finish);
     } catch (error) {
       if (signal.aborted) return;
       this.save({

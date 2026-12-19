@@ -86,6 +86,7 @@ export function instructionCore(loaded: Workspace, timestamp?: string) {
     core: [
       setting(loaded, 'profile.prompt', profile.prompt ?? ''),
       line('backchannel_instructions'),
+      line('typed_reply_context'),
       line('notice_context'),
       line('session_reply_instructions'),
       line('session_failure_instructions'),

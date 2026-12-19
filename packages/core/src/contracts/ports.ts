@@ -76,6 +76,8 @@ export interface LiveAdapter {
   sendAudio(frame: AudioPacket): boolean;
   /** Submit user text to the open channel. Success means acceptance by the transport. */
   sendText?(input: ExternalEnvelope, reply?: ProfileText): boolean;
+  /** Add an already displayed own answer. A reply instruction explicitly requests speech. */
+  appendAssistant?(input: ExternalEnvelope, answer: ExternalEnvelope, reply?: ProfileText): boolean;
   subscribe(listener: (event: LiveEvent) => void): () => void;
   reportPlayed(progress: PlaybackProgress): void;
   submitToolResult(callId: string, envelope: ExternalEnvelope, providerGen?: number): void;

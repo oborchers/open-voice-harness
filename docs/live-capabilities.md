@@ -40,6 +40,7 @@ an entry read. Personal read status never restricts model access to a valid noti
 | Stop speech from a button | No model speech | Unsupported | There is no model audio to stop. |
 | How tools run | None | None | |
 | Provider-run tools | None | None | |
+| Own text-model answers | [Thinking and commentary appends][openai-context] | GPT-Live 1 and 1.1 on WebSocket and WebRTC receive `assistantReply` context, separate from external notices. `typedResponseSpoken` defaults to false. | There is no mid-call assistant-role item command on this endpoint. Thinking appends request context only; commentary plus a read-aloud instruction requests speech. The provider may repeat any appended context. Checked 2026-12-19. |
 | Context updates | Keep envelopes in memory | Unacknowledged | No remote peer to acknowledge delivery. |
 | Context window | None | None | |
 | Context message size | No wire packet | No practical cap | The test adapter stores context in memory. |
@@ -62,7 +63,7 @@ an entry read. Personal read status never restricts model access to a valid noti
 | Local speech sensitivity | Browser speech detector | The local detector arms a stop after 64 ms by default, at 0.65 or 0.8 for low sensitivity. Independent suspicion ducks after 64 ms at 0.5. See the [runtime contract](runtime-contract.md#speech-suspicion-ducking) for the rationale. | This setting is local to OVH. |
 | WebRTC browser events | [Allowlisted server and client events][openai-create] | Input and output transcript deltas | The server owns commands and tool results. The browser data channel cannot submit commands or receive backend tool data. |
 | Typed input | [Typed text can ask for a spoken reply][openai-tools] | Live reply or separate text model | Both transports send attributed caller text and a separate instruction to yield and answer. Receipt confirms both appends. The provider does not correlate a spoken output turn to those appends. |
-| Image input during a call | No image append in the [Live client events][openai-wire] | Separate text model | GPT-Live 1 and 1.1 on WebSocket and WebRTC send image bytes through the text endpoint. No pending-image context is appended to Live. Only the completed answer enters the spoken back-channel. |
+| Image input during a call | No image append in the [Live client events][openai-wire] | Separate text model | GPT-Live 1 and 1.1 on WebSocket and WebRTC send image bytes through the text endpoint. No pending-image context is appended to Live. Only the completed answer enters Live as own assistant context. The read-aloud setting controls speech. |
 | Interruption | [Full-duplex speech][openai-live] | Local | A user transcript or 2500 ms of continuous local detector activity triggers the local stop. Profiles can disable the confirmation wait. Browser suspicion ducks on WebRTC and WebSocket. The gain holds for at least 750 ms, with a 300 ms tail and 1000 ms return. Ducking can be disabled. |
 | Stop speech from a button | [Steering instructions][openai-tools] | Unsupported | The [GPT-Live commands][openai-wire] have no speech cancellation command. The button stops local playback. |
 | How tools run | [Responses, Client][openai-tools] | Responses, Client | OVH offers these two modes by design. Decisions delegation has no use case in the voice harness. |
@@ -478,3 +479,26 @@ delegation.
 [openai-languages]: https://developers.openai.com/blog/prompting-multilingual-voice-agents
 [gemini-languages]: https://aistudio.google.com/docs/live-api/capabilities#supported-languages
 [gemini-speech]: https://aistudio.google.com/api-reference/generate-content#SpeechConfig
+
+### Text-model answers during a call
+
+Set `typedResponseSpoken = true` in `[profile.live.adapters.gpt-live]` or
+`[profile.live.adapters.gemini-live]` to read separate text-model answers aloud.
+The existing Live settings form exposes the same boolean. It defaults to false:
+the answer is already visible as text, and reading it should be an explicit choice.
+This setting applies to completed text-model answers, including image requests.
+Direct typed requests routed to Live still use the existing spoken reply behavior.
+
+Own answers are stored as assistant transcript entries with the original typed
+message ID. They create no notice, sender announcement, or message delivery attempt.
+Genuine back-channel notices keep their source attribution and delivery protocol.
+GPT-Live receives bounded `assistantReply` context with the original caller text
+and attachment metadata. It receives no image bytes or `notify` envelope.
+Its append API does not guarantee silence, exact wording, or output correlation.
+A live-provider acceptance run is still needed to assess those model behaviors.
+
+Gemini Live receives the caller's attributed text followed by a `model` turn in
+`clientContent`, with `turnComplete: false` for context only. Read-aloud adds an
+explicit instruction and completes the turn. This uses the same incremental
+history mechanism as recovery, at an observed idle boundary. The documented
+Gemini Live endpoint and model capability limits still apply.

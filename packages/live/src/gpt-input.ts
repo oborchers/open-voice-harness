@@ -90,16 +90,32 @@ export class GptInput {
     const instructions = splitForAppend(instruction, (part) => part);
     return this.append(contents, 'silent', input.id, { input, instructions });
   }
+  appendAssistant(input: ExternalEnvelope, answer: ExternalEnvelope, reply?: ProfileText): boolean {
+    if (!this.port.ready()) return false;
+    const contents = splitForAppend(answer.text, (text) =>
+      JSON.stringify({
+        assistantReply: {
+          role: 'assistant',
+          text,
+          readAloud: Boolean(reply),
+          replyTo: { external: input },
+        },
+      }),
+    );
+    const instructions = reply ? splitForAppend(reply, (part) => part) : [];
+    return this.append(contents, reply ? 'spoken' : 'silent', answer.id, instructions);
+  }
   private append(
     contents: string[],
     mode: InjectionMode,
     contextId?: string,
-    typed?: { input: ExternalEnvelope; instructions: string[] },
+    typed?: { input: ExternalEnvelope; instructions: string[] } | string[],
   ): boolean {
     const id = `inject_${++this.injection}`;
     const partId = (part: number) => (part === 0 ? id : `${id}_${part}`);
     contextId ??= id;
-    const parts = typed ? contents.concat(typed.instructions) : contents;
+    const instructions = Array.isArray(typed) ? typed : (typed?.instructions ?? []);
+    const parts = contents.concat(instructions);
     if (!this.fitAppends(contextId, parts)) return false;
     const type =
       mode === 'spoken' ? gptProviderEvents.appendCommentary : gptProviderEvents.appendThinking;
@@ -115,7 +131,7 @@ export class GptInput {
       {
         mode,
         id: contextId,
-        ...(typed ? { typed: typed.input } : {}),
+        ...(typed && !Array.isArray(typed) ? { typed: typed.input } : {}),
       },
       parts.map((_, part) => partId(part)),
     );
