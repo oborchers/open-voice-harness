@@ -24,7 +24,7 @@ export class MessageQueries {
       'records_message_attempts',
     );
   }
-  messages(id: SessionId, selection: 'all' | 'open' | 'queued' = 'all'): Message[] {
+  messages(id: SessionId, selection: 'all' | 'open' | 'queued'): Message[] {
     if (selection === 'open')
       return this.records.matchRecords(id, openMessages, [], 'records_open_messages');
     if (selection === 'queued')
