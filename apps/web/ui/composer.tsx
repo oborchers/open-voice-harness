@@ -194,7 +194,10 @@ function LostFiles({ draft }: { draft: Draft }) {
   );
 }
 
-/** The one action on the right: stop a running reply, send, or start a call. Same place always. */
+/**
+ * The one action on the right, always in the same place: send when there is a draft, also while a
+ * reply runs (the server queues it), otherwise stop a running reply, start a call or an inactive send.
+ */
 function EndAction({
   composer,
   content,
@@ -205,28 +208,32 @@ function EndAction({
   sendDisabled: boolean;
 }) {
   const { draft, stopMessage, start, inCall, busy = false } = composer;
-  const send = (
-    <IconButton label="Send" variant="primary" onClick={draft.send} disabled={sendDisabled}>
-      <ArrowUp className="size-5" />
-    </IconButton>
-  );
-  if (stopMessage) {
-    const stop = (
-      <IconButton label="Stop message" variant="primary" onClick={stopMessage}>
+  // A double tap on Send must not hit the Stop key that takes its place a moment later.
+  const guard = useRef(0);
+  const wasSend = useRef(false);
+  const stopShown = !content && !!stopMessage;
+  useEffect(() => {
+    if (stopShown && wasSend.current) guard.current = Date.now() + 400;
+    wasSend.current = content;
+  }, [stopShown, content]);
+  if (content)
+    return (
+      <IconButton label="Send" variant="primary" onClick={draft.send} disabled={sendDisabled}>
+        <ArrowUp className="size-5" />
+      </IconButton>
+    );
+  if (stopMessage)
+    return (
+      <IconButton
+        label="Stop message"
+        variant="primary"
+        onClick={() => {
+          if (Date.now() >= guard.current) stopMessage();
+        }}
+      >
         <Square className="size-4 fill-current" />
       </IconButton>
     );
-    // While a reply runs, a draft can still be sent: the server queues it. Return only adds a line on touch.
-    return content ? (
-      <div className="flex gap-1">
-        {stop}
-        {send}
-      </div>
-    ) : (
-      stop
-    );
-  }
-  if (content) return send;
   if (!inCall && start)
     return (
       <IconButton label="Start call" variant="primary" onClick={start} disabled={busy}>

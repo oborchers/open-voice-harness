@@ -997,7 +997,7 @@ test('composition and dictated line breaks never send, on a desktop and on touch
   }
 });
 
-test('while a reply runs, a draft shows Stop and Send side by side, an empty field only Stop', async () => {
+test('while a reply runs the one key is Send with a draft and Stop without, and a double tap cannot hit Stop', async () => {
   const app = fakes([touchQuery]);
   await render(app);
   await click('Start conversation');
@@ -1020,13 +1020,17 @@ test('while a reply runs, a draft shows Stop and Send side by side, an empty fie
   expect(named('Stop message')).toBeDefined();
   expect(named('Send')).toBeUndefined();
   await type('Message', 'Next thought');
-  expect(named('Stop message')).toBeDefined();
+  expect(named('Stop message')).toBeUndefined();
   expect(named('Send')).toBeDefined();
   await enter();
   expect(app.sent.map((sent) => sent.text)).not.toContain('Next thought');
   await click('Send');
   expect(app.sent.map((sent) => sent.text)).toContain('Next thought');
-  await type('Message', '');
+  // The field is empty again, so Stop takes the place, but not for the first moments.
   expect(named('Send')).toBeUndefined();
-  expect(named('Stop message')).toBeDefined();
+  await click('Stop message');
+  expect(app.log).not.toContain('cancel message 1 txt_1');
+  await act(() => Bun.sleep(450));
+  await click('Stop message');
+  expect(app.log).toContain('cancel message 1 txt_1');
 });
