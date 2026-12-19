@@ -1,8 +1,9 @@
 import { expect, test } from 'bun:test';
-import { AgentTasks, conversationId } from '@ovh/core';
+import { AgentTasks, conversationId, taskText } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
 import type { Task } from '@ovh/core/contracts';
 import { agentCallTranscript, agentTranscript } from '../../packages/core/src/agent-transcript';
+import { agentId, scriptedAgent, launch, flush } from './agent-helper';
 import { messagesFixture } from './messages-fixture';
 
 // Exercise the extracted transcript module's optional metadata independently of tool transcripts.
@@ -74,19 +75,18 @@ test('a historical task without outcome evidence does not invent an inbox read r
   const f = messagesFixture();
   let agents: AgentTasks | undefined;
   try {
-    const id = parseId('task', f.ids.next('task'));
-    f.store.putRecord({
-      id,
-      sessionId: f.sessionId,
-      conversationId: conversationId(f.sessionId),
-      state: 'completed',
-      data: { agent: 'worker', title: 'Earlier work' },
-    });
+    const script = scriptedAgent();
+    agents = new AgentTasks({ ...f, startFailure: '' });
+    agents.register('worker', agentId, script.backend, () => script.backend.startAgent(launch));
+    await agents.start('worker');
+    const { taskId } = agents.submit('worker', taskText('Earlier work'), 'historical');
+    await flush();
+    await script.finish();
+    expect(agents.result(taskId).state).toBe('completed');
     // Model a retained task whose earlier transcript is no longer available.
     f.db.query('DELETE FROM transcript WHERE session_id=?').run(f.sessionId);
-    agents = new AgentTasks({ ...f, startFailure: '' });
     const before = f.store.watermark();
-    expect(await agents.fetchResult(id, true)).toMatchObject({ taskId: id, state: 'completed' });
+    expect(await agents.fetchResult(taskId, true)).toMatchObject({ taskId, state: 'completed' });
     expect(f.store.watermark()).toBe(before);
     expect(f.db.query('SELECT * FROM inbox_read_preferences').all()).toEqual([]);
   } finally {
