@@ -118,7 +118,7 @@ test('the composer is one row, send stays right at the end of the field and the 
       await page.keyboard.press('Escape');
 
       await field.fill('');
-      await page.getByRole('button', { name: 'Start conversation', exact: true }).click();
+      await page.getByRole('button', { name: 'Start call', exact: true }).click();
       await page.getByText('Listening', { exact: true }).waitFor();
       expect(await field.getAttribute('placeholder')).toBe('Write to the call');
       await shot(page, `call-typing-${tag}.png`);

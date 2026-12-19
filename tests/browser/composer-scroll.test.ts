@@ -152,7 +152,7 @@ test('long text scrolls inside the field by touch, the page stays, keys stay rea
 
       // The same holds in a call.
       await field.fill('');
-      await page.getByRole('button', { name: 'Start conversation', exact: true }).click();
+      await page.getByRole('button', { name: 'Start call', exact: true }).click();
       await page.getByText('Listening', { exact: true }).waitFor();
       await field.fill(lines);
       await expectUsable(page, size);
@@ -222,14 +222,15 @@ test('without a call the workspace follows the visible area while the keyboard i
     };
     await open(420, 120);
     const header = (await page.locator('header').first().boundingBox())!;
-    const logo = (await page
+    // The head of the start page gives way instead of being cut off under the field.
+    await page
       .getByRole('heading', { name: 'What can I do for you?' })
-      .boundingBox())!;
+      .waitFor({ state: 'hidden' });
     const send = (await page.getByRole('button', { name: 'Send', exact: true }).boundingBox())!;
     expect(header.y).toBeGreaterThanOrEqual(120);
-    expect(logo.y).toBeGreaterThanOrEqual(120);
     expect(send.y + send.height).toBeLessThanOrEqual(540);
     await open(844, 0);
+    await page.getByRole('heading', { name: 'What can I do for you?' }).waitFor();
     expect((await page.locator('header').first().boundingBox())!.y).toBe(0);
     await context.close();
   } finally {

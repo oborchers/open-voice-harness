@@ -21,17 +21,19 @@ export function Home({ auth, notice, connecting, busy, start, input }: HomeProps
   return (
     <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto overscroll-contain px-5">
       <div className="my-auto flex w-full max-w-xl flex-col items-center py-8 text-center sm:py-12">
-        <Logo className="mb-4 h-10 w-20" />
-        <h1 className="text-2xl font-semibold tracking-tight text-balance">
-          What can I do for you?
-        </h1>
-        <p className="mt-2 text-sm text-muted">A tone tells you when to speak.</p>
+        <div className="home-hero flex flex-col items-center">
+          <Logo className="mb-4 h-10 w-20" />
+          <h1 className="text-2xl font-semibold tracking-tight text-balance">
+            What can I do for you?
+          </h1>
+          <p className="mt-2 text-sm text-muted">A tone tells you when to speak.</p>
+        </div>
         {notice && (
           <p role="alert" className="mt-3 max-w-md text-sm text-warn">
             {notice}
           </p>
         )}
-        <div className="mt-6 flex flex-col items-center">
+        <div className="home-hero mt-6 flex flex-col items-center">
           {connecting ? null : (
             <Button variant="primary" onClick={start} disabled={busy}>
               <Phone className="size-4" aria-hidden="true" /> Start conversation

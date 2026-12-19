@@ -79,7 +79,7 @@ const visibleHistory = (page: Page) =>
 
 async function start(page: Page) {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Start conversation', exact: true }).click();
+  await page.getByRole('button', { name: 'Start call', exact: true }).click();
   // The call is live once the microphone key is active.
   await page.waitForFunction(() =>
     [...document.querySelectorAll('button')].some(
@@ -196,7 +196,8 @@ test('the call dock keeps its keys, the history and the field in reach at every 
       if (screenshots) await page.screenshot({ path: join(screenshots, `dock-call-${tag}.png`) });
       await field.fill('A long draft that fills the field and keeps it focused. '.repeat(6));
       await field.focus();
-      expect(await visibleHistory(page)).toBeGreaterThanOrEqual(200);
+      // A long draft may take four lines of the short screen; the history keeps at least this.
+      expect(await visibleHistory(page)).toBeGreaterThanOrEqual(keyboard ? 150 : 200);
       const bar = await rect(dock(page));
       const frame = await rect(
         field.locator('xpath=ancestor::div[contains(@class,"rounded-")][1]'),

@@ -206,7 +206,7 @@ function WorkspaceView({ ports, theme, ws, setupHint, finishAgents }: WorkspaceV
       {/* Stays mounted behind settings, so the call, the draft and the scroll position survive. */}
       <div
         ref={workspace}
-        className={`flex h-[var(--visible-height,100dvh)] overflow-hidden bg-bg text-ink fixed inset-x-0 top-[var(--visible-top,0px)] ${fitted ? 'call-workspace' : ''}`}
+        className={`flex h-[var(--visible-height,100dvh)] overflow-hidden bg-bg text-ink workspace-box fixed inset-x-0 top-[var(--visible-top,0px)] ${fitted ? 'call-workspace' : ''}`}
         inert={inSettings || fullscreenOpen}
       >
         <Navigation
