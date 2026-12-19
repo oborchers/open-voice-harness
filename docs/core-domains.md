@@ -55,7 +55,7 @@ fail the recursive completeness check.
 | settings       | `config.ts`, `idle-policy.ts`                                                                                                                                                                                                                                    |
 | diagnostics    | `runtime-failures.ts`                                                                                                                                                                                                                                            |
 | conversation   | `conversation-folders.ts`, `conversation-listing.ts`, `conversation-memory.ts`, `conversation-search.ts`, `conversation-text-efforts.ts`, `conversation-text-models.ts`, `conversation-titles.ts`, `conversations.ts`, `transcript-window.ts`, `typed-inputs.ts` |
-| call           | `conversation-calls.ts`, `voice-state.ts`                                                                                                                                                                                                                        |
+| call           | `call/index.ts`, `call/calls.ts`, `call/state.ts`, `call/connections.ts`                                                                                                                                                                                         |
 | request        | `approval-mode.ts`, `approval-scopes.ts`, `pending-input.ts`, `request-recovery.ts`, `request-ports.d.ts`                                                                                                                                                        |
 | agent-task     | `acp-output.ts`, `agent-attachments.ts`, `agent-cancellation.ts`, `agent-follow-up.ts`, `agent-presentation.ts`, `agent-target.ts`, `agent-task-folder.ts`, `agent-task-metadata.ts`, `agent-tasks.ts`, `agent-transcript.ts`, `agent-task-ports.d.ts`           |
 | tool-call      | `effect-execution.ts`, `effect-gate.ts`, `remote-mcp.ts`, `tool-calls.ts`, `tool-call-queries.ts`, `tool-call-transcript.ts`, `tool-call-ports.d.ts`                                                                                                             |
@@ -69,7 +69,8 @@ fail the recursive completeness check.
 - Inbox is separate from message. It reads several domains as a view.
 - `model-history.ts` belongs to message because it handles quoted messages and validity.
 - `conversation-updates.ts` and `conversation-outcomes.ts` belong to inbox.
-- `conversation-calls.ts` belongs to call, alongside `voice-state.ts`.
+- `call/calls.ts` belongs to call, alongside `call/state.ts` and
+  `call/connections.ts`. Other domains use `call/index.ts`.
 - `acp-result-file.ts` is schema infrastructure, not an agent-task module.
   Migration `migrations/008.ts` imports it. Freeze its helpers before moving
   agent-task files. Keep this path and exclude it from that move. This step
@@ -175,8 +176,11 @@ A later parser change must not silently change historical migration behavior.
 repositories, delegates storage and keeps domain queries and the central write
 command. Kernel owns raw record writes and the `record.changed` event. Store
 then applies the existing transcript and inbox rules in the same transaction.
-Move domain queries and transcript, inbox and voice rules to their owners in
-later steps without changing the public facade.
+Call owns the connection generation changes, voice claims, voice status and
+generation checks in `call/connections.ts`. Store delegates its existing methods
+to that module, using the same kernel transactions, session writes and events.
+Move the remaining domain queries and transcript and inbox rules to their owners
+in later steps without changing the public facade.
 
 `model-history.ts` owns `voiceHistory`, including message visibility and validity.
 `message-routing.ts` owns `hasOwner` and `taskOwners`, exposed as

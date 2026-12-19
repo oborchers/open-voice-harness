@@ -5,7 +5,7 @@ import { InboxRows } from './inbox-rows';
 import { ModelHistory } from './model-history';
 import { MessageRouting } from './message-routing';
 import { ToolCallQueries } from './tool-call-queries';
-import { VoiceState } from './voice-state';
+import { VoiceState } from './call';
 
 /** Composition retains the existing Store paths without upward domain imports. */
 export function storeViews(
