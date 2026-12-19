@@ -96,6 +96,51 @@ async function clampAtEnd(page: Page, say: (index: number) => void) {
   expect(await jump(page).count()).toBe(0);
 }
 
+async function touch(page: Page, gesture: 'tap' | 'down' | 'up' | 'end' | 'cancel') {
+  await viewport(page).evaluate((element, gesture) => {
+    const dispatch = (type: string, y: number) => {
+      const point = new Touch({ identifier: 1, target: element, clientY: y });
+      element.dispatchEvent(
+        new TouchEvent(type, {
+          bubbles: true,
+          touches: type === 'touchend' || type === 'touchcancel' ? [] : [point],
+        }),
+      );
+    };
+    if (gesture === 'end' || gesture === 'cancel') dispatch(`touch${gesture}`, 201);
+    else {
+      dispatch('touchstart', 200);
+      if (gesture !== 'tap') dispatch('touchmove', gesture === 'up' ? 201 : 199);
+      if (gesture !== 'up') dispatch('touchend', 199);
+    }
+  }, gesture);
+}
+
+/** An upward drag holds following before crossing the scroll rounding tolerance. */
+async function touchFollowing(page: Page, say: (index: number) => void) {
+  let next = 32;
+  for (const gesture of ['tap', 'down', 'cancel'] as const) {
+    await touch(page, gesture === 'cancel' ? 'up' : gesture);
+    if (gesture === 'cancel') await touch(page, 'cancel');
+    say(next);
+    await page.getByText(`Entry ${next++}.`).waitFor({ state: 'attached' });
+    await atBottom(page);
+    expect(await jump(page).count()).toBe(0);
+  }
+  await touch(page, 'up');
+  const reading = await scrollTop(page);
+  say(next);
+  await page.getByText(`Entry ${next++}.`).waitFor({ state: 'attached' });
+  expect(await scrollTop(page)).toBe(reading);
+  await touch(page, 'end');
+  await jump(page).waitFor();
+  say(next);
+  await page.getByText(`Entry ${next}.`).waitFor({ state: 'attached' });
+  expect(await scrollTop(page)).toBe(reading);
+  await jump(page).click();
+  await atBottom(page);
+}
+
 /** Native gestures run while live transcript entries keep changing the content height. */
 async function nativeGrowth(
   page: Page,
@@ -103,7 +148,18 @@ async function nativeGrowth(
   input: 'mouse' | 'touch' | 'keyboard',
 ) {
   const session = await page.context().newCDPSession(page);
+  if (input === 'touch') await session.send('Emulation.setCPUThrottlingRate', { rate: 6 });
   const area = (await viewport(page).boundingBox())!;
+  await viewport(page).evaluate((element) => {
+    element.dataset['scrollEnded'] = 'false';
+    element.addEventListener(
+      'scrollend',
+      () => {
+        element.dataset['scrollEnded'] = 'true';
+      },
+      { once: true },
+    );
+  });
   let next = 1;
   const timer = setInterval(() => grow(next++), 100);
   try {
@@ -120,9 +176,12 @@ async function nativeGrowth(
         yDistance: 500,
         speed: 500,
         gestureSourceType: input,
-        preventFling: true,
+        preventFling: input !== 'touch',
       });
     }
+    await page.waitForFunction(
+      () => (document.querySelector('.fade-top') as HTMLElement).dataset['scrollEnded'] === 'true',
+    );
     await jump(page).waitFor();
   } finally {
     clearInterval(timer);
@@ -217,6 +276,7 @@ async function check(
     const area = (await viewport(page).boundingBox())!;
     expect(last.y + last.height).toBeLessThanOrEqual(area.y + area.height + 1);
     await clampAtEnd(page, say);
+    if (input === 'touch') await touchFollowing(page, say);
     if (input)
       await nativeGrowth(
         page,
