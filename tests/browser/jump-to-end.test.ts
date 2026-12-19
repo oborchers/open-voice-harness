@@ -34,6 +34,37 @@ function simulatedMicrophone() {
   };
 }
 
+function recordFollowing() {
+  let calls = 0;
+  const scroll = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTo')!.value as (
+    this: Element,
+    ...args: unknown[]
+  ) => void;
+  Object.defineProperty(Element.prototype, 'scrollTo', {
+    value: function (this: Element, ...args: unknown[]) {
+      if (this.classList.contains('fade-top'))
+        document.documentElement.dataset['jumpFollows'] = String(++calls);
+      Reflect.apply(scroll, this, args);
+    },
+  });
+}
+
+const following = (page: Page) =>
+  page.evaluate(() => Number(document.documentElement.dataset['jumpFollows'] ?? 0));
+async function resumedFollowing(page: Page, before: number) {
+  await page.waitForFunction(
+    (before) => Number(document.documentElement.dataset['jumpFollows'] ?? 0) > before,
+    before,
+  );
+}
+async function fullEntry(page: Page, index: number) {
+  await page
+    .getByText(`Entry ${index}. ${'A line that fills the transcript. '.repeat(3)}`, {
+      exact: false,
+    })
+    .waitFor();
+}
+
 const viewport = (page: Page) => page.locator('.fade-top');
 const scrollTop = (page: Page) => viewport(page).evaluate((element) => element.scrollTop);
 const jump = (page: Page) => page.getByRole('button', { name: 'Jump to latest', exact: true });
@@ -121,22 +152,42 @@ async function touch(page: Page, gesture: 'tap' | 'down' | 'up' | 'end' | 'cance
 async function touchFollowing(page: Page, say: (index: number) => void) {
   let next = 32;
   for (const gesture of ['tap', 'down', 'cancel'] as const) {
+    await fullEntry(page, next - 1);
+    const before = await following(page);
     await touch(page, gesture === 'cancel' ? 'up' : gesture);
-    if (gesture === 'cancel') await touch(page, 'cancel');
+    if (gesture === 'cancel') {
+      await touch(page, 'cancel');
+      await resumedFollowing(page, before);
+    }
     say(next);
     await page.getByText(`Entry ${next++}.`).waitFor({ state: 'attached' });
     await atBottom(page);
     expect(await jump(page).count()).toBe(0);
   }
+  await fullEntry(page, 34);
+  const before = await following(page);
   await touch(page, 'up');
+  await viewport(page).evaluate((element) => {
+    element.scrollTop -= 1;
+  });
+  say(35);
+  await fullEntry(page, 35);
+  await resumedFollowing(page, before);
+  await atBottom(page);
+  expect(await jump(page).count()).toBe(0);
+  await touch(page, 'end');
+
+  await touch(page, 'up');
+  await viewport(page).evaluate((element) => {
+    element.scrollTop -= 60;
+  });
   const reading = await scrollTop(page);
-  say(next);
-  await page.getByText(`Entry ${next++}.`).waitFor({ state: 'attached' });
-  expect(await scrollTop(page)).toBe(reading);
+  say(36);
+  await fullEntry(page, 36);
   await touch(page, 'end');
   await jump(page).waitFor();
-  say(next);
-  await page.getByText(`Entry ${next}.`).waitFor({ state: 'attached' });
+  say(37);
+  await fullEntry(page, 37);
   expect(await scrollTop(page)).toBe(reading);
   await jump(page).click();
   await atBottom(page);
@@ -170,38 +221,16 @@ async function detachedTouch(page: Page, end: 'touchend' | 'touchcancel') {
 
 /** A growing message can remove the original touch target before release. */
 async function touchRelease(page: Page, say: (index: number) => void) {
+  await fullEntry(page, 37);
   let next = 40;
   for (const end of ['touchend', 'touchcancel'] as const) {
+    const before = await following(page);
     await detachedTouch(page, end);
+    await resumedFollowing(page, before);
     say(next);
-    await page.getByText(`Entry ${next++}.`).waitFor({ state: 'attached' });
+    await fullEntry(page, next++);
     await atBottom(page);
   }
-  await touch(page, 'up');
-  await viewport(page).evaluate((element) => {
-    element.dispatchEvent(new TouchEvent('touchend', { bubbles: true }));
-    element.dispatchEvent(new Event('scrollend'));
-    element.style.paddingBottom = '120px';
-  });
-  await atBottom(page);
-  await touch(page, 'up');
-  const reading = await scrollTop(page);
-  // The first quiet frame cannot release the hold. A resize after that frame
-  // must still preserve the reader, even before a native scroll event.
-  await viewport(page).evaluate(
-    (element) =>
-      new Promise<void>((done) => {
-        element.dispatchEvent(new TouchEvent('touchend', { bubbles: true }));
-        requestAnimationFrame(() => {
-          element.style.paddingBottom = '240px';
-          requestAnimationFrame(() => done());
-        });
-      }),
-  );
-  expect(await scrollTop(page)).toBe(reading);
-  await jump(page).waitFor();
-  await jump(page).evaluate((element) => (element as HTMLButtonElement).click());
-  await atBottom(page);
 }
 
 async function explicitTouchJump(page: Page, say: (index: number) => void) {
@@ -308,6 +337,7 @@ async function check(
     });
     page.setDefaultTimeout(7500);
     await page.addInitScript(simulatedMicrophone);
+    await page.addInitScript(recordFollowing);
     await page.goto(runtime.url);
     await page.getByRole('button', { name: 'Start conversation', exact: true }).click();
     await page.getByText('Listening', { exact: true }).waitFor();
