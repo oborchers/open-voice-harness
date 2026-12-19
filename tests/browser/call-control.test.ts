@@ -416,6 +416,7 @@ test('one tap resumes the same phone call after reloading the page', async () =>
 for (const dismissal of ['speech', 'timeout'])
   test(`reload survives a provider hangup and clears the replay warning after ${dismissal}`, async () => {
     const fixture = callFixture();
+    const audioConfiguration = Promise.withResolvers<void>();
     try {
       const browser = await chromium.launch();
       fixture.cleanup.unshift(() => browser.close());
@@ -433,6 +434,11 @@ for (const dismissal of ['speech', 'timeout'])
       });
       fixture.cleanup.unshift(stop);
 
+      // Hold browser configuration after the server sends welcome and the gap notice.
+      await phone.route('**/earcons/dialing.wav', async (route) => {
+        await audioConfiguration.promise;
+        await route.continue();
+      });
       await phone.reload();
       expect(await status(phone)).toMatchObject({
         id: original.id,
@@ -446,6 +452,19 @@ for (const dismissal of ['speech', 'timeout'])
         .waitFor();
       expect((await status(phone))!.reloadRemainingMs).toBeGreaterThan(0);
       expect(fixture.live.connections).toBe(1);
+      const browserReady = phone.waitForRequest((request) => {
+        if (!request.url().endsWith('/v1/browser-diagnostics') || request.method() !== 'POST')
+          return false;
+        const batch = request.postDataJSON() as {
+          events: { kind: string; name?: string; outcome?: string }[];
+        };
+        return batch.events.some(
+          (event) =>
+            event.kind === 'earcon' &&
+            event.name === 'restored' &&
+            ['started', 'skipped'].includes(event.outcome ?? ''),
+        );
+      });
       await dock.getByRole('button', { name: 'Resume audio', exact: true }).tap();
       await dock
         .getByText('Some audio could not be replayed after reconnecting.', { exact: true })
@@ -456,10 +475,24 @@ for (const dismissal of ['speech', 'timeout'])
         state: 'ready',
       });
       await phone.getByRole('log').getByText(line, { exact: true }).waitFor();
-      if (dismissal === 'speech') fixture.live.say('Continue after reconnecting.');
-      await dock.getByText('Listening', { exact: true }).waitFor({
-        timeout: dismissal === 'speech' ? 2000 : 6500,
-      });
+      if (dismissal === 'speech') {
+        // Server readiness and the gap notice do not mean the browser device is ready.
+        const early = 'Speech before the browser finishes configuring.';
+        fixture.live.say(early);
+        await phone.getByRole('log').getByText(early, { exact: true }).waitFor();
+        expect(
+          await dock.getByText('Some audio could not be replayed after reconnecting.').isVisible(),
+        ).toBe(true);
+      }
+      audioConfiguration.resolve();
+      // VoiceClient emits this earcon only after entering the active phase.
+      await browserReady;
+      if (dismissal === 'speech') {
+        const next = 'Continue after reconnecting.';
+        fixture.live.say(next);
+        await phone.getByRole('log').getByText(next, { exact: true }).waitFor();
+      }
+      await dock.getByText('Listening', { exact: true }).waitFor();
       expect(
         await dock.getByText('Some audio could not be replayed after reconnecting.').count(),
       ).toBe(0);
@@ -468,6 +501,7 @@ for (const dismissal of ['speech', 'timeout'])
         fixture.runtime.store.events(0).filter(({ type }) => type === 'call.started'),
       ).toHaveLength(1);
     } finally {
+      audioConfiguration.resolve();
       for (const close of fixture.cleanup) await close();
     }
   }, 25_000);
