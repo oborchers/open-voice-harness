@@ -6244,7 +6244,7 @@
           "enum": [
             "accepted",
             "transportAccepted",
-            "modelResponded",
+            "modelRead",
             "attributed",
             "played",
             "interrupted",

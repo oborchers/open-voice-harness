@@ -562,7 +562,11 @@ speech already running at handoff do not count. Queued Gemini context counts onl
 after the adapter sends it. Correlation survives interruption and playback end,
 so a late acknowledgement or new speech can still mark that revision read.
 Browser loss and resume retain it within the same call and provider connection.
-Provider disconnect or call end clears this correlation. Playback, speaker settings and
+Provider disconnect or call end clears this correlation. Transport renewal keeps
+unacknowledged handoffs only when the adapter supports preserved session context
+and renewal succeeds, as with Gemini's checkpoint resumption. Otherwise new speech
+cannot read those handoffs. Late acknowledgements for displaced attempts update
+only read state, leaving their delivery evidence unchanged. Playback, speaker settings and
 the delivery outcome remain independent: an uncertain attempt stays uncertain.
 The server emits `inbox.changed` so all devices show the same state. A later
 revision starts unread, and automatic marking preserves an explicit preference

@@ -64,6 +64,11 @@ export class AttentionPlayback {
     };
   }
   event(event: LiveEvent): void {
+    if (
+      event.type === 'transportRenewed' &&
+      (event.phase === 'failed' || this.options.live.capabilities.resume !== 'supported')
+    )
+      this.unread.clear();
     this.observeSpeech(event);
     if (event.type === 'injectAck') this.acknowledge(event.id);
     if (event.type === 'injectSent') this.transportSent(event);
@@ -104,7 +109,7 @@ export class AttentionPlayback {
       this.settle({ outcome: 'accepted' });
     } else
       for (const attempt of attempts ?? [])
-        this.options.attention.settle?.(attempt, { outcome: 'accepted' });
+        this.options.attention.settle?.(attempt, { outcome: 'modelRead' });
   }
   private observeSpeech(event: LiveEvent): void {
     if (event.type === 'outputEnded') this.lastSpeechAt = undefined;
@@ -118,7 +123,7 @@ export class AttentionPlayback {
       if (handoff.speech >= this.speech) continue;
       this.unread.delete(id);
       for (const attempt of handoff.attempts)
-        this.options.attention.settle?.(attempt, { outcome: 'modelResponded' });
+        this.options.attention.settle?.(attempt, { outcome: 'modelRead' });
     }
   }
   receipt(progress: PlaybackProgress): void {

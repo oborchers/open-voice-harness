@@ -13,7 +13,7 @@ export class DeliveryReceipts {
     const attempt = store.record(parseId('att', id)) as Attempt | undefined;
     if (!attempt || attempt.sessionId !== sessionId) return;
     this.readReceipt(attempt, receipt);
-    if (receipt.outcome === 'modelResponded') return;
+    if (receipt.outcome === 'modelRead') return;
     if (receipt.outcome === 'transportAccepted') {
       this.transportAccepted(attempt);
       return;
@@ -45,7 +45,7 @@ export class DeliveryReceipts {
     this.apply(attempt, data, view, receipt, receipt.outcome);
   }
   private readReceipt(attempt: Attempt, receipt: DeliveryReceipt): void {
-    if (receipt.outcome !== 'accepted' && receipt.outcome !== 'modelResponded') return;
+    if (receipt.outcome !== 'accepted' && receipt.outcome !== 'modelRead') return;
     const { store, sessionId } = this.messages.ports;
     // A read belongs to the handed-off revision, independent of playback epochs
     // and terminal delivery states. Never carry it into another call or provider.
@@ -68,7 +68,7 @@ export class DeliveryReceipts {
     data: AttemptData,
     view: MessageView,
     receipt: DeliveryReceipt,
-    outcome: Exclude<DeliveryReceipt['outcome'], 'transportAccepted' | 'modelResponded'>,
+    outcome: Exclude<DeliveryReceipt['outcome'], 'transportAccepted' | 'modelRead'>,
   ): void {
     switch (outcome) {
       case 'interrupted':

@@ -101,7 +101,7 @@ test('a remote tool reply sent to the transport without model acceptance stays u
   }
 });
 
-for (const outcome of ['accepted', 'modelResponded'] as const)
+for (const outcome of ['accepted', 'modelRead'] as const)
   test(`${outcome} for a request for input leaves a later reply to the same call unread`, () => {
     const f = toolReplyFixture();
     try {
@@ -115,7 +115,7 @@ for (const outcome of ['accepted', 'modelResponded'] as const)
     }
   });
 
-for (const outcome of ['accepted', 'modelResponded'] as const)
+for (const outcome of ['accepted', 'modelRead'] as const)
   test(`${outcome} for an older agent notice leaves the newer result unread`, () => {
     const f = fixture();
     try {
@@ -169,7 +169,7 @@ test('an accepted silent notice is read without a response from the assistant', 
   }
 });
 
-for (const outcome of ['accepted', 'modelResponded'] as const)
+for (const outcome of ['accepted', 'modelRead'] as const)
   test(`a question becomes read and remains open on ${outcome}`, () => {
     const f = messagesFixture();
     try {
@@ -189,7 +189,7 @@ for (const outcome of ['accepted', 'modelResponded'] as const)
     }
   });
 
-for (const outcome of ['accepted', 'modelResponded'] as const)
+for (const outcome of ['accepted', 'modelRead'] as const)
   for (const boundary of ['call', 'provider'] as const)
     test(`${outcome} from a prior ${boundary} cannot read a result`, () => {
       const f = fixture();

@@ -30,7 +30,10 @@ provides output-end boundaries. Queued Gemini messages count only after transpor
 handoff. Existing speech fragments do not count. Interruption and playback end
 retain the correlation for late acknowledgement or new speech. Browser loss and
 resume retain it within the same call and provider connection. Provider disconnect
-or call end clears it. Read state proves neither playback nor complete hearing and does not change
+or call end clears it. Transport renewal retains unacknowledged handoffs only
+with supported session resumption and a successful renewal, as provided by Gemini
+checkpoint resumption. GPT-Live has no such proof, so later speech after renewal
+does not read its earlier unacknowledged handoffs. Read state proves neither playback nor complete hearing and does not change
 an uncertain delivery outcome, retries, answers or approvals. A newer revision
 stays unread. Personal read status never restricts model access to a valid notice.
 

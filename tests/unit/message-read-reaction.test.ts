@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test';
-import { OperatorInbox } from '@ovh/core';
+import { conversationId, OperatorInbox } from '@ovh/core';
+import { parseId } from '@ovh/core/contracts';
+import type { Attempt } from '@ovh/core/contracts';
 import type { LiveEvent } from '@ovh/core/contracts';
 import { FakeLive, gptLiveCapabilities } from '@ovh/live';
 import { AttentionPlayback } from '../../packages/server/src/ingress/attention-playback';
@@ -183,6 +185,82 @@ test('a rejected injection cannot become read through later model speech', () =>
     f.speech();
     expect(message.read()).toBe('unread');
     expect(message.state()).toBe('uncertain');
+  } finally {
+    f.close();
+  }
+});
+
+test('a late acknowledgement for a displaced pending handoff changes only its read state', () => {
+  const f = fixture();
+  try {
+    const first = f.notify();
+    const pending = f.store.record(first.attemptId) as Attempt;
+    f.delivery.settle(first.attemptId, { outcome: 'uncertain' });
+    const second = f.notify();
+    // Exercise overlapping delivery ports with both original attempts still pending.
+    f.store.putRecord(pending);
+    first.ack();
+    expect(first.read()).toBe('read');
+    expect(f.store.record(first.attemptId)).toEqual(pending);
+    expect(second.read()).toBe('unread');
+    expect(second.state()).toBe('pending');
+  } finally {
+    f.close();
+  }
+});
+
+for (const resume of ['supported', 'unsupported', 'unverified'] as const)
+  for (const phase of ['completed', 'failed'] as const)
+    test(`transport renewal keeps a handoff only with preserved context: ${resume}, ${phase}`, () => {
+      const f = fixture();
+      try {
+        Object.assign(f.live.capabilities, { resume });
+        const message = f.notify();
+        for (const step of ['started', phase] as const)
+          f.event({
+            type: 'transportRenewed',
+            providerGen: 0,
+            phase: step,
+            reason: 'transport_closed',
+            droppedInputMs: 0,
+          });
+        f.speech();
+        expect(message.read()).toBe(
+          resume === 'supported' && phase === 'completed' ? 'read' : 'unread',
+        );
+        expect(message.state()).toBe('pending');
+      } finally {
+        f.close();
+      }
+    });
+
+test('one model response reads every jointly handed-off task revision without proving delivery', () => {
+  const f = fixture();
+  try {
+    const ids = ['First check', 'Second check'].map((title) => {
+      const id = parseId('task', f.ids.next('task'));
+      f.store.putRecord({
+        id,
+        sessionId: f.sessionId,
+        conversationId: conversationId(f.sessionId),
+        state: 'completed',
+        data: {
+          agent: 'worker',
+          title,
+          noticePending: true,
+          output: 'Passed',
+          finishedAt: f.clock.now(),
+        },
+      });
+      return id;
+    });
+    expect(f.playback.inject('pause')).toBe(true);
+    expect(f.messages.list()).toHaveLength(2);
+    f.speech();
+    for (const id of ids) expect(f.inbox.detail(id, 0)?.item.readState).toBe('read');
+    f.playback.ended();
+    for (const view of f.messages.list()) expect(view.attempts[0]?.state).toBe('uncertain');
+    expect(f.delivery.take('pause')).toBeUndefined();
   } finally {
     f.close();
   }
