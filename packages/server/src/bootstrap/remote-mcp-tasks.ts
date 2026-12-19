@@ -164,7 +164,7 @@ export class RemoteMcpTasks implements McpTaskPort {
   }
   private markResultRead(callId: string): void {
     const { store, sessionId } = this.options;
-    const entry = store.conversations.inbox.outcomeRevision(sessionId, parseId('call', callId));
+    const entry = store.inbox.outcomeRevision(sessionId, parseId('call', callId));
     if (entry) markInboxRead(store, sessionId, [entry]);
   }
   resultSource(callId: string): string | undefined {

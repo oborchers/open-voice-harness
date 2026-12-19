@@ -143,7 +143,7 @@ export function prepareVoice(
   const gate = services.createGate(() =>
     context.files.forward(
       sessionId,
-      store.conversations.modelHistory.recentAttachments(
+      store.modelHistory.recentAttachments(
         sessionId,
         forwardedAttachmentLimit,
         voice?.audio.callActive ? store.voice.transcriptStart(sessionId)?.sequence : undefined,

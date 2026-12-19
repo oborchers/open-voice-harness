@@ -10,7 +10,7 @@ export function markInboxRead(
 ): void {
   if (!entries.length) return;
   store.transaction(() => {
-    const { preferences } = store.conversations.inbox;
+    const { preferences } = store.inbox;
     let changed = false;
     for (const { id, revision } of entries) changed = preferences.markRead(id, revision) || changed;
     if (changed) store.recordEvent(session, 'inbox.changed', {});

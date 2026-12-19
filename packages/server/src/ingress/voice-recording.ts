@@ -135,7 +135,7 @@ function recordingConnection(
       settings,
     }),
   );
-  const entries = store.conversations.voiceHistory(sessionId);
+  const entries = store.modelHistory.voiceHistory(sessionId);
   const through = entries.at(-1)?.sequence ?? 0;
   if (
     source?.signature !== signature ||
@@ -162,14 +162,9 @@ function recordingConnection(
           result
             ? () => {
                 // A fork can inherit an unacknowledged quote even if local replay omits it.
-                if (
-                  store.conversations.modelHistory.hasUnconfirmedCallQuote(
-                    sessionId,
-                    input.providerGen,
-                  )
-                )
+                if (store.modelHistory.hasUnconfirmedCallQuote(sessionId, input.providerGen))
                   return;
-                const history = store.conversations.voiceHistory(sessionId);
+                const history = store.modelHistory.voiceHistory(sessionId);
                 const appended = continuation !== undefined && confirmed.has(continuation.id);
                 return {
                   id,
@@ -257,7 +252,7 @@ function continuationContext(
         if (!gap) return [];
         const backChannel = role === 'agent' && messageId;
         const external = backChannel
-          ? store.conversations.modelHistory.historyMessage(sessionId, messageId, text, 'restored')
+          ? store.modelHistory.historyMessage(sessionId, messageId, text, 'restored')
           : undefined;
         if (backChannel && !external) return [];
         return [

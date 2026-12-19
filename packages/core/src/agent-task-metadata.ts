@@ -140,6 +140,6 @@ export function markModelTaskResult(
   result: AgentResult,
 ): void {
   if (!terminal(result.state) && result.state !== 'unknown') return;
-  const entry = store.conversations.inbox.outcomeRevision(sessionId, result.taskId);
+  const entry = store.inbox.outcomeRevision(sessionId, result.taskId);
   if (entry) markInboxRead(store, sessionId, [entry]);
 }

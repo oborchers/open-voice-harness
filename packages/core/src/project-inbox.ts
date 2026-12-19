@@ -72,10 +72,7 @@ export class ProjectInbox {
       view === 'history' || view === 'notice_history' || (view === 'recap' && Boolean(id)),
     );
     if (view === 'shared_notices' || view === 'notice_history') {
-      const items = store.conversations.inbox.notices(
-        { ...lookup, reader: 'model' },
-        topic?.trim() || undefined,
-      );
+      const items = store.inbox.notices({ ...lookup, reader: 'model' }, topic?.trim() || undefined);
       if (id) return this.detail(items[0], start);
       this.markPage(items);
       return { asOf, ...page(items, start) };
@@ -92,9 +89,7 @@ export class ProjectInbox {
   ) {
     const { store } = this.messages.ports;
     if (!lookup.id) return this.recapPage(lookup, start, cursor, olderBefore);
-    const item =
-      store.conversations.inbox.questions(lookup)[0] ??
-      store.conversations.inbox.outcomes(lookup)[0];
+    const item = store.inbox.questions(lookup)[0] ?? store.inbox.outcomes(lookup)[0];
     const detail = this.detail(item, start);
     if (!item || !('kind' in item)) return detail;
     const details = readMessageData(store.record(item.id)?.data);
@@ -112,7 +107,7 @@ export class ProjectInbox {
     cursor?: InboxReadInput['cursor'],
     olderBefore?: number,
   ) {
-    const { inbox } = this.messages.ports.store.conversations;
+    const { inbox } = this.messages.ports.store;
     if (lookup.history) {
       const results = inbox.outcomes(lookup);
       const questions = inbox.questions(lookup);
@@ -194,7 +189,7 @@ export class ProjectInbox {
       id,
       ref,
       call: store.voice.deliveryGeneration(sessionId),
-      after: store.conversations.inbox.lastSequence(sessionId),
+      after: store.inbox.lastSequence(sessionId),
     };
     return ref;
   }
@@ -214,7 +209,7 @@ export class ProjectInbox {
     const proof = context.userTranscript;
     const spoken =
       proof?.sessionId === sessionId &&
-      store.conversations.inbox.voiceReply(
+      store.inbox.voiceReply(
         sessionId,
         (proof.references ?? proof.entries)
           .filter(({ sequence }) => sequence > selected.after)
@@ -222,7 +217,7 @@ export class ProjectInbox {
       );
     if (!spoken || !spoken.trim() || spoken.trim() !== answer.trim())
       throw new InputError('Use the complete new caller response as transcribed for this question');
-    if (!store.conversations.inbox.questions(this.lookup(selected.id, clock.now()))[0])
+    if (!store.inbox.questions(this.lookup(selected.id, clock.now()))[0])
       throw new InputError('Inbox question is no longer available');
     return this.messages.answer(selected.id, spoken);
   }

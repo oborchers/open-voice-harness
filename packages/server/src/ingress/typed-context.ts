@@ -29,7 +29,7 @@ export class TypedContext {
   private history(before: number) {
     const {
       session,
-      store: { conversations },
+      store: { modelHistory },
     } = this.options;
     const asOf = Date.parse(this.options.now());
     const prefix =
@@ -39,7 +39,7 @@ export class TypedContext {
     const quotes = [...(prefix?.quotes ?? [])];
     const history = [
       prefix?.text,
-      ...conversations.modelHistory.before(session, (prefix?.before ?? 1) - 1, before, asOf, (id) =>
+      ...modelHistory.before(session, (prefix?.before ?? 1) - 1, before, asOf, (id) =>
         quotes.push(id),
       ),
     ]
@@ -51,12 +51,10 @@ export class TypedContext {
             before,
             text: history,
             quotes,
-            until: prefix?.until ?? conversations.modelHistory.nextNoticeExpiry(session, asOf),
+            until: prefix?.until ?? modelHistory.nextNoticeExpiry(session, asOf),
           }
         : undefined;
-    const text = [history, ...conversations.modelHistory.lateReplies(session, before)]
-      .filter(Boolean)
-      .join(',');
+    const text = [history, ...modelHistory.lateReplies(session, before)].filter(Boolean).join(',');
     return { text, quotes };
   }
   private summary(message: TypedMessage, before: number) {

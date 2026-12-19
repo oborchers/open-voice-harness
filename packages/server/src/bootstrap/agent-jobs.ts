@@ -192,7 +192,7 @@ function jobSession(
     selected !== current &&
     selected !== prior &&
     selected !== previous &&
-    !options.store.conversations.hasOwner(selected, jobPrincipal(owner), owner)
+    !options.store.messageRouting.hasOwner(selected, jobPrincipal(owner), owner)
   )
     throw new JobAccessError(404);
   const session = prior ?? selected ?? previous ?? current;

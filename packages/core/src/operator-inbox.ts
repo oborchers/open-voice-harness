@@ -79,7 +79,7 @@ export class OperatorInbox {
   ) {}
 
   private get rows() {
-    return this.store.conversations.inbox;
+    return this.store.inbox;
   }
 
   private lookup(id: string | null): Lookup {

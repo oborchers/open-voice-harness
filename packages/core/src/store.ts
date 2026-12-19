@@ -29,10 +29,10 @@ import type {
 } from './contracts';
 import { ApprovalModes } from './approval-mode';
 import { TypedInputs } from './typed-inputs';
-import { Conversations } from './conversations';
+import { storeViews, type StoreViews } from './store-views';
 import { ConversationMemory } from './conversation-memory';
 import { noticeIsCurrent } from './notice-validity';
-import { VoiceState, type VoiceClaim } from './voice-state';
+import type { VoiceClaim } from './voice-state';
 import {
   actionableCalls,
   failedForwards,
@@ -46,7 +46,6 @@ import {
   automaticRequests,
   taskNotices,
   taskOrder,
-  unfinishedCalls,
   workingTasks,
 } from './sqlite-schema';
 import { conversationId } from './backend-contracts';
@@ -72,9 +71,13 @@ export class Store {
   readonly usage: UsageLedger;
   readonly typed: TypedInputs;
   readonly approvals: ApprovalModes;
-  readonly voice: VoiceState;
+  readonly voice: StoreViews['voice'];
   readonly conversation: ConversationMemory;
-  readonly conversations: Conversations;
+  readonly conversations: StoreViews['conversations'];
+  readonly inbox: StoreViews['inbox'];
+  readonly modelHistory: StoreViews['modelHistory'];
+  readonly messageRouting: StoreViews['messageRouting'];
+  readonly toolCallQueries: StoreViews['toolCallQueries'];
   readonly textModels: ConversationTextModels;
   readonly textEfforts: ConversationTextEfforts;
   readonly messageAccess: MessageAccess;
@@ -93,12 +96,17 @@ export class Store {
     this.usage = new UsageLedger(db, clock);
     this.typed = new TypedInputs(db);
     this.approvals = new ApprovalModes(db);
-    this.conversations = new Conversations(db, clock, options.digest);
+    const views = storeViews(db, clock, options.digest, this.kernel);
+    this.conversations = views.conversations;
+    this.inbox = views.inbox;
+    this.modelHistory = views.modelHistory;
+    this.messageRouting = views.messageRouting;
+    this.toolCallQueries = views.toolCallQueries;
+    this.voice = views.voice;
     this.textModels = new ConversationTextModels(db);
     this.textEfforts = new ConversationTextEfforts(db);
     this.messageAccess = new MessageAccess(db);
     this.conversation = new ConversationMemory(db, clock);
-    this.voice = new VoiceState(db, clock);
     this.acpOutput = new AcpOutput(db);
     this.remoteMcp = new RemoteMcpJournal(this, db);
     this.outcomes = new ConversationOutcomes(db);
@@ -251,23 +259,10 @@ export class Store {
     id: SessionId,
     input: Pick<ToolCallData, 'taskId' | 'scope' | 'providerCallId'>,
   ): Call | undefined {
-    const row = this.db
-      .query(
-        `SELECT value FROM records INDEXED BY records_call_key WHERE session_id=? AND kind='call'
-        AND coalesce(json_extract(value,'$.data.taskId'),'')=? AND json_extract(value,'$.data.scope')=?
-        AND json_extract(value,'$.data.providerCallId')=?`,
-      )
-      .get(id, input.taskId ?? '', input.scope, input.providerCallId) as Row | null;
-    return row ? (parseRecord(JSON.parse(row.value)) as Call) : undefined;
+    return this.toolCallQueries.callByKey(id, input);
   }
   interruptedCalls(id: SessionId, all: boolean, taskId?: ToolCallData['taskId']): Call[] {
-    const predicate = `${unfinishedCalls}${all ? '' : " AND coalesce(json_extract(value,'$.data.taskId'),'')=? AND json_type(value,'$.data.typedMessageId') IS NULL"}`;
-    return this.matchRecords<Call>(
-      id,
-      predicate,
-      all ? [] : [taskId ?? ''],
-      'records_unfinished_calls',
-    );
+    return this.toolCallQueries.interruptedCalls(id, all, taskId);
   }
   taskCalls(id: SessionId, taskId: ToolCallData['taskId']): Call[] {
     return this.matchRecords<Call>(
@@ -422,7 +417,7 @@ export class Store {
       requests: this.openRequests(id),
       messages: this.messages(id, 'queued').filter((message) => noticeIsCurrent(message, now)),
       ...(includeTyped
-        ? { typed: this.typed.active(id), activeVoiceTools: this.voice.activeTools(id) }
+        ? { typed: this.typed.active(id), activeVoiceTools: this.toolCallQueries.activeTools(id) }
         : {}),
       watermark: this.watermark(),
       ...snapshotVersions(this.db, id),

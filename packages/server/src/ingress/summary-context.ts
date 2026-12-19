@@ -23,14 +23,14 @@ export function summaryBrief(
 }
 
 export function restoration(store: Store, id: SessionId, profile: RuntimeConfig['profile']) {
-  const entries = store.conversations.voiceHistory(id);
+  const entries = store.modelHistory.voiceHistory(id);
   const history: HistoryItem[] = [];
   const agentResults = [];
   const externalMessages = [];
   for (const entry of entries) {
     if (entry.role === 'agent') {
       if (entry.messageId) {
-        const quote = store.conversations.modelHistory.historyMessage(
+        const quote = store.modelHistory.historyMessage(
           id,
           entry.messageId,
           entry.text,

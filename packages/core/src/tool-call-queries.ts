@@ -1,0 +1,51 @@
+import type { ActiveVoiceTool, Call, DatabasePort, SessionId, ToolCallData } from './contracts';
+import { activeVoiceTool } from './contracts';
+import { parseRecord } from './validation';
+import type { Kernel } from './kernel';
+import { liveCalls, unfinishedCalls } from './sqlite-schema';
+
+/** Tool activity is independent of the voice connection that observes it. */
+export class ToolCallQueries {
+  constructor(
+    private readonly db: DatabasePort,
+    private readonly records: Pick<Kernel, 'matchRecords'>,
+  ) {}
+  callByKey(
+    id: SessionId,
+    input: Pick<ToolCallData, 'taskId' | 'scope' | 'providerCallId'>,
+  ): Call | undefined {
+    const row = this.db
+      .query(
+        `SELECT value FROM records INDEXED BY records_call_key WHERE session_id=? AND kind='call'
+        AND coalesce(json_extract(value,'$.data.taskId'),'')=? AND json_extract(value,'$.data.scope')=?
+        AND json_extract(value,'$.data.providerCallId')=?`,
+      )
+      .get(id, input.taskId ?? '', input.scope, input.providerCallId) as { value: string } | null;
+    return row ? (parseRecord(JSON.parse(row.value)) as Call) : undefined;
+  }
+  interruptedCalls(id: SessionId, all: boolean, taskId?: ToolCallData['taskId']): Call[] {
+    const predicate = `${unfinishedCalls}${all ? '' : " AND coalesce(json_extract(value,'$.data.taskId'),'')=? AND json_type(value,'$.data.typedMessageId') IS NULL"}`;
+    return this.records.matchRecords<Call>(
+      id,
+      predicate,
+      all ? [] : [taskId ?? ''],
+      'records_unfinished_calls',
+    );
+  }
+  hasLiveCalls(id: SessionId): boolean {
+    return !!this.db
+      .query(
+        `SELECT 1 FROM records INDEXED BY records_live_calls WHERE session_id=? AND ${liveCalls}
+           AND json_extract(value,'$.data.deferred') IS NULL LIMIT 1`,
+      )
+      .get(id);
+  }
+  activeTools(id: SessionId): ActiveVoiceTool[] {
+    const rows = this.db
+      .query(
+        `SELECT value FROM records INDEXED BY records_live_calls WHERE session_id=? AND ${liveCalls}`,
+      )
+      .all(id) as { value: string }[];
+    return rows.flatMap(({ value }) => activeVoiceTool(JSON.parse(value) as Call) ?? []);
+  }
+}

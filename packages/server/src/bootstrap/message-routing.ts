@@ -100,7 +100,7 @@ function transitionTarget(
 ): SessionId {
   if (input.conversation_id)
     return conversationTarget(options, input.conversation_id, principal, backend);
-  const owners = options.store.conversations.taskOwners(
+  const owners = options.store.messageRouting.taskOwners(
     options.folder,
     principal,
     backend ?? principal,
@@ -166,8 +166,8 @@ function conversationTarget(
   const requester = principal.startsWith('token:') ? principal.slice(6) : principal;
   if (
     session !== options.current() &&
-    !store.conversations.hasOwner(session, principal, requester) &&
-    !store.conversations.taskOwners(folder, principal, backend ?? principal).includes(session)
+    !store.messageRouting.hasOwner(session, principal, requester) &&
+    !store.messageRouting.taskOwners(folder, principal, backend ?? principal).includes(session)
   )
     throw new InputError('Conversation not found');
   return session;
