@@ -512,7 +512,15 @@ test('browser platform defaults request browser processing and allow a device-ra
     saved.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
   let attempts = 0;
   const capture: MediaStreamConstraints[] = [];
-  const devices = [{ kind: 'audioinput', deviceId: 'default', label: 'System microphone' }];
+  const devices: MediaDeviceInfo[] = [
+    {
+      kind: 'audioinput',
+      deviceId: 'default',
+      label: 'System microphone',
+      groupId: '',
+      toJSON: () => ({}),
+    },
+  ];
   Object.assign(globalThis, {
     AudioContext: class {
       constructor(options?: AudioContextOptions) {
