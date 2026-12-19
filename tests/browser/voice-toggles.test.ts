@@ -2,7 +2,7 @@ import { test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { chromium, type Page } from 'playwright';
+import { chromium, type Browser, type Page } from 'playwright';
 import { startTestRuntime } from '../fixtures/runtime';
 import type { LiveSocketFactory } from '@ovh/core/contracts';
 
@@ -57,10 +57,11 @@ test('the start page offers both voice switches, keeps their state and shows the
     { home, cwd, port: 0 },
     { liveSockets: providers, liveModelGet: () => Promise.resolve({ data: [] }) },
   );
-  const browser = await chromium.launch();
+  let browser: Browser | undefined;
   const missed = { name: 'Read missed notices' } as const;
   const typed = { name: 'Speak typed replies' } as const;
   try {
+    browser = await chromium.launch();
     for (const size of sizes) {
       for (const scheme of ['light', 'dark'] as const) {
         const tag = `${size.width}x${size.height}-${scheme}`;
@@ -102,7 +103,7 @@ test('the start page offers both voice switches, keeps their state and shows the
       }
     }
   } finally {
-    await browser.close();
+    await browser?.close();
     runtime.close();
     rmSync(cwd, { force: true, recursive: true });
   }
