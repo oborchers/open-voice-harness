@@ -1314,6 +1314,37 @@ test('the browser shows that a conversation is being restored without ending sta
   await f.client.finish();
 });
 
+test('only resumed current speech dismisses the replay warning', async () => {
+  const f = fixture();
+  await f.client.start();
+  f.network.open();
+  f.network.data(JSON.stringify(welcome));
+  f.network.data(
+    JSON.stringify({ type: 'connection', reason: 'playback_replay_gap', providerGen: 1 }),
+  );
+  await settle();
+  transcript(f, 'user', 'Still recovering');
+  f.time.advance(10_000);
+  expect(f.states.at(-1)).toBe('playback_replay_gap');
+  f.network.data(JSON.stringify({ type: 'ready', providerGen: 1 }));
+  await settle();
+  expect(f.states.at(-1)).toBe('playback_replay_gap');
+  transcript(f, 'assistant', 'Old provider', undefined, 0);
+  transcript(f, 'assistant', '   ');
+  expect(f.states.at(-1)).toBe('playback_replay_gap');
+  transcript(f, 'assistant', 'We can continue');
+  expect(f.states.at(-1)).toBe('active');
+  for (const role of ['user', 'microphone'] as const) {
+    f.network.data(
+      JSON.stringify({ type: 'connection', reason: 'playback_replay_gap', providerGen: 1 }),
+    );
+    if (role === 'user') transcript(f, role, 'Continue');
+    else f.audio.speech({ speaking: true, probability: 1, time: 0 });
+    expect(f.states.at(-1)).toBe('active');
+  }
+  await f.client.finish();
+});
+
 test('non-hangup termination still stops capture before its off observation and finish', async () => {
   const f = fixture(false, true);
   await f.start();
