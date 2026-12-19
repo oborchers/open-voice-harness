@@ -306,6 +306,10 @@
 
 /* Phone with the keyboard open: the message comes first and the call shrinks to one line. */
 @container call-workspace (max-width: 43.6875rem) and (max-height: 32.5rem) {
+  /* The call and its history keep their room: six lines, then the field scrolls. */
+  .dock-stack:has(.call-dock) textarea {
+    max-height: 9rem;
+  }
   .call-dock-inner {
     display: flex;
     flex-wrap: wrap;
@@ -347,6 +351,7 @@
   }
   .dock-stack:has(.call-dock) .composer {
     padding-top: 0.25rem;
+    padding-bottom: max(0.25rem, env(safe-area-inset-bottom));
   }
   .call-dock {
     padding-bottom: 0.25rem;
@@ -371,6 +376,7 @@
   }
   .dock-stack:has(.call-dock) .composer {
     padding-top: 0.25rem;
+    padding-bottom: max(0.25rem, env(safe-area-inset-bottom));
   }
   .call-dock {
     padding-bottom: max(0.25rem, env(safe-area-inset-bottom));

@@ -15,7 +15,9 @@ voice="nuri"
 transport="websocket"
 responsesModel="fake"
 `;
-const lines = Array.from({ length: 60 }, (_, i) => `Line ${i + 1} of invented sample text`).join('\n');
+const lines = Array.from({ length: 60 }, (_, i) => `Line ${i + 1} of invented sample text`).join(
+  '\n',
+);
 const sizes = [
   { width: 390, height: 844 },
   { width: 390, height: 420 },
@@ -32,7 +34,8 @@ const providers: LiveSocketFactory = {
           queueMicrotask(() =>
             events.message(JSON.stringify({ type: 'session.started', session: {} })),
           );
-        if (frame.setup) queueMicrotask(() => events.message(JSON.stringify({ setupComplete: {} })));
+        if (frame.setup)
+          queueMicrotask(() => events.message(JSON.stringify({ setupComplete: {} })));
         return true;
       },
       close: () => events.closed(),
@@ -74,12 +77,13 @@ async function expectUsable(page: Page, size: { height: number }) {
   const field = page.getByRole('textbox', { name: 'Message' });
   const box = (await field.boundingBox())!;
   const send = (await page.getByRole('button', { name: 'Send', exact: true }).boundingBox())!;
-  const head = (await page.getByRole('banner').first().boundingBox())!;
-  expect(box.y).toBeGreaterThanOrEqual(head.y);
+  const head = (await page.locator('header').first().boundingBox())!;
+  expect(head.y).toBeGreaterThanOrEqual(0);
+  expect(box.y).toBeGreaterThanOrEqual(head.y + head.height - 1);
   expect(send.y + send.height).toBeLessThanOrEqual(size.height);
   expect(send.y).toBeGreaterThan(box.y + box.height - 1);
-  // The field is at most 40% of the visible height: about seven lines on the short screen.
-  expect(box.height).toBeLessThanOrEqual(size.height * 0.4 + 1);
+  // The field is at most 38% of the visible height: about seven lines on the short screen.
+  expect(box.height).toBeLessThanOrEqual(size.height * 0.38 + 1);
 }
 
 test('long text scrolls inside the field by touch, the page stays, keys stay reachable', async () => {
@@ -113,15 +117,15 @@ test('long text scrolls inside the field by touch, the page stays, keys stay rea
 
       // One line becomes many: the same element, the same selection, the keys move below.
       await field.fill('One line');
-      await field.evaluate((node: HTMLTextAreaElement) => node.setSelectionRange(2, 5));
       await field.evaluate((node: HTMLTextAreaElement) => {
         node.focus();
+        node.setSelectionRange(8, 8);
       });
-      await page.keyboard.press('End');
       await page.keyboard.press('Shift+Enter');
       expect(await field.evaluate((node: HTMLTextAreaElement) => node.value)).toBe('One line\n');
+      expect(await field.evaluate((node: HTMLTextAreaElement) => node.selectionStart)).toBe(9);
       expect(await field.evaluate((node) => node === document.activeElement)).toBe(true);
-      expect(await handle!.evaluate((node) => node.isConnected)).toBe(true);
+      expect(await handle.evaluate((node) => node.isConnected)).toBe(true);
       const wide = (await field.boundingBox())!;
       expect(wide.width).toBeGreaterThan(oneLine.width + 60);
 
@@ -157,6 +161,9 @@ test('long text scrolls inside the field by touch, the page stays, keys stay rea
       const after = await scrolls(page);
       expect(after.field).toBeLessThan(call.field);
       expect(after.parents).toEqual(call.parents);
+      await field.fill('');
+      await page.getByRole('button', { name: 'End call', exact: true }).click();
+      await page.getByRole('button', { name: 'Start call', exact: true }).waitFor();
       await context.close();
     }
   } finally {
@@ -165,3 +172,69 @@ test('long text scrolls inside the field by touch, the page stays, keys stay rea
     rmSync(cwd, { force: true, recursive: true });
   }
 }, 90_000);
+
+test('without a call the workspace follows the visible area while the keyboard is open', async () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'ovh-browser-keyboard-'));
+  const home = join(cwd, 'home');
+  mkdirSync(home);
+  writeFileSync(join(home, 'config.toml'), config);
+  const runtime = startTestRuntime(
+    { home, cwd, port: 0 },
+    { liveSockets: providers, liveModelGet: () => Promise.resolve({ data: [] }) },
+  );
+  const browser = await chromium.launch();
+  try {
+    const context = await browser.newContext({
+      baseURL: runtime.url,
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    const page = await context.newPage();
+    page.setDefaultTimeout(7500);
+    // Safari keeps the layout tall and moves the visible part, so the area is faked the same way.
+    await page.addInitScript(() => {
+      const fake = Object.assign(new EventTarget(), {
+        height: 844,
+        offsetTop: 0,
+        scale: 1,
+        width: 390,
+      });
+      Object.defineProperty(window, 'visualViewport', { configurable: true, value: fake });
+    });
+    await page.goto('/');
+    const field = page.getByRole('textbox', { name: 'Message' });
+    await field.fill(lines);
+    const open = async (height: number, offsetTop: number) => {
+      await page.evaluate(
+        ([h, top]) => {
+          const fake = window.visualViewport as unknown as EventTarget & {
+            height: number;
+            offsetTop: number;
+          };
+          fake.height = h!;
+          fake.offsetTop = top!;
+          fake.dispatchEvent(new Event('resize'));
+        },
+        [height, offsetTop],
+      );
+      await page.waitForTimeout(100);
+    };
+    await open(420, 120);
+    const header = (await page.locator('header').first().boundingBox())!;
+    const logo = (await page
+      .getByRole('heading', { name: 'What can I do for you?' })
+      .boundingBox())!;
+    const send = (await page.getByRole('button', { name: 'Send', exact: true }).boundingBox())!;
+    expect(header.y).toBeGreaterThanOrEqual(120);
+    expect(logo.y).toBeGreaterThanOrEqual(120);
+    expect(send.y + send.height).toBeLessThanOrEqual(540);
+    await open(844, 0);
+    expect((await page.locator('header').first().boundingBox())!.y).toBe(0);
+    await context.close();
+  } finally {
+    await browser.close();
+    runtime.close();
+    rmSync(cwd, { force: true, recursive: true });
+  }
+}, 60_000);

@@ -138,6 +138,24 @@ test('the call layout fits the visual viewport with a keyboard and respects pinc
     viewport.scale = 2;
     viewport.dispatchEvent(new Event('resize'));
     expect(element.style.getPropertyValue('--visible-height')).toBe('100dvh');
+    // A reader at the end follows it when the keyboard shrinks the area; a reader above does not.
+    viewport.scale = 1;
+    const reader = document.createElement('div');
+    reader.className = 'fade-top';
+    element.append(reader);
+    for (const [top, follows] of [
+      [700, true],
+      [100, false],
+    ] as const) {
+      Object.defineProperties(reader, {
+        scrollHeight: { configurable: true, value: 1000 },
+        clientHeight: { configurable: true, value: 300 },
+      });
+      reader.scrollTop = top;
+      viewport.height = 200;
+      viewport.dispatchEvent(new Event('resize'));
+      expect(reader.scrollTop).toBe(follows ? 1000 : top);
+    }
     stop();
     viewport.dispatchEvent(new Event('scroll'));
     expect(element.style.getPropertyValue('--visible-height')).toBe('');

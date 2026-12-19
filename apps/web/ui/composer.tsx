@@ -30,7 +30,7 @@ export interface ComposerProps {
   actions?: RareAction[];
 }
 
-/** The field grows with the text up to 40% of the visible height, then it scrolls in itself. */
+/** The field grows with the text up to 38% of the visible height, then it scrolls in itself. */
 function Field({
   draft,
   disabled,
@@ -89,7 +89,7 @@ function Field({
         event.preventDefault();
         if (!sendDisabled) draft.send();
       }}
-      className="block max-h-[calc(var(--visible-height,100dvh)*0.4)] min-h-11 w-full overscroll-contain min-w-0 resize-none bg-transparent px-3 py-2.5 text-base text-ink outline-none placeholder:text-muted disabled:opacity-50"
+      className="block max-h-[calc(var(--visible-height,100dvh)*0.38)] min-h-11 w-full overscroll-contain min-w-0 resize-none bg-transparent px-3 py-2.5 text-base text-ink outline-none placeholder:text-muted disabled:opacity-50"
     />
   );
 }
@@ -311,7 +311,7 @@ function InputRow(props: {
   const placeholder = asked ? 'Answer the agent' : direct ? 'Write to the call' : 'Message';
   const [full, setFull] = useState(false);
   return (
-    <div data-row className="flex flex-wrap items-end gap-x-1 gap-y-1">
+    <div data-row className="flex flex-wrap items-end gap-x-1">
       <Keys {...props} full={full} part="attach" />
       <div className={cn('min-w-0', full ? 'order-1 w-full' : 'flex-1')}>
         <Field

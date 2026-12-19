@@ -47,7 +47,7 @@ test('the line width comes from the canvas, or from an estimate without one', ()
   const measure = lineMeasure(field);
   expect(measure('abcd')).toBeGreaterThan(0);
   const create = document.createElement.bind(document);
-  document.createElement = ((tag: string) => {
+  document.createElement = (tag: string) => {
     const node = create(tag);
     if (tag === 'canvas') {
       Object.defineProperty(node, 'getContext', {
@@ -55,7 +55,7 @@ test('the line width comes from the canvas, or from an estimate without one', ()
       });
     }
     return node;
-  });
+  };
   try {
     const font = getComputedStyle(field).font;
     expect(lineMeasure(field)('abcd')).toBe(font ? 28 : 4 * 16 * 0.6);
