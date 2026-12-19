@@ -14,6 +14,7 @@ import {
 import { unmuteSettleMs } from './mobile-call';
 import type { MobileCall } from './mobile-call';
 import { callResume } from './call-resume';
+import { diagnosticPorts } from './diagnostic-ports';
 import { CallKeys } from './call-keys';
 
 export interface Call {
@@ -155,42 +156,44 @@ function browserClient(
   }: Parameters<ClientFactory>[2],
   opened: (device: BrowserDevice) => void,
 ): VoiceClient {
-  return new VoiceClient({
-    status,
-    startFailure,
-    diagnosticEvents,
-    resume: callResume,
-    connect: connectBrowser,
-    networkEvents: watchBrowserNetwork,
-    checkConnection: checkBrowserConnection,
-    scheduler: browserScheduler,
-    startupClock: () => performance.timeOrigin + performance.now(),
-    health,
-    output,
-    context,
-    ...(record ? { record } : {}),
-    device: (events) => {
-      const deviceId = microphone?.();
-      const sink = audioOutput?.() ?? '';
-      const device = new BrowserDevice(
-        events,
-        {
-          ...deviceEnvironment,
-          microphone: () => deviceEnvironment.microphone(deviceId),
-          audioOutput: sink,
-        },
-        mobile?.tapForCapture,
-      );
-      const prepare = device.prepare.bind(device);
-      const select = claim();
-      device.prepare = async () => {
-        await prepare();
-        await select();
-      };
-      opened(device);
-      return device;
-    },
-  });
+  return new VoiceClient(
+    diagnosticPorts({
+      status,
+      startFailure,
+      diagnosticEvents,
+      resume: callResume,
+      connect: connectBrowser,
+      networkEvents: watchBrowserNetwork,
+      checkConnection: checkBrowserConnection,
+      scheduler: browserScheduler,
+      startupClock: () => performance.timeOrigin + performance.now(),
+      health,
+      output,
+      context,
+      ...(record ? { record } : {}),
+      device: (events) => {
+        const deviceId = microphone?.();
+        const sink = audioOutput?.() ?? '';
+        const device = new BrowserDevice(
+          events,
+          {
+            ...deviceEnvironment,
+            microphone: () => deviceEnvironment.microphone(deviceId),
+            audioOutput: sink,
+          },
+          mobile?.tapForCapture,
+        );
+        const prepare = device.prepare.bind(device);
+        const select = claim();
+        device.prepare = async () => {
+          await prepare();
+          await select();
+        };
+        opened(device);
+        return device;
+      },
+    }),
+  );
 }
 
 function callSignals(mobile: MobileCall | undefined, changed: () => void) {

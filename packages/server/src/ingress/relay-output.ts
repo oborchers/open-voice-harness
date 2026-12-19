@@ -59,6 +59,7 @@ export function welcomeFrame(
   const { profile, resolved, earconAssets } = options;
   return {
     type: 'welcome',
+    diagnosticSessionId: session.id,
     clientGen: session.clientGen,
     providerGen: session.providerGen,
     playbackEpoch: session.playbackEpoch,

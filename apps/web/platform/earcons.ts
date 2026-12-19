@@ -1,4 +1,5 @@
 import type { Scheduler } from '@ovh/core/contracts';
+import type { BrowserObservation } from './browser-diagnostics';
 import { browserScheduler } from './network';
 
 export type AudioAsset = (path: string) => Promise<ArrayBuffer>;
@@ -12,6 +13,7 @@ export class Earcons {
     private readonly context: AudioContext,
     private readonly asset: AudioAsset,
     private readonly scheduler: Scheduler = browserScheduler,
+    private readonly diagnostic?: (event: BrowserObservation) => void,
   ) {}
   async configure(enabled: boolean, paths: { [key: string]: string }): Promise<void> {
     this.stopLoop();
@@ -27,15 +29,19 @@ export class Earcons {
     if (!path) return;
     try {
       const buffer = await this.context.decodeAudioData(await this.asset(path));
-      if (generation === this.configuration) this.buffers.set(name, buffer);
+      if (generation === this.configuration) {
+        this.buffers.set(name, buffer);
+        this.report(name, 'loaded');
+      }
     } catch {
+      if (generation === this.configuration) this.report(name, 'load_failed');
       // Optional sound loading must not delay or fail the call.
     }
   }
   loop(name: string): void {
     this.stopLoop();
     const buffer = this.buffers.get(name);
-    if (!this.enabled || !buffer || this.context.state !== 'running') return;
+    if (this.skip(name, buffer)) return;
     const source = this.context.createBufferSource();
     source.buffer = buffer;
     source.loop = true;
@@ -43,6 +49,7 @@ export class Earcons {
     source.connect(gain);
     gain.connect(this.context.destination);
     source.start();
+    this.report(name, 'started');
     this.loopSource = { source, gain };
   }
   stopLoop(): void {
@@ -61,7 +68,7 @@ export class Earcons {
   }
   play(name: string, started?: () => void): Promise<void> {
     const buffer = this.buffers.get(name);
-    if (!this.enabled || !buffer || this.context.state !== 'running') return Promise.resolve();
+    if (this.skip(name, buffer)) return Promise.resolve();
     return new Promise((resolve) => {
       const source = this.context.createBufferSource();
       source.buffer = buffer;
@@ -80,6 +87,7 @@ export class Earcons {
           }
         }
         source.disconnect();
+        this.report(name, timedOut ? 'timed_out' : 'ended');
         resolve();
       };
       const cancel = this.scheduler.after(Math.ceil(buffer.duration * 1000) + 500, () =>
@@ -87,7 +95,34 @@ export class Earcons {
       );
       source.onended = () => finish(false);
       source.start();
+      this.report(name, 'started');
       started?.();
+    });
+  }
+  private skip(name: string, buffer: AudioBuffer | undefined): boolean {
+    const reason = !this.enabled
+      ? 'disabled'
+      : !buffer
+        ? 'buffer_missing'
+        : this.context.state !== 'running'
+          ? 'context_not_running'
+          : undefined;
+    if (reason) this.report(name, 'skipped', reason);
+    return reason !== undefined;
+  }
+  private report(
+    name: string,
+    outcome: BrowserObservation['outcome'],
+    reason?: BrowserObservation['reason'],
+  ): void {
+    if (!['dialing', 'ready', 'ended', 'lost', 'restored', 'standby', 'wake'].includes(name))
+      return;
+    this.diagnostic?.({
+      kind: 'earcon',
+      name: name as BrowserObservation['name'],
+      outcome,
+      audioState: this.context.state,
+      ...(reason ? { reason } : {}),
     });
   }
 }

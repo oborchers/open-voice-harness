@@ -6,6 +6,7 @@ import type { BargeInDetector, ProbabilityModel } from '../audio/detector';
 import type { WorkletControl, WorkletEvent } from '../audio/bridge';
 import type { DeviceEvents, DeviceState, VoiceDevice } from '../client/ports';
 import { duckingDecision } from './ducking-devices';
+import { deviceState, observeContext, observeTrack } from './device-state';
 import { Earcons } from './earcons';
 import type { AudioAsset } from './earcons';
 import { assetURL, audioAsset } from './assets';
@@ -95,7 +96,13 @@ export class BrowserDevice implements VoiceDevice {
     this.context = environment.context();
     this.contextState = this.context.state;
     this.resumed = this.context.resume();
-    this.earcons = new Earcons(this.context, environment.asset);
+    this.earcons = new Earcons(
+      this.context,
+      environment.asset,
+      undefined,
+      events.browserDiagnostic,
+    );
+    observeContext(this.context, events);
     this.context.onstatechange = () => {
       const resumed = this.contextState !== 'running' && this.context.state === 'running';
       this.contextState = this.context.state;
@@ -135,6 +142,7 @@ export class BrowserDevice implements VoiceDevice {
     this.source = this.context.createMediaStreamSource(stream);
     this.source.connect(this.player!);
     stream.getAudioTracks().forEach((track) => {
+      observeTrack(track, this.events);
       track.enabled = !this.muted && !this.awaitingProvider;
       track.onmute = track.onunmute = () => {
         if (this.stream === stream && !this.closed) this.events.state(this.state());
@@ -471,34 +479,9 @@ export class BrowserDevice implements VoiceDevice {
     return this.rtc?.connected() ?? false;
   }
   private state(): DeviceState {
-    const settings = this.stream?.getAudioTracks()[0]?.getSettings();
-    const capture = {
-      captureRate: settings?.sampleRate,
-      channels: settings?.channelCount,
-      echoCancellation: settings?.echoCancellation,
-      noiseSuppression: settings?.noiseSuppression,
-      autoGainControl: settings?.autoGainControl,
-    };
-    return {
-      time: this.context.currentTime * 1000,
-      audioState: this.context.state,
-      microphoneState:
-        !this.stream || this.stream.getAudioTracks().every((t) => t.readyState === 'ended')
-          ? 'off'
-          : this.context.state !== 'running' ||
-              this.stream.getAudioTracks().some((t) => t.muted || t.enabled === false)
-            ? 'paused'
-            : 'on',
-      microphoneReason:
-        this.context.state !== 'running' ? `context_${this.context.state}` : 'track_state',
-      sampleRate: this.context.sampleRate,
-      baseLatencyMs: this.context.baseLatency * 1000,
-      ...Object.fromEntries(Object.entries(capture).filter(([, value]) => value !== undefined)),
-      ...(typeof this.context.outputLatency === 'number'
-        ? { outputLatencyMs: this.context.outputLatency * 1000 }
-        : {}),
-    };
+    return deviceState(this.context, this.stream);
   }
+
   stopCapture(): number {
     this.capturing = false;
     this.captureGeneration++;

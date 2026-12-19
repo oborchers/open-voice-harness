@@ -9533,6 +9533,113 @@
           }
         }
       }
+    },
+    "/v1/browser-diagnostics": {
+      "post": {
+        "operationId": "post__v1_browser-diagnostics",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrowserDiagnosticBatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserDiagnosticReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -14407,6 +14514,9 @@
               "provider",
               "local"
             ]
+          },
+          "diagnosticSessionId": {
+            "$ref": "#/components/schemas/SessionId"
           }
         },
         "required": [
@@ -24278,6 +24388,142 @@
         },
         "required": [
           "phase"
+        ]
+      },
+      "BrowserDiagnostic": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "pagehide",
+              "pageshow",
+              "visibilitychange",
+              "online",
+              "offline",
+              "audio_context",
+              "microphone",
+              "earcon",
+              "reconnect"
+            ]
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "persisted": {
+            "type": "boolean"
+          },
+          "visibility": {
+            "enum": [
+              "visible",
+              "hidden",
+              "prerender"
+            ]
+          },
+          "online": {
+            "type": "boolean"
+          },
+          "audioState": {
+            "enum": [
+              "running",
+              "suspended",
+              "interrupted",
+              "closed"
+            ]
+          },
+          "trackState": {
+            "enum": [
+              "live",
+              "ended"
+            ]
+          },
+          "muted": {
+            "type": "boolean"
+          },
+          "name": {
+            "enum": [
+              "dialing",
+              "ready",
+              "ended",
+              "lost",
+              "restored",
+              "standby",
+              "wake"
+            ]
+          },
+          "outcome": {
+            "enum": [
+              "started",
+              "ended",
+              "timed_out",
+              "skipped",
+              "loaded",
+              "load_failed"
+            ]
+          },
+          "reason": {
+            "enum": [
+              "disabled",
+              "buffer_missing",
+              "context_not_running",
+              "socket_closed",
+              "offline",
+              "online",
+              "probe_failed",
+              "webrtc_failed",
+              "connect_attempt"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "at"
+        ]
+      },
+      "BrowserDiagnosticBatch": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sessionId": {
+            "$ref": "#/components/schemas/SessionId"
+          },
+          "clientGen": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "events": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 32,
+            "items": {
+              "$ref": "#/components/schemas/BrowserDiagnostic"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "sessionId",
+          "clientGen",
+          "events"
+        ]
+      },
+      "BrowserDiagnosticReceipt": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "accepted": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 32
+          }
+        },
+        "required": [
+          "accepted"
         ]
       }
     }

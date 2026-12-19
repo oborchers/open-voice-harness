@@ -275,6 +275,9 @@ export class Store {
   runtimeFailure(id: SessionId, failure: RuntimeFailure): void {
     this.diagnostics.runtimeFailure(id, failure);
   }
+  browserDiagnostics(batch: import('./contracts').BrowserDiagnosticBatch): number {
+    return this.diagnostics.browserDiagnostics(batch);
+  }
   diagnostic(
     id: SessionId,
     type: string,

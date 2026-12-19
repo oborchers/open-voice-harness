@@ -1,3 +1,4 @@
+import { browserDiagnostics } from './browser-diagnostics';
 import { auditRejection } from './request-audit';
 import { runtimeErrorClass, type SessionId } from '@ovh/core/contracts';
 import { OperatorInbox, parseConnection } from '@ovh/core';
@@ -65,6 +66,8 @@ export function api(options: ApiOptions): (request: Request, peer?: string) => P
         if (!options.publicConfig)
           throw new ServiceUnavailable('Effective configuration unavailable');
         return json(options.publicConfig());
+      case 'POST /v1/browser-diagnostics':
+        return browserDiagnostics(request, options.store, folder, identity);
       case 'GET /v1/session':
         return json(options.store.snapshot(state.read(identity), true));
       case 'GET /v1/voice/status':

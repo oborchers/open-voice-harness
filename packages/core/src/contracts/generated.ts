@@ -3007,6 +3007,7 @@ export interface AudioWelcome {
   hearingCapture?: boolean;
   transport?: string;
   interruptionSource?: "provider" | "local";
+  diagnosticSessionId?: SessionId;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -6326,4 +6327,60 @@ export interface AcpOutputEntry {
   settings?: JsonValue;
   update?: JsonValue;
   result?: JsonValue;
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "BrowserDiagnostic".
+ */
+export interface BrowserDiagnostic {
+  kind:
+    | "pagehide"
+    | "pageshow"
+    | "visibilitychange"
+    | "online"
+    | "offline"
+    | "audio_context"
+    | "microphone"
+    | "earcon"
+    | "reconnect";
+  at: string;
+  persisted?: boolean;
+  visibility?: "visible" | "hidden" | "prerender";
+  online?: boolean;
+  audioState?: "running" | "suspended" | "interrupted" | "closed";
+  trackState?: "live" | "ended";
+  muted?: boolean;
+  name?: "dialing" | "ready" | "ended" | "lost" | "restored" | "standby" | "wake";
+  outcome?: "started" | "ended" | "timed_out" | "skipped" | "loaded" | "load_failed";
+  reason?:
+    | "disabled"
+    | "buffer_missing"
+    | "context_not_running"
+    | "socket_closed"
+    | "offline"
+    | "online"
+    | "probe_failed"
+    | "webrtc_failed"
+    | "connect_attempt";
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "BrowserDiagnosticBatch".
+ */
+export interface BrowserDiagnosticBatch {
+  id: string;
+  sessionId: SessionId;
+  clientGen: number;
+  /**
+   * @minItems 1
+   * @maxItems 32
+   */
+  events: [BrowserDiagnostic, ...BrowserDiagnostic[]];
+}
+/**
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "BrowserDiagnosticReceipt".
+ */
+export interface BrowserDiagnosticReceipt {
+  accepted: number;
 }

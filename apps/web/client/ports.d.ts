@@ -16,6 +16,7 @@ type Diagnostic = Extract<AudioControl, { type: 'diagnostic' }>;
 export type DeviceState = Omit<Diagnostic, 'type' | 'clientGen' | 'providerGen' | 'playbackEpoch'>;
 export type StartupDetail = Pick<CallStartMark, 'candidateKinds' | 'selectedPair'>;
 export interface DeviceEvents {
+  browserDiagnostic?(event: Omit<import('@ovh/core/contracts').BrowserDiagnostic, 'at'>): void;
   control?(control: AudioControl): void;
   audio(event: WorkletEvent): void;
   speech(event: SpeechEvent): void;
