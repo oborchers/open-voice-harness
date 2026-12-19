@@ -1024,6 +1024,36 @@ test('capture release stops the track synchronously and close does not stop it t
   expect(f.counts.stopped).toBe(1);
 });
 
+test('hangup pauses capture and recovery while retaining microphone and RTC peer until release', async () => {
+  const f = fixture();
+  const rtc = rtcFixture(f.stream);
+  f.environment.rtc = rtc.environment;
+  const device = new BrowserDevice(f.events, f.environment);
+  await device.prepare();
+  await device.configure({ ...welcome, transport: 'webrtc' });
+  await device.offer();
+  await device.answer('answer');
+  device.rtcProviderReady(true);
+  expect(f.track.enabled).toBe(true);
+  expect(device.pauseCapture()).toBe(1000);
+  expect(f.track.enabled).toBe(false);
+  expect(f.counts.stopped).toBe(0);
+  expect(rtc.peers[0]!.closes).toBe(0);
+  f.context.state = 'suspended';
+  f.context.onstatechange?.();
+  f.context.state = 'running';
+  f.context.onstatechange?.();
+  f.change();
+  await settle();
+  expect(f.sources).toEqual([f.stream]);
+  expect(f.counts.stopped).toBe(0);
+  device.stopCapture();
+  expect(f.counts.stopped).toBe(1);
+  expect(rtc.peers[0]!.closes).toBe(0);
+  await device.close();
+  expect(rtc.peers[0]!.closes).toBe(1);
+});
+
 test('muting while a replacement microphone is being swapped in silences it too', async () => {
   const f = fixture();
   const rtc = rtcFixture(f.stream);

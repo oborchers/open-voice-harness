@@ -451,14 +451,15 @@ export class BrowserDevice implements VoiceDevice {
     return this.context.currentTime * 1000;
   }
   stopCapture(): number {
-    const time = this.pauseCapture();
+    this.capturing = false;
+    this.captureGeneration++;
     this.unwatch?.();
     this.unwatch = undefined;
     this.stream?.getTracks().forEach((track) => track.stop());
     this.stream = undefined;
     this.pendingStream?.getTracks().forEach((track) => track.stop());
     this.pendingStream = undefined;
-    return time;
+    return this.context.currentTime * 1000;
   }
   async close(): Promise<void> {
     if (this.closed) return;
