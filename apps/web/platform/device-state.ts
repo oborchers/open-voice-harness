@@ -32,7 +32,11 @@ export function deviceState(context: AudioContext, stream: MediaStream | undefin
 export function observeContext(context: AudioContext, events: DeviceEvents): void {
   const report = () =>
     events.browserDiagnostic?.({ kind: 'audio_context', audioState: context.state });
-  context.addEventListener('statechange', report);
+  const previous = context.onstatechange;
+  context.onstatechange = function (event) {
+    report();
+    previous?.call(context, event);
+  };
   report();
 }
 
@@ -43,6 +47,11 @@ export function observeTrack(track: MediaStreamTrack, events: DeviceEvents): voi
       trackState: track.readyState,
       muted: track.muted,
     });
-  for (const kind of ['mute', 'unmute', 'ended']) track.addEventListener(kind, report);
+  const previous = { mute: track.onmute, unmute: track.onunmute, ended: track.onended };
+  for (const kind of ['mute', 'unmute', 'ended'] as const)
+    track[`on${kind}`] = function (event) {
+      report();
+      previous[kind]?.call(track, event);
+    };
   report();
 }

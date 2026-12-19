@@ -1,4 +1,5 @@
-import { parseBrowserDiagnosticBatch, type Store } from '@ovh/core';
+import { parseBrowserDiagnosticBatch, conversationId, type Store } from '@ovh/core';
+import { InputError } from '@ovh/core/contracts';
 import { validIdentity, principal, type RequestIdentity } from './credentials';
 
 /** Also accepts late hangup and offline reports for the original conversation. */
@@ -10,11 +11,15 @@ export async function browserDiagnostics(
 ): Promise<Response> {
   const text = await request.text();
   if (text.length > 24_000) return new Response('Diagnostic batch too large', { status: 413 });
-  const batch = parseBrowserDiagnosticBatch(JSON.parse(text));
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    throw new InputError('Invalid JSON body');
+  }
+  const batch = parseBrowserDiagnosticBatch(value);
   if (!validIdentity(identity)) return new Response('Credential revoked', { status: 401 });
-  const session = store.findSession(batch.sessionId);
-  if (!session || session.folder !== folder)
-    return new Response('Session not found', { status: 404 });
+  store.conversations.get(folder, conversationId(batch.sessionId));
   const receipt = store.mutate(
     `${principal(identity)}:browser-diagnostics:${batch.sessionId}`,
     batch.id,

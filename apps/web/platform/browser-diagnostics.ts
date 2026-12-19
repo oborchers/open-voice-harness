@@ -150,6 +150,7 @@ export class BrowserDiagnostics {
 }
 
 export function watchDiagnosticPage(diagnostics: BrowserDiagnostics, view = window): void {
+  void diagnostics.flush();
   const page = (event: PageTransitionEvent) => {
     diagnostics.record({
       kind: event.type === 'pagehide' ? 'pagehide' : 'pageshow',

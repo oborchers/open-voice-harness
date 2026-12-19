@@ -3,9 +3,12 @@ import type { ClientPorts } from '../client/ports';
 import { BrowserDiagnostics, watchDiagnosticPage } from './browser-diagnostics';
 
 /** The HTTP sink stays alive through socket loss and the final hangup tone. */
-export function diagnosticPorts(ports: ClientPorts): ClientPorts {
-  const diagnostics = new BrowserDiagnostics();
-  watchDiagnosticPage(diagnostics);
+export function diagnosticPorts(
+  ports: ClientPorts,
+  diagnostics = new BrowserDiagnostics(),
+  watch = watchDiagnosticPage,
+): ClientPorts {
+  watch(diagnostics);
   const record = diagnostics.record;
   return {
     ...ports,
@@ -15,7 +18,15 @@ export function diagnosticPorts(ports: ClientPorts): ClientPorts {
     },
     device(events) {
       diagnostics.begin();
-      const device = ports.device({ ...events, browserDiagnostic: record });
+      const device = ports.device({
+        ...events,
+        browserDiagnostic: record,
+        control(control) {
+          if (control.type === 'webrtc_failed')
+            record({ kind: 'reconnect', reason: 'webrtc_failed' });
+          events.control?.(control);
+        },
+      });
       const close = device.close.bind(device);
       device.close = async () => {
         try {
@@ -43,6 +54,11 @@ export function diagnosticPorts(ports: ClientPorts): ClientPorts {
         },
       });
     },
+    networkEvents: (changed) =>
+      ports.networkEvents?.((online, stale) => {
+        record({ kind: 'reconnect', reason: online ? 'online' : 'offline' });
+        changed(online, stale);
+      }) ?? (() => {}),
     checkConnection: async () => {
       const connected = (await ports.checkConnection?.()) ?? false;
       if (!connected) record({ kind: 'reconnect', reason: 'probe_failed' });

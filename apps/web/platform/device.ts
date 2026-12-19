@@ -102,13 +102,13 @@ export class BrowserDevice implements VoiceDevice {
       undefined,
       events.browserDiagnostic,
     );
-    observeContext(this.context, events);
     this.context.onstatechange = () => {
       const resumed = this.contextState !== 'running' && this.context.state === 'running';
       this.contextState = this.context.state;
       if (!this.closed) this.events.state(this.state());
       if (resumed) this.changeDevice('context_resumed');
     };
+    observeContext(this.context, events);
   }
   async prepare(): Promise<void> {
     if (this.tapForCapture) {
@@ -142,7 +142,6 @@ export class BrowserDevice implements VoiceDevice {
     this.source = this.context.createMediaStreamSource(stream);
     this.source.connect(this.player!);
     stream.getAudioTracks().forEach((track) => {
-      observeTrack(track, this.events);
       track.enabled = !this.muted && !this.awaitingProvider;
       track.onmute = track.onunmute = () => {
         if (this.stream === stream && !this.closed) this.events.state(this.state());
@@ -153,6 +152,7 @@ export class BrowserDevice implements VoiceDevice {
           this.changeDevice('track_ended');
         }
       };
+      observeTrack(track, this.events);
     });
   }
   private changeDevice(reason: NonNullable<DeviceState['deviceChangeReason']>): void {

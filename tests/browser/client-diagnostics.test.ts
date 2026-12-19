@@ -1,0 +1,165 @@
+import { expect, test } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { chromium } from 'playwright';
+import type { BrowserDiagnostic, Event as SessionEvent } from '@ovh/core/contracts';
+import { startTestRuntime } from '../fixtures/runtime';
+
+type Probe = { contexts: AudioContext[]; microphone: MediaStream };
+function observedAudio() {
+  const contexts: AudioContext[] = [];
+  Object.assign(window, { diagnosticProbe: { contexts } });
+  const NativeContext = window.AudioContext;
+  window.AudioContext = class extends NativeContext {
+    constructor(options?: AudioContextOptions) {
+      super(options);
+      contexts.push(this);
+    }
+  };
+  navigator.mediaDevices.getUserMedia = () => {
+    const stream = new NativeContext().createMediaStreamDestination().stream;
+    (window as unknown as { diagnosticProbe: Probe }).diagnosticProbe.microphone = stream;
+    return Promise.resolve(stream);
+  };
+}
+function observation(event: SessionEvent): Partial<BrowserDiagnostic> {
+  return event.data as Partial<BrowserDiagnostic>;
+}
+function waitForEvent(
+  runtime: ReturnType<typeof startTestRuntime>,
+  kind: string,
+  matches: (event: SessionEvent) => boolean = () => true,
+): Promise<SessionEvent> {
+  const existing = runtime.store
+    .events(0)
+    .find((event) => event.type === `browser.${kind}` && matches(event));
+  if (existing) return Promise.resolve(existing);
+  return new Promise((resolve, reject) => {
+    const stop = runtime.store.subscribe((event) => {
+      if (event.type !== `browser.${kind}` || !matches(event)) return;
+      clearTimeout(timer);
+      stop();
+      resolve(event);
+    });
+    const timer = setTimeout(() => {
+      stop();
+      reject(new Error(`Missing browser.${kind}`));
+    }, 7500);
+  });
+}
+
+test('offline recovery, cached pages, real unload and hangup leave browser timestamps in session events', async () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'ovh-client-diagnostics-'));
+  const runtime = startTestRuntime({ cwd, home: cwd, port: 0 });
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ baseURL: runtime.url });
+    await page.addInitScript(observedAudio);
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Start conversation', exact: true }).click();
+    const dock = page.getByRole('region', { name: 'Current call' });
+    await dock.getByText('Listening', { exact: true }).waitFor();
+    const initial = await waitForEvent(
+      runtime,
+      'audio_context',
+      (event) => observation(event).audioState === 'running',
+    );
+    await page.context().setOffline(true);
+    await dock.getByText('Restoring connection', { exact: true }).waitFor();
+    // These reports must wait in the browser because the HTTP path is offline too.
+    await page.evaluate(() => {
+      window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    });
+    expect(
+      runtime.store.events(0).filter((event) => event.type === 'browser.offline'),
+    ).toHaveLength(0);
+    await page.context().setOffline(false);
+    await dock.getByText('Listening', { exact: true }).waitFor();
+    const offline = await waitForEvent(runtime, 'offline');
+    const cached = await waitForEvent(
+      runtime,
+      'pagehide',
+      (event) => observation(event).persisted === true,
+    );
+    await waitForEvent(runtime, 'pageshow', (event) => observation(event).persisted === true);
+    await waitForEvent(runtime, 'online');
+    await waitForEvent(runtime, 'reconnect', (event) => observation(event).reason === 'offline');
+    expect(Date.parse(observation(offline).at!)).toBeLessThanOrEqual(Date.parse(offline.time));
+    expect(cached.sessionId).toBe(initial.sessionId);
+    // An actual navigation destroys the page. Only the unload transport can report this event.
+    await page.goto('about:blank');
+    await waitForEvent(runtime, 'pagehide', (event) => observation(event).persisted === false);
+    await page.goto(runtime.url);
+    await dock.getByText('Listening', { exact: true }).waitFor();
+    await page.evaluate(() => {
+      const track = (
+        window as unknown as { diagnosticProbe: Probe }
+      ).diagnosticProbe.microphone.getAudioTracks()[0]!;
+      Object.defineProperty(track, 'muted', { configurable: true, value: true });
+      track.dispatchEvent(new Event('mute'));
+    });
+    await waitForEvent(runtime, 'microphone', (event) => observation(event).muted === true);
+    await dock.getByRole('button', { name: 'End call', exact: true }).click();
+    await page.getByRole('button', { name: 'Start call', exact: true }).waitFor();
+    await waitForEvent(runtime, 'earcon', (event) => {
+      const data = observation(event);
+      return data.name === 'ended' && data.outcome === 'ended';
+    });
+    await waitForEvent(
+      runtime,
+      'audio_context',
+      (event) => observation(event).audioState === 'closed',
+    );
+    const events = runtime.store.events(0).filter((event) => event.type.startsWith('browser.'));
+    expect(
+      events.every(
+        (event) => event.sessionId === initial.sessionId && event.source === 'diagnostic',
+      ),
+    ).toBe(true);
+    expect(events.every((event) => Number.isFinite(Date.parse(observation(event).at!)))).toBe(true);
+    expect(events.every((event) => !('text' in observation(event)))).toBe(true);
+  } finally {
+    await browser.close();
+    runtime.close();
+    rmSync(cwd, { force: true, recursive: true });
+  }
+}, 35_000);
+
+test('a suspended browser context records why the hangup earcon was skipped', async () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'ovh-suspended-diagnostics-'));
+  const runtime = startTestRuntime({ cwd, home: cwd, port: 0 });
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ baseURL: runtime.url });
+    await page.addInitScript(observedAudio);
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Start conversation', exact: true }).click();
+    const dock = page.getByRole('region', { name: 'Current call' });
+    await dock.getByText('Listening', { exact: true }).waitFor();
+    await page.evaluate(async () => {
+      await (
+        window as unknown as { diagnosticProbe: Probe }
+      ).diagnosticProbe.contexts[0]!.suspend();
+    });
+    await waitForEvent(
+      runtime,
+      'audio_context',
+      (event) => observation(event).audioState === 'suspended',
+    );
+    await dock.getByRole('button', { name: 'End call', exact: true }).click();
+    const skipped = await waitForEvent(runtime, 'earcon', (event) => {
+      const data = observation(event);
+      return data.name === 'ended' && data.outcome === 'skipped';
+    });
+    expect(observation(skipped)).toMatchObject({
+      reason: 'context_not_running',
+      audioState: 'suspended',
+    });
+  } finally {
+    await browser.close();
+    runtime.close();
+    rmSync(cwd, { force: true, recursive: true });
+  }
+}, 25_000);

@@ -41,7 +41,7 @@ export class Earcons {
   loop(name: string): void {
     this.stopLoop();
     const buffer = this.buffers.get(name);
-    if (this.skip(name, buffer)) return;
+    if (this.skip(name, buffer) || !buffer) return;
     const source = this.context.createBufferSource();
     source.buffer = buffer;
     source.loop = true;
@@ -68,7 +68,7 @@ export class Earcons {
   }
   play(name: string, started?: () => void): Promise<void> {
     const buffer = this.buffers.get(name);
-    if (this.skip(name, buffer)) return Promise.resolve();
+    if (this.skip(name, buffer) || !buffer) return Promise.resolve();
     return new Promise((resolve) => {
       const source = this.context.createBufferSource();
       source.buffer = buffer;
@@ -112,14 +112,14 @@ export class Earcons {
   }
   private report(
     name: string,
-    outcome: BrowserObservation['outcome'],
+    outcome: NonNullable<BrowserObservation['outcome']>,
     reason?: BrowserObservation['reason'],
   ): void {
     if (!['dialing', 'ready', 'ended', 'lost', 'restored', 'standby', 'wake'].includes(name))
       return;
     this.diagnostic?.({
       kind: 'earcon',
-      name: name as BrowserObservation['name'],
+      name: name as NonNullable<BrowserObservation['name']>,
       outcome,
       audioState: this.context.state,
       ...(reason ? { reason } : {}),
