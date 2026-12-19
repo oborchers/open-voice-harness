@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { effectiveConfig } from '@ovh/core';
+import { InputError } from '@ovh/core/contracts';
 import { liveAdapterDefinitions } from '@ovh/live';
 import type { AdapterSettingsBlock, RegisteredLiveAdapter } from '@ovh/core/contracts';
 import { liveRegistry } from '../../packages/server/src/bootstrap/live-registry';
@@ -39,13 +40,17 @@ const profile = () => {
   return value;
 };
 
-test.each([
-  { status: 'ready', models: ['alternative'] },
-  { status: 'unavailable' },
-  { status: 'unchecked' },
-] satisfies CatalogResult[])(
+async function rejectsInput(pending: Promise<unknown>, message: string) {
+  const error = await pending.catch((failure: unknown) => failure);
+  expect(error).toBeInstanceOf(InputError);
+  expect(error).toHaveProperty('message', message);
+}
+
+test.each(['ready', 'unavailable', 'unchecked'] as const)(
   'fixed model choices use a %s catalog and preserve the inherited model',
-  async (catalog) => {
+  async (status) => {
+    const catalog: CatalogResult =
+      status === 'ready' ? { status, models: ['alternative'] } : { status };
     const calls: [string, boolean][] = [];
     const models: ModelList = {
       forAdapter(adapter, read) {
@@ -69,7 +74,7 @@ test.each([
     ]);
     if (catalog.status === 'ready') {
       models.forAdapter = () => Promise.resolve({ model: { ...catalog, models: ['inherited'] } });
-      await expect(
+      await rejectsInput(
         validateChanges(
           [['fixture', { configVersion: 1, values: { model: 'alternative' } }]],
           definitions,
@@ -77,7 +82,8 @@ test.each([
           profile(),
           true,
         ),
-      ).rejects.toThrow('Unsupported browser model for fixture');
+        'Unsupported browser model for fixture',
+      );
     }
   },
 );
@@ -107,9 +113,10 @@ test.each([
       forAdapter: () => Promise.reject(new Error('Invalid input must not request a catalog')),
       forRole: () => Promise.resolve({ status: 'unchecked' }),
     };
-    await expect(
+    await rejectsInput(
       validateChanges([[id, block]], new Map([['fake', fake]]), models, profile(), true),
-    ).rejects.toThrow(message);
+      message,
+    );
   },
 );
 
