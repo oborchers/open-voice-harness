@@ -1,18 +1,49 @@
 # Changelog
 
-## Unreleased
+## v0.11.0
 
-### Fixed
+Calls now use GPT-Live 1.2 by default, and writing on a phone got much better. You can pick the voice and how long the model waits before it replies, right beside the call model.
 
-- Pasting text together with files now keeps both the text and the attachments. Text insertion keeps the browser's selection and undo behavior.
-- On WebKit, pasting multiple plain-text clipboard items now recovers the remaining items when the first matches the native paste and the draft stays unchanged. Unsupported or denied clipboard reads keep the native paste.
-- Long messages are readable and editable on a phone. Text with several lines uses the full width of the field with the keys in a row below, and the field grows to 38% of the visible height, then scrolls in itself without moving the page. The workspace now follows the visible area, so an open keyboard no longer pushes the logo under the status bar. On touch, Return adds a new line and Cmd or Ctrl with Return sends. The key on the right is one place: Send when a draft exists, also while a reply runs, otherwise Stop. With several lines, a Clear text key sits left of the model icon; one tap empties only the text, keeps the attachments and the focus, and Undo clear brings the text and caret back for ten seconds.
+### Try it
+
+- Open the model panel beside the message field. Under **Call**, choose a **Voice**. Voices for your call language come first.
+- With GPT-Live 1.2, set **Pause before replying** to **Longer pause** if the model answers before you finish a thought.
+- Start a call. Both choices apply from the next call.
+- On your phone, paste a long text into the message field, scroll inside it and add a line with Return.
+
+A maintainer used GPT-Live 1.2 with the German voice Nuri in a call from an iPhone in Safari, including an interruption and several tool calls. Photos, reconnecting and notices between calls were checked with GPT-Live 1.1 for v0.10.0, but not yet with 1.2. Pasting several copied messages was confirmed on an iPhone. The new message field was tested in automated browsers, but not yet on a physical phone.
+
+### Upgrading from v0.10.0
+
+The runtime database keeps its schema, so this update runs no migration.
+
+- If you never chose a GPT-Live model, your next call uses GPT-Live 1.2. A saved choice of GPT-Live 1.1 or 1 stays as it is.
+- If OpenAI rejects the call, OVH does not switch models by itself. Check your API key, or select GPT-Live 1.1 in **Settings > Models** if your account has no access to 1.2. Only first-time setup saves 1.1 for you, with a notice, when your account lists 1.1 but not 1.2.
+- GPT-Live 1.2 audio has the same listed price per minute as 1.1.
+- On touch devices, Return now adds a new line and the arrow button sends. On a desktop, Enter still sends. Cmd+Enter and Ctrl+Enter send everywhere.
+- OpenAI plans to shut down GPT-Live 1 on June 1, 2027 and recommends 1.1 as its replacement.
 
 ### Added
 
-- GPT-Live 1.2 is now the default for audio calls when no model was saved. Explicit GPT-Live 1.1 and 1 choices remain unchanged. Unavailable 1.2 sessions offer 1.1 without an automatic fallback. First-time setup explicitly saves 1.1 with a visible notice when the account lists 1.1 but not 1.2.
-- The model panel's Call section now lets you choose the voice and, for GPT-Live 1.2, the pause before a reply, before the call starts. Voices of the call language come first, then the other languages, and a custom voice ID from Settings stays selected. Both apply from the next call. The voice list in Settings follows the same order.
-- Optional speech eagerness for GPT-Live 1.2, per-model audio pricing, ten additional built-in voices and documented voice language/accent metadata. Video remains unsupported.
+- GPT-Live 1.2 for calls over WebRTC and WebSocket. Its video input is not supported yet.
+- **Voice** and **Pause before replying** in the model panel. The pause appears only for GPT-Live 1.2. The setting is `speechEagerness` with `low`, `medium` or `high`. Leave it unset to use the provider default.
+- Ten more built-in GPT-Live voices, for a total of 48. The voice list groups them by language where OpenAI documents one. A custom voice ID stays selected.
+- **Clear text** in the message field for longer messages, with **Undo clear** for a few seconds. Attachments stay.
+- Live settings responses can include `language` and `accent` for a voice.
+
+### Changed
+
+- Longer messages use the full width of the message field, with the buttons in a row below. The field grows with the text and then scrolls by itself.
+- You can send another message while a reply is running. The button on the right shows **Send** as soon as the field has content and **Stop** while it is empty. The server queues the message.
+- Cost estimates use the price of the GPT-Live model in use.
+- A rejected GPT-Live 1.2 call now explains what to check.
+
+### Fixed
+
+- The message field, the header and the send button stay visible while the phone keyboard is open, also outside a call.
+- Swiping up during a call no longer pulls you back to the end while the transcript grows. The view follows again when you scroll to the end, tap the arrow button or send a message.
+- Pasting several messages copied from another app into Safari or Chrome on an iPhone now inserts all of them, not only the first.
+- Pasting text together with files keeps both.
 
 ## v0.10.0
 
