@@ -58,7 +58,6 @@ import { snapshotVersions } from './event-versions';
 import { ConversationOutcomes } from './conversation-outcomes';
 import { MessageAccess } from './message-access';
 
-import { Conflict } from './kernel-errors';
 export { Conflict, CursorExpired } from './kernel-errors';
 type Row = { value: string };
 interface StoreOptions {
