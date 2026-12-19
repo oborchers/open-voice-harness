@@ -29,15 +29,11 @@ import type {
 } from './contracts';
 import { ApprovalModes, openRequestRecords } from './request';
 import { storeViews, type StoreViews } from './store-views';
-import { noticeIsCurrent } from './notice-validity';
+import { noticeIsCurrent } from './message';
 import { CallConnections, type VoiceClaim } from './call';
 import {
   failedForwards,
-  noticeReplacementCandidates,
-  openMessages,
   openTasks,
-  pendingAttempts,
-  deliverableMessages,
   automaticMessages,
   automaticRequests,
   taskNotices,
@@ -52,7 +48,7 @@ import { RemoteMcpJournal } from './tool-call';
 import { agentTranscript, callTranscript } from './tool-transcript';
 import { snapshotVersions } from './event-versions';
 import { ConversationOutcomes } from './conversation-outcomes';
-import { MessageAccess } from './message-access';
+import { MessageAccess, MessageQueries } from './message';
 
 export { Conflict, CursorExpired } from './kernel-errors';
 type Row = { value: string };
@@ -79,6 +75,7 @@ export class Store {
   readonly acpOutput: AcpOutput;
   readonly remoteMcp: RemoteMcpJournal;
   readonly outcomes: ConversationOutcomes;
+  private readonly messageQueries: MessageQueries;
   private readonly connections: CallConnections;
   private readonly diagnostics: Diagnostics;
   private readonly kernel: Kernel;
@@ -103,6 +100,7 @@ export class Store {
     this.textModels = new ConversationTextModels(db);
     this.textEfforts = new ConversationTextEfforts(db);
     this.messageAccess = new MessageAccess(db);
+    this.messageQueries = new MessageQueries(db, this.kernel);
     this.conversation = new ConversationMemory(db, clock);
     this.acpOutput = new AcpOutput(db);
     this.remoteMcp = new RemoteMcpJournal(this, db);
@@ -245,36 +243,22 @@ export class Store {
       .get(id);
   }
   pendingDelivery(id: SessionId): Attempt[] {
-    return this.matchRecords<Attempt>(id, pendingAttempts, [], 'records_pending_attempts');
+    return this.messageQueries.pendingDelivery(id);
   }
   deliveryAttempts(id: SessionId, messageId: string): Attempt[] {
-    return this.matchRecords<Attempt>(
-      id,
-      "kind='att' AND json_extract(value,'$.data.messageId')=?",
-      [messageId],
-      'records_message_attempts',
-    );
+    return this.messageQueries.deliveryAttempts(id, messageId);
   }
   pendingNotices(id: SessionId): Snapshot['tasks'] {
     return this.matchRecords(id, taskNotices, [], 'records_task_notices');
   }
   messages(id: SessionId, selection: 'all' | 'open' | 'queued' = 'all'): Message[] {
-    if (selection === 'open')
-      return this.matchRecords(id, openMessages, [], 'records_open_messages');
-    if (selection === 'queued')
-      return this.matchRecords(id, deliverableMessages, [], 'records_queued_messages');
-    return this.matchRecords(id, "kind='msg'");
+    return this.messageQueries.messages(id, selection);
   }
   keyedNotices(id: SessionId, key: string, principal: string, taskId?: TaskId): Message[] {
-    return this.matchRecords(id, noticeReplacementCandidates, [key, principal, taskId ?? null]);
+    return this.messageQueries.keyedNotices(id, key, principal, taskId);
   }
   hasAnnouncement(id: SessionId, origin: string, text: string): boolean {
-    return !!this.db
-      .query(
-        `SELECT 1 FROM records INDEXED BY records_message_origin WHERE session_id=? AND kind='msg'
-      AND json_extract(value,'$.data.originId')=? AND json_extract(value,'$.data.text')=? LIMIT 1`,
-      )
-      .get(id, origin, text);
+    return this.messageQueries.hasAnnouncement(id, origin, text);
   }
   hostedOnce(id: SessionId, resultId: string, work: () => void): void {
     this.toolCallQueries.hostedOnce(id, resultId, work);

@@ -1,4 +1,4 @@
-import type { DatabasePort, SessionId } from './contracts';
+import type { DatabasePort, SessionId } from '../contracts';
 
 /** Queries for routing authenticated senders to their existing work. */
 export class MessageRouting {

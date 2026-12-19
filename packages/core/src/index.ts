@@ -44,12 +44,19 @@ export { IdlePolicy } from './settings';
 
 export { parseUserRequestAnswer } from './validation';
 
-export { VoiceInactive, askMessageForRequest } from './messages';
-export { MessageAccessDenied, messageAccessPreview } from './message-access';
+export {
+  VoiceInactive,
+  askMessageForRequest,
+  MessageAccessDenied,
+  messageAccessPreview,
+  deliverySuppressed,
+  noticeIsCurrent,
+  noticeValidity,
+  currentCallMessage,
+  obsoleteProgress,
+  messageScope,
+} from './message';
 export { terminal as isTerminalTask } from './agent-task-metadata';
-export { deliverySuppressed } from './message-delivery';
-export { noticeIsCurrent, noticeValidity } from './notice-validity';
-export { currentCallMessage, obsoleteProgress } from './message-relevance';
 export { conversationUpdates } from './conversation-updates';
 export { ProjectInbox } from './project-inbox';
 export {
@@ -78,8 +85,6 @@ export {
   ConversationFolderConflict,
   ConversationFolderMissing,
 } from './conversation';
-
-export { messageScope } from './messages';
 
 export { voiceApprovalMode } from './request';
 export { parseApprovalSettings } from './validation';

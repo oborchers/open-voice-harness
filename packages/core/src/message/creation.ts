@@ -1,0 +1,122 @@
+import { parseId } from '../contracts';
+import type {
+  AskInput,
+  JsonValue,
+  MessageData,
+  MessageId,
+  NotifyInput,
+  PendingInput,
+  TaskId,
+  TranscriptInput,
+  VoiceInactiveError,
+} from '../contracts';
+import type { MessageRuntimePorts } from './ports';
+import { messageScope } from './identity';
+
+const jsonValue = (value: unknown): JsonValue => JSON.parse(JSON.stringify(value)) as JsonValue;
+export class VoiceInactive extends Error {
+  constructor() {
+    super('No active voice session in the destination conversation');
+  }
+  result(): VoiceInactiveError {
+    return { error: this.message, code: 'voice_inactive' };
+  }
+}
+
+/** Persist new notices, questions and their linked requests in the existing write order. */
+export class MessageCreation {
+  constructor(
+    private readonly ports: Pick<
+      MessageRuntimePorts<never>,
+      'store' | 'sessionId' | 'clock' | 'ids' | 'readVoiceStatus'
+    >,
+  ) {}
+  requireActive(input: NotifyInput | AskInput): void {
+    if (input.only_if_active && !this.ports.readVoiceStatus?.(this.ports.sessionId)?.active)
+      throw new VoiceInactive();
+  }
+  ask(input: AskInput, principal: string, taskId?: TaskId, standalone?: true): MessageId {
+    // A changed wait duration is a retry of the same question, not a second question.
+    const content = { ...input };
+    delete content.wait_seconds;
+    return this.ports.store.mutate(
+      messageScope(this.ports.store.session(this.ports.sessionId).folder, 'ask', principal),
+      input.idempotency_key,
+      JSON.stringify(content),
+      () => {
+        this.requireActive(input);
+        const requestId = parseId('req', this.ports.ids.next('req'));
+        return this.create(
+          {
+            type: 'ask',
+            sender: input.sender,
+            principal,
+            ...(taskId ? { taskId } : {}),
+            priority: 'pause',
+            text: input.question,
+            idempotency_key: input.idempotency_key,
+            options: input.options ?? [],
+            createdAt: this.ports.clock.now(),
+            requestId,
+            ...(standalone ? { standalone } : {}),
+            ...(input.only_if_active ? { only_if_active: true } : {}),
+            ...(input.expires_in === undefined
+              ? {}
+              : {
+                  expiresAt: new Date(
+                    Date.parse(this.ports.clock.now()) + input.expires_in * 1000,
+                  ).toISOString(),
+                }),
+          },
+          input,
+        );
+      },
+    );
+  }
+  create(details: MessageData, ask?: AskInput, transcript?: Partial<TranscriptInput>): MessageId {
+    const { store, sessionId } = this.ports;
+    const id = parseId('msg', this.ports.ids.next('msg'));
+    const sourceRef = store.modelHistory.sourceReference(sessionId, details.principal);
+    store.putRecord({
+      id,
+      sessionId,
+      state: 'queued',
+      data: jsonValue({
+        deliveryCallGen: store.voice.deliveryGeneration(sessionId),
+        ...details,
+        ...(sourceRef && { sourceRef }),
+      }),
+    });
+    store.transcript(sessionId, {
+      role: 'agent',
+      origin: 'agent',
+      text: details.text,
+      hearing: 'uncertain',
+      ...(details.requestId ? { requestId: details.requestId } : {}),
+      ...(details.taskId ? { taskId: details.taskId } : {}),
+      ...transcript,
+      messageId: id,
+    });
+    if (ask && details.requestId) {
+      const input: PendingInput = {
+        requestId: details.requestId,
+        source: details.sender,
+        correlationId: ask.idempotency_key,
+        kind: 'input',
+        question: details.text,
+        options: ask.options ?? [],
+        details: { messageId: id },
+        ...(details.taskId ? { relatedTaskId: details.taskId } : {}),
+        ...(details.expiresAt === undefined ? {} : { expiresAt: details.expiresAt }),
+      };
+      store.putRecord({
+        id: input.requestId,
+        sessionId,
+        kind: 'input',
+        state: 'open',
+        data: jsonValue({ input, answer: null, forward_failed: false }),
+      });
+    }
+    return id;
+  }
+}

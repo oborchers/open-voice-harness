@@ -1,4 +1,4 @@
-import type { MessageView, Task } from './contracts';
+import type { MessageView, Task } from '../contracts';
 
 export function requestId(view: MessageView): string | undefined {
   return (
