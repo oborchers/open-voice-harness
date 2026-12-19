@@ -27,7 +27,7 @@ type SettingsContext = {
   includeCatalog: CatalogRead;
 };
 
-async function publicSettings(
+export async function publicSettings(
   base: EffectiveConfig,
   config: EffectiveConfig,
   context: SettingsContext,

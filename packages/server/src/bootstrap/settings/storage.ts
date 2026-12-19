@@ -91,7 +91,12 @@ export function readBrowserGroups(path: string): BrowserGroups {
   }
 }
 
-function savedGroup<T>(name: string, value: unknown, parse: (value: unknown) => T, fallback: T): T {
+export function savedGroup<T>(
+  name: string,
+  value: unknown,
+  parse: (value: unknown) => T,
+  fallback: T,
+): T {
   if (value === undefined) return fallback;
   try {
     return parse(value);

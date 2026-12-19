@@ -4,7 +4,7 @@ import { validField } from '../adapter-profile';
 import type { LiveRegistry } from '../live-registry';
 import type { DefinitionMap, ModelList, Profile } from './types';
 
-async function validateChanges(
+export async function validateChanges(
   changes: [string, AdapterSettingsBlock][],
   definitions: DefinitionMap,
   listModels: ModelList,
