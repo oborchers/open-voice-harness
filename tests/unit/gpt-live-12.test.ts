@@ -43,7 +43,7 @@ for (const transport of ['websocket', 'webrtc'] as const) {
           f.peer.receive({ type: 'session.usage.updated', usage: { seconds: 60 } });
           expect(f.events.at(-1)).toMatchObject({ type: 'usage', seconds: 60, priceVersion });
           f.peer.receive({ type: 'session.closed', usage: { seconds: 61 } });
-          expect(f.events.findLast((event) => event.type === 'usage')).toMatchObject({
+          expect(f.events.filter((event) => event.type === 'usage').at(-1)).toMatchObject({
             seconds: 61,
             priceVersion,
             final: true,
