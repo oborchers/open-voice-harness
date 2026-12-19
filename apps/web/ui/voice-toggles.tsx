@@ -26,7 +26,11 @@ export function VoiceToggles({ preferences }: { preferences: LivePreferences }) 
   });
   if (fields.length === 0) return null;
   return (
-    <div className="divide-y divide-line border-t border-line" role="group" aria-label="Voice options">
+    <div
+      className="divide-y divide-line border-t border-line"
+      role="group"
+      aria-label="Voice options"
+    >
       {fields.map(({ key, field }) => (
         <SwitchRow
           key={key}
