@@ -44,7 +44,88 @@ async function shot(page: Page, name: string) {
   }
 }
 
-async function check(scheme: 'light' | 'dark', layout: (typeof layouts)[number]) {
+/** Force the resize notification to run before the queued native scroll event. */
+async function resizeWhileReading(page: Page) {
+  await viewport(page).evaluate(
+    (element) =>
+      new Promise<void>((done) => {
+        requestAnimationFrame(() => {
+          element.scrollTop = 0;
+          // Deliver a resize before the browser's next scroll event. This used to
+          // restore the end from stale follow state and hide the jump button.
+          element.style.paddingBottom = '1px';
+          requestAnimationFrame(() => done());
+        });
+      }),
+  );
+}
+
+async function atBottom(page: Page) {
+  await page.waitForFunction(() => {
+    const area = document.querySelector('.fade-top')!;
+    return (
+      area.scrollHeight > area.clientHeight &&
+      area.scrollHeight - area.scrollTop - area.clientHeight <= 1
+    );
+  });
+}
+
+/** A browser clamp after shrinking content must preserve following later growth. */
+async function clampAtEnd(page: Page, say: (index: number) => void) {
+  await viewport(page).evaluate((element) => {
+    element.style.paddingBottom = '120px';
+  });
+  await atBottom(page);
+  await viewport(page).evaluate((element) => {
+    element.style.paddingBottom = '0px';
+  });
+  await atBottom(page);
+  say(31);
+  await page.getByText('Entry 31.').waitFor({ state: 'attached' });
+  await atBottom(page);
+  expect(await jump(page).count()).toBe(0);
+}
+
+/** Native gestures run while live transcript entries keep changing the content height. */
+async function nativeGrowth(page: Page, say: (index: number) => void, input: 'mouse' | 'touch') {
+  const session = await page.context().newCDPSession(page);
+  const area = (await viewport(page).boundingBox())!;
+  let next = 32;
+  const timer = setInterval(() => say(next++), 100);
+  try {
+    await session.send('Input.synthesizeScrollGesture', {
+      x: area.x + area.width / 2,
+      y: area.y + area.height / 2,
+      yDistance: 500,
+      speed: 500,
+      gestureSourceType: input,
+      preventFling: true,
+    });
+    await jump(page).waitFor();
+  } finally {
+    clearInterval(timer);
+    await session.detach();
+  }
+  expect(next).toBeGreaterThan(32);
+  await page.getByText(`Entry ${next - 1}.`).waitFor({ state: 'attached' });
+  const reading = await scrollTop(page);
+  say(next);
+  await page.getByText(`Entry ${next}.`).waitFor({ state: 'attached' });
+  await page.evaluate(
+    () =>
+      new Promise<void>((done) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => done()));
+      }),
+  );
+  expect(await scrollTop(page)).toBe(reading);
+  expect(await jump(page).count()).toBe(1);
+}
+
+async function check(
+  scheme: 'light' | 'dark',
+  layout: (typeof layouts)[number],
+  input?: 'mouse' | 'touch',
+) {
   const home = mkdtempSync(join(tmpdir(), 'ovh-browser-jump-'));
   writeFileSync(join(home, 'config.toml'), config);
   const runtime = startTestRuntime(
@@ -56,6 +137,7 @@ async function check(scheme: 'light' | 'dark', layout: (typeof layouts)[number])
     const page = await browser.newPage({
       viewport: { width: layout.width, height: 844 },
       colorScheme: scheme,
+      hasTouch: input === 'touch',
     });
     page.setDefaultTimeout(7500);
     await page.addInitScript(simulatedMicrophone);
@@ -79,9 +161,7 @@ async function check(scheme: 'light' | 'dark', layout: (typeof layouts)[number])
     expect(await jump(page).count()).toBe(0);
 
     // Reading above shows it, and a new entry does not move the reader.
-    await viewport(page).evaluate((element) => {
-      element.scrollTop = 0;
-    });
+    await resizeWhileReading(page);
     await jump(page).waitFor();
     const reading = await scrollTop(page);
     say(30);
@@ -115,6 +195,8 @@ async function check(scheme: 'light' | 'dark', layout: (typeof layouts)[number])
     const last = (await page.getByText('Entry 30.').boundingBox())!;
     const area = (await viewport(page).boundingBox())!;
     expect(last.y + last.height).toBeLessThanOrEqual(area.y + area.height + 1);
+    await clampAtEnd(page, say);
+    if (input) await nativeGrowth(page, say, input);
   } finally {
     await browser.close();
     runtime.close();
@@ -128,3 +210,10 @@ for (const scheme of ['light', 'dark'] as const)
       () => check(scheme, layout),
       60_000,
     );
+
+for (const input of ['mouse', 'touch'] as const)
+  test(
+    `reading with ${input} stays above the end while a call transcript grows`,
+    () => check('light', layouts[0]!, input),
+    60_000,
+  );
