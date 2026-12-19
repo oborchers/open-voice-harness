@@ -4,7 +4,7 @@ import { FakeLive } from '@ovh/live';
 import { parseId } from '@ovh/core/contracts';
 import { VoiceIdle } from '../../packages/server/src/ingress/voice-idle';
 import { eventRetention } from '../../packages/server/src/bootstrap/retention';
-import { ToolCalls } from '../../packages/core/src/tool-calls';
+import { ToolCalls } from '../../packages/core/src/tool-call';
 import { database, harness } from './helpers';
 import { virtualTime } from './time';
 

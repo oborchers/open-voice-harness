@@ -75,15 +75,7 @@ const coreOwnership = [
     name: 'tool-call',
     rank: 5,
     folders: ['tool-call'],
-    files: [
-      'effect-execution.ts',
-      'effect-gate.ts',
-      'remote-mcp.ts',
-      'tool-calls.ts',
-      'tool-call-queries.ts',
-      'tool-call-transcript.ts',
-      'tool-call-ports.d.ts',
-    ],
+    files: [],
   },
   {
     name: 'message',

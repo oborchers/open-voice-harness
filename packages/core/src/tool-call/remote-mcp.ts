@@ -1,4 +1,4 @@
-import { parseId } from './contracts';
+import { parseId } from '../contracts';
 import type {
   Call,
   DatabasePort,
@@ -7,8 +7,8 @@ import type {
   SessionId,
   ToolCallData,
   UserTranscriptProof,
-} from './contracts';
-import { ToolCallData as validData } from './generated/validators.js';
+} from '../contracts';
+import { ToolCallData as validData } from '../generated/validators.js';
 
 const unfinished = "kind='call' AND state IN ('requested','running','waiting_input')";
 const open = `kind='call' AND json_extract(value,'$.data.remoteTask.state') IN ('dispatching','working','input_required')`;

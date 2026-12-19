@@ -1,4 +1,4 @@
-import { parseId } from './contracts';
+import { parseId } from '../contracts';
 import type {
   Call,
   ExternalEnvelope,
@@ -6,13 +6,9 @@ import type {
   JsonValue,
   SessionId,
   ToolCallData,
-} from './contracts';
-import { ToolCallData as validData } from './generated/validators.js';
-import type {
-  ToolCallStorePort,
-  OrphanCallStorePort,
-  TaskToolResultsPort,
-} from './tool-call-ports';
+} from '../contracts';
+import { ToolCallData as validData } from '../generated/validators.js';
+import type { ToolCallStorePort, OrphanCallStorePort, TaskToolResultsPort } from './ports';
 
 function interruptedState(state: Call['state']): 'cancelled' | 'unknown' | undefined {
   if (state === 'running') return 'unknown';
@@ -118,7 +114,7 @@ export class ToolCalls {
     this.store.putRecord(call);
     return true;
   }
-  interrupt(all = false, taskId?: import('./contracts').TaskId): void {
+  interrupt(all = false, taskId?: import('../contracts').TaskId): void {
     for (const call of this.store.interruptedCalls(this.sessionId, all, taskId)) {
       this.markInterrupted(call);
     }

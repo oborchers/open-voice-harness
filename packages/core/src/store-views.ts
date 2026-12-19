@@ -4,7 +4,7 @@ import { Conversations } from './conversations';
 import { InboxRows } from './inbox-rows';
 import { ModelHistory } from './model-history';
 import { MessageRouting } from './message-routing';
-import { ToolCallQueries } from './tool-call-queries';
+import { ToolCallQueries } from './tool-call';
 import { VoiceState } from './call';
 
 /** Composition retains the existing Store paths without upward domain imports. */
@@ -12,7 +12,7 @@ export function storeViews(
   db: DatabasePort,
   clock: Clock,
   digest: Digest,
-  records: Pick<Kernel, 'matchRecords'>,
+  records: Pick<Kernel, 'matchRecords' | 'transaction'>,
 ) {
   const inbox = new InboxRows(db);
   const modelHistory = new ModelHistory(db, digest, clock);

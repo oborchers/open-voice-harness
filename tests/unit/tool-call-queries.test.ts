@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { parseId } from '@ovh/core/contracts';
-import { ToolCalls } from '../../packages/core/src/tool-calls';
+import { ToolCalls } from '../../packages/core/src/tool-call';
 import { harness } from './helpers';
 
 test('unscoped interruption selects voice calls without a task and excludes typed calls', () => {

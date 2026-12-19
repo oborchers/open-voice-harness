@@ -1,4 +1,4 @@
-import type { Call, Record as StateRecord, SessionId, ToolCallData } from './contracts';
+import type { Call, Record as StateRecord, SessionId, ToolCallData } from '../contracts';
 
 export interface ToolCallStorePort {
   transaction<T>(work: () => T): T;

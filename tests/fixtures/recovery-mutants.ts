@@ -1,19 +1,19 @@
 // Load-time fault injection in disposable children only. Never edit production sources.
 const mutations: Record<string, { file: string; before: string; after: string }> = {
   'gate-running': {
-    file: 'core/src/effect-gate.ts',
+    file: 'core/src/tool-call/effect-gate.ts',
     before:
       "if (!this.journal.running(call, this.options.boundary.now()))\n" +
       "          throw new Error('Tool execution interrupted');",
     after: 'void call;',
   },
   journal: {
-    file: 'core/src/tool-calls.ts',
+    file: 'core/src/tool-call/calls.ts',
     before: 'data: structuredClone(input),',
     after: "data: { ...structuredClone(input), providerCallId: input.providerCallId + this.ids.next('call') },",
   },
   'call-recovery': {
-    file: 'core/src/tool-calls.ts',
+    file: 'core/src/tool-call/calls.ts',
     before: 'this.interrupt(true);',
     after: '/* startup recovery disabled */',
   },
