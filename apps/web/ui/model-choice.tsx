@@ -13,6 +13,7 @@ import {
 import { reasoningSettings } from './reasoning-controls';
 import { PanelField } from './panel-field';
 import { hasVoiceToggles, VoiceToggles } from './voice-toggles';
+import { hasVoiceChoices, VoiceChoices } from './voice-choices';
 import {
   hasTextChoice,
   pickerSelection,
@@ -132,7 +133,8 @@ export function ModelChoice({
     fixed,
     callLabel,
     hasMessages: hasTextChoice(selection),
-    hasCalls: callLabel !== undefined || hasVoiceToggles(preferences),
+    hasCalls:
+      callLabel !== undefined || hasVoiceToggles(preferences) || hasVoiceChoices(preferences),
   };
   const plain = plainText(preferences, direct, base);
   if (plain === null) return null;
@@ -297,7 +299,6 @@ function ModelMenu({
   ) : (
     reasoningSettings(preferences.settings) && <ReasoningPanel preferences={preferences} />
   );
-  const voice = <VoiceToggles preferences={preferences} inCall={inCall} />;
   return (
     <Popover.Root
       onOpenChange={(open) => {
@@ -331,7 +332,8 @@ function ModelMenu({
               open={() => setPicked('call')}
             >
               {calls}
-              {voice}
+              <VoiceChoices preferences={preferences} inCall={inCall} />
+              <VoiceToggles preferences={preferences} inCall={inCall} />
             </Section>
           )}
           {hasMessages && (
