@@ -1,3 +1,4 @@
+import { gptCallRejectedMessage } from '@ovh/live';
 import { diagnosticMessage, LiveConnectionRejected } from '@ovh/core/contracts';
 import { idleDefaults } from '@ovh/core';
 import { captureRelayOutput, type CaptureOptions } from './hearing-capture';
@@ -299,7 +300,7 @@ export type ProviderFailure =
 
 export function providerRejectionHint(resolved: ResolvedLive): string | undefined {
   if (resolved.billing?.adapter === 'gpt-live' && resolved.connection.model === 'gpt-live-1.2')
-    return 'OpenAI rejected the call. If your account has no access to GPT-Live 1.2, select GPT-Live 1.1 in Live settings.';
+    return gptCallRejectedMessage;
 }
 
 export function providerFailure(event: LiveEvent): ProviderFailure | undefined {

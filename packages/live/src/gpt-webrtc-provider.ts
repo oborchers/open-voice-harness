@@ -1,3 +1,4 @@
+import { gptCallRejectedMessage } from './gpt-capabilities';
 import type {
   GptForkWebRtcRequest,
   GptWebRtcSessionResponse,
@@ -84,9 +85,7 @@ async function mediaFailure(
   const cause = { type: 'http', status: response.status, message };
   return liveHttpRejected(response.status)
     ? new LiveConnectionRejected(
-        model === 'gpt-live-1.2'
-          ? 'OpenAI rejected the call. If your account has no access to GPT-Live 1.2, select GPT-Live 1.1 in Live settings.'
-          : 'WebRTC session creation rejected',
+        model === 'gpt-live-1.2' ? gptCallRejectedMessage : 'WebRTC session creation rejected',
         { cause },
       )
     : new Error('WebRTC session creation failed', { cause });

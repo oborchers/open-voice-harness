@@ -136,7 +136,7 @@ for (const [status, code, errorType] of [
   [401, 'invalid_api_key', 'authentication_error'],
 ] as const) {
   const advice =
-    'OpenAI rejected the call. If your account has no access to GPT-Live 1.2, select GPT-Live 1.1 in Live settings.';
+    'OpenAI rejected the call. Check Settings > API keys. If your account has no access to GPT-Live 1.2, select GPT-Live 1.1 in Settings > Models.';
   test(`WebSocket rejection ${status} gives conditional advice without a fallback`, async () => {
     const f = liveFixture('gpt-live', {
       model: 'gpt-live-1.2',

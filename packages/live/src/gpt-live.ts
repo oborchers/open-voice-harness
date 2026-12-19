@@ -30,7 +30,7 @@ import { Responses } from './responses';
 import { GptInput } from './gpt-input';
 import { GptEvents } from './gpt-events';
 import { startupAppends, startupContext } from './gpt-context';
-import { gptLiveCapabilities } from './gpt-capabilities';
+import { gptLiveCapabilities, gptCallRejectedMessage } from './gpt-capabilities';
 import { ClientDispatcher } from './client-dispatcher';
 import { GptAudioStream } from './gpt-audio-stream';
 import { GptRecording, socketForkStart } from './gpt-recording';
@@ -287,7 +287,7 @@ export class GptLive implements LiveAdapter {
     if (this.forked) code = 'fork_start_failed';
     const message =
       code === 'provider_rejected' && this.startupInput?.model === 'gpt-live-1.2'
-        ? 'OpenAI rejected the call. If your account has no access to GPT-Live 1.2, select GPT-Live 1.1 in Live settings.'
+        ? gptCallRejectedMessage
         : code;
     this.emit({ type: 'error', providerGen: this.generation, code, message, ...diagnostic });
   }
