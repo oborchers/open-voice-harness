@@ -17,9 +17,13 @@ registerDom();
 const { act } = await import('react');
 const { mountApp } = await import('../../apps/web/ui/mount');
 const { touchQuery } = await import('../../apps/web/platform/browser');
+const { webKitClipboard } = await import('../../apps/web/platform/paste');
 
 let unmount = () => {};
+let restoreNavigator = () => {};
 afterEach(async () => {
+  restoreNavigator();
+  restoreNavigator = () => {};
   sessionStorage.clear();
   await act(async () => {
     unmount();
@@ -86,6 +90,170 @@ async function choose(input: string, files: File[]) {
   Object.defineProperty(node, 'files', { configurable: true, value: files });
   await push(() => node.dispatchEvent(new Event('change', { bubbles: true })));
 }
+
+function webKit(read: (() => Promise<ClipboardItem[]>) | undefined) {
+  const navigator = document.defaultView!.navigator;
+  const properties = {
+    userAgent:
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile Safari/604.1',
+    vendor: 'Apple Computer, Inc.',
+    clipboard: { read },
+  };
+  const saved = Object.keys(properties).map(
+    (key) => [key, Object.getOwnPropertyDescriptor(navigator, key)] as const,
+  );
+  Object.entries(properties).forEach(([key, value]) =>
+    Object.defineProperty(navigator, key, { configurable: true, value }),
+  );
+  restoreNavigator = () =>
+    saved.forEach(([key, descriptor]) => {
+      if (descriptor) Object.defineProperty(navigator, key, descriptor);
+      else Reflect.deleteProperty(navigator, key);
+    });
+}
+const clipboardItems = (...texts: string[]) =>
+  texts.map<ClipboardItem>((text) => ({
+    types: ['text/plain'],
+    presentationStyle: 'unspecified',
+    getType: () => Promise.resolve(new Blob([text], { type: 'text/plain' })),
+  }));
+
+/** Model native textarea insertion, which Happy DOM does not implement. */
+async function nativePaste(text: string, files: File[] = []) {
+  const field = labelled<HTMLTextAreaElement>('Message');
+  const value =
+    field.value.slice(0, field.selectionStart) + text + field.value.slice(field.selectionEnd);
+  const paste = await fire(field, 'paste', 'clipboardData', transfer(files));
+  expect(paste.defaultPrevented).toBe(false);
+  await type('Message', value);
+}
+
+test('only Safari and iOS WebKit shells attempt multi-item clipboard reads', () => {
+  const probe = (userAgent: string, vendor = '', maxTouchPoints = 0) =>
+    webKitClipboard({ userAgent, vendor, maxTouchPoints });
+  expect(probe('iPhone AppleWebKit/605.1.15 CriOS/140')).toBe(true);
+  expect(probe('iPad AppleWebKit/605.1.15 FxiOS/140')).toBe(true);
+  expect(probe('Macintosh AppleWebKit/605.1.15 Safari/605', '', 5)).toBe(true);
+  expect(probe('Macintosh AppleWebKit/605.1.15 Safari/605', 'Apple Computer, Inc.')).toBe(true);
+  expect(probe('Macintosh AppleWebKit/537.36 Chrome/140', 'Google Inc.')).toBe(false);
+  expect(probe('Macintosh AppleWebKit/537.36 Chrome/140', 'Apple Computer, Inc.')).toBe(false);
+  expect(probe('Firefox/140', 'Apple Computer, Inc.')).toBe(false);
+  expect(probe('Android AppleWebKit/537.36 Chrome/140')).toBe(false);
+});
+
+test('WebKit starts reading during paste and completes three items with one newline between them', async () => {
+  let started = false;
+  webKit(() => {
+    started = true;
+    return Promise.resolve(clipboardItems('First\r\n', 'Second\n\n', '\nThird\n'));
+  });
+  const app = fakes();
+  await render(app);
+  const paste = await fire(labelled('Message'), 'paste', 'clipboardData', transfer([]));
+  expect(started).toBe(true);
+  expect(paste.defaultPrevented).toBe(false);
+  // The browser's first item stays visible until its own input event has happened.
+  expect(labelled<HTMLTextAreaElement>('Message').value).toBe('');
+  await type('Message', 'First\n');
+  expect(labelled<HTMLTextAreaElement>('Message').value).toBe('First\nSecond\nThird\n');
+  expect(labelled<HTMLTextAreaElement>('Message').selectionStart).toBe(19);
+  expect(app.sent).toEqual([]);
+});
+
+for (const mode of [
+  'single',
+  'denied',
+  'throws',
+  'missing',
+  'different',
+  'image-first',
+  'blob-error',
+] as const) {
+  test(`WebKit keeps the native paste without an error when clipboard recovery is ${mode}`, async () => {
+    webKit(
+      mode === 'missing'
+        ? undefined
+        : () => {
+            if (mode === 'denied') return Promise.reject(new Error('Denied'));
+            if (mode === 'throws') throw new Error('Unavailable');
+            if (mode === 'single') return Promise.resolve(clipboardItems('First'));
+            const items = clipboardItems(mode === 'different' ? 'Other' : 'First', 'Second');
+            if (mode === 'image-first') items[0] = { ...items[0]!, types: ['image/png'] };
+            if (mode === 'blob-error')
+              items[1]!.getType = () => Promise.reject(new Error('Unavailable'));
+            return Promise.resolve(items);
+          },
+    );
+    const app = fakes();
+    await render(app);
+    await nativePaste('First');
+    expect(labelled<HTMLTextAreaElement>('Message').value).toBe('First');
+    expect(document.querySelector('[role=alert]')).toBeNull();
+  });
+}
+
+for (const selection of [false, true]) {
+  test(`WebKit completes a paste ${selection ? 'over a selection' : 'in the middle of text'} at its original position`, async () => {
+    webKit(() => Promise.resolve(clipboardItems('First', 'Second', 'Third')));
+    await render(fakes());
+    await type('Message', 'Before replace After');
+    labelled<HTMLTextAreaElement>('Message').setSelectionRange(7, selection ? 14 : 7);
+    await nativePaste('First');
+    const expected = 'Before First\nSecond\nThird' + (selection ? ' After' : 'replace After');
+    const field = labelled<HTMLTextAreaElement>('Message');
+    expect(field.value).toBe(expected);
+    expect(field.selectionStart).toBe(25);
+    expect(field.selectionEnd).toBe(25);
+  });
+}
+
+for (const change of [
+  'typing',
+  'send',
+  'failed-send',
+  'conversation',
+  'conversation-and-back',
+] as const) {
+  test(`a late WebKit clipboard result cannot replace the draft after ${change}`, async () => {
+    const pending = Promise.withResolvers<ClipboardItem[]>();
+    webKit(() => pending.promise);
+    const app = fakes();
+    await render(app);
+    await click('Release notes');
+    await nativePaste('First');
+    expect(labelled<HTMLTextAreaElement>('Message').value).toBe('First');
+    if (change === 'typing') await type('Message', 'First typed');
+    if (change === 'failed-send') app.fail.add('send 2');
+    if (change === 'send' || change === 'failed-send') await click('Send');
+    if (change.startsWith('conversation')) await click('New conversation');
+    if (change === 'conversation-and-back') await click('Release notes');
+    pending.resolve(clipboardItems('First', 'Second', 'Third'));
+    await settle();
+    const expected =
+      change === 'typing'
+        ? 'First typed'
+        : change === 'failed-send' || change === 'conversation-and-back'
+          ? 'First'
+          : '';
+    expect(labelled<HTMLTextAreaElement>('Message').value).toBe(expected);
+    if (change === 'conversation') {
+      await click('Release notes');
+      expect(labelled<HTMLTextAreaElement>('Message').value).toBe('First');
+    }
+  });
+}
+
+test('WebKit recovery retains text together with a real image attachment', async () => {
+  webKit(() => Promise.resolve(clipboardItems('First', 'Second', 'Third')));
+  const app = fakes();
+  await render(app);
+  await click('Release notes');
+  await nativePaste('First', [file('chat.png', 'image/png')]);
+  expect(labelled<HTMLTextAreaElement>('Message').value).toBe('First\nSecond\nThird');
+  expect(labelled('Attachments').querySelector('img')!.getAttribute('alt')).toBe('chat.png');
+  await click('Send');
+  expect(app.sent).toEqual([{ text: 'First\nSecond\nThird', attachments: ['upl_1'] as never }]);
+});
 
 test('Enter sends typed text from the start page into a new conversation', async () => {
   const app = fakes();
@@ -303,6 +471,39 @@ test('files can be dropped on the conversation and pasted into the field', async
   expect(empty.defaultPrevented).toBe(false);
   await fire(field, 'paste', 'clipboardData', transfer([file('paste.png', 'image/png')]));
   expect(labelled('Attachments').querySelectorAll('li')).toHaveLength(2);
+});
+test('pasting text with an image keeps native text insertion and attaches the image', async () => {
+  const app = fakes();
+  await render(app);
+  await click('Release notes');
+  const text = 'First message\nSecond message\nLast message\n';
+  const paste = await fire(labelled('Message'), 'paste', 'clipboardData', {
+    ...transfer([file('chat.png', 'image/png')]),
+    getData: () => text,
+  });
+  // Cancelling paste discards the browser's text insertion, including text beside files.
+  expect(paste.defaultPrevented).toBe(false);
+  // Happy DOM does not perform native paste. Model the input event it produces.
+  await type('Message', text);
+  expect(app.sent).toEqual([]);
+  expect(labelled<HTMLTextAreaElement>('Message').value).toBe(text);
+  expect(labelled('Attachments').querySelector('img')!.getAttribute('alt')).toBe('chat.png');
+  await click('Send');
+  expect(app.sent).toEqual([{ text, attachments: ['upl_1'] as never }]);
+});
+test('a multiline text paste stays native and does not send at its line breaks', async () => {
+  const app = fakes();
+  await render(app);
+  const text = Array.from({ length: 15 }, (_, i) => `Invented message ${i + 1}`).join('\n') + '\n';
+  const paste = await fire(labelled('Message'), 'paste', 'clipboardData', {
+    ...transfer([], ['text/plain', 'text/html']),
+    getData: () => text,
+  });
+  expect(paste.defaultPrevented).toBe(false);
+  await type('Message', text);
+  expect(app.sent).toEqual([]);
+  await click('Send');
+  expect(app.sent).toEqual([{ text }]);
 });
 test('a touch device offers camera, photos and files behind the plus', async () => {
   const app = fakes([touchQuery]);

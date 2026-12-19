@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixed
+
+- Pasting text together with files now keeps both the text and the attachments. Text insertion keeps the browser's selection and undo behavior.
+- On WebKit, pasting multiple plain-text clipboard items now recovers the remaining items when the first matches the native paste and the draft stays unchanged. Unsupported or denied clipboard reads keep the native paste.
+
 ### Added
 
 - GPT-Live 1.2 is now the default for audio calls when no model was saved. Explicit GPT-Live 1.1 and 1 choices remain unchanged. Unavailable 1.2 sessions offer 1.1 without an automatic fallback. First-time setup explicitly saves 1.1 with a visible notice when the account lists 1.1 but not 1.2.
