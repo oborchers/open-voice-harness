@@ -1,5 +1,5 @@
 import { ArrowUp, Phone, Square, X } from 'lucide-react';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { recoverWebKitPaste } from '../platform/paste';
 import { AttachMenu } from './attach-menu';
 import type { RareAction } from './attach-menu';
@@ -50,6 +50,15 @@ function Field({
 }) {
   const field = useRef<HTMLTextAreaElement>(null);
   const pasted = useRef<ReturnType<typeof recoverWebKitPaste>>(undefined);
+  // A new width, such as a rotation or a side panel, can change what fits between the keys.
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const row = field.current?.closest<HTMLElement>('[data-row]');
+    if (!row || typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(() => setWidth(row.clientWidth));
+    watch.observe(row);
+    return () => watch.disconnect();
+  }, []);
   useLayoutEffect(() => {
     const node = field.current!;
     const row = node.closest<HTMLElement>('[data-row]');
@@ -63,7 +72,7 @@ function Field({
     // Keep the caret in view when the text grows at its end, such as after a paste.
     if (node.ownerDocument.activeElement === node && node.selectionStart === node.value.length)
       node.scrollTop = node.scrollHeight;
-  }, [draft.text, full, setFull]);
+  }, [draft.text, full, setFull, width]);
   return (
     <textarea
       ref={field}

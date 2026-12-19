@@ -130,9 +130,7 @@ test('long text scrolls inside the field by touch, the page stays, keys stay rea
       expect(wide.width).toBeGreaterThan(oneLine.width + 60);
 
       await field.fill(lines);
-      await field.evaluate((node: HTMLTextAreaElement) => {
-        node.scrollTop = node.scrollHeight;
-      });
+      // The text arrived at its end, so the caret line must already be in view.
       await expectUsable(page, size);
       const caret = await field.evaluate((node: HTMLTextAreaElement) => ({
         top: node.scrollTop,
