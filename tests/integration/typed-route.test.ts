@@ -155,7 +155,7 @@ test('a queued text-model request keeps its accepted route when a call starts be
     expect(f.turns.map((turn) => String(turn.task))).toEqual(['Long answer', 'Second request']);
     expect(
       f.voice.requests.filter((frame) => frame['type'] === 'session.instructions.append'),
-    ).toHaveLength(0);
+    ).toHaveLength(2);
   } finally {
     f.close();
   }
@@ -188,7 +188,7 @@ for (const replacement of [false, true]) {
       expect(f.turns).toHaveLength(1);
       expect(
         f.voice.requests.filter((frame) => frame['type'] === 'session.instructions.append'),
-      ).toHaveLength(0);
+      ).toHaveLength(replacement ? 1 : 0);
     } finally {
       f.close();
     }
@@ -237,7 +237,7 @@ for (const mode of ['responses', 'client']) {
         expect(f.spoken).toEqual(['Long answer']);
         const thinking = appends().filter((frame) => frame['type'] === 'session.thinking.append');
         const contributions = appends()
-          .filter((frame) => String(frame['content']).includes('assistantReply'))
+          .filter((frame) => frame['type'] === 'session.commentary.append')
           .map(
             (frame) =>
               JSON.parse(String(frame['content'])) as {
