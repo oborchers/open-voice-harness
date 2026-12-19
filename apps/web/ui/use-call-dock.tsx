@@ -57,11 +57,10 @@ function useReloadDeadline(ws: Workspace, reading: Reading, env: Ports['env']) {
   }, [waiting, expire, observedAt, ended, remaining, env]);
 }
 
-function useFittedWorkspace(fitted: boolean) {
+/** The workspace always follows the visible area, so an open phone keyboard never pushes the page. */
+function useFittedWorkspace() {
   const workspace = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    if (fitted && workspace.current) return fitVisualViewport(workspace.current);
-  }, [fitted]);
+  useLayoutEffect(() => (workspace.current ? fitVisualViewport(workspace.current) : undefined), []);
   return workspace;
 }
 
@@ -117,7 +116,7 @@ export function useCallDock({
   const costs = costWarningNotice(useCostWarnings(ports, authorized && !costSettingsOpen));
   const reported = activeCall.call;
   const fitted = ws.calling || !!reported;
-  const workspace = useFittedWorkspace(fitted);
+  const workspace = useFittedWorkspace();
   const local = ws.calling && !!reported && reported.conversationId === ws.live;
   const open = (id: string) => {
     ws.open(id);

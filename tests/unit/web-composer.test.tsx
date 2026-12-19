@@ -74,6 +74,16 @@ const press = (name: string, shiftKey = false) =>
       new KeyboardEvent('keydown', { key: 'Enter', shiftKey, bubbles: true, cancelable: true }),
     ),
   );
+const enter = async (init: KeyboardEventInit = {}) => {
+  const event = new KeyboardEvent('keydown', {
+    key: 'Enter',
+    bubbles: true,
+    cancelable: true,
+    ...init,
+  });
+  await push(() => labelled('Message').dispatchEvent(event));
+  return event;
+};
 const file = (name: string, mediaType: string, size = 3) =>
   new File(['x'.repeat(size)], name, { type: mediaType });
 function transfer(files: File[], types = ['Files']) {
@@ -933,4 +943,137 @@ test('a sent typed status is refreshed until the provider acknowledges delivery'
   app.log.length = 0;
   await push(() => app.events().snapshot(snapshot(2)));
   expect(app.log).not.toContain('message 2 txt_9');
+});
+
+test('on a desktop Enter sends, Shift+Enter adds a line, Cmd or Ctrl with Enter send too', async () => {
+  const app = fakes();
+  await render(app);
+  expect(labelled('Message').getAttribute('enterkeyhint')).toBe('send');
+  await type('Message', 'one');
+  expect((await enter({ shiftKey: true })).defaultPrevented).toBe(false);
+  expect(app.sent).toEqual([]);
+  expect((await enter()).defaultPrevented).toBe(true);
+  expect(app.sent).toEqual([{ text: 'one' }]);
+  await type('Message', 'two');
+  await enter({ ctrlKey: true });
+  await type('Message', 'three');
+  await enter({ metaKey: true });
+  expect(app.sent.map((sent) => sent.text)).toEqual(['one', 'two', 'three']);
+});
+
+test('on touch Return adds a line and only Cmd or Ctrl with Return, or the arrow, sends', async () => {
+  const app = fakes([touchQuery]);
+  await render(app);
+  expect(labelled('Message').getAttribute('enterkeyhint')).toBe('enter');
+  await type('Message', 'one');
+  expect((await enter()).defaultPrevented).toBe(false);
+  expect((await enter({ shiftKey: true })).defaultPrevented).toBe(false);
+  expect(app.sent).toEqual([]);
+  expect((await enter({ metaKey: true })).defaultPrevented).toBe(true);
+  expect(app.sent).toEqual([{ text: 'one' }]);
+  await type('Message', 'two');
+  await enter({ ctrlKey: true });
+  await type('Message', 'three');
+  await click('Send');
+  expect(app.sent.map((sent) => sent.text)).toEqual(['one', 'two', 'three']);
+});
+
+test('composition and dictated line breaks never send, on a desktop and on touch', async () => {
+  for (const queries of [[], [touchQuery]]) {
+    const app = fakes(queries);
+    await render(app);
+    await type('Message', 'に');
+    expect((await enter({ isComposing: true })).defaultPrevented).toBe(false);
+    expect((await enter({ isComposing: true, metaKey: true })).defaultPrevented).toBe(false);
+    // Dictation inserts its line breaks as input, never as a key press.
+    await type('Message', 'First line\nSecond line\n\nThird');
+    expect(app.sent).toEqual([]);
+    await click('Send');
+    expect(app.sent).toEqual([{ text: 'First line\nSecond line\n\nThird' }]);
+    await act(async () => {
+      unmount();
+      await Promise.resolve();
+    });
+  }
+});
+
+test('while a reply runs the one key is Send with a draft and Stop without, and a double tap cannot hit Stop', async () => {
+  const app = fakes([touchQuery]);
+  await render(app);
+  await click('Start conversation');
+  await push(() =>
+    app.events().event(
+      spoken({
+        ...entry(1, 5, 'user', 'Question'),
+        origin: 'typed',
+        typedMessageId: 'txt_1' as never,
+      }),
+    ),
+  );
+  await push(() =>
+    app.events().event({
+      type: 'conversation.message',
+      sessionId: session(1),
+      data: { id: 'txt_1', conversationId: conversationId(1), state: 'running' },
+    } as never),
+  );
+  expect(named('Stop message')).toBeDefined();
+  expect(named('Send')).toBeUndefined();
+  await type('Message', 'Next thought');
+  expect(named('Stop message')).toBeUndefined();
+  expect(named('Send')).toBeDefined();
+  await enter();
+  expect(app.sent.map((sent) => sent.text)).not.toContain('Next thought');
+  await click('Send');
+  expect(app.sent.map((sent) => sent.text)).toContain('Next thought');
+  // The field is empty again, so Stop takes the place, but not for the first moments.
+  expect(named('Send')).toBeUndefined();
+  await click('Stop message');
+  expect(app.log).not.toContain('cancel message 1 txt_1');
+  await act(() => Bun.sleep(450));
+  await click('Stop message');
+  expect(app.log).toContain('cancel message 1 txt_1');
+});
+
+test('Clear text empties only the text, keeps files and focus, and Undo brings text and caret back', async () => {
+  const app = fakes();
+  const timers: Array<() => void> = [];
+  const later = app.env.later.bind(app.env);
+  app.env.later = (work, milliseconds) => {
+    if (milliseconds !== 10_000) return later(work, milliseconds);
+    timers.push(work);
+    return () => {};
+  };
+  await render(app);
+  const field = labelled<HTMLTextAreaElement>('Message');
+  // One line has no clear key; a line break moves the keys into their own row and offers it.
+  await type('Message', 'single line');
+  expect(named('Clear text')).toBeUndefined();
+  const text = 'First line\nSecond line\nThird line';
+  await choose('Choose files', [file('a.png', 'image/png')]);
+  await type('Message', text);
+  field.focus();
+  field.setSelectionRange(5, 12);
+  await click('Clear text');
+  expect(field.value).toBe('');
+  expect(labelled('Attachments').querySelectorAll('li')).toHaveLength(1);
+  expect(document.activeElement).toBe(field);
+  expect(named('Clear text')).toBeUndefined();
+  await click('Undo clear');
+  expect(field.value).toBe(text);
+  expect([field.selectionStart, field.selectionEnd]).toEqual([5, 12]);
+  expect(named('Undo clear')).toBeUndefined();
+  expect(named('Clear text')).toBeDefined();
+
+  // The undo ends with the next input, with the time, and with a send.
+  await click('Clear text');
+  expect(named('Undo clear')).toBeDefined();
+  await type('Message', 'new');
+  expect(named('Undo clear')).toBeUndefined();
+  await type('Message', text);
+  await click('Clear text');
+  expect(named('Undo clear')).toBeDefined();
+  await push(() => timers.at(-1)!());
+  expect(named('Undo clear')).toBeUndefined();
+  expect(field.value).toBe('');
 });

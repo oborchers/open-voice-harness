@@ -1,5 +1,5 @@
 import { ArrowUp, Phone, Square, X } from 'lucide-react';
-import { useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { recoverWebKitPaste } from '../platform/paste';
 import { AttachMenu } from './attach-menu';
 import type { RareAction } from './attach-menu';
@@ -10,6 +10,9 @@ import { cn } from './cn';
 import { DraftFiles } from './draft-files';
 import type { LivePreferences } from './live-preferences';
 import type { Draft } from './use-draft';
+import { lineMeasure, narrowWidth, needsFullWidth } from './field-lines';
+import { ClearKey, useClearUndo } from './composer-clear';
+import type { ClearUndo } from './composer-clear';
 
 export interface ComposerProps {
   /** The agent question that the field currently answers. */
@@ -17,6 +20,8 @@ export interface ComposerProps {
   inCall: boolean;
   draft: Draft;
   touch: boolean;
+  /** Runs work after a delay and returns the way to cancel it. */
+  later: (work: () => void, milliseconds?: number) => () => void;
   livePreferences?: LivePreferences;
   stopMessage?: () => void;
   /** Starts a call from the phone key in the field, offered while no call runs. */
@@ -29,25 +34,49 @@ export interface ComposerProps {
   actions?: RareAction[];
 }
 
-/** The field spans the full width of the composer and grows with the text. */
+/** The field grows with the text up to 38% of the visible height, then it scrolls in itself. */
 function Field({
   draft,
   disabled,
   placeholder,
   sendDisabled,
+  touch,
+  full,
+  setFull,
 }: {
   draft: Draft;
   disabled: boolean;
   placeholder: string;
   sendDisabled: boolean;
+  touch: boolean;
+  full: boolean;
+  setFull: (full: boolean) => void;
 }) {
   const field = useRef<HTMLTextAreaElement>(null);
   const pasted = useRef<ReturnType<typeof recoverWebKitPaste>>(undefined);
+  // A new width, such as a rotation or a side panel, can change what fits between the keys.
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const row = field.current?.closest<HTMLElement>('[data-row]');
+    if (!row || typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(() => setWidth(row.clientWidth));
+    watch.observe(row);
+    return () => watch.disconnect();
+  }, []);
   useLayoutEffect(() => {
     const node = field.current!;
+    const row = node.closest<HTMLElement>('[data-row]');
+    if (row) {
+      const wide = needsFullWidth(draft.text, narrowWidth(row, 24), lineMeasure(node));
+      if (wide !== full) setFull(wide);
+    }
+    // The height follows the text; the CSS maximum follows the visible height, then the field scrolls.
     node.style.height = 'auto';
-    node.style.height = `${Math.min(node.scrollHeight, 160)}px`;
-  }, [draft.text]);
+    node.style.height = `${node.scrollHeight}px`;
+    // Keep the caret in view when the text grows at its end, such as after a paste.
+    if (node.ownerDocument.activeElement === node && node.selectionStart === node.value.length)
+      node.scrollTop = node.scrollHeight;
+  }, [draft.text, full, setFull, width]);
   return (
     <textarea
       ref={field}
@@ -70,12 +99,15 @@ function Field({
         // An image may be a text preview, but dropping it could discard a real attachment.
         draft.add(files);
       }}
+      enterKeyHint={touch ? 'enter' : 'send'}
       onKeyDown={(event) => {
-        if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
+        if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+        // Cmd or Ctrl with Enter sends everywhere. Plain Enter sends on a desktop and adds a line on touch.
+        if (!(event.metaKey || event.ctrlKey || (!touch && !event.shiftKey))) return;
         event.preventDefault();
         if (!sendDisabled) draft.send();
       }}
-      className="block max-h-40 min-h-11 w-full min-w-0 resize-none bg-transparent px-3 py-2.5 text-base text-ink outline-none placeholder:text-muted disabled:opacity-50"
+      className="block max-h-[calc(var(--visible-height,100dvh)*0.38)] min-h-11 w-full overscroll-contain min-w-0 resize-none bg-transparent px-3 py-2.5 text-base text-ink outline-none placeholder:text-muted disabled:opacity-50"
     />
   );
 }
@@ -166,7 +198,10 @@ function LostFiles({ draft }: { draft: Draft }) {
   );
 }
 
-/** The one action on the right: stop a running reply, send, or start a call. Same place always. */
+/**
+ * The one action on the right, always in the same place: send when there is a draft, also while a
+ * reply runs (the server queues it), otherwise stop a running reply, start a call or an inactive send.
+ */
 function EndAction({
   composer,
   content,
@@ -177,16 +212,30 @@ function EndAction({
   sendDisabled: boolean;
 }) {
   const { draft, stopMessage, start, inCall, busy = false } = composer;
-  if (stopMessage)
-    return (
-      <IconButton label="Stop message" variant="primary" onClick={stopMessage}>
-        <Square className="size-4 fill-current" />
-      </IconButton>
-    );
+  // A double tap on Send must not hit the Stop key that takes its place a moment later.
+  const guard = useRef(0);
+  const wasSend = useRef(false);
+  const stopShown = !content && !!stopMessage;
+  useEffect(() => {
+    if (stopShown && wasSend.current) guard.current = Date.now() + 400;
+    wasSend.current = content;
+  }, [stopShown, content]);
   if (content)
     return (
       <IconButton label="Send" variant="primary" onClick={draft.send} disabled={sendDisabled}>
         <ArrowUp className="size-5" />
+      </IconButton>
+    );
+  if (stopMessage)
+    return (
+      <IconButton
+        label="Stop message"
+        variant="primary"
+        onClick={() => {
+          if (Date.now() >= guard.current) stopMessage();
+        }}
+      >
+        <Square className="size-4 fill-current" />
       </IconButton>
     );
   if (!inCall && start)
@@ -215,23 +264,49 @@ function sendBlocked(composer: ComposerProps, blocked: boolean) {
   );
 }
 
-/** The input row: attach, field, model icon and the one action on the right. */
-function InputRow({
+/** The model icon, placed with the keys. */
+function ModelKey({
   composer,
-  noAttachments,
   direct,
-  sendDisabled,
+  full,
+  lead,
 }: {
+  composer: ComposerProps;
+  direct: boolean;
+  full: boolean;
+  /** The first key on the right takes the free space before it. */
+  lead: boolean;
+}) {
+  const { draft, busy = false, inCall, bare, livePreferences } = composer;
+  return (
+    <div data-key className={cn(full && 'order-3', full && lead && 'ml-auto')}>
+      <ModelChoice
+        preferences={livePreferences!}
+        inCall={inCall}
+        direct={direct}
+        home={!!bare}
+        files={!!draft.files.length}
+        text={!!draft.text.trim()}
+        disabled={busy || draft.sending}
+      />
+    </div>
+  );
+}
+
+type KeyProps = {
   composer: ComposerProps;
   noAttachments: boolean;
   direct: boolean;
   sendDisabled: boolean;
-}) {
-  const { draft, busy = false, touch, asked, inCall, bare, livePreferences, actions } = composer;
-  const placeholder = asked ? 'Answer the agent' : direct ? 'Write to the call' : 'Message';
-  const content = !!draft.text.trim() || !!draft.files.length;
+  full: boolean;
+  clearing: ClearUndo;
+};
+
+/** The attach key on the left. */
+function AttachKey({ composer, noAttachments, full }: KeyProps) {
+  const { draft, busy = false, touch, asked, actions } = composer;
   return (
-    <div className="flex items-end gap-1">
+    <div data-key className={cn(full && 'order-2')}>
       <AttachMenu
         touch={touch}
         accept={draft.accept}
@@ -239,26 +314,67 @@ function InputRow({
         add={draft.add}
         {...(actions ? { actions } : {})}
       />
-      <div className="min-w-0 flex-1">
+    </div>
+  );
+}
+
+/** The keys on the right: clear or undo, the model icon and the one action. */
+function EndKeys({ composer, direct, sendDisabled, full, clearing }: KeyProps) {
+  const { draft, busy = false, asked, livePreferences } = composer;
+  const model = !!livePreferences && !asked;
+  const content = !!draft.text.trim() || !!draft.files.length;
+  const clearKey = clearing.undoable || (full && !!draft.text);
+  return (
+    <>
+      {clearKey && (
+        <div data-key className={cn(full && 'order-3 ml-auto')}>
+          <ClearKey
+            clearing={clearing}
+            text={!!draft.text}
+            wide={full}
+            disabled={busy || draft.sending}
+          />
+        </div>
+      )}
+      {model && <ModelKey composer={composer} direct={direct} full={full} lead={!clearKey} />}
+      <div data-key className={cn(full && 'order-4', full && !model && !clearKey && 'ml-auto')}>
+        <EndAction composer={composer} content={content} sendDisabled={sendDisabled} />
+      </div>
+    </>
+  );
+}
+
+/**
+ * The input row: attach, field, model icon and the one action on the right. One line sits between
+ * the keys. Longer text takes the whole width and the keys wait in a row below, in the same elements.
+ */
+function InputRow(props: {
+  composer: ComposerProps;
+  noAttachments: boolean;
+  direct: boolean;
+  sendDisabled: boolean;
+}) {
+  const { composer, direct, sendDisabled } = props;
+  const { draft, busy = false, asked } = composer;
+  const placeholder = asked ? 'Answer the agent' : direct ? 'Write to the call' : 'Message';
+  const [full, setFull] = useState(false);
+  const row = useRef<HTMLDivElement>(null);
+  const clearing = useClearUndo(draft, row, composer.later);
+  return (
+    <div ref={row} data-row className="flex flex-wrap items-end gap-x-1">
+      <AttachKey {...props} full={full} clearing={clearing} />
+      <div className={cn('min-w-0', full ? 'order-1 w-full' : 'flex-1')}>
         <Field
           draft={draft}
           disabled={busy}
           placeholder={placeholder}
           sendDisabled={sendDisabled}
+          touch={composer.touch}
+          full={full}
+          setFull={setFull}
         />
       </div>
-      {livePreferences && !asked && (
-        <ModelChoice
-          preferences={livePreferences}
-          inCall={inCall}
-          direct={direct}
-          home={!!bare}
-          files={!!draft.files.length}
-          text={!!draft.text.trim()}
-          disabled={busy || draft.sending}
-        />
-      )}
-      <EndAction composer={composer} content={content} sendDisabled={sendDisabled} />
+      <EndKeys {...props} full={full} clearing={clearing} />
     </div>
   );
 }

@@ -92,7 +92,10 @@ test('the composer is one row, send stays right at the end of the field and the 
       expect(text.width).toBeGreaterThan(frame.width - 4 * 44 - 24);
       expect(send.x + send.width).toBeGreaterThan(frame.x + frame.width - 16);
       expect(send.x).toBeGreaterThan(plus.x);
-      expect(Math.abs(send.y + send.height - (text.y + text.height))).toBeLessThan(16);
+      // Several lines: the field takes the width and the keys wait in a row below it.
+      expect(text.width).toBeGreaterThan(frame.width - 24);
+      expect(send.y).toBeGreaterThanOrEqual(text.y + text.height - 1);
+      expect(plus.y).toBeGreaterThanOrEqual(text.y + text.height - 1);
       await shot(page, `home-long-${tag}.png`);
       const tall = (await field.boundingBox())!;
       await field.fill('Hi');
@@ -115,7 +118,7 @@ test('the composer is one row, send stays right at the end of the field and the 
       await page.keyboard.press('Escape');
 
       await field.fill('');
-      await page.getByRole('button', { name: 'Start conversation', exact: true }).click();
+      await page.getByRole('button', { name: 'Start call', exact: true }).click();
       await page.getByText('Listening', { exact: true }).waitFor();
       expect(await field.getAttribute('placeholder')).toBe('Write to the call');
       await shot(page, `call-typing-${tag}.png`);

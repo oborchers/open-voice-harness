@@ -134,10 +134,21 @@
   }
 }
 
-.call-workspace {
-  container: call-workspace / size;
+/* The workspace is always fitted to the visible area, so the notch insets apply with and without a call. */
+.workspace-box {
+  container: workspace-box / size;
   padding-top: env(safe-area-inset-top);
   padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+}
+.call-workspace {
+  container: call-workspace workspace-box / size;
+}
+
+/* The start page gives its room to the field while a phone keyboard is open. */
+@container workspace-box (max-height: 32.5rem) {
+  .home-hero {
+    display: none;
+  }
 }
 
 /* The call dock: the buttons of a call, under the history. */
@@ -342,11 +353,13 @@
   .call-dock-cap {
     display: none;
   }
+  /* The history keeps its room: four lines, then the field scrolls in itself. */
   .dock-stack:has(.call-dock) textarea {
-    max-height: 3rem;
+    max-height: 6rem;
   }
   .dock-stack:has(.call-dock) .composer {
     padding-top: 0.25rem;
+    padding-bottom: max(0.25rem, env(safe-area-inset-bottom));
   }
   .call-dock {
     padding-bottom: 0.25rem;
@@ -371,6 +384,7 @@
   }
   .dock-stack:has(.call-dock) .composer {
     padding-top: 0.25rem;
+    padding-bottom: max(0.25rem, env(safe-area-inset-bottom));
   }
   .call-dock {
     padding-bottom: max(0.25rem, env(safe-area-inset-bottom));

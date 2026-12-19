@@ -110,6 +110,7 @@ export function Content(props: ContentProps) {
     actions: rareActions(panels, Boolean(auth && auth !== 'signed-out' && !ws.signInRequired)),
     ...(asked ? { asked } : {}),
     touch: useMedia(ports, touchQuery),
+    later: ports.env.later,
     livePreferences,
   };
   if (!setupPanel && ((ws.unavailable && !ws.target) || ws.signInNeeded))
