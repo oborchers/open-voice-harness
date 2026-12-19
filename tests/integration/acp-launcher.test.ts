@@ -1,5 +1,5 @@
 import { agentLaunchEnvironment } from '@ovh/live';
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, basename } from 'node:path';
@@ -7,6 +7,9 @@ import { startTestRuntime as start } from '../fixtures/runtime';
 import { taskText } from '@ovh/core';
 import { AgentProcesses } from '../../packages/server/src/platform/agent-process';
 import { parseId } from '@ovh/core/contracts';
+import { clock } from '../../packages/server/src/platform/runtime';
+import { scheduler } from '../../packages/server/src/platform/provider';
+import { virtualTime } from '../unit/time';
 
 // Synthetic values only. Assert presence instead of printing environment values.
 test('generic launch uses PATH, preserves argv and inherits only selected extra environment names', async () => {
@@ -97,6 +100,11 @@ args=${JSON.stringify([resolve('tests/fixtures/acp-generic.mjs')])}
 `,
     );
     const runtime = start({ cwd: root, home, port: 0 });
+    const time = virtualTime();
+    const wall = spyOn(clock, 'now').mockImplementation(time.clock.now);
+    const timers = spyOn(scheduler, 'after').mockImplementation((ms, work) =>
+      time.scheduler.after(ms, work),
+    );
     let asked: () => void = () => {};
     const pending = new Promise<void>((done) => {
       asked = done;
@@ -109,9 +117,9 @@ args=${JSON.stringify([resolve('tests/fixtures/acp-generic.mjs')])}
       expect(runtime.agents.result(task.taskId).state).toBe('waiting_input');
       const request = runtime.inputs.list()[0]!;
       expect(request.options.map((o) => o.id)).toEqual(['read-once', 'no-read']);
-      if (outcome === 'declined')
-        await runtime.inputs.answer({ requestId: request.requestId, outcome });
-      const result = await new Promise<string>((done) => {
+      expect(Date.parse(request.expiresAt!) - Date.parse(clock.now())).toBe(100);
+      // Subscribe before answering or advancing the expiry timer.
+      const completed = new Promise<string>((done) => {
         const unsubscribe = runtime.store.subscribe((event) => {
           if (
             event.type === 'record.changed' &&
@@ -122,10 +130,20 @@ args=${JSON.stringify([resolve('tests/fixtures/acp-generic.mjs')])}
           }
         });
       });
-      expect(result).toBe(outcome === 'declined' ? 'declined:no-read' : 'cancelled');
+      if (outcome === 'declined')
+        await runtime.inputs.answer({ requestId: request.requestId, outcome });
+      else {
+        time.advance(99);
+        expect(runtime.inputs.list()).toHaveLength(1);
+        expect(runtime.agents.result(task.taskId).state).toBe('waiting_input');
+        time.advance(1);
+      }
+      expect(await completed).toBe(outcome === 'declined' ? 'declined:no-read' : 'cancelled');
     } finally {
       stop();
       runtime.close();
+      timers.mockRestore();
+      wall.mockRestore();
       rmSync(root, { recursive: true, force: true });
     }
   });

@@ -29,6 +29,7 @@ export interface ServerOptions {
   omitStructured?: boolean;
   ttlMs?: number;
   refuseCancel?: boolean;
+  inputPollIntervalMs?: number;
   /** Give every tools/call its own task ID, suffixed with the call count. */
   distinctTasks?: boolean;
   immediate?: boolean;
@@ -69,7 +70,11 @@ export function taskServer(options: ServerOptions = {}) {
       const error = (code: number, message: string) =>
         Response.json({ jsonrpc: '2.0', id, error: { code, message } });
       const syncTool = options.syncTool?.();
-      requests.push({ method, at: Date.now(), ...(method === 'tasks/get' && { state }) });
+      requests.push({
+        method,
+        at: options.now ? Date.parse(options.now()) : Date.now(),
+        ...(method === 'tasks/get' && { state }),
+      });
       if (['tools/call', 'tasks/get', 'tasks/cancel'].includes(method))
         metas.push({
           method,
@@ -174,7 +179,11 @@ export function taskServer(options: ServerOptions = {}) {
           error: { code: -32000, message: 'The other session is offline.' },
         });
       if (state === 'input_required')
-        return success({ ...task, inputRequests: {}, pollIntervalMs: 180 });
+        return success({
+          ...task,
+          inputRequests: {},
+          pollIntervalMs: options.inputPollIntervalMs ?? 180,
+        });
       if (state === 'completed')
         return success({
           ...task,
