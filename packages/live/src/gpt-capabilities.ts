@@ -4,7 +4,7 @@ import { gptStartupInstructionBudget } from './instruction-budget';
 export const gptCallRejectedMessage =
   'OpenAI rejected the call. Check Settings > API keys. If your account has no access to GPT-Live 1.2, select GPT-Live 1.1 in Settings > Models.';
 
-export const pricedGptModel = 'gpt-live-1.1';
+const pricedGptModel = 'gpt-live-1.1';
 export const gptLiveTransports = ['webrtc', 'websocket'] as const;
 // Models documented for the Live Sessions endpoint, including its sideband.
 // Both transports support Responses session.update on these models.
