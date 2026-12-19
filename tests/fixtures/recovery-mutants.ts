@@ -40,7 +40,7 @@ const mutations: Record<string, { file: string; before: string; after: string }>
     after: 'this.pending = false; /* bridge disabled */',
   },
   'oidc-revocation': {
-    file: 'core/src/browser-sessions.ts',
+    file: 'core/src/access/sessions.ts',
     before: "this.db\n      .query('DELETE FROM browser_sessions WHERE context=? AND claim=? AND value=?')\n      .run(context, claim, value);",
     after: '/* durable logout disabled */',
   },

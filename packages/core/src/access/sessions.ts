@@ -1,4 +1,4 @@
-import type { DatabasePort, Digest } from './contracts';
+import type { DatabasePort, Digest } from '../contracts';
 
 export interface BrowserSession {
   context: string;

@@ -1,4 +1,4 @@
-import type { DatabasePort, Digest, Identity } from './contracts';
+import type { DatabasePort, Digest, Identity } from '../contracts';
 
 interface TokenEntry {
   id: string;
