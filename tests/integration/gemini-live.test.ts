@@ -93,6 +93,7 @@ test('Gemini example profile connects through local Gemini socket, clears playba
     reads = 0;
   let audioReceived!: () => void;
   const toolResponse = Promise.withResolvers<unknown>();
+  const answerReceived = Promise.withResolvers<void>();
   const received = new Promise<void>((resolve) => {
     audioReceived = resolve;
   });
@@ -115,8 +116,17 @@ test('Gemini example profile connects through local Gemini socket, clears playba
           ws.send(new TextEncoder().encode(JSON.stringify({ setupComplete: {} })));
         const realtime = value['realtimeInput'] as { text?: string; audio?: unknown } | undefined;
         if (realtime?.text) typedReply(ws);
-        if ((value['clientContent'] as { turnComplete?: boolean } | undefined)?.turnComplete)
-          typedReply(ws);
+        const content = value['clientContent'] as
+          | { turns?: { role?: string; parts?: { text?: string }[] }[]; turnComplete?: boolean }
+          | undefined;
+        if (
+          content?.turns?.some(
+            (turn) =>
+              turn.role === 'model' && turn.parts?.some((part) => part.text === 'Datei gelesen.'),
+          )
+        )
+          answerReceived.resolve();
+        if (content?.turnComplete) typedReply(ws);
         if (realtime?.audio) audioReceived();
         if (value['toolResponse']) toolResponse.resolve(value['toolResponse']);
       },
@@ -341,6 +351,8 @@ test('Gemini example profile connects through local Gemini socket, clears playba
       JSON.stringify({ serverContent: { turnComplete: true, interactionStatus: 'IDLE' } }),
     );
     expect(await sent).toMatchObject({ mode: 'silent', ids: [`${withFile.id}_answer`] });
+    // injectSent observes our socket write, not receipt on the independent provider socket.
+    await answerReceived.promise;
     const batches = requests.slice(requests.indexOf(restoration[0]!) + 1).flatMap((r) =>
       r['clientContent']
         ? [
