@@ -52,6 +52,7 @@ class TelemetryExporter {
   private readonly endpoint: string | undefined;
   private readonly queue: Entry[] = [];
   private readonly counts = { exported: 0, dropped: 0, failed: 0, rejected: 0 };
+  private lastFailure: { signal: TelemetrySignal; cause: string } | undefined;
   private queuedBytes = 0;
   private active: AbortController | undefined;
   private inFlightBytes = 0;
@@ -74,7 +75,9 @@ class TelemetryExporter {
     if (!this.dirty) return;
     this.dirty = false;
     const diagnostic = this.ports.diagnostic ?? ((value: string) => console.warn(value));
-    diagnostic(`OVH telemetry losses ${JSON.stringify(this.counts)}`);
+    diagnostic(
+      `OVH telemetry losses ${JSON.stringify({ ...this.counts, lastFailure: this.lastFailure })}`,
+    );
   }
   private schedule() {
     if (this.scheduled || this.active || this.closed || !this.endpoint || !this.queue.length)
@@ -109,9 +112,11 @@ class TelemetryExporter {
       () => controller.abort(),
       this.ports.deadlineMs ?? telemetryLimits.deadlineMs,
     );
+    let cause = 'credentials';
     try {
       const headers = await abortableCredentials(this.headers(), controller.signal);
       controller.signal.throwIfAborted();
+      cause = 'network';
       const response = await (this.ports.fetch ?? fetch)(`${this.endpoint}/v1/${signal}`, {
         method: 'POST',
         headers,
@@ -119,11 +124,16 @@ class TelemetryExporter {
         signal: controller.signal,
         redirect: 'manual',
       });
+      cause = response.status === 200 ? 'invalid_response' : `http_${response.status}`;
       const rejected = await readResponse(response, signal, batch.length);
       this.counts.rejected += rejected;
       this.counts.exported += batch.length - rejected;
       this.dirty ||= rejected > 0;
     } catch {
+      this.lastFailure = {
+        signal,
+        cause: controller.signal.aborted ? (this.closed ? 'shutdown' : 'deadline') : cause,
+      };
       this.counts.failed += batch.length;
       this.dirty = true;
     } finally {

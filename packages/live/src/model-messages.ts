@@ -67,8 +67,8 @@ function attachmentMessage(
       { type: 'text', text: JSON.stringify({ external }) },
       attachment.kind === 'image'
         ? {
-            type: 'image',
-            image: `data:${attachment.mediaType};base64,${data}`,
+            type: 'file',
+            data,
             mediaType: attachment.mediaType,
           }
         : { type: 'file', data, mediaType: attachment.mediaType, filename: attachment.name },

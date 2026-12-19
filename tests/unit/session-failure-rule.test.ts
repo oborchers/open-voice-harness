@@ -37,3 +37,9 @@ test('tool descriptions separate local agents from sessions', () => {
     'If ask_session or ask_chief failed, never use this tool as a substitute without the user’s agreement',
   );
 });
+
+test('session results stay brief and explicit forwarding requests need no repeated question', () => {
+  const text = strings['session_reply_instructions']!;
+  expect(text).toContain('at most two sentences');
+  expect(text).toContain('an explicit forwarding request from the caller without asking again');
+});
