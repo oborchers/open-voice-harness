@@ -102,7 +102,9 @@ args=${JSON.stringify([resolve('tests/fixtures/acp-generic.mjs')])}
     const runtime = start({ cwd: root, home, port: 0 });
     const time = virtualTime();
     const wall = spyOn(clock, 'now').mockImplementation(time.clock.now);
-    const timers = spyOn(scheduler, 'after').mockImplementation(time.scheduler.after);
+    const timers = spyOn(scheduler, 'after').mockImplementation((ms, work) =>
+      time.scheduler.after(ms, work),
+    );
     let asked: () => void = () => {};
     const pending = new Promise<void>((done) => {
       asked = done;
