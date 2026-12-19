@@ -2,7 +2,10 @@ import { expect, test } from 'bun:test';
 import { AgentTasks, conversationId, taskText } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
 import type { Task } from '@ovh/core/contracts';
-import { agentCallTranscript, agentTranscript } from '../../packages/core/src/agent-transcript';
+import {
+  agentCallTranscript,
+  agentTranscript,
+} from '../../packages/core/src/agent-task/transcript';
 import { agentId, scriptedAgent, launch, flush } from './agent-helper';
 import { messagesFixture } from './messages-fixture';
 

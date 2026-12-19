@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { PendingInputs, StateAttention } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
-import { requestCancellation } from '../../packages/core/src/agent-cancellation';
+import { requestCancellation } from '../../packages/core/src/agent-task/cancellation';
 import { harness } from './helpers';
 import { virtualTime } from './time';
 

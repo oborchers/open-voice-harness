@@ -283,7 +283,8 @@ test('external agent sends real bytes through its submit tool and rejects files 
 });
 
 test('agent attachment admission fails synchronously when the backend has no attachment resolver', async () => {
-  const { resolveAgentAttachments } = await import('../../packages/core/src/agent-attachments');
+  const { resolveAgentAttachments } =
+    await import('../../packages/core/src/agent-task/attachments');
   const { InputError } = await import('@ovh/core/contracts');
   expect(() => resolveAgentAttachments([attachments()[0]!.attachment.id])).toThrow(InputError);
 });

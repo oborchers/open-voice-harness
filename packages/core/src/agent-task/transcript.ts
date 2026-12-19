@@ -1,5 +1,5 @@
-import { parseId } from './contracts';
-import type { Task, TranscriptInput, TranscriptToolEvent } from './contracts';
+import { parseId } from '../contracts';
+import type { Task, TranscriptInput, TranscriptToolEvent } from '../contracts';
 
 function toolTranscript(toolEvent: TranscriptToolEvent, text = ''): TranscriptInput {
   return { role: 'agent', origin: 'agent', hearing: 'received', text, toolEvent };

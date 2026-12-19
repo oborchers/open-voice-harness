@@ -1,6 +1,6 @@
-import type { AgentBackend, AgentId, AgentResult, Task, TaskId, TaskText } from './contracts';
-import type { AgentTranscriptPort } from './agent-task-ports';
-import { agentCallTranscript } from './agent-transcript';
+import type { AgentBackend, AgentId, AgentResult, Task, TaskId, TaskText } from '../contracts';
+import type { AgentTranscriptPort } from './ports';
+import { agentCallTranscript } from './transcript';
 
 type SteerTarget = { id: AgentId; backend: AgentBackend };
 

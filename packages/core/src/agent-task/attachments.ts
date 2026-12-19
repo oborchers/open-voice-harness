@@ -1,5 +1,5 @@
-import { InputError } from './contracts';
-import type { AttachmentContent, AttachmentId } from './contracts';
+import { InputError } from '../contracts';
+import type { AttachmentContent, AttachmentId } from '../contracts';
 
 /** Resolve before admission so invalid references never create accepted or uncertain work. */
 export function resolveAgentAttachments(

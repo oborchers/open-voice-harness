@@ -11,11 +11,11 @@ import type {
   TaskId,
   TranscriptEntry,
   TranscriptInput,
-} from './contracts';
-import type { PendingInputs } from './request';
-import type { CancellationPresentation } from './agent-cancellation';
-import type { AcpOutput } from './acp-output';
-import type { UsageLedger } from './usage';
+} from '../contracts';
+import type { PendingInputs } from '../request';
+import type { CancellationPresentation } from './cancellation';
+import type { AcpOutput } from './output';
+import type { UsageLedger } from '../usage';
 
 export interface AgentTranscriptPort {
   transcript(id: SessionId, input: TranscriptInput): TranscriptEntry | undefined;
@@ -55,6 +55,13 @@ export interface AgentTaskPorts {
   silenceNotice?: string;
   queuedNotice?: string;
   attachments?: (
-    ids: import('./contracts').AttachmentId[],
-  ) => import('./contracts').AttachmentContent[];
+    ids: import('../contracts').AttachmentId[],
+  ) => import('../contracts').AttachmentContent[];
+}
+
+/** Prepared submission data retained only for the accepted launch. */
+export interface TaskLaunch {
+  key: string;
+  attachments: import('../contracts').AttachmentContent[];
+  resumeSessionId?: string;
 }
