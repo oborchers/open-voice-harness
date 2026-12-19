@@ -33,7 +33,7 @@ export class GptInput {
   private injection = 0;
   private contextUsed = 0;
   private speechIdle: (() => void) | undefined;
-  receipts(): GptInjectionReceipts;
+  readonly receipts: GptInjectionReceipts;
   constructor(
     private readonly port: GptInputPort,
     private readonly scheduler?: Scheduler,

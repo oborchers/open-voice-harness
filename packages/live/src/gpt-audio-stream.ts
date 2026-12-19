@@ -17,7 +17,7 @@ export class GptAudioStream {
   private segment = 0;
   private codec = new GptAudio();
   constructor(private readonly port: GptAudioPort) {}
-  reset(format: GptAudioFormat): void {
+  reset(format?: GptAudioFormat): void {
     this.position = this.segment = 0;
     this.codec = new GptAudio(format);
   }
