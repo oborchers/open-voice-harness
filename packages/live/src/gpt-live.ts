@@ -136,7 +136,7 @@ export class GptLive implements LiveAdapter {
       responses: () => this.responses,
       socket: () => this.socket,
       receipts: () => this.textInput.receipts,
-      delegatedUsage: () => this.delegatedUsage,
+      observeDelegation: (event) => this.delegatedUsage?.(event, this.generation),
       lateVoiceUsage: () => this.lateVoiceUsage,
       updates: () => [this.delegationUpdate, this.toolUpdate],
       emit: (event) => this.emit(event),

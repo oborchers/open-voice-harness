@@ -1,5 +1,5 @@
 import type { LiveEvent, LiveSocket, VoiceUsageObserver } from '@ovh/core/contracts';
-import { accountLateVoice, type ObserveDelegation } from './gpt-accounting';
+import { accountLateVoice } from './gpt-accounting';
 import type { GptRecording } from './gpt-recording';
 import type { GptInjectionReceipts } from './gpt-injection';
 import { startupInstructionEvent } from './gpt-injection';
@@ -24,7 +24,7 @@ interface GptEventPort {
   responses(): Responses | undefined;
   socket(): LiveSocket | undefined;
   receipts(): GptInjectionReceipts;
-  delegatedUsage(): ObserveDelegation | undefined;
+  observeDelegation(event: Record<string, unknown>): void;
   lateVoiceUsage(): VoiceUsageObserver | undefined;
   updates(): { event(type: string, event: Record<string, unknown>): boolean }[];
   emit(event: LiveEvent): void;
@@ -49,7 +49,7 @@ export class GptEvents {
   }
   private event(event: { [key: string]: unknown }): void {
     const type = text(event['type']);
-    this.port.delegatedUsage()?.(event, this.port.generation());
+    this.port.observeDelegation(event);
     if (type === gptProviderEvents.sessionClosed) {
       this.port.recording()?.event(event);
       if (this.port.active() && this.port.forked()) {
