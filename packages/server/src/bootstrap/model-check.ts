@@ -63,9 +63,8 @@ function requireListedModel(models: string[], definition: RegisteredLiveAdapter,
     throw new SetupFailure(
       'live_model_unavailable',
       422,
-      definition.descriptor.id === 'gpt-live' && model === 'gpt-live-1.2'
-        ? 'The provider did not list GPT-Live 1.2. Select GPT-Live 1.1 in Live settings.'
-        : 'The provider did not list the configured Live model',
+      definition.modelMetadata?.(model).rejectionMessage ??
+        'The provider did not list the configured Live model',
     );
 }
 
@@ -76,18 +75,14 @@ export async function initialLiveModel(
   get?: CatalogGet,
 ): Promise<{ model: string; warning?: string }> {
   const models = await checkedProviderModels(key, definition, get);
+  const fallback = definition.modelMetadata?.(selection.model).initialFallback;
   if (
     !selection.explicit &&
-    definition.descriptor.id === 'gpt-live' &&
-    selection.model === 'gpt-live-1.2' &&
     !models.includes(selection.model) &&
-    models.includes('gpt-live-1.1')
+    fallback &&
+    models.includes(fallback.model)
   )
-    return {
-      model: 'gpt-live-1.1',
-      warning:
-        'Your account does not list GPT-Live 1.2. Using GPT-Live 1.1; you can change this in Settings.',
-    };
+    return fallback;
   requireListedModel(models, definition, selection.model);
   return { model: selection.model };
 }

@@ -1,4 +1,4 @@
-import type { LiveCapabilities, LiveTransport } from '@ovh/core/contracts';
+import type { LiveCapabilities, LiveTransport, LiveModelMetadata } from '@ovh/core/contracts';
 import { gptStartupInstructionBudget } from './instruction-budget';
 
 export const gptCallRejectedMessage =
@@ -20,13 +20,37 @@ export function gptDelegationUpdateSupported(model: string | undefined, transpor
 export const gptPriceVersion = '2026-12-11';
 export const gptActiveUsdPerMinute = 0.05;
 // Audio-only rates, checked against https://developers.openai.com/api/docs/pricing.
-export function gptModelPrice(model: string | undefined) {
+function gptModelPrice(model: string | undefined) {
   if (model !== pricedGptModel && model !== 'gpt-live-1.2') return;
   return {
     version: model === pricedGptModel ? gptPriceVersion : '2026-12-19',
     source: 'https://developers.openai.com/api/docs/pricing#live-session-duration',
     activeUsdPerMinute: gptActiveUsdPerMinute,
     standbyUsdPerMinute: 0.02,
+  };
+}
+export function gptModelMetadata(model: string): LiveModelMetadata {
+  const price = gptModelPrice(model);
+  return {
+    ...(price
+      ? {
+          pricing: {
+            usdPerMinute: price.activeUsdPerMinute,
+            version: price.version,
+            source: price.source,
+          },
+        }
+      : {}),
+    ...(model === 'gpt-live-1.2'
+      ? {
+          rejectionMessage: gptCallRejectedMessage,
+          initialFallback: {
+            model: 'gpt-live-1.1',
+            warning:
+              'Your account does not list GPT-Live 1.2. Using GPT-Live 1.1; you can change this in Settings.',
+          },
+        }
+      : {}),
   };
 }
 export const gptLiveCapabilities: LiveCapabilities = {

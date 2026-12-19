@@ -273,9 +273,8 @@ async function checkModel(
       return {
         status: 'FAIL',
         message:
-          definition.descriptor.id === 'gpt-live' && model === 'gpt-live-1.2'
-            ? 'Provider did not list GPT-Live 1.2. Select GPT-Live 1.1 in Live settings or the profile.'
-            : 'Provider accepted the API key and did not list the configured Live model. Choose an available model in Live settings or the profile.',
+          definition.modelMetadata?.(model).rejectionMessage ??
+          'Provider accepted the API key and did not list the configured Live model. Choose an available model in Live settings or the profile.',
       };
     return {
       status: 'FAIL',

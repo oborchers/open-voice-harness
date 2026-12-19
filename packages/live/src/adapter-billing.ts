@@ -1,12 +1,11 @@
-import type { LiveAdapterDescriptor, ResolvedLive } from '@ovh/core/contracts';
-import { gptModelPrice } from './gpt-capabilities';
+import type { LiveAdapterDescriptor, ResolvedLive, LiveModelMetadata } from '@ovh/core/contracts';
 
 type Pricing = LiveAdapterDescriptor['usage']['pricing'];
 
 function priceEvidence(
   pricing: Pricing,
   rate: number | undefined,
-  modelPrice?: ReturnType<typeof gptModelPrice>,
+  modelPrice?: LiveModelMetadata['pricing'],
 ) {
   return {
     ...(rate === undefined ? {} : { usageUsdPerMinute: rate }),
@@ -18,13 +17,14 @@ function priceEvidence(
 export function adapterBilling(
   descriptor: LiveAdapterDescriptor,
   resolved: ResolvedLive,
+  metadata?: LiveModelMetadata,
 ): NonNullable<ResolvedLive['billing']> {
   const { id, usage, secrets, settings } = descriptor;
-  const modelPrice = id === 'gpt-live' ? gptModelPrice(resolved.connection.model) : undefined;
+  const modelPrice = metadata?.pricing;
   const known =
     !!modelPrice ||
     resolved.connection.model === settings.find(({ key }) => key === 'model')?.default;
-  const rate = modelPrice?.activeUsdPerMinute ?? usage.pricing?.rates['activeUsdPerMinute'];
+  const rate = modelPrice?.usdPerMinute ?? usage.pricing?.rates['activeUsdPerMinute'];
   return {
     adapter: id,
     unit: usage.unit,

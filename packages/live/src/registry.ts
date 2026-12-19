@@ -28,7 +28,7 @@ import { FakeLive, fakeLiveCapabilities } from './fake-live';
 import { geminiInvalidKey, listGeminiLiveModels, listGptLiveModels } from './model-catalogs';
 import { GeminiLive, geminiLiveCapabilities } from './gemini-live';
 import { GptLive, gptLiveCapabilities } from './gpt-live';
-import { gptDelegationUpdateSupported, gptLiveModels } from './gpt-capabilities';
+import { gptDelegationUpdateSupported, gptLiveModels, gptModelMetadata } from './gpt-capabilities';
 import { gptStartupSize } from './gpt-context';
 import { observeDelegation } from './gpt-accounting';
 import { gptAuthorization, gptSocketOptions, gptStoredCloseGraceMs } from './gpt-transport';
@@ -46,6 +46,9 @@ export function registerLiveAdapter<C>(
   return {
     descriptor: definition.descriptor,
     ...(definition.setup ? { setup: definition.setup } : {}),
+    ...(definition.modelMetadata
+      ? { modelMetadata: definition.modelMetadata.bind(definition) }
+      : {}),
     ...(definition.listModels ? { listModels: definition.listModels.bind(definition) } : {}),
     ...(definition.validateOptions
       ? { validateOptions: definition.validateOptions.bind(definition) }
@@ -54,14 +57,16 @@ export function registerLiveAdapter<C>(
       definition.validateOptions?.(raw.options);
       const config = definition.validate(raw);
       const resolved = definition.resolve(config);
+      const metadata = definition.modelMetadata?.(resolved.connection.model ?? '');
       const { maxSessionSeconds, maxCostUsd } = raw.settings ?? {};
       return {
         descriptor: definition.descriptor,
         resolved: {
           ...resolved,
+          ...(metadata?.rejectionMessage ? { rejectionMessage: metadata.rejectionMessage } : {}),
           ...(typeof maxSessionSeconds === 'number' ? { maxSessionSeconds } : {}),
           ...(typeof maxCostUsd === 'number' ? { maxCostUsd } : {}),
-          billing: adapterBilling(definition.descriptor, resolved),
+          billing: adapterBilling(definition.descriptor, resolved, metadata),
         },
         create: (ports) => definition.create(config, ports),
       };
@@ -105,6 +110,7 @@ type GptConfig = LiveAdapterInput & {
 
 const gptDefinition: LiveAdapterDefinition<GptConfig> = {
   descriptor: gptDescriptor,
+  modelMetadata: gptModelMetadata,
   listModels: listGptLiveModels,
   setup: {
     keyUrl: 'https://platform.openai.com/api-keys',

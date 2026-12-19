@@ -51,6 +51,8 @@ export interface LiveAdapterInput {
 }
 
 export interface ResolvedLive {
+  /** Internal provider-owned guidance for definitive connection rejection. */
+  rejectionMessage?: string;
   maxSessionSeconds?: number;
   maxCostUsd?: number;
   billing?: {
@@ -168,9 +170,17 @@ export interface LiveSetupDefaults {
   invalidKey?: (body: unknown) => boolean;
 }
 
+export interface LiveModelMetadata {
+  pricing?: { usdPerMinute: number; version: string; source?: string };
+  rejectionMessage?: string;
+  /** Used only when creating an unconfigured profile after a successful catalog read. */
+  initialFallback?: { model: string; warning: string };
+}
+
 export interface LiveAdapterDefinition<C> {
   descriptor: LiveAdapterDescriptor;
   setup?: LiveSetupDefaults;
+  modelMetadata?(model: string): LiveModelMetadata;
   listModels?(ports: LiveModelCatalogPorts): Promise<string[]>;
   validateOptions?(options: LiveAdapterInput['options']): void;
   validate(raw: LiveAdapterInput): C;
@@ -188,6 +198,7 @@ export interface SelectedLive {
 export interface RegisteredLiveAdapter {
   descriptor: LiveAdapterDescriptor;
   setup?: LiveSetupDefaults;
+  modelMetadata?(model: string): LiveModelMetadata;
   listModels?(ports: LiveModelCatalogPorts): Promise<string[]>;
   validateOptions?(options: LiveAdapterInput['options']): void;
   select(raw: LiveAdapterInput): SelectedLive;

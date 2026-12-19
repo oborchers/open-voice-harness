@@ -1,5 +1,4 @@
-import type { LiveAdapterDescriptor, RuntimeConfig } from '@ovh/core/contracts';
-import { gptModelPrice } from '@ovh/live';
+import type { RegisteredLiveAdapter, RuntimeConfig } from '@ovh/core/contracts';
 import { liveRegistry } from './live-registry';
 import { configuration } from './configuration';
 import type { LaunchOptions } from './configuration';
@@ -15,28 +14,28 @@ export function report(options: LaunchOptions, sessionId?: string, asOf?: string
   const profile = loaded.config.values.profile;
   const registry = liveRegistry();
   const adapter = profile.live.adapter;
-  const descriptor = registry.definitions.find(
-    (item) => item.descriptor.id === adapter,
-  )?.descriptor;
+  const definition = registry.definitions.find((item) => item.descriptor.id === adapter);
   registry.close();
-  const metadataRate = assumedReportRate(profile, descriptor);
+  const metadataRate = assumedReportRate(profile, definition);
   return sessionReport(events, profile, {
     asOf: asOf ?? clock.now(),
     ...(metadataRate ? { metadataRate } : {}),
   });
 }
-function assumedReportRate(profile: RuntimeConfig['profile'], descriptor?: LiveAdapterDescriptor) {
+function assumedReportRate(profile: RuntimeConfig['profile'], definition?: RegisteredLiveAdapter) {
+  const descriptor = definition?.descriptor;
   const adapter = profile.live.adapter;
   const listedModel = descriptor?.settings.find(({ key }) => key === 'model')?.default;
   const model = (adapter ? profile.live.adapters?.[adapter]?.model : undefined) ?? listedModel;
   const knownRate =
-    adapter === 'gpt-live'
-      ? gptModelPrice(typeof model === 'string' ? model : undefined)?.activeUsdPerMinute
-      : model === listedModel
-        ? descriptor?.usage.pricing?.rates['activeUsdPerMinute']
-        : undefined;
-  return typeof model === 'string' && knownRate !== undefined
-    ? { model, usdPerMinute: knownRate }
+    typeof model === 'string'
+      ? definition?.modelMetadata?.(model).pricing?.usdPerMinute
+      : undefined;
+  const rate =
+    knownRate ??
+    (model === listedModel ? descriptor?.usage.pricing?.rates['activeUsdPerMinute'] : undefined);
+  return typeof model === 'string' && rate !== undefined
+    ? { model, usdPerMinute: rate }
     : undefined;
 }
 

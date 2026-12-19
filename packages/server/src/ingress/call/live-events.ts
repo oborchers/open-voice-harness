@@ -7,7 +7,6 @@ import {
   recordOutput,
   rememberTranscript,
   providerFailure,
-  providerRejectionDetail,
 } from '../relay-output';
 import { recoverableProviderHangup } from '../provider-recovery';
 import { closeProvider, openProvider } from './provider-session';
@@ -78,7 +77,7 @@ function relayEvent(call: CallRuntime, event: LiveEvent): void {
 
 function rejectionDetail(call: CallRuntime, event: LiveEvent): string | undefined {
   if (event.type !== 'error' || event.code !== 'provider_rejected') return;
-  return providerRejectionDetail(call.options.resolved, event.message);
+  return call.options.resolved.rejectionMessage;
 }
 
 function providerReady(call: CallRuntime, event: Extract<LiveEvent, { type: 'ready' }>): void {

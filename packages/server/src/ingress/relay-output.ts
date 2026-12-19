@@ -297,14 +297,6 @@ export type ProviderFailure =
   | 'provider_start_failed'
   | 'instructions_too_long';
 
-export function providerRejectionDetail(
-  resolved: ResolvedLive,
-  message: string,
-): string | undefined {
-  if (resolved.billing?.adapter === 'gpt-live' && resolved.connection.model === 'gpt-live-1.2')
-    return message;
-}
-
 export function providerFailure(event: LiveEvent): ProviderFailure | undefined {
   if (event.type === 'error') {
     if (['provider_command_rejected', 'provider_observation'].includes(event.code))
@@ -384,9 +376,6 @@ export function providerStartFailure(
     message: diagnosticMessage(error),
   });
   if (error instanceof LiveInstructionsTooLong) return ['instructions_too_long', error.message];
-  const hint =
-    error instanceof LiveConnectionRejected && options.resolved
-      ? providerRejectionDetail(options.resolved, error.message)
-      : undefined;
+  const hint = rejected ? options.resolved?.rejectionMessage : undefined;
   return hint ? ['rejected', hint] : [rejected ? 'rejected' : 'provider_start_failed'];
 }

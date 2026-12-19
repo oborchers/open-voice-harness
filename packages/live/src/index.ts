@@ -63,4 +63,4 @@ export {
 
 export { summaryCredentialAdapter, nativeSummaryModelConfig } from './summary-connections';
 
-export { gptModelPrice, gptCallRejectedMessage } from './gpt-capabilities';
+export { gptCallRejectedMessage } from './gpt-capabilities';
