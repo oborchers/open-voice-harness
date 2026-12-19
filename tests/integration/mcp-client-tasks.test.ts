@@ -572,7 +572,7 @@ test('provider poll interval changes apply while input is pending, and a remote 
   const polls = app.server.requests.filter(({ method }) => method === 'tasks/get');
   expect(polls).toHaveLength(2);
   expect(polls.map(({ state }) => state)).toEqual(['input_required', 'cancelled']);
-  expect(Date.parse(time.clock.now()) - firstPollAt).toBeGreaterThanOrEqual(175);
+  expect(polls[1]!.at - polls[0]!.at).toBeGreaterThanOrEqual(175);
   expect(
     outcome(await app.runtime.tools.invoke('mcp_task_cancel', { call_id: callId })).result,
   ).toEqual({ status: 'unavailable' });

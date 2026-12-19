@@ -70,7 +70,11 @@ export function taskServer(options: ServerOptions = {}) {
       const error = (code: number, message: string) =>
         Response.json({ jsonrpc: '2.0', id, error: { code, message } });
       const syncTool = options.syncTool?.();
-      requests.push({ method, at: Date.now(), ...(method === 'tasks/get' && { state }) });
+      requests.push({
+        method,
+        at: options.now ? Date.parse(options.now()) : Date.now(),
+        ...(method === 'tasks/get' && { state }),
+      });
       if (['tools/call', 'tasks/get', 'tasks/cancel'].includes(method))
         metas.push({
           method,
