@@ -11,6 +11,7 @@ export const transportErrors = new Set<number>([
 
 export interface McpObservationPort {
   observation(
+    this: void,
     phase: McpObservation['phase'],
     evidence: Omit<McpObservation, 'server' | 'transport' | 'previousState' | 'state' | 'phase'>,
     previousState?: string,

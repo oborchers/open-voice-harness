@@ -60,11 +60,18 @@ export class McpClient {
         maxBytes: mcpMessageBytes,
         timeoutMs: this.timeout,
       });
+    const port = this.connectionPort(this);
+    this.transportFactory = new McpTransport(source, runtime, this.requestFetch, port.observation);
+    this.catalog = new McpCatalog(port, onToolsChanged);
+    this.changes = this.catalog.changes;
+    this.calls = new McpCall(port, () => this.tasks.taskAccount());
+    this.tasks = new McpTaskClient(port, this.calls);
+  }
+  private connectionPort(owner: McpClient): McpCallPort & McpTaskPort {
     // Accessors keep all collaborators on the current connection and authorization state.
-    const owner = this;
-    const port: McpCallPort & McpTaskPort = {
-      source,
-      runtime,
+    return {
+      source: owner.source,
+      runtime: owner.runtime,
       get client() {
         return owner.client;
       },
@@ -83,21 +90,16 @@ export class McpClient {
       set retryAt(value: number) {
         owner.retryAt = value;
       },
-      expired: this.expired,
-      syncGrant: () => this.syncGrant(),
-      connect: (signal) => this.connect(signal),
-      options: (signal) => this.options(signal),
-      read: (work, signal) => this.read(work, signal),
+      expired: owner.expired,
+      syncGrant: () => owner.syncGrant(),
+      connect: (signal) => owner.connect(signal),
+      options: (signal) => owner.options(signal),
+      read: (work, signal) => owner.read(work, signal),
       observation: (phase, evidence, previousState) =>
-        this.observation(phase, evidence, previousState),
-      failure: (error, phase) => this.failure(error, phase),
-      redact: (value) => this.redact(value),
+        owner.observation(phase, evidence, previousState),
+      failure: (error, phase) => owner.failure(error, phase),
+      redact: (value) => owner.redact(value),
     };
-    this.transportFactory = new McpTransport(source, runtime, this.requestFetch, port.observation);
-    this.catalog = new McpCatalog(port, onToolsChanged);
-    this.changes = this.catalog.changes;
-    this.calls = new McpCall(port, () => this.tasks.taskAccount());
-    this.tasks = new McpTaskClient(port, this.calls);
   }
   private observation(
     phase: McpObservation['phase'],
