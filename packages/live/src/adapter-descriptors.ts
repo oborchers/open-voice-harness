@@ -1,4 +1,4 @@
-import { betweenCallMessagesSpoken, typedResponseSpoken } from './adapter-settings';
+import { betweenCallMessagesSpoken } from './adapter-settings';
 import { responsesEfforts, responsesModels } from './responses-models';
 import { gptInstructionLimit } from './instruction-budget';
 import { gptAppendTokens } from './gpt-injection';
@@ -167,7 +167,6 @@ export const fakeDescriptor: LiveAdapterDescriptor & { id: 'fake' } = {
   settings: [
     choice('transport', 'Transport', [websocket]),
     choice('delegation', 'Delegation', ['none', 'client'], 'none', 'profile'),
-    typedResponseSpoken,
     betweenCallMessagesSpoken,
     sessionTime,
     costLimit,
@@ -276,7 +275,6 @@ export const gptDescriptor: LiveAdapterDescriptor & { id: 'gpt-live' } = {
       description:
         'Controls how readily your device detects speech for local playback interruption.',
     },
-    typedResponseSpoken,
     betweenCallMessagesSpoken,
     sessionTime,
     costLimit,
@@ -370,7 +368,6 @@ export const geminiDescriptor: LiveAdapterDescriptor & { id: 'gemini-live' } = {
       ...optionalChoice('startSensitivity', 'Start sensitivity', sensitivityOptions),
       group: 'detection',
     },
-    typedResponseSpoken,
     betweenCallMessagesSpoken,
     sessionTime,
     costLimit,

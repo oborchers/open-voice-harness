@@ -43,9 +43,27 @@ function withoutRetiredReplyBridge(value: unknown, warn?: (message: string) => v
   warn?.('Ignoring removed auth.reply_bridge_token_id. Remove it from the configuration.');
   return { ...value, auth: retained };
 }
+function withoutRetiredLiveSettings(config: ConfigLayer): ConfigLayer {
+  const adapters = config.profile?.live?.adapters;
+  if (!adapters) return config;
+  const retained = Object.fromEntries(
+    Object.entries(adapters).map(([id, block]) => {
+      const settings = { ...block };
+      // This unreleased setting no longer controls speech. Keep old files loadable.
+      delete settings.typedResponseSpoken;
+      return [id, settings];
+    }),
+  );
+  return {
+    ...config,
+    profile: { ...config.profile, live: { ...config.profile?.live, adapters: retained } },
+  };
+}
 export function parseConfig(value: unknown, warn?: (message: string) => void): ConfigLayer {
-  return validateHarnessModels(
-    assertValid(validators.ConfigLayer, withoutRetiredReplyBridge(value, warn), 'configuration'),
+  return withoutRetiredLiveSettings(
+    validateHarnessModels(
+      assertValid(validators.ConfigLayer, withoutRetiredReplyBridge(value, warn), 'configuration'),
+    ),
   );
 }
 export const parseConnection = (value: unknown): ConnectionRequest =>

@@ -14,7 +14,7 @@ interface TypedReplyOptions {
   live: Pick<LiveAdapter, 'appendAssistant'>;
   files: Pick<ConversationAttachments, 'metadata'>;
   now(): string;
-  audio(): { callState: { ready: boolean }; expectTypedReply(text: string): void };
+  audio(): { callState: { ready: boolean } };
   spokenReply?(): string;
 }
 
@@ -68,12 +68,10 @@ export function typedReply(
     text: answer,
   });
   const reply = options.spokenReply?.();
-  if (reply) options.audio().expectTypedReply(answer);
   try {
     if (live.appendAssistant(input, response, reply ? profileText(reply) : undefined)) return;
   } catch {
     // The text answer is complete even if its optional Live context could not be sent.
   }
-  if (reply) options.audio().expectTypedReply('');
   store.recordEvent(session, 'conversation.reply_context_failed', { typedMessageId: message.id });
 }

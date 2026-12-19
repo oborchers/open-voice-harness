@@ -350,7 +350,7 @@ test('Gemini example profile connects through local Gemini socket, clears playba
     remote!.send(
       JSON.stringify({ serverContent: { turnComplete: true, interactionStatus: 'IDLE' } }),
     );
-    expect(await sent).toMatchObject({ mode: 'silent', ids: [`${withFile.id}_answer`] });
+    expect(await sent).toMatchObject({ mode: 'spoken', ids: [`${withFile.id}_answer`] });
     // injectSent observes our socket write, not receipt on the independent provider socket.
     await answerReceived.promise;
     const batches = requests.slice(requests.indexOf(restoration[0]!) + 1).flatMap((r) =>
@@ -364,8 +364,8 @@ test('Gemini example profile connects through local Gemini socket, clears playba
         : [],
     );
     expect(batches).toHaveLength(1);
-    expect(batches[0]?.turnComplete).toBe(false);
-    expect(batches[0]!.turns.map(({ role }) => role)).toEqual(['user', 'model']);
+    expect(batches[0]?.turnComplete).toBe(true);
+    expect(batches[0]!.turns.map(({ role }) => role)).toEqual(['user', 'model', 'user']);
     expect(batches[0]!.turns[1]!.parts).toEqual([{ text: 'Datei gelesen.' }]);
     expect(JSON.stringify(batches)).not.toContain('responsePending');
     expect(JSON.stringify(batches)).not.toContain('notify');

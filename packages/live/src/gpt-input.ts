@@ -102,7 +102,6 @@ export class GptInput {
         assistantReply: {
           role: 'assistant',
           text,
-          readAloud: Boolean(reply),
           replyTo: input?.id,
         },
       }),

@@ -57,18 +57,16 @@ for (const spoken of [false, true]) {
         (frame) =>
           (
             JSON.parse(frame.content) as {
-              assistantReply: { text: string; role: string; readAloud: boolean; replyTo: string };
+              assistantReply: { text: string; role: string; replyTo: string };
             }
           ).assistantReply,
       );
       expect(contributions.map((part) => part.text).join('')).toBe(text);
       expect(
-        contributions.every(
-          (part) =>
-            part.role === 'assistant' && part.readAloud === spoken && part.replyTo === caller.id,
-        ),
+        contributions.every((part) => part.role === 'assistant' && part.replyTo === caller.id),
       ).toBe(true);
       expect(JSON.stringify(frames)).not.toContain('"notify"');
+      expect(contributions.every((part) => !Object.hasOwn(part, 'readAloud'))).toBe(true);
       frames.forEach((frame) => input.ack(frame.event_id, 100));
       expect(events).toEqual([
         { type: 'injectAck', providerGen: 1, id: 'request', mode: 'silent' },
