@@ -38,17 +38,17 @@ export {
 export { PendingInputs, RequestAnswerConflict, StateAttention } from './pending-input';
 export { parsePendingInput, parseRequestAnswer, parseAgentEvent } from './validation';
 
-export { AgentTasks } from './agent-tasks';
+export { AgentTasks, Messages, MessageDelivery } from './runtime-composition';
 
 export { ToolCalls, taskToolResults } from './tool-calls';
 export { IdlePolicy } from './idle-policy';
 
 export { parseUserRequestAnswer } from './validation';
 
-export { Messages, VoiceInactive, askMessageForRequest } from './messages';
+export { VoiceInactive, askMessageForRequest } from './messages';
 export { MessageAccessDenied, messageAccessPreview } from './message-access';
 export { terminal as isTerminalTask } from './agent-task-metadata';
-export { MessageDelivery, deliverySuppressed } from './message-delivery';
+export { deliverySuppressed } from './message-delivery';
 export { noticeIsCurrent, noticeValidity } from './notice-validity';
 export { currentCallMessage, obsoleteProgress } from './message-relevance';
 export { conversationUpdates } from './conversation-updates';

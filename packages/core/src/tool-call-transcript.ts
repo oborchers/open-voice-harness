@@ -1,0 +1,84 @@
+import { plainMcpServer, voiceToolName } from './contracts';
+import type { Call, Record, ToolCallData, TranscriptInput, TranscriptToolEvent } from './contracts';
+import { ToolCallData as validCallData } from './generated/validators.js';
+import { taskTitle } from './backend-contracts';
+import { jsonObject } from './json';
+
+function toolTranscript(toolEvent: TranscriptToolEvent, text = ''): TranscriptInput {
+  return { role: 'agent', origin: 'agent', hearing: 'received', text, toolEvent };
+}
+export function callTranscript(
+  record: Record,
+  previousState?: string,
+): TranscriptInput | undefined {
+  if (!record.id.startsWith('call_') || previousState === record.state) return;
+  const { id, data, state } = record as Call;
+  if (!validCallData(data)) return;
+  const live = data.scope.startsWith('live:');
+  if (!live && (data.name === 'agent_submit' || data.name === 'agent_steer'))
+    return agentToolFailure(state, data);
+  const identity = {
+    callId: id,
+    ...toolIdentity(data),
+    ...(data.toolRoundId ? { toolRoundId: data.toolRoundId } : {}),
+    ...(data.displayName ? { displayName: data.displayName } : {}),
+  };
+  if (previousState === undefined && (state === 'requested' || state === 'running'))
+    return {
+      ...(data.providerGen === undefined ? {} : { providerGen: data.providerGen }),
+      ...toolTranscript({
+        kind: 'tool_call',
+        ...identity,
+        state: 'running',
+        detail: JSON.stringify(data.input),
+      }),
+    };
+  const outcome = callOutcome(state, data, live, previousState);
+  if (outcome) return toolTranscript({ kind: 'tool_result', ...identity, ...outcome });
+}
+
+function callOutcome(
+  state: Call['state'],
+  data: ToolCallData,
+  live: boolean,
+  previousState: string | undefined,
+): Pick<TranscriptToolEvent, 'state' | 'detail'> | undefined {
+  if (state === 'requested') return;
+  if (state === 'waiting_input') return live ? { state: 'input_required' } : undefined;
+  if (state === 'running')
+    return live && previousState === 'waiting_input' ? { state: 'running' } : undefined;
+  return {
+    state: state === 'succeeded' ? mcpCallState(data.remoteTask?.state) : state,
+    ...(data.result ? { detail: data.result.text } : {}),
+  };
+}
+
+function mcpCallState(taskState: string | undefined) {
+  return taskState === 'working' || taskState === 'input_required' ? 'waiting_reply' : 'completed';
+}
+
+function agentToolFailure(state: Call['state'], data: ToolCallData) {
+  if (state !== 'failed' && state !== 'denied' && state !== 'cancelled' && state !== 'unknown')
+    return;
+  const { agent, prompt } = jsonObject(data.input);
+  return toolTranscript({
+    kind: 'agent_call',
+    tool: data.name,
+    state,
+    ...(typeof agent === 'string' ? { source: agent } : {}),
+    ...(typeof prompt === 'string' ? { title: taskTitle(prompt, '') } : {}),
+    ...(data.result ? { detail: data.result.text } : {}),
+  });
+}
+
+function toolIdentity(data: ToolCallData): { source: string; tool: string } {
+  if (data.remoteTask) return { source: data.remoteTask.server, tool: data.remoteTask.tool };
+  const name = voiceToolName(data.name, data.input);
+  const source = data.source ?? data.result?.source;
+  const route = /^mcp:([^/]+)\/(.+)$/.exec(source ?? '');
+  if (route) return { source: route[1]!, tool: route[2]! };
+  const server = plainMcpServer(name);
+  return server
+    ? { source: server, tool: name.slice(server.length + 2) }
+    : { source: 'Runtime', tool: name };
+}

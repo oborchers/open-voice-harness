@@ -1,4 +1,5 @@
-import { markInboxRead } from './model-inbox-read';
+import { requestId, taskNotice } from './message-delivery-content';
+import type { MessageModelReadPort } from './message-ports';
 import { InputError, parseId } from './contracts';
 import type {
   AttentionDelivery,
@@ -8,7 +9,6 @@ import type {
   MessageId,
   AttemptData,
   Attempt,
-  Task,
 } from './contracts';
 import type { Messages } from './messages';
 import { askMessageForRequest } from './messages';
@@ -21,7 +21,10 @@ import { currentCallMessage, obsoleteProgress } from './message-relevance';
 export class MessageDelivery implements AttentionDelivery {
   private readonly offeredStandalone = new Set<MessageId>();
 
-  constructor(private readonly messages: Messages) {
+  constructor(
+    private readonly messages: Messages,
+    private readonly modelRead: MessageModelReadPort,
+  ) {
     this.close();
   }
   take(priority: 'now' | 'pause' | 'silent'): AttentionItem | undefined {
@@ -343,8 +346,7 @@ export class MessageDelivery implements AttentionDelivery {
   private modelAccepted(attempt: Attempt, data: AttemptData, view: MessageView): void {
     const { store } = this.messages.ports;
     store.transaction(() => {
-      const entry = store.inbox.deliveryRead(view);
-      if (entry) markInboxRead(store, attempt.sessionId, [entry]);
+      this.modelRead.modelMessageRead(attempt.sessionId, view);
       if (view.details.priority === 'silent') this.finish(attempt, data, view, 'context_accepted');
       else this.evidence(attempt, { ...data, accepted: true }, view);
     });
@@ -419,25 +421,4 @@ export function deliverySuppressed(attempts: Attempt[], callGen: number): boolea
       (attempt.data.interruptionReason === 'speech' && index < current.length - 1) ||
       (attempt.data.callGen === callGen && attempt.state === 'uncertain'),
   );
-}
-
-function requestId(view: MessageView): string | undefined {
-  return (
-    view.details.requestId ??
-    (view.details.originId?.startsWith('req_') ? view.details.originId : undefined)
-  );
-}
-
-function taskNotice(view: MessageView) {
-  const task = JSON.parse(view.details.text) as Task;
-  const { data } = task;
-  return {
-    taskId: view.details.originId,
-    agent: data.agent,
-    title: data.title.slice(0, 80),
-    state: task.state,
-    ...(typeof data['startError'] === 'string'
-      ? { startError: data['startError'].slice(0, 120) }
-      : {}),
-  };
 }

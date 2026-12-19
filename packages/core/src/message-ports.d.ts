@@ -22,7 +22,6 @@ import type {
 import type { ModelHistory } from './model-history';
 import type { VoiceState } from './voice-state';
 import type { PendingInputs } from './pending-input';
-import type { ProjectInboxStorePort, ConversationUpdatesStorePort } from './inbox-ports';
 
 export interface MessageRecordPort {
   record(id: string): StateRecord | undefined;
@@ -57,23 +56,12 @@ export interface MessageStorePort extends MessageRelevancePort {
   ): boolean;
   voice: Pick<VoiceState, 'deliveryGeneration' | 'callGeneration' | 'transcriptStart'>;
   modelHistory: Pick<ModelHistory, 'sourceReference' | 'quoteMessage'>;
-  inbox: {
-    deliveryRead(view: MessageView): { id: string; revision: number } | undefined;
-    preferences: { markRead(id: string, revision: number): boolean };
-  };
 }
 
 export type MessageScopeKind = 'notify' | 'ask' | 'webhook';
 
 export interface MessageRuntimePorts<Owner> {
-  store: MessageStorePort &
-    ProjectInboxStorePort &
-    ConversationUpdatesStorePort & {
-      conversations: {
-        modelHistory: MessageStorePort['modelHistory'];
-        inbox: ProjectInboxStorePort['inbox'] & MessageStorePort['inbox'];
-      };
-    };
+  store: MessageStorePort;
   sessionId: SessionId;
   clock: Clock;
   ids: Identity;
@@ -90,4 +78,9 @@ export interface MessageRuntimePorts<Owner> {
     operation: (owner: Owner, taskId?: TaskId, standalone?: true) => MessageView,
     backend?: string,
   ) => MessageView;
+}
+
+/** Message handoff reports only the exact view accepted by the model. */
+export interface MessageModelReadPort {
+  modelMessageRead(session: SessionId, view: MessageView): void;
 }

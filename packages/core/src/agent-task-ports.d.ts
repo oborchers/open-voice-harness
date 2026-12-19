@@ -1,5 +1,9 @@
 import type {
   AgentResult,
+  AttentionSignal,
+  Clock,
+  Identity,
+  Scheduler,
   Record as StateRecord,
   SessionId,
   Snapshot,
@@ -8,6 +12,8 @@ import type {
   TranscriptEntry,
   TranscriptInput,
 } from './contracts';
+import type { PendingInputs } from './pending-input';
+import type { CancellationPresentation } from './agent-cancellation';
 import type { AcpOutput } from './acp-output';
 import type { UsageLedger } from './usage';
 
@@ -15,17 +21,14 @@ export interface AgentTranscriptPort {
   transcript(id: SessionId, input: TranscriptInput): TranscriptEntry | undefined;
 }
 
-/** Only the read-preference commands used when a task result reaches the model. */
-export interface AgentResultReadPort {
-  transaction<T>(work: () => T): T;
-  recordEvent(id: SessionId, type: string, data: unknown): void;
-  inbox: {
-    outcomeRevision(session: SessionId, id: TaskId): { id: string; revision: number } | undefined;
-    preferences: { markRead(id: string, revision: number): boolean };
-  };
+/** Collaboration toward message and inbox, bound by composition. */
+export interface AgentTaskCollaborationPort {
+  hasLinkedMessage(request: StateRecord): boolean;
+  modelResultRead(session: SessionId, task: TaskId): void;
 }
 
-export interface AgentTaskStorePort extends AgentTranscriptPort, AgentResultReadPort {
+export interface AgentTaskStorePort extends AgentTranscriptPort {
+  recordEvent(id: SessionId, type: string, data: unknown): void;
   snapshot(id: SessionId): Snapshot;
   record(id: string): StateRecord | undefined;
   putRecord(record: StateRecord): void;
@@ -36,3 +39,22 @@ export interface AgentTaskStorePort extends AgentTranscriptPort, AgentResultRead
 }
 
 export type StoredTaskResult = AgentResult & Pick<Task['data'], 'agent' | 'title'>;
+
+export interface AgentTaskPorts {
+  store: AgentTaskStorePort;
+  sessionId: SessionId;
+  clock: Clock;
+  ids: Identity;
+  inputs: PendingInputs;
+  attention: AttentionSignal;
+  principal?: (name: string) => string;
+  preferredAgent?: (() => string | null) | undefined;
+  scheduler: Scheduler;
+  startFailure: string;
+  cancellation?: CancellationPresentation;
+  silenceNotice?: string;
+  queuedNotice?: string;
+  attachments?: (
+    ids: import('./contracts').AttachmentId[],
+  ) => import('./contracts').AttachmentContent[];
+}
