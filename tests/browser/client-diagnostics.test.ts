@@ -6,20 +6,58 @@ import { chromium } from 'playwright';
 import type { BrowserDiagnostic, Event as SessionEvent } from '@ovh/core/contracts';
 import { startTestRuntime } from '../fixtures/runtime';
 
-type Probe = { contexts: AudioContext[]; microphone: MediaStream };
+type Probe = {
+  contexts: AudioContext[];
+  microphone: MediaStream;
+  ending: boolean;
+  interruptTone: boolean;
+  events: { kind: string; time: number }[];
+};
 function observedAudio() {
   const contexts: AudioContext[] = [];
-  Object.assign(window, { diagnosticProbe: { contexts } });
+  const probe = { contexts, ending: false, interruptTone: false, events: [] } as unknown as Probe;
+  const record = (kind: string) => {
+    if (probe.ending) probe.events.push({ kind, time: performance.now() });
+  };
+  Object.assign(window, { diagnosticProbe: probe });
   const NativeContext = window.AudioContext;
   window.AudioContext = class extends NativeContext {
     constructor(options?: AudioContextOptions) {
       super(options);
       contexts.push(this);
     }
+    override createBufferSource() {
+      const source = super.createBufferSource();
+      const start = source.start.bind(source);
+      source.addEventListener('ended', () => record('ended'));
+      source.start = (...args) => {
+        record('start');
+        start(...args);
+        if (probe.ending && probe.interruptTone) void this.suspend();
+      };
+      return source;
+    }
+    override close() {
+      record('context-close');
+      return super.close();
+    }
+  };
+  // eslint-disable-next-line @typescript-eslint/unbound-method
+  const closeSocket = WebSocket.prototype.close;
+  WebSocket.prototype.close = function (...args) {
+    record('socket-close');
+    closeSocket.apply(this, args);
   };
   navigator.mediaDevices.getUserMedia = () => {
     const stream = new NativeContext().createMediaStreamDestination().stream;
-    (window as unknown as { diagnosticProbe: Probe }).diagnosticProbe.microphone = stream;
+    for (const track of stream.getTracks()) {
+      const stop = track.stop.bind(track);
+      track.stop = () => {
+        record('track-stop');
+        stop();
+      };
+    }
+    probe.microphone = stream;
     return Promise.resolve(stream);
   };
 }
@@ -30,6 +68,7 @@ function waitForEvent(
   runtime: ReturnType<typeof startTestRuntime>,
   kind: string,
   matches: (event: SessionEvent) => boolean = () => true,
+  description = kind,
 ): Promise<SessionEvent> {
   const existing = runtime.store
     .events(0)
@@ -44,7 +83,16 @@ function waitForEvent(
     });
     const timer = setTimeout(() => {
       stop();
-      reject(new Error(`Missing browser.${kind}`));
+      const observed = runtime.store
+        .events(0)
+        .filter((event) => event.type === `browser.${kind}`)
+        .slice(-16)
+        .map(observation);
+      reject(
+        new Error(
+          `Missing browser.${kind} (${description}); observed: ${JSON.stringify(observed)}`,
+        ),
+      );
     }, 7500);
   });
 }
@@ -134,7 +182,7 @@ test('offline recovery, cached pages, real unload and hangup leave browser times
   }
 }, 35_000);
 
-test('a suspended browser context records why the hangup earcon was skipped', async () => {
+test('a suspended browser context records why the hangup earcon was skipped when resume fails', async () => {
   const cwd = mkdtempSync(join(tmpdir(), 'ovh-suspended-diagnostics-'));
   const runtime = startTestRuntime({ cwd, home: cwd, port: 0 });
   const browser = await chromium.launch();
@@ -146,9 +194,10 @@ test('a suspended browser context records why the hangup earcon was skipped', as
     const dock = page.getByRole('region', { name: 'Current call' });
     await dock.getByText('Listening', { exact: true }).waitFor();
     await page.evaluate(async () => {
-      await (
-        window as unknown as { diagnosticProbe: Probe }
-      ).diagnosticProbe.contexts[0]!.suspend();
+      const context = (window as unknown as { diagnosticProbe: Probe }).diagnosticProbe
+        .contexts[0]!;
+      await context.suspend();
+      context.resume = () => Promise.reject(new Error('Audio cannot resume'));
     });
     await waitForEvent(
       runtime,
@@ -170,3 +219,103 @@ test('a suspended browser context records why the hangup earcon was skipped', as
     rmSync(cwd, { force: true, recursive: true });
   }
 }, 25_000);
+
+for (const mode of ['resume', 'timeout', 'buffer_missing'] as const) {
+  test(`hangup preserves local audio resources and reports ${mode}`, async () => {
+    const cwd = mkdtempSync(join(tmpdir(), 'ovh-hangup-diagnostics-'));
+    const runtime = startTestRuntime({ cwd, home: cwd, port: 0 });
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage({ baseURL: runtime.url });
+      await page.addInitScript(observedAudio);
+      if (mode === 'buffer_missing') {
+        // A missing unrelated ready cue must not block the hangup diagnostic test.
+        await page.route('**/earcons/ready.wav', (route) => route.abort());
+        await page.route('**/earcons/ended.wav', (route) => route.abort());
+      }
+      await page.goto('/');
+      await page.getByRole('button', { name: 'Start conversation', exact: true }).click();
+      const dock = page.getByRole('region', { name: 'Current call' });
+      await dock.getByText('Listening', { exact: true }).waitFor();
+      await waitForEvent(
+        runtime,
+        'earcon',
+        (event) =>
+          observation(event).name === 'ended' &&
+          observation(event).outcome === (mode === 'buffer_missing' ? 'load_failed' : 'loaded'),
+        'hangup asset load',
+      );
+      const ready = await waitForEvent(
+        runtime,
+        'earcon',
+        (event) =>
+          observation(event).name === 'ready' &&
+          ['ended', 'skipped'].includes(observation(event).outcome ?? ''),
+        'ready tone settled before hangup',
+      );
+      if (mode === 'buffer_missing') expect(observation(ready).outcome).toBe('skipped');
+      await page.evaluate(async (mode) => {
+        const probe = (window as unknown as { diagnosticProbe: Probe }).diagnosticProbe;
+        if (mode === 'resume') await probe.contexts[0]!.suspend();
+        probe.interruptTone = mode === 'timeout';
+        probe.ending = true;
+      }, mode);
+      await dock.getByRole('button', { name: 'End call', exact: true }).click();
+      if (mode === 'timeout') {
+        await waitForEvent(
+          runtime,
+          'earcon',
+          (event) =>
+            observation(event).name === 'ended' && observation(event).outcome === 'started',
+        );
+        expect(runtime.store.events(0).some((event) => event.type === 'voice.finished')).toBe(true);
+        expect(
+          await page.evaluate(
+            () =>
+              (
+                window as unknown as { diagnosticProbe: Probe }
+              ).diagnosticProbe.microphone.getAudioTracks()[0]!.readyState,
+          ),
+        ).toBe('live');
+        expect(
+          await page.evaluate(
+            () =>
+              (
+                window as unknown as { diagnosticProbe: Probe }
+              ).diagnosticProbe.microphone.getAudioTracks()[0]!.enabled,
+          ),
+        ).toBe(false);
+      }
+      await page.getByRole('button', { name: 'Start call', exact: true }).waitFor();
+      const outcome =
+        mode === 'buffer_missing' ? 'skipped' : mode === 'timeout' ? 'timed_out' : 'ended';
+      const diagnostic = await waitForEvent(
+        runtime,
+        'earcon',
+        (event) => observation(event).name === 'ended' && observation(event).outcome === outcome,
+      );
+      if (mode === 'buffer_missing') expect(observation(diagnostic).reason).toBe('buffer_missing');
+      const events = await page.evaluate(
+        () => (window as unknown as { diagnosticProbe: Probe }).diagnosticProbe.events,
+      );
+      const kinds = events.map((event) => event.kind);
+      expect(kinds).toContain('track-stop');
+      expect(kinds.indexOf('context-close')).toBeGreaterThan(kinds.indexOf('track-stop'));
+      if (mode === 'buffer_missing') expect(kinds).not.toContain('start');
+      else {
+        expect(kinds.indexOf('track-stop')).toBeGreaterThan(kinds.indexOf('start'));
+        expect(kinds.indexOf('socket-close')).toBeGreaterThan(kinds.indexOf('start'));
+        if (mode === 'resume')
+          expect(kinds.indexOf('track-stop')).toBeGreaterThan(kinds.indexOf('ended'));
+        else
+          expect(
+            events.find((event) => event.kind === 'track-stop')!.time - events[0]!.time,
+          ).toBeGreaterThan(500);
+      }
+    } finally {
+      await browser.close();
+      runtime.close();
+      rmSync(cwd, { force: true, recursive: true });
+    }
+  }, 25_000);
+}

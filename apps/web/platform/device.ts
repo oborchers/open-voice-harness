@@ -2,59 +2,23 @@ import type { AudioPacket, AudioWelcome, PlaybackProgress } from '@ovh/core/cont
 import { SpeechSuspicion } from '../audio/speech-suspicion';
 import { mobileEchoWarmupMs } from '../audio/speech-confirmation';
 import { SileroDetector } from '../audio/detector';
-import type { BargeInDetector, ProbabilityModel } from '../audio/detector';
+import type { BargeInDetector } from '../audio/detector';
 import type { WorkletControl, WorkletEvent } from '../audio/bridge';
 import type { DeviceEvents, DeviceState, VoiceDevice } from '../client/ports';
 import { duckingDecision } from './ducking-devices';
 import { deviceState, observeContext, observeTrack } from './device-state';
 import { Earcons } from './earcons';
-import type { AudioAsset } from './earcons';
-import { assetURL, audioAsset } from './assets';
-import { loadSilero } from './model';
+import { assetURL } from './assets';
 import { RtcMedia, rtcEnvironment } from './rtc';
 import { browserHearingPcm } from './hearing-capture';
 import type { HearingOutput } from '../audio/hearing-capture';
 import { rtcMeter } from './rtc-meter';
-import type { RtcEnvironment } from './rtc';
-import { captureMicrophone } from './microphones';
 import { routeAudio } from './audio-output';
 
-export interface DeviceEnvironment {
-  context(): AudioContext;
-  microphone(deviceId?: string): Promise<MediaStream>;
-  node(context: AudioContext): AudioWorkletNode;
-  model(): Promise<ProbabilityModel>;
-  asset: AudioAsset;
-  rtc?: RtcEnvironment;
-  audioOutput?: string;
-  devices?(): Promise<MediaDeviceInfo[]>;
-  watchDevices?(changed: () => void): () => void;
-}
-export const deviceEnvironment: DeviceEnvironment = {
-  context() {
-    try {
-      return new AudioContext({ sampleRate: 24000 });
-    } catch {
-      return new AudioContext();
-    }
-  },
-  microphone: (deviceId) => captureMicrophone(navigator.mediaDevices, deviceId),
-  devices: () => navigator.mediaDevices.enumerateDevices(),
-  watchDevices(changed) {
-    navigator.mediaDevices.addEventListener('devicechange', changed);
-    return () => navigator.mediaDevices.removeEventListener('devicechange', changed);
-  },
-  node: (context) =>
-    new AudioWorkletNode(context, 'ovh-audio', {
-      numberOfInputs: 1,
-      numberOfOutputs: 1,
-      outputChannelCount: [2],
-      channelCount: 1,
-      channelCountMode: 'explicit',
-    }),
-  model: loadSilero,
-  asset: audioAsset,
-};
+import { deviceEnvironment } from './device-environment';
+export { deviceEnvironment } from './device-environment';
+export type { DeviceEnvironment } from './device-environment';
+
 export class BrowserDevice implements VoiceDevice {
   private readonly context: AudioContext;
   private readonly resumed: Promise<void>;
@@ -480,6 +444,12 @@ export class BrowserDevice implements VoiceDevice {
     return deviceState(this.context, this.stream);
   }
 
+  pauseCapture(): number {
+    this.capturing = false;
+    this.captureGeneration++;
+    this.mute(true);
+    return this.context.currentTime * 1000;
+  }
   stopCapture(): number {
     this.capturing = false;
     this.captureGeneration++;

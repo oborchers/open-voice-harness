@@ -848,6 +848,12 @@ test('End keeps the phone audio session until the hangup sound finishes naturall
         record('close');
         return close.call(this);
       };
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      const stop = MediaStreamTrack.prototype.stop;
+      MediaStreamTrack.prototype.stop = function () {
+        record('track-stop');
+        stop.call(this);
+      };
       Object.assign(window, {
         hangupProbe: {
           events,
@@ -877,11 +883,19 @@ test('End keeps the phone audio session until the hangup sound finishes naturall
           }
         ).hangupProbe.events,
     );
-    expect(events.map(({ kind }) => kind)).toEqual(['start', 'ended', 'close', 'session']);
-    expect(events[0]!.type).toBe('play-and-record');
-    expect(events[1]!.type).toBe('play-and-record');
-    expect(events[1]!.time - events[0]!.time).toBeGreaterThan(events[0]!.duration! * 1000 - 100);
-    expect(events[3]!.type).toBe('auto');
+    expect(events.map(({ kind }) => kind)).toEqual([
+      'session',
+      'start',
+      'ended',
+      'session',
+      'track-stop',
+      'close',
+      'session',
+    ]);
+    expect(events.slice(0, 3).every((event) => event.type === 'playback')).toBe(true);
+    expect(events[2]!.time - events[1]!.time).toBeGreaterThan(events[1]!.duration! * 1000 - 100);
+    expect(events[3]!.type).toBe('play-and-record');
+    expect(events[6]!.type).toBe('auto');
     expect(await status(phone)).toBeNull();
   } finally {
     for (const close of fixture.cleanup) await close();

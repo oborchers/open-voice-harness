@@ -512,6 +512,15 @@ test('browser platform defaults request browser processing and allow a device-ra
     saved.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
   let attempts = 0;
   const capture: MediaStreamConstraints[] = [];
+  const devices: MediaDeviceInfo[] = [
+    {
+      kind: 'audioinput',
+      deviceId: 'default',
+      label: 'System microphone',
+      groupId: '',
+      toJSON: () => ({}),
+    },
+  ];
   Object.assign(globalThis, {
     AudioContext: class {
       constructor(options?: AudioContextOptions) {
@@ -527,6 +536,7 @@ test('browser platform defaults request browser processing and allow a device-ra
     },
     navigator: {
       mediaDevices: {
+        enumerateDevices: () => Promise.resolve(devices),
         addEventListener() {},
         removeEventListener() {},
         getUserMedia(constraints: MediaStreamConstraints) {
@@ -540,6 +550,7 @@ test('browser platform defaults request browser processing and allow a device-ra
     const context = deviceEnvironment.context();
     expect(attempts).toBe(2);
     expect(await deviceEnvironment.microphone()).toBe(f.stream);
+    expect(await deviceEnvironment.devices?.()).toEqual(devices);
     const processing = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
     expect(capture).toEqual([{ audio: processing }]);
     expect(deviceEnvironment.node(context)).toBe(f.node as unknown as AudioWorkletNode);
@@ -1022,6 +1033,36 @@ test('capture release stops the track synchronously and close does not stop it t
   expect(f.counts.stopped).toBe(1);
   await device.close();
   expect(f.counts.stopped).toBe(1);
+});
+
+test('hangup pauses capture and recovery while retaining microphone and RTC peer until release', async () => {
+  const f = fixture();
+  const rtc = rtcFixture(f.stream);
+  f.environment.rtc = rtc.environment;
+  const device = new BrowserDevice(f.events, f.environment);
+  await device.prepare();
+  await device.configure({ ...welcome, transport: 'webrtc' });
+  await device.offer();
+  await device.answer('answer');
+  device.rtcProviderReady(true);
+  expect(f.track.enabled).toBe(true);
+  expect(device.pauseCapture()).toBe(1000);
+  expect(f.track.enabled).toBe(false);
+  expect(f.counts.stopped).toBe(0);
+  expect(rtc.peers[0]!.closes).toBe(0);
+  f.context.state = 'suspended';
+  f.context.onstatechange?.();
+  f.context.state = 'running';
+  f.context.onstatechange?.();
+  f.change();
+  await settle();
+  expect(f.sources).toEqual([f.stream]);
+  expect(f.counts.stopped).toBe(0);
+  device.stopCapture();
+  expect(f.counts.stopped).toBe(1);
+  expect(rtc.peers[0]!.closes).toBe(0);
+  await device.close();
+  expect(rtc.peers[0]!.closes).toBe(1);
 });
 
 test('muting while a replacement microphone is being swapped in silences it too', async () => {

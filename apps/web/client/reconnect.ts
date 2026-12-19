@@ -116,13 +116,16 @@ export class Reconnect {
   async finish(
     finalPosition: Promise<PlaybackProgress> | undefined,
     sendFinish: boolean,
+    localPlayback?: Promise<void>,
   ): Promise<void> {
     const link = sendFinish && this.helloSent ? this.link : undefined;
+    this.stopReconnecting();
     if (link && finalPosition) {
       const progress = await this.boundedPosition(finalPosition);
       if (progress?.evidence?.rtcSamples) link.send(JSON.stringify({ type: 'receipt', progress }));
     }
     link?.send(JSON.stringify({ type: 'finish' }));
+    await localPlayback;
     this.close();
   }
   private boundedPosition(
@@ -137,13 +140,16 @@ export class Reconnect {
       void position.then(finish, () => finish());
     });
   }
-  close(): void {
+  private stopReconnecting(): void {
     this.stopped = true;
     this.clearProbe();
     this.stopWatching?.();
     this.generation++;
     this.cancel?.();
     this.cancel = undefined;
+  }
+  close(): void {
+    this.stopReconnecting();
     this.link?.close();
     this.link = undefined;
   }
