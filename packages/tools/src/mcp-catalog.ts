@@ -96,7 +96,7 @@ export class McpCatalog {
       return this.port.redact(result);
     } catch (error) {
       signal?.throwIfAborted();
-      return this.port.readError(error);
+      return this.readError(error);
     }
   }
 }

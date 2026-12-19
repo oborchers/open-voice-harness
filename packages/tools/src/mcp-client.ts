@@ -80,7 +80,7 @@ export class McpClient {
       set status(value) {
         owner.status = value;
       },
-      set retryAt(value) {
+      set retryAt(value: number) {
         owner.retryAt = value;
       },
       expired: this.expired,
