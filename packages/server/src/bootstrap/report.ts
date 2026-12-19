@@ -1,3 +1,4 @@
+import type { LiveAdapterDescriptor, RuntimeConfig } from '@ovh/core/contracts';
 import { gptModelPrice } from '@ovh/live';
 import { liveRegistry } from './live-registry';
 import { configuration } from './configuration';
@@ -18,6 +19,14 @@ export function report(options: LaunchOptions, sessionId?: string, asOf?: string
     (item) => item.descriptor.id === adapter,
   )?.descriptor;
   registry.close();
+  const metadataRate = assumedReportRate(profile, descriptor);
+  return sessionReport(events, profile, {
+    asOf: asOf ?? clock.now(),
+    ...(metadataRate ? { metadataRate } : {}),
+  });
+}
+function assumedReportRate(profile: RuntimeConfig['profile'], descriptor?: LiveAdapterDescriptor) {
+  const adapter = profile.live.adapter;
   const listedModel = descriptor?.settings.find(({ key }) => key === 'model')?.default;
   const model = (adapter ? profile.live.adapters?.[adapter]?.model : undefined) ?? listedModel;
   const knownRate =
@@ -26,13 +35,11 @@ export function report(options: LaunchOptions, sessionId?: string, asOf?: string
       : model === listedModel
         ? descriptor?.usage.pricing?.rates['activeUsdPerMinute']
         : undefined;
-  return sessionReport(events, profile, {
-    asOf: asOf ?? clock.now(),
-    ...(typeof model === 'string' && knownRate !== undefined
-      ? { metadataRate: { model, usdPerMinute: knownRate } }
-      : {}),
-  });
+  return typeof model === 'string' && knownRate !== undefined
+    ? { model, usdPerMinute: knownRate }
+    : undefined;
 }
+
 export function exportReportAudio(
   options: LaunchOptions,
   result: SessionReport,
