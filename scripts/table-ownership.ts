@@ -69,7 +69,7 @@ function sqlTargets(sql: string): Array<{ table: string; schema: boolean }> {
   )
     .filter((token) => !token.startsWith('--') && !token.startsWith('/*'))
     .map((token) =>
-      token.startsWith("'") ? '?' : token.replace(/^["`\[]|["`\]]$/g, '').toLowerCase(),
+      token.startsWith("'") ? '?' : token.replace(/^["`[]|["`\]]$/g, '').toLowerCase(),
     );
   const targets: Array<{ table: string; schema: boolean }> = [];
   for (let i = 0; i < tokens.length; i++) {
