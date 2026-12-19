@@ -29,15 +29,20 @@ export function deviceState(context: AudioContext, stream: MediaStream | undefin
   };
 }
 
-export function observeContext(context: AudioContext, events: DeviceEvents): void {
-  const report = () =>
+export function observeContext(context: AudioContext, events: DeviceEvents): () => void {
+  let previousState: AudioContextState | undefined;
+  const report = () => {
+    if (context.state === previousState) return;
+    previousState = context.state;
     events.browserDiagnostic?.({ kind: 'audio_context', audioState: context.state });
+  };
   const previous = context.onstatechange;
   context.onstatechange = function (event) {
     report();
     previous?.call(context, event);
   };
   report();
+  return report;
 }
 
 export function observeTrack(track: MediaStreamTrack, events: DeviceEvents): void {

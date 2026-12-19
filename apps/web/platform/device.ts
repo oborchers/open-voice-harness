@@ -59,6 +59,7 @@ export class BrowserDevice implements VoiceDevice {
   private readonly context: AudioContext;
   private readonly resumed: Promise<void>;
   private readonly earcons: Earcons;
+  private readonly reportContext: () => void;
   private stream: MediaStream | undefined;
   private source: MediaStreamAudioSourceNode | undefined;
   private pendingStream: MediaStream | undefined;
@@ -105,7 +106,7 @@ export class BrowserDevice implements VoiceDevice {
       if (!this.closed) this.events.state(this.state());
       if (resumed) this.changeDevice('context_resumed');
     };
-    observeContext(this.context, events);
+    this.reportContext = observeContext(this.context, events);
   }
   async prepare(): Promise<void> {
     if (this.tapForCapture) {
@@ -504,6 +505,7 @@ export class BrowserDevice implements VoiceDevice {
       await this.detector?.close();
     } finally {
       if (this.context.state !== 'closed') await this.context.close();
+      this.reportContext();
     }
   }
 }

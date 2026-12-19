@@ -172,7 +172,7 @@ test('page observers preserve cached-page evidence, visibility and network event
   f.online();
   view.dispatchEvent(new Event('online'));
   // Beacon snapshots seal earlier batches; drain all queued groups.
-  for (const _batch of f.stored()) await diagnostics.flush();
+  for (let remaining = f.stored().length; remaining > 0; remaining--) await diagnostics.flush();
   await diagnostics.flush();
   const events = f.sent.flatMap((batch) => batch.events);
   expect(events.map((event) => event.kind)).toEqual([
