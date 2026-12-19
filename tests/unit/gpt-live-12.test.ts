@@ -1,3 +1,4 @@
+import { gptCallRejectedMessage } from '@ovh/live';
 import { LiveConnectionRejected } from '@ovh/core/contracts';
 import { fixture as relayFixture } from './relay-fixture';
 import { expect, test } from 'bun:test';
@@ -190,7 +191,7 @@ for (const model of ['gpt-live-1.2', 'gpt-live-1.1']) {
       try {
         if (phase === 'connect')
           f.live.connect = () => {
-            throw new LiveConnectionRejected('Rejected');
+            throw new LiveConnectionRejected(gptCallRejectedMessage);
           };
         const c = f.client();
         f.hello(c);
@@ -199,7 +200,7 @@ for (const model of ['gpt-live-1.2', 'gpt-live-1.1']) {
             type: 'error',
             providerGen: f.state().providerGen,
             code: 'provider_rejected',
-            message: 'Rejected',
+            message: gptCallRejectedMessage,
           });
         const terminal = c.controls().at(-1);
         expect(terminal).toMatchObject({ reason: 'provider_unavailable' });

@@ -7,7 +7,7 @@ import {
   recordOutput,
   rememberTranscript,
   providerFailure,
-  providerRejectionHint,
+  providerRejectionDetail,
 } from '../relay-output';
 import { recoverableProviderHangup } from '../provider-recovery';
 import { closeProvider, openProvider } from './provider-session';
@@ -71,7 +71,9 @@ function relayEvent(call: CallRuntime, event: LiveEvent): void {
     return call.recovery.failure(
       failure,
       `live.${event.type}`,
-      failure === 'rejected' ? providerRejectionHint(call.options.resolved) : undefined,
+      failure === 'rejected' && event.type === 'error'
+        ? providerRejectionDetail(call.options.resolved, event.message)
+        : undefined,
     );
   call.channel.sendLive(event);
   call.context.event(event);
