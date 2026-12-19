@@ -1,9 +1,20 @@
 # Test calls on an iPhone
 
-The physical iPhone test is pending. Use an authenticated Open Voice Harness
-instance over HTTPS with the full-screen call view and Device controls. The
-released v0.8.1 build predates the new call view. Record the release tag or exact
-commit of the build you use. Get approval before starting a call that can incur
+This checklist has not been completed in full. A maintainer checked part of it
+on 2026-12-19 on a physical iPhone in Safari, with GPT-Live over WebRTC, while
+preparing v0.10.0:
+
+- A conversation with a spoken interruption
+- An automatic reconnect after a few seconds in airplane mode
+- A photo with text and a photo without text during a call
+- The hangup tone with the phone in silent mode
+- A notice left between two calls, read once at the start of the next call
+
+Still open are Chrome, the Home Screen launch, WebSocket, Gemini Live, the lock
+screen, Bluetooth and switching between apps.
+
+Use an authenticated Open Voice Harness instance over HTTPS. Record the release
+tag or exact commit of the build you use. Get approval before starting a call that can incur
 provider charges. Use synthetic phrases and keep one call open at a time.
 
 In Chrome, test the site in a tab. Then use **Share → Add to Home Screen**,

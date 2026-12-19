@@ -112,11 +112,15 @@ changing how you work.
 
 Phone use is supported and intended: the web app has its own phone layout, so
 you can talk to the agents on your computer while you are away from it. Run OVH
-behind a public HTTPS address with sign-in, then open that address in Chrome on
-your iPhone or Android phone. The
-[local service guide](docs/local-service.md) sets this up with a Cloudflare
-Tunnel and Google sign-in. Calls on real phones are not verified yet. The
-[iPhone test checklist](docs/iphone-call-test.md) lists what to check.
+behind a public HTTPS address with sign-in, then open that address in the
+browser on your phone. The [local service guide](docs/local-service.md) sets
+this up with a Cloudflare Tunnel and Google sign-in.
+
+Calls with GPT-Live in Safari on an iPhone were checked by hand for v0.10.0,
+including an interruption, a reconnect after airplane mode, photos and the
+hangup tone. Chrome on an iPhone, Android phones and Gemini Live on a phone are
+not verified yet. The [iPhone test checklist](docs/iphone-call-test.md) lists
+what was checked and what is still open.
 
 <p align="center">
   <img src="assets/ovh-phone-call-dark.png" width="350" alt="A voice conversation on a phone screen with Interrupt, Mute and hang up controls and the message field.">

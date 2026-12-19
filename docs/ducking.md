@@ -100,7 +100,8 @@ and [LiveKit users](https://github.com/livekit/agents/issues/3758) describe echo
 during early playback. On iOS and iPadOS, the default allows only transcript-
 confirmed stops for local onsets within the first 10 seconds. Echo can still
 reach provider transcription. Acoustic suppression with direct RTC playback on a
-physical iPhone still need listening verification.
+physical iPhone has no dedicated listening measurement yet. No echo turn appeared
+in the transcripts of the calls checked in Safari on 2026-12-19.
 
 ## Verification
 
