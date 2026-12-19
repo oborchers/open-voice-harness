@@ -1,5 +1,5 @@
 import { parseApprovalSettings, parseUserRequestAnswer, parseLiveSettingsInput } from '@ovh/core';
-import type { ApiOptions } from './api-options';
+import type { ApiOptions } from './api-auth';
 import { ServiceUnavailable, revoked } from './api-errors';
 import { operatorRequest } from './api-auth';
 import { localOperatorRequest } from './security';

@@ -16,7 +16,7 @@ import { callControl, callEnd, voiceStatus } from './call-api';
 import { transcriptApi } from './transcript-api';
 import { sourceSettingsRoute } from './source-settings';
 import { browserPreferencesRoute } from './browser-preferences';
-import type { ApiOptions } from './api-options';
+import type { ApiOptions } from './api-auth';
 import {
   boundaryRejection,
   authenticatedOperation,
@@ -31,7 +31,7 @@ import {
   answerRequest,
 } from './settings-api';
 
-export type { ApiOptions } from './api-options';
+export type { ApiOptions } from './api-auth';
 export { authorizeAudio } from './api-auth';
 const json = (value: unknown, status = 200) => Response.json(value, { status });
 export function api(options: ApiOptions): (request: Request, peer?: string) => Promise<Response> {
