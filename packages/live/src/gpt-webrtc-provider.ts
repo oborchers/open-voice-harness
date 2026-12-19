@@ -54,7 +54,8 @@ export function gptWebRtcProvider(
       ...(signal ? { signal } : {}),
       ...(authorized ? { authorized } : {}),
     });
-    if (response.status !== 201) throw await mediaFailure(response);
+    if (response.status !== 201)
+      throw await mediaFailure(response, object(object(body)['session'])['model']);
     const created = createdMedia((await response.json()) as GptWebRtcSessionResponse);
     const { id } = created;
     const attachUrl = `${endpoint.replace(/^http/, 'ws')}/${encodeURIComponent(id)}/attach`;
@@ -75,13 +76,19 @@ export function gptWebRtcProvider(
 
 async function mediaFailure(
   response: Awaited<ReturnType<LiveAdapterPorts['http']>>,
+  model: unknown,
 ): Promise<Error> {
   const message = await (
     response.text?.() ?? response.json().then((value) => JSON.stringify(value))
   ).catch(() => 'No provider response text');
   const cause = { type: 'http', status: response.status, message };
   return liveHttpRejected(response.status)
-    ? new LiveConnectionRejected('WebRTC session creation rejected', { cause })
+    ? new LiveConnectionRejected(
+        model === 'gpt-live-1.2'
+          ? 'GPT-Live 1.2 was rejected. Select GPT-Live 1.1 in Live settings.'
+          : 'WebRTC session creation rejected',
+        { cause },
+      )
     : new Error('WebRTC session creation failed', { cause });
 }
 

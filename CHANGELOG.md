@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- GPT-Live 1.2 is now the default for audio calls when no model was saved. Explicit GPT-Live 1.1 and 1 choices remain unchanged. Unavailable 1.2 sessions offer 1.1 without an automatic fallback.
+- Optional speech eagerness for GPT-Live 1.2, per-model audio pricing, ten additional built-in voices and documented voice language/accent metadata. Video remains unsupported.
+
 ## v0.10.0
 
 Calls now hold up better on a phone. A short network loss or an accidental reload no longer has to end the call, the hangup tone plays in silent mode, and spoken notices that arrive between calls are read at the start of your next call in that conversation.

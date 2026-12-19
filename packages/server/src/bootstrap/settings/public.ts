@@ -141,7 +141,15 @@ function publicAdapter(
     overrides: block?.values ?? {},
     origins: origins(config),
     defaultOrigins: origins(base),
-    issues,
+    issues: [
+      ...issues,
+      ...(id === 'gpt-live' &&
+      rawValues['model'] === 'gpt-live-1.2' &&
+      catalogs['model']?.status === 'ready' &&
+      !catalogs['model'].models.includes('gpt-live-1.2')
+        ? ['GPT-Live 1.2 is not listed for this connection. Select GPT-Live 1.1 in Live settings.']
+        : []),
+    ],
     selectable,
     catalog: catalogs['model']?.status ?? 'unchecked',
   };

@@ -50,7 +50,9 @@ export async function validateLiveModel(
     throw new SetupFailure(
       'live_model_unavailable',
       422,
-      'The provider did not list the configured Live model',
+      definition.descriptor.id === 'gpt-live' && model === 'gpt-live-1.2'
+        ? 'The provider did not list GPT-Live 1.2. Select GPT-Live 1.1 in Live settings.'
+        : 'The provider did not list the configured Live model',
     );
 }
 

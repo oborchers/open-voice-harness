@@ -6,6 +6,7 @@ export const gptLiveTransports = ['webrtc', 'websocket'] as const;
 // Models documented for the Live Sessions endpoint, including its sideband.
 // Both transports support Responses session.update on these models.
 export const gptLiveModels = [
+  { value: 'gpt-live-1.2', label: 'GPT-Live 1.2', transports: gptLiveTransports },
   { value: pricedGptModel, label: 'GPT-Live 1.1', transports: gptLiveTransports },
   { value: 'gpt-live-1', label: 'GPT-Live 1', transports: gptLiveTransports },
 ] as const;
@@ -15,6 +16,16 @@ export function gptDelegationUpdateSupported(model: string | undefined, transpor
 }
 export const gptPriceVersion = '2026-12-11';
 export const gptActiveUsdPerMinute = 0.05;
+// Audio-only rates, checked against https://developers.openai.com/api/docs/pricing.
+export function gptModelPrice(model: string | undefined) {
+  if (model !== pricedGptModel && model !== 'gpt-live-1.2') return;
+  return {
+    version: model === pricedGptModel ? gptPriceVersion : '2026-12-19',
+    source: 'https://developers.openai.com/api/docs/pricing#live-session-duration',
+    activeUsdPerMinute: gptActiveUsdPerMinute,
+    standbyUsdPerMinute: 0.02,
+  };
+}
 export const gptLiveCapabilities: LiveCapabilities = {
   interruptionSources: ['local'],
   detectionSettings: ['startSensitivity'],

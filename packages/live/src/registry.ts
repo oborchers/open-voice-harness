@@ -27,7 +27,7 @@ import { FakeLive, fakeLiveCapabilities } from './fake-live';
 import { geminiInvalidKey, listGeminiLiveModels, listGptLiveModels } from './model-catalogs';
 import { GeminiLive, geminiLiveCapabilities } from './gemini-live';
 import { GptLive, gptLiveCapabilities } from './gpt-live';
-import { gptDelegationUpdateSupported, gptLiveModels } from './gpt-capabilities';
+import { gptDelegationUpdateSupported, gptLiveModels, gptModelPrice } from './gpt-capabilities';
 import { gptStartupSize } from './gpt-context';
 import { observeDelegation } from './gpt-accounting';
 import { gptAuthorization, gptSocketOptions, gptStoredCloseGraceMs } from './gpt-transport';
@@ -55,9 +55,12 @@ export function registerLiveAdapter<C>(
       const resolved = definition.resolve(config);
       const { maxSessionSeconds, maxCostUsd } = raw.settings ?? {};
       const { id, usage, secrets, settings } = definition.descriptor;
+      const modelPrice = id === 'gpt-live' ? gptModelPrice(resolved.connection.model) : undefined;
       const modelIsKnown =
+        !!modelPrice ||
         resolved.connection.model === settings.find(({ key }) => key === 'model')?.default;
-      const usageRate = usage.pricing?.rates['activeUsdPerMinute'];
+      const usageRate =
+        modelPrice?.activeUsdPerMinute ?? usage.pricing?.rates['activeUsdPerMinute'];
       return {
         descriptor: definition.descriptor,
         resolved: {
@@ -72,7 +75,7 @@ export function registerLiveAdapter<C>(
             ...(modelIsKnown && usageRate !== undefined ? { usageUsdPerMinute: usageRate } : {}),
             ...(modelIsKnown && usage.pricing
               ? {
-                  priceVersion: usage.pricing.version,
+                  priceVersion: modelPrice?.version ?? usage.pricing.version,
                   ...(usage.pricing.source ? { priceSource: usage.pricing.source } : {}),
                 }
               : {}),

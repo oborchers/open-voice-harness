@@ -54,90 +54,91 @@ const providerOptions = {
   },
 } satisfies Record<string, GptLiveOptions>;
 
-export const gptCases: LiveCase[] = ['gpt-live-1.1', 'gpt-live-1'].flatMap((model) =>
-  (['websocket', 'webrtc'] as const).flatMap((transport) =>
-    delegationCases.map(({ delegation, variant }): LiveCase => ({
-      settings: {
-        model,
-        transport,
-        delegation,
-        ...(variant === 'configured'
-          ? {
-              voice: 'nuri',
-              wakeThreshold: 0,
-              ...(transport === 'websocket' ? { audioFormat: 'pcm24' } : {}),
-            }
-          : {}),
-        responsesModel: 'gpt-6-luna',
-        ...(delegation === 'responses' ? { options: providerOptions[variant] } : {}),
-      },
-      ready(peer) {
-        peer.receive({ type: 'session.started' });
-      },
-      acknowledge(peer, part) {
-        peer.receive({
-          type:
-            part['type'] === 'session.commentary.append'
-              ? 'session.commentary.appended'
-              : 'session.thinking.appended',
-          client_event_id: part['event_id'],
-        });
-      },
-      async exercise(f, probe) {
-        await verifyWire(f, transport, probe, variant === 'configured');
-        await probe('typed-input', () => verifyTypedInput(f));
-        await probe('interruption:local', () => {
-          expect(f.selection.resolved.interruptionSource).toBe('local');
-          expect(f.selection.resolved.localDetector.startThreshold).toBe(0.65);
-          const offset = f.peer.sent.length;
-          f.live.cancelResponse();
-          expect(f.peer.sent).toHaveLength(offset);
-          expect(f.live.steer?.(profileText('Keep the current result.'))).toBe(true);
-          expect(fitsAppend(appendContent(f.peer.sent.at(-1)!))).toBe(true);
-          expect(JSON.parse(f.peer.sent.at(-1)!) as object).toMatchObject({
-            type: 'session.instructions.append',
-            content: 'Keep the current result.',
-            delegation_id: null,
+export const gptCases: LiveCase[] = ['gpt-live-1.1', 'gpt-live-1.2', 'gpt-live-1'].flatMap(
+  (model) =>
+    (['websocket', 'webrtc'] as const).flatMap((transport) =>
+      delegationCases.map(({ delegation, variant }): LiveCase => ({
+        settings: {
+          model,
+          transport,
+          delegation,
+          ...(variant === 'configured'
+            ? {
+                voice: 'nuri',
+                wakeThreshold: 0,
+                ...(transport === 'websocket' ? { audioFormat: 'pcm24' } : {}),
+              }
+            : {}),
+          responsesModel: 'gpt-6-luna',
+          ...(delegation === 'responses' ? { options: providerOptions[variant] } : {}),
+        },
+        ready(peer) {
+          peer.receive({ type: 'session.started' });
+        },
+        acknowledge(peer, part) {
+          peer.receive({
+            type:
+              part['type'] === 'session.commentary.append'
+                ? 'session.commentary.appended'
+                : 'session.thinking.appended',
+            client_event_id: part['event_id'],
           });
-        });
-        await probe('tools:' + delegation, () => {
-          const startup = startupRequest(f);
-          expect(startup).toMatchObject({
-            session: {
-              delegation:
-                delegation === 'client'
-                  ? { type: 'client' }
-                  : {
-                      type: 'responses',
-                      responses: { model: 'gpt-6-luna' },
-                    },
-            },
+        },
+        async exercise(f, probe) {
+          await verifyWire(f, transport, probe, variant === 'configured');
+          await probe('typed-input', () => verifyTypedInput(f));
+          await probe('interruption:local', () => {
+            expect(f.selection.resolved.interruptionSource).toBe('local');
+            expect(f.selection.resolved.localDetector.startThreshold).toBe(0.65);
+            const offset = f.peer.sent.length;
+            f.live.cancelResponse();
+            expect(f.peer.sent).toHaveLength(offset);
+            expect(f.live.steer?.(profileText('Keep the current result.'))).toBe(true);
+            expect(fitsAppend(appendContent(f.peer.sent.at(-1)!))).toBe(true);
+            expect(JSON.parse(f.peer.sent.at(-1)!) as object).toMatchObject({
+              type: 'session.instructions.append',
+              content: 'Keep the current result.',
+              delegation_id: null,
+            });
+          });
+          await probe('tools:' + delegation, () => {
+            const startup = startupRequest(f);
+            expect(startup).toMatchObject({
+              session: {
+                delegation:
+                  delegation === 'client'
+                    ? { type: 'client' }
+                    : {
+                        type: 'responses',
+                        responses: { model: 'gpt-6-luna' },
+                      },
+              },
+            });
+            if (delegation === 'responses') {
+              expect(wireTools(startup)[0]).toMatchObject({ type: 'function', name: 'read' });
+            }
+            return delegation === 'client' ? clientTool(f) : responsesTool(f);
           });
           if (delegation === 'responses') {
-            expect(wireTools(startup)[0]).toMatchObject({ type: 'function', name: 'read' });
+            await probe('responses-options:' + variant, () =>
+              verifyOptions(startupRequest(f), variant),
+            );
+            await probe('responses-options:invalid', () => verifyInvalidOptions(f));
+            await probe('hosted:web_search', () => hostedSearch(f));
           }
-          return delegation === 'client' ? clientTool(f) : responsesTool(f);
-        });
-        if (delegation === 'responses') {
-          await probe('responses-options:' + variant, () =>
-            verifyOptions(startupRequest(f), variant),
-          );
-          await probe('responses-options:invalid', () => verifyInvalidOptions(f));
-          await probe('hosted:web_search', () => hostedSearch(f));
-        }
-        if (delegation === 'responses')
-          for (const { type } of hostedTools)
-            await probe('hosted:' + type, () => {
-              verifyHostedTool(f, type);
-            });
-        if (delegation === 'responses' && variant === 'configured')
-          await verifyBackendModels(f, probe);
-        if (delegation === 'client') await verifyClientUpdate(f);
-        finishUsage(f);
-        await probe('fork', () => verifyFork(f, transport, delegation));
-      },
-    })),
-  ),
+          if (delegation === 'responses')
+            for (const { type } of hostedTools)
+              await probe('hosted:' + type, () => {
+                verifyHostedTool(f, type);
+              });
+          if (delegation === 'responses' && variant === 'configured')
+            await verifyBackendModels(f, probe);
+          if (delegation === 'client') await verifyClientUpdate(f);
+          finishUsage(f);
+          await probe('fork', () => verifyFork(f, transport, delegation));
+        },
+      })),
+    ),
 );
 
 function verifyTypedInput(f: LiveFixture): void {

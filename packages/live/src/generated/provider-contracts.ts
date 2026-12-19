@@ -27,6 +27,7 @@ export interface GptConnectionOptions {
   backendModel?: string;
   backendEffort?: "provider-default" | "none" | "low" | "medium" | "high" | "xhigh" | "max";
   audioFormat?: GptAudioFormat;
+  speechEagerness?: "low" | "medium" | "high";
   wakeThreshold?: number;
   delegation?: "responses" | "client";
   /**

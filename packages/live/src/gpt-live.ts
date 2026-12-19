@@ -285,7 +285,11 @@ export class GptLive implements LiveAdapter {
   }
   private error(code: string, diagnostic?: ProviderDiagnostic): void {
     if (this.forked) code = 'fork_start_failed';
-    this.emit({ type: 'error', providerGen: this.generation, code, message: code, ...diagnostic });
+    const message =
+      code === 'provider_rejected' && this.startupInput?.model === 'gpt-live-1.2'
+        ? 'GPT-Live 1.2 was rejected. Select GPT-Live 1.1 in Live settings.'
+        : code;
+    this.emit({ type: 'error', providerGen: this.generation, code, message, ...diagnostic });
   }
   protected forkFailed(): void {
     this.error('fork_start_failed');
