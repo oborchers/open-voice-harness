@@ -96,12 +96,23 @@ test('server settings audit the initial conversation without a voice runtime and
     if (event.type === 'config.changed') audited.push(event.sessionId);
   });
   const nextLanguage = loaded.config.values.profile.language === 'de' ? 'fr' : 'de';
+  const replacement = {
+    ...loaded,
+    config: {
+      ...loaded.config,
+      values: {
+        ...loaded.config.values,
+        profile: { ...loaded.config.values.profile, language: nextLanguage },
+      },
+    },
+  };
+  let current = loaded;
   const holder = {
-    current: () => loaded,
+    current: () => current,
     active: () => undefined,
     prepare: () => () => {},
     reload() {
-      loaded.config.values.profile.language = nextLanguage;
+      current = replacement;
     },
   };
   const access = serverApi(
@@ -121,7 +132,8 @@ test('server settings audit the initial conversation without a voice runtime and
     expect(access.initialApi.conversations).toBeUndefined();
     access.initialApi.capabilities!.apply();
     expect(audited).toEqual([session.id]);
-    expect(access.apiOptions().config.values.profile.language).toBe(nextLanguage);
+    expect(holder.current().config.values.profile.language).toBe(nextLanguage);
+    expect(access.apiOptions()).toBe(access.initialApi);
     await access.initialApi.searchYield!();
     expect(after).toHaveBeenCalledTimes(1);
     expect(after.mock.calls[0]?.[0]).toBe(0);
