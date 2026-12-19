@@ -1,11 +1,13 @@
 import type {
+  PendingInput,
+  RequestAnswer,
   Record as StateRecord,
   RuntimeFailure,
   SessionId,
   Snapshot,
   TranscriptEntry,
   TranscriptInput,
-} from './contracts';
+} from '../contracts';
 
 /** Request persistence and shared write commands supplied by composition. */
 export interface RequestStorePort {
@@ -25,3 +27,17 @@ export interface RequestStorePort {
 export interface RequestMessageQueryPort {
   hasLinkedMessage(request: StateRecord): boolean;
 }
+
+export type Entry = {
+  input: PendingInput;
+  deliveryCallGen: number;
+  callback: (answer: RequestAnswer) => Promise<void>;
+  cancel: () => void;
+  answer?: RequestAnswer;
+  submitted?: RequestAnswer;
+  forwardFailed?: boolean;
+  conflict?: string;
+  forwarding?: Promise<void>;
+  taskEnded?: boolean;
+  agentPermission?: boolean;
+};

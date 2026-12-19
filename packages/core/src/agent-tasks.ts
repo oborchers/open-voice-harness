@@ -15,7 +15,7 @@ import {
 import { requestCancellation } from './agent-cancellation';
 import { forwardFollowUp, steeringBackend } from './agent-follow-up';
 import { conversationId, prepareAgentSubmission, taskTitle } from './backend-contracts';
-import { expireUnlinkedRequests } from './request-recovery';
+import { expireUnlinkedRequests } from './request';
 import {
   requestFingerprint,
   resumeAgentTask,

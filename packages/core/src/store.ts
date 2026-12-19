@@ -27,7 +27,7 @@ import type {
   TaskId,
   ToolCallData,
 } from './contracts';
-import { ApprovalModes } from './approval-mode';
+import { ApprovalModes, openRequestRecords } from './request';
 import { TypedInputs } from './typed-inputs';
 import { storeViews, type StoreViews } from './store-views';
 import { ConversationMemory } from './conversation-memory';
@@ -38,7 +38,6 @@ import {
   failedForwards,
   noticeReplacementCandidates,
   openMessages,
-  openRequests,
   openTasks,
   pendingAttempts,
   deliverableMessages,
@@ -195,7 +194,7 @@ export class Store {
     return this.matchRecords<Call>(id, actionableCalls, [], 'records_actionable_calls');
   }
   openRequests(id: SessionId): Snapshot['requests'] {
-    return this.matchRecords(id, openRequests, [], 'records_open_requests');
+    return openRequestRecords(this.kernel, id);
   }
   attentionRecords(id: SessionId): StateRecord[] {
     const rows = this.db

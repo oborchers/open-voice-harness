@@ -3,7 +3,7 @@ import { InputError, textPage } from './contracts';
 import type { ConversationUpdatesInput, Message, PendingInput } from './contracts';
 import { askMessageForRequest } from './messages';
 import type { ConversationUpdatesMessagesPort } from './inbox-ports';
-import type { PendingInputs } from './pending-input';
+import type { PendingInputs } from './request';
 import { noticeValidity } from './notice-validity';
 import { obsoleteProgress } from './message-relevance';
 import { readMessageData } from './validation';
