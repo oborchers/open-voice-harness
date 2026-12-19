@@ -116,10 +116,10 @@ export class VoiceState {
   deliveryGeneration(id: SessionId): number {
     return this.read(id).deliveryGen;
   }
-  /** Messages accepted after hangup belong to the next delivery window. */
+  /** Messages after hangup or connection loss may enter the next fresh call. */
   messageGeneration(id: SessionId): number {
     const data = this.read(id);
-    return data.deliveryGen + Number(data.deliveryGen > 0 && !data.token);
+    return data.deliveryGen + Number(data.deliveryGen > 0 && (!data.token || data.awayAt !== null));
   }
   private transcriptBoundary(id: SessionId) {
     const { sequence } = this.db

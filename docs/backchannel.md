@@ -228,7 +228,7 @@ become eligible at the start of the next call in that same conversation, by
 default. This also applies to granted standalone messages. Set
 `betweenCallMessagesSpoken = false` in `[profile.live.adapters.<adapter>]` or
 through the existing Live settings API to keep the previous on-request behavior.
-The setting defaults to true and is read from the profile selected for each call.
+The setting defaults to true and is read at delivery time from the profile selected for the call.
 Silent notices and standalone messages received before the first call or during
 a call still wait for an explicit lookup or `message_resume`. Delivering an
 unrelated update does not offer those standalone items. A notice has no answer. A question can be answered through its exact open request, and
@@ -425,7 +425,10 @@ for that item. Continue with `nextOffset` where present.
 
 On a return call, internal result and status announcements wait for a request.
 External spoken notices and questions received between calls use the next call's
-delivery window when `betweenCallMessagesSpoken` is enabled. They never start a
+delivery window when `betweenCallMessagesSpoken` is enabled. Connection loss also
+allows messages received while away to enter the next fresh call, including after
+the recovery window expires. A valid resume keeps the same delivery window and
+never repeats a delivered item. These messages never start a
 call, move to another conversation, or create work. Expired, superseded and
 withdrawn notices are excluded. Explicit deferral and existing delivery evidence
 still apply. An idempotent retry keeps the original message and destination.

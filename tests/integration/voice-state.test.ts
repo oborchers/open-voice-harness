@@ -35,6 +35,7 @@ test('SQLite reopen retains hashed ownership, transcript roles, budget and stale
       text: 'Uncertain generated output',
     });
     first.store.voice.away(id);
+    expect(first.store.voice.messageGeneration(id)).toBe(2);
     const row = first.db.query('SELECT value FROM voice_state WHERE session_id=?').get(id) as {
       value: string;
     };
@@ -60,6 +61,7 @@ test('SQLite reopen retains hashed ownership, transcript roles, budget and stale
     expect(second.store.voice.reserveProvider(id, 1)).toBe(false);
     expect(second.store.voice.callGeneration(id)).toBe(1);
     expect(resumed).toMatchObject({ resumed: true, gap: 1000, session: { clientGen: 2 } });
+    expect(second.store.voice.messageGeneration(id)).toBe(1);
     expect(second.store.accepts(id, { clientGen: 1 })).toBe(false);
     expect(() => second.store.claimVoice(id, 1, { token: 'loser' }, digest)).toThrow('taken_over');
     const invalid = second.store.claimVoice(

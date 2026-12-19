@@ -19,8 +19,8 @@ async function until(read: () => boolean) {
   }
 }
 
-function fixture() {
-  const options = workspace('[profile.live]\nadapter="fake"');
+function fixture(recovery = '') {
+  const options = workspace(`${recovery}[profile.live]\nadapter="fake"`);
   const bearer = createToken(options, 'Calendar');
   const peers: FakeLive[] = [];
   const runtime = startTestRuntime(options, {
@@ -159,3 +159,54 @@ for (const enabled of [false, true]) {
     await f.finish(call);
   });
 }
+
+for (const kind of ['notify', 'ask'] as const) {
+  for (const expiredGrace of [false, true]) {
+    test(`a ${kind} after connection loss reaches the next fresh call once, recovery expired=${expiredGrace}`, async () => {
+      const f = fixture(expiredGrace ? '[profile.recovery]\ngraceSeconds=0.05\n' : '');
+      const lost = await client(f.runtime.url, cleanup);
+      lost.ws.close();
+      await lost.closed;
+      await until(
+        () =>
+          f.runtime.store.session(f.session).state === (expiredGrace ? 'detached' : 'client_away'),
+      );
+      const view = await f.send(kind, 'after-network-loss');
+      expect(view.details).toMatchObject({ deliveryCallGen: 1, nextCallGen: 2 });
+      expect(f.runtime.store.voice.callGeneration(f.session)).toBe(1);
+      const next = await client(f.runtime.url, cleanup);
+      expect(next.welcome?.resumed).toBe(false);
+      await f.delivered(view);
+      await f.finish(next);
+      await f.finish(await client(f.runtime.url, cleanup));
+      expect(f.received()).toHaveLength(1);
+      expect(f.runtime.store.deliveryAttempts(f.session, view.message.id)).toHaveLength(1);
+    });
+  }
+}
+
+test('resuming the same call does not repeat between-call notices or questions', async () => {
+  const f = fixture();
+  await f.finish(await client(f.runtime.url, cleanup));
+  const notify = await f.send('notify', 'before-resumable-call');
+  const ask = await f.send('ask', 'before-resumable-call');
+  const call = await client(f.runtime.url, cleanup);
+  await f.delivered(notify);
+  await f.delivered(ask);
+  const generation = f.runtime.store.voice.deliveryGeneration(f.session);
+  call.ws.close();
+  await call.closed;
+  await until(() => f.runtime.store.session(f.session).state === 'client_away');
+  const resumed = await client(f.runtime.url, cleanup, {
+    type: 'hello',
+    version: 1,
+    resumeToken: call.welcome!.resumeToken!,
+  });
+  expect(resumed.welcome?.resumed).toBe(true);
+  expect(f.runtime.store.voice.deliveryGeneration(f.session)).toBe(generation);
+  await Bun.sleep(850);
+  expect(f.received()).toHaveLength(2);
+  for (const view of [notify, ask])
+    expect(f.runtime.store.deliveryAttempts(f.session, view.message.id)).toHaveLength(1);
+  await f.finish(resumed);
+});

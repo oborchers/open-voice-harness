@@ -337,7 +337,7 @@ available when it resumes. Spoken external notices and questions accepted after
 hangup are eligible at the start of the next call in that same conversation.
 `betweenCallMessagesSpoken` defaults to true in `[profile.live.adapters.<adapter>]`
 and can be changed through the Live settings API. Each call reads its selected
-profile's value. With false, those messages remain available on request as before.
+profile's value at delivery time. With false, those messages remain available on request as before.
 Silent notices keep their priority. Internal result and status announcements
 remain on request. Receipt starts no call or model output. Expired, superseded,
 withdrawn and explicitly deferred notices are not automatically spoken. Retries
