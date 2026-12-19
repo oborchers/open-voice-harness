@@ -1,3 +1,6 @@
+import { parseVoiceStatusInput, type Messages } from '@ovh/core';
+import { ServiceUnavailable } from './api-errors';
+import { principal, backendSender } from './credentials';
 import type { CallEnd, CallStatus, EffectiveConfig } from '@ovh/core/contracts';
 import { displayedCallEnd, type ListenerAccess } from './access';
 import { CallOwnerMismatch } from './call-guard';
@@ -62,4 +65,16 @@ export function callEnd(
       return Response.json({ error: 'Call owner required' }, { status: 403 });
     throw error;
   }
+}
+
+export function voiceStatus(
+  url: URL,
+  messages: Messages | undefined,
+  identity: RequestIdentity,
+): Response {
+  if (!messages) throw new ServiceUnavailable('Back-channel unavailable');
+  const input = parseVoiceStatusInput(Object.fromEntries(url.searchParams));
+  return Response.json(messages.voiceStatus(input, principal(identity), backendSender(identity)), {
+    headers: { 'Cache-Control': 'no-store' },
+  });
 }
