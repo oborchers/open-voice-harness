@@ -1,5 +1,6 @@
 import type { LivePreferences } from './live-preferences';
 import { adapterChange, findAdapter } from './adapter-change';
+import { PanelField } from './panel-field';
 import { SettingSelect } from './setting-select';
 import { callScope } from './reasoning-picker';
 import {
@@ -42,11 +43,6 @@ function inherited(value: unknown, voices: readonly VoiceOption[] = []) {
   return voiceSummary(voices, value)?.split(' · ')[0] ?? value;
 }
 
-function summaryProps(voices: readonly VoiceOption[], voiceId: string | undefined) {
-  const valueLabel = voiceSummary(voices, voiceId);
-  return valueLabel ? { valueLabel } : {};
-}
-
 /** The adapter offers a voice list or a speech eagerness for the chosen model. */
 export function hasVoiceChoices(preferences: LivePreferences) {
   const { voice, eagerness } = voiceFields(preferences);
@@ -64,41 +60,66 @@ export function VoiceChoices({
   preferences: LivePreferences;
   inCall?: boolean;
 }) {
-  const { save, status } = preferences;
   const { settings, current, voice, eagerness } = voiceFields(preferences);
   if (!settings || !current || (!voice && !eagerness)) return null;
-  const { change } = adapterChange(settings, current, save);
-  const voices: readonly VoiceOption[] = voice?.options ?? [];
-  const chosenVoice = current.values['voice'];
-  const voiceId = typeof chosenVoice === 'string' && chosenVoice ? chosenVoice : undefined;
-  const chosenEagerness = current.values['speechEagerness'];
   return (
     <div role="group" aria-label="Voice choices" className="space-y-3">
       {callScope(settings, inCall) !== nextCall && <p className="text-xs text-muted">{nextCall}</p>}
-      {voice && (
-        <SettingSelect
-          label="Voice"
-          value={voiceId ?? providerDefault}
-          {...summaryProps(voices, voiceId)}
-          options={voiceChoices(
-            voices,
-            callLanguage(preferences),
-            voiceId,
-            inherited(current.defaults['voice'], voices),
-          )}
-          disabled={status.busy}
-          change={(next) => change('voice', next === providerDefault ? undefined : next)}
-        />
-      )}
-      {eagerness && (
-        <SettingSelect
-          label="Pause before replying"
-          value={typeof chosenEagerness === 'string' ? chosenEagerness : providerDefault}
-          options={eagernessChoices(inherited(current.defaults['speechEagerness']))}
-          disabled={status.busy}
-          change={(next) => change('speechEagerness', next === providerDefault ? undefined : next)}
-        />
-      )}
+      <div className={voice && eagerness ? 'grid grid-cols-2 gap-3' : 'grid gap-3'}>
+        {voice && <VoiceField preferences={preferences} voice={voice} />}
+        {eagerness && <PauseField preferences={preferences} />}
+      </div>
     </div>
+  );
+}
+
+type Field = NonNullable<ReturnType<typeof voiceFields>['voice']>;
+
+function VoiceField({ preferences, voice }: { preferences: LivePreferences; voice: Field }) {
+  const { settings, current } = voiceFields(preferences);
+  if (!settings || !current) return null;
+  const { change } = adapterChange(settings, current, preferences.save);
+  const voices: readonly VoiceOption[] = voice.options ?? [];
+  const chosen = current.values['voice'];
+  const voiceId = typeof chosen === 'string' && chosen ? chosen : undefined;
+  return (
+    <PanelField title="Voice">
+      <SettingSelect
+        label="Voice"
+        hideLabel
+        wideList
+        value={voiceId ?? providerDefault}
+        valueLabel={voiceSummary(voices, voiceId) ?? 'Default'}
+        options={voiceChoices(
+          voices,
+          callLanguage(preferences),
+          voiceId,
+          inherited(current.defaults['voice'], voices),
+        )}
+        disabled={preferences.status.busy}
+        change={(next) => change('voice', next === providerDefault ? undefined : next)}
+      />
+    </PanelField>
+  );
+}
+
+function PauseField({ preferences }: { preferences: LivePreferences }) {
+  const { settings, current } = voiceFields(preferences);
+  if (!settings || !current) return null;
+  const { change } = adapterChange(settings, current, preferences.save);
+  const chosen = current.values['speechEagerness'];
+  const set = typeof chosen === 'string';
+  return (
+    <PanelField title="Pause before replying">
+      <SettingSelect
+        label="Pause before replying"
+        hideLabel
+        {...(set ? {} : { valueLabel: 'Default' })}
+        value={set ? chosen : providerDefault}
+        options={eagernessChoices(inherited(current.defaults['speechEagerness']))}
+        disabled={preferences.status.busy}
+        change={(next) => change('speechEagerness', next === providerDefault ? undefined : next)}
+      />
+    </PanelField>
   );
 }

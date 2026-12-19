@@ -121,7 +121,7 @@ export function voiceSummary(
 }
 
 /** The first entry of a list: what a cleared choice falls back to. */
-export function defaultLabel(profileDefault: string | undefined, fallback = 'Provider default') {
+export function defaultLabel(profileDefault: string | undefined, fallback = 'Default') {
   return profileDefault ? `Profile default (${profileDefault})` : fallback;
 }
 
@@ -134,8 +134,5 @@ const pauses = [
 /** What each speech eagerness value does, in words about the pause before the model replies. */
 export function eagernessChoices(profileDefault?: string) {
   const named = pauses.find((pause) => pause.value === profileDefault)?.label ?? profileDefault;
-  return [
-    { value: providerDefault, label: defaultLabel(named, 'Provider default (medium)') },
-    ...pauses,
-  ];
+  return [{ value: providerDefault, label: defaultLabel(named, 'Default (medium)') }, ...pauses];
 }

@@ -106,7 +106,7 @@ test('the voice shows with its language, and speech eagerness shows as a pause f
   const saved: LiveSettingsInput[] = [];
   await render(settings({ voice: 'halo' }), saved);
   expect(field('Voice')!.textContent).toBe('Halo · British · English');
-  expect(field('Pause before replying')!.textContent).toBe('Provider default (medium)');
+  expect(field('Pause before replying')!.textContent).toBe('Default');
 });
 
 test('speech eagerness is hidden for a model that does not offer it, the voice stays', async () => {

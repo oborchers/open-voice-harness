@@ -37,6 +37,10 @@ function useBusyGuard(disabled: boolean | undefined, choices: number) {
   };
 }
 
+const fieldMin =
+  'min-w-[min(var(--radix-select-trigger-width),var(--radix-select-content-available-width))]';
+const wideMin = 'min-w-[min(16rem,var(--radix-select-content-available-width))]';
+
 type Option = { value: string; label: string; disabled?: boolean; group?: string };
 
 /** Runs of options that share a group. Options without a group stay one run without a heading. */
@@ -89,6 +93,7 @@ export function SettingSelect({
   hideLabel = false,
   valueLabel,
   pending = false,
+  wideList = false,
 }: {
   label: string;
   value: string;
@@ -99,6 +104,8 @@ export function SettingSelect({
   valueLabel?: string;
   /** The value is still loading: a placeholder takes its place, and the field cannot open. */
   pending?: boolean;
+  /** The open list may be wider than its field, so long names stay readable. */
+  wideList?: boolean;
 }) {
   const id = useId();
   const { busy, root, trigger } = useBusyGuard(disabled || pending, options.length);
@@ -135,7 +142,7 @@ export function SettingSelect({
           <Select.Content
             position="popper"
             sideOffset={5}
-            className="z-[70] max-h-64 max-w-[var(--radix-select-content-available-width)] min-w-[min(var(--radix-select-trigger-width),var(--radix-select-content-available-width))] overflow-hidden rounded-xl border border-line bg-raise shadow-lg"
+            className={`z-[70] max-h-64 max-w-[var(--radix-select-content-available-width)] ${wideList ? wideMin : fieldMin} overflow-hidden rounded-xl border border-line bg-raise shadow-lg`}
           >
             <Select.Viewport className="p-1">
               <SelectItems options={options} />

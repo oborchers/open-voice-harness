@@ -66,7 +66,7 @@ test('a voice list without any language is a single group and keeps its order', 
 
 test('the choices keep the provider default first and mark the call language group', () => {
   const choices = voiceChoices(voices, 'de', 'halo');
-  expect(choices[0]).toEqual({ value: 'default', label: 'Provider default' });
+  expect(choices[0]).toEqual({ value: 'default', label: 'Default' });
   expect(choices[1]).toEqual({ value: 'nuri', label: 'Nuri', group: 'German (call language)' });
   expect(choices.find((choice) => choice.value === 'halo')).toEqual({
     value: 'halo',

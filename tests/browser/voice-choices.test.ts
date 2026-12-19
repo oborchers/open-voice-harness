@@ -103,6 +103,12 @@ test('the panel chooses voice and pause before the call, keeps them after a relo
         await shot(page, `voice-list-${tag}.png`);
         const options = await page.getByRole('option').allTextContents();
         expect(options.indexOf('Juni')).toBeLessThan(options.indexOf('Halo · British'));
+        await page.getByRole('option', { name: 'Nuri', exact: true }).click();
+        await page.getByRole('combobox', pause).click();
+        await page.getByRole('option', { name: 'Longer pause' }).click();
+        await page.getByRole('combobox', pause).filter({ hasText: 'Longer pause' }).waitFor();
+        await shot(page, `voice-nuri-longer-${tag}.png`);
+        await page.getByRole('combobox', voice).click();
         await page.getByRole('option', { name: 'Juni', exact: true }).click();
         await page.getByRole('combobox', pause).click();
         await page.getByRole('option', { name: 'Shorter pause' }).click();
@@ -125,10 +131,10 @@ test('the panel chooses voice and pause before the call, keeps them after a relo
         await page.getByRole('button', choice).click();
         await page.getByRole('button', { name: 'Show call settings' }).click();
         await page.getByRole('combobox', voice).click();
-        await page.getByRole('option', { name: 'Provider default', exact: true }).click();
+        await page.getByRole('option', { name: 'Default', exact: true }).click();
         await page.getByRole('combobox', pause).click();
-        await page.getByRole('option', { name: 'Provider default (medium)' }).click();
-        await page.getByRole('combobox', pause).filter({ hasText: 'Provider default' }).waitFor();
+        await page.getByRole('option', { name: 'Default (medium)' }).click();
+        await page.getByRole('combobox', pause).filter({ hasText: 'Default' }).waitFor();
         await page.close();
       }
     }
@@ -145,3 +151,35 @@ test('the panel chooses voice and pause before the call, keeps them after a relo
     rmSync(cwd, { force: true, recursive: true });
   }
 }, 120_000);
+
+test('a model without speech eagerness gives the voice the full width', async () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'ovh-browser-voice-old-'));
+  const home = join(cwd, 'home');
+  mkdirSync(home);
+  writeFileSync(join(home, 'config.toml'), config.replace('gpt-live-1.2', 'gpt-live-1.1'));
+  const runtime = startTestRuntime(
+    { home, cwd, port: 0 },
+    { liveSockets: providers, liveModelGet: () => Promise.resolve({ data: [] }) },
+  );
+  const browser = await chromium.launch();
+  try {
+    for (const size of sizes) {
+      for (const scheme of ['light', 'dark'] as const) {
+        const page = await germanPage(browser, runtime.url, size, scheme);
+        await page.getByRole('combobox', { name: 'Voice', exact: true }).waitFor();
+        expect(await page.getByRole('combobox', { name: 'Pause before replying' }).count()).toBe(0);
+        const field = await page
+          .getByRole('combobox', { name: 'Voice', exact: true })
+          .boundingBox();
+        const model = await page.getByRole('combobox', { name: 'Thinking' }).boundingBox();
+        expect(Math.abs(field!.width - model!.width)).toBeLessThan(2);
+        await shot(page, `voice-model-1.1-${size.width}x${size.height}-${scheme}.png`);
+        await page.close();
+      }
+    }
+  } finally {
+    await browser.close();
+    runtime.close();
+    rmSync(cwd, { force: true, recursive: true });
+  }
+}, 60_000);
