@@ -60,7 +60,7 @@ fail the recursive completeness check.
 | agent-task     | `agent-task/index.ts`, `agent-task/tasks.ts`, `agent-task/lifecycle.ts`, `agent-task/queries.ts`, `agent-task/output.ts`, `agent-task/attachments.ts`, `agent-task/cancellation.ts`, `agent-task/follow-up.ts`, `agent-task/presentation.ts`, `agent-task/target.ts`, `agent-task/folder.ts`, `agent-task/metadata.ts`, `agent-task/transcript.ts`, `agent-task/ports.d.ts`                                        |
 | tool-call      | `tool-call/index.ts`, `tool-call/calls.ts`, `tool-call/effect-execution.ts`, `tool-call/effect-gate.ts`, `tool-call/remote-mcp.ts`, `tool-call/queries.ts`, `tool-call/transcript.ts`, `tool-call/ports.d.ts`                                                                                                                                                                                                      |
 | message        | `message/access.ts`, `message/creation.ts`, `message/delivery-content.ts`, `message/delivery.ts`, `message/history.ts`, `message/identity.ts`, `message/index.ts`, `message/messages.ts`, `message/ports.d.ts`, `message/queries.ts`, `message/read.ts`, `message/receipts.ts`, `message/relevance.ts`, `message/routing.ts`, `message/validity.ts`                                                                |
-| inbox          | `conversation-outcomes.ts`, `conversation-updates.ts`, `inbox-preferences.ts`, `inbox-queries.ts`, `inbox-rows.ts`, `model-inbox-read.ts`, `operator-inbox.ts`, `project-inbox.ts`, `inbox-ports.d.ts`                                                                                                                                                                                                             |
+| inbox          | `inbox/` (outcomes, updates, preferences, queries, rows, model reads, operator and project projections, ports)                                                                                                                                                                                                             |
 | composition    | `index.ts`, `store.ts`, `store-views.ts`, `runtime-composition.ts`, `runtime-composition-ports.d.ts`, `tool-transcript.ts`, `conversation-deletion.ts`                                                                                                                                                                                                                                                             |
 
 Request modules live in `request/`. Other domains use `request/index.ts`.
@@ -83,7 +83,7 @@ indexes, ordering and transactions. Task states and result rules are unchanged.
 - Request is separate from agent-task. Both tasks and messages consume requests.
 - Inbox is separate from message. It reads several domains as a view.
 - `message/history.ts` belongs to message because it handles quoted messages and validity.
-- `conversation-updates.ts` and `conversation-outcomes.ts` belong to inbox.
+- `inbox/updates.ts` and `inbox/outcomes.ts` belong to inbox.
 - `call/calls.ts` belongs to call, alongside `call/state.ts` and
   `call/connections.ts`. Other domains use `call/index.ts`.
 - Tool-call modules live in `tool-call/`. Other core domains and composition
@@ -160,7 +160,7 @@ and allow the public index to re-export Store.
 
 The former twelve Store imports in eleven modules now use consumer-owned
 structural ports. `request/ports.d.ts`, `agent-task/ports.d.ts`,
-`tool-call/ports.d.ts`, `message/ports.d.ts` and `inbox-ports.d.ts` declare only
+`tool-call/ports.d.ts`, `message/ports.d.ts` and `inbox/ports.d.ts` declare only
 the commands and queries used by their consumers. `envelope.ts` owns its
 one-method external-input port. Store satisfies these ports structurally.
 `kernel-errors.ts` owns `Conflict` and `CursorExpired`; Store and the package
@@ -278,3 +278,10 @@ separate. `message/queries.ts` owns pending delivery, delivery attempts, message
 selection, keyed notices and announcement lookup. Store retains the same public
 methods and delegates to those queries with unchanged predicates, indexes,
 bindings and ordering. These moves preserve event order and delivery rules.
+
+Inbox modules live in `inbox/`. Other core owners use `inbox/index.ts`.
+The entry exposes projections, source-change and model-read rules, repository
+construction and the structural ports used by composition. Queries and read
+preferences remain private. Store retains its existing inbox and outcome
+repositories. Retrieval still marks the retrieved revision read, and history
+and detail by ID can read it again.

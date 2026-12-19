@@ -1,5 +1,5 @@
-import { InboxPreferences } from './inbox-preferences';
-import { parseId, voiceBlockText, voiceBlocks, voiceContributionId } from './contracts';
+import { InboxPreferences } from './preferences';
+import { parseId, voiceBlockText, voiceBlocks, voiceContributionId } from '../contracts';
 import type {
   Attempt,
   CallId,
@@ -11,11 +11,11 @@ import type {
   SessionId,
   TaskId,
   TranscriptEntry,
-} from './contracts';
-import { outcomesQuery, questionsQuery, noticesQuery, outcomes } from './inbox-queries';
-import type { InboxLookup as Lookup } from './inbox-queries';
-export { inboxPageSize } from './inbox-queries';
-import { transcriptInputId, transcriptProviderGen, transcriptUserVoice } from './sqlite-schema';
+} from '../contracts';
+import { outcomesQuery, questionsQuery, noticesQuery, outcomes } from './queries';
+import type { InboxLookup as Lookup } from './queries';
+export { inboxPageSize } from './queries';
+import { transcriptInputId, transcriptProviderGen, transcriptUserVoice } from '../sqlite-schema';
 
 type Origin = {
   sessionId: SessionId;

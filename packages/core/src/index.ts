@@ -57,8 +57,8 @@ export {
   messageScope,
 } from './message';
 export { terminal as isTerminalTask } from './agent-task';
-export { conversationUpdates } from './conversation-updates';
-export { ProjectInbox } from './project-inbox';
+export { conversationUpdates } from './inbox';
+export { ProjectInbox } from './inbox';
 export {
   parseNotify,
   parseAsk,
@@ -113,8 +113,8 @@ export { parseLiveAdapterDescriptor, readLiveUsage } from './validation';
 export { usageReport, costWarningReport, costPeriods } from './usage';
 export type { UsageOwner, UsageMeasure } from './usage';
 
-export { OperatorInbox } from './operator-inbox';
+export { OperatorInbox } from './inbox';
 
 export { parseInboxReadChange } from './validation';
 
-export { markInboxRead } from './model-inbox-read';
+export { markInboxRead } from './inbox';

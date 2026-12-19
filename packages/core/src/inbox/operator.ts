@@ -1,5 +1,5 @@
-import { conversationId } from './backend-contracts';
-import { InputError, parseId, textPage } from './contracts';
+import { conversationId } from '../backend-contracts';
+import { InputError, parseId, textPage } from '../contracts';
 import type {
   Attempt,
   Clock,
@@ -14,12 +14,12 @@ import type {
   InboxReadFilter,
   MessageId,
   Task,
-} from './contracts';
-import { Conflict } from './kernel-errors';
-import type { OperatorInboxStorePort } from './inbox-ports';
-import { readMessageData } from './validation';
-import { inboxPageSize, type InboxRows } from './inbox-rows';
-import { inboxDetailText } from './project-inbox';
+} from '../contracts';
+import { Conflict } from '../kernel-errors';
+import type { OperatorInboxStorePort } from './ports';
+import { readMessageData } from '../validation';
+import { inboxPageSize, type InboxRows } from './rows';
+import { inboxDetailText } from './project';
 
 type Lookup = Parameters<InboxRows['notices']>[0];
 type Item = ReturnType<InboxRows['notices' | 'questions' | 'outcomes']>[number];

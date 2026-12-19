@@ -6,13 +6,13 @@ import type {
   Record as StateRecord,
   RequestAnswer,
   SessionId,
-} from './contracts';
-import type { Conversations } from './conversation';
-import type { InboxPreferences } from './inbox-preferences';
-import type { InboxRows } from './inbox-rows';
-import type { ConversationOutcomes } from './conversation-outcomes';
-import type { RemoteMcpJournal } from './tool-call';
-import type { VoiceState } from './call';
+} from '../contracts';
+import type { Conversations } from '../conversation';
+import type { InboxPreferences } from './preferences';
+import type { InboxRows } from './rows';
+import type { ConversationOutcomes } from './outcomes';
+import type { RemoteMcpJournal } from '../tool-call';
+import type { VoiceState } from '../call';
 
 export interface ModelInboxReadPort {
   transaction<T>(work: () => T): T;

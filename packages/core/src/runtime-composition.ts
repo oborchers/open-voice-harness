@@ -4,7 +4,7 @@ import {
   MessageDelivery as DomainMessageDelivery,
   askMessageForRequest,
 } from './message';
-import { markInboxRead } from './model-inbox-read';
+import { markInboxRead } from './inbox';
 import type { AgentRuntimeStorePort, ComposedMessagePorts } from './runtime-composition-ports';
 
 /** Bind upward collaboration while keeping the public constructors unchanged. */

@@ -1,15 +1,15 @@
-import { markRetrievedInboxRead } from './model-inbox-read';
-import { conversationId } from './backend-contracts';
-import { InputError, parseId, textPage } from './contracts';
+import { markRetrievedInboxRead } from './model-read';
+import { conversationId } from '../backend-contracts';
+import { InputError, parseId, textPage } from '../contracts';
 import type {
   InboxAnswerInput,
   InboxReadInput,
   RequestId,
   ToolExecutionContext,
-} from './contracts';
-import { inboxPageSize, type InboxRows } from './inbox-rows';
-import type { InboxDetailPort, ProjectInboxMessagesPort } from './inbox-ports';
-import { readMessageData } from './validation';
+} from '../contracts';
+import { inboxPageSize, type InboxRows } from './rows';
+import type { InboxDetailPort, ProjectInboxMessagesPort } from './ports';
+import { readMessageData } from '../validation';
 
 type Question = ReturnType<InboxRows['questions']>[number];
 type Outcome = ReturnType<InboxRows['outcomes']>[number];

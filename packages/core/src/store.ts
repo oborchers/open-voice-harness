@@ -1,4 +1,4 @@
-import { inboxSourceChanged } from './inbox-preferences';
+import { inboxSourceChanged } from './inbox';
 import { ConversationTextModels, ConversationTextEfforts } from './conversation';
 import { TypedInputs, ConversationMemory } from './conversation';
 import type { EventScope } from './event-scope';
@@ -39,7 +39,7 @@ import { Diagnostics } from './diagnostics';
 import { RemoteMcpJournal } from './tool-call';
 import { agentTranscript, callTranscript } from './tool-transcript';
 import { snapshotVersions } from './event-versions';
-import { ConversationOutcomes } from './conversation-outcomes';
+import { ConversationOutcomes } from './inbox';
 import { MessageAccess, MessageQueries } from './message';
 
 export { Conflict, CursorExpired } from './kernel-errors';

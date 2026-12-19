@@ -2,7 +2,7 @@ import type { Clock, DatabasePort, Digest } from './contracts';
 import { ConversationDeletion } from './conversation-deletion';
 import type { Kernel } from './kernel';
 import { Conversations } from './conversation';
-import { InboxRows } from './inbox-rows';
+import { InboxRows } from './inbox';
 import { ModelHistory, MessageRouting } from './message';
 import { ToolCallQueries } from './tool-call';
 import { VoiceState } from './call';
