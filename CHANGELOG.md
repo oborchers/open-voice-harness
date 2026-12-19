@@ -15,7 +15,7 @@ A maintainer used GPT-Live 1.2 with the German voice Nuri in a call from an iPho
 
 ### Upgrading from v0.10.0
 
-The runtime database keeps its schema, so this update runs no migration.
+The runtime database stays at schema 17. This update runs no migration and therefore makes no automatic backup.
 
 - If you never chose a GPT-Live model, your next call uses GPT-Live 1.2. A saved choice of GPT-Live 1.1 or 1 stays as it is.
 - If OpenAI rejects the call, OVH does not switch models by itself. Check your API key, or select GPT-Live 1.1 in **Settings > Models** if your account has no access to 1.2. Only first-time setup saves 1.1 for you, with a notice, when your account lists 1.1 but not 1.2.
@@ -34,7 +34,7 @@ The runtime database keeps its schema, so this update runs no migration.
 ### Changed
 
 - Longer messages use the full width of the message field, with the buttons in a row below. The field grows with the text and then scrolls by itself.
-- You can send another message while a reply is running. The button on the right shows **Send** as soon as the field has content and **Stop** while it is empty. The server queues the message.
+- You can send another message while a reply is running. During a reply, the button on the right shows **Send** when the field has content and **Stop** when it is empty. The server queues the message.
 - Cost estimates use the price of the GPT-Live model in use.
 - A rejected GPT-Live 1.2 call now explains what to check.
 
@@ -42,7 +42,7 @@ The runtime database keeps its schema, so this update runs no migration.
 
 - The message field, the header and the send button stay visible while the phone keyboard is open, also outside a call.
 - Swiping up during a call no longer pulls you back to the end while the transcript grows. The view follows again when you scroll to the end, tap the arrow button or send a message.
-- Pasting several messages copied from another app into Safari or Chrome on an iPhone now inserts all of them, not only the first.
+- Pasting several messages copied from another app into Safari or Chrome on an iPhone now inserts all of them, not only the first. If the browser denies access to the clipboard or you keep typing before they arrive, only the first message is inserted.
 - Pasting text together with files keeps both.
 
 ## v0.10.0
