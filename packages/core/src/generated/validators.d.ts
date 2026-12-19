@@ -1,3 +1,6 @@
+export function BrowserDiagnostic(data: unknown): data is import('../contracts/generated').BrowserDiagnostic;
+export function BrowserDiagnosticBatch(data: unknown): data is import('../contracts/generated').BrowserDiagnosticBatch;
+export function BrowserDiagnosticReceipt(data: unknown): data is import('../contracts/generated').BrowserDiagnosticReceipt;
 export function SessionId(data: unknown): data is import('../contracts/generated').SessionId;
 export function TurnId(data: unknown): data is import('../contracts/generated').TurnId;
 export function ItemId(data: unknown): data is import('../contracts/generated').ItemId;

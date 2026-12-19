@@ -35,6 +35,7 @@ const operations = new Map<string, Operation>([
   ['POST /v1/settings/agent-check', 'unlock'],
   ['PUT /v1/settings/agent-target', 'unlock'],
   ['GET /v1/session', 'operator'],
+  ['POST /v1/browser-diagnostics', 'operator'],
   ['GET /v1/events', 'events'],
   ['GET /v1/audio', 'operator'],
   ['GET /v1/settings/updates', 'operator'],
