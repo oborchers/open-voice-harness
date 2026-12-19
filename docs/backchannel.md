@@ -561,7 +561,8 @@ also provides an explicit output-end boundary before new output. Fragments of
 speech already running at handoff do not count. Queued Gemini context counts only
 after the adapter sends it. Correlation survives interruption and playback end,
 so a late acknowledgement or new speech can still mark that revision read.
-Disconnect or call end clears this correlation. Playback, speaker settings and
+Browser loss and resume retain it within the same call and provider connection.
+Provider disconnect or call end clears this correlation. Playback, speaker settings and
 the delivery outcome remain independent: an uncertain attempt stays uncertain.
 The server emits `inbox.changed` so all devices show the same state. A later
 revision starts unread, and automatic marking preserves an explicit preference

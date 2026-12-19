@@ -97,7 +97,7 @@ export class VoiceIdle {
     this.reply.activity(speaking);
   }
   start(): void {
-    this.close();
+    this.close(true);
     this.power = 'active';
     if (!this.pending && this.options.attention?.snapshot().count) this.pending = 'pause';
     this.lastActivity = this.now();
@@ -318,7 +318,7 @@ export class VoiceIdle {
   away(): void {
     this.reply.reset();
     this.activity(false);
-    this.delivery?.disconnected();
+    this.delivery?.disconnected(true);
     this.options.store.recordEvent(this.options.id, 'idle.away', {});
   }
   private deliver(): void {
@@ -379,8 +379,8 @@ export class VoiceIdle {
     this.interruption.stop(undefined, this.outputPlaying);
     this.delivery?.disconnected();
   }
-  close(): void {
-    this.delivery?.disconnected();
+  close(preserveRead = false): void {
+    this.delivery?.disconnected(preserveRead);
     this.reply.reset();
     this.interruption.reset();
     this.interruption.activity(false);

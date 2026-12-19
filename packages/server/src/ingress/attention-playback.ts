@@ -131,9 +131,11 @@ export class AttentionPlayback {
       for (const id of [current.id, ...current.others])
         this.options.attention.settle?.(id, { outcome: 'uncertain' });
   }
-  disconnected(): void {
-    this.unread.clear();
-    this.lastSpeechAt = undefined;
+  disconnected(preserveRead = false): void {
+    if (!preserveRead) {
+      this.unread.clear();
+      this.lastSpeechAt = undefined;
+    }
     const pending = [...this.scheduled.values()].flat();
     this.scheduled.clear();
     for (const id of pending) this.options.attention.settle?.(id, { outcome: 'uncertain' });

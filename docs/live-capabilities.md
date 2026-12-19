@@ -28,8 +28,9 @@ WebRTC uses audio or spoken transcript after one second without either to identi
 new speech because it has no speech-end event. Gemini Live on WebSocket also
 provides output-end boundaries. Queued Gemini messages count only after transport
 handoff. Existing speech fragments do not count. Interruption and playback end
-retain the correlation for late acknowledgement or new speech. Disconnect clears
-it. Read state proves neither playback nor complete hearing and does not change
+retain the correlation for late acknowledgement or new speech. Browser loss and
+resume retain it within the same call and provider connection. Provider disconnect
+or call end clears it. Read state proves neither playback nor complete hearing and does not change
 an uncertain delivery outcome, retries, answers or approvals. A newer revision
 stays unread. Personal read status never restricts model access to a valid notice.
 
