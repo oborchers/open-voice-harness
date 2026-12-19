@@ -551,8 +551,18 @@ Read state is independent of hiding, expiry, replies and playback.
 Reading leaves a question open, grants no approval and never executes a result.
 The assistant can still use an already read notice.
 
-An inbox entry becomes read at the revision the voice or text model accepts or
-retrieves through a tool, regardless of playback or speaker settings.
+An inbox entry becomes read at the revision the voice or text model retrieves
+through a tool or the provider acknowledges. A message handed to the voice model
+also becomes read when the model starts new speech in the same call, even without
+an acknowledgement. Without either acknowledgement or new speech it stays unread.
+For GPT-Live, new speech means audio or spoken transcript after at least one second
+without either, measured from the last fragment before or after handoff. Gemini
+also provides an explicit output-end boundary before new output. Fragments of
+speech already running at handoff do not count. Queued Gemini context counts only
+after the adapter sends it. Correlation survives interruption and playback end,
+so a late acknowledgement or new speech can still mark that revision read.
+Disconnect or call end clears this correlation. Playback, speaker settings and
+the delivery outcome remain independent: an uncertain attempt stays uncertain.
 The server emits `inbox.changed` so all devices show the same state. A later
 revision starts unread, and automatic marking preserves an explicit preference
 for the same revision.

@@ -20,6 +20,7 @@ export function event(call: CallRuntime, event: LiveEvent): void {
     return;
   }
   if (event.type === 'audio') {
+    call.idle.deliveryEvent(event);
     output(call, event);
     return;
   }

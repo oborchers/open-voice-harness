@@ -99,43 +99,45 @@ test('a remote tool reply sent to the transport without model acceptance stays u
   }
 });
 
-test('accepting a request for input leaves a later reply to the same call unread', () => {
-  const f = toolReplyFixture();
-  try {
-    f.notify('input_required', 'The other session needs input.');
-    const item = f.delivery.take('pause')!;
-    f.notify('completed', 'The other session answered.');
-    f.delivery.settle(item.attemptId, { outcome: 'accepted' });
-    expect(f.read()).toBe('unread');
-  } finally {
-    f.close();
-  }
-});
+for (const outcome of ['accepted', 'modelResponded'] as const)
+  test(`${outcome} for a request for input leaves a later reply to the same call unread`, () => {
+    const f = toolReplyFixture();
+    try {
+      f.notify('input_required', 'The other session needs input.');
+      const item = f.delivery.take('pause')!;
+      f.notify('completed', 'The other session answered.');
+      f.delivery.settle(item.attemptId, { outcome });
+      expect(f.read()).toBe('unread');
+    } finally {
+      f.close();
+    }
+  });
 
-test('accepting an older agent notice leaves the newer result unread', () => {
-  const f = fixture();
-  try {
-    const item = f.delivery.take('pause')!;
-    const original = f.inbox.page('result', null).items[0]!;
-    f.store.transcript(f.sessionId, {
-      role: 'agent',
-      origin: 'agent',
-      hearing: 'uncertain',
-      taskId: f.taskId,
-      text: 'Updated',
-      toolEvent: { kind: 'agent_result', tool: 'agent_submit', state: 'completed' },
-    });
-    f.delivery.settle(item.attemptId, { outcome: 'accepted' });
-    const updated = f.inbox.page('result', null).items[0]!;
-    expect(updated.readRevision).toBeGreaterThan(original.readRevision!);
-    expect(updated.readState).toBe('unread');
-    expect(f.store.conversations.inbox.preferences.state(original.id, original.readRevision!)).toBe(
-      'read',
-    );
-  } finally {
-    f.close();
-  }
-});
+for (const outcome of ['accepted', 'modelResponded'] as const)
+  test(`${outcome} for an older agent notice leaves the newer result unread`, () => {
+    const f = fixture();
+    try {
+      const item = f.delivery.take('pause')!;
+      const original = f.inbox.page('result', null).items[0]!;
+      f.store.transcript(f.sessionId, {
+        role: 'agent',
+        origin: 'agent',
+        hearing: 'uncertain',
+        taskId: f.taskId,
+        text: 'Updated',
+        toolEvent: { kind: 'agent_result', tool: 'agent_submit', state: 'completed' },
+      });
+      f.delivery.settle(item.attemptId, { outcome });
+      const updated = f.inbox.page('result', null).items[0]!;
+      expect(updated.readRevision).toBeGreaterThan(original.readRevision!);
+      expect(updated.readState).toBe('unread');
+      expect(
+        f.store.conversations.inbox.preferences.state(original.id, original.readRevision!),
+      ).toBe('read');
+    } finally {
+      f.close();
+    }
+  });
 
 test('model acceptance marks a manually unread revision read again', () => {
   const f = fixture();
@@ -165,21 +167,22 @@ test('an accepted silent notice is read without a response from the assistant', 
   }
 });
 
-test('an accepted question becomes read and remains open', () => {
-  const f = messagesFixture();
-  try {
-    const inbox = new OperatorInbox(f.store, '/test', f.clock);
-    const question = f.messages.ask({
-      sender: 'worker',
-      question: 'Continue?',
-      idempotency_key: 'ask',
-    });
-    const item = f.delivery.take('pause')!;
-    expect(inbox.detail(question.message.id, 0)?.item.readState).toBe('unread');
-    f.delivery.settle(item.attemptId, { outcome: 'accepted' });
-    expect(inbox.detail(question.message.id, 0)?.item.readState).toBe('read');
-    expect(f.inputs.list()).toHaveLength(1);
-  } finally {
-    f.close();
-  }
-});
+for (const outcome of ['accepted', 'modelResponded'] as const)
+  test(`a question becomes read and remains open on ${outcome}`, () => {
+    const f = messagesFixture();
+    try {
+      const inbox = new OperatorInbox(f.store, '/test', f.clock);
+      const question = f.messages.ask({
+        sender: 'worker',
+        question: 'Continue?',
+        idempotency_key: 'ask',
+      });
+      const item = f.delivery.take('pause')!;
+      expect(inbox.detail(question.message.id, 0)?.item.readState).toBe('unread');
+      f.delivery.settle(item.attemptId, { outcome });
+      expect(inbox.detail(question.message.id, 0)?.item.readState).toBe('read');
+      expect(f.inputs.list()).toHaveLength(1);
+    } finally {
+      f.close();
+    }
+  });

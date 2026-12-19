@@ -66,6 +66,7 @@ export class VoiceIdle {
       ? new AttentionPlayback({
           attention: options.attention,
           live: options.live,
+          now: () => options.store.voice.now(),
           noticeInstructions: options.profile.strings['task_notice'],
         })
       : undefined;
@@ -379,6 +380,7 @@ export class VoiceIdle {
     this.delivery?.disconnected();
   }
   close(): void {
+    this.delivery?.disconnected();
     this.reply.reset();
     this.interruption.reset();
     this.interruption.activity(false);
