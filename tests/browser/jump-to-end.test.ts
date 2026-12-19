@@ -45,18 +45,21 @@ async function shot(page: Page, name: string) {
 }
 
 /** Force the resize notification to run before the queued native scroll event. */
-async function resizeWhileReading(page: Page) {
+async function growWhileReading(page: Page, source: 'resize' | 'mutation') {
   await viewport(page).evaluate(
-    (element) =>
+    (element, source) =>
       new Promise<void>((done) => {
         requestAnimationFrame(() => {
           element.scrollTop = 0;
           // Deliver a resize before the browser's next scroll event. This used to
           // restore the end from stale follow state and hide the jump button.
-          element.style.paddingBottom = '1px';
+          if (source === 'resize') element.style.paddingBottom = '1px';
+          else
+            element.querySelector('[role=log]')!.append(document.createTextNode('Late content.'));
           requestAnimationFrame(() => done());
         });
       }),
+    source,
   );
 }
 
@@ -96,13 +99,13 @@ async function clampAtEnd(page: Page, say: (index: number) => void) {
 /** Native gestures run while live transcript entries keep changing the content height. */
 async function nativeGrowth(
   page: Page,
-  say: (index: number) => void,
+  grow: (index: number) => void,
   input: 'mouse' | 'touch' | 'keyboard',
 ) {
   const session = await page.context().newCDPSession(page);
   const area = (await viewport(page).boundingBox())!;
-  let next = 32;
-  const timer = setInterval(() => say(next++), 100);
+  let next = 1;
+  const timer = setInterval(() => grow(next++), 100);
   try {
     if (input === 'keyboard') {
       await page.getByRole('log').evaluate((element) => {
@@ -125,11 +128,11 @@ async function nativeGrowth(
     clearInterval(timer);
     await session.detach();
   }
-  expect(next).toBeGreaterThan(32);
-  await page.getByText(`Entry ${next - 1}.`).waitFor({ state: 'attached' });
+  expect(next).toBeGreaterThan(1);
+  await page.getByText(`Stream ${next - 1}.`).waitFor({ state: 'attached' });
   const reading = await scrollTop(page);
-  say(next);
-  await page.getByText(`Entry ${next}.`).waitFor({ state: 'attached' });
+  grow(next);
+  await page.getByText(`Stream ${next}.`).waitFor({ state: 'attached' });
   await page.evaluate(
     () =>
       new Promise<void>((done) => {
@@ -144,13 +147,12 @@ async function check(
   scheme: 'light' | 'dark',
   layout: (typeof layouts)[number],
   input?: 'mouse' | 'touch' | 'keyboard',
+  source: 'resize' | 'mutation' = 'resize',
 ) {
   const home = mkdtempSync(join(tmpdir(), 'ovh-browser-jump-'));
   writeFileSync(join(home, 'config.toml'), config);
-  const runtime = startTestRuntime(
-    { home, cwd: home, port: 0 },
-    { liveSockets: provider().factory },
-  );
+  const live = provider();
+  const runtime = startTestRuntime({ home, cwd: home, port: 0 }, { liveSockets: live.factory });
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage({
@@ -180,7 +182,7 @@ async function check(
     expect(await jump(page).count()).toBe(0);
 
     // Reading above shows it, and a new entry does not move the reader.
-    await resizeWhileReading(page);
+    await growWhileReading(page, source);
     await jump(page).waitFor();
     const reading = await scrollTop(page);
     say(30);
@@ -215,7 +217,17 @@ async function check(
     const area = (await viewport(page).boundingBox())!;
     expect(last.y + last.height).toBeLessThanOrEqual(area.y + area.height + 1);
     await clampAtEnd(page, say);
-    if (input) await nativeGrowth(page, say, input);
+    if (input)
+      await nativeGrowth(
+        page,
+        (index) =>
+          live.receive({
+            type: 'session.output_transcript.delta',
+            response_id: 'growing-answer',
+            delta: `Stream ${index}. ${'A growing spoken answer. '.repeat(5)}`,
+          }),
+        input,
+      );
   } finally {
     await browser.close();
     runtime.close();
@@ -236,3 +248,9 @@ for (const input of ['mouse', 'touch', 'keyboard'] as const)
     () => check('light', layouts[0]!, input),
     60_000,
   );
+
+test(
+  'a pending upward scroll survives a transcript mutation before its scroll event',
+  () => check('light', layouts[0]!, undefined, 'mutation'),
+  60_000,
+);
