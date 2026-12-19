@@ -3,12 +3,11 @@ export type Measure = (text: string) => number;
 
 /** The width one line of the field's text takes, from the canvas when the browser has one. */
 export function lineMeasure(field: HTMLElement): Measure {
-  const style = field.ownerDocument.defaultView?.getComputedStyle(field);
-  const font = style?.font ?? '';
-  const size = Number.parseFloat(style?.fontSize ?? '') || 16;
-  const context = font ? field.ownerDocument.createElement('canvas').getContext?.('2d') : null;
+  const style = getComputedStyle(field);
+  const size = Number.parseFloat(style.fontSize) || 16;
+  const context = field.ownerDocument.createElement('canvas').getContext('2d');
   if (!context) return (text) => text.length * size * 0.6;
-  context.font = font;
+  context.font = style.font;
   return (text) => context.measureText(text).width;
 }
 
@@ -25,8 +24,7 @@ export function needsFullWidth(text: string, narrow: number, measure: Measure): 
 /** The width left for the field between the keys of one row, without its own padding. */
 export function narrowWidth(row: HTMLElement, padding: number): number {
   const keys = [...row.querySelectorAll<HTMLElement>(':scope > [data-key]')];
-  const gap =
-    Number.parseFloat(row.ownerDocument.defaultView?.getComputedStyle(row).columnGap ?? '') || 0;
+  const gap = Number.parseFloat(getComputedStyle(row).columnGap) || 0;
   const taken = keys.reduce((sum, key) => sum + key.offsetWidth + gap, 0);
   return row.clientWidth - taken - padding;
 }
