@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { chromium, type Page } from 'playwright';
 import { startTestRuntime } from '../fixtures/runtime';
 import { provider } from '../integration/live-tool-helper';
+import { responsesPeer } from '../integration/responses-peer';
 
 const config = `config_version=1
 [profile]
@@ -141,6 +142,90 @@ async function touchFollowing(page: Page, say: (index: number) => void) {
   await atBottom(page);
 }
 
+async function detachedTouch(page: Page, end: 'touchend' | 'touchcancel') {
+  await viewport(page).evaluate(
+    (element, end) =>
+      new Promise<void>((done) => {
+        const target = document.createElement('span');
+        element.append(target);
+        const dispatch = (type: string, y: number) => {
+          target.dispatchEvent(
+            new TouchEvent(type, {
+              bubbles: true,
+              touches: type === end ? [] : [new Touch({ identifier: 1, target, clientY: y })],
+            }),
+          );
+        };
+        dispatch('touchstart', 200);
+        dispatch('touchmove', 201);
+        target.remove();
+        dispatch(end, 201);
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => requestAnimationFrame(() => done())),
+        );
+      }),
+    end,
+  );
+}
+
+/** A growing message can remove the original touch target before release. */
+async function touchRelease(page: Page, say: (index: number) => void) {
+  let next = 40;
+  for (const end of ['touchend', 'touchcancel'] as const) {
+    await detachedTouch(page, end);
+    say(next);
+    await page.getByText(`Entry ${next++}.`).waitFor({ state: 'attached' });
+    await atBottom(page);
+  }
+  await touch(page, 'up');
+  await viewport(page).evaluate((element) => {
+    element.dispatchEvent(new TouchEvent('touchend', { bubbles: true }));
+    element.dispatchEvent(new Event('scrollend'));
+    element.style.paddingBottom = '120px';
+  });
+  await atBottom(page);
+  await touch(page, 'up');
+  const reading = await scrollTop(page);
+  // The first quiet frame cannot release the hold. A resize after that frame
+  // must still preserve the reader, even before a native scroll event.
+  await viewport(page).evaluate(
+    (element) =>
+      new Promise<void>((done) => {
+        element.dispatchEvent(new TouchEvent('touchend', { bubbles: true }));
+        requestAnimationFrame(() => {
+          element.style.paddingBottom = '240px';
+          requestAnimationFrame(() => done());
+        });
+      }),
+  );
+  expect(await scrollTop(page)).toBe(reading);
+  await jump(page).waitFor();
+  await jump(page).evaluate((element) => element.click());
+  await atBottom(page);
+}
+
+async function explicitTouchJump(page: Page, say: (index: number) => void) {
+  let next = 44;
+  for (const action of ['jump', 'send'] as const) {
+    if (action === 'send')
+      await page.getByRole('textbox', { name: 'Message' }).fill('Follow my sent message');
+    await touch(page, 'up');
+    say(next);
+    await page.getByText(`Entry ${next++}.`).waitFor({ state: 'attached' });
+    await jump(page).waitFor();
+    const button =
+      action === 'jump' ? jump(page) : page.getByRole('button', { name: 'Send', exact: true });
+    await button.evaluate((element) => element.click());
+    if (action === 'send')
+      await page.getByRole('log').getByText('Follow my sent message').waitFor();
+    await atBottom(page);
+    await touch(page, 'end');
+    say(next);
+    await page.getByText(`Entry ${next++}.`).waitFor({ state: 'attached' });
+    await atBottom(page);
+  }
+}
+
 /** Native gestures run while live transcript entries keep changing the content height. */
 async function nativeGrowth(
   page: Page,
@@ -211,6 +296,8 @@ async function check(
   const home = mkdtempSync(join(tmpdir(), 'ovh-browser-jump-'));
   writeFileSync(join(home, 'config.toml'), config);
   const live = provider();
+  const text = responsesPeer();
+  text.release();
   const runtime = startTestRuntime({ home, cwd: home, port: 0 }, { liveSockets: live.factory });
   const browser = await chromium.launch();
   try {
@@ -276,7 +363,11 @@ async function check(
     const area = (await viewport(page).boundingBox())!;
     expect(last.y + last.height).toBeLessThanOrEqual(area.y + area.height + 1);
     await clampAtEnd(page, say);
-    if (input === 'touch') await touchFollowing(page, say);
+    if (input === 'touch') {
+      await touchFollowing(page, say);
+      await touchRelease(page, say);
+      await explicitTouchJump(page, say);
+    }
     if (input)
       await nativeGrowth(
         page,
@@ -291,6 +382,7 @@ async function check(
   } finally {
     await browser.close();
     runtime.close();
+    text.close();
   }
 }
 
