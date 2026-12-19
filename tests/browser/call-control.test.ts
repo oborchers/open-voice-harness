@@ -114,8 +114,14 @@ class ObservedLive extends FakeLive {
     this.observe = listener;
     return super.subscribe(listener);
   }
-  say(text: string) {
-    this.observe?.({ type: 'transcript', providerGen: this.providerGen, role: 'user', text });
+  say(text: string, inputId?: string) {
+    this.observe?.({
+      type: 'transcript',
+      providerGen: this.providerGen,
+      role: 'user',
+      text,
+      ...(inputId ? { inputId } : {}),
+    });
   }
   hangup() {
     this.observe?.({ type: 'closed', providerGen: this.providerGen, reason: 'remote_hangup' });
@@ -478,7 +484,7 @@ for (const dismissal of ['speech', 'timeout'])
       if (dismissal === 'speech') {
         // Server readiness and the gap notice do not mean the browser device is ready.
         const early = 'Speech before the browser finishes configuring.';
-        fixture.live.say(early);
+        fixture.live.say(early, 'before-browser-ready');
         await phone.getByRole('log').getByText(early, { exact: true }).waitFor();
         expect(
           await dock.getByText('Some audio could not be replayed after reconnecting.').isVisible(),
@@ -489,7 +495,7 @@ for (const dismissal of ['speech', 'timeout'])
       await browserReady;
       if (dismissal === 'speech') {
         const next = 'Continue after reconnecting.';
-        fixture.live.say(next);
+        fixture.live.say(next, 'after-browser-ready');
         await phone.getByRole('log').getByText(next, { exact: true }).waitFor();
       }
       await dock.getByText('Listening', { exact: true }).waitFor();
