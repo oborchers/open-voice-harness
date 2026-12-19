@@ -1,8 +1,13 @@
 diff --git a/dist/utils/thread-viewport-auto-scroll.js b/dist/utils/thread-viewport-auto-scroll.js
-index b492b315f4c9f9955315f8aff5da73b3276a40aa..b4e17fafd559853a4c3fb394424d8561601fd67c 100644
+index b492b315f4c9f9955315f8aff5da73b3276a40aa..e8ae17fef5bd8762c3bfa189a88bee9e6de38ad5 100644
 --- a/dist/utils/thread-viewport-auto-scroll.js
 +++ b/dist/utils/thread-viewport-auto-scroll.js
-@@ -106,6 +106,15 @@ const createThreadViewportAutoScroll = (input) => {
+@@ -103,9 +103,20 @@ const createThreadViewportAutoScroll = (input) => {
+ 		cancelFrame();
+ 		frame = requestAnimationFrame(() => {
+ 			frame = null;
++			reconcilePendingScroll();
++			if (intent === null) return;
  			scrollToBottom(behavior);
  		});
  	};
@@ -18,7 +23,7 @@ index b492b315f4c9f9955315f8aff5da73b3276a40aa..b4e17fafd559853a4c3fb394424d8561
  	const handleScroll = ({ preserveFollow = false, insetShrank = false, userScroll = false } = {}) => {
  		if (!element) return;
  		anchor.releaseIfScrolled(element);
-@@ -115,8 +124,7 @@ const createThreadViewportAutoScroll = (input) => {
+@@ -115,8 +126,7 @@ const createThreadViewportAutoScroll = (input) => {
  		const newIsAtBottom = isViewportAtBottom(element, contentInset);
  		const clientHeight = element.clientHeight;
  		const clampTarget = Math.max(0, lastScrollHeight - clientHeight);
@@ -28,7 +33,7 @@ index b492b315f4c9f9955315f8aff5da73b3276a40aa..b4e17fafd559853a4c3fb394424d8561
  		const escapedClamp = userScroll && element.scrollHeight >= lastScrollHeight && element.scrollTop < lastScrollTop && element.scrollTop > clampTarget;
  		const scrolledAway = scrolledUp || escapedClamp;
  		if (!holdFollow && !newIsAtBottom && (!autoScroll || !preserveFollow && intent === null && !followPaused && (scrolledAway || insetShrank))) followBottom = false;
-@@ -140,7 +148,12 @@ const createThreadViewportAutoScroll = (input) => {
+@@ -140,7 +150,12 @@ const createThreadViewportAutoScroll = (input) => {
  		anchor.measure(element);
  	};
  	const onScroll = () => handleScroll({ userScroll: upwardInput });
@@ -41,7 +46,7 @@ index b492b315f4c9f9955315f8aff5da73b3276a40aa..b4e17fafd559853a4c3fb394424d8561
  		if (frame !== null) return;
  		const { autoScroll, holdFollow } = input.getOptions();
  		if (intent && holdFollow) intent = null;
-@@ -318,6 +331,7 @@ const createThreadViewportAutoScroll = (input) => {
+@@ -318,6 +333,7 @@ const createThreadViewportAutoScroll = (input) => {
  		},
  		scrollToBottom,
  		messagesPrepended: (previousFirstMessageId) => {
@@ -50,10 +55,16 @@ index b492b315f4c9f9955315f8aff5da73b3276a40aa..b4e17fafd559853a4c3fb394424d8561
  			anchor.restoreAfterPrepend(element, previousFirstMessageId, lastScrollHeight, lastScrollTop);
  			atNativeBottom = isViewportAtBottom(element);
 diff --git a/src/utils/thread-viewport-auto-scroll.ts b/src/utils/thread-viewport-auto-scroll.ts
-index 424ed0ce37750b379610730787fb7d7ea577bb7d..19818f5d77342aeb0ad28255d9fd507efa42f142 100644
+index 424ed0ce37750b379610730787fb7d7ea577bb7d..e392f199b0b1ece5ba3e66d0b5e2588a3d61b3bd 100644
 --- a/src/utils/thread-viewport-auto-scroll.ts
 +++ b/src/utils/thread-viewport-auto-scroll.ts
-@@ -158,6 +158,15 @@ export const createThreadViewportAutoScroll = (input: {
+@@ -154,10 +154,21 @@ export const createThreadViewportAutoScroll = (input: {
+     cancelFrame();
+     frame = requestAnimationFrame(() => {
+       frame = null;
++      reconcilePendingScroll();
++      if (intent === null) return;
+       scrollToBottom(behavior);
      });
    };
  
@@ -69,7 +80,7 @@ index 424ed0ce37750b379610730787fb7d7ea577bb7d..19818f5d77342aeb0ad28255d9fd507e
    const handleScroll = ({
      preserveFollow = false,
      insetShrank = false,
-@@ -177,10 +186,7 @@ export const createThreadViewportAutoScroll = (input: {
+@@ -177,10 +188,7 @@ export const createThreadViewportAutoScroll = (input: {
      const newIsAtBottom = isViewportAtBottom(element, contentInset);
      const clientHeight = element.clientHeight;
      const clampTarget = Math.max(0, lastScrollHeight - clientHeight);
@@ -81,7 +92,7 @@ index 424ed0ce37750b379610730787fb7d7ea577bb7d..19818f5d77342aeb0ad28255d9fd507e
      // A browser clamp lands at the bottom, which `newIsAtBottom` excludes, so a stop
      // above `clampTarget` after upward input is a reader scroll-up.
      const escapedClamp =
-@@ -225,7 +231,12 @@ export const createThreadViewportAutoScroll = (input: {
+@@ -225,7 +233,12 @@ export const createThreadViewportAutoScroll = (input: {
  
    const onScroll = () => handleScroll({ userScroll: upwardInput });
  
@@ -94,7 +105,7 @@ index 424ed0ce37750b379610730787fb7d7ea577bb7d..19818f5d77342aeb0ad28255d9fd507e
      if (frame !== null) return;
      const { autoScroll, holdFollow } = input.getOptions();
      if (intent && holdFollow) {
-@@ -451,6 +462,7 @@ export const createThreadViewportAutoScroll = (input: {
+@@ -451,6 +464,7 @@ export const createThreadViewportAutoScroll = (input: {
      },
      scrollToBottom,
      messagesPrepended: (previousFirstMessageId) => {

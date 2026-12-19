@@ -76,9 +76,16 @@ async function clampAtEnd(page: Page, say: (index: number) => void) {
     element.style.paddingBottom = '120px';
   });
   await atBottom(page);
+  const before = await scrollTop(page);
   await viewport(page).evaluate((element) => {
     element.style.paddingBottom = '0px';
   });
+  await atBottom(page);
+  expect(await scrollTop(page)).toBeLessThan(before);
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ width: size.width, height: size.height + 60 });
+  await atBottom(page);
+  await page.setViewportSize(size);
   await atBottom(page);
   say(31);
   await page.getByText('Entry 31.').waitFor({ state: 'attached' });
@@ -87,20 +94,32 @@ async function clampAtEnd(page: Page, say: (index: number) => void) {
 }
 
 /** Native gestures run while live transcript entries keep changing the content height. */
-async function nativeGrowth(page: Page, say: (index: number) => void, input: 'mouse' | 'touch') {
+async function nativeGrowth(
+  page: Page,
+  say: (index: number) => void,
+  input: 'mouse' | 'touch' | 'keyboard',
+) {
   const session = await page.context().newCDPSession(page);
   const area = (await viewport(page).boundingBox())!;
   let next = 32;
   const timer = setInterval(() => say(next++), 100);
   try {
-    await session.send('Input.synthesizeScrollGesture', {
-      x: area.x + area.width / 2,
-      y: area.y + area.height / 2,
-      yDistance: 500,
-      speed: 500,
-      gestureSourceType: input,
-      preventFling: true,
-    });
+    if (input === 'keyboard') {
+      await page.getByRole('log').evaluate((element) => {
+        (element as HTMLElement).focus({ preventScroll: true });
+      });
+      await page.keyboard.press('Home');
+      await page.waitForFunction(() => document.querySelector('.fade-top')!.scrollTop <= 1);
+    } else {
+      await session.send('Input.synthesizeScrollGesture', {
+        x: area.x + area.width / 2,
+        y: area.y + area.height / 2,
+        yDistance: 500,
+        speed: 500,
+        gestureSourceType: input,
+        preventFling: true,
+      });
+    }
     await jump(page).waitFor();
   } finally {
     clearInterval(timer);
@@ -124,7 +143,7 @@ async function nativeGrowth(page: Page, say: (index: number) => void, input: 'mo
 async function check(
   scheme: 'light' | 'dark',
   layout: (typeof layouts)[number],
-  input?: 'mouse' | 'touch',
+  input?: 'mouse' | 'touch' | 'keyboard',
 ) {
   const home = mkdtempSync(join(tmpdir(), 'ovh-browser-jump-'));
   writeFileSync(join(home, 'config.toml'), config);
@@ -211,7 +230,7 @@ for (const scheme of ['light', 'dark'] as const)
       60_000,
     );
 
-for (const input of ['mouse', 'touch'] as const)
+for (const input of ['mouse', 'touch', 'keyboard'] as const)
   test(
     `reading with ${input} stays above the end while a call transcript grows`,
     () => check('light', layouts[0]!, input),
