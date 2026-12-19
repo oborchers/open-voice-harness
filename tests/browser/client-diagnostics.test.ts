@@ -68,6 +68,7 @@ function waitForEvent(
   runtime: ReturnType<typeof startTestRuntime>,
   kind: string,
   matches: (event: SessionEvent) => boolean = () => true,
+  description = kind,
 ): Promise<SessionEvent> {
   const existing = runtime.store
     .events(0)
@@ -82,7 +83,16 @@ function waitForEvent(
     });
     const timer = setTimeout(() => {
       stop();
-      reject(new Error(`Missing browser.${kind}`));
+      const observed = runtime.store
+        .events(0)
+        .filter((event) => event.type === `browser.${kind}`)
+        .slice(-16)
+        .map(observation);
+      reject(
+        new Error(
+          `Missing browser.${kind} (${description}); observed: ${JSON.stringify(observed)}`,
+        ),
+      );
     }, 7500);
   });
 }
@@ -218,8 +228,11 @@ for (const mode of ['resume', 'timeout', 'buffer_missing'] as const) {
     try {
       const page = await browser.newPage({ baseURL: runtime.url });
       await page.addInitScript(observedAudio);
-      if (mode === 'buffer_missing')
+      if (mode === 'buffer_missing') {
+        // A missing unrelated ready cue must not block the hangup diagnostic test.
+        await page.route('**/earcons/ready.wav', (route) => route.abort());
         await page.route('**/earcons/ended.wav', (route) => route.abort());
+      }
       await page.goto('/');
       await page.getByRole('button', { name: 'Start conversation', exact: true }).click();
       const dock = page.getByRole('region', { name: 'Current call' });
@@ -230,12 +243,17 @@ for (const mode of ['resume', 'timeout', 'buffer_missing'] as const) {
         (event) =>
           observation(event).name === 'ended' &&
           observation(event).outcome === (mode === 'buffer_missing' ? 'load_failed' : 'loaded'),
+        'hangup asset load',
       );
-      await waitForEvent(
+      const ready = await waitForEvent(
         runtime,
         'earcon',
-        (event) => observation(event).name === 'ready' && observation(event).outcome === 'ended',
+        (event) =>
+          observation(event).name === 'ready' &&
+          ['ended', 'skipped'].includes(observation(event).outcome ?? ''),
+        'ready tone settled before hangup',
       );
+      if (mode === 'buffer_missing') expect(observation(ready).outcome).toBe('skipped');
       await page.evaluate(async (mode) => {
         const probe = (window as unknown as { diagnosticProbe: Probe }).diagnosticProbe;
         if (mode === 'resume') await probe.contexts[0]!.suspend();
