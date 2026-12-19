@@ -134,13 +134,14 @@
   }
 }
 
+/* The workspace is always fitted to the visible area, so the notch insets apply with and without a call. */
 .workspace-box {
   container: workspace-box / size;
+  padding-top: env(safe-area-inset-top);
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
 }
 .call-workspace {
   container: call-workspace workspace-box / size;
-  padding-top: env(safe-area-inset-top);
-  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
 }
 
 /* The start page gives its room to the field while a phone keyboard is open. */
