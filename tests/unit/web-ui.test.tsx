@@ -6018,8 +6018,15 @@ test('cost warnings coalesce refreshes, keep the same notice on repeats, and rec
   await push(() => pending.reject(new Error('Closed settings request')));
 });
 
+/** A connection whose call has nothing to choose, so the panel opens on the text choice. */
+function withoutVoiceList(initial: LiveSettings) {
+  const descriptor = initial.adapters[0]!.descriptor;
+  descriptor.settings = descriptor.settings.filter(({ key }) => key !== 'voice');
+}
+
 function conversationPickerFixture(app: Fakes) {
   const { initial, saves } = voiceSettings(app);
+  withoutVoiceList(initial);
   const roles = roleSettings();
   roles.dispatcher!.catalog = 'ready';
   roles.dispatcher!.choices = roles.dispatcher!.choices.map((choice) => ({
@@ -6286,6 +6293,7 @@ test('adapter text catalog failure keeps retry and the effective model visible w
 test('Home shows a fixed text connection as text even if its model role has a retained current choice', async () => {
   const app = fakes();
   const { initial } = voiceSettings(app);
+  withoutVoiceList(initial);
   const roles = roleSettings();
   roles.dispatcher!.choices = [roles.dispatcher!.choices[0]!];
   roles.dispatcher!.catalog = 'unchecked';

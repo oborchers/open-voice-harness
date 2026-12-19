@@ -5,6 +5,7 @@
 ### Added
 
 - GPT-Live 1.2 is now the default for audio calls when no model was saved. Explicit GPT-Live 1.1 and 1 choices remain unchanged. Unavailable 1.2 sessions offer 1.1 without an automatic fallback. First-time setup explicitly saves 1.1 with a visible notice when the account lists 1.1 but not 1.2.
+- The model panel's Call section now lets you choose the voice and, for GPT-Live 1.2, the pause before a reply, before the call starts. Voices of the call language come first, then the other languages, and a custom voice ID from Settings stays selected. Both apply from the next call. The voice list in Settings follows the same order.
 - Optional speech eagerness for GPT-Live 1.2, per-model audio pricing, ten additional built-in voices and documented voice language/accent metadata. Video remains unsupported.
 
 ## v0.10.0

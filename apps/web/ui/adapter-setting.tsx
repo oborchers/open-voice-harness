@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import type { AdapterSettingValue, LiveAdapterDescriptor } from '@ovh/core/contracts';
 import { SettingSelect } from './setting-select';
+import { orderedVoices, voiceLabel } from './voice-options';
 
 type Field = LiveAdapterDescriptor['settings'][number];
 type Props = {
@@ -8,9 +9,11 @@ type Props = {
   value: AdapterSettingValue | undefined;
   change: (value: AdapterSettingValue | undefined) => void;
   disabled: boolean;
+  /** The call language, which puts the voices of that language first in a voice list. */
+  callLanguage?: string | undefined;
 };
 
-export function AdapterSetting({ field, value, change, disabled }: Props) {
+export function AdapterSetting({ field, value, change, disabled, callLanguage }: Props) {
   const hint = useId();
   if (field.customChoice)
     return (
@@ -22,7 +25,7 @@ export function AdapterSetting({ field, value, change, disabled }: Props) {
           list={`${hint}-options`}
         />
         <datalist id={`${hint}-options`}>
-          {field.options?.map(({ value, label }) => (
+          {listedOptions(field, callLanguage).map(({ value, label }) => (
             <option key={value} value={value} label={label} />
           ))}
         </datalist>
@@ -75,6 +78,16 @@ export function AdapterSetting({ field, value, change, disabled }: Props) {
       </label>
     );
   return <SettingInput key={String(value)} {...{ field, value, change, disabled }} hint={hint} />;
+}
+
+/** A voice list keeps the call language first and shows the accent, like the call panel. */
+function listedOptions(field: Field, callLanguage: string | undefined) {
+  const options = field.options ?? [];
+  if (field.key !== 'voice') return options;
+  return orderedVoices(options, callLanguage).map((voice) => ({
+    value: voice.value,
+    label: voiceLabel(voice),
+  }));
 }
 
 function SettingInput({

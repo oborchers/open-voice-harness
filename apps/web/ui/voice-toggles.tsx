@@ -3,6 +3,7 @@ import { Switch } from 'radix-ui';
 import type { LivePreferences } from './live-preferences';
 import { adapterChange, findAdapter } from './adapter-change';
 import { callScope } from './reasoning-picker';
+import { hasVoiceChoices } from './voice-choices';
 
 const nextCall = 'Applies to the next call';
 
@@ -82,7 +83,9 @@ export function VoiceToggles({
   const scope = callScope(settings, inCall);
   return (
     <div role="group" aria-label="Voice options" className="border-t border-line pt-1">
-      {scope !== nextCall && <p className="pt-1 text-xs text-muted">{nextCall}</p>}
+      {scope !== nextCall && !hasVoiceChoices(preferences) && (
+        <p className="pt-1 text-xs text-muted">{nextCall}</p>
+      )}
       {fields.map(({ key, field }) => (
         <ToggleRow
           key={key}
