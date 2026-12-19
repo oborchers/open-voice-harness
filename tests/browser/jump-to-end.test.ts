@@ -200,7 +200,7 @@ async function touchRelease(page: Page, say: (index: number) => void) {
   );
   expect(await scrollTop(page)).toBe(reading);
   await jump(page).waitFor();
-  await jump(page).evaluate((element) => element.click());
+  await jump(page).evaluate((element) => (element as HTMLButtonElement).click());
   await atBottom(page);
 }
 
@@ -215,7 +215,7 @@ async function explicitTouchJump(page: Page, say: (index: number) => void) {
     await jump(page).waitFor();
     const button =
       action === 'jump' ? jump(page) : page.getByRole('button', { name: 'Send', exact: true });
-    await button.evaluate((element) => element.click());
+    await button.evaluate((element) => (element as HTMLButtonElement).click());
     if (action === 'send')
       await page.getByRole('log').getByText('Follow my sent message').waitFor();
     await atBottom(page);
