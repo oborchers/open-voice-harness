@@ -50,6 +50,8 @@ export interface Draft extends Slot {
   /** Absent until the server has told its limits. */
   accept: string | undefined;
   write: (text: string) => void;
+  /** Captures this draft and view. A later replacement fails after any change or send. */
+  replaceUnchanged: () => (text: string) => boolean;
   /** Stops asking for the attachments that a reload took away. */
   dismissLost: () => void;
   add: (files: readonly File[]) => void;
@@ -67,6 +69,8 @@ export function useDraft(
   const [slots, setSlots] = useState<Record<string, Slot>>({});
   // Read synchronously: two events can arrive before React renders again.
   const latest = useRef(slots);
+  const viewed = useRef({ name });
+  if (viewed.current.name !== name) viewed.current = { name };
   // A conversation shown for the first time takes back what a reload left in this tab.
   if (!(name in latest.current))
     latest.current = { ...latest.current, [name]: restore(name, env.uuid()) };
@@ -86,6 +90,16 @@ export function useDraft(
     ...slot,
     accept: policy?.mediaTypes!.join(','),
     write: (text) => edit({ text }),
+    replaceUnchanged: () => {
+      const captured = latest.current[name];
+      const view = viewed.current;
+      return (text) => {
+        if (viewed.current !== view || latest.current[name] !== captured || captured?.sending)
+          return false;
+        edit({ text });
+        return true;
+      };
+    },
     dismissLost: () => change((old) => ({ ...old, lost: [] })),
     add: (files) => {
       if (!policy || !files.length || latest.current[name]?.sending) return;
