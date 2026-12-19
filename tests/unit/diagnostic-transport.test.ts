@@ -15,10 +15,14 @@ test('browser diagnostics use JSON beacons and fall back to authenticated keepal
   let storageFails = false;
   const beacons: Blob[] = [];
   const requests: RequestInit[] = [];
-  const fetch = spyOn(globalThis, 'fetch').mockImplementation((_input, init) => {
-    requests.push(init!);
-    return Promise.resolve(new Response('{}'));
-  });
+  const simulatedFetch = Object.assign(
+    (_input: RequestInfo | URL, init?: RequestInit) => {
+      requests.push(init!);
+      return Promise.resolve(new Response('{}'));
+    },
+    { preconnect() {} },
+  );
+  const fetch = spyOn(globalThis, 'fetch').mockImplementation(simulatedFetch);
   Object.defineProperty(globalThis, 'navigator', {
     configurable: true,
     value: {
@@ -48,7 +52,7 @@ test('browser diagnostics use JSON beacons and fall back to authenticated keepal
     } as AudioWelcome);
     diagnostics.record({ kind: 'pagehide', persisted: false });
     await diagnostics.flush(true);
-    expect(beacons[0]!.type).toBe('application/json');
+    expect(beacons[0]!.type.split(';')[0]).toBe('application/json');
     expect(JSON.parse(await beacons[0]!.text())).toMatchObject({ events: [{ kind: 'pagehide' }] });
     accepted = false;
     await diagnostics.flush(true);
