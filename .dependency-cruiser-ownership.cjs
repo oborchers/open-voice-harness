@@ -20,9 +20,9 @@ const coreOwnership = [
   { name: 'generated', rank: 0, entry: false, folders: ['generated'], files: [] },
   { name: 'schema', rank: 0, entry: false, folders: ['migrations'], files: ['acp-result-file.ts'] },
   { name: 'usage', rank: 1, folders: ['usage'], files: [] },
-  { name: 'access', rank: 1, folders: ['access'], files: ['auth.ts', 'browser-sessions.ts'] },
-  { name: 'settings', rank: 1, folders: ['settings'], files: ['config.ts', 'idle-policy.ts'] },
-  { name: 'diagnostics', rank: 1, folders: ['diagnostics'], files: ['runtime-failures.ts'] },
+  { name: 'access', rank: 1, folders: ['access'], files: [] },
+  { name: 'settings', rank: 1, folders: ['settings'], files: [] },
+  { name: 'diagnostics', rank: 1, folders: ['diagnostics'], files: [] },
   {
     name: 'conversation',
     rank: 2,

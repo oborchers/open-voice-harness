@@ -1,5 +1,5 @@
-import type { ConfigLayer, EffectiveConfig } from './contracts';
-import { parseConfig, parseRuntimeConfig } from './validation';
+import type { ConfigLayer, EffectiveConfig } from '../contracts';
+import { parseConfig, parseRuntimeConfig } from '../validation';
 
 export const idleDefaults = {
   policy: 'active',

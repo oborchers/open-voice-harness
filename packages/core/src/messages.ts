@@ -1,4 +1,4 @@
-import { ownsResource } from './auth';
+import { ownsResource } from './access';
 import { InputError } from './contracts';
 import { parseId } from './contracts';
 import type {

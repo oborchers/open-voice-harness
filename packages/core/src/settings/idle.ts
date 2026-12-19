@@ -1,4 +1,4 @@
-import type { IdleCapabilities, IdleConfig } from './contracts';
+import type { IdleCapabilities, IdleConfig } from '../contracts';
 import { idleDefaults } from './config';
 
 /** Decisions depend on declarations, never provider names or inferred standby billing. */

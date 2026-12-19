@@ -51,9 +51,9 @@ fail the recursive completeness check.
 | generated      | Every file recursively in `generated/`.                                                                                                                                                                                                                          |
 | schema         | Every file recursively in `migrations/`, plus `acp-result-file.ts`.                                                                                                                                                                                              |
 | usage          | `usage/index.ts`, `usage/usage-ledger.ts`, `usage/voice-measure.ts`, `usage/cost-warnings.ts`, `usage/usage-report.ts`, `usage/evidence.ts`, `usage/cost-periods.ts`, `usage/usage-cost-rows.ts`, `usage/usage-usd.ts`                                           |
-| access         | `auth.ts`, `browser-sessions.ts`                                                                                                                                                                                                                                 |
-| settings       | `config.ts`, `idle-policy.ts`                                                                                                                                                                                                                                    |
-| diagnostics    | `runtime-failures.ts`                                                                                                                                                                                                                                            |
+| access         | `access/index.ts`, `access/tokens.ts`, `access/sessions.ts`                                                                                                                                                                                                                                 |
+| settings       | `settings/index.ts`, `settings/config.ts`, `settings/idle.ts`                                                                                                                                                                                                                                    |
+| diagnostics    | `diagnostics/index.ts`, `diagnostics/events.ts`, `diagnostics/failures.ts`, `diagnostics/ports.d.ts`                                                                                                                                                                                                                                            |
 | conversation   | `conversation-folders.ts`, `conversation-listing.ts`, `conversation-memory.ts`, `conversation-search.ts`, `conversation-text-efforts.ts`, `conversation-text-models.ts`, `conversation-titles.ts`, `conversations.ts`, `transcript-window.ts`, `typed-inputs.ts` |
 | call           | `call/index.ts`, `call/calls.ts`, `call/state.ts`, `call/connections.ts`                                                                                                                                                                                         |
 | request        | `request/index.ts`, `request/pending-input.ts`, `request/answers.ts`, `request/attention.ts`, `request/mode.ts`, `request/scopes.ts`, `request/recovery.ts`, `request/queries.ts`, `request/ports.d.ts`                                                          |
@@ -66,6 +66,11 @@ fail the recursive completeness check.
 Request modules live in `request/`. Other domains use `request/index.ts`.
 Request owns the open-request query, answer validation and replay, pending-input
 lifecycle, approval modes and scopes, recovery and readiness signals.
+
+Access, settings and diagnostics modules live in their own folders. Other domains
+use each folder's `index.ts`. Diagnostics owns runtime failure recording,
+diagnostic text chunks and secret audit events. Store delegates these operations
+through the same public methods and shared kernel transaction.
 
 ### Changes from the usage pilot map
 

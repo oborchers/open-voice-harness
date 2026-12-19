@@ -81,7 +81,7 @@ export async function fixtures(): Promise<number> {
   );
   count++;
   const [growth] = await lint.lintText(await text('shape/platform-growth.txt'), {
-    filePath: 'packages/core/src/config.ts',
+    filePath: 'packages/core/src/settings/config.ts',
   });
   rejected(
     growth?.messages.some((message) => message.ruleId === 'platform/boundary') ?? false,
