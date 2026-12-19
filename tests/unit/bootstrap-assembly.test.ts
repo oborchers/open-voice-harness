@@ -46,6 +46,8 @@ test('failed MCP assembly closes the prepared voice and preserves the original e
     readVoiceStatus: () => undefined,
   });
   Object.defineProperty(routing, 'status', {
+    // Agent setup copies routing fields; inject failure at the later MCP port read.
+    enumerable: false,
     get() {
       throw failure;
     },
