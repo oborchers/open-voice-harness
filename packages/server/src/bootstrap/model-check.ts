@@ -46,12 +46,7 @@ export async function validateLiveModel(
   get?: CatalogGet,
 ): Promise<void> {
   const models = await checkedProviderModels(key, definition, get);
-  if (!models.includes(model))
-    throw new SetupFailure(
-      'live_model_unavailable',
-      422,
-      'The provider did not list the configured Live model',
-    );
+  requireListedModel(models, definition, model);
 }
 
 export async function providerReachable(definition: RegisteredLiveAdapter): Promise<boolean> {
@@ -61,4 +56,33 @@ export async function providerReachable(definition: RegisteredLiveAdapter): Prom
   } catch (error) {
     return error instanceof LiveCatalogError && error.status >= 400 && error.status < 500;
   }
+}
+
+function requireListedModel(models: string[], definition: RegisteredLiveAdapter, model: string) {
+  if (!models.includes(model))
+    throw new SetupFailure(
+      'live_model_unavailable',
+      422,
+      definition.modelMetadata?.(model).unlistedMessage ??
+        'The provider did not list the configured Live model',
+    );
+}
+
+export async function initialLiveModel(
+  key: string,
+  definition: RegisteredLiveAdapter,
+  selection: { model: string; explicit: boolean },
+  get?: CatalogGet,
+): Promise<{ model: string; warning?: string }> {
+  const models = await checkedProviderModels(key, definition, get);
+  const fallback = definition.modelMetadata?.(selection.model).initialFallback;
+  if (
+    !selection.explicit &&
+    !models.includes(selection.model) &&
+    fallback &&
+    models.includes(fallback.model)
+  )
+    return fallback;
+  requireListedModel(models, definition, selection.model);
+  return { model: selection.model };
 }

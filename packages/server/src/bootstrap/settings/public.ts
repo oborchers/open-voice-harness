@@ -98,7 +98,7 @@ function publicAdapters(
 }
 
 function publicAdapter(
-  { descriptor }: RegisteredLiveAdapter,
+  definition: RegisteredLiveAdapter,
   options: {
     base: EffectiveConfig;
     config: EffectiveConfig;
@@ -109,6 +109,7 @@ function publicAdapter(
     issues: string[];
   },
 ): LiveSettings['adapters'][number] {
+  const { descriptor } = definition;
   const { id, label, status, configVersion } = descriptor;
   const { base, config, catalogs, block, issues, selectable, supported } = options;
   const rawDefaults = adapterValues(
@@ -141,10 +142,21 @@ function publicAdapter(
     overrides: block?.values ?? {},
     origins: origins(config),
     defaultOrigins: origins(base),
-    issues,
+    issues: [...issues, ...catalogIssues(definition, rawValues['model'], catalogs['model'])],
     selectable,
     catalog: catalogs['model']?.status ?? 'unchecked',
   };
+}
+
+function catalogIssues(
+  definition: RegisteredLiveAdapter,
+  model: AdapterSettingValue | undefined,
+  catalog?: CatalogResult,
+): string[] {
+  if (typeof model !== 'string' || catalog?.status !== 'ready' || catalog.models.includes(model))
+    return [];
+  const message = definition.modelMetadata?.(model).unlistedMessage;
+  return message ? [message] : [];
 }
 
 type Field = RegisteredLiveAdapter['descriptor']['settings'][number];

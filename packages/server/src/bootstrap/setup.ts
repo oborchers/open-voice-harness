@@ -14,7 +14,7 @@ import { LinuxKeychainUnavailable, secretStore, type SecretOptions } from '../pl
 import { configuration, type LaunchOptions } from './configuration';
 import type { RuntimePorts } from './conversation-runtime';
 import type { LiveRegistry } from './live-registry';
-import { validateLiveModel } from './model-check';
+import { initialLiveModel } from './model-check';
 import { dispatcherSecrets, liveSecrets, workspaceSecrets } from './secrets';
 import { logRuntimeFailure } from '../platform/process-diagnostics';
 
@@ -98,6 +98,7 @@ type SetupCandidate = {
   starter: Starter;
   credential: Credential;
   model: string;
+  explicit: boolean;
   definition: RegisteredLiveAdapter;
 };
 
@@ -243,6 +244,9 @@ function setupCandidate(input: SetupInput, options: SetupOptions): SetupCandidat
     starter,
     credential,
     model: resolved.connection.model,
+    explicit:
+      typeof configuration(options.launch).config.values.profile.live.adapters?.[input.provider]
+        ?.model === 'string',
     definition,
   };
 }
@@ -281,10 +285,10 @@ async function completeSetup(
       'Setup requires an unconfigured default profile. Repair an existing profile through its configured credential reference.',
     );
   const candidate = setupCandidate(input, options);
-  await validateLiveModel(
+  const selected = await initialLiveModel(
     candidate.credential.key,
     candidate.definition,
-    candidate.model,
+    { model: candidate.model, explicit: candidate.explicit },
     ports.liveModelGet,
   );
   if (!options.open() || !configuration(launch).canCreateDefault)
@@ -296,18 +300,20 @@ async function completeSetup(
   const { store } = saved;
   try {
     if (!options.open()) throw new Error('Server is closing');
-    createLayer(path, starterProfile(candidate.starter, store, candidate.model));
+    createLayer(path, starterProfile(candidate.starter, store, selected.model));
   } catch {
     throw await profileSaveFailure(saved);
   }
   await activateProfile(options, secrets);
-  return {
-    status: 'ready',
-    store,
+  const warning = [
+    selected.warning,
     ...(store === 'file'
-      ? { warning: 'The Linux keychain is unavailable. The key is stored in a private file.' }
-      : {}),
-  };
+      ? ['The Linux keychain is unavailable. The key is stored in a private file.']
+      : []),
+  ]
+    .filter(Boolean)
+    .join(' ');
+  return { status: 'ready', store, ...(warning ? { warning } : {}) };
 }
 
 export function setupControl(options: SetupOptions): SetupControl {

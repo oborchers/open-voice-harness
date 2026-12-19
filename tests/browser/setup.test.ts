@@ -252,7 +252,7 @@ function setupRuntime(useEnvironment: boolean, page: Page, scenario: Scenario) {
             };
           }
           expect(new URL(url).hostname).toBe('api.openai.com');
-          return { data: [{ id: 'gpt-live-1.1' }] };
+          return { data: [{ id: scenario === 'empty' ? 'gpt-live-1.1' : 'gpt-live-1.2' }] };
         },
         secrets: {
           service: 'ovh-test-setup-browser',
@@ -796,6 +796,12 @@ for (const { name, scenario, ...layout } of layouts) {
       await page.goto(app.url);
       await reachKeyStep(page, name, useEnvironment);
       await page.getByText(/API key verified/).waitFor();
+      if (!useEnvironment && scenario === 'empty')
+        await page
+          .getByText(
+            'Your account does not list GPT-Live 1.2. Using GPT-Live 1.1; you can change this in Settings.',
+          )
+          .waitFor();
       if (useEnvironment) {
         await page.getByRole('heading', { name: 'Test your microphone' }).waitFor();
         await page.reload();

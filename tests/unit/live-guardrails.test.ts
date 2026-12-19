@@ -244,7 +244,7 @@ test('conformance guard fails when a declared capability lacks a probe on one tr
   )!.descriptor;
   registry.close();
   expect(() => requireLiveCapabilities(descriptor, missingCapability)).toThrow(
-    'Missing Live capability probe for gpt-live on webrtc with gpt-live-1.1: hosted:web_search',
+    'Missing Live capability probe for gpt-live on webrtc with gpt-live-1.2: model:gpt-live-1.2',
   );
 });
 

@@ -41,58 +41,70 @@ stays unread. Personal read status never restricts model access to a valid notic
 
 | Capability | Provider can | OVH uses | Reason for any difference |
 | --- | --- | --- | --- |
-| Endpoint | In-process | In-process | |
-| Models | None | None | |
+| Endpoint | In-process | In-process |  |
+| Models | None | None |  |
 | Transports | In-process | WebSocket | Matches the application relay without opening a socket. |
-| Audio input | Mono PCM16LE at 24000 Hz | Mono PCM16LE at 24000 Hz | |
+| Audio input | Mono PCM16LE at 24000 Hz | Mono PCM16LE at 24000 Hz |  |
 | Audio output | No generated media | Mono PCM16LE at 24000 Hz | Fixtures use this format for local audio. |
-| Audio format conversion | None | None | |
-| Interruption | None | None | |
+| Audio format conversion | None | None |  |
+| Interruption | None | None |  |
 | Stop speech from a button | No model speech | Unsupported | There is no model audio to stop. |
-| How tools run | None | None | |
-| Provider-run tools | None | None | |
+| How tools run | None | None |  |
+| Provider-run tools | None | None |  |
 | Context updates | Keep envelopes in memory | Unacknowledged | No remote peer to acknowledge delivery. |
-| Context window | None | None | |
+| Context window | None | None |  |
 | Context message size | No wire packet | No practical cap | The test adapter stores context in memory. |
 | Keep the same provider session | No remote session | Unsupported | There is no provider session. |
-| Usage | None | None | |
+| Usage | None | None |  |
 
 ## gpt-live
+
+OpenAI Live references checked on 2026-12-19 for both transports and all three
+listed models. GPT-Live 1.2 is the default when no model was saved. Explicit
+1.1 and 1 selections remain unchanged. A missing catalog entry or rejected
+1.2 session offers 1.1 in the error message, without silently changing models.
+Only first-time setup explicitly saves 1.1 if a successful catalog omits 1.2
+and includes 1.1, and displays that choice in its result.
+[GPT-Live 1 deprecation][openai-deprecations] schedules shutdown for 2027-06-01
+and recommends 1.1 as replacement. It remains selectable until then.
 
 | Capability | Provider can | OVH uses | Reason for any difference |
 | --- | --- | --- | --- |
 | Endpoint | [Live Sessions API][openai-live] | `/v1/live/sessions` | WebSocket sends the start event. WebRTC posts the offer and opens a separate WebSocket for control messages. |
-| Models | [GPT-Live model family][openai-live] | gpt-live-1.1, gpt-live-1 | The browser also accepts provider model IDs entered by the operator. |
+| Models | [GPT-Live model family][openai-live] | gpt-live-1.2, gpt-live-1.1, gpt-live-1 | The browser also accepts provider model IDs entered by the operator. |
 | Transports | [WebRTC, WebSocket and SIP][openai-live] | WebRTC, WebSocket | Gap: The integration has no telephone connection. |
 | Audio input | [PCM at 24 or 16 kHz, G.711 μ-law or A-law at 8 kHz][openai-audio] | Mono PCM16LE at 24000 Hz | This is the internal relay format. WebSocket converts to the chosen provider format. WebRTC negotiates browser audio directly. |
 | Audio output | [The same format as input on WebSocket][openai-audio] | Mono PCM16LE at 24000 Hz | The relay converts to its internal format. WebRTC uses the negotiated media track. |
-| Audio format conversion | Bidirectional | Bidirectional | |
-| Conversation language | [Startup instructions and documented built-in voice languages][openai-context] plus [regional examples][openai-languages] | Suggestions from those sources and a custom language tag. An explicit choice goes in startup instructions on GPT-Live 1 and 1.1 over WebRTC and WebSocket. | OpenAI publishes examples and voice languages. Other languages can be entered directly. Sources checked 2026-12-13. |
+| Audio format conversion | Bidirectional | Bidirectional |  |
+| Conversation language | [Startup instructions and documented built-in voice languages][openai-context] plus [regional examples][openai-languages] | Suggestions from those sources and a custom language tag. An explicit choice goes in startup instructions on GPT-Live 1, 1.1 and 1.2 over WebRTC and WebSocket. | OpenAI publishes examples and voice languages. Other languages can be entered directly. Sources checked 2026-12-13. |
 | Speech wake and standby | [WebRTC speech wake and idle timeout][openai-context] | WebRTC sends the configured threshold (0 to 1) and pairs enabled standby with a speech wake policy. The threshold is omitted when unset. | The [primary WebSocket start event][openai-wire] has no wake policy or provider idle timeout. Wake controls when inference starts or resumes, independently of active turn detection. |
-| Active turn detection | [Built into full-duplex GPT-Live][openai-live] | GPT-Live 1 and 1.1 handle active turns on WebRTC and WebSocket. | The [create-session][openai-create] and [primary WebSocket][openai-wire] schemas expose no active speech threshold, end-of-speech silence, eagerness or automatic interruption setting. |
+| Active turn detection | [Built into full-duplex GPT-Live][openai-live] | GPT-Live 1, 1.1 and 1.2 handle active turns on WebRTC and WebSocket. | The [create-session][openai-create] and [primary WebSocket][openai-wire] schemas expose no active speech threshold, end-of-speech silence or automatic interruption setting. Speech eagerness is a separate startup setting on 1.2. |
+| Speech eagerness | [Startup `speech_eagerness`: low, medium, high][openai-context] | Optional `speechEagerness` on 1.2, WebRTC and WebSocket. Unset sends no field. | Medium is the provider default. Immutable after startup. OVH does not offer or send it for 1.1 or 1 because their support is unverified. |
+| Built-in voices | [48 voices and documented language/regional influence][openai-context] | All 48 choices, custom voice IDs, optional BCP-47 `language` and `accent` metadata | Ten legacy voices have no published language metadata. Unspecified accents are omitted. No voice language is enforced. |
+| Video input | [GPT-Live 1.2 WebRTC video][openai-model-12] | Audio only | Gap: Video negotiation and video delegation are outside this integration. |
 | Local speech sensitivity | Browser speech detector | The local detector arms a stop after 64 ms by default, at 0.65 or 0.8 for low sensitivity. Independent suspicion ducks after 64 ms at 0.5. See the [runtime contract](runtime-contract.md#speech-suspicion-ducking) for the rationale. | This setting is local to OVH. |
 | WebRTC browser events | [Allowlisted server and client events][openai-create] | Input and output transcript deltas | The server owns commands and tool results. The browser data channel cannot submit commands or receive backend tool data. |
 | Typed input | [Typed text can ask for a spoken reply][openai-tools] | Live reply or separate text model | Both transports send attributed caller text and a separate instruction to yield and answer. Receipt confirms both appends. The provider does not correlate a spoken output turn to those appends. |
-| Image input during a call | No image append in the [Live client events][openai-wire] | Separate text model | GPT-Live 1 and 1.1 on WebSocket and WebRTC send image bytes through the text endpoint. No pending-image context is appended to Live. Only the completed answer enters Live as own assistant context. The read-aloud setting controls speech. |
+| Image input during a call | No image append in the [Live client events][openai-wire] | Separate text model | GPT-Live 1, 1.1 and 1.2 on WebSocket and WebRTC send image bytes through the text endpoint. No pending-image context is appended to Live. Only the completed answer enters Live as own assistant context. The read-aloud setting controls speech. |
 | Interruption | [Full-duplex speech][openai-live] | Local | A user transcript or 2500 ms of continuous local detector activity triggers the local stop. Profiles can disable the confirmation wait. Browser suspicion ducks on WebRTC and WebSocket. The gain holds for at least 750 ms, with a 300 ms tail and 1000 ms return. Ducking can be disabled. |
-| Stop speech from a button | [Steering instructions][openai-tools] | Unsupported | The [GPT-Live commands][openai-wire] have no speech cancellation command. The button stops local playback. |
+| Stop speech from a button | [Steering instructions][openai-tools] | Unsupported | The [GPT-Live commands][openai-wire] have no general speech cancellation command. `session.output_audio.fixture.play` interrupts speech to play an external recording and mutes incoming audio during playback. OVH does not implement fixture playback. The button stops local playback. |
 | How tools run | [Responses, Client][openai-tools] | Responses, Client | OVH offers these two modes by design. Decisions delegation has no use case in the voice harness. |
-| Responses backend | [Model-specific effort and live updates][openai-tools] | GPT-6 Luna at setup. On GPT-Live 1 and 1.1 over WebRTC and WebSocket, the Responses model and effort can change via `session.update`. | The [Responses model table](#responses-models) gives effort choices and defaults. Client delegation keeps its own backend. A custom Live model ID can start a call if accepted by the provider. Its Responses changes apply from the next call because in-call updates are unverified. |
+| Responses backend | [Model-specific effort and live updates][openai-tools] | GPT-6 Luna at setup. On GPT-Live 1, 1.1 and 1.2 over WebRTC and WebSocket, the Responses model and effort can change via `session.update`. | The [Responses model table](#responses-models) gives effort choices and defaults. Client delegation keeps its own backend. A custom Live model ID can start a call if accepted by the provider. Its Responses changes apply from the next call because in-call updates are unverified. |
 | Provider-run tools | [Responses tools including web search][openai-tools] | web_search, file_search, code_interpreter, image_generation | Tools run only when the profile enables them. Local shell, computer, patch and remote MCP execution stay behind the local tool gate. |
 | Responses tool rounds | [Multiple calls per response][openai-tools] | Parallel reads and ordered effects | The request passes the provider setting only if set. The server groups calls and finishes the results before continuing. |
 | Responses function rules | [Optional strict mode and tool selection][openai-create] | Optional strict mode and tool selection | Strict mode uses the supported schema projection. All calls still use the local argument validator. |
 | Client tool catalog | [The application supplies the tools][openai-tools] | Profile tools and optional read-only mode | Writes and unknown effects require an explicit profile grant before the tool gate runs. |
 | Reload MCP tools | [Live tool list replacement][openai-tools] | WebSocket and WebRTC replace Responses declarations through `session.update`. Client delegation updates the catalog for its next dispatcher request. | The provider acknowledges the update before Responses validation. Another explicit reload can retry an unconfirmed update. |
-| Own text-model answers | [Thinking and commentary appends][openai-context] | GPT-Live 1 and 1.1 on WebSocket and WebRTC receive `assistantReply` context, separate from external notices. A short spoken response in the model’s own words is always requested. | There is no mid-call assistant-role item command on this endpoint. Commentary plus a profile instruction requests a short response without reading the answer verbatim. The provider may repeat any appended context. Checked 2026-12-19. |
-| Context updates | [Acknowledged][openai-context] | Acknowledged | |
+| Own text-model answers | [Thinking and commentary appends][openai-context] | GPT-Live 1, 1.1 and 1.2 on WebSocket and WebRTC receive `assistantReply` context, separate from external notices. A short spoken response in the model’s own words is always requested. | There is no mid-call assistant-role item command on this endpoint. Commentary plus a profile instruction requests a short response without reading the answer verbatim. The provider may repeat any appended context. Checked 2026-12-19. |
+| Context updates | [Acknowledged][openai-context] | Acknowledged |  |
 | Context window | [128000 tokens by default][openai-context] | 128000 tokens | Profile can set an explicit context limit. |
-| Context display | [Latest context usage ratio][openai-context-usage] | Last measured share on GPT-Live 1 and 1.1 | WebSocket and WebRTC sideband use the provider ratio against the documented 128000-token model window. The receipt time identifies the latest available measurement. |
+| Context display | [Latest context usage ratio][openai-context-usage] | Last measured share on GPT-Live 1, 1.1 and 1.2 | WebSocket and WebRTC sideband use the provider ratio against the documented 128000-token model window. The receipt time identifies the latest available measurement. |
 | Context message size | [500 content tokens][openai-context] | 500 content tokens | Larger updates are split without shortening the content. |
-| Startup instructions | [16384 tokens in session.instructions][openai-context] | 16384 tokens | GPT-Live 1 and 1.1 share this API limit on WebSocket and WebRTC. OVH uses a 15564-token startup budget, 5% below the provider cap, with the local OpenAI o200k_base tokenizer. Overflow can use instruction appends. |
+| Startup instructions | [16384 tokens in session.instructions][openai-context] | 16384 tokens | GPT-Live 1, 1.1 and 1.2 share this API limit on WebSocket and WebRTC. OVH uses a 15564-token startup budget, 5% below the provider cap, with the local OpenAI o200k_base tokenizer. Overflow can use instruction appends. |
 | Responses startup instructions | [Separate backend instructions][openai-create] | No separate field limit documented | Checked on 2026-12-13. The 16,384-token cap is documented for the voice field. The selected Responses model still has a context window, for example [1,050,000 tokens for GPT-6 Luna][openai-luna]. That window is shared with the rest of the model input and output. |
 | Keep the same provider session | [Attach controls to an active session][openai-sideband] | Unsupported | WebRTC reattaches to the active media session after losing its control connection. Only the control channel reconnects. |
-| Fork a stored provider session | [Fork a finalized recording][openai-fork] | Supported | GPT-Live 1 and 1.1 use the [WebSocket][openai-fork-ws] or [WebRTC][openai-fork-rtc] fork endpoint when storage is enabled and settings can be inherited or overridden. |
-| Usage | [Cumulative voice duration][openai-context] | Cumulative seconds | Delegated Responses usage is separate from Live session time. Conversation estimates use reported active seconds and a recorded rate for GPT-Live 1.1 on WebSocket or WebRTC. Missing final or standby usage stays visible. |
+| Fork a stored provider session | [Fork a finalized recording][openai-fork] | Supported | GPT-Live 1, 1.1 and 1.2 use the [WebSocket][openai-fork-ws] or [WebRTC][openai-fork-rtc] fork endpoint when storage is enabled and settings can be inherited or overridden. |
+| Usage | [Cumulative voice duration][openai-context] | Cumulative seconds | Delegated Responses usage is separate from Live session time. Conversation estimates use reported active seconds and a recorded rate for GPT-Live 1.1 and 1.2 on WebSocket or WebRTC. Missing final or standby usage stays visible. |
 
 ### Responses models
 
@@ -197,15 +209,40 @@ end of that answer.
 [webrtc-inbound]: https://www.w3.org/TR/webrtc-stats/#inboundrtpstats-dict*
 [web-audio-timestamp]: https://www.w3.org/TR/webaudio/#dom-audiocontext-getoutputtimestamp
 
+Primary and sideband payload review (2026-12-19): WebSocket `session.start`
+and WebRTC create-session keep the same audio configuration and Responses
+structure for 1.1 and 1.2. `session.update` can replace the Responses backend
+model for following delegations. Validation is asynchronous, and a validation
+failure does not roll back the configuration. Startup speech eagerness cannot
+be changed by that command. All three text appends require nullable
+`delegation_id`, split content at 500 tokens, and receive `*.appended`
+acknowledgements for timeline admission, not playback. Reflected audio appends
+are not acknowledgements. Responses events retain the outer `delegation_id`.
+The entire [primary event list][openai-wire] contains no end or cancellation
+event for normal model speech. Fixture playback receipts are about the supplied
+recording. Additional gaps are Decisions, SIP/DTMF, independent input mute,
+`info`, fixture playback and video delegation. None establishes a 1.2 breaking
+change. The [create reference][openai-create] deprecates `connector_id` for new
+models. OVH sends neither that field nor a connector-based configuration.
+
+Audio pricing for 1.1 remains versioned 2026-12-11. The independently checked
+1.2 price version is 2026-12-19: [active audio 0.05 USD/minute and standby
+0.02 USD/minute][openai-pricing], billed per second. Backend inference and tools
+are separate. The 1.2 video rate is 0.07 USD/minute and is not used by OVH.
+The documented context window remains 128000 tokens and calls last at most
+two hours. Offline conformance exercises every listed model on both transports.
+Actual 1.2 voice quality, interruptions, tool use, photo replies, notices between
+calls and reconnect still require a provider acceptance call by the operator.
+
 ## gemini-live
 
 | Capability | Provider can | OVH uses | Reason for any difference |
 | --- | --- | --- | --- |
-| Endpoint | [`/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent`][gemini-wire] | `/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent` | |
+| Endpoint | [`/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent`][gemini-wire] | `/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent` |  |
 | Models | [Gemini Live][gemini-live] | gemini-4-live | Shipped choice. Profile and catalog can select other models. |
 | Transports | [Native WebSocket][gemini-wire] | WebSocket | WebRTC integrations use a separate bridge or partner. |
-| Audio input | [Mono PCM16LE at 16000 Hz][gemini-live] | Mono PCM16LE at 16000 Hz | |
-| Audio output | [Mono PCM16LE at 24000 Hz][gemini-live] | Mono PCM16LE at 24000 Hz | |
+| Audio input | [Mono PCM16LE at 16000 Hz][gemini-live] | Mono PCM16LE at 16000 Hz |  |
+| Audio output | [Mono PCM16LE at 24000 Hz][gemini-live] | Mono PCM16LE at 24000 Hz |  |
 | Transcript grouping | [Independent input transcripts and output completion signals][gemini-wire] | Input and output have separate contribution IDs | Output generation ends at `generationComplete` or `interrupted`. `turnComplete` advances the output ID. Browser activity, interim input or a provider interruption can identify a new input. With automatic detection, a completed model reply that returns to idle is the fallback input boundary until the browser first signals speech in that provider session. Late input can arrive across the fallback boundary. Playback still requires device evidence. |
 | Audio format conversion | Native rates above | Input resampling | The browser relay produces 24000 Hz input. |
 | Conversation language | [Live supported languages][gemini-languages] and the narrower [SpeechConfig language codes][gemini-speech] | The Gemini 4 Live WebSocket picker uses the Live list and accepts a custom tag. An explicit language goes in system instructions. OVH also sends `speechConfig.languageCode` for documented SpeechConfig codes. | Unset language leaves both the instruction and code out. Languages outside the SpeechConfig list use instructions alone. Sources checked 2026-12-13. |
@@ -377,7 +414,7 @@ conversation context window.
 
 ### Updates for slow local tools
 
-On GPT-Live 1 and 1.1, the [primary WebSocket][openai-wire] and the WebRTC
+On GPT-Live 1, 1.1 and 1.2, the [primary WebSocket][openai-wire] and the WebRTC
 [sideband][openai-sideband] accept `session.commentary.append` for spoken
 progress. The pending function output releases the Responses continuation or
 the local Client delegation round. The existing back-channel sends the result
@@ -479,15 +516,11 @@ delegation.
 [gemini-tools]: https://aistudio.google.com/docs/live-api/tools
 [gemini-resume]: https://aistudio.google.com/docs/live-api/session-management
 [search]: web-search.md
-
 [gemini-cancel]: https://aistudio.google.com/api-reference/live#BidiGenerateContentToolCallCancellation
-
 [openai-webrtc]: https://developers.openai.com/api/docs/guides/voice-webrtc?api=live
-
 [gemini-4-context]: https://ai.google.dev/gemini-api/docs/models/gemini-4-live
 [gemini-client-content]: https://ai.google.dev/api/live#BidiGenerateContentClientContent
 [gemini-content-role]: https://ai.google.dev/api/generate-content#Resource:Content
-
 [openai-languages]: https://developers.openai.com/blog/prompting-multilingual-voice-agents
 [gemini-languages]: https://aistudio.google.com/docs/live-api/capabilities#supported-languages
 [gemini-speech]: https://aistudio.google.com/api-reference/generate-content#SpeechConfig
@@ -518,3 +551,7 @@ own words and completes the turn with `turnComplete: true`. This uses the same
 incremental
 history mechanism as recovery, at an observed idle boundary. The documented
 Gemini Live endpoint and model capability limits still apply.
+
+[openai-model-12]: https://developers.openai.com/api/docs/models/gpt-live-1.2
+[openai-pricing]: https://developers.openai.com/api/docs/pricing#live-session-duration
+[openai-deprecations]: https://developers.openai.com/api/docs/deprecations#2026-12-01-gpt-live-1

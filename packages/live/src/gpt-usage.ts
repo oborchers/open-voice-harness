@@ -1,11 +1,12 @@
 import type { LiveEvent } from '@ovh/core/contracts';
-import { gptLiveCapabilities, gptPriceVersion, pricedGptModel } from './gpt-capabilities';
+import { gptLiveCapabilities, gptModelMetadata } from './gpt-capabilities';
 import { number, object, text } from './protocol';
 
 type UsageEvent = Extract<LiveEvent, { type: 'usage' }>;
 
 export function withGptPriceVersion(usage: UsageEvent, model: string | undefined): UsageEvent {
-  return model === pricedGptModel ? { ...usage, priceVersion: gptPriceVersion } : usage;
+  const price = gptModelMetadata(model ?? '').pricing;
+  return price ? { ...usage, priceVersion: price.version } : usage;
 }
 
 export function gptUsage(

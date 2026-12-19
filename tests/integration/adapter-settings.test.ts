@@ -158,12 +158,12 @@ test('one runtime binds the new tool mode and catalog only after ending the curr
     const opened = runtime.store.events(0).filter((event) => event.type === 'provider.opened');
     expect(opened.map(({ providerGen }) => providerGen)).toEqual([1, 2, 3, 4]);
     expect(opened.map(({ data }) => data)).toMatchObject([
-      { adapter: 'gpt-live', usageUnit: 'seconds', usdPerMinute: 0.05, priceVersion: '2026-12-11' },
+      { adapter: 'gpt-live', usageUnit: 'seconds', usdPerMinute: 0.05, priceVersion: '2026-12-19' },
       {
         adapter: 'gpt-responses',
         usageUnit: 'seconds',
         usdPerMinute: 0.05,
-        priceVersion: '2026-12-11',
+        priceVersion: '2026-12-19',
       },
       {
         adapter: 'gemini-live',
@@ -171,7 +171,7 @@ test('one runtime binds the new tool mode and catalog only after ending the curr
         usdPerMinute: null,
         priceVersion: '2026-12-12',
       },
-      { adapter: 'gpt-live', usageUnit: 'seconds', usdPerMinute: 0.05, priceVersion: '2026-12-11' },
+      { adapter: 'gpt-live', usageUnit: 'seconds', usdPerMinute: 0.05, priceVersion: '2026-12-19' },
     ]);
   } finally {
     clean.forEach((close) => close());
@@ -351,10 +351,19 @@ api_key="env:OVH_GEMINI_CATALOG_FIXTURE"
     const snapshots = await Promise.all([settings(runtime.url), settings(runtime.url)]);
     const result = (await snapshots[0].json()) as LiveSettings;
     expect(options(result, 'gpt-live')).toEqual(['gpt-live-1', 'gpt-live-1.1']);
+    const gptBlock = result.adapters.find(({ descriptor }) => descriptor.id === 'gpt-live')!;
+    expect(gptBlock.values.model).toBe('gpt-live-1.2');
+    expect(gptBlock.issues).toContain(
+      'Your account does not list GPT-Live 1.2. Select GPT-Live 1.1 in Settings > Models.',
+    );
     expect(options(result, 'gemini-live')).toEqual(['gemini-future-live']);
     expect(calls.filter((name) => name === 'OVH_GPT_CATALOG_FIXTURE')).toHaveLength(1);
     expect(calls.filter((name) => name === 'OVH_GEMINI_CATALOG_FIXTURE')).toHaveLength(2);
-    expect(options(result, 'gpt-responses')).toEqual(['gpt-live-1.1', 'gpt-live-1']);
+    expect(options(result, 'gpt-responses')).toEqual([
+      'gpt-live-1.2',
+      'gpt-live-1.1',
+      'gpt-live-1',
+    ]);
     expect(
       result.adapters.find(({ descriptor }) => descriptor.id === 'gpt-responses')!.catalog,
     ).toBe('unavailable');

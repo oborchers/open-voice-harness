@@ -28,7 +28,7 @@ const cli = resolve('apps/cli/index.ts');
 const key = 'fixture-command-key';
 const catalog = 'https://api.openai.com/v1/models';
 const geminiCatalog = 'https://generativelanguage.googleapis.com/v1beta/models';
-const listed = { data: [{ id: 'gpt-live-1.1' }] };
+const listed = { data: [{ id: 'gpt-live-1.2' }] };
 
 afterEach(() => {
   cleanup.reverse().forEach((close) => close());
@@ -263,7 +263,7 @@ test('terminal setup sends both providers through the local setup API and writes
   const requests = catalogMock((url, headers) => {
     if (url === catalog) {
       expect(headers.get('Authorization')).toBe('Bearer ' + key);
-      return Response.json(listed);
+      return Response.json({ data: [{ id: 'gpt-live-1.1' }] });
     }
     expect(url).toBe(geminiCatalog);
     expect(headers.get('x-goog-api-key')).toBe(key);
@@ -281,6 +281,10 @@ test('terminal setup sends both providers through the local setup API and writes
     const previousCleanup = cleanup.length;
     const { output: prompt, input } = ttyChoice(choice!, key);
     await main(['setup', '--home', path]);
+    if (provider === 'gpt-live')
+      expect(output()).toContain(
+        'Your account does not list GPT-Live 1.2. Using GPT-Live 1.1; you can change this in Settings.',
+      );
     expect(input.isRaw).toBe(false);
     expect(prompt.mock.calls.flat().join('')).not.toContain(key);
     expect(output()).toContain('API key stored in the keychain');
@@ -292,6 +296,10 @@ test('terminal setup sends both providers through the local setup API and writes
     expect(cleanup).toHaveLength(previousCleanup + 1);
     cleanup.pop()!();
     await main(['setup', '--home', path]);
+    if (provider === 'gpt-live')
+      expect(output()).toContain(
+        'Your account does not list GPT-Live 1.2. Using GPT-Live 1.1; you can change this in Settings.',
+      );
     expect(output()).toContain('Setup is already complete');
   }
   expect(requests).toEqual([catalog, geminiCatalog]);
@@ -393,6 +401,8 @@ api_key="secret:fixture"
     response = () => new Response(null, { status });
     expectFailure(await doctor(options), message);
   }
+  response = () => Response.json({ data: [{ id: 'gpt-live-1.1' }] });
+  expectFailure(await doctor(options), 'Select GPT-Live 1.1');
   response = () => Response.json(listed);
   const settings = settingsPath(path, path, 'default');
   mkdirSync(join(path, 'state/settings'), { recursive: true });

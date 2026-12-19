@@ -71,7 +71,7 @@ function fixture(options = home(), overrides: NonNullable<Parameters<typeof star
       calls.push(url);
       if (new URL(url).hostname === 'api.openai.com') {
         expect(auth).toMatchObject({ header: 'Authorization', prefix: 'Bearer ' });
-        return { data: [{ id: 'gpt-live-1.1' }] };
+        return { data: [{ id: 'gpt-live-1.2' }] };
       }
       expect(auth).toMatchObject({ header: 'x-goog-api-key' });
       return {
@@ -521,7 +521,7 @@ for (const provider of ['gpt-live', 'gemini-live'] as const) {
       await gptCall(f.runtime.url);
       expect(rtc.sessions).toHaveLength(1);
       expect(rtc.sessions[0]).toMatchObject({
-        model: 'gpt-live-1.1',
+        model: 'gpt-live-1.2',
         delegation: { type: 'responses', responses: { model: 'gpt-6-luna' } },
       });
       expect(JSON.stringify(rtc.sessions[0])).toContain('Reply in the language the user speaks');
@@ -700,7 +700,7 @@ test('one setup request wins and a saved profile is preserved', async () => {
       modelCalls++;
       entered.resolve();
       await release.promise;
-      return { data: [{ id: 'gpt-live-1.1' }] };
+      return { data: [{ id: 'gpt-live-1.2' }] };
     },
   });
   const first = f.post();
@@ -720,7 +720,7 @@ test('one setup request wins and a saved profile is preserved', async () => {
 
 test('profile creation failure rolls back the new key and setup can retry with a different key', async () => {
   const f = fixture(home(), {
-    liveModelGet: () => Promise.resolve({ data: [{ id: 'gpt-live-1.1' }] }),
+    liveModelGet: () => Promise.resolve({ data: [{ id: 'gpt-live-1.2' }] }),
   });
   const blocker = join(f.options.home, 'profiles');
   writeFileSync(blocker, 'fixture');
@@ -739,7 +739,7 @@ test('Linux keychain unavailability selects a private file and exposes the stora
   const unavailable = () => Promise.reject(new LinuxKeychainUnavailable());
   const f = fixture(home(), {
     secrets: { native: { get: unavailable, set: unavailable }, service: 'ovh-test-setup' },
-    liveModelGet: () => Promise.resolve({ data: [{ id: 'gpt-live-1.1' }] }),
+    liveModelGet: () => Promise.resolve({ data: [{ id: 'gpt-live-1.2' }] }),
   });
   const response = await f.post();
   expect(response.status).toBe(200);
@@ -873,7 +873,7 @@ test('a named profile without an adapter is never replaced by first-run setup', 
 
 test('unsupported adapters, malformed JSON and a failed key store never save a profile', async () => {
   const f = fixture(home(), {
-    liveModelGet: () => Promise.resolve({ data: [{ id: 'gpt-live-1.1' }] }),
+    liveModelGet: () => Promise.resolve({ data: [{ id: 'gpt-live-1.2' }] }),
     secrets: {
       service: 'ovh-test-setup',
       native: {
@@ -945,7 +945,7 @@ test('a key kept after rollback failed can be reused without overwriting it', as
   let stored: string | null = null;
   let writes = 0;
   const f = fixture(home(), {
-    liveModelGet: () => Promise.resolve({ data: [{ id: 'gpt-live-1.1' }] }),
+    liveModelGet: () => Promise.resolve({ data: [{ id: 'gpt-live-1.2' }] }),
     secrets: {
       service: 'ovh-test-setup',
       native: {
@@ -977,7 +977,7 @@ test('file fallback removes its key when profile creation fails', async () => {
   const unavailable = () => Promise.reject(new LinuxKeychainUnavailable());
   const f = fixture(home(), {
     secrets: { native: { get: unavailable, set: unavailable }, service: 'ovh-test-setup' },
-    liveModelGet: () => Promise.resolve({ data: [{ id: 'gpt-live-1.1' }] }),
+    liveModelGet: () => Promise.resolve({ data: [{ id: 'gpt-live-1.2' }] }),
   });
   const blocker = join(f.options.home, 'profiles');
   writeFileSync(blocker, 'fixture');
@@ -1034,4 +1034,38 @@ test('only the local operator can discover and use the provider environment key'
     if (previous === undefined) delete process.env[variable];
     else process.env[variable] = previous;
   }
+});
+
+for (const available of [true, false]) {
+  test(`first setup explicitly saves ${available ? '1.2' : '1.1'} from the account catalog`, async () => {
+    const f = fixture(home(), {
+      liveModelGet: () =>
+        Promise.resolve({
+          data: [...(available ? [{ id: 'gpt-live-1.2' }] : []), { id: 'gpt-live-1.1' }],
+        }),
+    });
+    const response = await f.post();
+    expect(response.status).toBe(200);
+    const result = (await response.json()) as { warning?: string };
+    if (available) expect(result.warning).toBeUndefined();
+    else
+      expect(result.warning).toBe(
+        'Your account does not list GPT-Live 1.2. Using GPT-Live 1.1; you can change this in Settings.',
+      );
+    const selected = available ? 'gpt-live-1.2' : 'gpt-live-1.1';
+    expect(f.runtime.config.values.profile.live.adapters?.['gpt-live']?.model).toBe(selected);
+    expect(readFileSync(f.profile, 'utf8')).toContain(selected);
+    f.restart();
+    expect(f.runtime.config.values.profile.live.adapters?.['gpt-live']?.model).toBe(selected);
+    const saved = readFileSync(f.profile, 'utf8');
+    expect((await f.post()).status).toBe(409);
+    expect(readFileSync(f.profile, 'utf8')).toBe(saved);
+  });
+}
+
+test('setup rejects an account listing neither supported default and saves no profile', async () => {
+  const f = fixture(home(), { liveModelGet: () => Promise.resolve({ data: [] }) });
+  expect((await f.post()).status).toBe(422);
+  expect(existsSync(f.profile)).toBe(false);
+  expect(f.keys.size).toBe(0);
 });

@@ -43,6 +43,7 @@ export function gptConnection(input: LiveAdapterInput): LiveConnectionConfig {
     confirmationTimeoutSeconds,
     audioFormat,
     wakeThreshold,
+    speechEagerness,
   } = input.settings;
   const options = {
     ...(typeof responsesModel === 'string' ? { backendModel: responsesModel } : {}),
@@ -54,6 +55,9 @@ export function gptConnection(input: LiveAdapterInput): LiveConnectionConfig {
     audioFormat === 'pcmu' ||
     audioFormat === 'pcma'
       ? { audioFormat }
+      : {}),
+    ...(input.settings.model === 'gpt-live-1.2' && typeof speechEagerness === 'string'
+      ? { speechEagerness }
       : {}),
     ...(typeof wakeThreshold === 'number' ? { wakeThreshold } : {}),
     ...(input.options === undefined ? {} : { provider: input.options }),

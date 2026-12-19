@@ -66,12 +66,18 @@ function relayEvent(call: CallRuntime, event: LiveEvent): void {
   if (recoverableProviderHangup(event, call.away.running))
     return closeProvider(call, 'client_away');
   const failure = providerFailure(event);
-  if (failure) return call.recovery.failure(failure, `live.${event.type}`);
+  if (failure)
+    return call.recovery.failure(failure, `live.${event.type}`, rejectionDetail(call, event));
   call.channel.sendLive(event);
   call.context.event(event);
   if (event.type === 'paused') call.idle.observed('standby');
   if (event.type === 'resumed') call.idle.observed('active');
   if (event.type === 'ready') providerReady(call, event);
+}
+
+function rejectionDetail(call: CallRuntime, event: LiveEvent): string | undefined {
+  if (event.type !== 'error' || event.code !== 'provider_rejected') return;
+  return call.options.resolved.rejectionMessage;
 }
 
 function providerReady(call: CallRuntime, event: Extract<LiveEvent, { type: 'ready' }>): void {
