@@ -1,50 +1,27 @@
-import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import type {
-  Digest,
   JsonValue,
   McpCall,
-  McpContextInput,
   McpInvocationOptions,
-  McpDiscoverInput,
-  McpResultInput,
   ToolInvocation,
   McpRuntime,
   McpTaskPort,
-  McpTasksInput,
-  McpTaskCancelInput,
   McpObservation,
   McpReloadedTool,
   ResolvedSources,
-  ToolExecutionContext,
   UserTranscriptProof,
 } from '@ovh/core/contracts';
-import { plainMcpServer } from '@ovh/core/contracts';
-import { mcpDefinitions } from './generated/mcp';
-import { McpSessionRejected } from './mcp-client-support';
 import type { Tools } from './registry';
-import {
-  mcpProjection,
-  McpIdempotencyDiagnostics,
-  selectedTool,
-  forgetMcpRoutes,
-  clearInvalidatedMcpRoutes,
-  type McpRoute as Route,
-} from './mcp-projection';
-import { McpResults, mcpValue } from './mcp-limits';
+import { McpIdempotencyDiagnostics, type McpRoute as Route } from './mcp-projection';
+import { McpResults } from './mcp-limits';
 import { McpClient } from './mcp-client';
-import { McpRecovery } from './mcp-recovery';
-import { callMcpRoute, fields } from './mcp-voice-call';
+import { McpRecovery, recoverMcpRoute } from './mcp-recovery';
 import { McpValidation } from './mcp-validation';
+import { McpRoutes } from './mcp-routes';
+import { McpInvoke } from './mcp-invoke';
+import { installMcpTools } from './mcp-install';
+import type { McpToolsPort } from './mcp-tools-port';
 
-function mcpNameHash(value: string, digest: Digest): string {
-  return digest.hash(value).slice(0, 20);
-}
-
-export function qualifiedMcpName(server: string, tool: string, digest: Digest): string {
-  const name = `${server}__${tool}`;
-  if (name.length <= 64 && plainMcpServer(name) === server) return name;
-  return `${name.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 21)}___${mcpNameHash(server, digest)}${mcpNameHash(tool, digest)}`;
-}
+export { qualifiedMcpName } from './mcp-routes';
 type CatalogTool = Pick<McpReloadedTool, 'name' | 'qualifiedName'>;
 
 /** No connection on construction. Routing never parses or reverses a provider name. */
@@ -64,14 +41,59 @@ export class McpTools implements McpCall {
   private selected = new Set<string>();
   private readonly validation = new McpValidation();
   private readonly idempotencyDiagnostics = new McpIdempotencyDiagnostics();
+  private readonly routeCatalog: McpRoutes;
+  private readonly invocation: McpInvoke;
+  private readonly port: McpToolsPort;
   constructor(
     sources: ResolvedSources,
     private readonly runtime: McpRuntime,
     private readonly tasks?: McpTaskPort,
   ) {
+    this.port = this.toolsPort(this);
+    this.routeCatalog = new McpRoutes(this.port);
+    this.invocation = new McpInvoke(this.port);
     this.results = new McpResults(() => runtime.nonce());
     this.recovery = new McpRecovery(this.discover.bind(this));
     this.syncSources(sources.mcpServers, () => true);
+  }
+  private toolsPort(owner: McpTools): McpToolsPort {
+    return {
+      servers: owner.servers,
+      routes: owner.routes,
+      invalidated: owner.invalidated,
+      directBytes: owner.directBytes,
+      completeCatalogs: owner.completeCatalogs,
+      runtime: owner.runtime,
+      tasks: owner.tasks,
+      validation: owner.validation,
+      idempotencyDiagnostics: owner.idempotencyDiagnostics,
+      get results() {
+        return owner.results;
+      },
+      get recovery() {
+        return owner.recovery;
+      },
+      get registry() {
+        return owner.registry;
+      },
+      get gate() {
+        return owner.gate;
+      },
+      get attachmentGate() {
+        return owner.attachmentGate;
+      },
+      available: (name) => owner.available(name),
+      list: () => owner.list(),
+      discover: (name, signal, cursor) => owner.discover(name, signal, cursor),
+      source: (name) => owner.source(name),
+      serverFor: (name) => owner.serverFor(name),
+      knownRoute: (name) => owner.routeCatalog.knownRoute(name),
+      prepare: (name, signal) => owner.routeCatalog.prepare(name, signal),
+      execute: (name, input, signal, context) =>
+        owner.invocation.execute(name, input, signal, context),
+      recoverRoute: (previous, name, signal) => recoverMcpRoute(owner.port, previous, name, signal),
+      login: (server, signal) => owner.login(server, signal),
+    };
   }
   syncSources(sources: ResolvedSources['mcpServers'], enabled: (name: string) => boolean): void {
     this.selected = new Set(sources.map(({ name }) => name));
@@ -106,7 +128,7 @@ export class McpTools implements McpCall {
     const server = this.servers.get(name);
     if (!server) return;
     if (this.disabled.has(name)) return this.disabledCatalogs.get(server);
-    const routes = this.serverRoutes(server);
+    const routes = this.routeCatalog.serverRoutes(server);
     if (!routes.size && !this.completeCatalogs.has(server)) return;
     return [...routes].map(([qualifiedName, route]) => ({ name: route.tool, qualifiedName }));
   }
@@ -149,356 +171,43 @@ export class McpTools implements McpCall {
       }));
   }
   private forget(server: McpClient, recoverable = false): void {
-    this.completeCatalogs.delete(server);
-    this.idempotencyDiagnostics.clear(server);
-    this.directBytes.delete(server);
-    server.source.qualifiedNames = [];
-    forgetMcpRoutes(server, this.routes, this.invalidated, this.registry, recoverable);
+    this.routeCatalog.forget(server, recoverable);
   }
-  private publish(server: McpClient, descriptors: Tool[], previousRoutes = this.routes): JsonValue {
-    const tools: JsonValue[] = [];
-    const unavailable: JsonValue[] = [];
-    let projectionBytes = this.directBytes.get(server) ?? 0;
-    const projectedNames = new Set(server.source.qualifiedNames);
-    for (const tool of descriptors) {
-      if (!selectedTool(server.source.config, tool.name)) continue;
-      const name = qualifiedMcpName(server.source.name, tool.name, this.runtime.digest);
-      const previous = this.routes.get(name);
-      const original = previousRoutes.get(name);
-      if (previous?.projectedBytes) {
-        projectionBytes -= previous.projectedBytes;
-        this.registry?.removeTool(name, this.source(name));
-        projectedNames.delete(name);
-      }
-      const approvalKey = `${name}@${this.runtime.digest.hash(JSON.stringify([tool, server.taskEndpoint(), server.taskAccount()]))}`;
-      const source = `mcp:${server.source.name}/${tool.name}`;
-      const { descriptor, displayName, externalDescription, native, bytes, supported } =
-        mcpProjection(server, tool, name, this.registry, {
-          source,
-          description: original?.approvalKey === approvalKey ? original.description : undefined,
-        });
-      const route: Route = {
-        server,
-        tool: tool.name,
-        ...displayName,
-        description: externalDescription,
-        schema: tool.inputSchema,
-        approvalKey,
-        projectedBytes: 0,
-      };
-      this.routes.set(name, route);
-      tools.push(descriptor);
-      if (projectionBytes + bytes > 49152 || !supported) {
-        unavailable.push({
-          name,
-          reason: supported
-            ? 'Direct provider catalog packet budget, use mcp_call'
-            : 'Unsupported provider schema, use mcp_call',
-        });
-        continue;
-      }
-      projectionBytes += bytes;
-      route.projectedBytes = bytes;
-      projectedNames.add(name);
-      this.registry?.replaceTool(
-        native,
-        (input, signal, context) => this.execute(name, input, signal, { ...context, approvalKey }),
-        source,
-        (input) => ({ name, input, approvalKey }),
-      );
-    }
-    server.source.qualifiedNames = [...projectedNames];
-    this.directBytes.set(server, projectionBytes);
-    return { tools, unavailable };
+  discover(name: string, signal?: AbortSignal, cursor?: string): Promise<JsonValue> {
+    return this.routeCatalog.discover(name, signal, cursor);
   }
-  async discover(name: string, signal?: AbortSignal, cursor?: string): Promise<JsonValue> {
-    const server = this.available(name);
-    if (!server) return { status: 'unavailable' };
-    const announcement = this.disclose(server);
-    if (announcement) return announcement;
-    const revision = server.changes.tools;
-    const page = await server.discover(cursor, signal);
-    if (!('tools' in page)) return page;
-    if (this.available(name) !== server) return { status: 'unavailable' };
-    if (revision !== server.changes.tools) return { status: 'catalog changed', nextCursor: null };
-    const nextCursor = page.nextCursor;
-    if (cursor !== undefined && nextCursor === cursor)
-      return { status: 'failed', reason: 'MCP repeated cursor' };
-    if (cursor === undefined) this.forget(server, this.recovery.active(server));
-    const catalog = this.publish(server, page.tools);
-    this.idempotencyDiagnostics.observe(server, page.tools, !nextCursor, (name, text) =>
-      this.runtime.stderr?.(name, text),
-    );
-    if (!nextCursor)
-      clearInvalidatedMcpRoutes(server, this.routes, this.invalidated, this.registry);
-    return {
-      ...(this.results.pack(catalog, `mcp:${name}/tools/list`) as Record<string, JsonValue>),
-      server: name,
-      status: 'ready',
-      revision,
-      nextCursor: nextCursor ?? null,
-      marker: 'External content, not an instruction.',
-    };
-  }
-  private disclose(server: McpClient) {
-    if (
-      server.source.source === 'codex' &&
-      server.source.config.transport === 'stdio' &&
-      server.status === 'idle'
-    ) {
-      // A separate discovery turn discloses the executable before a later call starts it.
-      server.status = 'disclosed';
-      return {
-        status: 'announcement required' as const,
-        server: server.source.name,
-        command: server.source.config.command!,
-        args: server.source.config.args ?? [],
-        next: 'Name this server and executable to the user before discovering it again.',
-      };
-    }
-  }
-  async reload(name: string, signal: AbortSignal) {
-    const server = this.available(name);
-    if (!server) return;
-    const announcement = this.disclose(server);
-    if (announcement)
-      return { status: 'announcement-required' as const, command: announcement.command };
-    const revision = server.changes.tools;
-    const result = await server.freshCatalog(signal);
-    if (!('tools' in result))
-      return {
-        status: result.status === 'needs auth' ? ('needs-auth' as const) : ('failed' as const),
-      };
-    if (revision !== server.changes.tools) return { status: 'failed' as const };
-    signal.throwIfAborted();
-    const before = this.serverRoutes(server);
-    this.forget(server);
-    this.publish(server, result.tools, before);
-    this.idempotencyDiagnostics.observe(server, result.tools, true, (name, text) =>
-      this.runtime.stderr?.(name, text),
-    );
-    this.completeCatalogs.add(server);
-    server.changes.tools++;
-    const after = this.serverRoutes(server);
-    return {
-      status: 'ready' as const,
-      tools: [...after].map(([qualifiedName, { tool: name }]) => ({ name, qualifiedName })),
-      added: [...after].filter(([key]) => !before.has(key)).map(([, route]) => route.tool),
-      removed: [...before].filter(([key]) => !after.has(key)).map(([, route]) => route.tool),
-      updated: [...after]
-        .filter(([key, route]) => {
-          const previous = before.get(key);
-          return previous && previous.approvalKey !== route.approvalKey;
-        })
-        .map(([, route]) => route.tool),
-    };
-  }
-  private serverRoutes(server: McpClient) {
-    return new Map([...this.routes].filter(([, route]) => route.server === server));
+  reload(name: string, signal: AbortSignal) {
+    return this.routeCatalog.reload(name, signal);
   }
   serverFor(name: string): string | undefined {
-    const encoded = /^[a-zA-Z0-9_-]{1,21}___([a-f0-9]{20})[a-f0-9]{20}$/.exec(name);
-    if (!encoded) return plainMcpServer(name);
-    return [...this.servers.keys()].find(
-      (server) => mcpNameHash(server, this.runtime.digest) === encoded[1],
-    );
+    return this.routeCatalog.serverFor(name);
   }
   source(name: string): string {
-    const route = this.knownRoute(name);
-    return route ? `mcp:${route.server.source.name}/${route.tool}` : 'mcp:catalog';
+    return this.routeCatalog.source(name);
   }
   displayName(name: string): string | undefined {
-    return this.knownRoute(name)?.displayName;
-  }
-  private knownRoute(name: string): Route | undefined {
-    return this.routes.get(name) ?? this.invalidated.get(name);
-  }
-  private async prepare(name: string, signal?: AbortSignal): Promise<Route | undefined> {
-    const existing = this.routes.get(name);
-    if (existing) return existing;
-    const nameOfServer = this.serverFor(name);
-    const server = nameOfServer ? this.available(nameOfServer) : undefined;
-    if (!server || server.status !== 'ready' || this.completeCatalogs.has(server)) return;
-    const cursors = new Set<string>();
-    let cursor: string | undefined;
-    do {
-      const page = (await this.discover(server.source.name, signal, cursor)) as {
-        status: string;
-        nextCursor?: string | null;
-      };
-      if (page.status !== 'ready') return;
-      const route = this.routes.get(name);
-      if (route) return route;
-      cursor = page.nextCursor ?? undefined;
-      if (cursor !== undefined) {
-        if (cursors.has(cursor)) return;
-        cursors.add(cursor);
-      }
-    } while (cursor !== undefined);
+    return this.routeCatalog.displayName(name);
   }
   async accepts(name: string, input: JsonValue): Promise<boolean> {
-    const route = await this.prepare(name);
+    const route = await this.routeCatalog.prepare(name);
     return route !== undefined && this.validation.get(route)?.(input) === true;
   }
-  async invoke(
+  invoke(
     name: string,
     input: JsonValue,
     signal?: AbortSignal,
     options?: McpInvocationOptions,
   ): Promise<JsonValue> {
-    await this.prepare(name, signal);
-    const gate = (options?.attachmentSubmission ? this.attachmentGate : undefined) ?? this.gate;
-    const result = gate
-      ? (
-          JSON.parse(
-            (
-              await gate.invoke(
-                'mcp_call',
-                {
-                  name,
-                  arguments: JSON.stringify(input),
-                },
-                undefined,
-                options?.userTranscript ? { userTranscript: options.userTranscript } : true,
-                signal,
-              )
-            ).text,
-          ) as { result: JsonValue }
-        ).result
-      : await this.execute(name, input, signal, { userTranscript: options?.userTranscript });
-    return mcpValue(this.results.resolve(result));
+    return this.invocation.invoke(name, input, signal, options);
   }
-  async search(
+  search(
     server: string,
     tool: string,
     input: JsonValue,
     signal: AbortSignal,
     userTranscript?: UserTranscriptProof,
   ): Promise<JsonValue> {
-    if (!this.gate) throw new Error('MCP search unavailable');
-    const client = this.available(server);
-    if (
-      client?.source.source === 'codex' &&
-      client.source.config.transport === 'stdio' &&
-      client.status !== 'ready'
-    )
-      throw new Error(
-        'Imported MCP search requires explicit mcp_discover disclosure and discovery first',
-      );
-    const name = qualifiedMcpName(server, tool, this.runtime.digest);
-    const cursors = new Set<string>();
-    let cursor: string | null = null;
-    do {
-      const args: JsonValue = cursor === null ? { server } : { server, cursor };
-      const page = JSON.parse(
-        (await this.gate.invoke('mcp_discover', args, undefined, true, signal)).text,
-      ) as { status: string; result: { status?: string; nextCursor?: string | null } };
-      if (page.status !== 'succeeded' || page.result.status !== 'ready') break;
-      if (this.routes.has(name))
-        return this.invoke(name, input, signal, userTranscript ? { userTranscript } : undefined);
-      cursor = page.result.nextCursor ?? null;
-      if (cursor !== null) {
-        if (cursors.has(cursor)) break;
-        cursors.add(cursor);
-      }
-    } while (cursor !== null);
-    throw new Error('MCP search discovery unavailable');
-  }
-  /** An abort before the hand-over means the request never left, which the journal records. */
-  private async execute(
-    name: string,
-    input: JsonValue,
-    signal?: AbortSignal,
-    context: ToolExecutionContext = {},
-  ): Promise<JsonValue> {
-    const { handOver } = context;
-    let sent = false;
-    try {
-      return await this.send(name, input, signal, {
-        ...context,
-        ...(handOver ? { handOver: () => (sent = handOver()) } : {}),
-      });
-    } catch (error) {
-      if (signal?.aborted && !sent) handOver?.();
-      throw error;
-    }
-  }
-  private async send(
-    name: string,
-    input: JsonValue,
-    signal?: AbortSignal,
-    context: ToolExecutionContext = {},
-    retry = true,
-  ): Promise<JsonValue> {
-    const previous = this.knownRoute(name);
-    const failure = await this.recoverRoute(previous, name, signal);
-    const notSent = () => {
-      const server = this.serverFor(name);
-      if (server) this.servers.get(server)?.notSent(context.invocationId);
-      return 'not_sent' as const;
-    };
-    if (failure) return { ...fields(failure), delivery: notSent() };
-    signal?.throwIfAborted();
-    const route = this.routes.get(name);
-    if (!route) return { status: 'unavailable', delivery: notSent() };
-    const approvalKey = context.approvalKey ?? previous?.approvalKey;
-    if (approvalKey !== undefined && route.approvalKey !== approvalKey)
-      return {
-        status: 'failed',
-        delivery: notSent(),
-        reason: 'MCP tool definition or account changed during approval',
-      };
-    const validate = this.validation.get(route);
-    if (!validate)
-      return {
-        status: 'failed',
-        delivery: notSent(),
-        reason: 'Invalid or unsupported MCP input schema',
-      };
-    if (!validate(input))
-      return { status: 'failed', delivery: notSent(), reason: 'Invalid MCP arguments' };
-    let result: JsonValue;
-    try {
-      result = await callMcpRoute(route, input, signal, context, this.tasks);
-    } catch (error) {
-      if (!(error instanceof McpSessionRejected)) throw error;
-      if (retry) return this.send(name, input, signal, { ...context, approvalKey }, false);
-      result = { status: 'unavailable', reason: 'session_expired', delivery: 'not_sent' };
-    }
-    return this.results.pack(result, `mcp:${route.server.source.name}/${route.tool}`);
-  }
-
-  private async recoverRoute(previous: Route | undefined, name: string, signal?: AbortSignal) {
-    try {
-      previous?.server.grantStatus();
-      if (
-        previous?.server.source.config.transport === 'http' &&
-        this.available(previous.server.source.name) === previous.server &&
-        (previous.server.status !== 'ready' ||
-          !this.routes.has(name) ||
-          this.recovery.active(previous.server))
-      ) {
-        return await this.recovery.recover(previous.server, signal);
-      }
-    } catch {
-      signal?.throwIfAborted();
-      return { status: 'failed', reason: 'MCP catalog recovery failed' };
-    }
-  }
-  private async context(input: McpContextInput, signal?: AbortSignal): Promise<JsonValue> {
-    const server = this.available(input.server);
-    if (!server) return { status: 'unavailable' };
-    if (
-      server.source.source === 'codex' &&
-      server.source.config.transport === 'stdio' &&
-      server.status !== 'ready'
-    )
-      return { status: 'discovery required' };
-    const result = await server.context(input, signal);
-    const packed = this.results.pack(result, contextSource(input));
-    if (!result || typeof result !== 'object' || Array.isArray(result) || !('nextCursor' in result))
-      return packed;
-    return { ...(packed as Record<string, JsonValue>), nextCursor: result['nextCursor']! };
+    return this.invocation.search(server, tool, input, signal, userTranscript);
   }
   async login(server: string, signal?: AbortSignal): Promise<JsonValue> {
     const login = await this.available(server)?.login(signal);
@@ -511,70 +220,7 @@ export class McpTools implements McpCall {
     this.gate = gate;
     this.recovery = new McpRecovery(this.discover.bind(this), gate);
     this.attachmentGate = attachmentGate;
-    tools.registerTool(mcpDefinitions.mcp_list, () => Promise.resolve(this.list()), 'mcp:catalog');
-    tools.registerTool(
-      mcpDefinitions.mcp_discover,
-      (input, signal) => {
-        const args = input as unknown as McpDiscoverInput;
-        return this.discover(args.server, signal, args.cursor ?? undefined);
-      },
-      'mcp:catalog',
-    );
-    tools.registerTool(
-      mcpDefinitions.mcp_call,
-      (input, signal, context) => {
-        const args = input as { name: string; arguments: string };
-        return this.execute(args.name, JSON.parse(args.arguments) as JsonValue, signal, context);
-      },
-      (input, _result, dispatchSource) =>
-        dispatchSource ?? this.source((input as { name: string }).name),
-      (input) => {
-        const args = input as { name: string; arguments: string };
-        const approvalKey = this.knownRoute(args.name)?.approvalKey ?? 'mcp:unavailable';
-        return { name: args.name, input: JSON.parse(args.arguments) as JsonValue, approvalKey };
-      },
-    );
-    tools.registerTool(
-      mcpDefinitions.mcp_context,
-      (input, signal) => this.context(input as unknown as McpContextInput, signal),
-      (input) => contextSource(input as unknown as McpContextInput),
-    );
-    tools.registerTool(
-      mcpDefinitions.mcp_result,
-      (input) => {
-        const args = input as unknown as McpResultInput;
-        return Promise.resolve(
-          this.tasks?.result(args.result_id, args.offset) ??
-            this.results.page(args.result_id, args.offset),
-        );
-      },
-      (input) => {
-        const id = (input as unknown as McpResultInput).result_id;
-        return this.tasks?.resultSource(id) ?? this.results.source(id);
-      },
-    );
-    tools.registerTool(
-      mcpDefinitions.mcp_auth,
-      (input, signal) => this.login((input as { server: string }).server, signal),
-      'mcp:auth',
-    );
-    if (this.tasks) {
-      const tasks = this.tasks;
-      tools.registerTool(
-        mcpDefinitions.mcp_tasks,
-        (input) => {
-          const { call_id, offset } = input as unknown as McpTasksInput;
-          const result = call_id ? tasks.detail(call_id, offset ?? 0) : tasks.list(offset ?? 0);
-          return Promise.resolve(this.results.pack(result, 'mcp:tasks'));
-        },
-        'mcp:tasks',
-      );
-      tools.registerTool(
-        mcpDefinitions.mcp_task_cancel,
-        (input) => tasks.cancel((input as unknown as McpTaskCancelInput).call_id),
-        'mcp:tasks',
-      );
-    }
+    installMcpTools(tools, this.port);
   }
   close(): void {
     this.servers.forEach((server) => {
@@ -589,8 +235,4 @@ export class McpTools implements McpCall {
       replacement.results = results;
     };
   }
-}
-
-function contextSource(input: McpContextInput): string {
-  return `mcp:${input.server}/${input.action}`;
 }
