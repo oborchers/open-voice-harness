@@ -125,7 +125,7 @@ for (const enabled of [false, true]) {
     await f.setting(!enabled);
     await f.finish(await client(f.runtime.url, cleanup));
     const current = await f.send('notify', 'current', { key: 'status' });
-    const expired = await f.send('notify', 'expired', { expires_in: 0 });
+    const expired = await f.send('notify', 'expired', { expires_in: 1 });
     const old = await f.send('notify', 'old', { key: 'replace' });
     const replacement = await f.send('notify', 'replacement', { key: 'replace' });
     const withdrawn = await f.send('notify', 'withdrawn');
@@ -138,6 +138,7 @@ for (const enabled of [false, true]) {
       time: new Date().toISOString(),
     });
     f.runtime.messages.toolResult('tool', internal);
+    await until(() => Date.now() >= Date.parse(expired.details.expiresAt!));
     await f.setting(enabled);
     const call = await client(f.runtime.url, cleanup);
     if (enabled) {
