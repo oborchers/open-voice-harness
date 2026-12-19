@@ -97,6 +97,16 @@ export class Kernel {
     this.db.query('UPDATE events SET value=? WHERE seq=?').run(JSON.stringify(event), seq);
     return event;
   }
+  incrementEventCount(id: SessionId, seq: number, type: string): void {
+    // Keep the original cursor. A fresh report reads the accumulated count.
+    this.db
+      .query(
+        `UPDATE events
+         SET value=json_set(value, '$.data.count', json_extract(value, '$.data.count') + 1)
+         WHERE seq=? AND session_id=? AND json_extract(value, '$.type')=?`,
+      )
+      .run(seq, id, type);
+  }
   idempotentResult<T>(scope: string, key: string): T | undefined {
     const row = this.replay(scope, key);
     return row ? (JSON.parse(row.result) as T) : undefined;

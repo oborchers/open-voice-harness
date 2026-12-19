@@ -63,9 +63,10 @@ the built product. They do not change those terms or the public contract.
 Each domain owns its records and write rules. Composition injects the central
 write command and shared transaction service. Domains never bypass that command.
 Store keeps its public facade while domain logic moves to its owners.
-See the [core domain map](docs/core-domains.md) for all module assignments,
-current migration exceptions and the distinction between target rules and
-checks enforced today.
+Every domain exposes `index.ts`. Other core owners, including Store, use that
+entry. The static gate checks physical table writes against the ownership map.
+See the [core domain map](docs/core-domains.md) for module and table assignments,
+enforced checks and the remaining limits of record-kind ownership checks.
 
 ### Conversation and call
 

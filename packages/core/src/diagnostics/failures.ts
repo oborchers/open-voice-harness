@@ -1,17 +1,11 @@
-import {
-  runtimeErrorClass,
-  type Clock,
-  type DatabasePort,
-  type RuntimeFailure,
-  type SessionId,
-} from '../contracts';
+import { runtimeErrorClass, type Clock, type RuntimeFailure, type SessionId } from '../contracts';
 
 export class RuntimeFailures {
   private minute: number | undefined;
   private readonly events = new Map<string, number | null>();
 
   constructor(
-    private readonly db: DatabasePort,
+    private readonly increment: (id: SessionId, seq: number) => void,
     private readonly clock: Clock,
     private readonly log?: (failure: RuntimeFailure) => void,
   ) {}
@@ -41,18 +35,5 @@ export class RuntimeFailures {
         errorClass: runtimeErrorClass(error),
       });
     }
-  }
-
-  private increment(id: SessionId, seq: number): void {
-    // Keep the original cursor. A fresh report reads the accumulated count.
-    this.db
-      .query(
-        `
-      UPDATE events
-      SET value=json_set(value, '$.data.count', json_extract(value, '$.data.count') + 1)
-      WHERE seq=? AND session_id=? AND json_extract(value, '$.type')='runtime.failure'
-    `,
-      )
-      .run(seq, id);
   }
 }

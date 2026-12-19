@@ -20,6 +20,7 @@ import { corePortFixtures } from './check-core-ports';
 import { coreStoreBackrefFixtures } from './core-store-backref-fixtures';
 import { kernelIndependentFixtures } from './kernel-independent-fixtures';
 import { domainDirectionFixtures } from './domain-direction-fixtures';
+import { tableOwnershipFixtures } from './table-ownership-fixtures';
 import { domainEntryFixtures } from './domain-entry-fixtures';
 import { sizeRatchetFixtures } from './size-ratchet-fixtures';
 
@@ -49,6 +50,7 @@ export async function fixtures(): Promise<number> {
     (await contractFixtures()) +
     (await sizeRatchetFixtures()) +
     domainEntryFixtures() +
+    tableOwnershipFixtures() +
     domainDirectionFixtures() +
     kernelIndependentFixtures() +
     coreStoreBackrefFixtures() +

@@ -31,6 +31,8 @@ export async function checkQuality(parallel = false): Promise<void> {
     ],
     ['bun', '--bun', 'node_modules/.bin/tsc', '--noEmit'],
     ['bun', 'scripts/check-core-ports.ts'],
+    ['bun', 'scripts/table-ownership.ts'],
+    ['bun', 'scripts/table-ownership-fixtures.ts'],
     ['bun', '--bun', 'node_modules/.bin/tsc', '--noEmit', '-p', 'apps/web'],
     [
       'bun',
