@@ -107,7 +107,7 @@ export class ProjectInbox {
     cursor?: InboxReadInput['cursor'],
     olderBefore?: number,
   ) {
-    const { inbox } = this.messages.ports.store.conversations;
+    const { inbox } = this.messages.ports.store;
     if (lookup.history) {
       const results = inbox.outcomes(lookup);
       const questions = inbox.questions(lookup);
