@@ -100,9 +100,10 @@ order, references and source. Do not introduce stored events or an outbox for
 internal coordination. Transcript rules remain domain rules, including empty
 entry handling and the `role !== 'agent'` condition.
 
-Existing ownership violations also need owner commands: `messages.ts` creates a
-request record, `agent-tasks.ts` expires one, and `message-delivery.ts` clears a
-task's `noticePending` flag. Generic record writes must not replace owner commands.
+Remaining ownership violations also need owner commands: `messages.ts` creates a
+request record and `message-delivery.ts` clears a task's `noticePending` flag.
+Request expiration now belongs to `request-recovery.ts`. Generic record writes
+must not replace owner commands.
 
 ## Named migration exceptions
 
