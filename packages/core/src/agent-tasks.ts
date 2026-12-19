@@ -14,9 +14,8 @@ import {
 } from './agent-task-metadata';
 import { requestCancellation } from './agent-cancellation';
 import { forwardFollowUp, steeringBackend } from './agent-follow-up';
-import type { CancellationPresentation } from './agent-cancellation';
 import { conversationId, prepareAgentSubmission, taskTitle } from './backend-contracts';
-import { askMessageForRequest } from './messages';
+import { expireUnlinkedRequests } from './request-recovery';
 import {
   requestFingerprint,
   resumeAgentTask,
@@ -36,48 +35,31 @@ import type {
   AgentTaskPage,
   AgentWorkingFolder,
   PendingInput,
-  AttentionSignal,
-  Clock,
-  Identity,
   JsonValue,
   TaskText,
   SessionId,
   Task,
   TaskId,
-  Scheduler,
 } from './contracts';
 import { Conflict } from './kernel-errors';
-import type { AgentTaskStorePort, StoredTaskResult } from './agent-task-ports';
+import type {
+  AgentTaskPorts,
+  AgentTaskCollaborationPort,
+  StoredTaskResult,
+} from './agent-task-ports';
 import { inspectTarget, type Target } from './agent-target';
-import type { PendingInputs } from './pending-input';
 import { parseAgentEvent } from './validation';
 import { activityData } from './agent-presentation';
 import { resolveAgentAttachments } from './agent-attachments';
-import { agentCallTranscript } from './tool-transcript';
+import { agentCallTranscript } from './agent-transcript';
 
 export class AgentTasks {
   private readonly targets = new Map<string, Target>();
   private closed = false;
   private readonly starts = new Map<TaskId, () => void>();
   constructor(
-    private readonly ports: {
-      store: AgentTaskStorePort;
-      sessionId: SessionId;
-      clock: Clock;
-      ids: Identity;
-      inputs: PendingInputs;
-      attention: AttentionSignal;
-      principal?: (name: string) => string;
-      preferredAgent?: (() => string | null) | undefined;
-      scheduler: Scheduler;
-      startFailure: string;
-      cancellation?: CancellationPresentation;
-      silenceNotice?: string;
-      queuedNotice?: string;
-      attachments?: (
-        ids: import('./contracts').AttachmentId[],
-      ) => import('./contracts').AttachmentContent[];
-    },
+    private readonly ports: AgentTaskPorts,
+    private readonly collaboration: AgentTaskCollaborationPort,
   ) {
     const snapshot = ports.store.snapshot(ports.sessionId);
     for (const task of snapshot.tasks) {
@@ -92,9 +74,7 @@ export class AgentTasks {
         },
       });
     }
-    for (const request of snapshot.requests)
-      if (!askMessageForRequest(ports.store, request))
-        ports.store.putRecord({ ...request, state: 'expired' });
+    expireUnlinkedRequests(ports.store, snapshot.requests, collaboration);
   }
   register(
     name: string,
@@ -391,7 +371,8 @@ export class AgentTasks {
     return this.modelResult(this.refresh(task, result), forModel);
   }
   private modelResult(result: StoredTaskResult, forModel: boolean): StoredTaskResult {
-    if (forModel && !this.closed) markModelTaskResult(this.ports, result);
+    if (forModel && !this.closed)
+      markModelTaskResult(this.collaboration, this.ports.sessionId, result);
     return result;
   }
   statusFor(taskId: TaskId, principal: string): Promise<StoredTaskResult> {

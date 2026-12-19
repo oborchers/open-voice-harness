@@ -20,3 +20,8 @@ export interface RequestStorePort {
   voice: { deliveryGeneration(id: SessionId): number };
   conversations: { history(id: SessionId): TranscriptEntry[] };
 }
+
+/** Request recovery asks message about reciprocal links without importing it. */
+export interface RequestMessageQueryPort {
+  hasLinkedMessage(request: StateRecord): boolean;
+}

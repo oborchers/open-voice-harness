@@ -44,24 +44,24 @@ folder inherits its domain's ownership when files move there. New files must
 receive one explicit assignment. Unknown folders and overlapping assignments
 must fail the future completeness check.
 
-| Domain or role | Modules                                                                                                                                                                                                                                  |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| kernel         | Every file recursively in `kernel/`, plus `backend-contracts.ts`, `envelope.ts`, `event-scope.ts`, `event-versions.ts`, `json.ts`, `kernel-errors.ts`, `sqlite-schema.ts`, `validation.ts`                                               |
-| contracts      | Every file recursively in `contracts/`, including generated wire types.                                                                                                                                                                  |
-| generated      | Every file recursively in `generated/`.                                                                                                                                                                                                  |
-| schema         | Every file recursively in `migrations/`, plus `acp-result-file.ts`.                                                                                                                                                                      |
-| usage          | `usage/index.ts`, `usage/usage-ledger.ts`, `usage/voice-measure.ts`, `usage/cost-warnings.ts`, `usage/usage-report.ts`, `usage/evidence.ts`, `usage/cost-periods.ts`, `usage/usage-cost-rows.ts`, `usage/usage-usd.ts`                   |
-| access         | `auth.ts`, `browser-sessions.ts`                                                                                                                                                                                                         |
-| settings       | `config.ts`, `idle-policy.ts`                                                                                                                                                                                                            |
-| diagnostics    | `runtime-failures.ts`                                                                                                                                                                                                                    |
-| conversation   | `conversation-folders.ts`, `conversation-listing.ts`, `conversation-memory.ts`, `conversation-search.ts`, `conversation-text-efforts.ts`, `conversation-text-models.ts`, `conversation-titles.ts`, `conversations.ts`, `typed-inputs.ts` |
-| call           | `conversation-calls.ts`, `voice-state.ts`                                                                                                                                                                                                |
-| request        | `approval-mode.ts`, `approval-scopes.ts`, `pending-input.ts`, `request-ports.d.ts`                                                                                                                                                       |
-| agent-task     | `acp-output.ts`, `agent-attachments.ts`, `agent-cancellation.ts`, `agent-follow-up.ts`, `agent-presentation.ts`, `agent-target.ts`, `agent-task-folder.ts`, `agent-task-metadata.ts`, `agent-tasks.ts`, `agent-task-ports.d.ts`          |
-| tool-call      | `effect-execution.ts`, `effect-gate.ts`, `remote-mcp.ts`, `tool-calls.ts`, `tool-call-queries.ts`, `tool-transcript.ts`, `tool-call-ports.d.ts`                                                                                          |
-| message        | `message-access.ts`, `message-delivery.ts`, `message-relevance.ts`, `message-read.ts`, `messages.ts`, `model-history.ts`, `message-routing.ts`, `notice-validity.ts`, `message-ports.d.ts`                                               |
-| inbox          | `conversation-outcomes.ts`, `conversation-updates.ts`, `inbox-preferences.ts`, `inbox-queries.ts`, `inbox-rows.ts`, `model-inbox-read.ts`, `operator-inbox.ts`, `project-inbox.ts`, `inbox-ports.d.ts`                                   |
-| composition    | `index.ts`, `store.ts`, `store-views.ts`                                                                                                                                                                                                 |
+| Domain or role | Modules                                                                                                                                                                                                                                                          |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| kernel         | Every file recursively in `kernel/`, plus `backend-contracts.ts`, `envelope.ts`, `event-scope.ts`, `event-versions.ts`, `json.ts`, `kernel-errors.ts`, `sqlite-schema.ts`, `validation.ts`                                                                       |
+| contracts      | Every file recursively in `contracts/`, including generated wire types.                                                                                                                                                                                          |
+| generated      | Every file recursively in `generated/`.                                                                                                                                                                                                                          |
+| schema         | Every file recursively in `migrations/`, plus `acp-result-file.ts`.                                                                                                                                                                                              |
+| usage          | `usage/index.ts`, `usage/usage-ledger.ts`, `usage/voice-measure.ts`, `usage/cost-warnings.ts`, `usage/usage-report.ts`, `usage/evidence.ts`, `usage/cost-periods.ts`, `usage/usage-cost-rows.ts`, `usage/usage-usd.ts`                                           |
+| access         | `auth.ts`, `browser-sessions.ts`                                                                                                                                                                                                                                 |
+| settings       | `config.ts`, `idle-policy.ts`                                                                                                                                                                                                                                    |
+| diagnostics    | `runtime-failures.ts`                                                                                                                                                                                                                                            |
+| conversation   | `conversation-folders.ts`, `conversation-listing.ts`, `conversation-memory.ts`, `conversation-search.ts`, `conversation-text-efforts.ts`, `conversation-text-models.ts`, `conversation-titles.ts`, `conversations.ts`, `transcript-window.ts`, `typed-inputs.ts` |
+| call           | `conversation-calls.ts`, `voice-state.ts`                                                                                                                                                                                                                        |
+| request        | `approval-mode.ts`, `approval-scopes.ts`, `pending-input.ts`, `request-recovery.ts`, `request-ports.d.ts`                                                                                                                                                        |
+| agent-task     | `acp-output.ts`, `agent-attachments.ts`, `agent-cancellation.ts`, `agent-follow-up.ts`, `agent-presentation.ts`, `agent-target.ts`, `agent-task-folder.ts`, `agent-task-metadata.ts`, `agent-tasks.ts`, `agent-transcript.ts`, `agent-task-ports.d.ts`           |
+| tool-call      | `effect-execution.ts`, `effect-gate.ts`, `remote-mcp.ts`, `tool-calls.ts`, `tool-call-queries.ts`, `tool-call-transcript.ts`, `tool-call-ports.d.ts`                                                                                                             |
+| message        | `message-access.ts`, `message-delivery.ts`, `message-delivery-content.ts`, `message-relevance.ts`, `message-read.ts`, `messages.ts`, `model-history.ts`, `message-routing.ts`, `notice-validity.ts`, `message-ports.d.ts`                                        |
+| inbox          | `conversation-outcomes.ts`, `conversation-updates.ts`, `inbox-preferences.ts`, `inbox-queries.ts`, `inbox-rows.ts`, `model-inbox-read.ts`, `operator-inbox.ts`, `project-inbox.ts`, `inbox-ports.d.ts`                                                           |
+| composition    | `index.ts`, `store.ts`, `store-views.ts`, `runtime-composition.ts`, `runtime-composition-ports.d.ts`, `tool-transcript.ts`                                                                                                                                       |
 
 ### Changes from the usage pilot map
 
@@ -109,15 +109,28 @@ task's `noticePending` flag. Generic record writes must not replace owner comman
 These exceptions describe existing dependencies, not permission for new ones.
 They grant no exception to package, layer, cycle or effect-gate rules.
 
-### Five domain imports awaiting replacement
+### Domain imports resolved
 
-| Existing import                                                              | Direction               | Replacement                                                                                                                              |
-| ---------------------------------------------------------------------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `agent-task-metadata.ts` imports `markInboxRead` from `model-inbox-read.ts`  | agent-task to inbox     | Agent-task owns a port for reporting that a result reached the model; composition binds inbox.                                           |
-| `agent-tasks.ts` imports `askMessageForRequest` from `messages.ts`           | agent-task to message   | Inject a narrow query through composition. Keep message validity in message; request receives its own query for linked message validity. |
-| `agent-follow-up.ts` imports `agentCallTranscript` from `tool-transcript.ts` | agent-task to tool-call | Split agent transcript helpers into agent-task. Keep tool transcript helpers in tool-call.                                               |
-| `agent-tasks.ts` imports `agentCallTranscript` from `tool-transcript.ts`     | agent-task to tool-call | Use the same split. `tool-transcript.ts` has one current owner despite containing agent helpers.                                         |
-| `message-delivery.ts` imports `markInboxRead` from `model-inbox-read.ts`     | message to inbox        | Message owns a port for model handoff; composition binds inbox.                                                                          |
+No domain imports a higher-ranked or peer domain. This includes type imports.
+The retained historical migration dependency is described below.
+
+- Agent-task consumes `AgentTaskCollaborationPort` for linked-message validity
+  and model result handoff. Composition binds `askMessageForRequest` in message
+  and `markInboxRead` in inbox. The request-owned `expireUnlinkedRequests` uses
+  its own `RequestMessageQueryPort` and the central write command. It preserves
+  linked questions and expires the same abandoned requests during recovery.
+- Message consumes `MessageModelReadPort` for model acceptance of a delivery.
+  Composition resolves the exact inbox revision and marks it read within the
+  existing shared transaction.
+- `agent-transcript.ts` owns agent submission, steering and result transcripts.
+  `tool-call-transcript.ts` owns tool invocation and result transcripts, including
+  failed agent-tool invocations. `tool-transcript.ts` is now a composition-only
+  compatibility re-export for callers of the former mixed module.
+- `runtime-composition.ts` assembles the public `AgentTasks`, `Messages` and
+  `MessageDelivery` constructors. Their arguments and existing public paths stay
+  unchanged. `runtime-composition-ports.d.ts` retains the public message/inbox
+  port intersection outside the lower-ranked message domain. Neither domain
+  imports inbox ports, even as types. Store needs no additional public methods.
 
 ### Store ports and schema history
 
@@ -141,8 +154,9 @@ that an unresolved declaration type fails this check instead of becoming
 
 Inbox projections take their own structural message/port objects, rather than
 deriving their persistence type from `Messages['ports']['store']`.
-The existing `Messages.ports` object still carries the message, project-inbox
-and conversation-update port intersection for unchanged external callers.
+The public `Messages.ports` object still carries the message, project-inbox
+and conversation-update port intersection, assembled by composition for unchanged
+external callers.
 Composition now builds `store.inbox` and `store.modelHistory` directly. Inbox
 and message ports consume those paths. The old `store.conversations.inbox` and
 `store.conversations.modelHistory` paths remain aliases assembled by
