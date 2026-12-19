@@ -6,9 +6,9 @@ export {
   reportDefaults,
   requiresLocalApi,
   resolveLanguage,
-} from './config';
-export type { Layer } from './config';
-export { Tokens, ownsResource, jobPrincipal } from './auth';
+} from './settings';
+export type { Layer } from './settings';
+export { Tokens, ownsResource, jobPrincipal } from './access';
 export {
   externalEnvelope,
   internalEnvelope,
@@ -40,7 +40,7 @@ export { parsePendingInput, parseRequestAnswer, parseAgentEvent } from './valida
 export { AgentTasks, Messages, MessageDelivery } from './runtime-composition';
 
 export { ToolCalls, taskToolResults, EffectGate } from './tool-call';
-export { IdlePolicy } from './idle-policy';
+export { IdlePolicy } from './settings';
 
 export { parseUserRequestAnswer } from './validation';
 
@@ -61,8 +61,8 @@ export {
 } from './validation';
 
 export { parseCompactionSummary, parseSummaryResult } from './validation';
-export { BrowserSessions } from './browser-sessions';
-export type { BrowserSession } from './browser-sessions';
+export { BrowserSessions } from './access';
+export type { BrowserSession } from './access';
 
 export { conversationId, taskTitle, requireEffectGuarantee } from './backend-contracts';
 

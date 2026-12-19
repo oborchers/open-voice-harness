@@ -5,7 +5,7 @@ import type { EventScope } from './event-scope';
 import { Kernel } from './kernel';
 export type { EventScope } from './event-scope';
 import { UsageLedger } from './usage';
-import { diagnosticPreview, parseId, type RuntimeFailure } from './contracts';
+import { parseId, type RuntimeFailure } from './contracts';
 import type {
   Call,
   Attempt,
@@ -47,7 +47,7 @@ import {
 import { conversationId } from './backend-contracts';
 import { parseRecord } from './validation';
 import { AcpOutput } from './acp-output';
-import { RuntimeFailures } from './runtime-failures';
+import { Diagnostics } from './diagnostics';
 import { RemoteMcpJournal } from './tool-call';
 import { agentTranscript, callTranscript } from './tool-transcript';
 import { snapshotVersions } from './event-versions';
@@ -80,13 +80,13 @@ export class Store {
   readonly remoteMcp: RemoteMcpJournal;
   readonly outcomes: ConversationOutcomes;
   private readonly connections: CallConnections;
-  private readonly failures: RuntimeFailures;
+  private readonly diagnostics: Diagnostics;
   private readonly kernel: Kernel;
   constructor(
     private readonly db: DatabasePort,
     clock: Clock,
     private readonly ids: Identity,
-    private readonly options: StoreOptions,
+    options: StoreOptions,
   ) {
     this.kernel = new Kernel(db, clock, options);
     this.usage = new UsageLedger(db, clock);
@@ -107,7 +107,7 @@ export class Store {
     this.acpOutput = new AcpOutput(db);
     this.remoteMcp = new RemoteMcpJournal(this, db);
     this.outcomes = new ConversationOutcomes(db);
-    this.failures = new RuntimeFailures(db, clock, options.logFailure);
+    this.diagnostics = new Diagnostics(this.kernel, db, clock, options);
   }
 
   session(id: SessionId): Session {
@@ -313,14 +313,7 @@ export class Store {
     this.transaction(() => this.append(this.session(id), type, 'audio', [id], data));
   }
   runtimeFailure(id: SessionId, failure: RuntimeFailure): void {
-    this.failures.record(
-      id,
-      failure,
-      (data) =>
-        this.transaction(() =>
-          this.append(this.session(id), 'runtime.failure', 'runtime', [id], data),
-        ).seq,
-    );
+    this.diagnostics.runtimeFailure(id, failure);
   }
   diagnostic(
     id: SessionId,
@@ -329,28 +322,10 @@ export class Store {
     field: string,
     text: string,
   ): void {
-    const clean = this.options.scrub?.text(text) ?? text;
-    const preview = diagnosticPreview(clean);
-    this.transaction(() => {
-      const session = this.kernel.findSession(id);
-      if (!session) return;
-      const event = this.append(session, type, 'diagnostic', [id], {
-        ...data,
-        [field]: preview,
-        ...(preview === clean ? {} : { truncated: true }),
-      });
-      if (preview === clean) return;
-      let part = 0;
-      for (let offset = 0; offset < clean.length; offset += 512)
-        this.append(session, 'diagnostic.text', 'diagnostic', [id], {
-          eventSeq: event.seq,
-          part: part++,
-          text: clean.slice(offset, offset + 512),
-        });
-    });
+    this.diagnostics.diagnostic(id, type, data, field, text);
   }
   auditSecret(id: SessionId, data: SecretAudit): void {
-    this.transaction(() => this.append(this.session(id), 'secret.updated', 'settings', [id], data));
+    this.diagnostics.auditSecret(id, data);
   }
   watermark(): number {
     return this.kernel.watermark();

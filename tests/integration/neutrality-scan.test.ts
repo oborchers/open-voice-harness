@@ -127,7 +127,7 @@ test('only the exact project release endpoint is allowed in the update check', (
   const config = { patterns: [] };
   const url = 'https://api.github.com/repos/oborchers/open-voice-harness/releases/latest';
   expect(neutrality(path, `'${url}'`, config)).toEqual([]);
-  expect(neutrality('packages/core/src/config.ts', `'${url}'`, config)).toHaveLength(1);
+  expect(neutrality('packages/core/src/settings/config.ts', `'${url}'`, config)).toHaveLength(1);
   expect(neutrality(path, `'${url}/assets'`, config)).toHaveLength(1);
   expect(neutrality(path, `'${url.replace('oborchers', 'other')}'`, config)).toHaveLength(1);
   expect(neutrality(path, `'${url}' 'https://private.example.org'`, config)).toHaveLength(1);

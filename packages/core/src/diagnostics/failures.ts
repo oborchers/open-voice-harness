@@ -4,7 +4,7 @@ import {
   type DatabasePort,
   type RuntimeFailure,
   type SessionId,
-} from './contracts';
+} from '../contracts';
 
 export class RuntimeFailures {
   private minute: number | undefined;
