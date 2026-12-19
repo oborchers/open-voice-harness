@@ -332,7 +332,7 @@ function ModelMenu({
               open={() => setPicked('call')}
             >
               {calls}
-              <VoiceChoices preferences={preferences} />
+              <VoiceChoices preferences={preferences} inCall={inCall} />
               <VoiceToggles preferences={preferences} inCall={inCall} />
             </Section>
           )}

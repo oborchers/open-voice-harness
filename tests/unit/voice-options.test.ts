@@ -99,11 +99,12 @@ test('the closed field names the voice with its accent and language', () => {
 });
 
 test('speech eagerness is offered as the pause before a reply, with the provider default first', () => {
-  expect(eagernessChoices.map((choice) => choice.value)).toEqual([
-    'default',
-    'low',
-    'medium',
-    'high',
-  ]);
-  expect(eagernessChoices.map((choice) => choice.label).join(' ')).not.toMatch(/eager/i);
+  const choices = eagernessChoices();
+  expect(choices.map((choice) => choice.value)).toEqual(['default', 'low', 'medium', 'high']);
+  expect(choices.map((choice) => choice.label).join(' ')).not.toMatch(/eager/i);
+});
+
+test('a value set by the profile is named on the first entry instead of the provider default', () => {
+  expect(eagernessChoices('high')[0]!.label).toBe('Profile default (Shorter pause)');
+  expect(voiceChoices(voices, 'de', undefined, 'Halo')[0]!.label).toBe('Profile default (Halo)');
 });

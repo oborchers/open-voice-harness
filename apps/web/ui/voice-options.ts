@@ -92,10 +92,11 @@ export function voiceChoices(
   voices: readonly VoiceOption[],
   callLanguage: string | undefined,
   current: string | undefined,
+  profileDefault?: string,
 ): VoiceChoice[] {
   const known = current !== undefined && voices.some((voice) => voice.value === current);
   return [
-    { value: providerDefault, label: 'Provider default' },
+    { value: providerDefault, label: defaultLabel(profileDefault) },
     ...(current && !known ? [{ value: current, label: current, group: 'Custom voice' }] : []),
     ...groupVoices(voices, callLanguage).flatMap((group) =>
       group.voices.map((voice) => ({
@@ -119,10 +120,22 @@ export function voiceSummary(
   return [voiceLabel(voice), language].filter(Boolean).join(' · ');
 }
 
-/** What each speech eagerness value does, in words about the pause before the model replies. */
-export const eagernessChoices: { value: string; label: string }[] = [
-  { value: providerDefault, label: 'Provider default (medium)' },
+/** The first entry of a list: what a cleared choice falls back to. */
+export function defaultLabel(profileDefault: string | undefined, fallback = 'Provider default') {
+  return profileDefault ? `Profile default (${profileDefault})` : fallback;
+}
+
+const pauses = [
   { value: 'low', label: 'Longer pause' },
   { value: 'medium', label: 'Medium pause' },
   { value: 'high', label: 'Shorter pause' },
 ];
+
+/** What each speech eagerness value does, in words about the pause before the model replies. */
+export function eagernessChoices(profileDefault?: string) {
+  const named = pauses.find((pause) => pause.value === profileDefault)?.label ?? profileDefault;
+  return [
+    { value: providerDefault, label: defaultLabel(named, 'Provider default (medium)') },
+    ...pauses,
+  ];
+}

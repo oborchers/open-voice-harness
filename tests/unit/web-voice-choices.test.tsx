@@ -64,7 +64,12 @@ function settings(
   } as unknown as LiveSettings;
 }
 
-async function render(value: LiveSettings, saved: LiveSettingsInput[], busy = false) {
+async function render(
+  value: LiveSettings,
+  saved: LiveSettingsInput[],
+  busy = false,
+  inCall = false,
+) {
   document.body.innerHTML = '<div id="root"></div>';
   const preferences = {
     settings: value,
@@ -76,7 +81,7 @@ async function render(value: LiveSettings, saved: LiveSettingsInput[], busy = fa
   await act(async () => {
     const root = mountApp(document, fakes().ports);
     unmount = () => root.unmount();
-    root.render(<VoiceChoices preferences={preferences} />);
+    root.render(<VoiceChoices preferences={preferences} inCall={inCall} />);
     await Promise.resolve();
   });
   return preferences;
@@ -181,4 +186,21 @@ test('while a save runs the fields cannot change, and after a failed save the ol
   expect(document.querySelector('[role=listbox]')).toBeNull();
   expect(field('Voice')!.textContent).toBe('Nuri · German');
   expect(saved).toEqual([]);
+});
+
+test('a profile voice is named on the first entry, and a call in progress says the change waits', async () => {
+  const value = settings({});
+  value.adapters[0]!.defaults = { model: 'gpt-live-1.2', voice: 'halo' };
+  value.adapters[0]!.values['voice'] = 'halo';
+  (value as unknown as { callReasoningApplies: string }).callReasoningApplies = 'next-response';
+  (value as unknown as { callReasoning: object }).callReasoning = { model: 'x', selectable: true };
+  await render(value, [], false, true);
+  await act(async () => {
+    open('Voice');
+    await Promise.resolve();
+  });
+  expect(document.querySelector('[role=option][data-value="default"]')!.textContent).toBe(
+    'Profile default (Halo)',
+  );
+  expect(document.body.textContent).toContain('Applies to the next call');
 });
