@@ -1,0 +1,102 @@
+import type { Store } from '@ovh/core';
+import { InputError } from '@ovh/core/contracts';
+import type { ApiOptions } from '../../ingress/api';
+import type { BrowserAuth } from '../../ingress/browser-auth';
+import type { AgentJobs } from '../../ingress/mcp-jobs';
+import { handleMcp } from '../../ingress/mcp';
+import type { RequestIdentity } from '../../ingress/credentials';
+import type { AttachmentFiles } from '../../platform/attachments';
+import type { configuredEarcons } from '../../platform/earcon-assets';
+import { digest, identity } from '../../platform/runtime';
+import type { configuration } from '../configuration';
+import type { VoiceRuntimePorts } from '../conversation-runtime';
+import type { conversationRuntimes } from '../conversation-runtimes';
+import type { liveSettings } from '../live-settings';
+import { conversationInputs } from '../conversation-inputs';
+import { publicConfig } from '../public-config';
+import { browserEffectiveConfig } from '../browser-effective-config';
+import { approvalSettings, auditedSettings } from '../config-audit';
+import { liveSelectionChanges } from '../live-selection-changes';
+import { browserPages } from '../secret-settings';
+import type { createOwnedRuntime } from './owned-runtime';
+
+export interface BrowserResources {
+  browserAuth: BrowserAuth | undefined;
+  attachments: AttachmentFiles;
+  earcons: ReturnType<typeof configuredEarcons>;
+  settings: ReturnType<typeof liveSettings>;
+}
+
+export function runtimeApi(
+  loaded: ReturnType<typeof configuration>,
+  ports: VoiceRuntimePorts,
+  runtimes: ReturnType<typeof conversationRuntimes<ReturnType<typeof createOwnedRuntime>>>,
+  { base, jobs }: { base: ApiOptions; jobs: AgentJobs },
+  access: BrowserResources,
+) {
+  const { store, origins } = base;
+  const { browserAuth, attachments } = access;
+  const recordSession = (id: string) => owningSession(store, loaded.cwd, id) ?? runtimes.id();
+  const browser = {
+    origins,
+    store,
+    get sessionId() {
+      return runtimes.id();
+    },
+    browserAuth,
+    ports,
+  };
+  return {
+    ...base,
+    setupOnly: false,
+    endCall: (owner?: string) => runtimes.current().audio.endByOperator(owner),
+    displayedCall: runtimes.displayedCall,
+    mcp: (request: Request, identity: RequestIdentity) =>
+      runtimes.use(runtimes.id(), (runtime) => handleMcp(runtime.mcp, request, identity)),
+    conversations: {
+      current: runtimes.id,
+      select: runtimes.select,
+      prepareDelete: runtimes.prepareDelete,
+      remove: (id: import('@ovh/core/contracts').SessionId) => {
+        runtimes.remove(id);
+        attachments.remove(id);
+      },
+    },
+    conversationInputs: conversationInputs(runtimes.load, attachments, digest),
+    jobs,
+    config: loaded.config,
+    publicConfig: () => publicConfig(loaded.config, ports.liveRegistry),
+    browserEffectiveConfig: () =>
+      browserEffectiveConfig(loaded, ports.liveRegistry, access.settings.earcons.get()),
+    sourceSettings: runtimes.current,
+    resolveLive: () => ports.liveRegistry.resolveLive(loaded.config.values.profile).resolved,
+    ...auditedSettings(access.settings, loaded.config, store, runtimes.id, {
+      selection: liveSelectionChanges(ports.liveRegistry, runtimes.peek, identity),
+      typedInput: (id) => runtimes.peek(id)?.typedInput(),
+      agents: (id) => runtimes.peek(id)?.agentControl.agents.executionChoices(),
+      callModels: (id) => runtimes.peek(id)?.callModels(),
+    }),
+    approvals: approvalSettings(store, loaded, runtimes.id),
+    ...browserPages(loaded, ports.secrets, {
+      ...browser,
+      registry: ports.liveRegistry,
+      customAssets: access.earcons.asset,
+    }),
+    agentEvents: (event: import('@ovh/core/contracts').AgentEvent, sender: string) =>
+      runtimes.load(recordSession(event.taskId)).agentControl.event(event, sender),
+    requestAnswer: (answer: import('@ovh/core/contracts').RequestAnswer) =>
+      runtimes.use(recordSession(answer.requestId), (runtime) =>
+        runtime.agentControl.inputs.answer(answer),
+      ),
+    get messages() {
+      return runtimes.current().agentControl.messages;
+    },
+  };
+}
+
+function owningSession(store: Store, folder: string, id: string) {
+  const record = store.record(id);
+  if (record && store.session(record.sessionId).folder !== folder)
+    throw new InputError('Record not found');
+  return record?.sessionId;
+}
