@@ -145,7 +145,7 @@ The rule `core-store-backref` allows only the core `index.ts` to import
 and allow the public index to re-export Store.
 
 The former twelve Store imports in eleven modules now use consumer-owned
-structural ports. `request-ports.d.ts`, `agent-task-ports.d.ts`,
+structural ports. `request/ports.d.ts`, `agent-task-ports.d.ts`,
 `tool-call-ports.d.ts`, `message-ports.d.ts` and `inbox-ports.d.ts` declare only
 the commands and queries used by their consumers. `envelope.ts` owns its
 one-method external-input port. Store satisfies these ports structurally.
@@ -153,7 +153,7 @@ one-method external-input port. Store satisfies these ports structurally.
 index retain their public re-exports of the same classes.
 
 Both static and fast checks run `tsconfig.core-ports.json` with
-`skipLibCheck: false`. Its scope is the core `*-ports.d.ts` files and their
+`skipLibCheck: false`. Its scope is the core `*ports.d.ts` files recursively and their
 imports, with no ambient dependency types. The invalid-port fixture proves
 that an unresolved declaration type fails this check instead of becoming
 `any`. Ports remain declaration files and add no runtime coverage modules.
