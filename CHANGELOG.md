@@ -71,7 +71,7 @@ Check these changes in behavior:
 - The microphone continues after unmuting without **Resume audio**.
 - The note about audio that could not be replayed disappears after the next spoken turn or five seconds.
 - Pulling down during a call no longer refreshes the page.
-- The voice model no longer announces your own typed answers as a message from someone else, and no longer invents a statement when you send an image without text.
+- Text-model answers to your own input no longer reach the voice model as a message from someone else. For an image without text, the voice model now waits for the answer instead of commenting on the upload.
 
 #### Results and tools
 
