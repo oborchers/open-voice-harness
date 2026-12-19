@@ -1,18 +1,18 @@
 import { expect, mock, test } from 'bun:test';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { JsonValue } from '@ovh/core/contracts';
 import { McpCatalog } from '../../packages/tools/src/mcp-catalog';
 import type { McpReadPort } from '../../packages/tools/src/mcp-client-port';
 
-const tools: Tool[] = [{ name: 'echo', inputSchema: { type: 'object' } }];
+type Client = Parameters<Parameters<McpReadPort['read']>[0]>[0];
+const tools = [{ name: 'echo', inputSchema: { type: 'object' as const } }];
 const page = { tools };
 
 function fixture() {
-  const client = new Client({ name: 'catalog-test', version: '1' });
-  client.getServerCapabilities = () => ({ tools: {} });
   const list = mock(() => Promise.resolve(page));
-  client.listTools = list;
+  const client = {
+    getServerCapabilities: () => ({ tools: {} }),
+    listTools: list,
+  } as unknown as Client;
   const port: McpReadPort = {
     connecting: undefined,
     status: 'ready',
@@ -59,7 +59,7 @@ test('invalidating an in-flight warm page makes discovery fetch the current cata
 
 test('an unsupported warm response is discarded before discovery retries capabilities', async () => {
   const { client, catalog, list } = fixture();
-  const capabilities = mock(() => ({ tools: {} }));
+  const capabilities = mock((): ReturnType<Client['getServerCapabilities']> => ({ tools: {} }));
   client.getServerCapabilities = capabilities;
   capabilities.mockImplementationOnce(() => ({}));
   catalog.warmCatalog();
