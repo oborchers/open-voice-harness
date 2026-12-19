@@ -36,7 +36,11 @@ export class McpRoutes {
       recoverable,
     );
   }
-  private publish(server: McpClient, descriptors: Tool[], previousRoutes = this.port.routes): JsonValue {
+  private publish(
+    server: McpClient,
+    descriptors: Tool[],
+    previousRoutes = this.port.routes,
+  ): JsonValue {
     const tools: JsonValue[] = [];
     const unavailable: JsonValue[] = [];
     let projectionBytes = this.port.directBytes.get(server) ?? 0;
