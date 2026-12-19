@@ -2,6 +2,8 @@ import { expect, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createToken } from '@ovh/server';
+import { grantFixtureMessages } from '../fixtures/message-access';
 import { conversationId } from '@ovh/core';
 import type { ConversationAttachment, TypedMessage } from '@ovh/core/contracts';
 import { startTestRuntime } from '../fixtures/runtime';
@@ -115,13 +117,19 @@ typedResponseSpoken=${spoken}
           foreign.resolve();
       });
       cleanup.push(stop);
-      runtime.store.messageAccess.set('local', session);
-      runtime.messages.notify({
-        text: 'A real external update.',
-        sender: 'other-agent',
-        priority: 'now',
-        idempotency_key: 'external-after-own-answer',
+      const token = createToken({ cwd: root, home }, 'other-agent');
+      grantFixtureMessages({ cwd: root, home }, token, session);
+      const notice = await fetch(new URL('/v1/messages/notify', runtime.url), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          text: 'A real external update.',
+          sender: 'other-agent',
+          priority: 'now',
+          idempotency_key: 'external-after-own-answer',
+        }),
       });
+      expect(notice.status).toBe(200);
       await foreign.promise;
       expect(JSON.stringify(peer.frames)).toContain('other-agent');
       expect(runtime.config.values.profile.strings['backchannel_instructions']).toContain(

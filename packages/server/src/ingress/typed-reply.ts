@@ -1,10 +1,26 @@
 import { externalEnvelope, profileText } from '@ovh/core';
-import type { ModelStep, TypedMessage } from '@ovh/core/contracts';
-import type { TypedConversationOptions } from './typed-conversation';
+import type { Store } from '@ovh/core';
+import type {
+  ConversationAttachments,
+  LiveAdapter,
+  ModelStep,
+  SessionId,
+  TypedMessage,
+} from '@ovh/core/contracts';
+
+interface TypedReplyOptions {
+  store: Store;
+  session: SessionId;
+  live: Pick<LiveAdapter, 'appendAssistant'>;
+  files: Pick<ConversationAttachments, 'metadata'>;
+  now(): string;
+  audio(): { callState: { ready: boolean }; expectTypedReply(text: string): void };
+  spokenReply?(): string;
+}
 
 /** A completed answer is stored once and joins Live as the assistant's own context. */
 export function typedReply(
-  options: TypedConversationOptions,
+  options: TypedReplyOptions,
   message: TypedMessage,
   answer: string,
   finish: ModelStep['finish'],
