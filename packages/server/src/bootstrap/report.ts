@@ -23,20 +23,16 @@ export function report(options: LaunchOptions, sessionId?: string, asOf?: string
   });
 }
 function assumedReportRate(profile: RuntimeConfig['profile'], definition?: RegisteredLiveAdapter) {
-  const descriptor = definition?.descriptor;
-  const adapter = profile.live.adapter;
-  const listedModel = descriptor?.settings.find(({ key }) => key === 'model')?.default;
-  const model = (adapter ? profile.live.adapters?.[adapter]?.model : undefined) ?? listedModel;
-  const knownRate =
-    typeof model === 'string'
-      ? definition?.modelMetadata?.(model).pricing?.usdPerMinute
-      : undefined;
+  if (!definition) return;
+  const { descriptor } = definition;
+  const listedModel = descriptor.settings.find(({ key }) => key === 'model')?.default;
+  const model = profile.live.adapters?.[descriptor.id]?.model ?? listedModel;
+  if (typeof model !== 'string') return;
+  const knownRate = definition.modelMetadata?.(model).pricing?.usdPerMinute;
   const rate =
     knownRate ??
-    (model === listedModel ? descriptor?.usage.pricing?.rates['activeUsdPerMinute'] : undefined);
-  return typeof model === 'string' && rate !== undefined
-    ? { model, usdPerMinute: rate }
-    : undefined;
+    (model === listedModel ? descriptor.usage.pricing?.rates['activeUsdPerMinute'] : undefined);
+  return rate === undefined ? undefined : { model, usdPerMinute: rate };
 }
 
 export function exportReportAudio(
