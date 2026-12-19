@@ -49,7 +49,7 @@ index b492b315f4c9f9955315f8aff5da73b3276a40aa..eae700707c06c85467614f730bfb2a93
 +  const scrolledUpFromLastPosition = () => {
 +    if (!element) return false;
 +    return element.scrollHeight >= lastScrollHeight &&
-+      element.scrollTop < Math.min(lastScrollTop, Math.max(0, lastScrollHeight - element.clientHeight));
++      element.scrollTop < Math.min(lastScrollTop, Math.max(0, lastScrollHeight - element.clientHeight - 1));
 +  };
 +
  	const handleScroll = ({ preserveFollow = false, insetShrank = false, userScroll = false } = {}) => {
@@ -216,7 +216,7 @@ index 424ed0ce37750b379610730787fb7d7ea577bb7d..5203706085a4f956503f6260fe86230b
 +  const scrolledUpFromLastPosition = () => {
 +    if (!element) return false;
 +    return element.scrollHeight >= lastScrollHeight &&
-+      element.scrollTop < Math.min(lastScrollTop, Math.max(0, lastScrollHeight - element.clientHeight));
++      element.scrollTop < Math.min(lastScrollTop, Math.max(0, lastScrollHeight - element.clientHeight - 1));
 +  };
 +
    const handleScroll = ({

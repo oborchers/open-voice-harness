@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import type { LiveSocketFactory } from '@ovh/core/contracts';
 import { chromium, type Page } from 'playwright';
 import { startTestRuntime } from '../fixtures/runtime';
+import { touchDrag } from './touch-drag';
 
 const config = `config_version=1
 [profile.live]
@@ -62,15 +63,10 @@ function scrolls(page: Page) {
 }
 
 async function swipe(page: Page, distance: number) {
-  const session = await page.context().newCDPSession(page);
   const box = (await page.getByRole('textbox', { name: 'Message' }).boundingBox())!;
-  await session.send('Input.synthesizeScrollGesture', {
-    x: box.x + box.width / 2,
-    y: box.y + Math.min(box.height / 2, 60),
-    yDistance: distance,
-    gestureSourceType: 'touch',
-  });
-  await page.waitForTimeout(250);
+  // The finger starts where the drag has room inside the field.
+  const y = box.y + box.height * (distance > 0 ? 0.25 : 0.75);
+  await touchDrag(page, box.x + box.width / 2, y, distance);
 }
 
 async function expectUsable(page: Page, size: { height: number }) {
