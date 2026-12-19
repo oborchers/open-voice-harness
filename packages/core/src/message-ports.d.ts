@@ -21,7 +21,7 @@ import type {
 } from './contracts';
 import type { ModelHistory } from './model-history';
 import type { VoiceState } from './call';
-import type { PendingInputs } from './pending-input';
+import type { PendingInputs } from './request';
 
 export interface MessageRecordPort {
   record(id: string): StateRecord | undefined;

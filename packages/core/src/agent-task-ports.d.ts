@@ -12,7 +12,7 @@ import type {
   TranscriptEntry,
   TranscriptInput,
 } from './contracts';
-import type { PendingInputs } from './pending-input';
+import type { PendingInputs } from './request';
 import type { CancellationPresentation } from './agent-cancellation';
 import type { AcpOutput } from './acp-output';
 import type { UsageLedger } from './usage';

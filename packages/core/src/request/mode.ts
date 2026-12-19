@@ -1,4 +1,4 @@
-import { parseId } from './contracts';
+import { parseId } from '../contracts';
 import type {
   ApprovalMode,
   DatabasePort,
@@ -8,7 +8,7 @@ import type {
   PendingInput,
   PendingInputPort,
   Clock,
-} from './contracts';
+} from '../contracts';
 
 interface ApprovalStore {
   approvals: ApprovalModes;

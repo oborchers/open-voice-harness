@@ -41,18 +41,7 @@ const coreOwnership = [
     ],
   },
   { name: 'call', rank: 3, folders: ['call'], files: [] },
-  {
-    name: 'request',
-    rank: 4,
-    folders: ['request'],
-    files: [
-      'approval-mode.ts',
-      'approval-scopes.ts',
-      'pending-input.ts',
-      'request-recovery.ts',
-      'request-ports.d.ts',
-    ],
-  },
+  { name: 'request', rank: 4, folders: ['request'], files: [] },
   {
     name: 'agent-task',
     rank: 5,

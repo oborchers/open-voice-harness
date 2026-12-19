@@ -1,5 +1,5 @@
-import type { Snapshot } from './contracts';
-import type { RequestStorePort, RequestMessageQueryPort } from './request-ports';
+import type { Snapshot } from '../contracts';
+import type { RequestStorePort, RequestMessageQueryPort } from './ports';
 
 /** Keep linked core questions open while expiring abandoned backend requests. */
 export function expireUnlinkedRequests(

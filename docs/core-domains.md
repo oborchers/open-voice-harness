@@ -56,12 +56,16 @@ fail the recursive completeness check.
 | diagnostics    | `runtime-failures.ts`                                                                                                                                                                                                                                            |
 | conversation   | `conversation-folders.ts`, `conversation-listing.ts`, `conversation-memory.ts`, `conversation-search.ts`, `conversation-text-efforts.ts`, `conversation-text-models.ts`, `conversation-titles.ts`, `conversations.ts`, `transcript-window.ts`, `typed-inputs.ts` |
 | call           | `call/index.ts`, `call/calls.ts`, `call/state.ts`, `call/connections.ts`                                                                                                                                                                                         |
-| request        | `approval-mode.ts`, `approval-scopes.ts`, `pending-input.ts`, `request-recovery.ts`, `request-ports.d.ts`                                                                                                                                                        |
+| request        | `request/index.ts`, `request/pending-input.ts`, `request/answers.ts`, `request/attention.ts`, `request/mode.ts`, `request/scopes.ts`, `request/recovery.ts`, `request/queries.ts`, `request/ports.d.ts`                                                          |
 | agent-task     | `acp-output.ts`, `agent-attachments.ts`, `agent-cancellation.ts`, `agent-follow-up.ts`, `agent-presentation.ts`, `agent-target.ts`, `agent-task-folder.ts`, `agent-task-metadata.ts`, `agent-tasks.ts`, `agent-transcript.ts`, `agent-task-ports.d.ts`           |
 | tool-call      | `tool-call/index.ts`, `tool-call/calls.ts`, `tool-call/effect-execution.ts`, `tool-call/effect-gate.ts`, `tool-call/remote-mcp.ts`, `tool-call/queries.ts`, `tool-call/transcript.ts`, `tool-call/ports.d.ts`                                                    |
 | message        | `message-access.ts`, `message-delivery.ts`, `message-delivery-content.ts`, `message-relevance.ts`, `message-read.ts`, `messages.ts`, `model-history.ts`, `message-routing.ts`, `notice-validity.ts`, `message-ports.d.ts`                                        |
 | inbox          | `conversation-outcomes.ts`, `conversation-updates.ts`, `inbox-preferences.ts`, `inbox-queries.ts`, `inbox-rows.ts`, `model-inbox-read.ts`, `operator-inbox.ts`, `project-inbox.ts`, `inbox-ports.d.ts`                                                           |
 | composition    | `index.ts`, `store.ts`, `store-views.ts`, `runtime-composition.ts`, `runtime-composition-ports.d.ts`, `tool-transcript.ts`                                                                                                                                       |
+
+Request modules live in `request/`. Other domains use `request/index.ts`.
+Request owns the open-request query, answer validation and replay, pending-input
+lifecycle, approval modes and scopes, recovery and readiness signals.
 
 ### Changes from the usage pilot map
 
@@ -106,7 +110,7 @@ entry handling and the `role !== 'agent'` condition.
 
 Remaining ownership violations also need owner commands: `messages.ts` creates a
 request record and `message-delivery.ts` clears a task's `noticePending` flag.
-Request expiration now belongs to `request-recovery.ts`. Generic record writes
+Request expiration now belongs to `request/recovery.ts`. Generic record writes
 must not replace owner commands.
 
 ## Named migration exceptions
@@ -144,7 +148,7 @@ The rule `core-store-backref` allows only the core `index.ts` to import
 and allow the public index to re-export Store.
 
 The former twelve Store imports in eleven modules now use consumer-owned
-structural ports. `request-ports.d.ts`, `agent-task-ports.d.ts`,
+structural ports. `request/ports.d.ts`, `agent-task-ports.d.ts`,
 `tool-call/ports.d.ts`, `message-ports.d.ts` and `inbox-ports.d.ts` declare only
 the commands and queries used by their consumers. `envelope.ts` owns its
 one-method external-input port. Store satisfies these ports structurally.
@@ -152,8 +156,8 @@ one-method external-input port. Store satisfies these ports structurally.
 index retain their public re-exports of the same classes.
 
 Both static and fast checks run `tsconfig.core-ports.json` with
-`skipLibCheck: false`. Its scope is the flat core `*-ports.d.ts` files, domain
-`ports.d.ts` files and their imports, with no ambient dependency types. The invalid-port fixture proves
+`skipLibCheck: false`. Its scope includes all core `*ports.d.ts` files recursively
+and their imports, with no ambient dependency types. The invalid-port fixture proves
 that an unresolved declaration type fails this check instead of becoming
 `any`. Ports remain declaration files and add no runtime coverage modules.
 

@@ -1,5 +1,5 @@
-import { InputError } from './contracts';
-import type { PendingInput, RequestAnswer } from './contracts';
+import { InputError } from '../contracts';
+import type { PendingInput, RequestAnswer } from '../contracts';
 
 /** Deliberately never backed by Store: even a resumed session starts without grants. */
 export class ApprovalScopes {

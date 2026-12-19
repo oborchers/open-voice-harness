@@ -35,7 +35,7 @@ export {
   parseAudioControl,
 } from './validation';
 
-export { PendingInputs, RequestAnswerConflict, StateAttention } from './pending-input';
+export { PendingInputs, RequestAnswerConflict, StateAttention } from './request';
 export { parsePendingInput, parseRequestAnswer, parseAgentEvent } from './validation';
 
 export { AgentTasks, Messages, MessageDelivery } from './runtime-composition';
@@ -79,7 +79,7 @@ export { ConversationFolderConflict, ConversationFolderMissing } from './convers
 
 export { messageScope } from './messages';
 
-export { voiceApprovalMode } from './approval-mode';
+export { voiceApprovalMode } from './request';
 export { parseApprovalSettings } from './validation';
 export {
   parseMcpServerInput,
