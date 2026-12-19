@@ -165,12 +165,13 @@ later steps without changing the public facade.
 
 `model-history.ts` owns `voiceHistory`, including message visibility and validity.
 `message-routing.ts` owns `hasOwner` and `taskOwners`, exposed as
-`store.messageRouting`. `tool-call-queries.ts` owns `hasLiveCalls`, `activeTools`
-`callByKey` and `interruptedCalls`, exposed as `store.toolCallQueries`. Their SQL predicates,
-indexes, bindings and ordering are unchanged. Production consumers use these
-owner paths. `store-views.ts` supplies the old conversation and voice methods
-as bound forwarding functions. Store keeps its `callByKey` and `interruptedCalls` facades. Neither
-conversation nor call imports the higher domains to retain these paths.
+`store.messageRouting`. `tool-call-queries.ts` owns `hasLiveCalls`, `activeTools`,
+`callByKey` and `interruptedCalls`, exposed as `store.toolCallQueries`. Their SQL
+predicates, indexes, bindings and ordering are unchanged. Production consumers
+use these owner paths. `store-views.ts` supplies the old conversation and voice
+methods as bound forwarding functions. Store keeps its `callByKey` and
+`interruptedCalls` facades. Neither conversation nor call imports the higher
+domains to retain these paths.
 
 `conversations.ts` still contains the cross-domain `unused()` check and
 conversation deletion across tables. Composition must own the combined unused
