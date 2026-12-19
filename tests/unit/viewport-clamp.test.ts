@@ -1,17 +1,20 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test';
-import { Glob } from 'bun';
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { registerDom, unregisterDom } from './web-dom';
 
 beforeAll(registerDom);
 afterAll(unregisterDom);
 
 // The patched viewport controller of the transcript, loaded from the installed package.
-const [file] = [
-  ...new Glob(
-    'node_modules/.bun/@assistant-ui+store@*/node_modules/@assistant-ui/store/dist/utils/thread-viewport-auto-scroll.js',
-  ).scanSync({ cwd: new URL('../..', import.meta.url).pathname, absolute: true }),
-];
-const { createThreadViewportAutoScroll } = (await import(file!)) as {
+const store = join(new URL('../..', import.meta.url).pathname, 'node_modules/.bun');
+const folder = readdirSync(store).find((name) => name.startsWith('@assistant-ui+store@'))!;
+const file = join(
+  store,
+  folder,
+  'node_modules/@assistant-ui/store/dist/utils/thread-viewport-auto-scroll.js',
+);
+const { createThreadViewportAutoScroll } = (await import(file)) as {
   createThreadViewportAutoScroll: (input: {
     getOptions: () => Record<string, boolean>;
     onAtBottomChange: (value: boolean) => void;
