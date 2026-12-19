@@ -29,6 +29,7 @@ export interface ServerOptions {
   omitStructured?: boolean;
   ttlMs?: number;
   refuseCancel?: boolean;
+  inputPollIntervalMs?: number;
   /** Give every tools/call its own task ID, suffixed with the call count. */
   distinctTasks?: boolean;
   immediate?: boolean;
@@ -174,7 +175,11 @@ export function taskServer(options: ServerOptions = {}) {
           error: { code: -32000, message: 'The other session is offline.' },
         });
       if (state === 'input_required')
-        return success({ ...task, inputRequests: {}, pollIntervalMs: 180 });
+        return success({
+          ...task,
+          inputRequests: {},
+          pollIntervalMs: options.inputPollIntervalMs ?? 180,
+        });
       if (state === 'completed')
         return success({
           ...task,

@@ -534,20 +534,20 @@ test('Gemini receives a delayed MCP task reply as quoted text at an idle boundar
 
 test('provider poll interval changes apply while input is pending, and a remote cancellation closes it', async () => {
   const time = virtualTime();
-  const app = setup({ refuseCancel: true }, 'http', time);
+  const app = setup({ refuseCancel: true, inputPollIntervalMs: 400 }, 'http', time);
   const { receipt } = await ask(app);
   const id = app.runtime.messages.ports.sessionId;
   const callId = receiptId(receipt);
   const task = () => app.runtime.store.remoteMcp.read(id, callId)?.data.remoteTask;
-  expect(Date.parse(task()!.nextPollAt!) - Date.parse(time.clock.now())).toBe(120);
+  expect(Date.parse(task()!.nextPollAt!) - Date.parse(time.clock.now())).toBe(250);
   app.server.set('input_required');
-  time.advance(120);
+  time.advance(250);
   await waitFor(
     app.runtime,
     () => app.runtime.store.remoteMcp.pending(id)[0]?.data.remoteTask?.state === 'input_required',
   );
   const firstPollAt = Date.parse(time.clock.now());
-  expect(Date.parse(task()!.nextPollAt!) - firstPollAt).toBe(180);
+  expect(Date.parse(task()!.nextPollAt!) - firstPollAt).toBe(400);
   const rejected = await app.runtime.tools.invoke('mcp_task_cancel', { call_id: callId });
   expect(outcome(rejected).result).toMatchObject({ status: 'failed' });
   expect(app.runtime.store.remoteMcp.pending(id)).toHaveLength(1);
@@ -561,7 +561,7 @@ test('provider poll interval changes apply while input is pending, and a remote 
     () => app.runtime.store.remoteMcp.read(id, callId)?.data.remoteTask?.state === 'cancelled',
   );
   app.server.set('cancelled');
-  time.advance(179);
+  time.advance(399);
   expect(app.server.requests.filter(({ method }) => method === 'tasks/get')).toHaveLength(1);
   expect(task()?.state).toBe('input_required');
   time.advance(1);
