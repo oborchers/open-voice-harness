@@ -71,3 +71,7 @@ export class ToolCallQueries {
     });
   }
 }
+
+export function removeHostedResults(db: DatabasePort, id: SessionId): void {
+  db.query('DELETE FROM hosted_results WHERE session_id=?').run(id);
+}

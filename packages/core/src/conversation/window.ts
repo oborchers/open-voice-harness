@@ -1,5 +1,5 @@
-import { joinsVoiceContribution, voiceContributionId } from './contracts';
-import type { DatabasePort, SessionId, TranscriptEntry } from './contracts';
+import { joinsVoiceContribution, voiceContributionId } from '../contracts';
+import type { DatabasePort, SessionId, TranscriptEntry } from '../contracts';
 
 /** Which part of a transcript a read asks for. */
 export type TranscriptRequest =

@@ -1,5 +1,5 @@
-import { conversationId } from './backend-contracts';
-import type { Conversation, DatabasePort, SessionId } from './contracts';
+import { conversationId } from '../backend-contracts';
+import type { Conversation, DatabasePort, SessionId } from '../contracts';
 
 export interface ConversationMetadata {
   session_id: SessionId;

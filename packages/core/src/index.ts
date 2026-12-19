@@ -16,8 +16,7 @@ export {
   storedExternalEnvelope,
   taskText,
 } from './envelope';
-export type { LiveRecordingCheckpoint } from './conversations';
-export type { TranscriptRequest } from './transcript-window';
+export type { LiveRecordingCheckpoint, TranscriptRequest } from './conversation';
 export {
   parseConfig,
   parseHooks,
@@ -74,8 +73,11 @@ export { parseProviderCredentialCheck, parseSecretWrite } from './validation';
 
 export { parseAgentActivity } from './validation';
 
-export { ConversationMissing } from './conversations';
-export { ConversationFolderConflict, ConversationFolderMissing } from './conversation-folders';
+export {
+  ConversationMissing,
+  ConversationFolderConflict,
+  ConversationFolderMissing,
+} from './conversation';
 
 export { messageScope } from './messages';
 
