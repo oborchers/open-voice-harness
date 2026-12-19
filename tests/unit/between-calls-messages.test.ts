@@ -138,8 +138,9 @@ for (const path of ['conversation', 'inbox'] as const) {
   });
 }
 
-test('a notice between the second and third call becomes accepted and read on retrieval', () => {
+test('with between-call delivery disabled, a notice becomes accepted and read on retrieval in the third call', () => {
   const f = messagesFixture();
+  f.messages.ports.betweenCallMessagesSpoken = () => false;
   try {
     for (const token of ['first', 'second']) {
       start(f, token);
