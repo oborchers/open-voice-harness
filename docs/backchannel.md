@@ -229,9 +229,10 @@ default. This also applies to granted standalone messages. Set
 `betweenCallMessagesSpoken = false` in `[profile.live.adapters.<adapter>]` or
 through the existing Live settings API to keep the previous on-request behavior.
 The setting defaults to true and is read at delivery time from the profile selected for the call.
-Silent notices and standalone messages received before the first call or during
-a call still wait for an explicit lookup or `message_resume`. Delivering an
-unrelated update does not offer those standalone items. A notice has no answer. A question can be answered through its exact open request, and
+Standalone messages received before the first call or while its client is
+attached still wait for an explicit lookup or `message_resume`. Silent notices
+never become spoken because of this setting. Delivering an unrelated update
+does not offer those standalone items. A notice has no answer. A question can be answered through its exact open request, and
 the authenticated originating client can obtain that answer by the existing
 REST or MCP message handle. An answer to a question grants no permission.
 

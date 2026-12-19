@@ -3917,7 +3917,7 @@ export interface MessageData {
    */
   callEnded?: true;
   /**
-   * Next delivery window for an external message received after hangup. Used only when between-call delivery is enabled.
+   * Candidate delivery window for an external message received after hangup or connection loss. Used only when between-call delivery is enabled.
    */
   nextCallGen?: number;
   /**

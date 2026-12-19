@@ -16557,7 +16557,7 @@
           "nextCallGen": {
             "type": "integer",
             "minimum": 1,
-            "description": "Next delivery window for an external message received after hangup. Used only when between-call delivery is enabled."
+            "description": "Candidate delivery window for an external message received after hangup or connection loss. Used only when between-call delivery is enabled."
           },
           "deliveryCallGen": {
             "type": "integer",
