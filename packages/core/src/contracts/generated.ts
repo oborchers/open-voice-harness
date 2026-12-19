@@ -1884,6 +1884,10 @@ export interface LiveProfile {
  */
 export interface AdapterProfile {
   /**
+   * Deliver notices and questions received between calls at the start of the next call in their conversation. Defaults to true. Off keeps them available on request. Internal results remain on request.
+   */
+  betweenCallMessagesSpoken?: boolean;
+  /**
    * Read separate text-model answers aloud during a call. Defaults to false. Own answers never use back-channel sender announcements.
    */
   typedResponseSpoken?: boolean;
@@ -3912,6 +3916,10 @@ export interface MessageData {
    * The call ended with delivery uncertain. This message will not be delivered again.
    */
   callEnded?: true;
+  /**
+   * Candidate delivery window for an external message received after hangup or connection loss. Used only when between-call delivery is enabled.
+   */
+  nextCallGen?: number;
   /**
    * Call generation in which a spoken message was created or explicitly resumed.
    */

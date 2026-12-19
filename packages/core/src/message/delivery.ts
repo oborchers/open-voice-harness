@@ -15,7 +15,12 @@ import { DeliveryReceipts } from './receipts';
 import { jsonObject } from '../json';
 import { externalEnvelope } from '../envelope';
 import { parsePendingInput } from '../validation';
-import { currentCallMessage, obsoleteProgress, deliverySuppressed } from './relevance';
+import {
+  currentCallMessage,
+  nextCallMessage,
+  obsoleteProgress,
+  deliverySuppressed,
+} from './relevance';
 
 /** One durable delivery batch at a time; missing attribution can never become heard. */
 export class MessageDelivery implements AttentionDelivery {
@@ -87,9 +92,12 @@ export class MessageDelivery implements AttentionDelivery {
       .list('queued')
       .filter(
         (view) =>
-          (view.details.standalone
-            ? this.offeredStandalone.has(view.message.id)
-            : currentCallMessage(store, sessionId, view.details)) && this.eligible(view, priority),
+          ((this.messages.ports.betweenCallMessagesSpoken?.() !== false &&
+            nextCallMessage(store, sessionId, view.details)) ||
+            (view.details.standalone
+              ? this.offeredStandalone.has(view.message.id)
+              : currentCallMessage(store, sessionId, view.details))) &&
+          this.eligible(view, priority),
       );
     const view = eligible[0];
     if (!view) return;

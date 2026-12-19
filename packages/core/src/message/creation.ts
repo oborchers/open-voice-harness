@@ -76,13 +76,16 @@ export class MessageCreation {
   create(details: MessageData, ask?: AskInput, transcript?: Partial<TranscriptInput>): MessageId {
     const { store, sessionId } = this.ports;
     const id = parseId('msg', this.ports.ids.next('msg'));
+    const generation = store.voice.deliveryGeneration(sessionId);
+    const next = store.voice.messageGeneration(sessionId);
     const sourceRef = store.modelHistory.sourceReference(sessionId, details.principal);
     store.putRecord({
       id,
       sessionId,
       state: 'queued',
       data: jsonValue({
-        deliveryCallGen: store.voice.deliveryGeneration(sessionId),
+        deliveryCallGen: generation,
+        ...(!details.originId && next > generation ? { nextCallGen: next } : {}),
         ...details,
         ...(sourceRef && { sourceRef }),
       }),

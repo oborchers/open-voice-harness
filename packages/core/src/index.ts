@@ -53,6 +53,7 @@ export {
   noticeIsCurrent,
   noticeValidity,
   currentCallMessage,
+  nextCallMessage,
   obsoleteProgress,
   messageScope,
 } from './message';

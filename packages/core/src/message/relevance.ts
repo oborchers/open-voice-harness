@@ -10,6 +10,22 @@ export function currentCallMessage(
   return data.priority === 'silent' || generation <= 1 || data.deliveryCallGen === generation;
 }
 
+/** Only external, spoken messages queued after hangup may enter the next call. */
+export function nextCallMessage(
+  store: MessageRelevancePort,
+  session: SessionId,
+  data: MessageData,
+) {
+  if (data.originId || data.priority === 'silent') return false;
+  const generation = store.voice.deliveryGeneration(session);
+  return (
+    data.nextCallGen === generation ||
+    (data.deliveryCallGen === generation &&
+      data.nextCallGen === generation + 1 &&
+      store.voice.messageGeneration(session) === generation)
+  );
+}
+
 export function obsoleteProgress(store: MessageRecordPort, message: Message, data: MessageData) {
   const { taskId } = data;
   if (data.type !== 'notify' || !taskId) return false;

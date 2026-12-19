@@ -5985,6 +5985,11 @@
           "const": true,
           "description": "The call ended with delivery uncertain. This message will not be delivered again."
         },
+        "nextCallGen": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Candidate delivery window for an external message received after hangup or connection loss. Used only when between-call delivery is enabled."
+        },
         "deliveryCallGen": {
           "type": "integer",
           "minimum": 0,
@@ -10614,6 +10619,10 @@
         "pattern": "^(?!(?:constructor|prototype)$)[a-z][a-zA-Z0-9_]*$"
       },
       "properties": {
+        "betweenCallMessagesSpoken": {
+          "type": "boolean",
+          "description": "Deliver notices and questions received between calls at the start of the next call in their conversation. Defaults to true. Off keeps them available on request. Internal results remain on request."
+        },
         "typedResponseSpoken": {
           "type": "boolean",
           "description": "Read separate text-model answers aloud during a call. Defaults to false. Own answers never use back-channel sender announcements."

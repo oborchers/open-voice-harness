@@ -116,6 +116,11 @@ export class VoiceState {
   deliveryGeneration(id: SessionId): number {
     return this.read(id).deliveryGen;
   }
+  /** Messages after hangup or connection loss may enter the next fresh call. */
+  messageGeneration(id: SessionId): number {
+    const data = this.read(id);
+    return data.deliveryGen + Number(data.deliveryGen > 0 && (!data.token || data.awayAt !== null));
+  }
   private transcriptBoundary(id: SessionId) {
     const { sequence } = this.db
       .query('SELECT coalesce(max(sequence),0) AS sequence FROM transcript WHERE session_id=?')

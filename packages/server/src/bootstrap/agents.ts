@@ -12,6 +12,9 @@ import {
   MessageDelivery,
   taskText,
   voiceApprovalMode,
+  nextCallMessage,
+  parseMessageData,
+  noticeIsCurrent,
 } from '@ovh/core';
 import type { Store } from '@ovh/core';
 import { registerAgentTools, discoveringMcp } from '@ovh/agents';
@@ -57,14 +60,18 @@ export function agentRuntime(ports: {
   ) => import('@ovh/core/contracts').AttachmentContent[];
   beforePermission?: (input: PendingInput) => Promise<{ allowed: boolean; reason: string }>;
   messageRouting?: MessageRouting;
+  betweenCallMessagesSpoken?: () => boolean;
 }) {
   const { store, sessionId } = ports;
   let closed = false;
-  const attention = stateAttention(store, sessionId);
+  const attention = stateAttention(store, sessionId, ports.betweenCallMessagesSpoken);
   const inputs = runtimeInputs(ports, attention);
   const unsubscribeMode = store.approvals.subscribe(() => inputs.modeChanged());
   const messages = new Messages({
     ...ports.messageRouting,
+    ...(ports.betweenCallMessagesSpoken
+      ? { betweenCallMessagesSpoken: ports.betweenCallMessagesSpoken }
+      : {}),
     store,
     sessionId,
     clock,
@@ -273,9 +280,20 @@ function registration(
   };
 }
 
-function stateAttention(store: Store, sessionId: SessionId) {
+function stateAttention(store: Store, sessionId: SessionId, betweenCalls?: () => boolean) {
   return new StateAttention(() => {
     const records = store.attentionRecords(sessionId);
+    if (betweenCalls?.() !== false)
+      records.push(
+        ...store.messages(sessionId, 'queued').filter((message) => {
+          const details = parseMessageData(message.data);
+          return (
+            details.standalone &&
+            nextCallMessage(store, sessionId, details) &&
+            noticeIsCurrent(message, store.voice.now())
+          );
+        }),
+      );
     return {
       count: new Set(records.map((record) => attentionIdentity(store, record))).size,
       summary: JSON.stringify({ records }),

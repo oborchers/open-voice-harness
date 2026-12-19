@@ -92,6 +92,7 @@ function assembleVoice(
     trustedAgentFolders: loaded.trustedAgentFolders,
     adapters,
     preferredAgent: provider.preferredAgent,
+    betweenCallMessagesSpoken: () => betweenCallDelivery(provider.profile()),
     beforePermission: services.beforePermission,
     attachments: (ids) => agentAttachmentContent(files, store, sessionId, ids),
     ...(messageRouting ? { messageRouting } : {}),
@@ -131,12 +132,7 @@ function assembleVoice(
     liveVoice: () => liveVoice(provider.adapterId(), provider.resolved()),
     liveResolved: provider.resolved,
     ...voiceMcpReload(provider, services, () => owned.audio.callState.ready),
-    callModels: activeCallModels(
-      () => owned.audio.callState.ready,
-      provider,
-      () => configuredVoice(ports.liveRegistry, loaded.config.values.profile),
-      Boolean(ports.dispatcherModel),
-    ),
+    callModels: runtimeCallModels(loaded, ports, provider, owned),
     agentSettings: agentSettings(provider, services, agentControl.agents),
   };
 }
@@ -163,4 +159,22 @@ function profileRevision(
     },
     changed: () => revision !== profile(),
   };
+}
+
+function betweenCallDelivery(profile: RuntimeConfig['profile']): boolean {
+  return profile.live.adapters?.[profile.live.adapter ?? '']?.betweenCallMessagesSpoken !== false;
+}
+
+function runtimeCallModels(
+  loaded: ReturnType<typeof configuration>,
+  ports: VoiceRuntimePorts,
+  provider: ReturnType<typeof runtimeLive>,
+  owned: ReturnType<typeof ownedVoice>,
+) {
+  return activeCallModels(
+    () => owned.audio.callState.ready,
+    provider,
+    () => configuredVoice(ports.liveRegistry, loaded.config.values.profile),
+    Boolean(ports.dispatcherModel),
+  );
 }
