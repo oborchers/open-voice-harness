@@ -6797,3 +6797,83 @@ test('a version change reads the newest entries again and keeps the older ones, 
   expect(page()).not.toContain('Entry 21.');
   expect(named('Earlier messages')).toBeDefined();
 });
+
+const missedSwitch = () => document.querySelector<HTMLElement>('[role=switch]');
+
+/** Adds the between-call switch to the selected adapter, or points the selection at a missing one. */
+function withMissedNotices(
+  app: Fakes,
+  mode: 'listed' | 'unlisted' | 'selected-missing' = 'listed',
+) {
+  const fixture = reasoningFixture(app);
+  const read = app.ports.api.liveSettings.bind(app.ports.api);
+  const save = app.ports.api.saveLiveSettings.bind(app.ports.api);
+  const decorate = (value: LiveSettings): LiveSettings => {
+    if (mode === 'selected-missing') return { ...value, selected: 'not-listed' };
+    if (mode === 'unlisted') return value;
+    return {
+      ...value,
+      adapters: value.adapters.map((item) =>
+        item.descriptor.id === value.selected
+          ? {
+              ...item,
+              descriptor: {
+                ...item.descriptor,
+                settings: [
+                  ...item.descriptor.settings,
+                  {
+                    key: 'betweenCallMessagesSpoken',
+                    label: 'Read messages received between calls',
+                    kind: 'boolean' as const,
+                    writable: 'browser' as const,
+                    default: true,
+                  },
+                ],
+              },
+              defaults: { ...item.defaults, betweenCallMessagesSpoken: true },
+              values: { betweenCallMessagesSpoken: true, ...item.values },
+            }
+          : item,
+      ),
+    };
+  };
+  app.ports.api.liveSettings = async (catalog) => decorate(await read(catalog));
+  app.ports.api.saveLiveSettings = async (input) => decorate(await save(input));
+  return fixture;
+}
+
+test('the call panel offers the missed notices switch, saves a change and drops the override when it matches the default', async () => {
+  const app = fakes();
+  const { saves } = withMissedNotices(app);
+  await render(app);
+  await click('Model and reasoning');
+  expect(missedSwitch()!.getAttribute('aria-checked')).toBe('true');
+  expect(page()).toContain('Read missed notices');
+  await push(() => missedSwitch()!.click());
+  expect(saves.at(-1)!.adapters!['gpt-live']!.values).toEqual({ betweenCallMessagesSpoken: false });
+  await push(() => missedSwitch()!.click());
+  expect(saves.at(-1)!.adapters!['gpt-live']!.values).toEqual({});
+});
+
+test('the missed notices switch is hidden when the adapter lacks it or the selected adapter is not listed', async () => {
+  for (const mode of ['unlisted', 'selected-missing'] as const) {
+    const app = fakes();
+    withMissedNotices(app, mode);
+    await render(app);
+    if (mode === 'unlisted') await click('Model and reasoning');
+    expect(missedSwitch()).toBeNull();
+    expect(page()).not.toContain('Read missed notices');
+    await push(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
+  }
+});
+
+test('a failed save keeps the missed notices switch on and shows the error', async () => {
+  const app = fakes();
+  withMissedNotices(app);
+  await render(app);
+  await click('Model and reasoning');
+  app.ports.api.saveLiveSettings = () => Promise.reject(new Error('offline'));
+  await push(() => missedSwitch()!.click());
+  expect(missedSwitch()!.getAttribute('aria-checked')).toBe('true');
+  expect(page()).toContain('Settings could not be saved');
+});
