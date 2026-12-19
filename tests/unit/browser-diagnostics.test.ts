@@ -211,12 +211,13 @@ test('a permanently rejected queue head does not block later valid reports', asy
   expect(f.time.pending).toBe(0);
 });
 
-test('transient responses retain batches, respect Retry-After and stop polling after hangup', async () => {
+test('rate-limited batches respect Retry-After and finish draining after hangup', async () => {
   const f = fixture();
   f.online();
+  let status = 429;
   const diagnostics = new BrowserDiagnostics({
     ...f.env,
-    send: () => Promise.resolve({ status: 429, retryAfterMs: 60_000 }),
+    send: () => Promise.resolve({ status, retryAfterMs: 60_000 }),
   });
   diagnostics.begin();
   diagnostics.bind(f.welcome);
@@ -227,8 +228,12 @@ test('transient responses retain batches, respect Retry-After and stop polling a
   expect(f.stored()).toHaveLength(1);
   diagnostics.end();
   await Promise.resolve();
+  expect(f.time.pending).toBe(1);
+  status = 200;
+  f.time.advance(60_000);
+  await Promise.resolve();
   expect(f.time.pending).toBe(0);
-  expect(f.stored()).toHaveLength(1);
+  expect(f.stored()).toHaveLength(0);
 });
 
 test('an authentication failure arriving after hangup leaves no retry timer', async () => {

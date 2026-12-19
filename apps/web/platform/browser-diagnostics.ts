@@ -162,10 +162,12 @@ export class BrowserDiagnostics {
     this.sending = batch;
     this.sealed.add(batch);
     let drained = false;
+    let rateLimited = false;
     let delay = 2000;
     try {
       const response = await this.env.send(batch);
       delay = response.retryAfterMs ?? delay;
+      rateLimited = response.status === 429;
       if (
         (response.status >= 200 && response.status < 300) ||
         [400, 404, 409, 413].includes(response.status)
@@ -179,7 +181,7 @@ export class BrowserDiagnostics {
       // Offline reports retain their original session and browser timestamp.
     } finally {
       this.sending = undefined;
-      if (drained || this.active) this.schedule(delay);
+      if (drained || rateLimited || this.active) this.schedule(delay);
     }
   }
 }

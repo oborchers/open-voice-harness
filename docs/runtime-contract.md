@@ -4029,5 +4029,7 @@ an idempotency receipt. The browser retains that batch and retries it later.
 Permanent HTTP 400, 404, 409 and 413 responses discard the invalid batch so later
 reports can proceed. HTTP 401, 429, server errors and network failures retain it.
 After hangup, successful or permanently rejected batches continue draining, but
-a transient failure waits for another network/page event rather than polling. Browser termination before the browser can persist or send an event
+a transient failure waits for another network/page event rather than polling.
+HTTP 429 still schedules its explicit Retry-After so the last hangup reports can
+finish draining without another browser interaction. Browser termination before the browser can persist or send an event
 cannot be observed by this channel.
