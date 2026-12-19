@@ -2,9 +2,9 @@
 
 This map assigns every production file under `packages/core/src` to one domain
 or infrastructure role. Paths below are relative to that directory. Ownership
-applies now, even where files remain flat. The ranks define the target import
-direction. The named exceptions describe code still awaiting extraction.
-This document changes no code, runtime contract or stored data.
+applies now, even where files remain flat. `.dependency-cruiser-ownership.cjs`
+enforces the ranks and module assignments through the dependency checks.
+The named migration exceptions retain the existing runtime contract and data.
 
 ## Ranks and data ownership
 
@@ -42,7 +42,7 @@ Each exact filename below has one owner. The four infrastructure directory
 rows include every file recursively, including declaration files. A new domain
 folder inherits its domain's ownership when files move there. New files must
 receive one explicit assignment. Unknown folders and overlapping assignments
-must fail the future completeness check.
+fail the recursive completeness check.
 
 | Domain or role | Modules                                                                                                                                                                                                                                                          |
 | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -195,12 +195,28 @@ These are migration work, not new rank permissions.
 
 ## Enforcement today and next steps
 
-Today `.dependency-cruiser-domain.cjs` discovers domain folders and checks their
-entry boundaries. The extracted usage domain has an `index.ts` entry.
-`domain-entry-<folder>` rejects private imports from other core modules, except
-Store assembly. Same-folder imports and tests outside core may inspect private
-modules. Cross-package code uses package exports. Existing package, layer,
-cycle and effect-gate checks still apply.
+`.dependency-cruiser-ownership.cjs` is the single executable ownership map.
+It assigns ranks, recursive folders and exact flat filenames. Direction, entry
+and kernel rules consume that map. Loading the dependency-cruiser configuration
+checks every file recursively, including unimported files, declarations and
+generated files. Unknown folders and zero or multiple assignments fail before
+the import graph runs. Both `check:fast` and full CI load this configuration.
+
+`domain-direction-<owner>` rejects upward imports and imports between distinct
+domains of the same rank. Type imports count. Rank-zero infrastructure roles
+may collaborate, subject to the stricter contracts and kernel rules below.
+Composition can import lower ranks. The retained `migrations/008.ts` import of
+`acp-result-file.ts` stays within schema ownership, with no cycle exemption.
+Schema may not import higher-ranked domains.
+
+`domain-entry-<owner>` protects private domain folder modules. An owner may
+import its own internals from both flat and folder members. Other core owners
+use the folder's `index.ts`, except Store assembly until its later extraction.
+Flat modules retain their existing import paths until their domain moves.
+Contracts, generated validation and migrations are infrastructure rather than
+domain entry points. Tests outside core may inspect private modules.
+Cross-package code uses package exports. Package, layer, cycle and effect-gate
+checks still apply.
 
 The rule `kernel-independent` rejects imports from `kernel/` and the named
 flat kernel modules to anything outside kernel infrastructure, `contracts/`,
@@ -209,13 +225,13 @@ and type domain imports, including a flat kernel module, and allow dependencies
 on the listed infrastructure. The historical migration helper stays at its
 existing schema path and is not an allowed direct kernel dependency.
 
-Rank checks, recursive ownership checks and the revised entry checks are later
-implementation steps. They must use one ownership map for folders and flat
-members. Flat members count as internal to their assigned domain. Allow both
-directions of imports within one domain, including flat-to-folder imports.
-Reject unknown folders and multiple assignments. Cover the named migration
-exception with entry and cycle checks. This documentation does not claim these
-checks already exist.
+Fixtures reject value and type imports upward, peer imports, flat imports upward,
+private imports across owners, unassigned files, unknown folders and overlapping
+assignments. They accept downward imports through entries, same-owner imports in
+both flat/folder directions, declarations nested in a known folder, and the
+historical schema helper. A separate fixture proves that schema history still
+fails the cycle rule. The fixture suite runs in full CI and has a dedicated
+integration test selected by the fast check when its dependencies change.
 
 For each later extraction:
 

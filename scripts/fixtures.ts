@@ -15,10 +15,11 @@ import {
 import { licenseAllowed, highAdvisory } from './supply';
 import { coverageFailures } from './coverage';
 import type { CoverageRow } from './coverage';
-import { rejects } from './run';
+import { rejects, rejectsRule } from './run';
 import { corePortFixtures } from './check-core-ports';
 import { coreStoreBackrefFixtures } from './core-store-backref-fixtures';
 import { kernelIndependentFixtures } from './kernel-independent-fixtures';
+import { domainDirectionFixtures } from './domain-direction-fixtures';
 import { domainEntryFixtures } from './domain-entry-fixtures';
 import { sizeRatchetFixtures } from './size-ratchet-fixtures';
 
@@ -48,6 +49,7 @@ export async function fixtures(): Promise<number> {
     (await contractFixtures()) +
     (await sizeRatchetFixtures()) +
     domainEntryFixtures() +
+    domainDirectionFixtures() +
     kernelIndependentFixtures() +
     coreStoreBackrefFixtures() +
     corePortFixtures();
@@ -240,7 +242,7 @@ export async function fixtures(): Promise<number> {
     'no-cycles',
     'contracts-independent',
   ])
-    rejects(
+    rejectsRule(
       [
         'bun',
         '--bun',
@@ -264,7 +266,7 @@ export async function fixtures(): Promise<number> {
     '--output-type',
     'err',
   ];
-  rejects([...graphCommand, base + 'effects-graph/packages'], 'effects-via-gate');
+  rejectsRule([...graphCommand, base + 'effects-graph/packages'], 'effects-via-gate');
   count++;
   const allowedGate = Bun.spawnSync(
     [...graphCommand, base + 'effects-graph/packages/core/src/effect-gate.ts'],

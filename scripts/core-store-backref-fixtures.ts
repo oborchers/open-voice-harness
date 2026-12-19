@@ -1,4 +1,4 @@
-import { rejects, run } from './run';
+import { rejectsRule, run } from './run';
 
 export function coreStoreBackrefFixtures(): number {
   const base = 'tests/fixtures/core-store-backref/';
@@ -12,7 +12,7 @@ export function coreStoreBackrefFixtures(): number {
     'err',
   ];
   for (const kind of ['type', 'value'])
-    rejects(
+    rejectsRule(
       [...command, base + `packages/core/src/domain/${kind}-backref.ts`],
       'core-store-backref',
     );
