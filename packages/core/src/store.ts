@@ -99,7 +99,7 @@ export class Store {
     this.taskQueries = new TaskQueries(db, this.kernel);
     this.remoteMcp = new RemoteMcpJournal(this, db);
     this.outcomes = new ConversationOutcomes(db);
-    this.diagnostics = new Diagnostics(this.kernel, db, clock, options);
+    this.diagnostics = new Diagnostics(this.kernel, clock, options);
   }
 
   session(id: SessionId): Session {

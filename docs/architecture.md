@@ -8,12 +8,12 @@ browser disconnects or the voice provider closes.
 
 ## Role glossary
 
-| Role        | Responsibility                                                                                                                                                               |
-| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Voice       | Listens and speaks through the selected Live adapter.                                                                                                                        |
+| Role        | Responsibility                                                                                                                                                                          |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Voice       | Listens and speaks through the selected Live adapter.                                                                                                                                   |
 | Dispatcher  | Selects tools and formulates tasks. Client delegation requires `profile.dispatcher`. Separate text replies prefer the dispatcher and can use GPT-Live's `responsesModel` as a fallback. |
-| Agent       | Executes a task through a configured backend. Its task model can differ from both Voice and Dispatcher.                                                                      |
-| Effect gate | Validates and authorizes local calls. Model-generated effects use its durable call journal.                                                                                  |
+| Agent       | Executes a task through a configured backend. Its task model can differ from both Voice and Dispatcher.                                                                                 |
+| Effect gate | Validates and authorizes local calls. Model-generated effects use its durable call journal.                                                                                             |
 
 ## Packages and runtime flow
 
@@ -51,6 +51,26 @@ through public exports. The [dependency rules](../.dependency-cruiser.cjs)
 enforce the package boundaries. The server's platform layer owns SQLite,
 listener and subprocess APIs. Audio and provider implementations use injected
 ports.
+
+## Core domains and storage
+
+Core domains use a fixed rank order. Imports, including type imports, point to
+lower ranks. Peers remain independent. Consumer-owned ports and composition
+connect collaboration toward higher ranks. Each domain exposes `index.ts`.
+Other core owners, including Store, use that entry.
+
+Kernel owns SQLite storage primitives, transactions, the event log, replay,
+cursors and idempotency. Domains own their repositories and state rules.
+Store remains the public facade. Composition assembles domains, connects ports,
+and runs cross-domain use cases in one shared transaction. Events publish after
+commit. Conversation deletion invokes owner operations in the existing order.
+
+The [core domain map](core-domains.md) lists ranks, modules and tables.
+The executable [ownership map](../.dependency-cruiser-ownership.cjs) drives
+recursive completeness, import directions, public entries and physical SQL
+write checks. Both the fast check and full CI enforce these rules. Fixtures
+prove rejected violations and permitted owner operations. The SQL check covers
+core write targets, not record-kind ownership or SQL read direction.
 
 ## Contracts and IDs
 

@@ -1,7 +1,6 @@
 import {
   diagnosticPreview,
   type Clock,
-  type DatabasePort,
   type RuntimeFailure,
   type SecretAudit,
   type SessionId,
@@ -14,11 +13,14 @@ export class Diagnostics {
 
   constructor(
     private readonly kernel: DiagnosticsKernel,
-    db: DatabasePort,
     clock: Clock,
     private readonly options: DiagnosticsOptions,
   ) {
-    this.failures = new RuntimeFailures(db, clock, options.logFailure);
+    this.failures = new RuntimeFailures(
+      (id, seq) => kernel.incrementEventCount(id, seq, 'runtime.failure'),
+      clock,
+      options.logFailure,
+    );
   }
 
   runtimeFailure(id: SessionId, failure: RuntimeFailure): void {

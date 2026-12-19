@@ -40,7 +40,7 @@ function domainEntryRules(owners = coreOwnership, root = 'packages/core/src') {
         name: `domain-entry-${owner.name}`,
         from: {
           path: `^${escape(root)}/`,
-          pathNot: [ownershipPath(owner, root), `^${escape(root)}/store\\.ts$`],
+          pathNot: ownershipPath(owner, root),
         },
         to: { path: `^${escape(root)}/${escape(folder)}/(?!index\\.ts$)` },
       })),

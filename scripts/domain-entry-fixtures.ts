@@ -15,14 +15,15 @@ export function domainEntryFixtures(): number {
     [...command, base + 'packages/core/src/conversation/bypass.ts'],
     'domain-entry-billing',
   );
+  rejectsRule([...command, base + 'packages/core/src/store.ts'], 'domain-entry-billing');
   run(
     [
       ...command,
-      ...['conversation/allowed.ts', 'store.ts', 'billing/local.ts'].map(
+      ...['conversation/allowed.ts', 'composition.ts', 'billing/local.ts'].map(
         (path) => base + 'packages/core/src/' + path,
       ),
     ],
     { quiet: true },
   );
-  return 4;
+  return 5;
 }
