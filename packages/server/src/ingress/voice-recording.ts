@@ -230,8 +230,11 @@ function recordedEntry(entry: TranscriptEntry, generation: number, confirmed: Se
   return (
     (entry.origin === 'voice' && entry.providerGen === generation) ||
     (entry.typedMessageId !== undefined &&
-      entry.role === 'user' &&
-      (confirmed.has(entry.typedMessageId) || confirmed.has(`${entry.typedMessageId}_voice`))) ||
+      (entry.role === 'assistant'
+        ? confirmed.has(`${entry.typedMessageId}_answer`)
+        : confirmed.has(entry.typedMessageId) ||
+          confirmed.has(`${entry.typedMessageId}_voice`) ||
+          confirmed.has(`${entry.typedMessageId}_request`))) ||
     (entry.messageId !== undefined && confirmed.has(entry.messageId))
   );
 }

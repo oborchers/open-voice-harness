@@ -101,3 +101,68 @@ test('transport rejection retains the batch for the next boundary with no premat
   expect(frames[1]).toEqual(frames[0]);
   expect(sent).toBe(1);
 });
+
+for (const spoken of [false, true]) {
+  test(`own typed answers use a model turn with read-aloud ${spoken}`, () => {
+    const time = virtualTime();
+    const { store } = harness();
+    const session = store.create('/test').id;
+    const frames: object[] = [];
+    const context = new GeminiContext(
+      time.scheduler,
+      (frame) => {
+        frames.push(frame);
+        return true;
+      },
+      () => {},
+    );
+    const envelope = (id: string, text: string) =>
+      externalEnvelope(store, session, {
+        id,
+        source: id === 'answer' ? 'assistant:typed' : 'user:typed',
+        kind: 'typed',
+        time: time.clock.now(),
+        text,
+      });
+    try {
+      const input = envelope('request', 'Describe this picture');
+      const answer = envelope('answer', 'A red house.');
+      context.appendAssistant(
+        input,
+        answer,
+        spoken
+          ? profileText('Read the latest assistantReply answer aloud as your own answer.')
+          : undefined,
+      );
+      time.advance(0);
+      expect(frames).toEqual([]);
+      context.boundary();
+      time.advance(0);
+      expect(frames).toEqual([
+        {
+          clientContent: {
+            turns: [
+              { role: 'user', parts: [{ text: JSON.stringify({ external: input }) }] },
+              { role: 'model', parts: [{ text: answer.text }] },
+              ...(spoken
+                ? [
+                    {
+                      role: 'user',
+                      parts: [
+                        { text: 'Read the latest assistantReply answer aloud as your own answer.' },
+                      ],
+                    },
+                  ]
+                : []),
+            ],
+            turnComplete: spoken,
+          },
+        },
+      ]);
+      expect(JSON.stringify(frames)).not.toContain('notify');
+    } finally {
+      context.close();
+      store.close();
+    }
+  });
+}

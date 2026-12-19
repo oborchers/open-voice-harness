@@ -14,6 +14,7 @@ import {
   connectionSignal,
   recordPlaybackControl,
   VoiceReadyWaiters,
+  rememberTranscript,
 } from './relay-output';
 import { RecoveryBuffer } from './recovery-buffer';
 import { VoiceRefresh } from './voice-refresh';
@@ -171,6 +172,10 @@ export class VoiceRelay implements AudioRelay {
   }
   describeCall = (owner: string) =>
     this.guard.describe(owner, this.voiceStatus.state, this.away.reloadRemainingMs);
+  expectTypedReply(text: string): void {
+    for (const fragment of this.state.typedReplyEcho.expect(text, this.state.session.providerGen))
+      rememberTranscript(this.options.store, this.state.session.id, fragment);
+  }
   typedActivity(userInput: boolean): void {
     this.guard.activity(userInput);
   }
@@ -294,6 +299,8 @@ export class VoiceRelay implements AudioRelay {
   private finish(reason: ProviderCloseReason, path: string, error: string = reason): void {
     if (this.state.claimed || this.state.active)
       this.channel.diagnose('voice.finished', path, error, this.options.lease.current);
+    for (const fragment of this.state.typedReplyEcho.clear())
+      rememberTranscript(this.options.store, this.state.session.id, fragment);
     this.guard.close(reason !== 'shutdown' || path === 'conversation.switch');
     this.options.store.voice.detached(this.state.session.id);
     this.options.expireVoiceMessages?.();

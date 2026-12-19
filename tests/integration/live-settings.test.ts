@@ -274,7 +274,7 @@ test('settings support an explicitly selected offline test profile', async () =>
     const initial = await f.read();
     expect(initial.selected).toBe('fake');
     expect(initial.selectedOrigin).toBe('global');
-    expect(state(initial).values).toEqual({ transport: 'websocket' });
+    expect(state(initial).values).toEqual({ transport: 'websocket', typedResponseSpoken: false });
     expect(state(initial, 'gpt-live').selectable).toBe(false);
     expect((await f.request(patch({ transport: 'websocket' }, 'fake'))).status).toBe(200);
     expect(state(await f.read()).origins.transport).toBe('browser-settings');

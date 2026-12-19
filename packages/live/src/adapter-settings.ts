@@ -1,5 +1,10 @@
 import { InputError, LiveConnectionRejected } from '@ovh/core/contracts';
-import type { LiveAdapterInput, LiveConnectionConfig, LiveDetection } from '@ovh/core/contracts';
+import type {
+  LiveAdapterDescriptor,
+  LiveAdapterInput,
+  LiveConnectionConfig,
+  LiveDetection,
+} from '@ovh/core/contracts';
 import type { GptConnectionOptions as ConnectionOptions } from './generated/provider-contracts';
 import { GptConnectionOptions, GptLiveOptions } from './generated/provider-validators';
 
@@ -70,3 +75,13 @@ export function gptConnectionOptions(options: LiveAdapterInput['options']): Conn
 export function noOptions(options: LiveAdapterInput['options']): void {
   if (options !== undefined) throw new InputError('This Live adapter has no nested options');
 }
+
+export const typedResponseSpoken: LiveAdapterDescriptor['settings'][number] = {
+  key: 'typedResponseSpoken',
+  label: 'Read text-model answers aloud',
+  description:
+    'Read answers from the separate text model during a call. Off keeps them in text and voice context only.',
+  kind: 'boolean',
+  writable: 'browser',
+  default: false,
+};

@@ -23040,6 +23040,10 @@
           "pattern": "^(?!(?:constructor|prototype)$)[a-z][a-zA-Z0-9_]*$"
         },
         "properties": {
+          "typedResponseSpoken": {
+            "type": "boolean",
+            "description": "Read separate text-model answers aloud during a call. Defaults to false. Own answers never use back-channel sender announcements."
+          },
           "options": {
             "type": "object",
             "additionalProperties": {
