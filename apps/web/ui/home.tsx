@@ -19,7 +19,7 @@ interface HomeProps {
 
 export function Home({ auth, notice, connecting, busy, start, input }: HomeProps) {
   return (
-    <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-5">
+    <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto overscroll-contain px-5">
       <div className="my-auto flex w-full max-w-xl flex-col items-center py-8 text-center sm:py-12">
         <Logo className="mb-4 h-10 w-20" />
         <h1 className="text-2xl font-semibold tracking-tight text-balance">
@@ -38,7 +38,7 @@ export function Home({ auth, notice, connecting, busy, start, input }: HomeProps
             </Button>
           )}
         </div>
-        <div className="mt-6 w-full">
+        <div className="sticky bottom-0 z-10 mt-6 w-full bg-bg">
           <Composer {...input} bare start={start} busy={busy || connecting} inCall={false} />
         </div>
         {auth === 'signed-out' && (

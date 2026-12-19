@@ -1,5 +1,5 @@
 import { ArrowUp, Phone, Square, X } from 'lucide-react';
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { recoverWebKitPaste } from '../platform/paste';
 import { AttachMenu } from './attach-menu';
 import type { RareAction } from './attach-menu';
@@ -10,6 +10,7 @@ import { cn } from './cn';
 import { DraftFiles } from './draft-files';
 import type { LivePreferences } from './live-preferences';
 import type { Draft } from './use-draft';
+import { lineMeasure, narrowWidth, needsFullWidth } from './field-lines';
 
 export interface ComposerProps {
   /** The agent question that the field currently answers. */
@@ -29,25 +30,38 @@ export interface ComposerProps {
   actions?: RareAction[];
 }
 
-/** The field spans the full width of the composer and grows with the text. */
+/** The field grows with the text up to 40% of the visible height, then it scrolls in itself. */
 function Field({
   draft,
   disabled,
   placeholder,
   sendDisabled,
+  full,
+  setFull,
 }: {
   draft: Draft;
   disabled: boolean;
   placeholder: string;
   sendDisabled: boolean;
+  full: boolean;
+  setFull: (full: boolean) => void;
 }) {
   const field = useRef<HTMLTextAreaElement>(null);
   const pasted = useRef<ReturnType<typeof recoverWebKitPaste>>(undefined);
   useLayoutEffect(() => {
     const node = field.current!;
+    const row = node.closest<HTMLElement>('[data-row]');
+    if (row) {
+      const wide = needsFullWidth(draft.text, narrowWidth(row, 24), lineMeasure(node));
+      if (wide !== full) setFull(wide);
+    }
+    // The height follows the text; the CSS maximum follows the visible height, then the field scrolls.
     node.style.height = 'auto';
-    node.style.height = `${Math.min(node.scrollHeight, 160)}px`;
-  }, [draft.text]);
+    node.style.height = `${node.scrollHeight}px`;
+    // Keep the caret in view when the text grows at its end, such as after a paste.
+    if (node.ownerDocument.activeElement === node && node.selectionStart === node.value.length)
+      node.scrollTop = node.scrollHeight;
+  }, [draft.text, full, setFull]);
   return (
     <textarea
       ref={field}
@@ -75,7 +89,7 @@ function Field({
         event.preventDefault();
         if (!sendDisabled) draft.send();
       }}
-      className="block max-h-40 min-h-11 w-full min-w-0 resize-none bg-transparent px-3 py-2.5 text-base text-ink outline-none placeholder:text-muted disabled:opacity-50"
+      className="block max-h-[calc(var(--visible-height,100dvh)*0.4)] min-h-11 w-full overscroll-contain min-w-0 resize-none bg-transparent px-3 py-2.5 text-base text-ink outline-none placeholder:text-muted disabled:opacity-50"
     />
   );
 }
@@ -215,50 +229,101 @@ function sendBlocked(composer: ComposerProps, blocked: boolean) {
   );
 }
 
-/** The input row: attach, field, model icon and the one action on the right. */
-function InputRow({
+/** The model icon, placed with the keys. */
+function ModelKey({
+  composer,
+  direct,
+  full,
+}: {
+  composer: ComposerProps;
+  direct: boolean;
+  full: boolean;
+}) {
+  const { draft, busy = false, inCall, bare, livePreferences } = composer;
+  return (
+    <div data-key className={cn(full && 'order-3 ml-auto')}>
+      <ModelChoice
+        preferences={livePreferences!}
+        inCall={inCall}
+        direct={direct}
+        home={!!bare}
+        files={!!draft.files.length}
+        text={!!draft.text.trim()}
+        disabled={busy || draft.sending}
+      />
+    </div>
+  );
+}
+
+/** The keys that belong to the field: attach on the left, model and action on the right. */
+function Keys({
   composer,
   noAttachments,
   direct,
   sendDisabled,
+  full,
+  part,
 }: {
   composer: ComposerProps;
   noAttachments: boolean;
   direct: boolean;
   sendDisabled: boolean;
+  full: boolean;
+  part: 'attach' | 'end';
 }) {
-  const { draft, busy = false, touch, asked, inCall, bare, livePreferences, actions } = composer;
-  const placeholder = asked ? 'Answer the agent' : direct ? 'Write to the call' : 'Message';
+  const { draft, busy = false, touch, asked, livePreferences, actions } = composer;
+  const model = !!livePreferences && !asked;
+  if (part === 'attach')
+    return (
+      <div data-key className={cn(full && 'order-2')}>
+        <AttachMenu
+          touch={touch}
+          accept={draft.accept}
+          disabled={busy || draft.sending || !!asked || noAttachments}
+          add={draft.add}
+          {...(actions ? { actions } : {})}
+        />
+      </div>
+    );
   const content = !!draft.text.trim() || !!draft.files.length;
   return (
-    <div className="flex items-end gap-1">
-      <AttachMenu
-        touch={touch}
-        accept={draft.accept}
-        disabled={busy || draft.sending || !!asked || noAttachments}
-        add={draft.add}
-        {...(actions ? { actions } : {})}
-      />
-      <div className="min-w-0 flex-1">
+    <>
+      {model && <ModelKey composer={composer} direct={direct} full={full} />}
+      <div data-key className={cn(full && 'order-4', full && !model && 'ml-auto')}>
+        <EndAction composer={composer} content={content} sendDisabled={sendDisabled} />
+      </div>
+    </>
+  );
+}
+
+/**
+ * The input row: attach, field, model icon and the one action on the right. One line sits between
+ * the keys. Longer text takes the whole width and the keys wait in a row below, in the same elements.
+ */
+function InputRow(props: {
+  composer: ComposerProps;
+  noAttachments: boolean;
+  direct: boolean;
+  sendDisabled: boolean;
+}) {
+  const { composer, direct, sendDisabled } = props;
+  const { draft, busy = false, asked } = composer;
+  const placeholder = asked ? 'Answer the agent' : direct ? 'Write to the call' : 'Message';
+  const [full, setFull] = useState(false);
+  return (
+    <div data-row className="flex flex-wrap items-end gap-x-1 gap-y-1">
+      <Keys {...props} full={full} part="attach" />
+      <div className={cn('min-w-0', full ? 'order-1 w-full' : 'flex-1')}>
         <Field
           draft={draft}
           disabled={busy}
           placeholder={placeholder}
           sendDisabled={sendDisabled}
+          full={full}
+          setFull={setFull}
         />
       </div>
-      {livePreferences && !asked && (
-        <ModelChoice
-          preferences={livePreferences}
-          inCall={inCall}
-          direct={direct}
-          home={!!bare}
-          files={!!draft.files.length}
-          text={!!draft.text.trim()}
-          disabled={busy || draft.sending}
-        />
-      )}
-      <EndAction composer={composer} content={content} sendDisabled={sendDisabled} />
+      <Keys {...props} full={full} part="end" />
     </div>
   );
 }
