@@ -298,7 +298,7 @@ export type ProviderFailure =
 
 export function providerRejectionHint(resolved: ResolvedLive): string | undefined {
   if (resolved.billing?.adapter === 'gpt-live' && resolved.connection.model === 'gpt-live-1.2')
-    return 'GPT-Live 1.2 was rejected. Select GPT-Live 1.1 in Live settings.';
+    return 'OpenAI rejected the call. If your account has no access to GPT-Live 1.2, select GPT-Live 1.1 in Live settings.';
 }
 
 export function providerFailure(event: LiveEvent): ProviderFailure | undefined {

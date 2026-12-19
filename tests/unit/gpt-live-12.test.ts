@@ -131,58 +131,52 @@ test('documented voice metadata is optional and keeps unknown legacy metadata ab
   expect(voices.find((voice) => voice.value === 'nuri')).not.toHaveProperty('accent');
 });
 
-test('WebSocket model rejection offers 1.1 and does not open a replacement connection', async () => {
-  const f = liveFixture('gpt-live', {
-    model: 'gpt-live-1.2',
-    transport: 'websocket',
-    responsesModel: 'gpt-6-luna',
+for (const [status, code, errorType] of [
+  [404, 'model_not_found', 'invalid_request_error'],
+  [401, 'invalid_api_key', 'authentication_error'],
+] as const) {
+  const advice =
+    'OpenAI rejected the call. If your account has no access to GPT-Live 1.2, select GPT-Live 1.1 in Live settings.';
+  test(`WebSocket rejection ${status} gives conditional advice without a fallback`, async () => {
+    const f = liveFixture('gpt-live', {
+      model: 'gpt-live-1.2',
+      transport: 'websocket',
+      responsesModel: 'gpt-6-luna',
+    });
+    try {
+      f.connect(7);
+      await Promise.resolve();
+      f.peer.receive({ type: 'error', error: { type: errorType, code, message: 'Rejected' } });
+      expect(f.events.at(-1)).toMatchObject({
+        type: 'error',
+        code: 'provider_rejected',
+        message: advice,
+        providerStatus: code,
+      });
+      expect(f.peer.sockets).toHaveLength(1);
+    } finally {
+      f.close();
+    }
   });
-  try {
-    f.connect(7);
-    await Promise.resolve();
-    f.peer.receive({
-      type: 'error',
-      error: {
-        type: 'invalid_request_error',
-        code: 'model_not_found',
-        message: 'Unavailable model',
+  test(`WebRTC rejection ${status} gives conditional advice without a fallback`, () => {
+    let requests = 0;
+    const provider = gptWebRtcProvider(
+      {
+        http: () => {
+          requests++;
+          return Promise.resolve({ status, json: () => Promise.resolve({ error: { code } }) });
+        },
+        socket: () => {
+          throw new Error('Rejected sessions have no sideband');
+        },
+        scheduler: { after: () => () => {} },
       },
-    });
-    expect(f.events.at(-1)).toMatchObject({
-      type: 'error',
-      code: 'provider_rejected',
-      message: expect.stringContaining('Select GPT-Live 1.1'),
-      providerStatus: 'model_not_found',
-    });
-    expect(f.peer.sockets).toHaveLength(1);
-  } finally {
-    f.close();
-  }
-});
-
-test('WebRTC model rejection offers 1.1 and makes no fallback request', async () => {
-  let requests = 0;
-  const provider = gptWebRtcProvider(
-    {
-      http: () => {
-        requests++;
-        return Promise.resolve({
-          status: 404,
-          json: () => Promise.resolve({ error: { code: 'model_not_found' } }),
-        });
-      },
-      socket: () => {
-        throw new Error('Rejected sessions have no sideband');
-      },
-      scheduler: { after: () => () => {} },
-    },
-    { header: 'Authorization', secret: () => 'fixture' },
-  );
-  await expect(provider.create({ model: 'gpt-live-1.2' }, sdpOffer)).rejects.toThrow(
-    'Select GPT-Live 1.1',
-  );
-  expect(requests).toBe(1);
-});
+      { header: 'Authorization', secret: () => 'fixture' },
+    );
+    expect(provider.create({ model: 'gpt-live-1.2' }, sdpOffer)).rejects.toThrow(advice);
+    expect(requests).toBe(1);
+  });
+}
 
 for (const model of ['gpt-live-1.2', 'gpt-live-1.1']) {
   for (const phase of ['connect', 'event']) {
@@ -209,7 +203,7 @@ for (const model of ['gpt-live-1.2', 'gpt-live-1.1']) {
           });
         const terminal = c.controls().at(-1);
         expect(terminal).toMatchObject({ reason: 'provider_unavailable' });
-        if (model === 'gpt-live-1.2') expect(terminal?.message).toContain('Select GPT-Live 1.1');
+        if (model === 'gpt-live-1.2') expect(terminal?.message).toContain('select GPT-Live 1.1');
         else expect(terminal?.message).toBeUndefined();
         expect(f.inputs.length).toBe(phase === 'connect' ? 0 : 1);
       } finally {

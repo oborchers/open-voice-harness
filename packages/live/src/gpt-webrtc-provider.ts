@@ -85,7 +85,7 @@ async function mediaFailure(
   return liveHttpRejected(response.status)
     ? new LiveConnectionRejected(
         model === 'gpt-live-1.2'
-          ? 'GPT-Live 1.2 was rejected. Select GPT-Live 1.1 in Live settings.'
+          ? 'OpenAI rejected the call. If your account has no access to GPT-Live 1.2, select GPT-Live 1.1 in Live settings.'
           : 'WebRTC session creation rejected',
         { cause },
       )

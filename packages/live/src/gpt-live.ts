@@ -287,7 +287,7 @@ export class GptLive implements LiveAdapter {
     if (this.forked) code = 'fork_start_failed';
     const message =
       code === 'provider_rejected' && this.startupInput?.model === 'gpt-live-1.2'
-        ? 'GPT-Live 1.2 was rejected. Select GPT-Live 1.1 in Live settings.'
+        ? 'OpenAI rejected the call. If your account has no access to GPT-Live 1.2, select GPT-Live 1.1 in Live settings.'
         : code;
     this.emit({ type: 'error', providerGen: this.generation, code, message, ...diagnostic });
   }

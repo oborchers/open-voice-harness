@@ -1,3 +1,4 @@
+import { adapterBilling } from './adapter-billing';
 import { responsesSelection } from './responses-selection';
 import { InputError } from '@ovh/core/contracts';
 import { validateResponsesEffort } from './responses-models';
@@ -27,7 +28,7 @@ import { FakeLive, fakeLiveCapabilities } from './fake-live';
 import { geminiInvalidKey, listGeminiLiveModels, listGptLiveModels } from './model-catalogs';
 import { GeminiLive, geminiLiveCapabilities } from './gemini-live';
 import { GptLive, gptLiveCapabilities } from './gpt-live';
-import { gptDelegationUpdateSupported, gptLiveModels, gptModelPrice } from './gpt-capabilities';
+import { gptDelegationUpdateSupported, gptLiveModels } from './gpt-capabilities';
 import { gptStartupSize } from './gpt-context';
 import { observeDelegation } from './gpt-accounting';
 import { gptAuthorization, gptSocketOptions, gptStoredCloseGraceMs } from './gpt-transport';
@@ -54,36 +55,13 @@ export function registerLiveAdapter<C>(
       const config = definition.validate(raw);
       const resolved = definition.resolve(config);
       const { maxSessionSeconds, maxCostUsd } = raw.settings ?? {};
-      const { id, usage, secrets, settings } = definition.descriptor;
-      const modelPrice = id === 'gpt-live' ? gptModelPrice(resolved.connection.model) : undefined;
-      const modelIsKnown =
-        !!modelPrice ||
-        resolved.connection.model === settings.find(({ key }) => key === 'model')?.default;
-      const usageRate =
-        modelPrice?.activeUsdPerMinute ?? usage.pricing?.rates['activeUsdPerMinute'];
       return {
         descriptor: definition.descriptor,
         resolved: {
           ...resolved,
           ...(typeof maxSessionSeconds === 'number' ? { maxSessionSeconds } : {}),
           ...(typeof maxCostUsd === 'number' ? { maxCostUsd } : {}),
-          billing: {
-            adapter: id,
-            unit: usage.unit,
-            credentialed: secrets.length > 0,
-            usageEstimateKnown: modelIsKnown,
-            ...(modelIsKnown && usageRate !== undefined ? { usageUsdPerMinute: usageRate } : {}),
-            ...(modelIsKnown && usage.pricing
-              ? {
-                  priceVersion: modelPrice?.version ?? usage.pricing.version,
-                  ...(usage.pricing.source
-                    ? { priceSource: modelPrice?.source ?? usage.pricing.source }
-                    : {}),
-                }
-              : {}),
-            usdPerMinute:
-              usage.unit === 'none' ? 0 : (usage.pricing?.rates['activeUsdPerMinute'] ?? null),
-          },
+          billing: adapterBilling(definition.descriptor, resolved),
         },
         create: (ports) => definition.create(config, ports),
       };
