@@ -2,13 +2,13 @@
 
 ## v0.10.0
 
-Calls now hold up better on a phone. A short network loss or an accidental reload no longer has to end the call, the hangup tone plays in silent mode, and messages that arrive while you are away are read at the start of your next call in that conversation.
+Calls now hold up better on a phone. A short network loss or an accidental reload no longer has to end the call, the hangup tone plays in silent mode, and spoken notices that arrive between calls are read at the start of your next call in that conversation.
 
 ### Try it
 
 - Open OVH on your phone, start a call and open **Full screen call** for large Mute, Sound, Interrupt and End keys.
 - Turn on airplane mode for a few seconds, then turn it off. When the network returns, the call reconnects by itself as long as its recovery window is open.
-- Send a photo during the call. The voice model reacts briefly in its own words, and the full answer stays in the conversation as text.
+- Send a photo during the call. OVH asks the voice model for a short spoken reaction, and the full answer stays in the conversation as text.
 
 A maintainer checked the reconnect, the photo and the hangup tone with GPT-Live in Safari on an iPhone. If Safari reloads the page, tap **Resume** to take the call back.
 
@@ -18,18 +18,19 @@ OVH backs up the runtime database before upgrading it from schema 15 to 17. Both
 
 Check these changes in behavior:
 
-- Notices and questions sent from outside while no call is running are now read at the start of the next call in that conversation. Turn off **Read missed notices** in the model panel to hear them only on request.
+- Notices and questions that other clients send for speech after a call are now read at the start of the next call in that conversation. Silent notices stay silent. Turn off **Read missed notices** in the model panel to hear the others only on request.
 - Repeating a tool call after a lost MCP task receipt now requires an entry in `idempotency_keys` for that server, mapping the tool to its key argument. `ask_session` and `ask_chief` no longer qualify by name. Without an entry, an unclear outcome stays unknown and the call is not repeated.
+- `inbox_read` changed for integrations that read its recap. It lists only unread results and open questions, newest first, and `total` counts those. The `olderUnread` block is gone and list offsets are ignored. Continue with `nextCursor` as `cursor` until it is null, and use `history` for entries already read.
+- A typed message keeps the route it was accepted for. If it was accepted for a call and that call ends before delivery, the message is marked as interrupted and is not sent to the text model.
 
 ### Added
 
 #### Calls
 
-- Open **Full screen call** for a page with large keys, made for use in a car. Returning to the conversation keeps the call and its connection.
 - Turn the speaker output off and on with the **Sound** key without changing the microphone.
 - Hear a dialing tone while a call connects, and matching tones for warning, recovery, standby and wake. Each can be turned off in the sound settings.
 - Choose whether missed notices are read with **Read missed notices** in the model panel. The setting `betweenCallMessagesSpoken` is on by default and applies from the next call.
-- When the provider stays silent for eight seconds after you speak, OVH asks it once to answer. An empty `profile.strings.reply_recovery` turns this off.
+- If no answer starts within about eight seconds after you speak and no tool is working, OVH asks the voice model once to answer, where the provider supports it. An empty `profile.strings.reply_recovery` turns this off.
 
 #### Conversations
 
@@ -41,17 +42,17 @@ Check these changes in behavior:
 #### Integrations and diagnostics
 
 - Report tool calls to your own OpenTelemetry receiver. This is off by default and excludes arguments, results and transcript content.
-- Set `diagnostic_context = true` for an MCP server to send it a `traceparent`, the call ID, the conversation ID and references to attachments the user sent since the model's last answer. References include the absolute file path but no file content. This is off by default.
+- Set `diagnostic_context = true` for an MCP server to send it a `traceparent`, the call ID, the conversation ID and references to at most ten recent attachments. During a call these are the attachments of that call, otherwise those sent since the last answer. References include the absolute file path but no file content. This is off by default.
 - Browser events such as network loss, page reload and skipped tones now appear in the local session diagnostics. Local reports show connection loss and recovery for each MCP server.
 
 ### Changed
 
+- **Full screen call** is redesigned for use in a car, with Mute, Sound, Interrupt and End as large keys in two rows. Switching views keeps the call and its connection.
 - The call bar keeps Mute, Sound, Interrupt and End in fixed places. **More** in the header opens Inbox, Tasks, Files and Usage. The theme moved to **Settings > Device**.
 - The phone key in the message field is the one way to start a call in a conversation.
-- Typed messages and images during a call always get a short spoken reaction. The full answer appears once as text.
+- For typed messages and images answered by the text model during a call, OVH asks the voice model for a short spoken reaction. The full answer appears once as text.
 - The inbox is split into **New** and **Read** with a count for each category. `GET /v1/inbox` accepts `readState`, and `GET /v1/inbox/status` returns `counts`.
 - An inbox entry becomes read when a model retrieves it, when the voice provider confirms receiving it, or when the voice model starts speaking again after receiving it in the same call. Read does not mean that you heard it.
-- `inbox_read` lists only unread results and open questions by default, newest first. Use `history` for entries already read, and continue with `nextCursor` as `cursor`.
 - Usage shows amounts rounded to cents. Tap a line for the exact value.
 - Browsers cache unchanged app files, so repeated starts load less data.
 
