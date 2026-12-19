@@ -92,12 +92,7 @@ function assembleVoice(
     trustedAgentFolders: loaded.trustedAgentFolders,
     adapters,
     preferredAgent: provider.preferredAgent,
-    betweenCallMessagesSpoken: () => {
-      const profile = provider.profile();
-      return (
-        profile.live.adapters?.[profile.live.adapter ?? '']?.betweenCallMessagesSpoken !== false
-      );
-    },
+    betweenCallMessagesSpoken: () => betweenCallDelivery(provider.profile()),
     beforePermission: services.beforePermission,
     attachments: (ids) => agentAttachmentContent(files, store, sessionId, ids),
     ...(messageRouting ? { messageRouting } : {}),
@@ -169,4 +164,8 @@ function profileRevision(
     },
     changed: () => revision !== profile(),
   };
+}
+
+function betweenCallDelivery(profile: RuntimeConfig['profile']): boolean {
+  return profile.live.adapters?.[profile.live.adapter ?? '']?.betweenCallMessagesSpoken !== false;
 }

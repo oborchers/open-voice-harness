@@ -12,6 +12,9 @@ import {
   MessageDelivery,
   taskText,
   voiceApprovalMode,
+  nextCallMessage,
+  parseMessageData,
+  noticeIsCurrent,
 } from '@ovh/core';
 import type { Store } from '@ovh/core';
 import { registerAgentTools, discoveringMcp } from '@ovh/agents';
@@ -61,7 +64,7 @@ export function agentRuntime(ports: {
 }) {
   const { store, sessionId } = ports;
   let closed = false;
-  const attention = stateAttention(store, sessionId);
+  const attention = stateAttention(store, sessionId, ports.betweenCallMessagesSpoken);
   const inputs = runtimeInputs(ports, attention);
   const unsubscribeMode = store.approvals.subscribe(() => inputs.modeChanged());
   const messages = new Messages({
@@ -277,9 +280,19 @@ function registration(
   };
 }
 
-function stateAttention(store: Store, sessionId: SessionId) {
+function stateAttention(store: Store, sessionId: SessionId, betweenCalls?: () => boolean) {
   return new StateAttention(() => {
     const records = store.attentionRecords(sessionId);
+    if (betweenCalls?.() !== false)
+      records.push(
+        ...store
+          .messages(sessionId, 'queued')
+          .filter(
+            (message) =>
+              nextCallMessage(store, sessionId, parseMessageData(message.data)) &&
+              noticeIsCurrent(message, store.voice.now()),
+          ),
+      );
     return {
       count: new Set(records.map((record) => attentionIdentity(store, record))).size,
       summary: JSON.stringify({ records }),

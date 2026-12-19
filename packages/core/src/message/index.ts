@@ -9,7 +9,12 @@ export {
   noticeReadAccess,
 } from './access';
 export { noticeIsCurrent, noticeValidity } from './validity';
-export { currentCallMessage, obsoleteProgress, deliverySuppressed } from './relevance';
+export {
+  currentCallMessage,
+  nextCallMessage,
+  obsoleteProgress,
+  deliverySuppressed,
+} from './relevance';
 export { acceptRetrievedMessages } from './read';
 export { ModelHistory } from './history';
 export { MessageRouting } from './routing';

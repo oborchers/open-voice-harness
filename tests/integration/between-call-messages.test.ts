@@ -56,6 +56,7 @@ function fixture() {
   async function setting(enabled: boolean) {
     const response = await fetch(new URL('v1/settings/live', runtime.url), {
       method: 'PUT',
+      headers: { Origin: new URL(runtime.url).origin },
       body: JSON.stringify({
         adapters: { fake: { configVersion: 1, values: { betweenCallMessagesSpoken: enabled } } },
       }),
