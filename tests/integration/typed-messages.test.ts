@@ -304,7 +304,7 @@ test('typed question is answered without a call, retained after restart and rest
 });
 
 for (const client of [false, true]) {
-  test(`typed input during ${client ? 'client' : 'Responses'} delegation reaches voice context and answer uses now backchannel`, async () => {
+  test(`typed input during ${client ? 'client' : 'Responses'} delegation reaches voice context and answer stays an own assistant contribution`, async () => {
     const f = fixture({ client });
     try {
       const socket = await voice(f);
@@ -314,15 +314,7 @@ for (const client of [false, true]) {
       expect(JSON.stringify(f.lives.get(f.initial)!.received)).toContain(
         'Can you see my typed test?',
       );
-      expect(f.runtime.messages.list()).toMatchObject([
-        {
-          details: {
-            priority: 'now',
-            originId: message.id,
-            text: 'Answer: Can you see my typed test?',
-          },
-        },
-      ]);
+      expect(f.runtime.messages.list()).toEqual([]);
       const entry = f.runtime.store.conversations
         .history(f.initial)
         .find((entry) => entry.role === 'assistant');
@@ -330,7 +322,7 @@ for (const client of [false, true]) {
         origin: 'typed',
         typedMessageId: message.id,
       });
-      expect(typeof entry?.messageId).toBe('string');
+      expect(entry?.messageId).toBeUndefined();
       expect(JSON.stringify(f.lives.get(f.initial)!.received)).toContain(
         'Answer: Can you see my typed test?',
       );

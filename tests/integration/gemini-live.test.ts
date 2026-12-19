@@ -93,6 +93,7 @@ test('Gemini example profile connects through local Gemini socket, clears playba
     reads = 0;
   let audioReceived!: () => void;
   const toolResponse = Promise.withResolvers<unknown>();
+  const answerReceived = Promise.withResolvers<void>();
   const received = new Promise<void>((resolve) => {
     audioReceived = resolve;
   });
@@ -115,8 +116,17 @@ test('Gemini example profile connects through local Gemini socket, clears playba
           ws.send(new TextEncoder().encode(JSON.stringify({ setupComplete: {} })));
         const realtime = value['realtimeInput'] as { text?: string; audio?: unknown } | undefined;
         if (realtime?.text) typedReply(ws);
-        if ((value['clientContent'] as { turnComplete?: boolean } | undefined)?.turnComplete)
-          typedReply(ws);
+        const content = value['clientContent'] as
+          | { turns?: { role?: string; parts?: { text?: string }[] }[]; turnComplete?: boolean }
+          | undefined;
+        if (
+          content?.turns?.some(
+            (turn) =>
+              turn.role === 'model' && turn.parts?.some((part) => part.text === 'Datei gelesen.'),
+          )
+        )
+          answerReceived.resolve();
+        if (content?.turnComplete) typedReply(ws);
         if (realtime?.audio) audioReceived();
         if (value['toolResponse']) toolResponse.resolve(value['toolResponse']);
       },
@@ -337,32 +347,28 @@ test('Gemini example profile connects through local Gemini socket, clears playba
     expect(restoration).toHaveLength(1);
     expect(restoration[0]).toMatchObject({ clientContent: { turnComplete: false } });
     const sent = nextMessage(connection.ws, (value) => isType(value, 'injectSent'));
-    const answerAudio = nextMessage(
-      connection.ws,
-      (value) => value instanceof Blob || value instanceof ArrayBuffer,
-    );
     remote!.send(
       JSON.stringify({ serverContent: { turnComplete: true, interactionStatus: 'IDLE' } }),
     );
-    expect(await sent).toMatchObject({ mode: 'spoken' });
-    await answerAudio;
+    expect(await sent).toMatchObject({ mode: 'silent', ids: [`${withFile.id}_answer`] });
+    // injectSent observes our socket write, not receipt on the independent provider socket.
+    await answerReceived.promise;
     const batches = requests.slice(requests.indexOf(restoration[0]!) + 1).flatMap((r) =>
       r['clientContent']
         ? [
             r['clientContent'] as {
-              turns: { parts: { text: string }[] }[];
+              turns: { role: string; parts: { text: string }[] }[];
               turnComplete: boolean;
             },
           ]
         : [],
     );
     expect(batches).toHaveLength(1);
-    expect(batches[0]?.turnComplete).toBe(true);
-    const parts = batches[0]!.turns[0]!.parts;
-    const pending = parts.findIndex(({ text }) => text.includes('responsePending'));
-    const reply = parts.findIndex(({ text }) => text.includes('Datei gelesen.'));
-    expect(pending).toBe(-1);
-    expect(reply).toBeGreaterThanOrEqual(0);
+    expect(batches[0]?.turnComplete).toBe(false);
+    expect(batches[0]!.turns.map(({ role }) => role)).toEqual(['user', 'model']);
+    expect(batches[0]!.turns[1]!.parts).toEqual([{ text: 'Datei gelesen.' }]);
+    expect(JSON.stringify(batches)).not.toContain('responsePending');
+    expect(JSON.stringify(batches)).not.toContain('notify');
     remote!.send(JSON.stringify({ usageMetadata: { responseTokenCount: 100000 } }));
     await connection.closed;
     expect(runtime.store.events(0).some((e) => e.type === 'live.sessionLimit')).toBe(true);

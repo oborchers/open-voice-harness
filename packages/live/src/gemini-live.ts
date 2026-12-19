@@ -1,3 +1,4 @@
+import { geminiLiveCapabilities } from './gemini-capabilities';
 import { providerDiagnostic, type ProviderDiagnostic } from './provider-diagnostic';
 import { LiveConnectionRejected } from '@ovh/core/contracts';
 import { geminiProviderKeys } from './provider-events';
@@ -6,7 +7,6 @@ import type {
   ExternalEnvelope,
   InjectionMode,
   LiveAdapter,
-  LiveCapabilities,
   LiveConnect,
   LiveEvent,
   LiveSocketFactory,
@@ -16,7 +16,6 @@ import type {
 } from '@ovh/core/contracts';
 import { object, text } from './protocol';
 import {
-  gemini4LiveContext,
   geminiInstructionLimit,
   assertLiveInstructionLimit,
   startupInstructionBudget,
@@ -28,22 +27,7 @@ import { geminiRestoration } from './gemini-setup';
 import { GeminiSession } from './gemini-session';
 import { GeminiContext, geminiContent } from './gemini-context';
 
-export const geminiLiveCapabilities: LiveCapabilities = {
-  interruptionSources: ['provider', 'local'],
-  detectionSettings: ['startSensitivity', 'endSensitivity', 'prefixPaddingMs', 'silenceDurationMs'],
-  duplex: 'full',
-  imageInput: false,
-  toolMode: 'native',
-  protocolRevision: 'ovh.gemini.v1',
-  audio: { encoding: 'pcm16le', sampleRate: 24000, channels: 1 },
-  outputSpan: 'unknown',
-  cancel: 'unsupported',
-  resume: 'supported',
-  contextInjection: 'unacknowledged',
-  contextLimit: gemini4LiveContext,
-  contextCompression: true,
-  autoRollover: 'unsupported',
-};
+export { geminiLiveCapabilities } from './gemini-capabilities';
 
 /** Live audio, tool calls and context for one provider session. */
 export class GeminiLive implements LiveAdapter {
@@ -373,6 +357,15 @@ export class GeminiLive implements LiveAdapter {
     if (!this.session.ready) return false;
     this.busy(true);
     return this.send({ [geminiProviderKeys.realtimeInput]: { text: input.text } });
+  }
+  appendAssistant(
+    input: ExternalEnvelope | undefined,
+    answer: ExternalEnvelope,
+    reply?: ProfileText,
+  ): boolean {
+    if (!this.active) return false;
+    this.context.appendAssistant(input, answer, reply);
+    return true;
   }
   activity(speaking: boolean): void {
     if ((!this.session.ready && !this.session.renewing) || this.speaking === speaking) return;

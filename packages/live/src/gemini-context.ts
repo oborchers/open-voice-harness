@@ -4,6 +4,9 @@ import { quoted } from './protocol';
 interface Entry {
   input: ExternalEnvelope | ProfileText;
   mode: InjectionMode;
+  replyTo?: ExternalEnvelope;
+  ownAnswer?: true;
+  reply?: ProfileText;
   admit: (() => boolean) | undefined;
 }
 
@@ -73,6 +76,22 @@ export class GeminiContext {
     this.schedule();
   }
 
+  appendAssistant(
+    input: ExternalEnvelope | undefined,
+    answer: ExternalEnvelope,
+    reply?: ProfileText,
+  ): void {
+    this.queue.push({
+      input: answer,
+      ownAnswer: true,
+      ...(input ? { replyTo: input } : {}),
+      ...(reply ? { reply } : {}),
+      mode: reply ? 'spoken' : 'silent',
+      admit: undefined,
+    });
+    this.schedule();
+  }
+
   close(): void {
     this.revision++;
     this.scheduled?.();
@@ -96,13 +115,23 @@ export class GeminiContext {
     const entries = queued.filter(({ admit }) => admit?.() !== false);
     if (!entries.length) return;
     const spoken = entries.some(({ mode }) => mode === 'spoken');
-    const parts = entries.map(({ input }) => ({
-      text: typeof input === 'string' ? input : quoted(input),
-    }));
+    const turns: { role: 'user' | 'model'; parts: { text: string }[] }[] = [];
+    const add = (role: 'user' | 'model', text: string) => {
+      const previous = turns.at(-1);
+      if (previous?.role === role) previous.parts.push({ text });
+      else turns.push({ role, parts: [{ text }] });
+    };
+    for (const { input, replyTo, reply, ownAnswer } of entries) {
+      if (ownAnswer && typeof input !== 'string') {
+        if (replyTo) add('user', quoted(replyTo));
+        add('model', input.text);
+        if (reply) add('user', reply);
+      } else add('user', typeof input === 'string' ? input : quoted(input));
+    }
     const ids = entries.flatMap(({ input }) => (typeof input === 'string' ? [] : [input.id]));
     const revision = this.revision;
     if (spoken) this.busy();
-    const accepted = this.send(geminiContent(parts, spoken));
+    const accepted = this.send({ clientContent: { turns, turnComplete: spoken } });
     if (revision !== this.revision) return;
     if (accepted) this.sent(ids, spoken ? 'spoken' : 'silent');
     else {
