@@ -83,7 +83,7 @@ indexes, ordering and transactions. Task states and result rules are unchanged.
 - Request is separate from agent-task. Both tasks and messages consume requests.
 - Inbox is separate from message. It reads several domains as a view.
 - `model-history.ts` belongs to message because it handles quoted messages and validity.
-- `conversation-updates.ts` and `conversation-outcomes.ts` belong to inbox.
+- `inbox/updates.ts` and `inbox/outcomes.ts` belong to inbox.
 - `call/calls.ts` belongs to call, alongside `call/state.ts` and
   `call/connections.ts`. Other domains use `call/index.ts`.
 - Tool-call modules live in `tool-call/`. Other core domains and composition
@@ -160,7 +160,7 @@ and allow the public index to re-export Store.
 
 The former twelve Store imports in eleven modules now use consumer-owned
 structural ports. `request/ports.d.ts`, `agent-task/ports.d.ts`,
-`tool-call/ports.d.ts`, `message-ports.d.ts` and `inbox-ports.d.ts` declare only
+`tool-call/ports.d.ts`, `message-ports.d.ts` and `inbox/ports.d.ts` declare only
 the commands and queries used by their consumers. `envelope.ts` owns its
 one-method external-input port. Store satisfies these ports structurally.
 `kernel-errors.ts` owns `Conflict` and `CursorExpired`; Store and the package
@@ -270,3 +270,10 @@ For each later extraction:
 - Preserve the usage pilot's dependency direction and per-module coverage floors.
   Its helpers use contracts, evidence and arithmetic helpers, without importing
   the ledger facade or domain entry.
+
+Inbox modules live in `inbox/`. Other core owners use `inbox/index.ts`.
+The entry exposes projections, source-change and model-read rules, repository
+construction and the structural ports used by composition. Queries and read
+preferences remain private. Store retains its existing inbox and outcome
+repositories. Retrieval still marks the retrieved revision read, and history
+and detail by ID can read it again.

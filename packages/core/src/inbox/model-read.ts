@@ -1,6 +1,6 @@
-import { acceptRetrievedMessages } from './message-read';
-import type { SessionId } from './contracts';
-import type { ModelInboxReadPort } from './inbox-ports';
+import { acceptRetrievedMessages } from '../message-read';
+import type { SessionId } from '../contracts';
+import type { ModelInboxReadPort } from './ports';
 
 /** Record just the revisions provided to the model, keeping newer revisions intact. */
 export function markInboxRead(

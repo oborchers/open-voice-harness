@@ -1,7 +1,7 @@
 import { AgentTasks as DomainAgentTasks } from './agent-task';
 import { Messages as DomainMessages, askMessageForRequest } from './messages';
 import { MessageDelivery as DomainMessageDelivery } from './message-delivery';
-import { markInboxRead } from './model-inbox-read';
+import { markInboxRead } from './inbox';
 import type { AgentRuntimeStorePort, ComposedMessagePorts } from './runtime-composition-ports';
 
 /** Bind upward collaboration while keeping the public constructors unchanged. */

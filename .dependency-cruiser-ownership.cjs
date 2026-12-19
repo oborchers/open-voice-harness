@@ -64,17 +64,7 @@ const coreOwnership = [
     name: 'inbox',
     rank: 7,
     folders: ['inbox'],
-    files: [
-      'conversation-outcomes.ts',
-      'conversation-updates.ts',
-      'inbox-preferences.ts',
-      'inbox-queries.ts',
-      'inbox-rows.ts',
-      'model-inbox-read.ts',
-      'operator-inbox.ts',
-      'project-inbox.ts',
-      'inbox-ports.d.ts',
-    ],
+    files: [],
   },
   {
     name: 'composition',

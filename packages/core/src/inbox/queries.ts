@@ -1,6 +1,6 @@
-import type { InboxReadFilter, MessageId, SessionId } from './contracts';
-import { noticeReadAccess } from './message-access';
-import { readPredicate } from './inbox-preferences';
+import type { InboxReadFilter, MessageId, SessionId } from '../contracts';
+import { noticeReadAccess } from '../message-access';
+import { readPredicate } from './preferences';
 
 export type InboxLookup = {
   folder: string;

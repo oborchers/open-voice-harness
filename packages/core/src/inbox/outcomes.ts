@@ -1,4 +1,4 @@
-import type { CallId, DatabasePort, SessionId, TaskId } from './contracts';
+import type { CallId, DatabasePort, SessionId, TaskId } from '../contracts';
 
 type OutcomeState = 'completed' | 'failed' | 'cancelled' | 'unknown';
 type Period = 'sinceCallEnd' | 'earlier' | 'unclassified';
