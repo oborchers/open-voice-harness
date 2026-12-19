@@ -79,7 +79,7 @@ export class GeminiContext {
     this.queue.push({
       input: answer,
       replyTo: input,
-      reply,
+      ...(reply ? { reply } : {}),
       mode: reply ? 'spoken' : 'silent',
       admit: undefined,
     });

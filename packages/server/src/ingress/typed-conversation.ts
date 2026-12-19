@@ -294,7 +294,7 @@ export class TypedConversation {
     instructions: ReturnType<typeof profileText>,
     route: AcceptedRoute,
   ): Promise<void> {
-    const { store, session } = this.options;
+    const { store } = this.options;
     const message = store.typed.get(id)!;
     if (this.closed || message.state !== 'queued') return;
     const active = { message, abort: new AbortController(), inject: false };

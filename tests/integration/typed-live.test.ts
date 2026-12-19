@@ -107,8 +107,8 @@ base_url="http://127.0.0.1:1"
       const commentary = peer.requests.filter(
         (value) => value['type'] === 'session.commentary.append',
       );
-      expect(thinking).toEqual([]);
-      expect(JSON.stringify(commentary)).toContain('I received your typed test and image.');
+      expect(commentary).toEqual([]);
+      expect(JSON.stringify(thinking)).toContain('I received your typed test and image.');
       expect(
         [...thinking, ...commentary].every((value) => fitsAppend(String(value['content']))),
       ).toBe(true);
@@ -214,7 +214,7 @@ base_url="http://127.0.0.1:1"
       expect(inputs).toHaveLength(1);
       expect(JSON.stringify(peer.requests)).not.toContain(btoa('backend-only-binary'));
       expect(inputs[0]!.attachments![0]!.data).toBe(btoa('backend-only-binary'));
-      expect(runtime.messages.list()[0]!.details.priority).toBe('now');
+      expect(runtime.messages.list()).toEqual([]);
       expect(
         runtime.store.conversations
           .history(session)

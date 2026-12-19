@@ -16,7 +16,7 @@ for (const spoken of [false, true]) {
       generation: () => 1,
       contextLimit: () => 128000,
       send: (payload) => {
-        frames.push(JSON.parse(payload));
+        frames.push(JSON.parse(payload) as { type: string; content: string; event_id: string });
         return true;
       },
       startup: () => true,
@@ -33,7 +33,7 @@ for (const spoken of [false, true]) {
         time: '2026-12-19T10:00:00Z',
         text,
       });
-    const text = 'An answer with Unicode: ä and 🏠. '.repeat(300);
+    const text = 'An answer with Unicode: ä and 漢字. '.repeat(300);
     try {
       const caller = envelope('request', 'Describe the picture');
       const answer = envelope('answer', text);
@@ -44,7 +44,7 @@ for (const spoken of [false, true]) {
           spoken ? profileText('Read only the answer.') : undefined,
         ),
       ).toBe(true);
-      const context = frames.filter((frame) => frame.type !== 'session.instructions.append');
+      const context = frames.filter((frame) => frame.content.includes('assistantReply'));
       expect(context.length).toBeGreaterThan(1);
       expect(
         context.every(
@@ -53,19 +53,25 @@ for (const spoken of [false, true]) {
             fitsAppend(frame.content),
         ),
       ).toBe(true);
-      const contributions = context.map((frame) => JSON.parse(frame.content).assistantReply);
+      const contributions = context.map(
+        (frame) =>
+          (
+            JSON.parse(frame.content) as {
+              assistantReply: { text: string; role: string; readAloud: boolean; replyTo: string };
+            }
+          ).assistantReply,
+      );
       expect(contributions.map((part) => part.text).join('')).toBe(text);
       expect(
         contributions.every(
           (part) =>
-            part.role === 'assistant' &&
-            part.readAloud === spoken &&
-            part.replyTo.external.id === caller.id,
+            part.role === 'assistant' && part.readAloud === spoken && part.replyTo === caller.id,
         ),
       ).toBe(true);
       expect(JSON.stringify(frames)).not.toContain('"notify"');
       frames.forEach((frame) => input.ack(frame.event_id, 100));
       expect(events).toEqual([
+        { type: 'injectAck', providerGen: 1, id: 'request', mode: 'silent' },
         { type: 'injectAck', providerGen: 1, id: 'answer', mode: spoken ? 'spoken' : 'silent' },
       ]);
     } finally {

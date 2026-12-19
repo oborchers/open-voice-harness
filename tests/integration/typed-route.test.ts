@@ -6,6 +6,7 @@ import { conversationId } from '@ovh/core';
 import type {
   CallStatus,
   ConversationAttachment,
+  LiveSettings,
   ModelStep,
   ModelTurn,
   TypedMessage,
@@ -13,7 +14,7 @@ import type {
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { client, provider } from './live-tool-helper';
 
-function fixture(mode = 'responses', echoPending = false, spoken = false) {
+function fixture(mode = 'responses', echoPending = false, readAloud = false) {
   const root = mkdtempSync(join(tmpdir(), 'ovh-typed-route-'));
   const home = join(root, 'home');
   mkdirSync(home);
@@ -30,7 +31,7 @@ adapter="gpt-live"
 model="gpt-live-1.1"
 voice="nuri"
 responsesModel="test-backend"
-typedResponseSpoken=${spoken}
+typedResponseSpoken=${readAloud}
 transport="websocket"
 delegation="${mode}"
 [profile.dispatcher]
@@ -234,20 +235,29 @@ for (const mode of ['responses', 'client']) {
         });
         expect(f.spoken).toEqual([]);
         const thinking = appends().filter((frame) => frame['type'] === 'session.thinking.append');
-        const contributions = thinking.map(
-          (frame) =>
-            JSON.parse(String(frame['content'])) as {
-              assistantReply: {
-                role: string;
-                text: string;
-                replyTo: { external: { text: string } };
-              };
-            },
-        );
+        const contributions = thinking
+          .filter((frame) => String(frame['content']).includes('assistantReply'))
+          .map(
+            (frame) =>
+              JSON.parse(String(frame['content'])) as {
+                assistantReply: {
+                  role: string;
+                  text: string;
+                  replyTo: string;
+                };
+              },
+          );
         expect(contributions).toHaveLength(1);
         expect(contributions[0]!.assistantReply.role).toBe('assistant');
         expect(contributions[0]!.assistantReply.text).toBe('Long answer');
-        expect(JSON.parse(contributions[0]!.assistantReply.replyTo.external.text)).toEqual({
+        expect(
+          JSON.parse(
+            String(
+              (JSON.parse(String(thinking[0]!['content'])) as { external: { text: string } })
+                .external.text,
+            ),
+          ),
+        ).toEqual({
           text: caption,
           attachments: [{ kind: 'image', name: 'image.png', mediaType: 'image/png' }],
         });
@@ -283,10 +293,8 @@ test('read-aloud setting is published generically and changes own answer deliver
   const f = fixture('responses', false, true);
   try {
     await f.call();
-    const settings = await (await f.request('/v1/settings/live')).json();
-    const adapter = settings.adapters.find(
-      (value: { descriptor: { id: string } }) => value.descriptor.id === 'gpt-live',
-    );
+    const settings = (await (await f.request('/v1/settings/live')).json()) as LiveSettings;
+    const adapter = settings.adapters.find((value) => value.descriptor.id === 'gpt-live')!;
     expect(
       adapter.descriptor.settings.find(
         (field: { key: string }) => field.key === 'typedResponseSpoken',
@@ -304,10 +312,35 @@ test('read-aloud setting is published generically and changes own answer deliver
     await f.started;
     f.release();
     await f.settled(first.id);
+    f.voice.receive({
+      type: 'session.output_transcript.delta',
+      delta: 'Long ',
+      start_ms: 0,
+      end_ms: 100,
+    });
+    f.voice.receive({
+      type: 'session.output_transcript.delta',
+      delta: 'answer',
+      start_ms: 100,
+      end_ms: 200,
+    });
+    const session = f.runtime.store.events(0)[0]!.sessionId;
+    const answers = f.runtime.store.conversations
+      .history(session)
+      .filter((entry) => entry.role === 'assistant');
+    expect(answers.map((entry) => entry.text)).toEqual(['Long answer']);
+    expect(
+      f.runtime.store.events(0).filter((event) => event.type === 'live.transcript'),
+    ).toHaveLength(2);
+
     expect(
       f.voice.requests
         .filter((frame) => frame['type'] === 'session.commentary.append')
-        .map((frame) => JSON.parse(String(frame['content'])).assistantReply.text),
+        .map(
+          (frame) =>
+            (JSON.parse(String(frame['content'])) as { assistantReply: { text: string } })
+              .assistantReply.text,
+        ),
     ).toEqual(['Long answer']);
     expect(
       f.voice.requests.some(
@@ -316,8 +349,12 @@ test('read-aloud setting is published generically and changes own answer deliver
           String(frame['content']).includes('without a sender'),
       ),
     ).toBe(true);
-    const changed = await f.request('/v1/settings/live', {
-      adapters: { 'gpt-live': { configVersion: 1, values: { typedResponseSpoken: false } } },
+    const changed = await fetch(new URL('/v1/settings/live?catalog=false', f.runtime.url), {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        adapters: { 'gpt-live': { configVersion: 1, values: { typedResponseSpoken: false } } },
+      }),
     });
     expect(changed.status).toBe(200);
     const before = f.voice.requests.length;

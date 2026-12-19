@@ -40,7 +40,6 @@ an entry read. Personal read status never restricts model access to a valid noti
 | Stop speech from a button | No model speech | Unsupported | There is no model audio to stop. |
 | How tools run | None | None | |
 | Provider-run tools | None | None | |
-| Own text-model answers | [Thinking and commentary appends][openai-context] | GPT-Live 1 and 1.1 on WebSocket and WebRTC receive `assistantReply` context, separate from external notices. `typedResponseSpoken` defaults to false. | There is no mid-call assistant-role item command on this endpoint. Thinking appends request context only; commentary plus a read-aloud instruction requests speech. The provider may repeat any appended context. Checked 2026-12-19. |
 | Context updates | Keep envelopes in memory | Unacknowledged | No remote peer to acknowledge delivery. |
 | Context window | None | None | |
 | Context message size | No wire packet | No practical cap | The test adapter stores context in memory. |
@@ -73,6 +72,7 @@ an entry read. Personal read status never restricts model access to a valid noti
 | Responses function rules | [Optional strict mode and tool selection][openai-create] | Optional strict mode and tool selection | Strict mode uses the supported schema projection. All calls still use the local argument validator. |
 | Client tool catalog | [The application supplies the tools][openai-tools] | Profile tools and optional read-only mode | Writes and unknown effects require an explicit profile grant before the tool gate runs. |
 | Reload MCP tools | [Live tool list replacement][openai-tools] | WebSocket and WebRTC replace Responses declarations through `session.update`. Client delegation updates the catalog for its next dispatcher request. | The provider acknowledges the update before Responses validation. Another explicit reload can retry an unconfirmed update. |
+| Own text-model answers | [Thinking and commentary appends][openai-context] | GPT-Live 1 and 1.1 on WebSocket and WebRTC receive `assistantReply` context, separate from external notices. `typedResponseSpoken` defaults to false. | There is no mid-call assistant-role item command on this endpoint. Thinking appends request context only; commentary plus a read-aloud instruction requests speech. The provider may repeat any appended context. Checked 2026-12-19. |
 | Context updates | [Acknowledged][openai-context] | Acknowledged | |
 | Context window | [128000 tokens by default][openai-context] | 128000 tokens | Profile can set an explicit context limit. |
 | Context display | [Latest context usage ratio][openai-context-usage] | Last measured share on GPT-Live 1 and 1.1 | WebSocket and WebRTC sideband use the provider ratio against the documented 128000-token model window. The receipt time identifies the latest available measurement. |
@@ -206,6 +206,7 @@ end of that answer.
 | Cancel a pending tool | [Cancel by tool call ID][gemini-cancel] | Cancel by tool call ID | Other pending calls can still finish. |
 | Reload MCP tools | [Context updates](https://aistudio.google.com/docs/live-api/session-management#context-updates) | Gemini 4 Live sends `contextUpdate.tools` on the open WebSocket. Other Gemini models receive new direct declarations at the next setup. | Updates are ordered and have no separate acknowledgment. Another explicit reload can resend the unconfirmed catalog. |
 | Provider-run tools | [Google Search][gemini-tools] | None | Gap: The integration has no path for provider-run tools. |
+| Own text-model answers | [Client history updates][gemini-client-content] with [model roles][gemini-content-role] | gemini-4-live on WebSocket receives a `model` turn after attributed caller text. `typedResponseSpoken` defaults to false. | Context only uses `turnComplete: false`. Read-aloud adds an explicit instruction and completes the turn. No provider acceptance acknowledgement. |
 | Context updates | [Client content updates][gemini-wire] | Unacknowledged | Silent updates wait for an idle turn. Sending the update gives OVH no confirmation that Gemini used it. |
 | Context window | [Gemini Live context and session limits][gemini-resume] | 131072 tokens | The limit applies to Gemini 4 Live. Connection lifetime is a separate limit. |
 | Context display | [Prompt token count][gemini-wire] | Estimated share on Gemini 4 Live over WebSocket | OVH divides the latest reported prompt size by the documented input limit. Other model IDs show an unavailable value until their limits are documented. |

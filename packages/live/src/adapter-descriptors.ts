@@ -1,3 +1,4 @@
+import { typedResponseSpoken } from './adapter-settings';
 import { responsesEfforts, responsesModels } from './responses-models';
 import { gptInstructionLimit } from './instruction-budget';
 import { gptAppendTokens } from './gpt-injection';
@@ -151,16 +152,6 @@ const costLimit: Field = {
   unlimitedAtZero: true,
   minimum: 0,
   unit: 'USD',
-};
-
-const typedResponseSpoken: LiveAdapterDescriptor['settings'][number] = {
-  key: 'typedResponseSpoken',
-  label: 'Read text-model answers aloud',
-  description:
-    'Read answers from the separate text model during a call. Off keeps them in text and voice context only.',
-  kind: 'boolean',
-  writable: 'browser',
-  default: false,
 };
 
 export const fakeDescriptor: LiveAdapterDescriptor & { id: 'fake' } = {

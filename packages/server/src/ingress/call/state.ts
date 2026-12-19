@@ -1,3 +1,4 @@
+import { TypedReplyEcho } from '../typed-reply-echo';
 import type { Store } from '@ovh/core';
 import type {
   HearingCapture,
@@ -51,6 +52,7 @@ export interface RelayOptions {
 
 /** One live state object for the coordinator and its synchronous call handlers. */
 export class CallState {
+  readonly typedReplyEcho = new TypedReplyEcho();
   session!: Session;
   started = false;
   active = false;

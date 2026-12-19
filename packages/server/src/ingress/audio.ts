@@ -14,6 +14,7 @@ import {
   connectionSignal,
   recordPlaybackControl,
   VoiceReadyWaiters,
+  rememberTranscript,
 } from './relay-output';
 import { RecoveryBuffer } from './recovery-buffer';
 import { VoiceRefresh } from './voice-refresh';
@@ -171,6 +172,10 @@ export class VoiceRelay implements AudioRelay {
   }
   describeCall = (owner: string) =>
     this.guard.describe(owner, this.voiceStatus.state, this.away.reloadRemainingMs);
+  expectTypedReply(text: string): void {
+    for (const fragment of this.state.typedReplyEcho.expect(text, this.state.session.providerGen))
+      rememberTranscript(this.options.store, this.state.session.id, fragment);
+  }
   typedActivity(userInput: boolean): void {
     this.guard.activity(userInput);
   }

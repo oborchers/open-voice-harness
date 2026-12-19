@@ -49,5 +49,11 @@ export function typedReply(
     text: answer,
   });
   const reply = options.spokenReply?.();
-  live.appendAssistant(input, response, reply ? profileText(reply) : undefined);
+  if (reply) options.audio().expectTypedReply(answer);
+  try {
+    live.appendAssistant(input, response, reply ? profileText(reply) : undefined);
+  } catch {
+    // The text answer is complete even if its optional Live context could not be sent.
+    store.recordEvent(session, 'conversation.reply_context_failed', { typedMessageId: message.id });
+  }
 }
