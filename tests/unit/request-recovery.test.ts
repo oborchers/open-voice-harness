@@ -46,7 +46,7 @@ test('reconstruction expires abandoned built-in permissions while preserving res
       data: { answer: { requestId: builtin.requestId, outcome: 'timeout' } },
     });
     expect(h.store.openRequests(sessionId).map(({ id }) => id)).toEqual([backend.requestId]);
-    await expect(
+    expect(
       resumed.answer({ requestId: builtin.requestId, outcome: 'answered', optionId: 'allow' }),
     ).rejects.toThrow('Request is not open');
     resumed.restore(backend, callback);
