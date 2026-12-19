@@ -273,7 +273,7 @@ async function checkModel(
       return {
         status: 'FAIL',
         message:
-          definition.modelMetadata?.(model).rejectionMessage ??
+          definition.modelMetadata?.(model).unlistedMessage ??
           'Provider accepted the API key and did not list the configured Live model. Choose an available model in Live settings or the profile.',
       };
     return {

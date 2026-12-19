@@ -155,7 +155,7 @@ function catalogIssues(
 ): string[] {
   if (typeof model !== 'string' || catalog?.status !== 'ready' || catalog.models.includes(model))
     return [];
-  const message = definition.modelMetadata?.(model).rejectionMessage;
+  const message = definition.modelMetadata?.(model).unlistedMessage;
   return message ? [message] : [];
 }
 

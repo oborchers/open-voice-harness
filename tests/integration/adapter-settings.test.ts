@@ -354,7 +354,7 @@ api_key="env:OVH_GEMINI_CATALOG_FIXTURE"
     const gptBlock = result.adapters.find(({ descriptor }) => descriptor.id === 'gpt-live')!;
     expect(gptBlock.values.model).toBe('gpt-live-1.2');
     expect(gptBlock.issues).toContain(
-      'OpenAI rejected the call. Check Settings > API keys. If your account has no access to GPT-Live 1.2, select GPT-Live 1.1 in Settings > Models.',
+      'Your account does not list GPT-Live 1.2. Select GPT-Live 1.1 in Settings > Models.',
     );
     expect(options(result, 'gemini-live')).toEqual(['gemini-future-live']);
     expect(calls.filter((name) => name === 'OVH_GPT_CATALOG_FIXTURE')).toHaveLength(1);

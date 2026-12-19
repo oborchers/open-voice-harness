@@ -173,6 +173,7 @@ export interface LiveSetupDefaults {
 export interface LiveModelMetadata {
   pricing?: { usdPerMinute: number; version: string; source?: string };
   rejectionMessage?: string;
+  unlistedMessage?: string;
   /** Used only when creating an unconfigured profile after a successful catalog read. */
   initialFallback?: { model: string; warning: string };
 }

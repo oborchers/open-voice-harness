@@ -63,7 +63,7 @@ function requireListedModel(models: string[], definition: RegisteredLiveAdapter,
     throw new SetupFailure(
       'live_model_unavailable',
       422,
-      definition.modelMetadata?.(model).rejectionMessage ??
+      definition.modelMetadata?.(model).unlistedMessage ??
         'The provider did not list the configured Live model',
     );
 }

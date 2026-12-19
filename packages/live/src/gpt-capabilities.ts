@@ -44,6 +44,8 @@ export function gptModelMetadata(model: string): LiveModelMetadata {
     ...(model === 'gpt-live-1.2'
       ? {
           rejectionMessage: gptCallRejectedMessage,
+          unlistedMessage:
+            'Your account does not list GPT-Live 1.2. Select GPT-Live 1.1 in Settings > Models.',
           initialFallback: {
             model: 'gpt-live-1.1',
             warning:

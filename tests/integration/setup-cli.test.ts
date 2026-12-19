@@ -402,7 +402,7 @@ api_key="secret:fixture"
     expectFailure(await doctor(options), message);
   }
   response = () => Response.json({ data: [{ id: 'gpt-live-1.1' }] });
-  expectFailure(await doctor(options), 'select GPT-Live 1.1');
+  expectFailure(await doctor(options), 'Select GPT-Live 1.1');
   response = () => Response.json(listed);
   const settings = settingsPath(path, path, 'default');
   mkdirSync(join(path, 'state/settings'), { recursive: true });
