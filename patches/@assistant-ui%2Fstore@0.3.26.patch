@@ -1,0 +1,339 @@
+diff --git a/dist/utils/thread-viewport-auto-scroll.js b/dist/utils/thread-viewport-auto-scroll.js
+index b492b315f4c9f9955315f8aff5da73b3276a40aa..eae700707c06c85467614f730bfb2a93b9ddad7d 100644
+--- a/dist/utils/thread-viewport-auto-scroll.js
++++ b/dist/utils/thread-viewport-auto-scroll.js
+@@ -40,6 +40,10 @@ const createThreadViewportAutoScroll = (input) => {
+ 	let scrolledSincePause = false;
+ 	let upwardInput = false;
+ 	let upwardInputFrame = null;
++	let readerLeft = false;
++	let readerDownInput = false;
++	let touchUpDistance = 0;
++	let touchStartScrollTop = 0;
+ 	let lastTouchY = null;
+ 	let contentInset = 0;
+ 	let directContentInset = 0;
+@@ -54,6 +58,17 @@ const createThreadViewportAutoScroll = (input) => {
+ 	const anchor = createThreadViewportAnchor();
+ 	let prependFollowSuppressed = false;
+ 	let atNativeBottom = true;
++  // Optional geometry diagnostics, enabled by a viewport test harness.
++  const trace = (trigger) => {
++    if (!element?.hasAttribute("data-aui-scroll-trace")) return;
++    element.dispatchEvent(new CustomEvent("aui-scroll-state", { bubbles: true, detail: {
++      trigger, time: performance.now(), scrollTop: element.scrollTop,
++      scrollHeight: element.scrollHeight, clientHeight: element.clientHeight,
++      lastScrollTop, lastScrollHeight, followBottom, readerLeft, readerDownInput, touchUpDistance, touchStartScrollTop,
++      lastTouchY, intent, frame,
++    }}));
++  };
++
+ 	const setAtBottom = (value) => {
+ 		if (value === isAtBottom) return;
+ 		isAtBottom = value;
+@@ -82,6 +97,10 @@ const createThreadViewportAutoScroll = (input) => {
+ 	};
+ 	const scrollToBottom = (behavior = "auto") => {
+ 		if (!element) return;
++		trace("scroll-to-bottom");
++		readerLeft = false;
++		readerDownInput = false;
++		touchUpDistance = 0;
+ 		followBottom = true;
+ 		followPaused = false;
+ 		scrolledSincePause = false;
+@@ -106,17 +125,25 @@ const createThreadViewportAutoScroll = (input) => {
+ 			scrollToBottom(behavior);
+ 		});
+ 	};
++  const scrolledUpFromLastPosition = () => {
++    if (!element) return false;
++    return element.scrollHeight >= lastScrollHeight &&
++      element.scrollTop < Math.min(lastScrollTop, Math.max(0, lastScrollHeight - element.clientHeight));
++  };
++
+ 	const handleScroll = ({ preserveFollow = false, insetShrank = false, userScroll = false } = {}) => {
+ 		if (!element) return;
+ 		anchor.releaseIfScrolled(element);
+ 		const { autoScroll, holdFollow } = input.getOptions();
+ 		atNativeBottom = isViewportAtBottom(element);
+ 		if (atNativeBottom) prependFollowSuppressed = false;
+-		const newIsAtBottom = isViewportAtBottom(element, contentInset);
++    const physicallyAtBottom = isViewportAtBottom(element, contentInset);
++    if (readerLeft && readerDownInput && physicallyAtBottom && element.scrollTop > lastScrollTop) readerLeft = false;
++    if (readerLeft) followBottom = false;
++    const newIsAtBottom = !readerLeft && physicallyAtBottom;
+ 		const clientHeight = element.clientHeight;
+ 		const clampTarget = Math.max(0, lastScrollHeight - clientHeight);
+-		const clampedScrollTop = Math.min(lastScrollTop, clampTarget);
+-		const scrolledUp = element.scrollTop < clampedScrollTop && element.scrollHeight >= lastScrollHeight;
++		const scrolledUp = scrolledUpFromLastPosition();
+ 		const escapedClamp = userScroll && element.scrollHeight >= lastScrollHeight && element.scrollTop < lastScrollTop && element.scrollTop > clampTarget;
+ 		const scrolledAway = scrolledUp || escapedClamp;
+ 		if (!holdFollow && !newIsAtBottom && (!autoScroll || !preserveFollow && intent === null && !followPaused && (scrolledAway || insetShrank))) followBottom = false;
+@@ -138,9 +165,20 @@ const createThreadViewportAutoScroll = (input) => {
+ 		lastScrollTop = element.scrollTop;
+ 		lastScrollHeight = element.scrollHeight;
+ 		anchor.measure(element);
++		trace("scroll-state");
+ 	};
+-	const onScroll = () => handleScroll({ userScroll: upwardInput });
++  const onScroll = () => {
++    trace("native-scroll");
++    handleScroll({ userScroll: upwardInput });
++  };
++
++  const reconcilePendingScroll = () => {
++    if (scrolledUpFromLastPosition()) handleScroll();
++  };
+ 	const followGrowth = () => {
++		reconcilePendingScroll();
++		trace("growth");
++		if (readerLeft) { anchor.restoreOnGrowth(element); return; }
+ 		if (frame !== null) return;
+ 		const { autoScroll, holdFollow } = input.getOptions();
+ 		if (intent && holdFollow) intent = null;
+@@ -192,25 +230,58 @@ const createThreadViewportAutoScroll = (input) => {
+ 	};
+ 	const noteScrollGesture = (event) => {
+ 		let upward = false;
++		let downward = false;
++		let upwardPixels = 0;
++		let downwardPixels = 0;
+ 		if (event.type === "keydown") {
+ 			const keyEvent = event;
+ 			if (!SCROLL_KEYS.has(keyEvent.key)) return;
+ 			if (event.target?.closest?.(TEXT_ENTRY_SELECTOR)) return;
+ 			upward = isUpwardKey(keyEvent);
++      downward = !upward;
+ 		} else if (event.type === "pointerdown") {
+ 			if (event.target !== element) return;
+-		} else if (event.type === "wheel") upward = event.deltaY < 0;
++      downward = true;
++		} else if (event.type === "wheel") {
++      upward = event.deltaY < 0;
++      downward = event.deltaY > 0;
++    }
+ 		else if (event.type === "touchmove") {
+ 			const y = touchY(event);
+-			upward = y !== null && lastTouchY !== null && y > lastTouchY;
++			upwardPixels = y !== null && lastTouchY !== null ? Math.max(0, y - lastTouchY) : 0;
++      downward = y !== null && lastTouchY !== null && y < lastTouchY;
++      downwardPixels = y !== null && lastTouchY !== null ? Math.max(0, lastTouchY - y) : 0;
++      upward = upwardPixels > 0;
+ 			lastTouchY = y;
+ 		}
+-		if (upward && !nestedScrollerTakesUpward(event.target)) noteUpwardInput();
+-		else clearUpwardInput();
++		if (upward && !nestedScrollerTakesUpward(event.target)) {
++      readerDownInput = false;
++      noteUpwardInput();
++      if (event.type === "touchmove") {
++        touchUpDistance += upwardPixels;
++        if (touchUpDistance >= 10 && touchStartScrollTop > 0 && !readerLeft) {
++          readerLeft = true;
++          followBottom = false;
++          intent = null;
++          cancelFrame();
++          lastScrollTop = element?.scrollTop ?? lastScrollTop;
++          setAtBottom(false);
++        }
++      }
++    } else {
++      if (event.type === "touchmove") touchUpDistance = Math.max(0, touchUpDistance - downwardPixels);
++      readerDownInput = downward;
++      clearUpwardInput();
++    }
++    trace(event.type);
+ 		scrolledSincePause = true;
+ 	};
+ 	const noteTouchStart = (event) => {
+ 		lastTouchY = touchY(event);
++		touchUpDistance = 0;
++		touchStartScrollTop = element?.scrollTop ?? 0;
++		readerDownInput = false;
++		trace("touchstart");
+ 	};
+ 	const checkInitialize = () => {
+ 		if (!hasMessages) {
+@@ -318,6 +389,8 @@ const createThreadViewportAutoScroll = (input) => {
+ 		},
+ 		scrollToBottom,
+ 		messagesPrepended: (previousFirstMessageId) => {
++			reconcilePendingScroll();
++			trace("prepend");
+ 			if (!element || input.getOptions().autoScroll && followBottom && !followPaused && atNativeBottom || intent !== null) return;
+ 			anchor.restoreAfterPrepend(element, previousFirstMessageId, lastScrollHeight, lastScrollTop);
+ 			atNativeBottom = isViewportAtBottom(element);
+diff --git a/src/utils/thread-viewport-auto-scroll.ts b/src/utils/thread-viewport-auto-scroll.ts
+index 424ed0ce37750b379610730787fb7d7ea577bb7d..5203706085a4f956503f6260fe86230b37810731 100644
+--- a/src/utils/thread-viewport-auto-scroll.ts
++++ b/src/utils/thread-viewport-auto-scroll.ts
+@@ -82,6 +82,10 @@ export const createThreadViewportAutoScroll = (input: {
+   let scrolledSincePause = false;
+   let upwardInput = false;
+   let upwardInputFrame: number | null = null;
++  let readerLeft = false;
++  let readerDownInput = false;
++  let touchUpDistance = 0;
++  let touchStartScrollTop = 0;
+   let lastTouchY: number | null = null;
+   let contentInset = 0;
+   let directContentInset = 0;
+@@ -100,6 +104,17 @@ export const createThreadViewportAutoScroll = (input: {
+   let prependFollowSuppressed = false;
+   let atNativeBottom = true;
+ 
++  // Optional geometry diagnostics, enabled by a viewport test harness.
++  const trace = (trigger: string) => {
++    if (!element?.hasAttribute("data-aui-scroll-trace")) return;
++    element.dispatchEvent(new CustomEvent("aui-scroll-state", { bubbles: true, detail: {
++      trigger, time: performance.now(), scrollTop: element.scrollTop,
++      scrollHeight: element.scrollHeight, clientHeight: element.clientHeight,
++      lastScrollTop, lastScrollHeight, followBottom, readerLeft, readerDownInput, touchUpDistance, touchStartScrollTop,
++      lastTouchY, intent, frame,
++    }}));
++  };
++
+   const setAtBottom = (value: boolean) => {
+     if (value === isAtBottom) return;
+     isAtBottom = value;
+@@ -134,6 +149,10 @@ export const createThreadViewportAutoScroll = (input: {
+ 
+   const scrollToBottom = (behavior: ScrollBehavior = "auto") => {
+     if (!element) return;
++    trace("scroll-to-bottom");
++    readerLeft = false;
++    readerDownInput = false;
++    touchUpDistance = 0;
+     followBottom = true;
+     followPaused = false;
+     scrolledSincePause = false;
+@@ -158,6 +177,12 @@ export const createThreadViewportAutoScroll = (input: {
+     });
+   };
+ 
++  const scrolledUpFromLastPosition = () => {
++    if (!element) return false;
++    return element.scrollHeight >= lastScrollHeight &&
++      element.scrollTop < Math.min(lastScrollTop, Math.max(0, lastScrollHeight - element.clientHeight));
++  };
++
+   const handleScroll = ({
+     preserveFollow = false,
+     insetShrank = false,
+@@ -174,13 +199,13 @@ export const createThreadViewportAutoScroll = (input: {
+     const { autoScroll, holdFollow } = input.getOptions();
+     atNativeBottom = isViewportAtBottom(element);
+     if (atNativeBottom) prependFollowSuppressed = false;
+-    const newIsAtBottom = isViewportAtBottom(element, contentInset);
++    const physicallyAtBottom = isViewportAtBottom(element, contentInset);
++    if (readerLeft && readerDownInput && physicallyAtBottom && element.scrollTop > lastScrollTop) readerLeft = false;
++    if (readerLeft) followBottom = false;
++    const newIsAtBottom = !readerLeft && physicallyAtBottom;
+     const clientHeight = element.clientHeight;
+     const clampTarget = Math.max(0, lastScrollHeight - clientHeight);
+-    const clampedScrollTop = Math.min(lastScrollTop, clampTarget);
+-    const scrolledUp =
+-      element.scrollTop < clampedScrollTop &&
+-      element.scrollHeight >= lastScrollHeight;
++    const scrolledUp = scrolledUpFromLastPosition();
+     // A browser clamp lands at the bottom, which `newIsAtBottom` excludes, so a stop
+     // above `clampTarget` after upward input is a reader scroll-up.
+     const escapedClamp =
+@@ -221,11 +246,22 @@ export const createThreadViewportAutoScroll = (input: {
+     lastScrollTop = element.scrollTop;
+     lastScrollHeight = element.scrollHeight;
+     anchor.measure(element);
++    trace("scroll-state");
+   };
+ 
+-  const onScroll = () => handleScroll({ userScroll: upwardInput });
++  const onScroll = () => {
++    trace("native-scroll");
++    handleScroll({ userScroll: upwardInput });
++  };
++
++  const reconcilePendingScroll = () => {
++    if (scrolledUpFromLastPosition()) handleScroll();
++  };
+ 
+   const followGrowth = () => {
++    reconcilePendingScroll();
++    trace("growth");
++    if (readerLeft) { anchor.restoreOnGrowth(element); return; }
+     if (frame !== null) return;
+     const { autoScroll, holdFollow } = input.getOptions();
+     if (intent && holdFollow) {
+@@ -314,28 +350,59 @@ export const createThreadViewportAutoScroll = (input: {
+ 
+   const noteScrollGesture = (event: Event) => {
+     let upward = false;
++    let downward = false;
++    let upwardPixels = 0;
++    let downwardPixels = 0;
+     if (event.type === "keydown") {
+       const keyEvent = event as KeyboardEvent;
+       if (!SCROLL_KEYS.has(keyEvent.key)) return;
+       if ((event.target as Element | null)?.closest?.(TEXT_ENTRY_SELECTOR))
+         return;
+       upward = isUpwardKey(keyEvent);
++      downward = !upward;
+     } else if (event.type === "pointerdown") {
+       if (event.target !== element) return;
++      downward = true;
+     } else if (event.type === "wheel") {
+       upward = (event as WheelEvent).deltaY < 0;
++      downward = (event as WheelEvent).deltaY > 0;
+     } else if (event.type === "touchmove") {
+       const y = touchY(event);
+-      upward = y !== null && lastTouchY !== null && y > lastTouchY;
++      upwardPixels = y !== null && lastTouchY !== null ? Math.max(0, y - lastTouchY) : 0;
++      downward = y !== null && lastTouchY !== null && y < lastTouchY;
++      downwardPixels = y !== null && lastTouchY !== null ? Math.max(0, lastTouchY - y) : 0;
++      upward = upwardPixels > 0;
+       lastTouchY = y;
+     }
+-    if (upward && !nestedScrollerTakesUpward(event.target)) noteUpwardInput();
+-    else clearUpwardInput();
++    if (upward && !nestedScrollerTakesUpward(event.target)) {
++      readerDownInput = false;
++      noteUpwardInput();
++      if (event.type === "touchmove") {
++        touchUpDistance += upwardPixels;
++        if (touchUpDistance >= 10 && touchStartScrollTop > 0 && !readerLeft) {
++          readerLeft = true;
++          followBottom = false;
++          intent = null;
++          cancelFrame();
++          lastScrollTop = element?.scrollTop ?? lastScrollTop;
++          setAtBottom(false);
++        }
++      }
++    } else {
++      if (event.type === "touchmove") touchUpDistance = Math.max(0, touchUpDistance - downwardPixels);
++      readerDownInput = downward;
++      clearUpwardInput();
++    }
++    trace(event.type);
+     scrolledSincePause = true;
+   };
+ 
+   const noteTouchStart = (event: Event) => {
+     lastTouchY = touchY(event);
++    touchUpDistance = 0;
++    touchStartScrollTop = element?.scrollTop ?? 0;
++    readerDownInput = false;
++    trace("touchstart");
+   };
+ 
+   const checkInitialize = () => {
+@@ -451,6 +518,8 @@ export const createThreadViewportAutoScroll = (input: {
+     },
+     scrollToBottom,
+     messagesPrepended: (previousFirstMessageId) => {
++      reconcilePendingScroll();
++      trace("prepend");
+       if (
+         !element ||
+         (input.getOptions().autoScroll &&

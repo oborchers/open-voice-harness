@@ -127,6 +127,7 @@
     },
   },
   "patchedDependencies": {
+    "@assistant-ui/store@0.3.26": "patches/@assistant-ui%2Fstore@0.3.26.patch",
     "@modelcontextprotocol/sdk@1.32.2": "patches/@modelcontextprotocol%2Fsdk@1.32.2.patch",
   },
   "packages": {
