@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { chromium, type Page } from 'playwright';
+import { chromium, type Browser, type Page } from 'playwright';
 import { startTestRuntime } from '../fixtures/runtime';
 import { provider } from '../integration/live-tool-helper';
 import { responsesPeer } from '../integration/responses-peer';
@@ -21,6 +21,7 @@ responsesModel = "gpt-6-luna"
 adapter = "none"
 `;
 const screenshots = process.env['OVH_SCREENSHOT_DIR'];
+const traceDirectory = process.env['OVH_SCROLL_TRACE_DIR'];
 const layouts = [
   { name: '390x844', width: 390, height: 844 },
   { name: '390x420-keyboard', width: 390, height: 420 },
@@ -34,29 +35,57 @@ function simulatedMicrophone() {
   };
 }
 
-function recordFollowing() {
-  let calls = 0;
-  const scroll = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTo')!.value as (
-    this: Element,
-    ...args: unknown[]
-  ) => void;
-  Object.defineProperty(Element.prototype, 'scrollTo', {
-    value: function (this: Element, ...args: unknown[]) {
-      if (this.classList.contains('fade-top'))
-        document.documentElement.dataset['jumpFollows'] = String(++calls);
-      Reflect.apply(scroll, this, args);
-    },
+function recordScrollState() {
+  const samples: Record<string, unknown>[] = [];
+  let last: Record<string, unknown> = { followBottom: true, readerLeft: false };
+  (window as Window & { scrollTrace?: Record<string, unknown>[] }).scrollTrace = samples;
+  window.addEventListener('aui-scroll-state', (event) => {
+    last = (event as CustomEvent<Record<string, unknown>>).detail;
+    samples.push(last);
   });
+  const frame = () => {
+    const area = document.querySelector<HTMLElement>('.fade-top');
+    if (area) {
+      if (!area.hasAttribute('data-aui-scroll-trace'))
+        area.setAttribute('data-aui-scroll-trace', '');
+      samples.push({
+        ...last,
+        trigger: 'animation-frame',
+        time: performance.now(),
+        scrollTop: area.scrollTop,
+        scrollHeight: area.scrollHeight,
+        clientHeight: area.clientHeight,
+      });
+    }
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
 }
 
-const following = (page: Page) =>
-  page.evaluate(() => Number(document.documentElement.dataset['jumpFollows'] ?? 0));
-async function resumedFollowing(page: Page, before: number) {
-  await page.waitForFunction(
-    (before) => Number(document.documentElement.dataset['jumpFollows'] ?? 0) > before,
-    before,
+async function scrollTrace(browser: Browser) {
+  const page = browser.contexts()[0]?.pages()[0];
+  return page
+    ? page.evaluate(
+        () => (window as Window & { scrollTrace?: Record<string, unknown>[] }).scrollTrace ?? [],
+      )
+    : [];
+}
+
+async function dumpScrollTrace(browser: Browser) {
+  const samples = await scrollTrace(browser);
+  for (let offset = 0; offset < samples.length; offset += 100)
+    console.error(`scroll-trace ${offset}: ${JSON.stringify(samples.slice(offset, offset + 100))}`);
+}
+
+async function saveScrollTrace(browser: Browser, label: string) {
+  if (!traceDirectory) return;
+  mkdirSync(traceDirectory, { recursive: true });
+  writeFileSync(
+    join(traceDirectory, `${label}-${Date.now()}.json`),
+    JSON.stringify(await scrollTrace(browser)),
   );
 }
+
 async function fullEntry(page: Page, index: number) {
   await page
     .getByText(`Entry ${index}. ${'A line that fills the transcript. '.repeat(3)}`, {
@@ -65,6 +94,7 @@ async function fullEntry(page: Page, index: number) {
     .waitFor();
 }
 
+const streamText = (index: number) => `Stream ${index}. Growing speech. `;
 const viewport = (page: Page) => page.locator('.fade-top');
 const scrollTop = (page: Page) => viewport(page).evaluate((element) => element.scrollTop);
 const jump = (page: Page) => page.getByRole('button', { name: 'Jump to latest', exact: true });
@@ -128,56 +158,57 @@ async function clampAtEnd(page: Page, say: (index: number) => void) {
   expect(await jump(page).count()).toBe(0);
 }
 
-async function touch(page: Page, gesture: 'tap' | 'down' | 'up' | 'end' | 'cancel') {
-  await viewport(page).evaluate((element, gesture) => {
-    const dispatch = (type: string, y: number) => {
-      const point = new Touch({ identifier: 1, target: element, clientY: y });
-      element.dispatchEvent(
-        new TouchEvent(type, {
-          bubbles: true,
-          touches: type === 'touchend' || type === 'touchcancel' ? [] : [point],
-        }),
-      );
-    };
-    if (gesture === 'end' || gesture === 'cancel') dispatch(`touch${gesture}`, 201);
-    else {
-      dispatch('touchstart', 200);
-      if (gesture !== 'tap') dispatch('touchmove', gesture === 'up' ? 201 : 199);
-      if (gesture !== 'up') dispatch('touchend', 199);
-    }
-  }, gesture);
+async function touch(
+  page: Page,
+  gesture: 'tap' | 'down' | 'up' | 'end' | 'cancel' | 'jitter',
+  distance = 5,
+) {
+  await viewport(page).evaluate(
+    (element, { gesture, distance }) => {
+      const dispatch = (type: string, y: number) => {
+        const point = new Touch({ identifier: 1, target: element, clientY: y });
+        element.dispatchEvent(
+          new TouchEvent(type, {
+            bubbles: true,
+            touches: type === 'touchend' || type === 'touchcancel' ? [] : [point],
+          }),
+        );
+      };
+      if (gesture === 'end' || gesture === 'cancel') dispatch(`touch${gesture}`, 200 + distance);
+      else {
+        dispatch('touchstart', 200);
+        if (gesture === 'jitter')
+          for (const offset of [distance, 0, distance, 0, distance])
+            dispatch('touchmove', 200 + offset);
+        else if (gesture !== 'tap')
+          dispatch('touchmove', gesture === 'up' ? 200 + distance : 200 - distance);
+        if (gesture !== 'up') dispatch('touchend', 200 - distance);
+      }
+    },
+    { gesture, distance },
+  );
 }
 
-/** An upward drag holds following before crossing the scroll rounding tolerance. */
+/** Finger jitter stays pinned; crossing the drag threshold leaves the end. */
 async function touchFollowing(page: Page, say: (index: number) => void) {
   let next = 32;
   for (const gesture of ['tap', 'down', 'cancel'] as const) {
     await fullEntry(page, next - 1);
-    const before = await following(page);
     await touch(page, gesture === 'cancel' ? 'up' : gesture);
-    if (gesture === 'cancel') {
-      await touch(page, 'cancel');
-      await resumedFollowing(page, before);
-    }
+    if (gesture === 'cancel') await touch(page, 'cancel');
     say(next);
-    await page.getByText(`Entry ${next++}.`).waitFor({ state: 'attached' });
+    await fullEntry(page, next++);
     await atBottom(page);
     expect(await jump(page).count()).toBe(0);
   }
-  await fullEntry(page, 34);
-  const before = await following(page);
-  await touch(page, 'up');
-  await viewport(page).evaluate((element) => {
-    element.scrollTop -= 1;
-  });
+  await touch(page, 'jitter', 5);
   say(35);
   await fullEntry(page, 35);
-  await resumedFollowing(page, before);
   await atBottom(page);
   expect(await jump(page).count()).toBe(0);
   await touch(page, 'end');
 
-  await touch(page, 'up');
+  await touch(page, 'up', 60);
   await viewport(page).evaluate((element) => {
     element.scrollTop -= 60;
   });
@@ -208,7 +239,7 @@ async function detachedTouch(page: Page, end: 'touchend' | 'touchcancel') {
           );
         };
         dispatch('touchstart', 200);
-        dispatch('touchmove', 201);
+        dispatch('touchmove', 260);
         target.remove();
         dispatch(end, 201);
         requestAnimationFrame(() =>
@@ -224,11 +255,11 @@ async function touchRelease(page: Page, say: (index: number) => void) {
   await fullEntry(page, 37);
   let next = 40;
   for (const end of ['touchend', 'touchcancel'] as const) {
-    const before = await following(page);
     await detachedTouch(page, end);
-    await resumedFollowing(page, before);
     say(next);
     await fullEntry(page, next++);
+    await jump(page).waitFor();
+    await jump(page).evaluate((element) => (element as HTMLButtonElement).click());
     await atBottom(page);
   }
 }
@@ -238,7 +269,7 @@ async function explicitTouchJump(page: Page, say: (index: number) => void) {
   for (const action of ['jump', 'send'] as const) {
     if (action === 'send')
       await page.getByRole('textbox', { name: 'Message' }).fill('Follow my sent message');
-    await touch(page, 'up');
+    await touch(page, 'up', 60);
     say(next);
     await page.getByText(`Entry ${next++}.`).waitFor({ state: 'attached' });
     await jump(page).waitFor();
@@ -260,9 +291,10 @@ async function nativeGrowth(
   page: Page,
   grow: (index: number) => void,
   input: 'mouse' | 'touch' | 'keyboard',
+  cpuRate: number,
 ) {
   const session = await page.context().newCDPSession(page);
-  if (input === 'touch') await session.send('Emulation.setCPUThrottlingRate', { rate: 6 });
+  if (input === 'touch') await session.send('Emulation.setCPUThrottlingRate', { rate: cpuRate });
   const area = (await viewport(page).boundingBox())!;
   await viewport(page).evaluate((element) => {
     element.dataset['scrollEnded'] = 'false';
@@ -275,7 +307,15 @@ async function nativeGrowth(
     );
   });
   let next = 1;
-  const timer = setInterval(() => grow(next++), 100);
+  let until = Number.POSITIVE_INFINITY;
+  const sustained = Promise.withResolvers<void>();
+  const timer = setInterval(() => {
+    grow(next++);
+    if (next >= until) {
+      clearInterval(timer);
+      sustained.resolve();
+    }
+  }, 100);
   try {
     if (input === 'keyboard') {
       await page.getByRole('log').evaluate((element) => {
@@ -297,23 +337,40 @@ async function nativeGrowth(
       () => (document.querySelector('.fade-top') as HTMLElement).dataset['scrollEnded'] === 'true',
     );
     await jump(page).waitFor();
+    const reading = await scrollTop(page);
+    const height = await viewport(page).evaluate((element) => element.scrollHeight);
+    until = next + 20;
+    await sustained.promise;
+    await page.waitForFunction(
+      (height) => document.querySelector('.fade-top')!.scrollHeight > height + 100,
+      height,
+    );
+    expect(await scrollTop(page)).toBe(reading);
+    expect(await viewport(page).evaluate((element) => element.scrollHeight)).toBeGreaterThan(
+      height + 100,
+    );
   } finally {
     clearInterval(timer);
     await session.detach();
   }
   expect(next).toBeGreaterThan(1);
-  await page.getByText(`Stream ${next - 1}.`).waitFor({ state: 'attached' });
-  const reading = await scrollTop(page);
-  grow(next);
-  await page.getByText(`Stream ${next}.`).waitFor({ state: 'attached' });
-  await page.evaluate(
-    () =>
-      new Promise<void>((done) => {
-        requestAnimationFrame(() => requestAnimationFrame(() => done()));
-      }),
-  );
-  expect(await scrollTop(page)).toBe(reading);
   expect(await jump(page).count()).toBe(1);
+  // Control the user's downward input and its resulting scroll in one task.
+  // Word revelation may still grow the transcript between rendering frames.
+  await viewport(page).evaluate((element) => {
+    element.dispatchEvent(new WheelEvent('wheel', { deltaY: 1000, bubbles: true }));
+    element.scrollTop = element.scrollHeight;
+    element.dispatchEvent(new Event('scroll'));
+  });
+  await jump(page).waitFor({ state: 'detached' });
+  const height = await viewport(page).evaluate((element) => element.scrollHeight);
+  for (let index = 0; index < 5; index++) grow(next + index);
+  await page.waitForFunction(
+    (height) => document.querySelector('.fade-top')!.scrollHeight > height + 26,
+    height,
+  );
+  await atBottom(page);
+  expect(await jump(page).count()).toBe(0);
 }
 
 async function check(
@@ -321,6 +378,7 @@ async function check(
   layout: (typeof layouts)[number],
   input?: 'mouse' | 'touch' | 'keyboard',
   source: 'resize' | 'mutation' = 'resize',
+  cpuRate = 6,
 ) {
   const home = mkdtempSync(join(tmpdir(), 'ovh-browser-jump-'));
   writeFileSync(join(home, 'config.toml'), config);
@@ -337,7 +395,7 @@ async function check(
     });
     page.setDefaultTimeout(7500);
     await page.addInitScript(simulatedMicrophone);
-    await page.addInitScript(recordFollowing);
+    await page.addInitScript(recordScrollState);
     await page.goto(runtime.url);
     await page.getByRole('button', { name: 'Start conversation', exact: true }).click();
     await page.getByText('Listening', { exact: true }).waitFor();
@@ -405,11 +463,16 @@ async function check(
           live.receive({
             type: 'session.output_transcript.delta',
             response_id: 'growing-answer',
-            delta: `Stream ${index}. ${'A growing spoken answer. '.repeat(5)}`,
+            delta: streamText(index),
           }),
         input,
+        cpuRate,
       );
+  } catch (error) {
+    await dumpScrollTrace(browser);
+    throw error;
   } finally {
+    await saveScrollTrace(browser, `${input ?? 'script'}-${source}-cpu${cpuRate}`);
     await browser.close();
     runtime.close();
     text.close();
@@ -424,7 +487,7 @@ for (const scheme of ['light', 'dark'] as const)
       60_000,
     );
 
-for (const input of ['mouse', 'touch', 'keyboard'] as const)
+for (const input of ['mouse', 'keyboard'] as const)
   test(
     `reading with ${input} stays above the end while a call transcript grows`,
     () => check('light', layouts[0]!, input),
@@ -436,3 +499,10 @@ test(
   () => check('light', layouts[0]!, undefined, 'mutation'),
   60_000,
 );
+
+for (const cpuRate of [6, 12, 20])
+  test(
+    `reading with touch stays above the end while a call transcript grows (CPU ${cpuRate})`,
+    () => check('light', layouts[0]!, 'touch', 'resize', cpuRate),
+    60_000,
+  );
