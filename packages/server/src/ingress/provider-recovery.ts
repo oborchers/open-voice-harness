@@ -27,7 +27,7 @@ export class ProviderRecovery {
       hasWork(): boolean;
       endExpired(path: string): void;
       terminal(
-        reason: 'provider_unavailable' | 'provider_ended',
+        reason: 'provider_unavailable' | 'provider_ended' | 'instructions_too_long',
         path: string,
         details?: string,
       ): void;
@@ -42,9 +42,17 @@ export class ProviderRecovery {
     if (failure === 'provider_expired') {
       if (this.actions.hasWork()) this.retry(failure, path);
       else this.actions.endExpired(path);
-    } else if (failure === 'rejected' || failure === 'ended') {
+    } else if (
+      failure === 'rejected' ||
+      failure === 'ended' ||
+      failure === 'instructions_too_long'
+    ) {
       this.actions.terminal(
-        failure === 'rejected' ? 'provider_unavailable' : 'provider_ended',
+        failure === 'rejected'
+          ? 'provider_unavailable'
+          : failure === 'ended'
+            ? 'provider_ended'
+            : 'instructions_too_long',
         path,
         details,
       );

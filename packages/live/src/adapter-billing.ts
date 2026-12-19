@@ -18,7 +18,7 @@ function priceEvidence(
 export function adapterBilling(
   descriptor: LiveAdapterDescriptor,
   resolved: ResolvedLive,
-): ResolvedLive['billing'] {
+): NonNullable<ResolvedLive['billing']> {
   const { id, usage, secrets, settings } = descriptor;
   const modelPrice = id === 'gpt-live' ? gptModelPrice(resolved.connection.model) : undefined;
   const known =

@@ -63,6 +63,8 @@ OpenAI Live references checked on 2026-12-19 for both transports and all three
 listed models. GPT-Live 1.2 is the default when no model was saved. Explicit
 1.1 and 1 selections remain unchanged. A missing catalog entry or rejected
 1.2 session offers 1.1 in the error message, without silently changing models.
+Only first-time setup explicitly saves 1.1 if a successful catalog omits 1.2
+and includes 1.1, and displays that choice in its result.
 [GPT-Live 1 deprecation][openai-deprecations] schedules shutdown for 2027-06-01
 and recommends 1.1 as replacement. It remains selectable until then.
 
@@ -102,7 +104,7 @@ and recommends 1.1 as replacement. It remains selectable until then.
 | Responses startup instructions | [Separate backend instructions][openai-create] | No separate field limit documented | Checked on 2026-12-13. The 16,384-token cap is documented for the voice field. The selected Responses model still has a context window, for example [1,050,000 tokens for GPT-6 Luna][openai-luna]. That window is shared with the rest of the model input and output. |
 | Keep the same provider session | [Attach controls to an active session][openai-sideband] | Unsupported | WebRTC reattaches to the active media session after losing its control connection. Only the control channel reconnects. |
 | Fork a stored provider session | [Fork a finalized recording][openai-fork] | Supported | GPT-Live 1, 1.1 and 1.2 use the [WebSocket][openai-fork-ws] or [WebRTC][openai-fork-rtc] fork endpoint when storage is enabled and settings can be inherited or overridden. |
-| Usage | [Cumulative voice duration][openai-context] | Cumulative seconds | Delegated Responses usage is separate from Live session time. Conversation estimates use reported active seconds and a recorded rate for GPT-Live 1.1 on WebSocket or WebRTC. Missing final or standby usage stays visible. |
+| Usage | [Cumulative voice duration][openai-context] | Cumulative seconds | Delegated Responses usage is separate from Live session time. Conversation estimates use reported active seconds and a recorded rate for GPT-Live 1.1 and 1.2 on WebSocket or WebRTC. Missing final or standby usage stays visible. |
 
 ### Responses models
 

@@ -4,7 +4,7 @@
 
 ### Added
 
-- GPT-Live 1.2 is now the default for audio calls when no model was saved. Explicit GPT-Live 1.1 and 1 choices remain unchanged. Unavailable 1.2 sessions offer 1.1 without an automatic fallback.
+- GPT-Live 1.2 is now the default for audio calls when no model was saved. Explicit GPT-Live 1.1 and 1 choices remain unchanged. Unavailable 1.2 sessions offer 1.1 without an automatic fallback. First-time setup explicitly saves 1.1 with a visible notice when the account lists 1.1 but not 1.2.
 - Optional speech eagerness for GPT-Live 1.2, per-model audio pricing, ten additional built-in voices and documented voice language/accent metadata. Video remains unsupported.
 
 ## v0.10.0

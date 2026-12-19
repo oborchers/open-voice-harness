@@ -62,3 +62,5 @@ export {
 } from './instruction-budget';
 
 export { summaryCredentialAdapter, nativeSummaryModelConfig } from './summary-connections';
+
+export { gptModelPrice } from './gpt-capabilities';

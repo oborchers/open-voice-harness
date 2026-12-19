@@ -46,6 +46,19 @@ export async function validateLiveModel(
   get?: CatalogGet,
 ): Promise<void> {
   const models = await checkedProviderModels(key, definition, get);
+  requireListedModel(models, definition, model);
+}
+
+export async function providerReachable(definition: RegisteredLiveAdapter): Promise<boolean> {
+  try {
+    await providerModels(definition, '');
+    return true;
+  } catch (error) {
+    return error instanceof LiveCatalogError && error.status >= 400 && error.status < 500;
+  }
+}
+
+function requireListedModel(models: string[], definition: RegisteredLiveAdapter, model: string) {
   if (!models.includes(model))
     throw new SetupFailure(
       'live_model_unavailable',
@@ -56,11 +69,25 @@ export async function validateLiveModel(
     );
 }
 
-export async function providerReachable(definition: RegisteredLiveAdapter): Promise<boolean> {
-  try {
-    await providerModels(definition, '');
-    return true;
-  } catch (error) {
-    return error instanceof LiveCatalogError && error.status >= 400 && error.status < 500;
-  }
+export async function initialLiveModel(
+  key: string,
+  definition: RegisteredLiveAdapter,
+  selection: { model: string; explicit: boolean },
+  get?: CatalogGet,
+): Promise<{ model: string; warning?: string }> {
+  const models = await checkedProviderModels(key, definition, get);
+  if (
+    !selection.explicit &&
+    definition.descriptor.id === 'gpt-live' &&
+    selection.model === 'gpt-live-1.2' &&
+    !models.includes(selection.model) &&
+    models.includes('gpt-live-1.1')
+  )
+    return {
+      model: 'gpt-live-1.1',
+      warning:
+        'Your account does not list GPT-Live 1.2. Using GPT-Live 1.1; you can change this in Settings.',
+    };
+  requireListedModel(models, definition, selection.model);
+  return { model: selection.model };
 }

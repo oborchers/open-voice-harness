@@ -1,3 +1,4 @@
+import { gptModelPrice } from '@ovh/live';
 import { liveRegistry } from './live-registry';
 import { configuration } from './configuration';
 import type { LaunchOptions } from './configuration';
@@ -20,7 +21,11 @@ export function report(options: LaunchOptions, sessionId?: string, asOf?: string
   const listedModel = descriptor?.settings.find(({ key }) => key === 'model')?.default;
   const model = (adapter ? profile.live.adapters?.[adapter]?.model : undefined) ?? listedModel;
   const knownRate =
-    model === listedModel ? descriptor?.usage.pricing?.rates['activeUsdPerMinute'] : undefined;
+    adapter === 'gpt-live'
+      ? gptModelPrice(typeof model === 'string' ? model : undefined)?.activeUsdPerMinute
+      : model === listedModel
+        ? descriptor?.usage.pricing?.rates['activeUsdPerMinute']
+        : undefined;
   return sessionReport(events, profile, {
     asOf: asOf ?? clock.now(),
     ...(typeof model === 'string' && knownRate !== undefined
