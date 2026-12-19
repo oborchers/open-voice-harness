@@ -12,7 +12,8 @@ export class DeliveryReceipts {
     const { store, sessionId } = this.messages.ports;
     const attempt = store.record(parseId('att', id)) as Attempt | undefined;
     if (!attempt || attempt.sessionId !== sessionId) return;
-    if (this.readReceipt(attempt, receipt)) return;
+    this.readReceipt(attempt, receipt);
+    if (receipt.outcome === 'modelResponded') return;
     if (receipt.outcome === 'transportAccepted') {
       this.transportAccepted(attempt);
       return;
@@ -43,8 +44,8 @@ export class DeliveryReceipts {
     if (receipt.progress && !store.accepts(sessionId, generations(receipt.progress))) return;
     this.apply(attempt, data, view, receipt, receipt.outcome);
   }
-  private readReceipt(attempt: Attempt, receipt: DeliveryReceipt): boolean {
-    if (receipt.outcome !== 'accepted' && receipt.outcome !== 'modelResponded') return false;
+  private readReceipt(attempt: Attempt, receipt: DeliveryReceipt): void {
+    if (receipt.outcome !== 'accepted' && receipt.outcome !== 'modelResponded') return;
     const { store, sessionId } = this.messages.ports;
     // A read belongs to the handed-off revision, independent of playback epochs
     // and terminal delivery states. Never carry it into another call or provider.
@@ -53,7 +54,6 @@ export class DeliveryReceipts {
       store.accepts(sessionId, { providerGen: attempt.data.providerGen })
     )
       this.modelRead.modelMessageRead(sessionId, this.messages.get(attempt.data.messageId));
-    return receipt.outcome === 'modelResponded';
   }
   private transportAccepted(attempt: Attempt): void {
     const { store, sessionId } = this.messages.ports;
