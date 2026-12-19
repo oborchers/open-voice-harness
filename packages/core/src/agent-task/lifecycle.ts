@@ -20,6 +20,7 @@ import {
   taskNotice,
   terminal,
   usesStoredResult,
+  usageFields,
 } from './metadata';
 import type { AgentTaskPorts, TaskLaunch } from './ports';
 import { activityData } from './presentation';
