@@ -49,7 +49,12 @@ class FinishingAgent extends FakeAgent {
   }
 }
 
-function setup(adapter: 'gpt-live' | 'gemini-live', textModel?: ModelProvider, mcpUrl?: URL) {
+function setup(
+  adapter: 'gpt-live' | 'gemini-live',
+  textModel?: ModelProvider,
+  mcpUrl?: URL,
+  betweenCalls = true,
+) {
   const google = adapter === 'gemini-live';
   const model = google
     ? 'model="gemini-4-live"'
@@ -60,6 +65,7 @@ prompt="Help the caller with stored conversation updates."
 adapter="${adapter}"
 [profile.live.adapters.${adapter}]
 transport="websocket"
+betweenCallMessagesSpoken=${betweenCalls}
 ${model}
 [profile.agents.worker]
 backend="return-test"
@@ -296,145 +302,153 @@ async function buildAbsence(app: ReturnType<typeof setup>, a: SessionId, taskId:
 }
 
 for (const adapter of ['gpt-live', 'gemini-live'] as const) {
-  test(`${adapter} reads only the stored outcomes and answer targets in the returned conversation`, async () => {
-    const app = setup(adapter);
-    const a = app.runtime.messages.ports.sessionId;
-    const first = await client(app.runtime.url, cleanup);
-    const attempt = { agent: 'worker', prompt: 'Run the test suite', idempotency_key: 'suite' };
-    const accepted = outcome(await app.runtime.tools.invoke('agent_submit', attempt));
-    expect(accepted.status).toBe('succeeded');
-    const { taskId } = accepted.result as { taskId: TaskId };
-    await until(() => app.agents[0]!.submissions === 1);
-    first.ws.send(JSON.stringify({ type: 'finish' }));
-    await first.closed;
-    const {
-      conversation: { sessionId: b },
-    } = await change(app.runtime, '', 'new');
-    const other = await client(app.runtime.url, cleanup);
-    const archived = await fetch(
-      new URL(`v1/conversations/${conversationId(a)}/organization`, app.runtime.url),
-      { method: 'PATCH', body: JSON.stringify({ archived: true }) },
-    );
-    expect(archived.status).toBe(200);
-    expect((await archived.json()) as Conversation).toMatchObject({
-      sessionId: a,
-      archived: true,
-    });
-    const { outdated, fresh } = await buildAbsence(app, a, taskId);
-    expect(await history(app.runtime, b)).toEqual([]);
-    expect(app.frames().some((frame) => JSON.stringify(frame).includes('Old progress'))).toBe(
-      false,
-    );
-    await until(() => app.runtime.store.record(outdated.message.id)?.state === 'expired');
-    app.runtime.store.transcript(a, {
-      role: 'user',
-      origin: 'voice',
-      hearing: 'received',
-      text: 'Earlier discussion.',
-    });
-    app.close();
-    await other.closed;
-    const { runtime } = app.launch();
-    expect(runtime.messages.ports.sessionId).toBe(b);
-    expect(outcome(await runtime.tools.invoke('conversation_updates', overview)).result).toEqual({
-      since: null,
-      results: { sinceCallEnd: {}, earlier: {}, unclassified: {} },
-      openQuestions: 0,
-    });
-    const selection = await change(runtime, `/${conversationId(a)}/resume`, 'return');
-    expect(selection.conversation.archived).toBe(true);
-    const offset = app.frames().length;
-    const back = await client(runtime.url, cleanup, selection.audio.hello);
-    // Give the idle relay a full pause in which it could try to announce the inbox.
-    await Bun.sleep(1250);
-    const startup = JSON.stringify(app.frames().slice(offset));
-    expect(startup).toContain('conversation_updates');
-    for (const hidden of ['Old progress', answer, question, 'Did the window close?'])
-      expect(startup).not.toContain(hidden);
-    expect(app.summaryRequests()).toBe(0);
-    expect(runtime.store.deliveryAttempts(a, fresh.message.id)).toEqual([]);
+  for (const betweenCalls of [false, true])
+    test(`${adapter} reads stored outcomes on request and delivers between-call questions only when enabled=${betweenCalls}`, async () => {
+      const app = setup(adapter, undefined, undefined, betweenCalls);
+      const a = app.runtime.messages.ports.sessionId;
+      const first = await client(app.runtime.url, cleanup);
+      const attempt = { agent: 'worker', prompt: 'Run the test suite', idempotency_key: 'suite' };
+      const accepted = outcome(await app.runtime.tools.invoke('agent_submit', attempt));
+      expect(accepted.status).toBe('succeeded');
+      const { taskId } = accepted.result as { taskId: TaskId };
+      await until(() => app.agents[0]!.submissions === 1);
+      first.ws.send(JSON.stringify({ type: 'finish' }));
+      await first.closed;
+      const {
+        conversation: { sessionId: b },
+      } = await change(app.runtime, '', 'new');
+      const other = await client(app.runtime.url, cleanup);
+      const archived = await fetch(
+        new URL(`v1/conversations/${conversationId(a)}/organization`, app.runtime.url),
+        { method: 'PATCH', body: JSON.stringify({ archived: true }) },
+      );
+      expect(archived.status).toBe(200);
+      expect((await archived.json()) as Conversation).toMatchObject({
+        sessionId: a,
+        archived: true,
+      });
+      const { outdated, fresh } = await buildAbsence(app, a, taskId);
+      expect(await history(app.runtime, b)).toEqual([]);
+      expect(app.frames().some((frame) => JSON.stringify(frame).includes('Old progress'))).toBe(
+        false,
+      );
+      await until(() => app.runtime.store.record(outdated.message.id)?.state === 'expired');
+      app.runtime.store.transcript(a, {
+        role: 'user',
+        origin: 'voice',
+        hearing: 'received',
+        text: 'Earlier discussion.',
+      });
+      app.close();
+      await other.closed;
+      const { runtime } = app.launch();
+      expect(runtime.messages.ports.sessionId).toBe(b);
+      expect(outcome(await runtime.tools.invoke('conversation_updates', overview)).result).toEqual({
+        since: null,
+        results: { sinceCallEnd: {}, earlier: {}, unclassified: {} },
+        openQuestions: 0,
+      });
+      const selection = await change(runtime, `/${conversationId(a)}/resume`, 'return');
+      expect(selection.conversation.archived).toBe(true);
+      const offset = app.frames().length;
+      const back = await client(runtime.url, cleanup, selection.audio.hello);
+      // Give the idle relay a full pause in which it could try to announce the inbox.
+      await Bun.sleep(1250);
+      const startup = JSON.stringify(app.frames().slice(offset));
+      expect(startup).toContain('conversation_updates');
+      for (const hidden of ['Old progress', answer, 'Did the window close?'])
+        expect(startup).not.toContain(hidden);
+      expect(app.summaryRequests()).toBe(0);
+      expect(startup.includes(question)).toBe(betweenCalls);
+      expect(runtime.store.deliveryAttempts(a, fresh.message.id)).toHaveLength(
+        Number(betweenCalls),
+      );
 
-    app.user('What happened while I was away?');
-    expect(await app.tool('overview', 'conversation_updates', overview)).toMatchObject({
-      status: 'succeeded',
-      result: { results: { sinceCallEnd: { completed: 1 }, earlier: {} }, openQuestions: 1 },
-    });
-    expect(
-      await app.tool('results', 'conversation_updates', { ...overview, view: 'results' }),
-    ).toMatchObject({
-      result: { items: [{ taskId, source: 'worker', state: 'completed' }], nextOffset: null },
-    });
-    expect(
-      await app.tool('questions', 'conversation_updates', { ...overview, view: 'questions' }),
-    ).toMatchObject({
-      result: {
-        items: [{ id: fresh.message.id, taskId, answerTool: 'ask_answer', preview: question }],
-        nextOffset: null,
-      },
-    });
-    expect(
-      await app.tool('notices', 'conversation_updates', { ...overview, view: 'notices' }),
-    ).toMatchObject({ result: { items: [], nextOffset: null } });
-    expect(
-      await app.tool('report', 'agent_result', {
-        task_id: taskId,
-        offset: 0,
-        length: 2000,
-        view: null,
-      }),
-    ).toMatchObject({ result: { output: answer, state: 'completed' } });
+      app.user('What happened while I was away?');
+      expect(await app.tool('overview', 'conversation_updates', overview)).toMatchObject({
+        status: 'succeeded',
+        result: { results: { sinceCallEnd: { completed: 1 }, earlier: {} }, openQuestions: 1 },
+      });
+      expect(
+        await app.tool('results', 'conversation_updates', { ...overview, view: 'results' }),
+      ).toMatchObject({
+        result: { items: [{ taskId, source: 'worker', state: 'completed' }], nextOffset: null },
+      });
+      expect(
+        await app.tool('questions', 'conversation_updates', { ...overview, view: 'questions' }),
+      ).toMatchObject({
+        result: {
+          items: [{ id: fresh.message.id, taskId, answerTool: 'ask_answer', preview: question }],
+          nextOffset: null,
+        },
+      });
+      expect(
+        await app.tool('notices', 'conversation_updates', { ...overview, view: 'notices' }),
+      ).toMatchObject({ result: { items: [], nextOffset: null } });
+      expect(
+        await app.tool('report', 'agent_result', {
+          task_id: taskId,
+          offset: 0,
+          length: 2000,
+          view: null,
+        }),
+      ).toMatchObject({ result: { output: answer, state: 'completed' } });
 
-    const recap = 'The tests finished, and one question is still open.';
-    const chunks = runtime.store.eventCount(a, 'playback.received');
-    app.playRecap(recap);
-    await until(() => runtime.store.eventCount(a, 'playback.received') === chunks + 1);
-    const { clientGen, providerGen, playbackEpoch } = runtime.store.session(a);
-    const interruptCount = runtime.store.eventCount(a, 'playback.interrupted');
-    back.ws.send(
-      JSON.stringify({
-        type: 'clear',
-        clientGen,
-        providerGen,
-        playbackEpoch: playbackEpoch + 1,
-        rendered: 0,
-        discarded: 240,
-        reason: 'manual',
-      }),
-    );
-    await until(() => runtime.store.eventCount(a, 'playback.interrupted') === interruptCount + 1);
-    app.confirmStop();
-    expect(
-      await app.tool('ask-again', 'conversation_updates', {
-        ...overview,
-        view: 'questions',
-        id: fresh.message.id,
-      }),
-    ).toMatchObject({ result: { text: question, id: fresh.message.id, answerTool: 'ask_answer' } });
-    const reply = { msg_id: fresh.message.id, answer: 'Use main.' };
-    expect(await app.tool('answer', 'ask_answer', reply)).toMatchObject({
-      result: { requestId: fresh.details.requestId, text: reply.answer },
-    });
-    expect(
-      await send({ runtime, token: app.token }, 'get', { message_id: fresh.message.id }),
-    ).toMatchObject({
-      message: { state: 'answered' },
-      details: { answer: { text: reply.answer } },
-    });
-    expect(runtime.store.record(outdated.message.id)?.state).toBe('expired');
-    const entries = await history(runtime, a);
-    expect(entries.find(({ text }) => text === recap)).toMatchObject({
-      hearing: adapter === 'gemini-live' ? 'interrupted' : 'uncertain',
-    });
-    expect(entries.filter((entry) => entry.toolEvent?.kind === 'agent_result')).toMatchObject([
-      { taskId, text: answer, hearing: 'uncertain', toolEvent: { state: 'completed' } },
-    ]);
-    expect(entries.filter(({ messageId }) => messageId === fresh.message.id)).toMatchObject([
-      { requestId: fresh.details.requestId, text: question, hearing: 'uncertain' },
-    ]);
-    expect(app.agents.reduce((total, backend) => total + backend.submissions, 0)).toBe(1);
-    expect(runtime.store.messages(b)).toHaveLength(0);
-    expect(runtime.store.conversations.get(app.options.cwd, conversationId(a)).archived).toBe(true);
-  }, 10000);
+      const recap = 'The tests finished, and one question is still open.';
+      const chunks = runtime.store.eventCount(a, 'playback.received');
+      app.playRecap(recap);
+      await until(() => runtime.store.eventCount(a, 'playback.received') === chunks + 1);
+      const { clientGen, providerGen, playbackEpoch } = runtime.store.session(a);
+      const interruptCount = runtime.store.eventCount(a, 'playback.interrupted');
+      back.ws.send(
+        JSON.stringify({
+          type: 'clear',
+          clientGen,
+          providerGen,
+          playbackEpoch: playbackEpoch + 1,
+          rendered: 0,
+          discarded: 240,
+          reason: 'manual',
+        }),
+      );
+      await until(() => runtime.store.eventCount(a, 'playback.interrupted') === interruptCount + 1);
+      app.confirmStop();
+      expect(
+        await app.tool('ask-again', 'conversation_updates', {
+          ...overview,
+          view: 'questions',
+          id: fresh.message.id,
+        }),
+      ).toMatchObject({
+        result: { text: question, id: fresh.message.id, answerTool: 'ask_answer' },
+      });
+      const reply = { msg_id: fresh.message.id, answer: 'Use main.' };
+      expect(await app.tool('answer', 'ask_answer', reply)).toMatchObject({
+        result: { requestId: fresh.details.requestId, text: reply.answer },
+      });
+      expect(
+        await send({ runtime, token: app.token }, 'get', { message_id: fresh.message.id }),
+      ).toMatchObject({
+        message: { state: 'answered' },
+        details: { answer: { text: reply.answer } },
+      });
+      expect(runtime.store.record(outdated.message.id)?.state).toBe('expired');
+      const entries = await history(runtime, a);
+      expect(entries.find(({ text }) => text === recap)).toMatchObject({
+        hearing: adapter === 'gemini-live' ? 'interrupted' : 'uncertain',
+      });
+      expect(entries.filter((entry) => entry.toolEvent?.kind === 'agent_result')).toMatchObject([
+        { taskId, text: answer, hearing: 'uncertain', toolEvent: { state: 'completed' } },
+      ]);
+      expect(entries.filter(({ messageId }) => messageId === fresh.message.id)).toMatchObject([
+        { requestId: fresh.details.requestId, text: question, hearing: 'uncertain' },
+      ]);
+      expect(app.agents.reduce((total, backend) => total + backend.submissions, 0)).toBe(1);
+      expect(runtime.store.messages(b)).toHaveLength(0);
+      expect(runtime.store.conversations.get(app.options.cwd, conversationId(a)).archived).toBe(
+        true,
+      );
+    }, 10000);
 
   test(`${adapter} distinguishes two equal titles across the last hangup`, async () => {
     const app = setup(adapter);
@@ -1449,7 +1463,9 @@ for (const channel of ['gpt-live', 'gemini-live', 'text'] as const) {
         runtime.store.conversations.history(owner).some(({ text }) => text === summary),
       );
     }
-    expect(runtime.store.record(pending.message.id)?.state).toBe('queued');
+    expect(runtime.store.record(pending.message.id)?.state).toBe('uncertain');
+    expect(runtime.store.deliveryAttempts(owner, pending.message.id)).toHaveLength(1);
+    expect(runtime.messages.get(pending.message.id).details.answer).toBeUndefined();
     expect(personal.detail(wanted, 0)!.item).toMatchObject({
       id: wanted,
       readState: preferences.readState,

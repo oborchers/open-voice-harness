@@ -285,13 +285,14 @@ function stateAttention(store: Store, sessionId: SessionId, betweenCalls?: () =>
     const records = store.attentionRecords(sessionId);
     if (betweenCalls?.() !== false)
       records.push(
-        ...store
-          .messages(sessionId, 'queued')
-          .filter(
-            (message) =>
-              nextCallMessage(store, sessionId, parseMessageData(message.data)) &&
-              noticeIsCurrent(message, store.voice.now()),
-          ),
+        ...store.messages(sessionId, 'queued').filter((message) => {
+          const details = parseMessageData(message.data);
+          return (
+            details.standalone &&
+            nextCallMessage(store, sessionId, details) &&
+            noticeIsCurrent(message, store.voice.now())
+          );
+        }),
       );
     return {
       count: new Set(records.map((record) => attentionIdentity(store, record))).size,
