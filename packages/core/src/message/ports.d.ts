@@ -18,10 +18,10 @@ import type {
   TaskId,
   TranscriptEntry,
   TranscriptInput,
-} from './contracts';
-import type { ModelHistory } from './model-history';
-import type { VoiceState } from './call';
-import type { PendingInputs } from './request';
+} from '../contracts';
+import type { ModelHistory } from './history';
+import type { VoiceState } from '../call';
+import type { PendingInputs } from '../request';
 
 export interface MessageRecordPort {
   record(id: string): StateRecord | undefined;
@@ -83,4 +83,12 @@ export interface MessageRuntimePorts<Owner> {
 /** Message handoff reports only the exact view accepted by the model. */
 export interface MessageModelReadPort {
   modelMessageRead(session: SessionId, view: MessageView): void;
+}
+
+/** State changes used by receipt processing, without depending on the message facade. */
+export interface MessageStatePort {
+  readonly ports: Pick<MessageRuntimePorts<never>, 'store' | 'sessionId' | 'attention'>;
+  get(id: string): MessageView;
+  save(view: MessageView, state: Message['state']): void;
+  terminal(message: Message): boolean;
 }

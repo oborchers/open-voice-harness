@@ -1,6 +1,6 @@
 import type { SessionId, TaskId, MessageView } from './contracts';
 import type { AgentTaskStorePort } from './agent-task';
-import type { MessageStorePort, MessageRuntimePorts } from './message-ports';
+import type { MessageStorePort, MessageRuntimePorts } from './message';
 import type { ProjectInboxStorePort, ConversationUpdatesStorePort } from './inbox';
 
 /** Preserve the existing public constructor inputs and Messages.ports paths. */

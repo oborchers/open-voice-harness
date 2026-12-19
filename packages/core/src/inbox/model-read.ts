@@ -1,4 +1,4 @@
-import { acceptRetrievedMessages } from '../message-read';
+import { acceptRetrievedMessages } from '../message';
 import type { SessionId } from '../contracts';
 import type { ModelInboxReadPort } from './ports';
 

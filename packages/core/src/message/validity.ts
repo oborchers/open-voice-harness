@@ -1,5 +1,5 @@
-import type { Message, MessageData, NoticeValidity } from './contracts';
-import { readMessageData } from './validation';
+import type { Message, MessageData, NoticeValidity } from '../contracts';
+import { readMessageData } from '../validation';
 
 /** A notice can stop being current without changing the evidence of its delivery. */
 export function noticeValidity(

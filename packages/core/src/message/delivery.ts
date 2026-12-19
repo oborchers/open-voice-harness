@@ -1,6 +1,6 @@
-import { requestId, taskNotice } from './message-delivery-content';
-import type { MessageModelReadPort } from './message-ports';
-import { InputError, parseId } from './contracts';
+import { requestId, taskNotice } from './delivery-content';
+import type { MessageModelReadPort } from './ports';
+import { InputError, parseId } from '../contracts';
 import type {
   AttentionDelivery,
   AttentionItem,
@@ -8,23 +8,25 @@ import type {
   MessageView,
   MessageId,
   AttemptData,
-  Attempt,
-} from './contracts';
+} from '../contracts';
 import type { Messages } from './messages';
-import { askMessageForRequest } from './messages';
-import { jsonObject } from './json';
-import { externalEnvelope } from './envelope';
-import { parsePendingInput } from './validation';
-import { currentCallMessage, obsoleteProgress } from './message-relevance';
+import { askMessageForRequest } from './identity';
+import { DeliveryReceipts } from './receipts';
+import { jsonObject } from '../json';
+import { externalEnvelope } from '../envelope';
+import { parsePendingInput } from '../validation';
+import { currentCallMessage, obsoleteProgress, deliverySuppressed } from './relevance';
 
 /** One durable delivery batch at a time; missing attribution can never become heard. */
 export class MessageDelivery implements AttentionDelivery {
+  private readonly receipts: DeliveryReceipts;
   private readonly offeredStandalone = new Set<MessageId>();
 
   constructor(
     private readonly messages: Messages,
-    private readonly modelRead: MessageModelReadPort,
+    modelRead: MessageModelReadPort,
   ) {
+    this.receipts = new DeliveryReceipts(messages, modelRead);
     this.close();
   }
   take(priority: 'now' | 'pause' | 'silent'): AttentionItem | undefined {
@@ -215,141 +217,7 @@ export class MessageDelivery implements AttentionDelivery {
     );
   }
   settle(id: string, receipt: DeliveryReceipt): void {
-    const { store, sessionId } = this.messages.ports;
-    const attempt = store.record(parseId('att', id)) as Attempt | undefined;
-    if (!attempt || attempt.sessionId !== sessionId) return;
-    if (receipt.outcome === 'transportAccepted') {
-      this.transportAccepted(attempt);
-      return;
-    }
-    if (
-      attempt.state !== 'pending' &&
-      !(
-        receipt.interruptionReason &&
-        !attempt.data.interruptionReason &&
-        ['uncertain', 'interrupted'].includes(attempt.state)
-      )
-    )
-      return;
-    const data = {
-      ...attempt.data,
-      ...(receipt.interruptionReason ? { interruptionReason: receipt.interruptionReason } : {}),
-    };
-    const view = this.messages.get(data.messageId);
-    if (!store.accepts(sessionId, generations(data))) {
-      this.finish(
-        attempt,
-        data,
-        view,
-        receipt.outcome === 'uncertain' ? 'uncertain' : 'interrupted',
-      );
-      return;
-    }
-    if (receipt.progress && !store.accepts(sessionId, generations(receipt.progress))) return;
-    this.apply(attempt, data, view, receipt, receipt.outcome);
-  }
-  private transportAccepted(attempt: Attempt): void {
-    const { store, sessionId } = this.messages.ports;
-    if (!store.accepts(sessionId, { providerGen: attempt.data.providerGen })) return;
-    const data = { ...attempt.data, transportAccepted: true };
-    if (attempt.state === 'pending')
-      this.finish(attempt, data, this.messages.get(data.messageId), 'uncertain');
-    else if (attempt.state === 'uncertain') store.putRecord({ ...attempt, data });
-  }
-  private apply(
-    attempt: Attempt,
-    data: AttemptData,
-    view: MessageView,
-    receipt: DeliveryReceipt,
-    outcome: Exclude<DeliveryReceipt['outcome'], 'transportAccepted'>,
-  ): void {
-    switch (outcome) {
-      case 'interrupted':
-      case 'uncertain':
-        this.finish(attempt, data, view, outcome);
-        break;
-      case 'accepted':
-        this.modelAccepted(attempt, data, view);
-        break;
-      case 'attributed':
-        if (receipt.evidence) this.evidence(attempt, { ...data, evidence: receipt.evidence }, view);
-        break;
-      case 'played':
-        if (receipt.progress) this.played(attempt, data, view, receipt.progress);
-        break;
-    }
-  }
-  private played(
-    attempt: Attempt,
-    data: AttemptData,
-    view: MessageView,
-    p: import('./contracts').PlaybackProgress,
-  ): void {
-    if (p.status === 'interrupted' || p.state === 'interrupted' || p.discarded > 0)
-      this.finish(attempt, data, view, 'interrupted');
-    else if (p.state !== 'running' || p.missing > 0 || p.concealed > 0)
-      this.finish(attempt, data, view, 'uncertain');
-    else this.evidence(attempt, { ...data, progress: p }, view);
-  }
-  private proven(data: AttemptData, p: import('./contracts').PlaybackProgress): boolean {
-    const e = data.evidence;
-    return (
-      data.accepted === true &&
-      e !== undefined &&
-      semanticProof(e) &&
-      p.segment === e.segment &&
-      p.positionConfidence === 'exact' &&
-      (p.samplePosition ?? 0) >= e.end &&
-      p.rendered >= e.end &&
-      p.received >= e.end &&
-      p.evidence?.deviceKnown === true &&
-      p.evidence.uninterrupted
-    );
-  }
-  private evidence(attempt: Attempt, data: AttemptData, view: MessageView): void {
-    if (data.progress && this.proven(data, data.progress))
-      this.finish(attempt, data, view, 'heard');
-    else this.messages.ports.store.putRecord({ ...attempt, data });
-  }
-  private finish(
-    attempt: Attempt,
-    data: AttemptData,
-    view: MessageView,
-    state: 'heard' | 'context_accepted' | 'interrupted' | 'uncertain',
-  ): void {
-    const { store, attention } = this.messages.ports;
-    // Both records and their events commit before the next injection can start.
-    store.transaction(() => {
-      store.putRecord({ ...attempt, state, data });
-      store.recordEvent(attempt.sessionId, 'delivery.finished', {
-        attemptId: attempt.id,
-        messageId: data.messageId,
-        callGen: data.callGen,
-        state,
-      });
-      if (!data.beforeResume && !this.messages.terminal(view.message) && !view.details.deferred)
-        this.messages.save(
-          view,
-          state === 'interrupted' ? (data.interruptionReason ? 'uncertain' : 'queued') : state,
-        );
-      if (state === 'heard' && !data.beforeResume && view.details.originId?.startsWith('task_')) {
-        const origin = store.record(view.details.originId);
-        if (origin && 'conversationId' in origin && JSON.stringify(origin) === view.details.text)
-          store.putRecord({
-            ...origin,
-            data: { ...origin.data, noticePending: false },
-          });
-      }
-    });
-    attention.ready('pause');
-  }
-  private modelAccepted(attempt: Attempt, data: AttemptData, view: MessageView): void {
-    const { store } = this.messages.ports;
-    store.transaction(() => {
-      this.modelRead.modelMessageRead(attempt.sessionId, view);
-      if (view.details.priority === 'silent') this.finish(attempt, data, view, 'context_accepted');
-      else this.evidence(attempt, { ...data, accepted: true }, view);
-    });
+    this.receipts.settle(id, receipt);
   }
   private materialize(): void {
     const { store, sessionId } = this.messages.ports;
@@ -389,36 +257,4 @@ export class MessageDelivery implements AttentionDelivery {
     for (const attempt of store.pendingDelivery(sessionId))
       this.settle(attempt.id, { outcome: 'uncertain' });
   }
-}
-
-function generations(value: { clientGen: number; providerGen: number; playbackEpoch: number }) {
-  return {
-    clientGen: value.clientGen,
-    providerGen: value.providerGen,
-    playbackEpoch: value.playbackEpoch,
-  };
-}
-
-function semanticProof(e: import('./contracts').DeliveryEvidence): boolean {
-  return (
-    e.accepted &&
-    e.attribution === 'observed' &&
-    e.endConfirmed &&
-    e.deviceKnown &&
-    e.uninterrupted &&
-    e.end > e.start
-  );
-}
-
-/** Respect explicit stops and confirmed delivery. Retry uncertain hearing on a later call. */
-export function deliverySuppressed(attempts: Attempt[], callGen: number): boolean {
-  const current = attempts.filter(({ data }) => !data.beforeResume);
-  return current.some(
-    (attempt, index) =>
-      attempt.state === 'heard' ||
-      attempt.state === 'context_accepted' ||
-      attempt.data.interruptionReason === 'manual' ||
-      (attempt.data.interruptionReason === 'speech' && index < current.length - 1) ||
-      (attempt.data.callGen === callGen && attempt.state === 'uncertain'),
-  );
 }

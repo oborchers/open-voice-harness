@@ -1,6 +1,6 @@
-import { conversationId } from './backend-contracts';
-import type { DatabasePort, SessionId } from './contracts';
-import { InputError } from './contracts';
+import { conversationId } from '../backend-contracts';
+import type { DatabasePort, SessionId } from '../contracts';
+import { InputError } from '../contracts';
 
 export class MessageAccessDenied extends Error {
   constructor(

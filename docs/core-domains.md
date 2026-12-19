@@ -57,9 +57,9 @@ fail the recursive completeness check.
 | conversation   | `conversation/index.ts`, `conversation/conversations.ts`, `conversation/folders.ts`, `conversation/listing.ts`, `conversation/memory.ts`, `conversation/search.ts`, `conversation/text-efforts.ts`, `conversation/text-models.ts`, `conversation/titles.ts`, `conversation/transcript.ts`, `conversation/opening-title.ts`, `conversation/recordings.ts`, `conversation/window.ts`, `conversation/typed-inputs.ts` |
 | call           | `call/index.ts`, `call/calls.ts`, `call/state.ts`, `call/connections.ts`                                                                                                                                                                                                                                                                                                                                           |
 | request        | `request/index.ts`, `request/pending-input.ts`, `request/answers.ts`, `request/attention.ts`, `request/mode.ts`, `request/scopes.ts`, `request/recovery.ts`, `request/queries.ts`, `request/ports.d.ts`                                                                                                                                                                                                            |
-| agent-task     | `agent-task/index.ts`, `agent-task/tasks.ts`, `agent-task/lifecycle.ts`, `agent-task/queries.ts`, `agent-task/output.ts`, `agent-task/attachments.ts`, `agent-task/cancellation.ts`, `agent-task/follow-up.ts`, `agent-task/presentation.ts`, `agent-task/target.ts`, `agent-task/folder.ts`, `agent-task/metadata.ts`, `agent-task/transcript.ts`, `agent-task/ports.d.ts` |
+| agent-task     | `agent-task/index.ts`, `agent-task/tasks.ts`, `agent-task/lifecycle.ts`, `agent-task/queries.ts`, `agent-task/output.ts`, `agent-task/attachments.ts`, `agent-task/cancellation.ts`, `agent-task/follow-up.ts`, `agent-task/presentation.ts`, `agent-task/target.ts`, `agent-task/folder.ts`, `agent-task/metadata.ts`, `agent-task/transcript.ts`, `agent-task/ports.d.ts`                                        |
 | tool-call      | `tool-call/index.ts`, `tool-call/calls.ts`, `tool-call/effect-execution.ts`, `tool-call/effect-gate.ts`, `tool-call/remote-mcp.ts`, `tool-call/queries.ts`, `tool-call/transcript.ts`, `tool-call/ports.d.ts`                                                                                                                                                                                                      |
-| message        | `message-access.ts`, `message-delivery.ts`, `message-delivery-content.ts`, `message-relevance.ts`, `message-read.ts`, `messages.ts`, `model-history.ts`, `message-routing.ts`, `notice-validity.ts`, `message-ports.d.ts`                                                                                                                                                                                          |
+| message        | `message/access.ts`, `message/creation.ts`, `message/delivery-content.ts`, `message/delivery.ts`, `message/history.ts`, `message/identity.ts`, `message/index.ts`, `message/messages.ts`, `message/ports.d.ts`, `message/queries.ts`, `message/read.ts`, `message/receipts.ts`, `message/relevance.ts`, `message/routing.ts`, `message/validity.ts`                                                                |
 | inbox          | `inbox/` (outcomes, updates, preferences, queries, rows, model reads, operator and project projections, ports)                                                                                                                                                                                                             |
 | composition    | `index.ts`, `store.ts`, `store-views.ts`, `runtime-composition.ts`, `runtime-composition-ports.d.ts`, `tool-transcript.ts`, `conversation-deletion.ts`                                                                                                                                                                                                                                                             |
 
@@ -82,7 +82,7 @@ indexes, ordering and transactions. Task states and result rules are unchanged.
 
 - Request is separate from agent-task. Both tasks and messages consume requests.
 - Inbox is separate from message. It reads several domains as a view.
-- `model-history.ts` belongs to message because it handles quoted messages and validity.
+- `message/history.ts` belongs to message because it handles quoted messages and validity.
 - `inbox/updates.ts` and `inbox/outcomes.ts` belong to inbox.
 - `call/calls.ts` belongs to call, alongside `call/state.ts` and
   `call/connections.ts`. Other domains use `call/index.ts`.
@@ -119,8 +119,8 @@ order, references and source. Do not introduce stored events or an outbox for
 internal coordination. Transcript rules remain domain rules, including empty
 entry handling and the `role !== 'agent'` condition.
 
-Remaining ownership violations also need owner commands: `messages.ts` creates a
-request record and `message-delivery.ts` clears a task's `noticePending` flag.
+Remaining ownership violations also need owner commands: `message/creation.ts` creates a
+request record and `message/receipts.ts` clears a task's `noticePending` flag.
 Request expiration now belongs to `request/recovery.ts`. Generic record writes
 must not replace owner commands.
 
@@ -160,7 +160,7 @@ and allow the public index to re-export Store.
 
 The former twelve Store imports in eleven modules now use consumer-owned
 structural ports. `request/ports.d.ts`, `agent-task/ports.d.ts`,
-`tool-call/ports.d.ts`, `message-ports.d.ts` and `inbox/ports.d.ts` declare only
+`tool-call/ports.d.ts`, `message/ports.d.ts` and `inbox/ports.d.ts` declare only
 the commands and queries used by their consumers. `envelope.ts` owns its
 one-method external-input port. Store satisfies these ports structurally.
 `kernel-errors.ts` owns `Conflict` and `CursorExpired`; Store and the package
@@ -200,8 +200,8 @@ to that module, using the same kernel transactions, session writes and events.
 Move the remaining domain queries and transcript and inbox rules to their owners
 in later steps without changing the public facade.
 
-`model-history.ts` owns `voiceHistory`, including message visibility and validity.
-`message-routing.ts` owns `hasOwner` and `taskOwners`, exposed as
+`message/history.ts` owns `voiceHistory`, including message visibility and validity.
+`message/routing.ts` owns `hasOwner` and `taskOwners`, exposed as
 `store.messageRouting`. `tool-call/queries.ts` owns `hasLiveCalls`, `activeTools`,
 `callByKey`, `interruptedCalls`, `calls`, `actionableCalls`, `taskCalls` and `hostedOnce`, exposed as
 `store.toolCallQueries`. Their SQL predicates, indexes, bindings and ordering are unchanged. Production consumers
@@ -270,6 +270,14 @@ For each later extraction:
 - Preserve the usage pilot's dependency direction and per-module coverage floors.
   Its helpers use contracts, evidence and arithmetic helpers, without importing
   the ledger facade or domain entry.
+
+Message modules live in `message/`. Other core domains and composition use
+`message/index.ts`. Creation owns notice and linked-request persistence; receipt
+processing keeps transport acceptance, model acceptance, attribution and playback
+separate. `message/queries.ts` owns pending delivery, delivery attempts, message
+selection, keyed notices and announcement lookup. Store retains the same public
+methods and delegates to those queries with unchanged predicates, indexes,
+bindings and ordering. These moves preserve event order and delivery rules.
 
 Inbox modules live in `inbox/`. Other core owners use `inbox/index.ts`.
 The entry exposes projections, source-change and model-read rules, repository

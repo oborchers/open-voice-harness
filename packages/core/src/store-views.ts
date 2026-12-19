@@ -3,8 +3,7 @@ import { ConversationDeletion } from './conversation-deletion';
 import type { Kernel } from './kernel';
 import { Conversations } from './conversation';
 import { InboxRows } from './inbox';
-import { ModelHistory } from './model-history';
-import { MessageRouting } from './message-routing';
+import { ModelHistory, MessageRouting } from './message';
 import { ToolCallQueries } from './tool-call';
 import { VoiceState } from './call';
 
