@@ -269,7 +269,7 @@ export async function fixtures(): Promise<number> {
   rejectsRule([...graphCommand, base + 'effects-graph/packages'], 'effects-via-gate');
   count++;
   const allowedGate = Bun.spawnSync(
-    [...graphCommand, base + 'effects-graph/packages/core/src/effect-gate.ts'],
+    [...graphCommand, base + 'effects-graph/packages/core/src/tool-call/effect-gate.ts'],
     { stdout: 'pipe', stderr: 'pipe' },
   );
   rejected(allowedGate.exitCode === 0, 'gate must retain access to its executor');

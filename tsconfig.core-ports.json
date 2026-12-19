@@ -5,5 +5,5 @@
     "types": [],
     "lib": ["ESNext", "DOM", "DOM.Iterable"]
   },
-  "include": ["packages/core/src/*-ports.d.ts"]
+  "include": ["packages/core/src/*-ports.d.ts", "packages/core/src/**/ports.d.ts"]
 }

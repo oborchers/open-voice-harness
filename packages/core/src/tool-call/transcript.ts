@@ -1,8 +1,14 @@
-import { plainMcpServer, voiceToolName } from './contracts';
-import type { Call, Record, ToolCallData, TranscriptInput, TranscriptToolEvent } from './contracts';
-import { ToolCallData as validCallData } from './generated/validators.js';
-import { taskTitle } from './backend-contracts';
-import { jsonObject } from './json';
+import { plainMcpServer, voiceToolName } from '../contracts';
+import type {
+  Call,
+  Record,
+  ToolCallData,
+  TranscriptInput,
+  TranscriptToolEvent,
+} from '../contracts';
+import { ToolCallData as validCallData } from '../generated/validators.js';
+import { taskTitle } from '../backend-contracts';
+import { jsonObject } from '../json';
 
 function toolTranscript(toolEvent: TranscriptToolEvent, text = ''): TranscriptInput {
   return { role: 'agent', origin: 'agent', hearing: 'received', text, toolEvent };

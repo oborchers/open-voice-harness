@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { parseId } from '@ovh/core/contracts';
-import { ToolCalls } from '../../packages/core/src/tool-calls';
+import { ToolCalls } from '../../packages/core/src/tool-call';
 import { harness } from './helpers';
 
 test('tool correlation keeps a Responses or client call across generations and separates connection and local scopes', () => {

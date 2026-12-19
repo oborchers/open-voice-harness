@@ -11,7 +11,7 @@ import type { Conversations } from './conversations';
 import type { InboxPreferences } from './inbox-preferences';
 import type { InboxRows } from './inbox-rows';
 import type { ConversationOutcomes } from './conversation-outcomes';
-import type { RemoteMcpJournal } from './remote-mcp';
+import type { RemoteMcpJournal } from './tool-call';
 import type { VoiceState } from './call';
 
 export interface ModelInboxReadPort {

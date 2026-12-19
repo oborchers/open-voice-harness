@@ -1,3 +1,3 @@
 // Compatibility exports for callers of the former mixed transcript module.
 export { agentTranscript } from './agent-transcript';
-export { callTranscript } from './tool-call-transcript';
+export { callTranscript } from './tool-call';

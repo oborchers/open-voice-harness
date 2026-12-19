@@ -44,9 +44,12 @@ forbidden.push(
   {
     name: 'effects-via-gate',
     from: {
-      pathNot: '^packages/(core/src/(effect-gate|effect-execution)\\.ts$|tools/src/registry\\.ts$)',
+      pathNot:
+        '^packages/(core/src/tool-call/(effect-gate|effect-execution)\\.ts$|tools/src/registry\\.ts$)',
     },
-    to: { path: '^packages/core/src/(effect-execution\\.ts$|contracts/effect-executor\\.ts$)' },
+    to: {
+      path: '^packages/core/src/(tool-call/effect-execution\\.ts$|contracts/effect-executor\\.ts$)',
+    },
   },
   {
     name: 'contracts-independent',
