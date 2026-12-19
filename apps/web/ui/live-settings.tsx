@@ -1,6 +1,6 @@
 import { Fragment } from 'react';
 import type { ReactNode } from 'react';
-import type { AdapterSettingValue, AdapterSettingsValues, LiveSettings } from '@ovh/core/contracts';
+import type { AdapterSettingValue, LiveSettings } from '@ovh/core/contracts';
 import type { LivePreferences } from './live-preferences';
 import {
   ReasoningControls,
@@ -10,6 +10,7 @@ import {
   reasoningTiming,
 } from './reasoning-controls';
 import { AdapterSetting } from './adapter-setting';
+import { adapterChange } from './adapter-change';
 import { SettingsFooter } from './settings-status';
 import { LanguageSetting, ScopedLanguageSetting } from './language-setting';
 import { VoiceModel, VoiceProvider } from './voice-selection';
@@ -40,26 +41,7 @@ type LiveOptionsProps = {
 export function LiveOptions({ part, settings, changes, folder, navigate }: LiveOptionsProps) {
   const { status, save } = changes;
   const current = settings.adapters.find(({ descriptor }) => descriptor.id === settings.selected)!;
-  const saveFields = (values: AdapterSettingsValues, resetLanguage = false) => {
-    save({
-      ...(resetLanguage ? { language: null } : {}),
-      adapters: {
-        [settings.selected]: { configVersion: current.descriptor.configVersion, values },
-      },
-    });
-  };
-  const change = (key: string, value: AdapterSettingValue | undefined) => {
-    if (value === undefined && !Object.hasOwn(current.overrides, key)) return;
-    const overrides = { ...current.overrides };
-    if (
-      value === undefined ||
-      current.defaults[key] === value ||
-      (value === 0 && current.defaults[key] === undefined)
-    )
-      delete overrides[key];
-    else overrides[key] = value;
-    saveFields(overrides);
-  };
+  const { saveFields, change } = adapterChange(settings, current, save);
   // Reset touches only what this page shows.
   const here = new Set(
     current.descriptor.settings.filter((field) => partOf(field) === part).map(({ key }) => key),
