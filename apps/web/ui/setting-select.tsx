@@ -37,6 +37,49 @@ function useBusyGuard(disabled: boolean | undefined, choices: number) {
   };
 }
 
+type Option = { value: string; label: string; disabled?: boolean; group?: string };
+
+/** Runs of options that share a group. Options without a group stay one run without a heading. */
+function segments(options: Option[]) {
+  const runs: { group: string | undefined; options: Option[] }[] = [];
+  for (const option of options) {
+    const last = runs[runs.length - 1];
+    if (last && last.group === option.group) last.options.push(option);
+    else runs.push({ group: option.group, options: [option] });
+  }
+  return runs;
+}
+
+function SelectItems({ options }: { options: Option[] }) {
+  return (
+    <>
+      {segments(options).map((segment) => (
+        <Select.Group key={segment.group ?? ''}>
+          {segment.group !== undefined && (
+            <Select.Label className="px-3 pt-2 pb-1 text-xs font-medium text-muted">
+              {segment.group}
+            </Select.Label>
+          )}
+          {segment.options.map((option) => (
+            <Select.Item
+              key={option.value}
+              value={option.value}
+              disabled={option.disabled}
+              data-value={option.value}
+              className="relative flex min-h-10 cursor-pointer items-center rounded-lg py-2 pr-9 pl-3 text-sm text-ink outline-none data-highlighted:bg-soft data-disabled:opacity-50"
+            >
+              <Select.ItemText className="min-w-0 wrap-anywhere">{option.label}</Select.ItemText>
+              <Select.ItemIndicator className="absolute right-3">
+                <Check className="size-4" />
+              </Select.ItemIndicator>
+            </Select.Item>
+          ))}
+        </Select.Group>
+      ))}
+    </>
+  );
+}
+
 export function SettingSelect({
   label,
   value,
@@ -49,7 +92,7 @@ export function SettingSelect({
 }: {
   label: string;
   value: string;
-  options: { value: string; label: string; disabled?: boolean }[];
+  options: Option[];
   change: (value: string) => void;
   disabled?: boolean;
   hideLabel?: boolean;
@@ -95,22 +138,7 @@ export function SettingSelect({
             className="z-[70] max-h-64 max-w-[var(--radix-select-content-available-width)] min-w-[min(var(--radix-select-trigger-width),var(--radix-select-content-available-width))] overflow-hidden rounded-xl border border-line bg-raise shadow-lg"
           >
             <Select.Viewport className="p-1">
-              {options.map((option) => (
-                <Select.Item
-                  key={option.value}
-                  value={option.value}
-                  disabled={option.disabled}
-                  data-value={option.value}
-                  className="relative flex min-h-10 cursor-pointer items-center rounded-lg py-2 pr-9 pl-3 text-sm text-ink outline-none data-highlighted:bg-soft data-disabled:opacity-50"
-                >
-                  <Select.ItemText className="min-w-0 wrap-anywhere">
-                    {option.label}
-                  </Select.ItemText>
-                  <Select.ItemIndicator className="absolute right-3">
-                    <Check className="size-4" />
-                  </Select.ItemIndicator>
-                </Select.Item>
-              ))}
+              <SelectItems options={options} />
             </Select.Viewport>
           </Select.Content>
         </Select.Portal>

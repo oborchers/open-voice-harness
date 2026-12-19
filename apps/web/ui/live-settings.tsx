@@ -63,6 +63,7 @@ export function LiveOptions({ part, settings, changes, folder, navigate }: LiveO
         settings={current}
         disabled={status.busy}
         change={change}
+        callLanguage={settings.language?.value ?? settings.language?.default}
         language={
           language && (
             <LanguageOptions
@@ -254,7 +255,9 @@ function AdapterFields({
   language,
   reasoning,
   models,
+  callLanguage,
 }: {
+  callLanguage: string | undefined;
   part: Part;
   settings: LiveSettings['adapters'][number];
   disabled: boolean;
@@ -299,6 +302,7 @@ function AdapterFields({
                   ) : (
                     <AdapterSetting
                       key={field.key}
+                      callLanguage={callLanguage}
                       field={field}
                       value={settings.values[field.key]}
                       disabled={disabled}
