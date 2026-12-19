@@ -76,7 +76,9 @@ export function registerLiveAdapter<C>(
             ...(modelIsKnown && usage.pricing
               ? {
                   priceVersion: modelPrice?.version ?? usage.pricing.version,
-                  ...(usage.pricing.source ? { priceSource: usage.pricing.source } : {}),
+                  ...(usage.pricing.source
+                    ? { priceSource: modelPrice?.source ?? usage.pricing.source }
+                    : {}),
                 }
               : {}),
             usdPerMinute:

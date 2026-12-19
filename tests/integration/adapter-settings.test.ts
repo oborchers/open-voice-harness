@@ -163,7 +163,7 @@ test('one runtime binds the new tool mode and catalog only after ending the curr
         adapter: 'gpt-responses',
         usageUnit: 'seconds',
         usdPerMinute: 0.05,
-        priceVersion: '2026-12-11',
+        priceVersion: '2026-12-19',
       },
       {
         adapter: 'gemini-live',

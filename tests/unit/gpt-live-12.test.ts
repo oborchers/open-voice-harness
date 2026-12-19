@@ -1,3 +1,5 @@
+import { LiveConnectionRejected } from '@ovh/core/contracts';
+import { fixture as relayFixture } from './relay-fixture';
 import { expect, test } from 'bun:test';
 import { profileText } from '@ovh/core';
 import { liveFixture, sdpOffer } from '../conformance/live';
@@ -181,3 +183,38 @@ test('WebRTC model rejection offers 1.1 and makes no fallback request', async ()
   );
   expect(requests).toBe(1);
 });
+
+for (const model of ['gpt-live-1.2', 'gpt-live-1.1']) {
+  for (const phase of ['connect', 'event']) {
+    test(`${model} ${phase} rejection preserves the user-facing selection advice`, () => {
+      const f = relayFixture({
+        live: {
+          adapter: 'gpt-live',
+          adapters: { 'gpt-live': { model, responsesModel: 'gpt-6-luna', transport: 'websocket' } },
+        },
+      });
+      try {
+        if (phase === 'connect')
+          f.live.connect = () => {
+            throw new LiveConnectionRejected('Rejected');
+          };
+        const c = f.client();
+        f.hello(c);
+        if (phase === 'event')
+          f.emit({
+            type: 'error',
+            providerGen: f.state().providerGen,
+            code: 'provider_rejected',
+            message: 'Rejected',
+          });
+        const terminal = c.controls().at(-1);
+        expect(terminal).toMatchObject({ reason: 'provider_unavailable' });
+        if (model === 'gpt-live-1.2') expect(terminal?.message).toContain('Select GPT-Live 1.1');
+        else expect(terminal?.message).toBeUndefined();
+        expect(f.inputs.length).toBe(phase === 'connect' ? 0 : 1);
+      } finally {
+        f.done();
+      }
+    });
+  }
+}
