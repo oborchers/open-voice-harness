@@ -1,6 +1,6 @@
-import type { Message, Record as StateRecord } from './contracts';
-import { jsonObject } from './json';
-import { readMessageData } from './validation';
+import type { Message, Record as StateRecord } from '../contracts';
+import { jsonObject } from '../json';
+import { readMessageData } from '../validation';
 
 /** Model retrieval accepts context, without claiming audible playback or answering a question. */
 export function acceptRetrievedMessages(

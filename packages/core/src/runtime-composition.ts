@@ -1,6 +1,9 @@
 import { AgentTasks as DomainAgentTasks } from './agent-task';
-import { Messages as DomainMessages, askMessageForRequest } from './messages';
-import { MessageDelivery as DomainMessageDelivery } from './message-delivery';
+import {
+  Messages as DomainMessages,
+  MessageDelivery as DomainMessageDelivery,
+  askMessageForRequest,
+} from './message';
 import { markInboxRead } from './model-inbox-read';
 import type { AgentRuntimeStorePort, ComposedMessagePorts } from './runtime-composition-ports';
 

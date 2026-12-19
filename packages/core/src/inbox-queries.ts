@@ -1,5 +1,5 @@
 import type { InboxReadFilter, MessageId, SessionId } from './contracts';
-import { noticeReadAccess } from './message-access';
+import { noticeReadAccess } from './message';
 import { readPredicate } from './inbox-preferences';
 
 export type InboxLookup = {

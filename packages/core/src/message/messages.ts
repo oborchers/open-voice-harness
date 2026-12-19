@@ -1,26 +1,22 @@
-import { ownsResource } from './access';
-import { InputError } from './contracts';
-import { parseId } from './contracts';
+import { ownsResource } from '../access';
+import { InputError } from '../contracts';
+import { parseId } from '../contracts';
 import type {
   AskInput,
   JsonValue,
   Message,
-  MessageData,
   MessageId,
   MessageView,
   NotifyInput,
-  PendingInput,
   RequestAnswer,
-  Record as StateRecord,
   SessionId,
   TaskId,
   TranscriptInput,
-  VoiceInactiveError,
   VoiceStatus,
   VoiceStatusInput,
   WebhookNoticeReceipt,
-} from './contracts';
-import type { MessageRuntimePorts, MessageRecordPort, MessageScopeKind } from './message-ports';
+} from '../contracts';
+import type { MessageRuntimePorts, MessageScopeKind } from './ports';
 import {
   parseAsk,
   parseMessageData,
@@ -28,26 +24,22 @@ import {
   parsePendingInput,
   parseWebhookNotice,
   readMessageData,
-} from './validation';
-import { jsonObject } from './json';
-import { noticeValidity } from './notice-validity';
-import { MessageAccessDenied } from './message-access';
+} from '../validation';
+import { jsonObject } from '../json';
+import { noticeValidity } from './validity';
+import { MessageAccessDenied } from './access';
+import { MessageCreation } from './creation';
+import { messageScope } from './identity';
 
 const jsonValue = (value: unknown): JsonValue => JSON.parse(JSON.stringify(value)) as JsonValue;
 export type MessagePorts = MessageRuntimePorts<Messages>;
-export class VoiceInactive extends Error {
-  constructor() {
-    super('No active voice session in the destination conversation');
-  }
-  result(): VoiceInactiveError {
-    return { error: this.message, code: 'voice_inactive' };
-  }
-}
 /** Durable application identity is shared by REST, ordinary tools and MCP Tasks. */
 export class Messages {
+  private readonly creation: MessageCreation;
   private readonly timers = new Map<MessageId, () => void>();
   private readonly waiters = new Set<(deleted?: boolean) => void>();
   constructor(readonly ports: MessagePorts) {
+    this.creation = new MessageCreation(ports);
     // A runtime created from stored state has no surviving voice call.
     this.expireVoiceMessages();
     for (const message of this.list('open')) {
@@ -85,10 +77,6 @@ export class Messages {
     const id = this.ports.voiceTarget?.(input, principal, backend) ?? this.ports.sessionId;
     return this.ports.readVoiceStatus?.(id) ?? { active: false, state: 'inactive' };
   }
-  private requireActive(input: NotifyInput | AskInput): void {
-    if (input.only_if_active && !this.ports.readVoiceStatus?.(this.ports.sessionId)?.active)
-      throw new VoiceInactive();
-  }
   private view(message: Message): MessageView {
     const details = parseMessageData(message.data);
     const validity = noticeValidity(message, details, Date.parse(this.ports.clock.now()));
@@ -118,8 +106,8 @@ export class Messages {
   }
   toolResult(
     name: string,
-    result: import('./contracts').ExternalEnvelope,
-    toolEvent?: import('./contracts').TranscriptToolEvent,
+    result: import('../contracts').ExternalEnvelope,
+    toolEvent?: import('../contracts').TranscriptToolEvent,
   ): void {
     this.announcement(result.id, name, result.text, {
       text: result.text,
@@ -144,10 +132,10 @@ export class Messages {
           throw new MessageAccessDenied(
             'Shared notices require a topic and an explicit standalone grant',
           );
-        this.requireActive(input);
+        this.creation.requireActive(input);
         const createdAt = this.ports.clock.now();
         if (input.key) this.replaceNotice(input.key, principal, taskId, createdAt);
-        return this.create({
+        return this.creation.create({
           type: 'notify',
           sender: input.sender,
           principal,
@@ -199,42 +187,7 @@ export class Messages {
     taskId?: TaskId,
     standalone?: true,
   ): MessageView {
-    // A changed wait duration is a retry of the same question, not a second question.
-    const content = { ...input };
-    delete content.wait_seconds;
-    const id = this.ports.store.mutate(
-      this.scope('ask', principal),
-      input.idempotency_key,
-      JSON.stringify(content),
-      () => {
-        this.requireActive(input);
-        const requestId = parseId('req', this.ports.ids.next('req'));
-        return this.create(
-          {
-            type: 'ask',
-            sender: input.sender,
-            principal,
-            ...(taskId ? { taskId } : {}),
-            priority: 'pause',
-            text: input.question,
-            idempotency_key: input.idempotency_key,
-            options: input.options ?? [],
-            createdAt: this.ports.clock.now(),
-            requestId,
-            ...(standalone ? { standalone } : {}),
-            ...(input.only_if_active ? { only_if_active: true } : {}),
-            ...(input.expires_in === undefined
-              ? {}
-              : {
-                  expiresAt: new Date(
-                    Date.parse(this.ports.clock.now()) + input.expires_in * 1000,
-                  ).toISOString(),
-                }),
-          },
-          input,
-        );
-      },
-    );
+    const id = this.creation.ask(input, principal, taskId, standalone);
     const result = this.get(id);
     if (!this.terminal(result.message)) this.restore(result);
     if (!result.details.standalone) this.ports.attention.ready('pause');
@@ -251,7 +204,7 @@ export class Messages {
     deliveryCallGen = this.ports.store.voice.deliveryGeneration(this.ports.sessionId),
   ): void {
     if (this.ports.store.hasAnnouncement(this.ports.sessionId, originId, text)) return;
-    this.create(
+    this.creation.create(
       {
         type: 'notify',
         sender,
@@ -270,9 +223,9 @@ export class Messages {
   reply(
     originId: string,
     text: string,
-    typedMessageId: import('./contracts').TypedMessageId,
+    typedMessageId: import('../contracts').TypedMessageId,
   ): void {
-    this.create(
+    this.creation.create(
       {
         type: 'notify',
         sender: 'assistant',
@@ -286,56 +239,6 @@ export class Messages {
       { role: 'assistant', origin: 'typed', typedMessageId, text },
     );
     this.ports.attention.ready('now');
-  }
-  private create(
-    details: MessageData,
-    ask?: AskInput,
-    transcript?: Partial<TranscriptInput>,
-  ): MessageId {
-    const { store, sessionId } = this.ports;
-    const id = parseId('msg', this.ports.ids.next('msg'));
-    const sourceRef = store.modelHistory.sourceReference(sessionId, details.principal);
-    store.putRecord({
-      id,
-      sessionId,
-      state: 'queued',
-      data: jsonValue({
-        deliveryCallGen: store.voice.deliveryGeneration(sessionId),
-        ...details,
-        ...(sourceRef && { sourceRef }),
-      }),
-    });
-    store.transcript(sessionId, {
-      role: 'agent',
-      origin: 'agent',
-      text: details.text,
-      hearing: 'uncertain',
-      ...(details.requestId ? { requestId: details.requestId } : {}),
-      ...(details.taskId ? { taskId: details.taskId } : {}),
-      ...transcript,
-      messageId: id,
-    });
-    if (ask && details.requestId) {
-      const input: PendingInput = {
-        requestId: details.requestId,
-        source: details.sender,
-        correlationId: ask.idempotency_key,
-        kind: 'input',
-        question: details.text,
-        options: ask.options ?? [],
-        details: { messageId: id },
-        ...(details.taskId ? { relatedTaskId: details.taskId } : {}),
-        ...(details.expiresAt === undefined ? {} : { expiresAt: details.expiresAt }),
-      };
-      store.putRecord({
-        id: input.requestId,
-        sessionId,
-        kind: 'input',
-        state: 'open',
-        data: jsonValue({ input, answer: null, forward_failed: false }),
-      });
-    }
-    return id;
   }
   private restore(view: MessageView): void {
     const id = view.message.id;
@@ -482,23 +385,4 @@ export class Messages {
     this.timers.forEach((cancel) => cancel());
     this.waiters.forEach((done) => done(deleted));
   }
-}
-/** Only a reciprocal record link identifies a core-owned ask, never arbitrary backend details. */
-export function askMessageForRequest(
-  store: MessageRecordPort,
-  request: StateRecord,
-): MessageId | undefined {
-  if (!request.id.startsWith('req_')) return;
-  const input = jsonObject(jsonObject(request.data)['input'] ?? null);
-  const id = jsonObject(input['details'] ?? null)['messageId'];
-  if (typeof id !== 'string') return;
-  const message = store.record(id);
-  if (!message?.id.startsWith('msg_') || message.sessionId !== request.sessionId) return;
-  const details = jsonObject(message.data);
-  if (details['type'] !== 'ask' || details['requestId'] !== request.id) return;
-  return parseId('msg', message.id);
-}
-
-export function messageScope(folder: string, kind: MessageScopeKind, principal: string): string {
-  return JSON.stringify([kind === 'webhook' ? null : folder, 'message', kind, principal]);
 }

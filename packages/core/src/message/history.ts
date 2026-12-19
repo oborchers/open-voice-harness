@@ -7,11 +7,11 @@ import type {
   MessageId,
   NoticeValidity,
   SessionId,
-} from './contracts';
-import type { TranscriptAttachment } from './contracts';
-import { noticeValidity } from './notice-validity';
-import { storedExternalEnvelope } from './envelope';
-import type { TranscriptEntry } from './contracts';
+} from '../contracts';
+import type { TranscriptAttachment } from '../contracts';
+import { noticeValidity } from './validity';
+import { storedExternalEnvelope } from '../envelope';
+import type { TranscriptEntry } from '../contracts';
 
 type Prepared = { sequence: number; model_value: string; message_id?: MessageId | null };
 

@@ -1,11 +1,10 @@
 import { markInboxRead, markRetrievedInboxRead } from './model-inbox-read';
 import { InputError, textPage } from './contracts';
 import type { ConversationUpdatesInput, Message, PendingInput } from './contracts';
-import { askMessageForRequest } from './messages';
+import { askMessageForRequest } from './message';
 import type { ConversationUpdatesMessagesPort } from './inbox-ports';
 import type { PendingInputs } from './request';
-import { noticeValidity } from './notice-validity';
-import { obsoleteProgress } from './message-relevance';
+import { noticeValidity, obsoleteProgress } from './message';
 import { readMessageData } from './validation';
 
 const pageSize = 5;
