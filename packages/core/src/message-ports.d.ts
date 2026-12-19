@@ -20,7 +20,7 @@ import type {
   TranscriptInput,
 } from './contracts';
 import type { ModelHistory } from './model-history';
-import type { VoiceState } from './voice-state';
+import type { VoiceState } from './call';
 import type { PendingInputs } from './pending-input';
 
 export interface MessageRecordPort {

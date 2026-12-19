@@ -1,5 +1,5 @@
-import type { Clock, DatabasePort, SessionId, Digest } from './contracts';
-import { ConversationCalls } from './conversation-calls';
+import type { Clock, DatabasePort, SessionId, Digest } from '../contracts';
+import { ConversationCalls } from './calls';
 
 interface VoiceData {
   token: string;

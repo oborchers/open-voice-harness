@@ -12,7 +12,7 @@ import type { InboxPreferences } from './inbox-preferences';
 import type { InboxRows } from './inbox-rows';
 import type { ConversationOutcomes } from './conversation-outcomes';
 import type { RemoteMcpJournal } from './remote-mcp';
-import type { VoiceState } from './voice-state';
+import type { VoiceState } from './call';
 
 export interface ModelInboxReadPort {
   transaction<T>(work: () => T): T;

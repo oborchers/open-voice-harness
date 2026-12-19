@@ -32,7 +32,7 @@ import { TypedInputs } from './typed-inputs';
 import { storeViews, type StoreViews } from './store-views';
 import { ConversationMemory } from './conversation-memory';
 import { noticeIsCurrent } from './notice-validity';
-import type { VoiceClaim } from './voice-state';
+import { CallConnections, type VoiceClaim } from './call';
 import {
   actionableCalls,
   failedForwards,
@@ -58,7 +58,6 @@ import { snapshotVersions } from './event-versions';
 import { ConversationOutcomes } from './conversation-outcomes';
 import { MessageAccess } from './message-access';
 
-import { Conflict } from './kernel-errors';
 export { Conflict, CursorExpired } from './kernel-errors';
 type Row = { value: string };
 interface StoreOptions {
@@ -84,6 +83,7 @@ export class Store {
   readonly acpOutput: AcpOutput;
   readonly remoteMcp: RemoteMcpJournal;
   readonly outcomes: ConversationOutcomes;
+  private readonly connections: CallConnections;
   private readonly failures: RuntimeFailures;
   private readonly kernel: Kernel;
   constructor(
@@ -103,6 +103,7 @@ export class Store {
     this.messageRouting = views.messageRouting;
     this.toolCallQueries = views.toolCallQueries;
     this.voice = views.voice;
+    this.connections = new CallConnections(this.kernel, this.voice);
     this.textModels = new ConversationTextModels(db);
     this.textEfforts = new ConversationTextEfforts(db);
     this.messageAccess = new MessageAccess(db);
@@ -160,37 +161,13 @@ export class Store {
     return this.kernel.mutate(scope, key, fingerprint, work);
   }
   connect(id: SessionId, kind: ConnectionRequest['kind'], source?: 'audio'): Session {
-    return this.transaction(() => {
-      const session = this.session(id);
-      const field = {
-        client: 'clientGen',
-        provider: 'providerGen',
-        backend: 'backendGen',
-        playback: 'playbackEpoch',
-      } as const;
-      session[field[kind]]++;
-      if (kind === 'client') session.state = 'live';
-      this.kernel.saveSession(session);
-      this.append(session, `connection.${kind}`, source ?? 'runtime', [id], session);
-      return session;
-    });
+    return this.connections.connect(id, kind, source);
   }
   claimVoice(id: SessionId, expected: number, input: VoiceClaim, digest: Digest) {
-    return this.transaction(() => {
-      if (this.session(id).clientGen !== expected) throw new Conflict('taken_over');
-      const recovery = this.voice.claim(id, input, digest);
-      if (!recovery) throw new Conflict('resume_unavailable');
-      const session = this.connect(id, 'client');
-      return { session, ...recovery };
-    });
+    return this.connections.claimVoice(id, expected, input, digest);
   }
   voiceStatus(id: SessionId, state: Session['state']): void {
-    this.transaction(() => {
-      const session = this.session(id);
-      session.state = state;
-      this.kernel.saveSession(session);
-      this.append(session, 'session.voice', 'audio', [id], { state });
-    });
+    this.connections.voiceStatus(id, state);
   }
   accepts(
     id: SessionId,
@@ -198,10 +175,7 @@ export class Store {
       Pick<Session, 'clientGen' | 'providerGen' | 'backendGen' | 'playbackEpoch'>
     >,
   ): boolean {
-    const session = this.session(id);
-    return Object.entries(generations).every(
-      ([key, value]) => session[key as keyof Session] === value,
-    );
+    return this.connections.accepts(id, generations);
   }
   putRecord(record: StateRecord): void {
     this.transaction(() => {

@@ -40,7 +40,7 @@ const coreOwnership = [
       'typed-inputs.ts',
     ],
   },
-  { name: 'call', rank: 3, folders: ['call'], files: ['conversation-calls.ts', 'voice-state.ts'] },
+  { name: 'call', rank: 3, folders: ['call'], files: [] },
   {
     name: 'request',
     rank: 4,

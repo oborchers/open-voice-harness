@@ -1,4 +1,4 @@
-import type { Clock, DatabasePort, SessionId } from './contracts';
+import type { Clock, DatabasePort, SessionId } from '../contracts';
 
 const open = 0;
 const confirmedEnd = 1;
