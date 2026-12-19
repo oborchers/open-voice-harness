@@ -3,6 +3,7 @@ import { EffectGate, externalEnvelope } from '@ovh/core';
 import type { McpRuntime, ToolBoundary } from '@ovh/core/contracts';
 import { McpTools, Tools } from '@ovh/tools';
 import { digest, harness } from './helpers';
+import { rejects } from '../rejections';
 
 test('search and context cannot start an imported executable before explicit discovery', async () => {
   const { store, ids } = harness();
@@ -56,9 +57,7 @@ test('search and context cannot start an imported executable before explicit dis
   });
   const signal = new AbortController().signal;
   try {
-    await expect(mcp.search('imported', 'echo', {}, signal)).rejects.toThrow(
-      'MCP search unavailable',
-    );
+    await rejects(mcp.search('imported', 'echo', {}, signal), 'MCP search unavailable');
     mcp.install(tools, gate);
     for (const disclosed of [false, true]) {
       if (disclosed)
@@ -66,7 +65,8 @@ test('search and context cannot start an imported executable before explicit dis
           status: 'announcement required',
           command: 'must-not-start-before-discovery',
         });
-      await expect(mcp.search('imported', 'echo', {}, signal)).rejects.toThrow(
+      await rejects(
+        mcp.search('imported', 'echo', {}, signal),
         'Imported MCP search requires explicit mcp_discover disclosure and discovery first',
       );
       const result = await gate.invoke('mcp_context', {
