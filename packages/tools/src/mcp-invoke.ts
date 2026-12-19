@@ -96,7 +96,7 @@ export class McpInvoke {
       throw error;
     }
   }
-  async send(
+  private async send(
     name: string,
     input: JsonValue,
     signal?: AbortSignal,
