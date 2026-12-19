@@ -1,3 +1,14 @@
+import type { Store } from '@ovh/core';
+import type { SessionId } from '@ovh/core/contracts';
+import type { configuration } from './configuration';
+import type { VoiceRuntimePorts } from './runtime-ports';
+import type { toolServices } from './tools';
+import { activePreferredAgent } from './agent-settings';
+import { liveAdapter } from './voice';
+import { liveSecrets, workspaceSecrets } from './secrets';
+import { delegatedUsage, voiceUsage } from './live-usage';
+import { clientDispatcherPorts } from './client-dispatcher';
+import { callCatalog } from './call/catalog';
 import type {
   LiveAdapter,
   LiveEvent,
@@ -127,5 +138,54 @@ export function replaceableLive(
       bindOptionalPorts(adapter, current.adapter);
       unsubscribe = subscribe(next);
     },
+  };
+}
+
+export function runtimeLive(
+  loaded: ReturnType<typeof configuration>,
+  ports: VoiceRuntimePorts,
+  store: Store,
+  sessionId: SessionId,
+  services: ReturnType<typeof toolServices>,
+) {
+  const provider = replaceableLive(() => {
+    const profile = structuredClone(loaded.config.values.profile);
+    const secrets = workspaceSecrets(loaded, ports.secrets);
+    const selection = ports.liveRegistry.resolveLive(profile);
+    const observeUsage = voiceUsage(store, sessionId, selection.resolved.billing);
+    const adapter =
+      ports.live?.(sessionId) ??
+      liveAdapter(selection, {
+        sockets: ports.liveSockets,
+        webRtc: ports.webRtc,
+        timers: ports.liveScheduler,
+        secret: liveSecrets(profile, selection.descriptor, secrets).resolve,
+        delegatedUsage: delegatedUsage(store, sessionId, selection.descriptor.id),
+        lateVoiceUsage: observeUsage,
+        dispatcher: clientDispatcherPorts({
+          enabled: selection.resolved.needsDispatcher,
+          profile,
+          store,
+          sessionId,
+          secrets,
+          validate: (name, input) => services.tools.validateArguments(name, input),
+          ...(ports.dispatcherModel ? { model: ports.dispatcherModel } : {}),
+        }),
+      });
+    return {
+      adapter,
+      adapterId: selection.descriptor.id,
+      resolved: selection.resolved,
+      profile,
+      observeUsage,
+    };
+  });
+  return {
+    ...provider,
+    preferredAgent: () =>
+      activePreferredAgent(ports.preferredAgent, {
+        profile: provider.profile(),
+        catalog: callCatalog(provider.resolved(), services),
+      }),
   };
 }
