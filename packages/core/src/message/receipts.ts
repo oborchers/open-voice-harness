@@ -12,6 +12,8 @@ export class DeliveryReceipts {
     const { store, sessionId } = this.messages.ports;
     const attempt = store.record(parseId('att', id)) as Attempt | undefined;
     if (!attempt || attempt.sessionId !== sessionId) return;
+    this.readReceipt(attempt, receipt);
+    if (receipt.outcome === 'modelRead') return;
     if (receipt.outcome === 'transportAccepted') {
       this.transportAccepted(attempt);
       return;
@@ -42,6 +44,17 @@ export class DeliveryReceipts {
     if (receipt.progress && !store.accepts(sessionId, generations(receipt.progress))) return;
     this.apply(attempt, data, view, receipt, receipt.outcome);
   }
+  private readReceipt(attempt: Attempt, receipt: DeliveryReceipt): void {
+    if (receipt.outcome !== 'accepted' && receipt.outcome !== 'modelRead') return;
+    const { store, sessionId } = this.messages.ports;
+    // A read belongs to the handed-off revision, independent of playback epochs
+    // and terminal delivery states. Never carry it into another call or provider.
+    if (
+      attempt.data.callGen === store.voice.callGeneration(sessionId) &&
+      store.accepts(sessionId, { providerGen: attempt.data.providerGen })
+    )
+      this.modelRead.modelMessageRead(sessionId, this.messages.get(attempt.data.messageId));
+  }
   private transportAccepted(attempt: Attempt): void {
     const { store, sessionId } = this.messages.ports;
     if (!store.accepts(sessionId, { providerGen: attempt.data.providerGen })) return;
@@ -55,7 +68,7 @@ export class DeliveryReceipts {
     data: AttemptData,
     view: MessageView,
     receipt: DeliveryReceipt,
-    outcome: Exclude<DeliveryReceipt['outcome'], 'transportAccepted'>,
+    outcome: Exclude<DeliveryReceipt['outcome'], 'transportAccepted' | 'modelRead'>,
   ): void {
     switch (outcome) {
       case 'interrupted':
@@ -140,7 +153,6 @@ export class DeliveryReceipts {
   private modelAccepted(attempt: Attempt, data: AttemptData, view: MessageView): void {
     const { store } = this.messages.ports;
     store.transaction(() => {
-      this.modelRead.modelMessageRead(attempt.sessionId, view);
       if (view.details.priority === 'silent') this.finish(attempt, data, view, 'context_accepted');
       else this.evidence(attempt, { ...data, accepted: true }, view);
     });

@@ -3991,7 +3991,7 @@ export interface MessageDeferInput {
  * via the `definition` "DeliveryReceipt".
  */
 export interface DeliveryReceipt {
-  outcome: "accepted" | "transportAccepted" | "attributed" | "played" | "interrupted" | "uncertain";
+  outcome: "accepted" | "transportAccepted" | "modelRead" | "attributed" | "played" | "interrupted" | "uncertain";
   interruptionReason?: "speech" | "manual";
   progress?: PlaybackProgress;
   evidence?: DeliveryEvidence;

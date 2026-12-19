@@ -21,10 +21,21 @@ Inbox reads return source quotes in small pages on request. GPT-Live Client
 delegation can read the inbox under its read-only policy. Returning an answer
 requires the existing write policy and a fresh user transcript after question
 selection. Offline WebSocket peers exercise the actual tool declarations and
-results for GPT-Live Responses and Gemini Live. Model reads leave the owner's
-personal inbox read status unchanged. Neither adapter currently proves complete
-playback of an exact inbox entry and revision, so ordinary speech does not mark
-an entry read. Personal read status never restricts model access to a valid notice.
+results for GPT-Live Responses and Gemini Live. A tool retrieval marks the exact
+returned revision read. A pushed message becomes read on provider acknowledgement
+or new model speech after handoff in the same call. GPT-Live on WebSocket and
+WebRTC uses audio or spoken transcript after one second without either to identify
+new speech because it has no speech-end event. Gemini Live on WebSocket also
+provides output-end boundaries. Queued Gemini messages count only after transport
+handoff. Existing speech fragments do not count. Interruption and playback end
+retain the correlation for late acknowledgement or new speech. Browser loss and
+resume retain it within the same call and provider connection. Provider disconnect
+or call end clears it. Transport renewal retains unacknowledged handoffs only
+with supported session resumption and a successful renewal, as provided by Gemini
+checkpoint resumption. GPT-Live has no such proof, so later speech after renewal
+does not read its earlier unacknowledged handoffs. Read state proves neither playback nor complete hearing and does not change
+an uncertain delivery outcome, retries, answers or approvals. A newer revision
+stays unread. Personal read status never restricts model access to a valid notice.
 
 ## fake
 

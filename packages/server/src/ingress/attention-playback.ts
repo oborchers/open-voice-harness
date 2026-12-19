@@ -14,11 +14,15 @@ import type {
 export class AttentionPlayback {
   private current: { id: string; others: string[]; pending: string | undefined } | undefined;
   private readonly scheduled = new Map<string, string[]>();
+  private readonly unread = new Map<string, { attempts: string[]; speech: number }>();
+  private speech = 0;
+  private lastSpeechAt: number | undefined;
   private pendingStop: string[] | undefined;
   constructor(
     private readonly options: {
       attention: AttentionSignal;
       live: LiveAdapter;
+      now?: () => number;
       noticeInstructions?: string | undefined;
     },
   ) {}
@@ -29,7 +33,10 @@ export class AttentionPlayback {
     const others = item.additionalAttemptIds ?? [];
     if (o.live.capabilities.contextInjection === 'unacknowledged')
       this.scheduled.set(item.envelope.id, [item.attemptId, ...others]);
-    else this.current = { id: item.attemptId, others, pending: item.envelope.id };
+    else {
+      this.current = { id: item.attemptId, others, pending: item.envelope.id };
+      this.trackRead(item.envelope.id, [item.attemptId, ...others]);
+    }
     let queued = false;
     try {
       if (item.envelope.kind === 'task_notice' && o.noticeInstructions)
@@ -40,6 +47,7 @@ export class AttentionPlayback {
     }
     if (!queued) {
       this.scheduled.delete(item.envelope.id);
+      this.unread.delete(item.envelope.id);
       for (const id of [item.attemptId, ...others])
         o.attention.settle?.(id, { outcome: 'uncertain' });
     }
@@ -56,6 +64,13 @@ export class AttentionPlayback {
     };
   }
   event(event: LiveEvent): void {
+    if (
+      event.type === 'transportRenewed' &&
+      (event.phase === 'failed' || this.options.live.capabilities.resume !== 'supported')
+    )
+      this.unread.clear();
+    this.observeSpeech(event);
+    if (event.type === 'injectAck') this.acknowledge(event.id);
     if (event.type === 'injectSent') this.transportSent(event);
     if (
       event.type === 'outputEnded' &&
@@ -64,10 +79,6 @@ export class AttentionPlayback {
       this.ended();
     if (event.type === 'closed') this.disconnected();
     if (!this.current) return;
-    if (event.type === 'injectAck' && event.id === this.current.pending) {
-      this.current.pending = undefined;
-      this.settle({ outcome: 'accepted' });
-    }
     if (
       event.type === 'deliveryEvidence' &&
       event.attemptId === this.current.id &&
@@ -79,11 +90,40 @@ export class AttentionPlayback {
     for (const id of event.ids) {
       const attempts = this.scheduled.get(id) ?? [];
       this.scheduled.delete(id);
+      if (attempts.length) this.trackRead(id, attempts);
       const [first, ...others] = attempts;
       if (first && event.mode === 'spoken')
         this.current = { id: first, others, pending: undefined };
       for (const attempt of attempts)
         this.options.attention.settle?.(attempt, { outcome: 'transportAccepted' });
+    }
+  }
+  private trackRead(id: string, attempts: string[]): void {
+    this.unread.set(id, { attempts, speech: this.speech });
+  }
+  private acknowledge(id: string): void {
+    const attempts = this.unread.get(id)?.attempts;
+    this.unread.delete(id);
+    if (this.current?.pending === id) {
+      this.current.pending = undefined;
+      this.settle({ outcome: 'accepted' });
+    } else
+      for (const attempt of attempts ?? [])
+        this.options.attention.settle?.(attempt, { outcome: 'modelRead' });
+  }
+  private observeSpeech(event: LiveEvent): void {
+    if (event.type === 'outputEnded') this.lastSpeechAt = undefined;
+    if (!isSpeech(event)) return;
+    const now = this.options.now?.() ?? Date.now();
+    // GPT-Live has no speech-end event. Match its existing one-second quiet
+    // boundary, measured from the last fragment, never from the injection.
+    if (this.lastSpeechAt === undefined || now - this.lastSpeechAt >= 1000) this.speech++;
+    this.lastSpeechAt = now;
+    for (const [id, handoff] of this.unread) {
+      if (handoff.speech >= this.speech) continue;
+      this.unread.delete(id);
+      for (const attempt of handoff.attempts)
+        this.options.attention.settle?.(attempt, { outcome: 'modelRead' });
     }
   }
   receipt(progress: PlaybackProgress): void {
@@ -96,7 +136,11 @@ export class AttentionPlayback {
       for (const id of [current.id, ...current.others])
         this.options.attention.settle?.(id, { outcome: 'uncertain' });
   }
-  disconnected(): void {
+  disconnected(preserveRead = false): void {
+    if (!preserveRead) {
+      this.unread.clear();
+      this.lastSpeechAt = undefined;
+    }
     const pending = [...this.scheduled.values()].flat();
     this.scheduled.clear();
     for (const id of pending) this.options.attention.settle?.(id, { outcome: 'uncertain' });
@@ -130,6 +174,14 @@ export class AttentionPlayback {
       for (const id of [this.current.id, ...this.current.others])
         this.options.attention.settle?.(id, receipt);
   }
+}
+
+function isSpeech(event: LiveEvent): boolean {
+  return (
+    event.type === 'outputStarted' ||
+    (event.type === 'audio' && event.audio.length > 0) ||
+    (event.type === 'transcript' && event.role === 'assistant' && event.text.trim().length > 0)
+  );
 }
 
 /** Fallback for attention integrations without durable delivery attempts. */
