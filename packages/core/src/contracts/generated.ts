@@ -2684,10 +2684,26 @@ export interface LiveSettingField {
     {
       value: string;
       label: string;
+      /**
+       * Documented voice language as a BCP-47 tag. Omitted when unknown.
+       */
+      language?: string;
+      /**
+       * Documented regional influence. Omitted when unspecified.
+       */
+      accent?: string;
     },
     ...{
       value: string;
       label: string;
+      /**
+       * Documented voice language as a BCP-47 tag. Omitted when unknown.
+       */
+      language?: string;
+      /**
+       * Documented regional influence. Omitted when unspecified.
+       */
+      accent?: string;
     }[]
   ];
   minimum?: number;

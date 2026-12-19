@@ -24424,6 +24424,16 @@
                 "label": {
                   "type": "string",
                   "minLength": 1
+                },
+                "language": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Documented voice language as a BCP-47 tag. Omitted when unknown."
+                },
+                "accent": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Documented regional influence. Omitted when unspecified."
                 }
               },
               "required": [

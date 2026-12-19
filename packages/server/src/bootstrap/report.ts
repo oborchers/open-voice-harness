@@ -1,3 +1,4 @@
+import type { RegisteredLiveAdapter, RuntimeConfig } from '@ovh/core/contracts';
 import { liveRegistry } from './live-registry';
 import { configuration } from './configuration';
 import type { LaunchOptions } from './configuration';
@@ -13,21 +14,27 @@ export function report(options: LaunchOptions, sessionId?: string, asOf?: string
   const profile = loaded.config.values.profile;
   const registry = liveRegistry();
   const adapter = profile.live.adapter;
-  const descriptor = registry.definitions.find(
-    (item) => item.descriptor.id === adapter,
-  )?.descriptor;
+  const definition = registry.definitions.find((item) => item.descriptor.id === adapter);
   registry.close();
-  const listedModel = descriptor?.settings.find(({ key }) => key === 'model')?.default;
-  const model = (adapter ? profile.live.adapters?.[adapter]?.model : undefined) ?? listedModel;
-  const knownRate =
-    model === listedModel ? descriptor?.usage.pricing?.rates['activeUsdPerMinute'] : undefined;
+  const metadataRate = assumedReportRate(profile, definition);
   return sessionReport(events, profile, {
     asOf: asOf ?? clock.now(),
-    ...(typeof model === 'string' && knownRate !== undefined
-      ? { metadataRate: { model, usdPerMinute: knownRate } }
-      : {}),
+    ...(metadataRate ? { metadataRate } : {}),
   });
 }
+function assumedReportRate(profile: RuntimeConfig['profile'], definition?: RegisteredLiveAdapter) {
+  if (!definition) return;
+  const { descriptor } = definition;
+  const listedModel = descriptor.settings.find(({ key }) => key === 'model')?.default;
+  const model = profile.live.adapters?.[descriptor.id]?.model ?? listedModel;
+  if (typeof model !== 'string') return;
+  const knownRate = definition.modelMetadata?.(model).pricing?.usdPerMinute;
+  const rate =
+    knownRate ??
+    (model === listedModel ? descriptor.usage.pricing?.rates['activeUsdPerMinute'] : undefined);
+  return rate === undefined ? undefined : { model, usdPerMinute: rate };
+}
+
 export function exportReportAudio(
   options: LaunchOptions,
   result: SessionReport,

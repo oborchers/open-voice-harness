@@ -1,3 +1,4 @@
+import { gptVoices } from './gpt-voices';
 import { betweenCallMessagesSpoken } from './adapter-settings';
 import { responsesEfforts, responsesModels } from './responses-models';
 import { gptInstructionLimit } from './instruction-budget';
@@ -23,46 +24,6 @@ const websocket = { value: 'websocket', label: 'WebSocket' };
 const webrtc = { value: 'webrtc', label: 'WebRTC' };
 const local = { value: 'local', label: 'Local detector' };
 const provider = { value: 'provider', label: 'Provider detection' };
-const gptVoices = [
-  'alloy',
-  'ash',
-  'ballad',
-  'beacon',
-  'bossa',
-  'brise',
-  'calandria',
-  'cedar',
-  'cinder',
-  'compas',
-  'coral',
-  'delta',
-  'destello',
-  'echo',
-  'flitz',
-  'gleam',
-  'halo',
-  'harema',
-  'hornero',
-  'juni',
-  'luciernaga',
-  'marin',
-  'meridian',
-  'nira',
-  'noeul',
-  'nuri',
-  'pearl',
-  'quartz',
-  'ripple',
-  'sage',
-  'shida',
-  'shimmer',
-  'sillage',
-  'stone',
-  'tempo',
-  'verse',
-  'vesper',
-  'willow',
-] as const;
 const geminiVoices = [
   'Zephyr',
   'Puck',
@@ -241,6 +202,12 @@ export const gptDescriptor: LiveAdapterDescriptor & { id: 'gpt-live' } = {
       gptVoices,
       'Choose a voice or enter a custom OpenAI voice ID starting with voice_.',
     ),
+    {
+      ...optionalChoice('speechEagerness', 'Speech eagerness', ['low', 'medium', 'high']),
+      visibleWhen: { key: 'model', value: 'gpt-live-1.2' },
+      description:
+        'Controls when speech starts during pauses. Blank uses medium. Applies to the next call.',
+    },
     choice('transport', 'Transport', [webrtc, websocket]),
     {
       ...choice('audioFormat', 'Provider audio format', [

@@ -155,8 +155,8 @@ export class VoiceRelay implements AudioRelay {
       hasWork: () => this.guard.hasWork(),
       endExpired: (path) => this.endCall('provider_expired', 'provider_expired', path),
       terminal: (reason, path, details) => {
-        this.signal(details ? 'instructions_too_long' : reason, details);
-        this.finish('error', path, details ? 'instructions_too_long' : reason);
+        this.signal(reason, details);
+        this.finish('error', path, reason);
       },
     });
   }

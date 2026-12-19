@@ -71,6 +71,9 @@ export function recordingConfiguration(transport: LiveTransport, input: LiveConn
     voice: input.voice,
     delegation,
     safety: options?.safety_identifier,
+    ...(input.model === 'gpt-live-1.2'
+      ? { speechEagerness: gptConnectionOptions(input.options).speechEagerness }
+      : {}),
     delay: delegation === 'responses' ? undefined : options?.acknowledgement_delay_ms,
     ...recordingMedia(transport, input),
   };

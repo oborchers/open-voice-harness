@@ -30,7 +30,7 @@ import { Responses } from './responses';
 import { GptInput } from './gpt-input';
 import { GptEvents } from './gpt-events';
 import { startupAppends, startupContext } from './gpt-context';
-import { gptLiveCapabilities } from './gpt-capabilities';
+import { gptLiveCapabilities, gptCallRejectedMessage } from './gpt-capabilities';
 import { ClientDispatcher } from './client-dispatcher';
 import { GptAudioStream } from './gpt-audio-stream';
 import { GptRecording, socketForkStart } from './gpt-recording';
@@ -285,7 +285,11 @@ export class GptLive implements LiveAdapter {
   }
   private error(code: string, diagnostic?: ProviderDiagnostic): void {
     if (this.forked) code = 'fork_start_failed';
-    this.emit({ type: 'error', providerGen: this.generation, code, message: code, ...diagnostic });
+    const message =
+      code === 'provider_rejected' && this.startupInput?.model === 'gpt-live-1.2'
+        ? gptCallRejectedMessage
+        : code;
+    this.emit({ type: 'error', providerGen: this.generation, code, message, ...diagnostic });
   }
   protected forkFailed(): void {
     this.error('fork_start_failed');

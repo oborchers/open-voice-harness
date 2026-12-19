@@ -119,8 +119,9 @@ test('Live choices persist per folder and profile, including custom provider val
       startSensitivity: 'high',
     });
     expect(previous.origins.voice).toBe('global');
+    expect(previous.origins.model).toBe('global');
     expect(previous.descriptor.settings.find(({ key }) => key === 'voice')?.options).toContainEqual(
-      { value: 'juni', label: 'juni' },
+      { value: 'juni', label: 'Juni', language: 'de' },
     );
     expect((await f.request(patch({ model: 'custom-live', voice: 'voice_custom' }))).status).toBe(
       200,

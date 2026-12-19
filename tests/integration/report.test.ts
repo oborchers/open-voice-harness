@@ -108,13 +108,20 @@ test('report command selects latest folder session or explicit ID, works offline
     });
     expect(formatReport(report({ home, cwd }, first))).toContain('FAIL unsolicited_output');
     expect(readFileSync(path).equals(before)).toBe(true);
-    writeFileSync(
-      join(home, 'config.toml'),
-      'config_version=1\n[profile]\n[profile.live]\nadapter="gpt-live"\n[profile.live.adapters.gpt-live]\nmodel = "gpt-live-1.1"\n',
-    );
-    const priced = report({ home, cwd });
-    expect(priced.costs.liveEstimatedUsd).toBeCloseTo(0.0475);
-    expect(priced.costs.rateAssumptions).toHaveLength(3);
+    for (const model of ['gpt-live-1.1', 'gpt-live-1.2']) {
+      writeFileSync(
+        join(home, 'config.toml'),
+        `config_version=1
+[profile.live]
+adapter="gpt-live"
+[profile.live.adapters.gpt-live]
+model="${model}"
+`,
+      );
+      const priced = report({ home, cwd });
+      expect(priced.costs.liveEstimatedUsd).toBeCloseTo(0.0475);
+      expect(priced.costs.rateAssumptions).toHaveLength(3);
+    }
     const asOf = '2026-12-12T00:00:00.000Z';
     expect(report({ home, cwd }, latest, asOf).tail.asOf).toBe(asOf);
     const dated = Bun.spawnSync(

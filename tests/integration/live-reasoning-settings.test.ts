@@ -30,7 +30,7 @@ function fixture(profile = config) {
     liveSockets: peer.factory,
     liveModelGet: () => {
       catalogRequests++;
-      return Promise.resolve({ data: [{ id: 'gpt-live-1.1' }] });
+      return Promise.resolve({ data: [{ id: 'gpt-live-1.2' }, { id: 'gpt-live-1.1' }] });
     },
   };
   let runtime = startTestRuntime(options, ports);
@@ -87,7 +87,7 @@ test('a configured voice and reasoning change waits when it targets a different 
     const active = await f.currentCall();
     expect(active.call).toMatchObject({
       state: 'ready',
-      voice: { adapter: id, model: 'gpt-live-1.1', transport: 'websocket' },
+      voice: { adapter: id, model: 'gpt-live-1.2', transport: 'websocket' },
     });
     const next = await f.read({
       model: 'gpt-live-1',
