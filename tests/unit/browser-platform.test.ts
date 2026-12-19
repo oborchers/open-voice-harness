@@ -512,6 +512,7 @@ test('browser platform defaults request browser processing and allow a device-ra
     saved.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
   let attempts = 0;
   const capture: MediaStreamConstraints[] = [];
+  const devices = [{ kind: 'audioinput', deviceId: 'default', label: 'System microphone' }];
   Object.assign(globalThis, {
     AudioContext: class {
       constructor(options?: AudioContextOptions) {
@@ -527,6 +528,7 @@ test('browser platform defaults request browser processing and allow a device-ra
     },
     navigator: {
       mediaDevices: {
+        enumerateDevices: () => Promise.resolve(devices),
         addEventListener() {},
         removeEventListener() {},
         getUserMedia(constraints: MediaStreamConstraints) {
@@ -540,6 +542,7 @@ test('browser platform defaults request browser processing and allow a device-ra
     const context = deviceEnvironment.context();
     expect(attempts).toBe(2);
     expect(await deviceEnvironment.microphone()).toBe(f.stream);
+    expect(await deviceEnvironment.devices?.()).toEqual(devices);
     const processing = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
     expect(capture).toEqual([{ audio: processing }]);
     expect(deviceEnvironment.node(context)).toBe(f.node as unknown as AudioWorkletNode);
