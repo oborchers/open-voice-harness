@@ -90,7 +90,7 @@ export function runWithProcessDiagnostics(
   ) {
     const message = values.map(consoleValue).join(' ');
     log(severity, message);
-    print(diagnosticSecrets.text(message));
+    print(`${new Date().toISOString()} ${diagnosticSecrets.text(message)}`);
   }
   return work(log, (close) => {
     stop = close;

@@ -3462,7 +3462,9 @@ the stream. A WebRTC receipt has no source cursor or answer-specific sample
 attribution. The browser requests fresh counters at mute release and peer closure
 and sends those receipts without waiting for the diagnostic interval. The report
 aggregates cumulative counts per peer. Older receipts without receiver evidence
-report unknown output counts. See the
+report unknown output counts. Silence or peer closure does not confirm the end of
+an individual answer. These receipts therefore retain unknown attribution and
+uncertain hearing, even when receiver counts are available. See the
 [WebRTC statistics specification](https://www.w3.org/TR/webrtc-stats/#inboundrtpstats-dict*).
 
 ## ACP task activity
