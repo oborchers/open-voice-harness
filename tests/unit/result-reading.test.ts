@@ -1,6 +1,8 @@
 import { expect, test } from 'bun:test';
 import { conversationId, externalEnvelope, OperatorInbox } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
+import { FakeLive } from '@ovh/live';
+import { AttentionPlayback } from '../../packages/server/src/ingress/attention-playback';
 import { messagesFixture } from './messages-fixture';
 
 function fixture() {
@@ -186,3 +188,63 @@ for (const outcome of ['accepted', 'modelResponded'] as const)
       f.close();
     }
   });
+
+for (const outcome of ['accepted', 'modelResponded'] as const)
+  for (const boundary of ['call', 'provider'] as const)
+    test(`${outcome} from a prior ${boundary} cannot read a result`, () => {
+      const f = fixture();
+      try {
+        const item = f.delivery.take('pause')!;
+        if (boundary === 'provider') f.store.connect(f.sessionId, 'provider');
+        else
+          f.store.claimVoice(
+            f.sessionId,
+            f.store.session(f.sessionId).clientGen,
+            { token: 'next', newStart: true },
+            { hash: (text) => text },
+          );
+        f.delivery.settle(item.attemptId, { outcome });
+        expect(f.read()).toBe('unread');
+      } finally {
+        f.close();
+      }
+    });
+
+test('a tool result is read on the observed speech and hangup timing without an acknowledgement', () => {
+  const f = toolReplyFixture();
+  try {
+    const live = new FakeLive();
+    live.inject = () => true;
+    const playback = new AttentionPlayback({
+      attention: f.attention,
+      live,
+      now: () => Date.parse(f.clock.now()),
+    });
+    const speech = (text: string) =>
+      playback.event({
+        type: 'transcript',
+        providerGen: 0,
+        role: 'assistant',
+        text,
+      });
+    speech('The report is still running.');
+    f.time.advance(5700);
+    f.notify('completed', 'The report passed all checks.');
+    playback.inject('pause');
+    const attempt = f.messages.list()[0]!.attempts[0]!;
+    f.time.advance(1700);
+    speech('The report passed.');
+    expect(f.read()).toBe('read');
+    f.time.advance(3100);
+    playback.interrupt('speech');
+    f.time.advance(700);
+    playback.ended();
+    f.time.advance(700);
+    playback.disconnected();
+    expect(f.read()).toBe('read');
+    expect(f.store.record(attempt.id)?.state).toBe('uncertain');
+    expect(f.delivery.take('pause')).toBeUndefined();
+  } finally {
+    f.close();
+  }
+});

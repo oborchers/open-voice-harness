@@ -108,12 +108,7 @@ export class AttentionPlayback {
   }
   private observeSpeech(event: LiveEvent): void {
     if (event.type === 'outputEnded') this.lastSpeechAt = undefined;
-    if (
-      event.type !== 'outputStarted' &&
-      !(event.type === 'audio' && event.audio.length) &&
-      !(event.type === 'transcript' && event.role === 'assistant' && event.text.trim())
-    )
-      return;
+    if (!isSpeech(event)) return;
     const now = this.options.now?.() ?? Date.now();
     // GPT-Live has no speech-end event. Match its existing one-second quiet
     // boundary, measured from the last fragment, never from the injection.
@@ -172,6 +167,14 @@ export class AttentionPlayback {
       for (const id of [this.current.id, ...this.current.others])
         this.options.attention.settle?.(id, receipt);
   }
+}
+
+function isSpeech(event: LiveEvent): boolean {
+  return (
+    event.type === 'outputStarted' ||
+    (event.type === 'audio' && event.audio.length > 0) ||
+    (event.type === 'transcript' && event.role === 'assistant' && event.text.trim().length > 0)
+  );
 }
 
 /** Fallback for attention integrations without durable delivery attempts. */

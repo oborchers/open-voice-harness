@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { MessageDelivery, Messages, PendingInputs, StateAttention } from '@ovh/core';
+import { MessageDelivery, Messages, OperatorInbox, PendingInputs, StateAttention } from '@ovh/core';
 import type {
   DeliveryEvidence,
   ExternalEnvelope,
@@ -501,4 +501,21 @@ test('injection failure is visible and does not lose the message or create a del
   f.time.advance(1000);
   expect(f.messages.get(message.message.id).attempts).toHaveLength(1);
   f.finish();
+});
+
+test('the relay marks a handed-off notice read on new audio without captions or acknowledgement', () => {
+  const f = setup();
+  try {
+    const inbox = new OperatorInbox(f.store, f.state().cwd, f.time.clock);
+    const message = f.messages.notify(notice);
+    f.time.advance(500);
+    expect(inbox.detail(message.message.id, 0)?.item.readState).toBe('unread');
+    f.output();
+    expect(inbox.detail(message.message.id, 0)?.item.readState).toBe('read');
+    f.control({ type: 'media_output', time: 600, playing: true });
+    f.control({ type: 'media_output', time: 1200, playing: false });
+    expect(f.messages.get(message.message.id).attempts[0]?.state).toBe('uncertain');
+  } finally {
+    f.finish();
+  }
 });
