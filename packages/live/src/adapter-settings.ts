@@ -76,16 +76,6 @@ export function noOptions(options: LiveAdapterInput['options']): void {
   if (options !== undefined) throw new InputError('This Live adapter has no nested options');
 }
 
-export const typedResponseSpoken: LiveAdapterDescriptor['settings'][number] = {
-  key: 'typedResponseSpoken',
-  label: 'Read text-model answers aloud',
-  description:
-    'Read answers from the separate text model during a call. Off keeps them in text and voice context only.',
-  kind: 'boolean',
-  writable: 'browser',
-  default: false,
-};
-
 export const betweenCallMessagesSpoken: LiveAdapterDescriptor['settings'][number] = {
   key: 'betweenCallMessagesSpoken',
   label: 'Read messages received between calls',

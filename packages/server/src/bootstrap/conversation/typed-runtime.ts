@@ -70,12 +70,7 @@ export function attachTyped(owned: ReturnType<typeof ownedVoice>, options: Typed
     live,
     liveReply: () => owned.callProfile().strings['typed_live_reply'] ?? '',
     audio: () => owned.audio,
-    spokenReply: () => {
-      const profile = loaded.config.values.profile;
-      return profile.live.adapters?.[profile.live.adapter ?? '']?.typedResponseSpoken
-        ? (profile.strings['typed_reply_spoken'] ?? '')
-        : '';
-    },
+    spokenReply: () => owned.callProfile().strings['typed_reply_spoken'] ?? '',
   });
   return {
     ...owned,
