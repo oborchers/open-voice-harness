@@ -96,11 +96,8 @@ export class BrowserDevice implements VoiceDevice {
     this.context = environment.context();
     this.contextState = this.context.state;
     this.resumed = this.context.resume();
-    this.earcons = new Earcons(
-      this.context,
-      environment.asset,
-      undefined,
-      events.browserDiagnostic,
+    this.earcons = new Earcons(this.context, environment.asset, undefined, (event) =>
+      events.browserDiagnostic?.(event),
     );
     this.context.onstatechange = () => {
       const resumed = this.contextState !== 'running' && this.context.state === 'running';

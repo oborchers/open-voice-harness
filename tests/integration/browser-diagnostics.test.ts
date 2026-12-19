@@ -8,7 +8,7 @@ test('HTTP diagnostic batches are scoped, validated, deduplicated and retain ori
   const cwd = mkdtempSync(join(tmpdir(), 'ovh-browser-diagnostics-'));
   const runtime = startTestRuntime({ cwd, home: cwd, port: 0 });
   try {
-    const session = runtime.store.resume(cwd);
+    const session = runtime.store.session(runtime.store.events(0)[0]!.sessionId);
     const other = runtime.store.resume('/another-folder');
     const url = new URL('/v1/browser-diagnostics', runtime.url);
     const batch = {
@@ -29,7 +29,7 @@ test('HTTP diagnostic batches are scoped, validated, deduplicated and retain ori
       (await post({ ...batch, events: [{ ...batch.events[0], text: 'not diagnostic' }] })).status,
     ).toBe(400);
     expect((await post({ ...batch, events: Array(33).fill(batch.events[0]) })).status).toBe(400);
-    const next = runtime.store.resume(cwd, true);
+    const next = runtime.store.resume(session.folder, true);
     expect(next.id).not.toBe(session.id);
     expect(await (await post(batch)).json()).toEqual({ accepted: 1 });
     expect(await (await post(batch)).json()).toEqual({ accepted: 1 });
@@ -40,7 +40,7 @@ test('HTTP diagnostic batches are scoped, validated, deduplicated and retain ori
       source: 'diagnostic',
       data: { at: '2026-12-19T10:00:00Z', persisted: false, clientGen: 1 },
     });
-    expect(runtime.store.conversations.selected(cwd)).toBe(next.id);
+    expect(runtime.store.conversations.selected(session.folder)).toBe(next.id);
     expect(
       (await post({ ...batch, events: [{ kind: 'offline', at: batch.events[0]!.at }] })).status,
     ).toBe(409);

@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { parseId } from '@ovh/core/contracts';
 import type { AudioWelcome, BrowserDiagnosticBatch } from '@ovh/core/contracts';
 import { BrowserDiagnostics } from '../../apps/web/platform/browser-diagnostics';
 import { parseBrowserDiagnosticBatch } from '@ovh/core';
@@ -28,7 +29,7 @@ function fixture() {
     beacon: (batch: BrowserDiagnosticBatch) => {
       beacons.push(structuredClone(batch));
     },
-    after: time.scheduler.after,
+    after: (ms: number, work: () => void) => time.scheduler.after(ms, work),
   };
   const welcome = { diagnosticSessionId: `ses_${'1'.repeat(26)}`, clientGen: 1 } as AudioWelcome;
   return {
@@ -63,14 +64,18 @@ test('offline events retain original timestamps and session through reconnect an
   ]);
   const restored = new BrowserDiagnostics(f.env);
   restored.begin();
-  restored.bind({ ...f.welcome, diagnosticSessionId: `ses_${'2'.repeat(26)}`, clientGen: 2 });
+  restored.bind({
+    ...f.welcome,
+    diagnosticSessionId: parseId('ses', `ses_${'2'.repeat(26)}`),
+    clientGen: 2,
+  });
   restored.record({ kind: 'online', online: true });
   f.online();
   await restored.flush();
   await restored.flush();
   expect(f.sent.map((batch) => batch.sessionId)).toEqual([
     f.welcome.diagnosticSessionId!,
-    `ses_${'2'.repeat(26)}`,
+    parseId('ses', `ses_${'2'.repeat(26)}`),
   ]);
   expect(f.stored()).toHaveLength(0);
 });
@@ -97,7 +102,7 @@ test('unload and failed requests retry immutable batches for server deduplicatio
   expect(f.sent[1]).toEqual(f.sent[0]);
 });
 
-test('capture is limited to calls, 120 events per minute and 128 queued events', async () => {
+test('capture is limited to calls, 120 events per minute and 128 queued events', () => {
   const f = fixture();
   const diagnostics = new BrowserDiagnostics(f.env);
   diagnostics.record({ kind: 'offline' });

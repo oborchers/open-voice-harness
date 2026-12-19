@@ -56,7 +56,7 @@ const environment: Environment = {
         keepalive: true,
       }).catch(() => {});
   },
-  after: browserScheduler.after,
+  after: (ms, work) => browserScheduler.after(ms, work),
 };
 
 /** Fixed vocabulary only. Never connect the local text/transcript log to this sink. */
@@ -149,7 +149,7 @@ export class BrowserDiagnostics {
   }
 }
 
-export function watchDiagnosticPage(diagnostics: BrowserDiagnostics, view = window): void {
+export function watchDiagnosticPage(diagnostics: BrowserDiagnostics, view = globalThis): void {
   void diagnostics.flush();
   const page = (event: PageTransitionEvent) => {
     diagnostics.record({
@@ -159,9 +159,9 @@ export function watchDiagnosticPage(diagnostics: BrowserDiagnostics, view = wind
     });
     void diagnostics.flush(event.type === 'pagehide');
   };
-  view.addEventListener('pagehide', page);
-  view.addEventListener('pageshow', page);
-  view.document.addEventListener('visibilitychange', () => {
+  view.addEventListener?.('pagehide', page);
+  view.addEventListener?.('pageshow', page);
+  view.document?.addEventListener('visibilitychange', () => {
     diagnostics.record({
       kind: 'visibilitychange',
       visibility: view.document.visibilityState,
@@ -170,7 +170,7 @@ export function watchDiagnosticPage(diagnostics: BrowserDiagnostics, view = wind
     if (view.document.hidden) void diagnostics.flush(true);
   });
   for (const kind of ['online', 'offline'] as const)
-    view.addEventListener(kind, () => {
+    view.addEventListener?.(kind, () => {
       diagnostics.record({ kind, online: view.navigator.onLine });
       if (kind === 'online') void diagnostics.flush();
     });

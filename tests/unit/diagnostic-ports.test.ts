@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { parseId } from '@ovh/core/contracts';
 import type { AudioWelcome, BrowserDiagnosticBatch } from '@ovh/core/contracts';
 import type { ClientPorts, DeviceEvents } from '../../apps/web/client/ports';
 import { BrowserDiagnostics } from '../../apps/web/platform/browser-diagnostics';
@@ -44,8 +45,9 @@ test('platform diagnostics follow connection triggers and remain active through 
         receive() {},
         stop() {},
         play: async () => {},
-        close: async () => {
+        close: () => {
           value.browserDiagnostic?.({ kind: 'audio_context', audioState: 'closed' });
+          return Promise.resolve();
         },
       };
     },
@@ -61,7 +63,7 @@ test('platform diagnostics follow connection triggers and remain active through 
     JSON.stringify({
       type: 'welcome',
       clientGen: 1,
-      diagnosticSessionId: `ses_${'1'.repeat(26)}`,
+      diagnosticSessionId: parseId('ses', `ses_${'1'.repeat(26)}`),
     } satisfies Partial<AudioWelcome>),
   );
   await wrapped.checkConnection!();
