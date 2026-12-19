@@ -21,7 +21,7 @@ test('agent transcripts preserve steering identity and distinguish result output
       startError: 'The worker stopped',
     },
   };
-  const callId = 'call_00000000000000000000000001';
+  const callId = parseId('call', 'call_00000000000000000000000001');
   expect(agentCallTranscript(record, 'agent_steer', 'Continue', callId)).toEqual({
     role: 'agent',
     origin: 'agent',
@@ -79,14 +79,14 @@ test('a historical task without outcome evidence does not invent an inbox read r
       id,
       sessionId: f.sessionId,
       conversationId: conversationId(f.sessionId),
-      state: 'unknown',
+      state: 'completed',
       data: { agent: 'worker', title: 'Earlier work' },
     });
     // Model a retained task whose earlier transcript is no longer available.
     f.db.query('DELETE FROM transcript WHERE session_id=?').run(f.sessionId);
     agents = new AgentTasks({ ...f, startFailure: '' });
     const before = f.store.watermark();
-    expect(await agents.fetchResult(id, true)).toMatchObject({ taskId: id, state: 'unknown' });
+    expect(await agents.fetchResult(id, true)).toMatchObject({ taskId: id, state: 'completed' });
     expect(f.store.watermark()).toBe(before);
     expect(f.db.query('SELECT * FROM inbox_read_preferences').all()).toEqual([]);
   } finally {
