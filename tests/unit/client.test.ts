@@ -1306,17 +1306,17 @@ test('the browser shows that a conversation is being restored without ending sta
   await f.client.finish();
 });
 
-test('capture stops before its off observation and the finish control', async () => {
+test('non-hangup termination still stops capture before its off observation and finish', async () => {
   const f = fixture(false, true);
   await f.start();
-  await f.client.finish();
+  await f.client.finish('error');
   expect(f.captureStops).toBe(1);
   const controls = f.sent
     .filter((d): d is string => typeof d === 'string')
     .map((d) => parseAudioControl(JSON.parse(d)));
   const off = controls.findIndex((c) => c.type === 'diagnostic' && c.microphoneState === 'off');
   expect(off).toBeGreaterThan(0);
-  expect(controls[off]).toMatchObject({ time: 0, microphoneReason: 'ended' });
+  expect(controls[off]).toMatchObject({ time: 0, microphoneReason: 'error' });
   expect(controls.findIndex((c) => c.type === 'finish')).toBeGreaterThan(off);
 });
 
@@ -1516,7 +1516,7 @@ test('silence safety closure ends capture with one end tone and never reconnects
   expect(f.counts.creates).toBe(1);
 });
 
-test('normal hangup stops capture immediately and lets the full end tone finish once before closing audio', async () => {
+test('normal hangup sends finish immediately and keeps local resources until the end tone finishes once', async () => {
   const f = fixture(false, true);
   await f.start();
   let ended!: () => void;
@@ -1527,14 +1527,20 @@ test('normal hangup stops capture immediately and lets the full end tone finish 
   );
   const finishing = f.client.finish();
   await settle();
-  expect(f.captureStops).toBe(1);
+  expect(f.captureStops).toBe(0);
   expect(f.plays).toEqual(['ready', 'ended']);
   expect(f.counts.closes).toBe(0);
-  expect(f.counts.disconnected).toBe(1);
+  expect(f.counts.disconnected).toBe(0);
+  expect(f.sent).toContain(JSON.stringify({ type: 'finish' }));
+  f.networkOnline(false);
+  f.time.advance(30000);
+  expect(f.counts.creates).toBe(1);
   await f.client.finish();
   expect(f.plays).toEqual(['ready', 'ended']);
   ended();
   await finishing;
+  expect(f.captureStops).toBe(1);
+  expect(f.counts.disconnected).toBe(1);
   expect(f.counts.closes).toBe(1);
   expect(f.client.phase).toBe('idle');
 });

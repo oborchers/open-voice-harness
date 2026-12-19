@@ -14,6 +14,9 @@ export class Earcons {
     private readonly asset: AudioAsset,
     private readonly scheduler: Scheduler = browserScheduler,
     private readonly diagnostic?: (event: BrowserObservation) => void,
+    private readonly audioSession = (
+      globalThis.navigator as (Navigator & { audioSession?: { type: string } }) | undefined
+    )?.audioSession,
   ) {}
   async configure(enabled: boolean, paths: { [key: string]: string }): Promise<void> {
     this.stopLoop();
@@ -67,6 +70,29 @@ export class Earcons {
     source.stop(now + 0.025);
   }
   play(name: string, started?: () => void): Promise<void> {
+    const prepared = name === 'ended' ? this.prepareHangup() : undefined;
+    if (prepared) return prepared.then(() => this.playLoaded(name, started));
+    return this.playLoaded(name, started);
+  }
+  private prepareHangup(): Promise<void> | undefined {
+    try {
+      if (this.audioSession) this.audioSession.type = 'playback';
+    } catch {
+      // Optional audio routing must not prevent the sound or resource cleanup.
+    }
+    if (this.context.state !== 'suspended') return;
+    return new Promise<void>((resolve) => {
+      const cancel = this.scheduler.after(500, resolve);
+      void this.context
+        .resume()
+        .catch(() => {})
+        .finally(() => {
+          cancel();
+          resolve();
+        });
+    });
+  }
+  private playLoaded(name: string, started?: () => void): Promise<void> {
     const buffer = this.buffers.get(name);
     if (this.skip(name, buffer) || !buffer) return Promise.resolve();
     return new Promise((resolve) => {

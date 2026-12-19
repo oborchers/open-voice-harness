@@ -11,7 +11,8 @@ import type {
 import type { SpeechEvent } from '../audio/detector';
 import type { WorkletEvent } from '../audio/bridge';
 import { browserErrorControls, endPlan } from './call-controls';
-import { callHello, callWarning, endTone, Reconnect, terminalBeforeWelcome } from './reconnect';
+import { callHello, callWarning, Reconnect, terminalBeforeWelcome } from './reconnect';
+import { captureOff, finishCallAudio, isHangup } from './call-finish';
 import { CallStartup } from './call-startup';
 import { FirstExchange } from './first-exchange';
 import { limitLine } from '../state/call';
@@ -547,15 +548,9 @@ export class VoiceClient {
     this.device?.stop();
   }
   private stopCapture(device: typeof this.device, reason: string): void {
-    const captureStoppedAt = device?.stopCapture?.();
-    if (this.welcome && captureStoppedAt !== undefined)
-      this.send({
-        type: 'diagnostic',
-        ...this.generations(),
-        time: captureStoppedAt,
-        microphoneState: 'off',
-        microphoneReason: reason,
-      });
+    const observation = captureOff(device, reason);
+    if (this.welcome && observation)
+      this.send({ type: 'diagnostic', ...this.generations(), ...observation });
   }
   async finish(reason = 'ended', message?: string): Promise<void> {
     if (this.phase === 'idle' || this.phase === 'ending') return;
@@ -573,7 +568,7 @@ export class VoiceClient {
       this.reconnecting,
     );
     const finalPosition = this.socketReady ? device?.finalPosition?.() : undefined;
-    this.stopCapture(device, reason);
+    if (!isHangup(reason)) this.stopCapture(device, reason);
     if (!leaving) this.ports.resume?.write(undefined);
     this.socketReady = this.reconnecting = false;
     this.resumeToken = undefined;
@@ -585,14 +580,15 @@ export class VoiceClient {
     this.lastSpeech = undefined;
     this.stopReason = undefined;
     this.ports.status(reason);
-    device?.stop();
-    await link?.finish(finalPosition, finishLink);
-    if (!cancelReconnect && !leaving) await endTone(device, reason, this.everReady);
-    try {
-      await device?.close();
-    } catch {
-      reason = 'error';
-    }
+    reason = await finishCallAudio({
+      device,
+      link,
+      finalPosition,
+      reason,
+      finishLink,
+      playTone: !cancelReconnect && !leaving,
+      everReady: this.everReady,
+    });
     this.phase = 'idle';
     this.ports.status(reason, message);
   }
