@@ -7,7 +7,7 @@ import type {
   RequestAnswer,
   SessionId,
 } from './contracts';
-import type { Conversations } from './conversations';
+import type { Conversations } from './conversation';
 import type { InboxPreferences } from './inbox-preferences';
 import type { InboxRows } from './inbox-rows';
 import type { ConversationOutcomes } from './conversation-outcomes';

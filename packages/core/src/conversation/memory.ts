@@ -1,5 +1,5 @@
-import type { Clock, CompactionSummary, DatabasePort, HistoryItem, SessionId } from './contracts';
-import { parseCompactionSummary } from './validation';
+import type { Clock, CompactionSummary, DatabasePort, HistoryItem, SessionId } from '../contracts';
+import { parseCompactionSummary } from '../validation';
 
 interface Entry extends HistoryItem {
   sequence: number;

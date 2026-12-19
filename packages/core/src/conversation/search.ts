@@ -1,4 +1,4 @@
-import { voiceBlockSteps, voiceBlockText } from './contracts/transcript';
+import { voiceBlockSteps, voiceBlockText } from '../contracts/transcript';
 import type {
   Conversation,
   ConversationSearchHit,
@@ -6,7 +6,7 @@ import type {
   DatabasePort,
   SessionId,
   TranscriptEntry,
-} from './contracts';
+} from '../contracts';
 
 interface SearchPosition {
   ordinal: number;

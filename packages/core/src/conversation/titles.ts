@@ -1,5 +1,5 @@
-import { joinsVoiceContribution, voiceBlocks, voiceContributionId } from './contracts';
-import type { DatabasePort, SessionId, TranscriptEntry } from './contracts';
+import { joinsVoiceContribution, voiceBlocks, voiceContributionId } from '../contracts';
+import type { DatabasePort, SessionId, TranscriptEntry } from '../contracts';
 
 type Row = { sequence: number; value: string };
 

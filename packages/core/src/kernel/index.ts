@@ -237,6 +237,15 @@ export class Kernel {
     this.append(session, 'record.changed', 'runtime', [value.id], JSON.parse(encoded));
     return { value, prior, session };
   }
+  removeSessionRecords(id: SessionId): void {
+    this.db.query('DELETE FROM records WHERE session_id=?').run(id);
+  }
+  removeSessionEvents(id: SessionId): void {
+    this.db.query('DELETE FROM events WHERE session_id=?').run(id);
+  }
+  removeSession(id: SessionId): void {
+    this.db.query('DELETE FROM sessions WHERE id=?').run(id);
+  }
   clearListeners(): void {
     this.listeners.clear();
   }

@@ -191,3 +191,7 @@ export class VoiceState {
     this.write(id, data);
   }
 }
+
+export function removeVoiceState(db: DatabasePort, id: SessionId): void {
+  db.query('DELETE FROM voice_state WHERE session_id=?').run(id);
+}

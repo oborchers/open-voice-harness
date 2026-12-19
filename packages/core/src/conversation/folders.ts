@@ -3,7 +3,7 @@ import type {
   ConversationFolderPage,
   DatabasePort,
   SessionId,
-} from './contracts';
+} from '../contracts';
 
 export class ConversationFolderMissing extends Error {}
 export class ConversationFolderConflict extends Error {}

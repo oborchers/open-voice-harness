@@ -1,6 +1,7 @@
 import type { Clock, DatabasePort, Digest } from './contracts';
+import { ConversationDeletion } from './conversation-deletion';
 import type { Kernel } from './kernel';
-import { Conversations } from './conversations';
+import { Conversations } from './conversation';
 import { InboxRows } from './inbox-rows';
 import { ModelHistory } from './model-history';
 import { MessageRouting } from './message-routing';
@@ -12,13 +13,24 @@ export function storeViews(
   db: DatabasePort,
   clock: Clock,
   digest: Digest,
-  records: Pick<Kernel, 'matchRecords' | 'transaction'>,
+  records: Pick<
+    Kernel,
+    | 'matchRecords'
+    | 'transaction'
+    | 'removeSessionRecords'
+    | 'removeSessionEvents'
+    | 'removeSession'
+  >,
 ) {
   const inbox = new InboxRows(db);
   const modelHistory = new ModelHistory(db, digest, clock);
   const messageRouting = new MessageRouting(db);
   const toolCallQueries = new ToolCallQueries(db, records);
-  const conversations = Object.assign(new Conversations(db, clock), {
+  const conversation = new Conversations(db, clock);
+  const deletion = new ConversationDeletion(db, records, conversation);
+  const conversations = Object.assign(conversation, {
+    unused: deletion.unused.bind(deletion),
+    remove: deletion.remove.bind(deletion),
     inbox,
     modelHistory,
     voiceHistory: modelHistory.voiceHistory.bind(modelHistory),
