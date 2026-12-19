@@ -71,7 +71,7 @@ function restoreQueue(value: unknown): BrowserDiagnosticBatch[] {
     const batch = entry as BrowserDiagnosticBatch;
     const events = batch.events.slice(0, Math.min(32, remaining));
     if (!events.length) continue;
-    batches.push({ ...batch, events });
+    batches.push({ ...batch, events: events as BrowserDiagnosticBatch['events'] });
     remaining -= events.length;
   }
   return batches;
