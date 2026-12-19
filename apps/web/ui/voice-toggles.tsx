@@ -6,15 +6,11 @@ import { callScope } from './reasoning-picker';
 
 const nextCall = 'Applies to the next call';
 
-const keys = ['betweenCallMessagesSpoken', 'typedResponseSpoken'] as const;
+const keys = ['betweenCallMessagesSpoken'] as const;
 const labels: Record<(typeof keys)[number], { label: string; detail: string }> = {
   betweenCallMessagesSpoken: {
     label: 'Read missed notices',
     detail: 'Read notices and questions from since the last call when it starts.',
-  },
-  typedResponseSpoken: {
-    label: 'Speak typed replies',
-    detail: 'Read text-model answers aloud during a call.',
   },
 };
 

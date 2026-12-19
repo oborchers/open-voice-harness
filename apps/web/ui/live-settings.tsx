@@ -278,7 +278,10 @@ function AdapterFields({
       {groups.map(({ id, title }) => {
         const fields = visible.filter(
           (field) =>
-            field.key !== 'typedInput' && !isReasoning(field) && (field.group ?? 'voice') === id,
+            field.key !== 'typedInput' &&
+            field.key !== 'typedResponseSpoken' &&
+            !isReasoning(field) &&
+            (field.group ?? 'voice') === id,
         );
         const heading = id === 'voice' && part === 'models' ? 'Model' : title;
         return (

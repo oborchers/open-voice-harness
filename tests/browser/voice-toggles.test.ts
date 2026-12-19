@@ -59,7 +59,6 @@ test('the start page offers both voice switches, keeps their state and shows the
   );
   let browser: Browser | undefined;
   const missed = { name: 'Read missed notices' } as const;
-  const typed = { name: 'Speak typed replies' } as const;
   try {
     browser = await chromium.launch();
     for (const size of sizes) {
@@ -76,15 +75,12 @@ test('the start page offers both voice switches, keeps their state and shows the
         await page.goto('/');
         await page.getByRole('button', choice).click();
         const first = page.getByRole('switch', missed);
-        const second = page.getByRole('switch', typed);
         await first.waitFor();
-        const defaults = [await first.isChecked(), await second.isChecked()];
-        if (!defaults[0] || defaults[1]) throw new Error(`wrong defaults ${defaults.join(',')}`);
+        const defaults = [await first.isChecked()];
+        if (!defaults[0]) throw new Error('missed notices default is off');
         await shot(page, `voice-toggles-default-${tag}.png`);
         await first.click();
         await page.getByRole('switch', missed).and(page.locator('[aria-checked=false]')).waitFor();
-        await second.click();
-        await page.getByRole('switch', typed).and(page.locator('[aria-checked=true]')).waitFor();
         await shot(page, `voice-toggles-changed-${tag}.png`);
         await page.keyboard.press('Escape');
         await page.reload();
@@ -92,13 +88,10 @@ test('the start page offers both voice switches, keeps their state and shows the
         await page.getByRole('switch', missed).waitFor();
         if (await page.getByRole('switch', missed).isChecked())
           throw new Error('missed notices came back on');
-        if (!(await page.getByRole('switch', typed).isChecked()))
-          throw new Error('typed replies came back off');
         await shot(page, `voice-toggles-kept-${tag}.png`);
         // Put the defaults back so the next run starts clean.
         await page.getByRole('switch', missed).click();
-        await page.getByRole('switch', typed).click();
-        await page.getByRole('switch', typed).and(page.locator('[aria-checked=false]')).waitFor();
+        await page.getByRole('switch', missed).and(page.locator('[aria-checked=true]')).waitFor();
         await page.close();
       }
     }
