@@ -112,7 +112,7 @@ const processes: NonNullable<NonNullable<Ports['agents']>['processes']> = {
 
 // A fixed demo clock for server and browser, so message times and the call timer are plausible.
 let now = '2026-12-19T10:31:40.000Z';
-(clock as { now: () => string }).now = () => now;
+clock.now = () => now;
 async function at(page: Page, time: string): Promise<void> {
   now = `2026-12-19T${time}.000Z`;
   await page.clock.setFixedTime(new Date(now));
