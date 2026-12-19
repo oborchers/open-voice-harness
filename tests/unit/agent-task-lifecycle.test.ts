@@ -55,7 +55,7 @@ for (const closeBeforeFailure of [false, true]) {
           details: {},
         },
       });
-      expect(answers).toEqual([{ answer: { requestId, outcome: 'timeout' } }]);
+      expect(answers).toEqual([{ session: 'external', answer: { requestId, outcome: 'timeout' } }]);
       expect(f.inputs.list()).toEqual([]);
       expect(agents.result(taskId).state).toBe('cancel_requested');
       if (closeBeforeFailure) agents.close();
