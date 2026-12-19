@@ -1339,7 +1339,7 @@ test('only resumed current speech dismisses the replay warning', async () => {
       JSON.stringify({ type: 'connection', reason: 'playback_replay_gap', providerGen: 1 }),
     );
     if (role === 'user') transcript(f, role, 'Continue');
-    else f.audio.speech({ speaking: true, probability: 1, time: 0 });
+    else f.audio.speech({ speaking: true, probability: 1, time: 0, mode: 'barge-in' });
     expect(f.states.at(-1)).toBe('active');
   }
   await f.client.finish();
