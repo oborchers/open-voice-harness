@@ -120,3 +120,4 @@ export { parseInboxReadChange } from './validation';
 export { markInboxRead } from './inbox';
 
 export { parseBrowserDiagnosticBatch } from './validation';
+export { BrowserDiagnosticRateLimit } from './diagnostics';

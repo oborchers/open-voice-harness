@@ -21,7 +21,7 @@ test('platform diagnostics follow connection triggers and remain active through 
     beacon() {},
     send: (batch) => {
       batches.push(structuredClone(batch));
-      return Promise.resolve(true);
+      return Promise.resolve({ status: 200 });
     },
   });
   const events: DeviceEvents = { audio() {}, speech() {}, state() {}, error() {} };

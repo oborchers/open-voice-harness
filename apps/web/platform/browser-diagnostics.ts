@@ -6,9 +6,9 @@ interface Environment {
   now(): number;
   uuid(): string;
   online(): boolean;
-  read(): BrowserDiagnosticBatch[];
+  read(): unknown;
   save(batches: BrowserDiagnosticBatch[]): void;
-  send(batch: BrowserDiagnosticBatch): Promise<boolean>;
+  send(batch: BrowserDiagnosticBatch): Promise<{ status: number; retryAfterMs?: number }>;
   beacon(batch: BrowserDiagnosticBatch): void;
   after(ms: number, work: () => void): () => void;
 }
@@ -30,16 +30,17 @@ const environment: Environment = {
   save: (batches) => {
     storage(batches);
   },
-  send: async (batch) =>
-    (
-      await fetch('/v1/browser-diagnostics', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(batch),
-        keepalive: true,
-      })
-    ).ok,
+  async send(batch) {
+    const response = await fetch('/v1/browser-diagnostics', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(batch),
+      keepalive: true,
+    });
+    const retrySeconds = Number(response.headers.get('Retry-After'));
+    return { status: response.status, retryAfterMs: retrySeconds > 0 ? retrySeconds * 1000 : 2000 };
+  },
   beacon(batch) {
     const body = JSON.stringify(batch);
     if (
@@ -59,6 +60,23 @@ const environment: Environment = {
   after: (ms, work) => browserScheduler.after(ms, work),
 };
 
+function restoreQueue(value: unknown): BrowserDiagnosticBatch[] {
+  if (!Array.isArray(value)) return [];
+  const batches: BrowserDiagnosticBatch[] = [];
+  let remaining = 128;
+  for (const entry of value as unknown[]) {
+    if (!remaining) break;
+    if (!entry || typeof entry !== 'object' || !('events' in entry) || !Array.isArray(entry.events))
+      continue;
+    const batch = entry as BrowserDiagnosticBatch;
+    const events = batch.events.slice(0, Math.min(32, remaining));
+    if (!events.length) continue;
+    batches.push({ ...batch, events });
+    remaining -= events.length;
+  }
+  return batches;
+}
+
 /** Fixed vocabulary only. Never connect the local text/transcript log to this sink. */
 export class BrowserDiagnostics {
   private active = false;
@@ -71,8 +89,14 @@ export class BrowserDiagnostics {
   private minute = -1;
   private count = 0;
   constructor(private readonly env: Environment = environment) {
-    this.queue = env.read().slice(0, 128);
+    this.queue = [];
+    try {
+      this.queue.push(...restoreQueue(env.read()));
+    } catch {
+      // A damaged or unavailable tab store must never prevent call setup.
+    }
     this.queue.forEach((batch) => this.sealed.add(batch));
+    env.save(this.queue);
   }
   begin(): void {
     if (this.active) return;
@@ -137,8 +161,17 @@ export class BrowserDiagnostics {
     const batch = this.queue[0]!;
     this.sending = batch;
     this.sealed.add(batch);
+    let drained = false;
+    let delay = 2000;
     try {
-      if (await this.env.send(batch)) {
+      const response = await this.env.send(batch);
+      delay = response.retryAfterMs ?? delay;
+      if (
+        (response.status >= 200 && response.status < 300) ||
+        [400, 404, 409, 413].includes(response.status)
+      ) {
+        drained = true;
+        delay = 250;
         this.queue.shift();
         this.env.save(this.queue);
       }
@@ -146,7 +179,7 @@ export class BrowserDiagnostics {
       // Offline reports retain their original session and browser timestamp.
     } finally {
       this.sending = undefined;
-      this.schedule(2000);
+      if (drained || this.active) this.schedule(delay);
     }
   }
 }

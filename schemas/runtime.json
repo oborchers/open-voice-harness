@@ -11494,7 +11494,11 @@
   },
   "x-routes": {
     "/v1/browser-diagnostics": {
-      "post": { "request": "BrowserDiagnosticBatch", "response": "BrowserDiagnosticReceipt" }
+      "post": {
+        "request": "BrowserDiagnosticBatch",
+        "response": "BrowserDiagnosticReceipt",
+        "errors": { "429": "BrowserDiagnosticReceipt" }
+      }
     },
     "/v1/config/effective": {
       "get": {

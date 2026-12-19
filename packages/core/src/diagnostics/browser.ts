@@ -1,6 +1,12 @@
 import type { BrowserDiagnosticBatch, Clock } from '../contracts';
 import type { DiagnosticsKernel } from './ports';
 
+export class BrowserDiagnosticRateLimit extends Error {
+  constructor(readonly retryAfterSeconds: number) {
+    super('Browser diagnostic rate limit');
+  }
+}
+
 /** A browser cannot turn a noisy device into an unbounded session log. */
 export class BrowserDiagnostics {
   private minute = -1;
@@ -11,13 +17,15 @@ export class BrowserDiagnostics {
   ) {}
 
   record(batch: BrowserDiagnosticBatch): number {
-    const minute = Math.floor(Date.parse(this.clock.now()) / 60_000);
+    const now = Date.parse(this.clock.now());
+    const minute = Math.floor(now / 60_000);
     if (minute !== this.minute) {
       this.minute = minute;
       this.counts.clear();
     }
     const count = this.counts.get(batch.sessionId) ?? 0;
-    if (count + batch.events.length > 120) return 0;
+    if (count + batch.events.length > 120)
+      throw new BrowserDiagnosticRateLimit(Math.ceil((60_000 - (now % 60_000)) / 1000));
     this.kernel.transaction(() => {
       const session = this.kernel.session(batch.sessionId);
       for (const event of batch.events)

@@ -1,4 +1,9 @@
-import { parseBrowserDiagnosticBatch, conversationId, type Store } from '@ovh/core';
+import {
+  parseBrowserDiagnosticBatch,
+  conversationId,
+  BrowserDiagnosticRateLimit,
+  type Store,
+} from '@ovh/core';
 import { InputError } from '@ovh/core/contracts';
 import { validIdentity, principal, type RequestIdentity } from './credentials';
 
@@ -20,11 +25,19 @@ export async function browserDiagnostics(
   const batch = parseBrowserDiagnosticBatch(value);
   if (!validIdentity(identity)) return new Response('Credential revoked', { status: 401 });
   store.conversations.get(folder, conversationId(batch.sessionId));
-  const receipt = store.mutate(
-    `${principal(identity)}:browser-diagnostics:${batch.sessionId}`,
-    batch.id,
-    JSON.stringify(batch),
-    () => ({ accepted: store.browserDiagnostics(batch) }),
-  );
-  return Response.json(receipt);
+  try {
+    const receipt = store.mutate(
+      `${principal(identity)}:browser-diagnostics:${batch.sessionId}`,
+      batch.id,
+      JSON.stringify(batch),
+      () => ({ accepted: store.browserDiagnostics(batch) }),
+    );
+    return Response.json(receipt);
+  } catch (error) {
+    if (!(error instanceof BrowserDiagnosticRateLimit)) throw error;
+    return Response.json(
+      { accepted: 0 },
+      { status: 429, headers: { 'Retry-After': String(error.retryAfterSeconds) } },
+    );
+  }
 }

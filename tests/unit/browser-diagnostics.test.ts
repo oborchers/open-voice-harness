@@ -24,7 +24,7 @@ function fixture() {
     },
     send: (batch: BrowserDiagnosticBatch) => {
       sent.push(structuredClone(batch));
-      return Promise.resolve(accepted);
+      return Promise.resolve({ status: accepted ? 200 : 503 });
     },
     beacon: (batch: BrowserDiagnosticBatch) => {
       beacons.push(structuredClone(batch));
@@ -137,7 +137,7 @@ test('server validates fixed vocabulary, writes diagnostic events and bounds ses
     parseBrowserDiagnosticBatch({ ...batch, events: Array(33).fill(batch.events[0]) }),
   ).toThrow();
   for (let i = 0; i < 120; i++) expect(store.browserDiagnostics(batch)).toBe(1);
-  expect(store.browserDiagnostics(batch)).toBe(0);
+  expect(() => store.browserDiagnostics(batch)).toThrow('Browser diagnostic rate limit');
   const events = store.events(0).filter((event) => event.type === 'browser.pagehide');
   expect(events).toHaveLength(120);
   expect(events[0]).toMatchObject({
@@ -184,4 +184,100 @@ test('page observers preserve cached-page evidence, visibility and network event
   ]);
   expect(events[0]).toMatchObject({ persisted: true, online: false });
   expect(events[2]).toMatchObject({ visibility: 'hidden' });
+});
+
+test('a permanently rejected queue head does not block later valid reports', async () => {
+  const f = fixture();
+  f.online();
+  let requests = 0;
+  const diagnostics = new BrowserDiagnostics({
+    ...f.env,
+    send(batch) {
+      f.sent.push(structuredClone(batch));
+      return Promise.resolve({ status: ++requests === 1 ? 404 : 200 });
+    },
+  });
+  diagnostics.begin();
+  diagnostics.bind(f.welcome);
+  diagnostics.record({ kind: 'pagehide', persisted: false });
+  await diagnostics.flush(true);
+  diagnostics.record({ kind: 'online', online: true });
+  await diagnostics.flush();
+  expect(f.stored()).toHaveLength(1);
+  await diagnostics.flush();
+  expect(f.sent.map((batch) => batch.events[0]!.kind)).toEqual(['pagehide', 'online']);
+  expect(f.stored()).toEqual([]);
+  diagnostics.end();
+  expect(f.time.pending).toBe(0);
+});
+
+test('transient responses retain batches, respect Retry-After and stop polling after hangup', async () => {
+  const f = fixture();
+  f.online();
+  const diagnostics = new BrowserDiagnostics({
+    ...f.env,
+    send: () => Promise.resolve({ status: 429, retryAfterMs: 60_000 }),
+  });
+  diagnostics.begin();
+  diagnostics.bind(f.welcome);
+  diagnostics.record({ kind: 'offline' });
+  await diagnostics.flush();
+  f.time.advance(59_999);
+  expect(f.time.pending).toBe(1);
+  expect(f.stored()).toHaveLength(1);
+  diagnostics.end();
+  await Promise.resolve();
+  expect(f.time.pending).toBe(0);
+  expect(f.stored()).toHaveLength(1);
+});
+
+test('an authentication failure arriving after hangup leaves no retry timer', async () => {
+  const f = fixture();
+  f.online();
+  const pending = Promise.withResolvers<{ status: number }>();
+  const diagnostics = new BrowserDiagnostics({ ...f.env, send: () => pending.promise });
+  diagnostics.begin();
+  diagnostics.bind(f.welcome);
+  diagnostics.record({ kind: 'earcon', name: 'ended', outcome: 'started' });
+  const sending = diagnostics.flush();
+  diagnostics.end();
+  pending.resolve({ status: 401 });
+  await sending;
+  expect(f.stored()).toHaveLength(1);
+  expect(f.time.pending).toBe(0);
+});
+
+test('corrupt tab storage cannot break setup and restored queues contain at most 128 events', () => {
+  const f = fixture();
+  for (const value of [null, {}, 'invalid', [null, {}, { events: false }]]) {
+    const diagnostics = new BrowserDiagnostics({ ...f.env, read: () => value });
+    diagnostics.begin();
+    diagnostics.bind(f.welcome);
+    diagnostics.record({ kind: 'online' });
+    expect(f.stored().flatMap((batch) => batch.events)).toHaveLength(1);
+  }
+  expect(
+    () =>
+      new BrowserDiagnostics({
+        ...f.env,
+        read() {
+          throw new Error('Storage unavailable');
+        },
+      }),
+  ).not.toThrow();
+  const batch = {
+    id: '00000000-0000-4000-8000-000000000001',
+    sessionId: f.welcome.diagnosticSessionId!,
+    clientGen: 1,
+    events: Array.from({ length: 64 }, () => ({
+      kind: 'offline' as const,
+      at: f.time.clock.now(),
+    })),
+  };
+  new BrowserDiagnostics({
+    ...f.env,
+    read: () => [{ ...batch, events: [] }, ...Array.from({ length: 10 }, () => batch)],
+  });
+  expect(f.stored().flatMap((entry) => entry.events)).toHaveLength(128);
+  expect(f.stored().every((entry) => entry.events.length <= 32)).toBe(true);
 });

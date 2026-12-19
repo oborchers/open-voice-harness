@@ -89,6 +89,16 @@
               }
             }
           },
+          "429": {
+            "description": "Request rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserDiagnosticReceipt"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal server error",
             "content": {

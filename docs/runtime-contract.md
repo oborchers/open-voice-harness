@@ -4024,7 +4024,10 @@ events in tab storage when available. It drops new events when either limit is
 reached. Offline batches retry after the network returns, including after reload.
 Page hiding uses `sendBeacon`, with keepalive fetch as fallback. Batches remain in
 tab storage until an HTTP acknowledgment, so a beacon alone is not delivery proof.
-The server accepts at most 120 events per session per receipt minute. The response
-reports `accepted: 0` when that limit rejects a batch. Those rejected events are
-discarded. Browser termination before the browser can persist or send an event
+The server accepts at most 120 events per session per receipt minute. Exceeding the server limit returns HTTP 429 with `Retry-After`, without recording
+an idempotency receipt. The browser retains that batch and retries it later.
+Permanent HTTP 400, 404, 409 and 413 responses discard the invalid batch so later
+reports can proceed. HTTP 401, 429, server errors and network failures retain it.
+After hangup, successful or permanently rejected batches continue draining, but
+a transient failure waits for another network/page event rather than polling. Browser termination before the browser can persist or send an event
 cannot be observed by this channel.
