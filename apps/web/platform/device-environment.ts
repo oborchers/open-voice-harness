@@ -1,0 +1,43 @@
+import type { AudioAsset } from './earcons';
+import type { ProbabilityModel } from '../audio/detector';
+import type { RtcEnvironment } from './rtc';
+import { captureMicrophone } from './microphones';
+import { loadSilero } from './model';
+import { audioAsset } from './assets';
+
+export interface DeviceEnvironment {
+  context(): AudioContext;
+  microphone(deviceId?: string): Promise<MediaStream>;
+  node(context: AudioContext): AudioWorkletNode;
+  model(): Promise<ProbabilityModel>;
+  asset: AudioAsset;
+  rtc?: RtcEnvironment;
+  audioOutput?: string;
+  devices?(): Promise<MediaDeviceInfo[]>;
+  watchDevices?(changed: () => void): () => void;
+}
+export const deviceEnvironment: DeviceEnvironment = {
+  context() {
+    try {
+      return new AudioContext({ sampleRate: 24000 });
+    } catch {
+      return new AudioContext();
+    }
+  },
+  microphone: (deviceId) => captureMicrophone(navigator.mediaDevices, deviceId),
+  devices: () => navigator.mediaDevices.enumerateDevices(),
+  watchDevices(changed) {
+    navigator.mediaDevices.addEventListener('devicechange', changed);
+    return () => navigator.mediaDevices.removeEventListener('devicechange', changed);
+  },
+  node: (context) =>
+    new AudioWorkletNode(context, 'ovh-audio', {
+      numberOfInputs: 1,
+      numberOfOutputs: 1,
+      outputChannelCount: [2],
+      channelCount: 1,
+      channelCountMode: 'explicit',
+    }),
+  model: loadSilero,
+  asset: audioAsset,
+};
