@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AgentChannelEvents, LiveSocketEvents, LiveSocketFactory } from '@ovh/core/contracts';
 import { chromium, type Browser, type BrowserContextOptions, type Page } from 'playwright';
+import { clock } from '../../packages/server/src/platform/runtime';
 import { startTestRuntime } from '../fixtures/runtime';
 
 type Ports = NonNullable<Parameters<typeof startTestRuntime>[1]>;
@@ -109,6 +110,14 @@ const processes: NonNullable<NonNullable<Ports['agents']>['processes']> = {
   },
 };
 
+// A fixed demo clock for server and browser, so message times and the call timer are plausible.
+let now = '2026-12-19T10:31:40.000Z';
+clock.now = () => now;
+async function at(page: Page, time: string): Promise<void> {
+  now = `2026-12-19T${time}.000Z`;
+  await page.clock.setFixedTime(new Date(now));
+}
+
 const heard = (delta: string) => say({ type: 'session.input_transcript.delta', delta });
 const spoken = (delta: string) => say({ type: 'session.output_transcript.delta', delta });
 
@@ -139,17 +148,29 @@ function fakeMicrophone(): void {
 }
 
 async function converse(page: Page): Promise<void> {
+  await at(page, '10:31:40');
   await page.getByRole('button', { name: 'Start conversation', exact: true }).click();
   await page.getByText('Listening', { exact: true }).waitFor();
+  await at(page, '10:31:52');
   heard('A test in this project fails. Can you ask Codex to run the test suite and fix it?');
   delegate('Run the test suite');
-  await page.getByRole('button', { name: 'Tasks, 1 running' }).waitFor();
+  // Wide screens name the Tasks button; phones show a status line that opens the drawer.
+  const narrow = page.viewportSize()!.width <= 600;
+  await (
+    narrow
+      ? page.getByRole('button', { name: /codex is working/ })
+      : page.getByRole('button', { name: 'Tasks, 1 running' })
+  ).waitFor();
   // Wide screens show the tool call in the task side bar as well.
-  if (page.viewportSize()!.width > 600) await page.getByText('bun test', { exact: true }).waitFor();
+  if (!narrow) await page.getByText('bun test', { exact: true }).waitFor();
+  await at(page, '10:32:07');
   spoken('Codex is on it and running the tests now. I will tell you what it finds.');
-  heard('Great. While it works, what should I check first?');
-  spoken('Look at your latest change. A new failure usually starts there.');
-  await page.getByText('A new failure usually starts there.', { exact: false }).waitFor();
+  await page.getByText('I will tell you what it finds.').waitFor();
+  // The call timer reads the server clock on its next refresh.
+  await page.waitForFunction(() => {
+    const text = document.querySelector('[aria-label="Call duration"]')?.textContent;
+    return text !== undefined && text !== null && text !== '0:00';
+  });
 }
 
 const desktop: BrowserContextOptions = {
@@ -217,7 +238,7 @@ async function capture(browser: Browser, name: 'app' | 'phone', device: BrowserC
     else {
       await shoot(browser, page, 'phone-call', true);
       // Phones keep the tasks in a drawer behind this button.
-      await page.getByRole('button', { name: 'Tasks, 1 running' }).click();
+      await page.getByRole('button', { name: /codex is working/ }).click();
       await page.getByText('bun test', { exact: true }).waitFor();
       await shoot(browser, page, 'phone-tasks', true);
     }
