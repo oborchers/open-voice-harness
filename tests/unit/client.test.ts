@@ -11,6 +11,8 @@ import { virtualTime } from './time';
 import { rtcFixture } from './rtc-fixture';
 import { VoiceClient } from '../../apps/web/client/controller';
 import { callLabel } from '../../apps/web/state/call';
+import type { CallState } from '../../apps/web/state/call';
+import { createCall } from '../../apps/web/platform/call';
 import type { ClientPorts, DeviceEvents } from '../../apps/web/client/ports';
 
 const settle = async () => {
@@ -50,6 +52,7 @@ function fixture(
   withCapture = false,
   diagnosticEvents?: ClientPorts['diagnosticEvents'],
   startup?: { connected: boolean; playTone: boolean },
+  statusChanged?: ClientPorts['status'],
 ) {
   const records: string[] = [];
   const context: (AudioContext | undefined)[] = [];
@@ -106,7 +109,10 @@ function fixture(
     resume: { write: (token) => void stored.push(token) },
     context: (snapshot) => context.push(snapshot),
     record: (event, detail) => records.push(event + ': ' + detail),
-    status: (state) => states.push(state),
+    status: (state, message) => {
+      states.push(state);
+      statusChanged?.(state, message);
+    },
     device(events) {
       if (fails === 'create') throw new Error('device failed');
       audio = events;
@@ -1343,6 +1349,42 @@ test('only resumed current speech dismisses the replay warning', async () => {
     expect(f.states.at(-1)).toBe('active');
   }
   await f.client.finish();
+});
+
+test('provider expiry during a replay gap stays visible after both timeout and speech', async () => {
+  for (const dismissal of ['timeout', 'speech']) {
+    const states: CallState[] = [];
+    let f!: ReturnType<typeof fixture>;
+    createCall(
+      (state) => states.push(state),
+      (status) => {
+        f = fixture(false, false, undefined, undefined, status);
+        return f.client;
+      },
+    );
+    await f.start();
+    f.network.data(
+      JSON.stringify({ type: 'connection', reason: 'playback_replay_gap', providerGen: 1 }),
+    );
+    expect(states.at(-1)?.status).toBe('playback_replay_gap');
+    const warning = 'The voice provider is about to disconnect.';
+    f.network.data(
+      JSON.stringify({
+        type: 'connection',
+        reason: 'provider_expiring',
+        providerGen: 1,
+        message: warning,
+      }),
+    );
+    expect(states.at(-1)?.providerWarning).toBe(warning);
+    if (dismissal === 'timeout') f.time.advance(5000);
+    else transcript(f, 'user', 'Continue');
+    expect(states.at(-1)).toMatchObject({ status: 'active', providerWarning: warning });
+    transcript(f, 'assistant', 'Continuing');
+    f.time.advance(5000);
+    expect(states.at(-1)).toMatchObject({ status: 'active', providerWarning: warning });
+    await f.client.finish();
+  }
 });
 
 test('non-hangup termination still stops capture before its off observation and finish', async () => {
