@@ -358,7 +358,11 @@ export class GeminiLive implements LiveAdapter {
     this.busy(true);
     return this.send({ [geminiProviderKeys.realtimeInput]: { text: input.text } });
   }
-  appendAssistant(input: ExternalEnvelope, answer: ExternalEnvelope, reply?: ProfileText): boolean {
+  appendAssistant(
+    input: ExternalEnvelope | undefined,
+    answer: ExternalEnvelope,
+    reply?: ProfileText,
+  ): boolean {
     if (!this.active) return false;
     this.context.appendAssistant(input, answer, reply);
     return true;

@@ -130,6 +130,7 @@ typedResponseSpoken=${spoken}
         }),
       });
       expect(notice.status).toBe(200);
+      await runtime.tools.invoke('message_resume', {});
       await foreign.promise;
       expect(JSON.stringify(peer.frames)).toContain('other-agent');
       expect(runtime.config.values.profile.strings['backchannel_instructions']).toContain(

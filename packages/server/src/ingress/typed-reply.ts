@@ -24,6 +24,7 @@ export function typedReply(
   message: TypedMessage,
   answer: string,
   finish: ModelStep['finish'],
+  callerAlreadyInContext = false,
 ): void {
   const { store, session, live } = options;
   store.transaction(() => {
@@ -44,19 +45,21 @@ export function typedReply(
     store.recordEvent(session, 'conversation.message', completed);
   });
   if (!options.audio().callState.ready || !live.appendAssistant) return;
-  const input = externalEnvelope(store, session, {
-    id: `${message.id}_request`,
-    source: 'user:typed',
-    kind: 'typed',
-    time: options.now(),
-    text: JSON.stringify({
-      text: message.input.text,
-      attachments: (message.input.attachments ?? []).map((id) => {
-        const { kind, name, mediaType } = options.files.metadata(session, id);
-        return { kind, name, mediaType };
-      }),
-    }),
-  });
+  const input = callerAlreadyInContext
+    ? undefined
+    : externalEnvelope(store, session, {
+        id: `${message.id}_request`,
+        source: 'user:typed',
+        kind: 'typed',
+        time: options.now(),
+        text: JSON.stringify({
+          text: message.input.text,
+          attachments: (message.input.attachments ?? []).map((id) => {
+            const { kind, name, mediaType } = options.files.metadata(session, id);
+            return { kind, name, mediaType };
+          }),
+        }),
+      });
   const response = externalEnvelope(store, session, {
     id: `${message.id}_answer`,
     source: 'assistant:typed',

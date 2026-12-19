@@ -90,16 +90,20 @@ export class GptInput {
     const instructions = splitForAppend(instruction, (part) => part);
     return this.append(contents, 'silent', input.id, { input, instructions });
   }
-  appendAssistant(input: ExternalEnvelope, answer: ExternalEnvelope, reply?: ProfileText): boolean {
+  appendAssistant(
+    input: ExternalEnvelope | undefined,
+    answer: ExternalEnvelope,
+    reply?: ProfileText,
+  ): boolean {
     if (!this.port.ready()) return false;
-    if (!this.inject(input, 'silent')) return false;
+    if (input && !this.inject(input, 'silent')) return false;
     const contents = splitForAppend(answer.text, (text) =>
       JSON.stringify({
         assistantReply: {
           role: 'assistant',
           text,
           readAloud: Boolean(reply),
-          replyTo: input.id,
+          replyTo: input?.id,
         },
       }),
     );

@@ -313,7 +313,13 @@ export class TypedConversation {
       );
       signal.throwIfAborted();
       if (answer.trim()) this.options.audio().typedActivity(false);
-      typedReply(this.options, message, answer, finish);
+      typedReply(
+        this.options,
+        message,
+        answer,
+        finish,
+        this.injected === `${id}:${store.session(this.options.session).providerGen}`,
+      );
     } catch (error) {
       if (signal.aborted) return;
       this.save({

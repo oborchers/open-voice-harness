@@ -5,6 +5,7 @@ interface Entry {
   input: ExternalEnvelope | ProfileText;
   mode: InjectionMode;
   replyTo?: ExternalEnvelope;
+  ownAnswer?: true;
   reply?: ProfileText;
   admit: (() => boolean) | undefined;
 }
@@ -75,10 +76,15 @@ export class GeminiContext {
     this.schedule();
   }
 
-  appendAssistant(input: ExternalEnvelope, answer: ExternalEnvelope, reply?: ProfileText): void {
+  appendAssistant(
+    input: ExternalEnvelope | undefined,
+    answer: ExternalEnvelope,
+    reply?: ProfileText,
+  ): void {
     this.queue.push({
       input: answer,
-      replyTo: input,
+      ownAnswer: true,
+      ...(input ? { replyTo: input } : {}),
       ...(reply ? { reply } : {}),
       mode: reply ? 'spoken' : 'silent',
       admit: undefined,
@@ -115,9 +121,9 @@ export class GeminiContext {
       if (previous?.role === role) previous.parts.push({ text });
       else turns.push({ role, parts: [{ text }] });
     };
-    for (const { input, replyTo, reply } of entries) {
-      if (replyTo && typeof input !== 'string') {
-        add('user', quoted(replyTo));
+    for (const { input, replyTo, reply, ownAnswer } of entries) {
+      if (ownAnswer && typeof input !== 'string') {
+        if (replyTo) add('user', quoted(replyTo));
         add('model', input.text);
         if (reply) add('user', reply);
       } else add('user', typeof input === 'string' ? input : quoted(input));

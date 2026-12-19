@@ -14,7 +14,7 @@ import type {
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { client, provider } from './live-tool-helper';
 
-function fixture(mode = 'responses', echoPending = false, readAloud = false) {
+function fixture(mode = 'responses', echoPending = false, readAloud = false, typedInput = 'live') {
   const root = mkdtempSync(join(tmpdir(), 'ovh-typed-route-'));
   const home = join(root, 'home');
   mkdirSync(home);
@@ -32,6 +32,7 @@ model="gpt-live-1.1"
 voice="nuri"
 responsesModel="test-backend"
 typedResponseSpoken=${readAloud}
+typedInput="${typedInput}"
 transport="websocket"
 delegation="${mode}"
 [profile.dispatcher]
@@ -368,6 +369,29 @@ test('read-aloud setting is published generically and changes own answer deliver
           String(frame['content']).includes('Second answer'),
       ),
     ).toBe(true);
+  } finally {
+    f.close();
+  }
+});
+
+test('text-model fallback keeps the caller context once when the pending request was already injected', async () => {
+  const f = fixture('responses', false, false, 'text-model');
+  try {
+    await f.call();
+    const before = f.voice.requests.length;
+    const message = await f.submit('A single caller request');
+    await f.started;
+    f.release();
+    await f.settled(message.id);
+    const appends = f.voice.requests
+      .slice(before)
+      .filter((frame) => frame['type'] === 'session.thinking.append');
+    expect(
+      appends.filter((frame) => String(frame['content']).includes('A single caller request')),
+    ).toHaveLength(1);
+    expect(JSON.stringify(appends)).toContain(`${message.id}_voice`);
+    expect(JSON.stringify(appends)).not.toContain(`${message.id}_request`);
+    expect(JSON.stringify(appends)).toContain('Long answer');
   } finally {
     f.close();
   }

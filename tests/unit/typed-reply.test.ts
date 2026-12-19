@@ -21,7 +21,7 @@ for (const outcome of ['accepted', 'rejected', 'throws', 'unavailable', 'no-call
         {
           store,
           session,
-          now: clock.now,
+          now: () => clock.now(),
           files: {
             metadata: () => {
               throw new Error('No attachment');
