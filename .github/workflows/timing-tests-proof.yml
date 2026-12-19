@@ -1,0 +1,25 @@
+name: Timing tests repetition proof
+on:
+  push:
+    branches: [fix/dr-1710-timing-tests]
+permissions:
+  contents: read
+jobs:
+  repeat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - name: Repeat permission outcomes and provider polling 20 times
+        run: |
+          for iteration in $(seq 1 20); do
+            echo "Repetition $iteration of 20"
+            bun test tests/integration/acp-launcher.test.ts tests/integration/mcp-client-tasks.test.ts --test-name-pattern 'generic ACP permissions never self-approve|provider poll interval changes apply while input is pending' || exit 1
+          done
