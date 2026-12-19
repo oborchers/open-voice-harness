@@ -285,7 +285,9 @@ test('startup failures capture console warnings and clean up before returning th
       },
     ).catch(String);
     expect(failure).toContain('Startup failed');
-    expect(warn).toHaveBeenCalledWith('[redacted]');
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringMatching(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z \[redacted\]$/),
+    );
     expect((error.mock.calls[0] ?? []).join(' ')).toContain('Error: Cannot start listener');
     expect(close).toHaveBeenCalledTimes(1);
     expect(() => logLevel('trace')).toThrow('--log-level requires');

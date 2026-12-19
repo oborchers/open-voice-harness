@@ -729,3 +729,23 @@ test('finished correlations are evicted before a long-running operation', () => 
   handle.close();
   store.close();
 });
+
+for (const [cause, reply] of [
+  ['http_503', () => Promise.resolve(new Response('canary', { status: 503 }))],
+  ['invalid_response', () => Promise.resolve(new Response('canary'))],
+  ['network', () => Promise.reject(new Error('canary'))],
+] as const) {
+  test(`export diagnostics identify ${cause} without response or exception contents`, async () => {
+    const lines: string[] = [];
+    const exporter = telemetryExporter(config, secrets, {
+      fetch: http(reply),
+      diagnostic: (line) => lines.push(line),
+    });
+    exporter.offer('traces', {});
+    await tick();
+    exporter.close();
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain(JSON.stringify({ signal: 'traces', cause }));
+    expect(lines[0]).not.toContain('canary');
+  });
+}

@@ -35,7 +35,7 @@ test('model provider receives actual image/file data with external envelopes and
     role: 'user',
     content: [
       { type: 'text', text: JSON.stringify({ external: attachments()[0]!.external }) },
-      { type: 'image', image: 'data:image/png;base64,YWJj', mediaType: 'image/png' },
+      { type: 'file', data: 'YWJj', mediaType: 'image/png' },
     ],
   });
   expect(messages).toContainEqual({
@@ -312,6 +312,6 @@ test('the text transport loads supported historical content and passes unavailab
     },
   ]);
   expect(loaded).toBe(1);
-  expect(JSON.stringify(messages)).toContain('data:image/png;base64,YWJj');
+  expect(JSON.stringify(messages)).toContain('"data":"YWJj"');
   expect(JSON.stringify(messages)).toContain(file.attachment.reference);
 });
