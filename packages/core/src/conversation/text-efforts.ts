@@ -1,4 +1,4 @@
-import type { DatabasePort, SessionId } from './contracts';
+import type { DatabasePort, SessionId } from '../contracts';
 
 /** A reasoning effort for typed replies belongs to the durable conversation, never to its call. */
 export class ConversationTextEfforts {

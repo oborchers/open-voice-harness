@@ -1,6 +1,6 @@
 import { inboxSourceChanged } from './inbox-preferences';
-import { ConversationTextModels } from './conversation-text-models';
-import { ConversationTextEfforts } from './conversation-text-efforts';
+import { ConversationTextModels, ConversationTextEfforts } from './conversation';
+import { TypedInputs, ConversationMemory } from './conversation';
 import type { EventScope } from './event-scope';
 import { Kernel } from './kernel';
 export type { EventScope } from './event-scope';
@@ -28,9 +28,7 @@ import type {
   ToolCallData,
 } from './contracts';
 import { ApprovalModes, openRequestRecords } from './request';
-import { TypedInputs } from './typed-inputs';
 import { storeViews, type StoreViews } from './store-views';
-import { ConversationMemory } from './conversation-memory';
 import { noticeIsCurrent } from './notice-validity';
 import { CallConnections, type VoiceClaim } from './call';
 import {

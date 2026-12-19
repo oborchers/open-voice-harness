@@ -4,8 +4,8 @@ import type {
   TypedMessage,
   TypedMessageDelta,
   TypedMessageId,
-} from './contracts';
-import { pendingTyped } from './sqlite-schema';
+} from '../contracts';
+import { pendingTyped } from '../sqlite-schema';
 
 type Row = { value: string };
 

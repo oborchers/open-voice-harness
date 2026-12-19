@@ -1,4 +1,4 @@
-import type { DatabasePort, SessionId } from './contracts';
+import type { DatabasePort, SessionId } from '../contracts';
 
 /** A text choice belongs to the durable conversation, never to its profile or call. */
 export class ConversationTextModels {
