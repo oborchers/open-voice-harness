@@ -28,7 +28,7 @@ export interface MessageRecordPort {
 }
 
 export interface MessageRelevancePort extends MessageRecordPort {
-  voice: { deliveryGeneration(id: SessionId): number };
+  voice: Pick<VoiceState, 'deliveryGeneration' | 'messageGeneration'>;
 }
 
 /** Shared commands and queries used by messages and delivery. */

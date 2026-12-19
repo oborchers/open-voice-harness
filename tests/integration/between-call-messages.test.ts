@@ -6,6 +6,7 @@ import { createToken, listTokens, setMessageAccess } from '@ovh/server';
 import { startTestRuntime } from '../fixtures/runtime';
 import { cleanup, workspace } from './mcp-helpers';
 import { client } from './live-tool-helper';
+import { previousMessageRouting } from '../fixtures/message-access';
 
 afterEach(() => {
   for (const close of cleanup.splice(0).reverse()) close();
@@ -19,9 +20,10 @@ async function until(read: () => boolean) {
   }
 }
 
-function fixture(recovery = '') {
+function fixture(recovery = '', standalone = true) {
   const options = workspace(`${recovery}[profile.live]\nadapter="fake"`);
   const bearer = createToken(options, 'Calendar');
+  if (!standalone) previousMessageRouting(options, bearer);
   const peers: FakeLive[] = [];
   const runtime = startTestRuntime(options, {
     live: () => {
@@ -34,7 +36,7 @@ function fixture(recovery = '') {
   const session = runtime.messages.ports.sessionId;
   const target = conversationId(session);
   const principal = 'token:' + listTokens(options)[0]!.id;
-  setMessageAccess(options, principal, target);
+  if (standalone) setMessageAccess(options, principal, target);
   async function send(kind: 'notify' | 'ask', key: string, extra: object = {}) {
     const response = await fetch(new URL(`v1/messages/${kind}`, runtime.url), {
       method: 'POST',
@@ -210,3 +212,32 @@ test('resuming the same call does not repeat between-call notices or questions',
     expect(f.runtime.store.deliveryAttempts(f.session, view.message.id)).toHaveLength(1);
   await f.finish(resumed);
 });
+
+for (const standalone of [false, true]) {
+  for (const enabled of standalone ? [true] : [false, true]) {
+    for (const kind of ['notify', 'ask'] as const) {
+      test(`${kind} received during a short network loss reaches the resumed call, standalone=${standalone}, enabled=${enabled}`, async () => {
+        const f = fixture('', standalone);
+        await f.setting(enabled);
+        const call = await client(f.runtime.url, cleanup);
+        call.ws.close();
+        await call.closed;
+        await until(() => f.runtime.store.session(f.session).state === 'client_away');
+        const view = await f.send(kind, 'during-short-network-loss');
+        expect(view.details).toMatchObject({ deliveryCallGen: 1, nextCallGen: 2 });
+        expect(view.details.standalone).toBe(standalone ? true : undefined);
+        expect(f.received()).toHaveLength(0);
+        const resumed = await client(f.runtime.url, cleanup, {
+          type: 'hello',
+          version: 1,
+          resumeToken: call.welcome!.resumeToken!,
+        });
+        expect(resumed.welcome?.resumed).toBe(true);
+        expect(f.runtime.store.voice.deliveryGeneration(f.session)).toBe(1);
+        await f.delivered(view);
+        expect(f.runtime.store.deliveryAttempts(f.session, view.message.id)).toHaveLength(1);
+        await f.finish(resumed);
+      });
+    }
+  }
+}

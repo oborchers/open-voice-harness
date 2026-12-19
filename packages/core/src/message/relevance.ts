@@ -16,10 +16,13 @@ export function nextCallMessage(
   session: SessionId,
   data: MessageData,
 ) {
+  if (data.originId || data.priority === 'silent') return false;
+  const generation = store.voice.deliveryGeneration(session);
   return (
-    !data.originId &&
-    data.priority !== 'silent' &&
-    data.nextCallGen === store.voice.deliveryGeneration(session)
+    data.nextCallGen === generation ||
+    (data.deliveryCallGen === generation &&
+      data.nextCallGen === generation + 1 &&
+      store.voice.messageGeneration(session) === generation)
   );
 }
 

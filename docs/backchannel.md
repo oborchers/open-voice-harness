@@ -428,7 +428,8 @@ External spoken notices and questions received between calls use the next call's
 delivery window when `betweenCallMessagesSpoken` is enabled. Connection loss also
 allows messages received while away to enter the next fresh call, including after
 the recovery window expires. A valid resume keeps the same delivery window and
-never repeats a delivered item. These messages never start a
+delivers messages received during the short interruption without repeating a
+delivered item. These messages never start a
 call, move to another conversation, or create work. Expired, superseded and
 withdrawn notices are excluded. Explicit deferral and existing delivery evidence
 still apply. An idempotent retry keeps the original message and destination.
