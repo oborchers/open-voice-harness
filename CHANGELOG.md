@@ -5,6 +5,7 @@
 ### Fixed
 
 - Pasting text together with files now keeps both the text and the attachments. Text insertion keeps the browser's selection and undo behavior.
+- On WebKit, pasting multiple plain-text clipboard items now recovers the remaining items when the first matches the native paste and the draft stays unchanged. Unsupported or denied clipboard reads keep the native paste.
 
 ### Added
 

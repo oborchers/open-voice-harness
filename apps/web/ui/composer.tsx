@@ -1,5 +1,6 @@
 import { ArrowUp, Phone, Square, X } from 'lucide-react';
 import { useLayoutEffect, useRef } from 'react';
+import { recoverWebKitPaste } from '../platform/paste';
 import { AttachMenu } from './attach-menu';
 import type { RareAction } from './attach-menu';
 import { ModelChoice } from './model-choice';
@@ -41,6 +42,7 @@ function Field({
   sendDisabled: boolean;
 }) {
   const field = useRef<HTMLTextAreaElement>(null);
+  const pasted = useRef<ReturnType<typeof recoverWebKitPaste>>(undefined);
   useLayoutEffect(() => {
     const node = field.current!;
     node.style.height = 'auto';
@@ -55,8 +57,13 @@ function Field({
       value={draft.text}
       disabled={disabled}
       readOnly={draft.sending}
-      onChange={(event) => draft.write(event.target.value)}
+      onChange={(event) => {
+        draft.write(event.target.value);
+        pasted.current?.(draft.replaceUnchanged());
+        pasted.current = undefined;
+      }}
       onPaste={(event) => {
+        pasted.current = recoverWebKitPaste(event.currentTarget);
         const files = [...event.clipboardData.files];
         if (!files.length) return;
         // Keep native text insertion, selection and undo, also when files accompany text.

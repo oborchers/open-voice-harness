@@ -89,8 +89,48 @@ test('native paste keeps multiline text, selection, undo and images; an oversize
     expect(sent.attachments).toHaveLength(1);
     await page.waitForFunction(() => document.querySelector('textarea')?.value === '');
 
+    // Model iOS WebKit's first-item native insertion and its later multi-item read.
+    // This verifies our DOM integration, not the native iOS pasteboard transport.
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'userAgent', {
+        configurable: true,
+        value: 'iPhone AppleWebKit/605.1.15 Mobile Safari/604.1',
+      });
+      let release: (items: ClipboardItem[]) => void;
+      Object.defineProperty(navigator.clipboard, 'read', {
+        configurable: true,
+        value: () => new Promise<ClipboardItem[]>((resolve) => (release = resolve)),
+      });
+      Object.assign(window, {
+        finishClipboardRead: () =>
+          release(
+            ['First\r\n', 'Second\n', 'Third\n'].map<ClipboardItem>((text) => ({
+              types: ['text/plain'],
+              presentationStyle: 'unspecified',
+              getType: () => Promise.resolve(new Blob([text], { type: 'text/plain' })),
+            })),
+          ),
+      });
+    });
+    await clipboard(page, 'First\n');
+    await field.focus();
+    await page.keyboard.press('ControlOrMeta+V');
+    expect(await field.inputValue()).toBe('First\n');
+    await page.evaluate(() =>
+      (window as unknown as { finishClipboardRead(): void }).finishClipboardRead(),
+    );
+    await page.waitForFunction(
+      () => document.querySelector('textarea')?.value === 'First\nSecond\nThird\n',
+    );
+    expect(await field.evaluate((node: HTMLTextAreaElement) => node.selectionStart)).toBe(19);
+    await page.evaluate(() => {
+      Reflect.deleteProperty(navigator, 'userAgent');
+      Reflect.deleteProperty(navigator.clipboard, 'read');
+    });
+
     // The real ingress byte limit is max(150000, profile.attachments.maxBytes), not 100000 chars.
     const long = 'Invented oversized text\n'.repeat(7000);
+    await field.fill('');
     await clipboard(page, long);
     await field.focus();
     await page.keyboard.press('ControlOrMeta+V');
