@@ -506,7 +506,7 @@ test('injection failure is visible and does not lose the message or create a del
 test('the relay marks a handed-off notice read on new audio without captions or acknowledgement', () => {
   const f = setup();
   try {
-    const inbox = new OperatorInbox(f.store, f.state().cwd, f.time.clock);
+    const inbox = new OperatorInbox(f.store, '/test', f.time.clock);
     const message = f.messages.notify(notice);
     f.time.advance(500);
     expect(inbox.detail(message.message.id, 0)?.item.readState).toBe('unread');
