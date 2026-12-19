@@ -56,7 +56,7 @@ export {
   obsoleteProgress,
   messageScope,
 } from './message';
-export { terminal as isTerminalTask } from './agent-task-metadata';
+export { terminal as isTerminalTask } from './agent-task';
 export { conversationUpdates } from './conversation-updates';
 export { ProjectInbox } from './project-inbox';
 export {

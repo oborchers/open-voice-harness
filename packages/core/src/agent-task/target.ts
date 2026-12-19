@@ -1,5 +1,5 @@
-import type { AgentBackend, AgentExecutionRoute, AgentFolderResolver, AgentId } from './contracts';
-import { acceptedFolder } from './agent-task-folder';
+import type { AgentBackend, AgentExecutionRoute, AgentFolderResolver, AgentId } from '../contracts';
+import { acceptedFolder } from './folder';
 
 export interface Target {
   id: AgentId;

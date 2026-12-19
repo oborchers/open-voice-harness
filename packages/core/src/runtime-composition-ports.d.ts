@@ -1,5 +1,5 @@
 import type { SessionId, TaskId, MessageView } from './contracts';
-import type { AgentTaskStorePort } from './agent-task-ports';
+import type { AgentTaskStorePort } from './agent-task';
 import type { MessageStorePort, MessageRuntimePorts } from './message';
 import type { ProjectInboxStorePort, ConversationUpdatesStorePort } from './inbox-ports';
 

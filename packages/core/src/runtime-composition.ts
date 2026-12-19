@@ -1,4 +1,4 @@
-import { AgentTasks as DomainAgentTasks } from './agent-tasks';
+import { AgentTasks as DomainAgentTasks } from './agent-task';
 import {
   Messages as DomainMessages,
   MessageDelivery as DomainMessageDelivery,

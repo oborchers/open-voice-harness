@@ -31,18 +31,10 @@ import { ApprovalModes, openRequestRecords } from './request';
 import { storeViews, type StoreViews } from './store-views';
 import { noticeIsCurrent } from './message';
 import { CallConnections, type VoiceClaim } from './call';
-import {
-  failedForwards,
-  openTasks,
-  automaticMessages,
-  automaticRequests,
-  taskNotices,
-  taskOrder,
-  workingTasks,
-} from './sqlite-schema';
+import { failedForwards, automaticMessages, automaticRequests, taskNotices } from './sqlite-schema';
 import { conversationId } from './backend-contracts';
 import { parseRecord } from './validation';
-import { AcpOutput } from './acp-output';
+import { AcpOutput, TaskQueries } from './agent-task';
 import { Diagnostics } from './diagnostics';
 import { RemoteMcpJournal } from './tool-call';
 import { agentTranscript, callTranscript } from './tool-transcript';
@@ -77,6 +69,7 @@ export class Store {
   readonly outcomes: ConversationOutcomes;
   private readonly messageQueries: MessageQueries;
   private readonly connections: CallConnections;
+  private readonly taskQueries: TaskQueries;
   private readonly diagnostics: Diagnostics;
   private readonly kernel: Kernel;
   constructor(
@@ -103,6 +96,7 @@ export class Store {
     this.messageQueries = new MessageQueries(db, this.kernel);
     this.conversation = new ConversationMemory(db, clock);
     this.acpOutput = new AcpOutput(db);
+    this.taskQueries = new TaskQueries(db, this.kernel);
     this.remoteMcp = new RemoteMcpJournal(this, db);
     this.outcomes = new ConversationOutcomes(db);
     this.diagnostics = new Diagnostics(this.kernel, db, clock, options);
@@ -207,21 +201,7 @@ export class Store {
       .filter((record) => !record.id.startsWith('msg_') || noticeIsCurrent(record as Message, now));
   }
   taskPage(id: SessionId, limit: number, offset: number): { tasks: Task[]; total: number } {
-    return this.db.transaction(() => {
-      const { total } = this.db
-        .query(
-          "SELECT count(*) AS total FROM records INDEXED BY records_kind WHERE session_id=? AND kind='task'",
-        )
-        .get(id) as { total: number };
-      const rows = this.db
-        .query(
-          `SELECT value FROM records INDEXED BY records_task_order
-        WHERE session_id=? AND kind='task' ORDER BY ${taskOrder} LIMIT ? OFFSET ?`,
-        )
-        .all(id, limit, offset) as Row[];
-      const tasks = rows.map(({ value }) => parseRecord(JSON.parse(value)) as Task);
-      return { tasks, total };
-    });
+    return this.taskQueries.taskPage(id, limit, offset);
   }
   callByKey(
     id: SessionId,
@@ -236,11 +216,7 @@ export class Store {
     return this.toolCallQueries.taskCalls(id, taskId);
   }
   hasWorkingTasks(id: SessionId): boolean {
-    return !!this.db
-      .query(
-        `SELECT 1 FROM records INDEXED BY records_working_tasks WHERE session_id=? AND ${workingTasks} AND state<>'waiting_input' LIMIT 1`,
-      )
-      .get(id);
+    return this.taskQueries.hasWorkingTasks(id);
   }
   pendingDelivery(id: SessionId): Attempt[] {
     return this.messageQueries.pendingDelivery(id);
@@ -249,7 +225,7 @@ export class Store {
     return this.messageQueries.deliveryAttempts(id, messageId);
   }
   pendingNotices(id: SessionId): Snapshot['tasks'] {
-    return this.matchRecords(id, taskNotices, [], 'records_task_notices');
+    return this.taskQueries.pendingNotices(id);
   }
   messages(id: SessionId, selection: 'all' | 'open' | 'queued' = 'all'): Message[] {
     return this.messageQueries.messages(id, selection);
@@ -320,19 +296,11 @@ export class Store {
   records(id: SessionId): StateRecord[] {
     return this.kernel.records(id);
   }
-  private matchRecords<T extends StateRecord>(
-    id: SessionId,
-    predicate: string,
-    bindings: (string | null)[] = [],
-    index?: string,
-  ): T[] {
-    return this.kernel.matchRecords<T>(id, predicate, bindings, index);
-  }
   snapshot(id: SessionId, includeTyped = false): Snapshot {
     const now = this.voice.now();
     return this.db.transaction(() => ({
       session: this.session(id),
-      tasks: this.matchRecords(id, openTasks, [], 'records_open_tasks'),
+      tasks: this.taskQueries.openTasks(id),
       requests: this.openRequests(id),
       messages: this.messages(id, 'queued').filter((message) => noticeIsCurrent(message, now)),
       ...(includeTyped

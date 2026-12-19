@@ -1,7 +1,7 @@
-import { parseAgentActivity } from './validation';
+import { parseAgentActivity } from '../validation';
 export function activityData(
   value: { activity?: unknown },
-  state?: import('./contracts').AgentActivity['freshness'],
+  state?: import('../contracts').AgentActivity['freshness'],
 ) {
   if (!value.activity) return {};
   const activity = parseAgentActivity(value.activity);
