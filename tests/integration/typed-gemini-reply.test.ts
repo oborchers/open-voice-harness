@@ -115,6 +115,7 @@ typedResponseSpoken=${spoken}
           foreign.resolve();
       });
       cleanup.push(stop);
+      runtime.store.messageAccess.set('local', session);
       runtime.messages.notify({
         text: 'A real external update.',
         sender: 'other-agent',

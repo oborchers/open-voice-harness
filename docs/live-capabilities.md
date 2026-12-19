@@ -496,6 +496,9 @@ Genuine back-channel notices keep their source attribution and delivery protocol
 GPT-Live receives bounded `assistantReply` context with the original caller text
 and attachment metadata. It receives no image bytes or `notify` envelope.
 Its append API does not guarantee silence, exact wording, or output correlation.
+When read-aloud is enabled, exact transcript readbacks are folded into the
+existing text answer. Raw Live transcript events remain available. Different
+wording is preserved as new spoken content; no semantic deduplication is inferred.
 A live-provider acceptance run is still needed to assess those model behaviors.
 
 Gemini Live receives the caller's attributed text followed by a `model` turn in

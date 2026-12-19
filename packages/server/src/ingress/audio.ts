@@ -299,6 +299,8 @@ export class VoiceRelay implements AudioRelay {
   private finish(reason: ProviderCloseReason, path: string, error: string = reason): void {
     if (this.state.claimed || this.state.active)
       this.channel.diagnose('voice.finished', path, error, this.options.lease.current);
+    for (const fragment of this.state.typedReplyEcho.clear())
+      rememberTranscript(this.options.store, this.state.session.id, fragment);
     this.guard.close(reason !== 'shutdown' || path === 'conversation.switch');
     this.options.store.voice.detached(this.state.session.id);
     this.options.expireVoiceMessages?.();

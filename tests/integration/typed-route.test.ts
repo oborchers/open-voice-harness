@@ -351,7 +351,7 @@ test('read-aloud setting is published generically and changes own answer deliver
     ).toBe(true);
     const changed = await fetch(new URL('/v1/settings/live?catalog=false', f.runtime.url), {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Origin: new URL(f.runtime.url).origin },
       body: JSON.stringify({
         adapters: { 'gpt-live': { configVersion: 1, values: { typedResponseSpoken: false } } },
       }),
