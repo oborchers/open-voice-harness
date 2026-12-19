@@ -68,6 +68,7 @@ test('the start page offers both voice switches, keeps their state and shows the
           baseURL: runtime.url,
           viewport: size,
           colorScheme: scheme,
+          reducedMotion: 'reduce',
         });
         page.setDefaultTimeout(7500);
         await page.addInitScript(simulatedMicrophone);
@@ -80,15 +81,9 @@ test('the start page offers both voice switches, keeps their state and shows the
         if (!defaults[0] || defaults[1]) throw new Error(`wrong defaults ${defaults.join(',')}`);
         await shot(page, `voice-toggles-default-${tag}.png`);
         await first.click();
-        await page.waitForFunction(() =>
-          document.querySelector('[role=switch][aria-label="Read missed notices"]:not([disabled])'),
-        );
+        await page.getByRole('switch', missed).and(page.locator('[aria-checked=false]')).waitFor();
         await second.click();
-        await page.waitForFunction(() =>
-          document.querySelector(
-            '[role=switch][aria-label="Speak typed replies"][aria-checked="true"]:not([disabled])',
-          ),
-        );
+        await page.getByRole('switch', typed).and(page.locator('[aria-checked=true]')).waitFor();
         await shot(page, `voice-toggles-changed-${tag}.png`);
         await page.keyboard.press('Escape');
         await page.reload();
