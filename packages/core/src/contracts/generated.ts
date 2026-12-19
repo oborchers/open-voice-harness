@@ -1887,10 +1887,6 @@ export interface AdapterProfile {
    * Deliver notices and questions received between calls at the start of the next call in their conversation. Defaults to true. Off keeps them available on request. Internal results remain on request.
    */
   betweenCallMessagesSpoken?: boolean;
-  /**
-   * Read separate text-model answers aloud during a call. Defaults to false. Own answers never use back-channel sender announcements.
-   */
-  typedResponseSpoken?: boolean;
   options?: {
     [k: string]: JsonValue;
   };

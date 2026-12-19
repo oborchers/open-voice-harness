@@ -72,7 +72,7 @@ an entry read. Personal read status never restricts model access to a valid noti
 | Responses function rules | [Optional strict mode and tool selection][openai-create] | Optional strict mode and tool selection | Strict mode uses the supported schema projection. All calls still use the local argument validator. |
 | Client tool catalog | [The application supplies the tools][openai-tools] | Profile tools and optional read-only mode | Writes and unknown effects require an explicit profile grant before the tool gate runs. |
 | Reload MCP tools | [Live tool list replacement][openai-tools] | WebSocket and WebRTC replace Responses declarations through `session.update`. Client delegation updates the catalog for its next dispatcher request. | The provider acknowledges the update before Responses validation. Another explicit reload can retry an unconfirmed update. |
-| Own text-model answers | [Thinking and commentary appends][openai-context] | GPT-Live 1 and 1.1 on WebSocket and WebRTC receive `assistantReply` context, separate from external notices. `typedResponseSpoken` defaults to false. | There is no mid-call assistant-role item command on this endpoint. Thinking appends request context only; commentary plus a read-aloud instruction requests speech. The provider may repeat any appended context. Checked 2026-12-19. |
+| Own text-model answers | [Thinking and commentary appends][openai-context] | GPT-Live 1 and 1.1 on WebSocket and WebRTC receive `assistantReply` context, separate from external notices. A short spoken response in the model’s own words is always requested. | There is no mid-call assistant-role item command on this endpoint. Commentary plus a profile instruction requests a short response without reading the answer verbatim. The provider may repeat any appended context. Checked 2026-12-19. |
 | Context updates | [Acknowledged][openai-context] | Acknowledged | |
 | Context window | [128000 tokens by default][openai-context] | 128000 tokens | Profile can set an explicit context limit. |
 | Context display | [Latest context usage ratio][openai-context-usage] | Last measured share on GPT-Live 1 and 1.1 | WebSocket and WebRTC sideband use the provider ratio against the documented 128000-token model window. The receipt time identifies the latest available measurement. |
@@ -206,7 +206,7 @@ end of that answer.
 | Cancel a pending tool | [Cancel by tool call ID][gemini-cancel] | Cancel by tool call ID | Other pending calls can still finish. |
 | Reload MCP tools | [Context updates](https://aistudio.google.com/docs/live-api/session-management#context-updates) | Gemini 4 Live sends `contextUpdate.tools` on the open WebSocket. Other Gemini models receive new direct declarations at the next setup. | Updates are ordered and have no separate acknowledgment. Another explicit reload can resend the unconfirmed catalog. |
 | Provider-run tools | [Google Search][gemini-tools] | None | Gap: The integration has no path for provider-run tools. |
-| Own text-model answers | [Client history updates][gemini-client-content] with [model roles][gemini-content-role] | gemini-4-live on WebSocket receives a `model` turn after attributed caller text. `typedResponseSpoken` defaults to false. | Context only uses `turnComplete: false`. Read-aloud adds an explicit instruction and completes the turn. No provider acceptance acknowledgement. |
+| Own text-model answers | [Client history updates][gemini-client-content] with [model roles][gemini-content-role] | gemini-4-live on WebSocket receives a `model` turn after attributed caller text. A short spoken response in the model’s own words is always requested. | An explicit profile instruction requests a short response and completes the turn. No provider acceptance acknowledgement. |
 | Context updates | [Client content updates][gemini-wire] | Unacknowledged | Silent updates wait for an idle turn. Sending the update gives OVH no confirmation that Gemini used it. |
 | Context window | [Gemini Live context and session limits][gemini-resume] | 131072 tokens | The limit applies to Gemini 4 Live. Connection lifetime is a separate limit. |
 | Context display | [Prompt token count][gemini-wire] | Estimated share on Gemini 4 Live over WebSocket | OVH divides the latest reported prompt size by the documented input limit. Other model IDs show an unavailable value until their limits are documented. |
@@ -483,11 +483,11 @@ delegation.
 
 ### Text-model answers during a call
 
-Set `typedResponseSpoken = true` in `[profile.live.adapters.gpt-live]` or
-`[profile.live.adapters.gemini-live]` to read separate text-model answers aloud.
-The existing Live settings form exposes the same boolean. It defaults to false:
-the answer is already visible as text, and reading it should be an explicit choice.
-This setting applies to completed text-model answers, including image requests.
+Completed text-model answers during a call, including image requests, always
+request a short spoken response in the voice model's own words. The profile text
+instructs the model to briefly respond, without reading the answer verbatim,
+announcing a message, naming a sender, or repeating the caller input. The full
+answer remains visible once as a text bubble. There is no setting for this behavior.
 Direct typed requests routed to Live still use the existing spoken reply behavior.
 
 Own answers are stored as assistant transcript entries with the original typed
@@ -496,13 +496,14 @@ Genuine back-channel notices keep their source attribution and delivery protocol
 GPT-Live receives bounded `assistantReply` context with the original caller text
 and attachment metadata. It receives no image bytes or `notify` envelope.
 Its append API does not guarantee silence, exact wording, or output correlation.
-When read-aloud is enabled, exact transcript readbacks are folded into the
-existing text answer. Raw Live transcript events remain available. Different
-wording is preserved as new spoken content; no semantic deduplication is inferred.
+Spoken reactions are recorded immediately as separate voice transcript entries,
+including a reaction that repeats text or starts with the same words. The full
+text-model answer remains one typed entry. No transcript deduplication is inferred.
 A live-provider acceptance run is still needed to assess those model behaviors.
 
 Gemini Live receives the caller's attributed text followed by a `model` turn in
-`clientContent`, with `turnComplete: false` for context only. Read-aloud adds an
-explicit instruction and completes the turn. This uses the same incremental
+`clientContent`. An explicit profile instruction requests a short response in its
+own words and completes the turn with `turnComplete: true`. This uses the same
+incremental
 history mechanism as recovery, at an observed idle boundary. The documented
 Gemini Live endpoint and model capability limits still apply.

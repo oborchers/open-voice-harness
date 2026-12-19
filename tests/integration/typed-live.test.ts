@@ -107,8 +107,8 @@ base_url="http://127.0.0.1:1"
       const commentary = peer.requests.filter(
         (value) => value['type'] === 'session.commentary.append',
       );
-      expect(commentary).toEqual([]);
-      expect(JSON.stringify(thinking)).toContain('I received your typed test and image.');
+      expect(commentary.length).toBeGreaterThan(0);
+      expect(JSON.stringify(commentary)).toContain('I received your typed test and image.');
       expect(
         [...thinking, ...commentary].every((value) => fitsAppend(String(value['content']))),
       ).toBe(true);
