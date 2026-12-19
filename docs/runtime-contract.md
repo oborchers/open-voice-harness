@@ -4001,3 +4001,30 @@ usage can indicate compression. The report labels this inference `compression`.
 [Prompt usage](https://aistudio.google.com/api-reference/live#LiveUsageMetadata)
 
 `profile.summary.api_key = "env:OPENAI_API_KEY"` selects an independent OpenAI summary credential.
+
+## Browser call diagnostics
+
+The audio welcome optionally includes `diagnosticSessionId`. While a call runs,
+`POST /v1/browser-diagnostics` accepts `BrowserDiagnosticBatch` from the browser
+operator under the same origin and authentication rules as the session API.
+Each batch names its original session, client generation and UUID. Retrying the
+same batch is idempotent. A batch for another working folder is rejected.
+Late batches after hangup or a conversation switch retain their original session.
+
+Each batch contains at most 32 events with a browser timestamp (`at`). The session
+event's `time` records server receipt. Events use the `browser.*` prefix and the
+`diagnostic` source. The fixed vocabulary covers page visibility, cached and regular
+page transitions, online/offline, AudioContext state, microphone track state,
+earcon loading/start/completion/timeout/skip and reconnect triggers. Starting an
+earcon proves scheduling, not that the user heard it. No text, audio or transcript
+field is accepted.
+
+The browser captures at most 120 events per minute and retains at most 128 queued
+events in tab storage when available. It drops new events when either limit is
+reached. Offline batches retry after the network returns, including after reload.
+Page hiding uses `sendBeacon`, with keepalive fetch as fallback. Batches remain in
+tab storage until an HTTP acknowledgment, so a beacon alone is not delivery proof.
+The server accepts at most 120 events per session per receipt minute. The response
+reports `accepted: 0` when that limit rejects a batch. Those rejected events are
+discarded. Browser termination before the browser can persist or send an event
+cannot be observed by this channel.

@@ -67,6 +67,12 @@ test('platform diagnostics follow connection triggers and remain active through 
     } satisfies Partial<AudioWelcome>),
   );
   await wrapped.checkConnection!();
+  ports.checkConnection = () => Promise.resolve(true);
+  expect(await wrapped.checkConnection!()).toBe(true);
+  wrapped.status('active');
+  socketEvents!.data(JSON.stringify({ type: 'ready' }));
+  socketEvents!.data(new Uint8Array());
+  deviceEvents!.control!({ type: 'leaving' });
   deviceEvents!.control!({ type: 'webrtc_failed', clientGen: 1, providerGen: 1, playbackEpoch: 0 });
   socketEvents!.closed();
   deviceEvents!.browserDiagnostic!({ kind: 'earcon', name: 'ended', outcome: 'started' });
@@ -87,4 +93,10 @@ test('platform diagnostics follow connection triggers and remain active through 
   diagnostics.record({ kind: 'offline' });
   await diagnostics.flush();
   expect(batches.flatMap((batch) => batch.events)).toHaveLength(recorded.length);
+  const minimal = { ...ports };
+  delete minimal.networkEvents;
+  delete minimal.checkConnection;
+  const fallback = diagnosticPorts(minimal, diagnostics, () => {});
+  fallback.networkEvents!(() => {})();
+  expect(await fallback.checkConnection!()).toBe(false);
 });

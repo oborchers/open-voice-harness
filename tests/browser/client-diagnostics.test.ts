@@ -54,7 +54,13 @@ test('offline recovery, cached pages, real unload and hangup leave browser times
   const runtime = startTestRuntime({ cwd, home: cwd, port: 0 });
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage({ baseURL: runtime.url });
+    const page = await browser.newPage({
+      baseURL: runtime.url,
+      userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15',
+      viewport: { width: 390, height: 844 },
+      isMobile: true,
+      hasTouch: true,
+    });
     await page.addInitScript(observedAudio);
     await page.goto('/');
     await page.getByRole('button', { name: 'Start conversation', exact: true }).click();
@@ -91,6 +97,8 @@ test('offline recovery, cached pages, real unload and hangup leave browser times
     // A real reload destroys the page. Only the unload transport can report this event.
     await page.reload();
     await waitForEvent(runtime, 'pagehide', (event) => observation(event).persisted === false);
+    // iPhone reload recovery deliberately waits for a new audio gesture.
+    await dock.getByRole('button', { name: 'Resume audio', exact: true }).tap();
     await dock.getByText('Listening', { exact: true }).waitFor();
     await page.evaluate(() => {
       const track = (
