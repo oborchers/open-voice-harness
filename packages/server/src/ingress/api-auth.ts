@@ -13,13 +13,18 @@ import type { BrowserAuth } from './browser-auth';
 import type { ConversationInputControl } from './conversation-input-api';
 import type { ConversationControl } from './conversation-api';
 import type { AgentJobs } from './mcp-jobs';
-import type { RequestIdentity, RemoteOAuth } from './credentials';
+import type { RemoteOAuth } from './credentials';
 import type { ListenerAccess } from './access';
 import type { SetupControl } from './setup';
 import type { CapabilityControl } from './capabilities';
 import type { DisplayedCallControl } from './call-api';
 import type { SourceSettingsControl } from './source-settings';
 import type { BrowserPreferences } from './browser-preferences';
+
+import { checkWebBoundary, isLoopback } from './security';
+import { allowed, listenerRejection, remoteOperation, type Operation } from './access';
+import { credential, type RequestIdentity } from './credentials';
+import { setupRequired } from './setup';
 
 export interface ApiOptions extends BrowserPreferences {
   access?: ListenerAccess;
@@ -68,11 +73,6 @@ export interface ApiOptions extends BrowserPreferences {
   ) => Promise<Response | undefined>;
   assets?: (request: Request) => Promise<Response | undefined>;
 }
-
-import { checkWebBoundary, isLoopback } from './security';
-import { allowed, listenerRejection, remoteOperation, type Operation } from './access';
-import { credential, type RequestIdentity } from './credentials';
-import { setupRequired } from './setup';
 
 const json = (value: unknown, status = 200) => Response.json(value, { status });
 export async function authorizeAudio(
