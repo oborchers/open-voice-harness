@@ -37,7 +37,6 @@ import type {
   PendingInput,
   JsonValue,
   TaskText,
-  SessionId,
   Task,
   TaskId,
 } from './contracts';

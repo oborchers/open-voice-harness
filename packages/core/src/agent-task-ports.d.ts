@@ -28,6 +28,7 @@ export interface AgentTaskCollaborationPort {
 }
 
 export interface AgentTaskStorePort extends AgentTranscriptPort {
+  recordEvent(id: SessionId, type: string, data: unknown): void;
   snapshot(id: SessionId): Snapshot;
   record(id: string): StateRecord | undefined;
   putRecord(record: StateRecord): void;
