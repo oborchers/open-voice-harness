@@ -143,9 +143,14 @@ async function converse(page: Page): Promise<void> {
   await page.getByText('Listening', { exact: true }).waitFor();
   heard('A test in this project fails. Can you ask Codex to run the test suite and fix it?');
   delegate('Run the test suite');
-  await page.getByRole('button', { name: 'Tasks, 1 running' }).waitFor();
+  // Wide screens name the Tasks button; phones show a status line that opens the drawer.
+  const narrow = page.viewportSize()!.width <= 600;
+  await (narrow
+    ? page.getByRole('button', { name: /codex is working/ })
+    : page.getByRole('button', { name: 'Tasks, 1 running' })
+  ).waitFor();
   // Wide screens show the tool call in the task side bar as well.
-  if (page.viewportSize()!.width > 600) await page.getByText('bun test', { exact: true }).waitFor();
+  if (!narrow) await page.getByText('bun test', { exact: true }).waitFor();
   spoken('Codex is on it and running the tests now. I will tell you what it finds.');
   heard('Great. While it works, what should I check first?');
   spoken('Look at your latest change. A new failure usually starts there.');
@@ -217,7 +222,7 @@ async function capture(browser: Browser, name: 'app' | 'phone', device: BrowserC
     else {
       await shoot(browser, page, 'phone-call', true);
       // Phones keep the tasks in a drawer behind this button.
-      await page.getByRole('button', { name: 'Tasks, 1 running' }).click();
+      await page.getByRole('button', { name: /codex is working/ }).click();
       await page.getByText('bun test', { exact: true }).waitFor();
       await shoot(browser, page, 'phone-tasks', true);
     }

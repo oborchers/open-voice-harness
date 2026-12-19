@@ -33,7 +33,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/ovh-app-dark.png" width="100%" alt="The Open Voice Harness web app during a voice conversation: the user asks for a failing test to be fixed, OVH answers that Codex is on it, and the task panel shows the running task “Run the test suite” with its plan and tools.">
+  <img src="assets/ovh-app-dark.png" width="100%" alt="The Open Voice Harness web app during a voice conversation: the user asks Codex to run the test suite, OVH answers that Codex is on it, and the task panel shows the running task “Run the test suite” with its plan and tools. The call controls Mute, Sound, Interrupt and End sit above the message field.">
 </p>
 
 <p align="center">
@@ -119,8 +119,8 @@ Tunnel and Google sign-in. Calls on real phones are not verified yet. The
 [iPhone test checklist](docs/iphone-call-test.md) lists what to check.
 
 <p align="center">
-  <img src="assets/ovh-phone-call-dark.png" width="350" alt="A voice conversation on a phone screen with Interrupt, Mute and hang up controls and the message field.">
-  <img src="assets/ovh-phone-tasks-dark.png" width="350" alt="The task drawer on a phone screen: the running task “Run the test suite” with its plan and tools.">
+  <img src="assets/ovh-phone-call-dark.png" width="350" alt="A voice conversation on a phone screen: the header with the call timer and the status line “codex is working”, the transcript, the call controls Mute, Sound, Interrupt and End, and the message field.">
+  <img src="assets/ovh-phone-tasks-dark.png" width="350" alt="The Tasks view on a phone screen: the running task “Run the test suite” with its plan and tools.">
 </p>
 
 ## What you get
