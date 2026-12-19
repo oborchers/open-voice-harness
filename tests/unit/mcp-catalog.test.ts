@@ -85,7 +85,7 @@ test('cancelling discovery leaves the shared warm request available to another r
   const abort = new AbortController();
   const discovery = catalog.discover(undefined, abort.signal);
   abort.abort(new Error('Reader cancelled'));
-  await expect(discovery).rejects.toThrow('Reader cancelled');
+  expect(await discovery.catch((error: unknown) => error)).toEqual(new Error('Reader cancelled'));
   pending.resolve(page);
   expect(await catalog.discover()).toBe(page);
   expect(list).toHaveBeenCalledTimes(1);
