@@ -145,9 +145,10 @@ async function converse(page: Page): Promise<void> {
   delegate('Run the test suite');
   // Wide screens name the Tasks button; phones show a status line that opens the drawer.
   const narrow = page.viewportSize()!.width <= 600;
-  await (narrow
-    ? page.getByRole('button', { name: /codex is working/ })
-    : page.getByRole('button', { name: 'Tasks, 1 running' })
+  await (
+    narrow
+      ? page.getByRole('button', { name: /codex is working/ })
+      : page.getByRole('button', { name: 'Tasks, 1 running' })
   ).waitFor();
   // Wide screens show the tool call in the task side bar as well.
   if (!narrow) await page.getByText('bun test', { exact: true }).waitFor();
