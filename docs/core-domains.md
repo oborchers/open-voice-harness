@@ -57,7 +57,7 @@ fail the recursive completeness check.
 | conversation   | `conversation-folders.ts`, `conversation-listing.ts`, `conversation-memory.ts`, `conversation-search.ts`, `conversation-text-efforts.ts`, `conversation-text-models.ts`, `conversation-titles.ts`, `conversations.ts`, `transcript-window.ts`, `typed-inputs.ts` |
 | call           | `call/index.ts`, `call/calls.ts`, `call/state.ts`, `call/connections.ts`                                                                                                                                                                                         |
 | request        | `request/index.ts`, `request/pending-input.ts`, `request/answers.ts`, `request/attention.ts`, `request/mode.ts`, `request/scopes.ts`, `request/recovery.ts`, `request/queries.ts`, `request/ports.d.ts`                                                          |
-| agent-task     | `acp-output.ts`, `agent-attachments.ts`, `agent-cancellation.ts`, `agent-follow-up.ts`, `agent-presentation.ts`, `agent-target.ts`, `agent-task-folder.ts`, `agent-task-metadata.ts`, `agent-tasks.ts`, `agent-transcript.ts`, `agent-task-ports.d.ts`           |
+| agent-task     | `agent-task/index.ts`, `agent-task/tasks.ts`, `agent-task/lifecycle.ts`, `agent-task/queries.ts`, `agent-task/output.ts`, `agent-task/attachments.ts`, `agent-task/cancellation.ts`, `agent-task/follow-up.ts`, `agent-task/presentation.ts`, `agent-task/target.ts`, `agent-task/folder.ts`, `agent-task/metadata.ts`, `agent-task/transcript.ts`, `agent-task/ports.d.ts` |
 | tool-call      | `tool-call/index.ts`, `tool-call/calls.ts`, `tool-call/effect-execution.ts`, `tool-call/effect-gate.ts`, `tool-call/remote-mcp.ts`, `tool-call/queries.ts`, `tool-call/transcript.ts`, `tool-call/ports.d.ts`                                                    |
 | message        | `message-access.ts`, `message-delivery.ts`, `message-delivery-content.ts`, `message-relevance.ts`, `message-read.ts`, `messages.ts`, `model-history.ts`, `message-routing.ts`, `notice-validity.ts`, `message-ports.d.ts`                                        |
 | inbox          | `conversation-outcomes.ts`, `conversation-updates.ts`, `inbox-preferences.ts`, `inbox-queries.ts`, `inbox-rows.ts`, `model-inbox-read.ts`, `operator-inbox.ts`, `project-inbox.ts`, `inbox-ports.d.ts`                                                           |
@@ -71,6 +71,12 @@ Access, settings and diagnostics modules live in their own folders. Other domain
 use each folder's `index.ts`. Diagnostics owns runtime failure recording,
 diagnostic text chunks and secret audit events. Store delegates these operations
 through the same public methods and shared kernel transaction.
+
+Agent-task modules live in `agent-task/`. Other core owners use `agent-task/index.ts`.
+The task facade delegates submission and backend events to `lifecycle.ts`.
+`queries.ts` owns task pagination, working-task checks, pending notices and open tasks.
+Store keeps its public methods and delegates these queries with their existing SQL,
+indexes, ordering and transactions. Task states and result rules are unchanged.
 
 ### Changes from the usage pilot map
 
@@ -136,7 +142,7 @@ The retained historical migration dependency is described below.
 - Message consumes `MessageModelReadPort` for model acceptance of a delivery.
   Composition resolves the exact inbox revision and marks it read within the
   existing shared transaction.
-- `agent-transcript.ts` owns agent submission, steering and result transcripts.
+- `agent-task/transcript.ts` owns agent submission, steering and result transcripts.
   `tool-call/transcript.ts` owns tool invocation and result transcripts, including
   failed agent-tool invocations. `tool-transcript.ts` is now a composition-only
   compatibility re-export for callers of the former mixed module.
@@ -153,7 +159,7 @@ The rule `core-store-backref` allows only the core `index.ts` to import
 and allow the public index to re-export Store.
 
 The former twelve Store imports in eleven modules now use consumer-owned
-structural ports. `request/ports.d.ts`, `agent-task-ports.d.ts`,
+structural ports. `request/ports.d.ts`, `agent-task/ports.d.ts`,
 `tool-call/ports.d.ts`, `message-ports.d.ts` and `inbox-ports.d.ts` declare only
 the commands and queries used by their consumers. `envelope.ts` owns its
 one-method external-input port. Store satisfies these ports structurally.

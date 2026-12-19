@@ -1,4 +1,4 @@
-import { InputError } from './contracts';
+import { InputError } from '../contracts';
 import type {
   AgentBackend,
   AgentExecutionRoute,
@@ -9,8 +9,8 @@ import type {
   Task,
   TaskId,
   TaskText,
-} from './contracts';
-import { terminal } from './agent-task-metadata';
+} from '../contracts';
+import { terminal } from './metadata';
 
 type ResolvedFolder = Extract<AgentFolderResolution, { selection: 'resolved' }>;
 type FolderFields = Pick<Task['data'], 'workingFolder' | 'sessionCwd'>;
@@ -34,7 +34,7 @@ export interface TaskSubmissionOptions {
 export function requestFingerprint(
   name: string,
   prompt: TaskText,
-  attachments: import('./contracts').AttachmentId[],
+  attachments: import('../contracts').AttachmentId[],
   options?: TaskSubmissionOptions,
 ): string {
   // Keep the original fingerprints for requests that did not select a folder.

@@ -4,7 +4,7 @@ import {
   acceptedFolder,
   previewFolder,
   resumeAgentTask,
-} from '../../packages/core/src/agent-task-folder';
+} from '../../packages/core/src/agent-task/folder';
 import { scriptedAgent, submission } from './agent-helper';
 
 test('folder selection refuses a backend that does not resolve local folders', () => {

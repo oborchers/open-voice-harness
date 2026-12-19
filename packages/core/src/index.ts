@@ -47,7 +47,7 @@ export { parseUserRequestAnswer } from './validation';
 
 export { VoiceInactive, askMessageForRequest } from './messages';
 export { MessageAccessDenied, messageAccessPreview } from './message-access';
-export { terminal as isTerminalTask } from './agent-task-metadata';
+export { terminal as isTerminalTask } from './agent-task';
 export { deliverySuppressed } from './message-delivery';
 export { noticeIsCurrent, noticeValidity } from './notice-validity';
 export { currentCallMessage, obsoleteProgress } from './message-relevance';

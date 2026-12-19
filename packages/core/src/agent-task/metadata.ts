@@ -1,5 +1,5 @@
-import type { AgentTaskCollaborationPort } from './agent-task-ports';
-import { activityData } from './agent-presentation';
+import type { AgentTaskCollaborationPort } from './ports';
+import { activityData } from './presentation';
 import type {
   AgentActivity,
   AgentBackend,
@@ -9,7 +9,7 @@ import type {
   BuiltinUsage,
   JsonValue,
   Task,
-} from './contracts';
+} from '../contracts';
 function taskMetadata(value: Task['data']) {
   return {
     ...(value.workingFolder ? { workingFolder: value.workingFolder } : {}),

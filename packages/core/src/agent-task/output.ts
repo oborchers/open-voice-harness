@@ -1,4 +1,4 @@
-import { textPage } from './contracts';
+import { textPage } from '../contracts';
 import type {
   AcpOutputEntry,
   AttachmentId,
@@ -8,8 +8,13 @@ import type {
   SessionId,
   TaskId,
   TranscriptAttachment,
-} from './contracts';
-import { acpReturnedFile, readAcpFrame, type AcpFrame, type ReturnedFile } from './acp-result-file';
+} from '../contracts';
+import {
+  acpReturnedFile,
+  readAcpFrame,
+  type AcpFrame,
+  type ReturnedFile,
+} from '../acp-result-file';
 
 // Keep the pending writer and page reads bounded independently of total history.
 const batchSize = 64_000;

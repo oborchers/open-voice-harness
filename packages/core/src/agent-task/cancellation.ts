@@ -1,6 +1,6 @@
-import { parseId } from './contracts';
-import type { AgentResult, Clock, Identity, JsonValue, PendingInput, Task } from './contracts';
-import type { PendingInputs } from './request';
+import { parseId } from '../contracts';
+import type { AgentResult, Clock, Identity, JsonValue, PendingInput, Task } from '../contracts';
+import type { PendingInputs } from '../request';
 
 export interface CancellationPresentation {
   question: string;
