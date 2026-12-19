@@ -114,6 +114,7 @@ test('server settings audit the initial conversation without a voice runtime and
     { loaded, state, registry, browserAuth: undefined, origins: new Set() },
     holder,
   );
+  access.listening('http://127.0.0.1:12345');
   const after = spyOn(scheduler, 'after');
   try {
     expect(access.apiOptions()).toBe(access.initialApi);
