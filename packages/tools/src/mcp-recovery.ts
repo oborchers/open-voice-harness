@@ -2,6 +2,7 @@ import type { JsonValue, ToolInvocation } from '@ovh/core/contracts';
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { ValidateFunction } from 'ajv';
 import type { McpClient } from './mcp-client';
+import type { McpRoute } from './mcp-projection';
 
 function fields(value: JsonValue): Record<string, JsonValue> {
   return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
@@ -106,4 +107,33 @@ export function retryableArguments(
   const effective = { ...args, [key]: args[key] ?? callId };
   if (typeof effective[key] !== 'string' || !effective[key].trim()) return;
   return route.validate?.(effective) ? effective : undefined;
+}
+
+interface McpRouteRecoveryPort {
+  readonly routes: ReadonlyMap<string, McpRoute>;
+  readonly recovery: McpRecovery;
+  available(name: string): McpClient | undefined;
+}
+
+export async function recoverMcpRoute(
+  port: McpRouteRecoveryPort,
+  previous: McpRoute | undefined,
+  name: string,
+  signal?: AbortSignal,
+) {
+  try {
+    previous?.server.grantStatus();
+    if (
+      previous?.server.source.config.transport === 'http' &&
+      port.available(previous.server.source.name) === previous.server &&
+      (previous.server.status !== 'ready' ||
+        !port.routes.has(name) ||
+        port.recovery.active(previous.server))
+    ) {
+      return await port.recovery.recover(previous.server, signal);
+    }
+  } catch {
+    signal?.throwIfAborted();
+    return { status: 'failed', reason: 'MCP catalog recovery failed' };
+  }
 }
