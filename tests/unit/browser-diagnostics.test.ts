@@ -152,3 +152,35 @@ test('server validates fixed vocabulary, writes diagnostic events and bounds ses
   });
   store.close();
 });
+
+test('page observers preserve cached-page evidence, visibility and network events', async () => {
+  const { watchDiagnosticPage } = await import('../../apps/web/platform/browser-diagnostics');
+  const f = fixture();
+  const diagnostics = new BrowserDiagnostics(f.env);
+  diagnostics.begin();
+  diagnostics.bind(f.welcome);
+  const view = Object.assign(new EventTarget(), {
+    navigator: { onLine: false },
+    document: Object.assign(new EventTarget(), { visibilityState: 'hidden', hidden: true }),
+  });
+  watchDiagnosticPage(diagnostics, view as unknown as typeof globalThis);
+  view.dispatchEvent(Object.assign(new Event('pagehide'), { persisted: true }));
+  view.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+  view.document.dispatchEvent(new Event('visibilitychange'));
+  view.dispatchEvent(new Event('offline'));
+  view.navigator.onLine = true;
+  f.online();
+  view.dispatchEvent(new Event('online'));
+  await diagnostics.flush();
+  await diagnostics.flush();
+  const events = f.sent.flatMap((batch) => batch.events);
+  expect(events.map((event) => event.kind)).toEqual([
+    'pagehide',
+    'pageshow',
+    'visibilitychange',
+    'offline',
+    'online',
+  ]);
+  expect(events[0]).toMatchObject({ persisted: true, online: false });
+  expect(events[2]).toMatchObject({ visibility: 'hidden' });
+});

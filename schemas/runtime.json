@@ -417,52 +417,25 @@
           "type": "boolean"
         },
         "visibility": {
-          "enum": [
-            "visible",
-            "hidden",
-            "prerender"
-          ]
+          "enum": ["visible", "hidden", "prerender"]
         },
         "online": {
           "type": "boolean"
         },
         "audioState": {
-          "enum": [
-            "running",
-            "suspended",
-            "interrupted",
-            "closed"
-          ]
+          "enum": ["running", "suspended", "interrupted", "closed"]
         },
         "trackState": {
-          "enum": [
-            "live",
-            "ended"
-          ]
+          "enum": ["live", "ended"]
         },
         "muted": {
           "type": "boolean"
         },
         "name": {
-          "enum": [
-            "dialing",
-            "ready",
-            "ended",
-            "lost",
-            "restored",
-            "standby",
-            "wake"
-          ]
+          "enum": ["dialing", "ready", "ended", "lost", "restored", "standby", "wake"]
         },
         "outcome": {
-          "enum": [
-            "started",
-            "ended",
-            "timed_out",
-            "skipped",
-            "loaded",
-            "load_failed"
-          ]
+          "enum": ["started", "ended", "timed_out", "skipped", "loaded", "load_failed"]
         },
         "reason": {
           "enum": [
@@ -478,10 +451,7 @@
           ]
         }
       },
-      "required": [
-        "kind",
-        "at"
-      ]
+      "required": ["kind", "at"]
     },
     "BrowserDiagnosticBatch": {
       "type": "object",
@@ -507,12 +477,7 @@
           }
         }
       },
-      "required": [
-        "id",
-        "sessionId",
-        "clientGen",
-        "events"
-      ]
+      "required": ["id", "sessionId", "clientGen", "events"]
     },
     "BrowserDiagnosticReceipt": {
       "type": "object",
@@ -524,9 +489,7 @@
           "maximum": 32
         }
       },
-      "required": [
-        "accepted"
-      ]
+      "required": ["accepted"]
     },
     "SessionId": {
       "type": "string",

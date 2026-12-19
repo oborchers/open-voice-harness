@@ -88,10 +88,9 @@ test('offline recovery, cached pages, real unload and hangup leave browser times
     await waitForEvent(runtime, 'reconnect', (event) => observation(event).reason === 'offline');
     expect(Date.parse(observation(offline).at!)).toBeLessThanOrEqual(Date.parse(offline.time));
     expect(cached.sessionId).toBe(initial.sessionId);
-    // An actual navigation destroys the page. Only the unload transport can report this event.
-    await page.goto('about:blank');
+    // A real reload destroys the page. Only the unload transport can report this event.
+    await page.reload();
     await waitForEvent(runtime, 'pagehide', (event) => observation(event).persisted === false);
-    await page.goto(runtime.url);
     await dock.getByText('Listening', { exact: true }).waitFor();
     await page.evaluate(() => {
       const track = (

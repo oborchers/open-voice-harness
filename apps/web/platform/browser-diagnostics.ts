@@ -123,6 +123,8 @@ export class BrowserDiagnostics {
     });
   }
   async flush(unloading = false): Promise<void> {
+    this.cancel?.();
+    this.cancel = undefined;
     if (unloading) {
       // Keep these batches for retry on pageshow/reload. The server deduplicates batch IDs.
       for (const batch of this.queue) {
