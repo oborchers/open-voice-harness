@@ -1,3 +1,4 @@
+import { browserDiagnostics } from './browser-diagnostics';
 import { auditRejection } from './request-audit';
 import { runtimeErrorClass, type SessionId } from '@ovh/core/contracts';
 import { OperatorInbox, parseConnection } from '@ovh/core';
@@ -91,10 +92,10 @@ export function api(options: ApiOptions): (request: Request, peer?: string) => P
         return (await options.assets?.(request)) ?? json({ error: 'Route not found' }, 404);
     }
   }
-  const handle = apiHandler(
-    options,
-    async (request, identity) =>
-      (await inbox?.(request, () => validIdentity(identity))) ?? route(request, identity),
+  const handle = apiHandler(options, async (request, identity) =>
+    request.method === 'POST' && new URL(request.url).pathname === '/v1/browser-diagnostics'
+      ? browserDiagnostics(request, options.store, state.folder, identity)
+      : ((await inbox?.(request, () => validIdentity(identity))) ?? route(request, identity)),
   );
   return async (request, peer) => {
     const response = await handle(request, peer);

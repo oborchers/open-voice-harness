@@ -13,7 +13,7 @@ for (const withImage of [false, true]) {
     const attachments: TranscriptAttachment[] = [
       { kind: 'image', reference: '/legacy/photo', name: 'photo.png', mediaType: 'image/png' },
     ];
-    const details: MessageData = {
+    const details = {
       type: 'notify',
       sender: 'assistant',
       principal: 'runtime',
@@ -21,7 +21,7 @@ for (const withImage of [false, true]) {
       text: 'A red house.',
       originId: typedMessageId,
       createdAt: f.clock.now(),
-    };
+    } satisfies MessageData;
     try {
       f.store.transcript(f.sessionId, {
         role: 'user',

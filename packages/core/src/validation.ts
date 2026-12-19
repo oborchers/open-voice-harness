@@ -198,3 +198,6 @@ export const parseConversationFolderMove = (value: unknown) =>
 
 export const parseInboxReadChange = (value: unknown) =>
   assertValid(validators.InboxReadChange, value, 'inbox read preference');
+
+export const parseBrowserDiagnosticBatch = (value: unknown) =>
+  assertValid(validators.BrowserDiagnosticBatch, value, 'browser diagnostic batch');

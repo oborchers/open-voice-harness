@@ -1,26 +1,34 @@
 import {
   diagnosticPreview,
+  type BrowserDiagnosticBatch,
   type Clock,
   type RuntimeFailure,
   type SecretAudit,
   type SessionId,
 } from '../contracts';
+import { BrowserDiagnostics } from './browser';
 import { RuntimeFailures } from './failures';
 import type { DiagnosticsKernel, DiagnosticsOptions } from './ports';
 
 export class Diagnostics {
   private readonly failures: RuntimeFailures;
+  private readonly browser: BrowserDiagnostics;
 
   constructor(
     private readonly kernel: DiagnosticsKernel,
     clock: Clock,
     private readonly options: DiagnosticsOptions,
   ) {
+    this.browser = new BrowserDiagnostics(kernel, clock);
     this.failures = new RuntimeFailures(
       (id, seq) => kernel.incrementEventCount(id, seq, 'runtime.failure'),
       clock,
       options.logFailure,
     );
+  }
+
+  browserDiagnostics(batch: BrowserDiagnosticBatch): number {
+    return this.browser.record(batch);
   }
 
   runtimeFailure(id: SessionId, failure: RuntimeFailure): void {
