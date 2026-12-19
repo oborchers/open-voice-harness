@@ -3,7 +3,7 @@ import { checkTableOwnership, tableOwnershipErrors } from '../../scripts/table-o
 import { tableOwnershipFixtures } from '../../scripts/table-ownership-fixtures';
 
 test('table owners reject foreign writes and allow owner, composition, schema and read access', () => {
-  expect(tableOwnershipFixtures()).toBe(16);
+  expect(tableOwnershipFixtures()).toBe(17);
 });
 test('every core SQL write and schema table has its declared owner', async () => {
   expect(await checkTableOwnership()).toBeGreaterThan(0);

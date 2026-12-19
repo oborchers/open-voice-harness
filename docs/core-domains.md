@@ -130,7 +130,8 @@ value and type imports, peer imports, Store private imports, unknown or overlapp
 module ownership, and schema cycles. Table fixtures reject foreign writes,
 unknown tables and unresolved targets. They accept owner writes, composition,
 schema initialization, reads and fixed owner table lists. Full CI runs all
-fixtures. Dedicated integration tests also exercise the table and entry checks
+fixtures. The table fixtures also run directly in the fast gate. Dedicated integration
+tests exercise the table and entry checks
 and are selected by the fast check when their dependencies change.
 
 Keep domain filenames short. Export facades and public types through `index.ts`

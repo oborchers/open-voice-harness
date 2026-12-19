@@ -5,6 +5,7 @@ export function tableOwnershipFixtures(): number {
   const invalid = [
     ['foreign-insert', 'events'],
     ['foreign-update', 'events'],
+    ['alias', 'events'],
     ['foreign-delete', 'events'],
     ['quoted', 'events'],
     ['multiple', 'events'],

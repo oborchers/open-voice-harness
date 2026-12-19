@@ -89,7 +89,11 @@ function sqlTargets(sql: string): Array<{ table: string; schema: boolean }> {
       // The next token is the deletion target.
     } else continue;
     if (tokens[at + 1] === '.') at += 2;
-    if (verb === 'update' && tokens[at + 1] !== 'set') continue;
+    let after = at + 1;
+    if (tokens[after] === 'as') after += 2;
+    if (tokens[after] === 'indexed') after += 3;
+    else if (tokens[after] === 'not' && tokens[after + 1] === 'indexed') after += 2;
+    if (verb === 'update' && tokens[after] !== 'set') continue;
     targets.push({ table: tokens[at] ?? '__dynamic__', schema });
   }
   return targets;
