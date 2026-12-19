@@ -1,7 +1,7 @@
 import { useId } from 'react';
 import { Switch } from 'radix-ui';
 import type { LivePreferences } from './live-preferences';
-import { adapterChange, currentAdapter } from './adapter-change';
+import { adapterChange, findAdapter } from './adapter-change';
 import { callScope } from './reasoning-picker';
 
 const nextCall = 'Applies to the next call';
@@ -53,7 +53,8 @@ function ToggleRow({
 function voiceFields(preferences: LivePreferences) {
   const { settings } = preferences;
   if (!settings) return { fields: [] };
-  const current = currentAdapter(settings);
+  const current = findAdapter(settings);
+  if (!current) return { fields: [] };
   const fields = keys.flatMap((key) => {
     const field = current.descriptor.settings.find((entry) => entry.key === key);
     return field ? [{ key, field }] : [];

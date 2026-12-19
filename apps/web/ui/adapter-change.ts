@@ -3,8 +3,9 @@ import type { LivePreferences } from './live-preferences';
 
 export type CurrentAdapter = LiveSettings['adapters'][number];
 
-export function currentAdapter(settings: LiveSettings): CurrentAdapter {
-  return settings.adapters.find(({ descriptor }) => descriptor.id === settings.selected)!;
+/** The selected adapter, or undefined while the settings do not list it. */
+export function findAdapter(settings: LiveSettings): CurrentAdapter | undefined {
+  return settings.adapters.find(({ descriptor }) => descriptor.id === settings.selected);
 }
 
 /** Saves the adapter's overrides. A value equal to the default removes its override. */
