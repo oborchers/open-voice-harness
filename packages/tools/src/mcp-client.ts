@@ -1,11 +1,8 @@
-import { redactDiagnostic } from '@ovh/core/contracts';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { UnauthorizedError } from '@modelcontextprotocol/sdk/client/auth.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import type { RequestOptions } from '@modelcontextprotocol/sdk/shared/protocol.js';
-import { McpError, ErrorCode, type Tool } from '@modelcontextprotocol/sdk/types.js';
 import type {
   JsonValue,
   McpContextInput,
@@ -17,59 +14,45 @@ import type {
 import {
   abortable,
   authError,
-  contextRequest,
-  failureReason,
-  handOff,
   sessionExpired,
-  sessionAwareFetch,
-  watchMcpCatalog,
   McpSessionRejected,
   unsupportedDiscovery,
   McpBackoff,
   type CallScope,
   type DispatchOptions,
 } from './mcp-client-support';
-import { mcpCallEvidence, mcpCallFailure, mcpFailureEvidence } from './mcp-observation';
-import {
-  DiagnosticContext,
-  correlation,
-  jsonObject,
-  withMeta,
-  type DiagnosticAttempt,
-} from './mcp-diagnostic-context';
+import { type McpCallPort, type McpTaskPort } from './mcp-client-port';
+import { mcpFailureEvidence } from './mcp-observation';
 import { mcpMessageBytes } from './mcp-limits';
-import { mcpHttpDiagnostics } from './mcp-http-diagnostics';
 import { McpOAuth, type McpLogin } from './mcp-oauth';
-import { JulyClient, julyHeaders, reuseStdio } from './mcp-july';
-import {
-  CancelTaskResultV2Schema,
-  GetTaskResultV2Schema,
-} from '@modelcontextprotocol/ext-tasks/core/v2';
-
-const transportErrors = new Set<number>([ErrorCode.ConnectionClosed, ErrorCode.RequestTimeout]);
+import { JulyClient, reuseStdio } from './mcp-july';
+import { McpTransport } from './mcp-transport';
+import { McpCatalog } from './mcp-catalog';
+import { McpCall } from './mcp-call';
+import { McpTaskClient } from './mcp-task-client';
 
 export class McpClient {
   private client: Client | undefined;
   private readonly expired = new WeakSet<Client>();
   private transport: Transport | undefined;
   private connecting: Promise<Client> | undefined;
-  private warmed: ReturnType<McpClient['fetchPage']> | undefined;
   private epoch = 0;
   private retryAt = 0;
   private failures = 0;
   private oauth: McpOAuth | undefined;
   private loginFlow: McpOAuth | undefined;
-  private secrets: string[] = [];
-  private readonly diagnostics = new DiagnosticContext();
-  private stderr: (() => void) | undefined;
   private readonly requestFetch: McpRuntime['fetch'];
   private readonly timeout: number;
-  readonly changes = { tools: 0, resources: 0, prompts: 0 };
+  private readonly transportFactory: McpTransport;
+  private readonly catalog: McpCatalog;
+  private readonly calls: McpCall;
+  private readonly tasks: McpTaskClient;
+  readonly changes: McpCatalog['changes'];
   status = 'idle';
   constructor(
     readonly source: McpSource,
     private readonly runtime: McpRuntime,
-    private readonly onToolsChanged?: () => void,
+    onToolsChanged?: () => void,
   ) {
     this.timeout = source.config.timeout_ms ?? 1800000;
     this.requestFetch = (input, init) =>
@@ -77,6 +60,44 @@ export class McpClient {
         maxBytes: mcpMessageBytes,
         timeoutMs: this.timeout,
       });
+    // Accessors keep all collaborators on the current connection and authorization state.
+    const owner = this;
+    const port: McpCallPort & McpTaskPort = {
+      source,
+      runtime,
+      get client() {
+        return owner.client;
+      },
+      get connecting() {
+        return owner.connecting;
+      },
+      get oauth() {
+        return owner.oauth;
+      },
+      get status() {
+        return owner.status;
+      },
+      set status(value) {
+        owner.status = value;
+      },
+      set retryAt(value) {
+        owner.retryAt = value;
+      },
+      expired: this.expired,
+      syncGrant: () => this.syncGrant(),
+      connect: (signal) => this.connect(signal),
+      options: (signal) => this.options(signal),
+      read: (work, signal) => this.read(work, signal),
+      observation: (phase, evidence, previousState) =>
+        this.observation(phase, evidence, previousState),
+      failure: (error, phase) => this.failure(error, phase),
+      redact: (value) => this.redact(value),
+    };
+    this.transportFactory = new McpTransport(source, runtime, this.requestFetch, port.observation);
+    this.catalog = new McpCatalog(port, onToolsChanged);
+    this.changes = this.catalog.changes;
+    this.calls = new McpCall(port, () => this.tasks.taskAccount());
+    this.tasks = new McpTaskClient(port, this.calls);
   }
   private observation(
     phase: McpObservation['phase'],
@@ -133,71 +154,6 @@ export class McpClient {
     this.syncGrant();
     return this.oauth?.grantStatus();
   }
-  private createTransport(): Transport {
-    const config = this.source.config;
-    if (config.transport === 'stdio' && config.command) {
-      const env = this.runtime.environment(config.env_vars ?? []);
-      this.secrets = (config.env_vars ?? []).flatMap((name) => (env[name] ? [env[name]] : []));
-      const transport = new StdioClientTransport({
-        command: config.command,
-        args: config.args ?? [],
-        env,
-        cwd: this.runtime.cwd,
-        stderr: 'pipe',
-        maxBufferSize: mcpMessageBytes,
-      });
-      this.captureStderr(transport);
-      return transport;
-    }
-    if (config.transport !== 'http' || !config.url) throw new Error('Unsupported MCP transport');
-    const headers: { [name: string]: string } = {};
-    if (config.bearer_token_env_var) {
-      const key = this.runtime.environment([config.bearer_token_env_var])[
-        config.bearer_token_env_var
-      ];
-      if (!key) throw new UnauthorizedError();
-      this.secrets = [key];
-      headers['Authorization'] = `Bearer ${key}`;
-    }
-    const oauth = this.oauth;
-    return new StreamableHTTPClientTransport(new URL(config.url), {
-      requestInit: { headers },
-      fetch: julyHeaders(
-        sessionAwareFetch(
-          mcpHttpDiagnostics(oauth ? oauth.fetch : this.requestFetch, {
-            scheduler: this.runtime.scheduler,
-            hash: (text) => this.runtime.digest.hash(text),
-            redact: (text) => redactDiagnostic(oauth?.redact(text) ?? text, this.secrets),
-            observe: (event) => this.observation('transport', event),
-          }),
-        ),
-      ),
-    });
-  }
-  private captureStderr(transport: StdioClientTransport): void {
-    const secrets = this.secrets;
-    let tail = '';
-    const decoder = new TextDecoder();
-    const flush = () => {
-      const text = tail + decoder.decode();
-      tail = '';
-      if (text) this.runtime.stderr?.(this.source.name, redactDiagnostic(text, secrets));
-    };
-    this.stderr = flush;
-    transport.stderr
-      ?.on('data', (chunk: Uint8Array) => {
-        tail = (tail + decoder.decode(chunk, { stream: true })).slice(-8192);
-      })
-      .on('end', flush);
-  }
-  private watch(client: Client): void {
-    watchMcpCatalog(client, this.changes, () => {
-      this.observation('catalog', { reason: 'catalog_changed' });
-      this.warmed = undefined;
-      this.onToolsChanged?.();
-    });
-  }
-
   private observe(client: Client, transport: Transport): void {
     client.onclose = () => {
       if (this.client === client)
@@ -208,7 +164,7 @@ export class McpClient {
     client.onerror = (error) => {
       if (this.client === client && sessionExpired(error, transport)) {
         this.expired.add(client);
-        this.warmed = undefined;
+        this.catalog.clear();
         const previousState = this.status;
         this.status = 'unavailable';
         this.observation('transport', mcpFailureEvidence(error, true), previousState);
@@ -241,7 +197,7 @@ export class McpClient {
       const client = await this.negotiate();
       const transport = this.transport!;
       if (epoch !== this.epoch) throw new Error('MCP interrupted');
-      this.watch(client);
+      this.catalog.watch(client);
       this.observe(client, transport);
       this.client = client;
       const previousState = this.status;
@@ -255,7 +211,7 @@ export class McpClient {
     }
   }
   private async negotiate(): Promise<Client> {
-    const transport = this.createTransport();
+    const transport = this.transportFactory.create(this.oauth);
     this.transport = transport;
     const july = new JulyClient();
     const modern = await july.discover(transport, this.timeout).catch((error: unknown) => {
@@ -268,7 +224,7 @@ export class McpClient {
     if (transport instanceof StdioClientTransport) classic = reuseStdio(transport);
     else {
       await transport.close();
-      classic = this.createTransport();
+      classic = this.transportFactory.create(this.oauth);
     }
     this.transport = classic;
     const client = new Client({ name: 'open-voice-harness', version: '0.1.0' });
@@ -277,7 +233,8 @@ export class McpClient {
   }
   redact(value: unknown): JsonValue {
     let encoded = JSON.stringify(value);
-    for (const secret of this.secrets) encoded = encoded.split(secret).join('[credential]');
+    for (const secret of this.transportFactory.secrets)
+      encoded = encoded.split(secret).join('[credential]');
     return JSON.parse(this.oauth?.redact(encoded) ?? encoded) as JsonValue;
   }
   private failure(
@@ -292,62 +249,6 @@ export class McpClient {
     this.retryAt = this.runtime.now() + Math.min(60000, 1000 * 2 ** this.failures++);
     this.disconnect();
   }
-  warmCatalog(): void {
-    if (this.warmed) return;
-    const warm = this.fetchPage();
-    this.warmed = warm;
-    const discard = () => {
-      if (this.warmed === warm) this.warmed = undefined;
-    };
-    void warm.then((page) => {
-      if (!('tools' in page)) discard();
-    }, discard);
-  }
-  async discover(cursor?: string, signal?: AbortSignal) {
-    signal?.throwIfAborted();
-    if (!this.connecting) this.syncGrant();
-    if (cursor === undefined && this.warmed) {
-      const warm = this.warmed;
-      const page = await abortable(warm, signal);
-      if (this.warmed === warm) {
-        this.warmed = undefined;
-        if ('tools' in page) return page;
-      }
-    }
-    return this.fetchPage(cursor, signal);
-  }
-  async freshCatalog(signal: AbortSignal) {
-    this.warmed = undefined;
-    const tools: Tool[] = [];
-    const cursors = new Set<string>();
-    let cursor: string | undefined;
-    do {
-      const page = await this.fetchPage(cursor, signal);
-      if (!('tools' in page)) return page;
-      tools.push(...page.tools);
-      cursor = page.nextCursor;
-      if (cursor !== undefined) {
-        if (cursors.has(cursor)) return { status: 'failed', reason: 'MCP repeated cursor' };
-        cursors.add(cursor);
-      }
-    } while (cursor !== undefined);
-    return { tools };
-  }
-  private async fetchPage(cursor?: string, signal?: AbortSignal) {
-    try {
-      return await this.read(async (client, options) => {
-        if (!client.getServerCapabilities()?.tools) return { status: 'unsupported' };
-        this.observation('catalog', { reason: 'catalog_requested' });
-        const page = await client.listTools(cursor === undefined ? {} : { cursor }, options);
-        this.observation('catalog', { reason: 'catalog_received' });
-        return page;
-      }, signal);
-    } catch (error) {
-      signal?.throwIfAborted();
-      this.observation('catalog', mcpFailureEvidence(error));
-      return this.readError(error);
-    }
-  }
   private async read<T>(
     work: (client: Client, options: RequestOptions) => Promise<T>,
     signal?: AbortSignal,
@@ -361,215 +262,52 @@ export class McpClient {
       throw error;
     }
   }
-  private readError(error: unknown): { status: string; reason?: string } {
-    if (this.status !== 'ready') return { status: this.status };
-    if (error instanceof McpError && !transportErrors.has(error.code))
-      return this.redact({ status: 'failed', reason: error.message }) as {
-        status: string;
-        reason: string;
-      };
-    return { status: 'unavailable', reason: failureReason(error) };
+  context(input: McpContextInput, signal?: AbortSignal): Promise<JsonValue> {
+    return this.catalog.context(input, signal);
   }
-  async context(input: McpContextInput, signal?: AbortSignal): Promise<JsonValue> {
-    try {
-      const result = await this.read(
-        (client, options) => contextRequest(client, input, options),
-        signal,
-      );
-      return this.redact(result);
-    } catch (error) {
-      signal?.throwIfAborted();
-      return this.readError(error);
-    }
+  warmCatalog(): void {
+    this.catalog.warmCatalog();
   }
-  async call(
+  discover(cursor?: string, signal?: AbortSignal) {
+    return this.catalog.discover(cursor, signal);
+  }
+  freshCatalog(signal: AbortSignal) {
+    return this.catalog.freshCatalog(signal);
+  }
+  call(
     name: string,
     input: JsonValue,
     signal?: AbortSignal,
     options?: DispatchOptions,
   ): Promise<JsonValue> {
-    let client: Client | undefined;
-    let dispatched = false;
-    const attempt = this.attempt(options);
-    const tied = correlation('tools/call', options?.callId, attempt);
-    try {
-      client = await this.connect(signal);
-      signal?.throwIfAborted();
-      const result = await this.dispatch(client, name, input, signal, {
-        ...options,
-        attempt,
-        dispatched: () => {
-          dispatched = true;
-          this.observation('call', { reason: 'dispatch_started', delivery: 'unknown', ...tied });
-        },
-      });
-      this.observation('call', { reason: 'response_received', delivery: 'responded', ...tied });
-      return this.redact(result);
-    } catch (error) {
-      const { rejected, ...evidence } = mcpCallFailure(
-        error,
-        signal,
-        !!client && this.expired.has(client),
-        dispatched,
-      );
-      this.observation('call', { ...evidence, ...tied });
-      signal?.throwIfAborted();
-      if (rejected) throw new McpSessionRejected();
-      if (!client) return { status: this.status, delivery: 'not_sent' };
-      if (error instanceof McpError && !transportErrors.has(error.code))
-        return this.redact({ status: 'failed', reason: error.message });
-      if (this.client === client && authError(error)) this.failure(error, 'authorization');
-      if (this.status === 'needs auth') return { status: this.status };
-      return {
-        status: 'unknown',
-        reason: this.expired.has(client) ? 'session_expired' : failureReason(error),
-      };
-    }
+    return this.calls.call(name, input, signal, options);
   }
   notSent(callId?: string): void {
-    this.observation('call', {
-      reason: 'not_sent',
-      delivery: 'not_sent',
-      ...(callId ? { callId } : {}),
-    });
+    this.calls.notSent(callId);
   }
   get transcriptProofEnabled(): boolean {
-    return this.source.config.transcript_proof === true;
-  }
-  private attempt(scope?: CallScope): DiagnosticAttempt | undefined {
-    if (this.source.config.diagnostic_context !== true || !scope?.callId) return undefined;
-    return this.diagnostics.attempt(scope.callId, scope.conversationId, scope.attachments?.());
-  }
-  private toolParams(
-    name: string,
-    input: JsonValue,
-    proof?: UserTranscriptProof,
-    attempt?: DiagnosticAttempt,
-  ) {
-    const proven = this.transcriptProofEnabled ? proof : undefined;
-    if (proven) this.runtime.recordTranscriptProof?.(proven);
-    return withMeta(
-      { name, arguments: input as Record<string, JsonValue> },
-      proven && { 'ovh/userTranscript': proven },
-      attempt?.meta,
-    );
-  }
-  private dispatch(
-    client: Client,
-    name: string,
-    input: JsonValue,
-    signal?: AbortSignal,
-    options?: DispatchOptions,
-  ) {
-    const july = client instanceof JulyClient && client.supportsTasks ? client : undefined;
-    const account = options?.dispatching && this.taskAccount();
-    const args = options?.dispatching?.(!!july, account) ?? input;
-    const params = this.toolParams(name, args, options?.userTranscript, options?.attempt);
-    return handOff(options, signal, () =>
-      july && account
-        ? july.taskRequest('tools/call', params, this.options(signal))
-        : client.callTool(params, undefined, this.options(signal)),
-    );
+    return this.calls.transcriptProofEnabled;
   }
   taskEndpoint(): string {
-    const { transport, url, command, args } = this.source.config;
-    return this.runtime.digest.hash(JSON.stringify([transport, url, command, args]));
+    return this.tasks.taskEndpoint();
   }
   taskAccount(): string | undefined {
-    this.syncGrant();
-    const { env_vars, bearer_token_env_var } = this.source.config;
-    const names = bearer_token_env_var ? [bearer_token_env_var] : [...(env_vars ?? [])];
-    const environment = this.runtime.environment(names);
-    const grant = this.oauth?.taskAccount();
-    if (this.oauth && grant === undefined) return;
-    if (bearer_token_env_var && !environment[bearer_token_env_var]) return;
-    return this.runtime.digest.hash(
-      JSON.stringify([
-        this.taskEndpoint(),
-        grant,
-        names.sort().map((name) => [name, environment[name]]),
-      ]),
-    );
+    return this.tasks.taskAccount();
   }
-  private async taskRequest(
-    method: string,
-    params: Record<string, JsonValue>,
-    signal: AbortSignal,
-    scope?: CallScope,
-  ) {
-    const attempt = this.attempt(scope);
-    const evidence = correlation(method as 'tasks/get', scope?.callId, attempt);
-    const note = (fields: Pick<McpObservation, 'reason' | 'delivery' | 'code' | 'errorClass'>) => {
-      if (attempt) this.observation('task', { ...fields, ...evidence });
-    };
-    let dispatched = false;
-    let used: Client | undefined;
-    try {
-      if (this.status === 'needs auth' && this.taskAccount() !== undefined) {
-        const previousState = this.status;
-        this.status = 'idle';
-        this.observation('authorization', { reason: 'grant_changed' }, previousState);
-        this.retryAt = 0;
-      }
-      const reply = await this.read((client, options) => {
-        if (!(client instanceof JulyClient) || !client.supportsTasks)
-          throw new McpError(ErrorCode.MethodNotFound, 'MCP Tasks unavailable');
-        dispatched = true;
-        used = client;
-        note({ reason: 'dispatch_started', delivery: 'unknown' });
-        return client.taskRequest(
-          method,
-          withMeta<Record<string, JsonValue>>(params, jsonObject(params['_meta']), attempt?.meta),
-          options,
-        );
-      }, signal);
-      note({ reason: 'response_received', delivery: 'responded' });
-      return { status: 'ok' as const, reply };
-    } catch (error) {
-      note({
-        ...mcpCallEvidence(error, signal, !!used && this.expired.has(used)),
-        delivery: dispatched ? 'unknown' : 'not_sent',
-      });
-      signal.throwIfAborted();
-      if (authError(error) || this.status === 'needs auth')
-        return { status: 'needs auth' as const };
-      if (error instanceof McpError && !transportErrors.has(error.code))
-        return {
-          status: 'rejected' as const,
-          code: error.code,
-          message: error.message.replace(`MCP error ${error.code}: `, ''),
-        };
-      return { status: 'unavailable' as const };
-    }
-  }
-  async repeatTask(
+  repeatTask(
     name: string,
     input: JsonValue,
     signal: AbortSignal,
     proof: UserTranscriptProof,
     conversationId?: string,
   ) {
-    const key = this.source.config.idempotency_keys?.[name];
-    const value = key && jsonObject(input)?.[key];
-    if (typeof value !== 'string' || !value.trim()) return { status: 'invalid' as const };
-    const params = this.toolParams(name, input, proof);
-    const scope = { callId: proof.callId, conversationId };
-    const response = await this.taskRequest('tools/call', params, signal, scope);
-    return response.status === 'ok'
-      ? { ...response, reply: this.redact(response.reply) }
-      : response;
+    return this.tasks.repeatTask(name, input, signal, proof, conversationId);
   }
-  async getTask(taskId: string, signal: AbortSignal, scope?: CallScope) {
-    const response = await this.taskRequest('tasks/get', { taskId }, signal, scope);
-    if (response.status !== 'ok') return response;
-    const parsed = GetTaskResultV2Schema.safeParse(response.reply);
-    if (!parsed.success || parsed.data.taskId !== taskId) return { status: 'invalid' as const };
-    return { status: 'ok' as const, task: parsed.data };
+  getTask(taskId: string, signal: AbortSignal, scope?: CallScope) {
+    return this.tasks.getTask(taskId, signal, scope);
   }
-  async cancelTask(taskId: string, signal: AbortSignal, scope?: CallScope) {
-    const response = await this.taskRequest('tasks/cancel', { taskId }, signal, scope);
-    if (response.status !== 'ok') return response.status;
-    return CancelTaskResultV2Schema.safeParse(response.reply).success ? 'ok' : 'invalid';
+  cancelTask(taskId: string, signal: AbortSignal, scope?: CallScope) {
+    return this.tasks.cancelTask(taskId, signal, scope);
   }
   login(signal?: AbortSignal, browserRedirect?: string, waitMs?: number): Promise<McpLogin> {
     if (this.source.config.transport !== 'http' || !this.source.config.oauth)
@@ -579,10 +317,9 @@ export class McpClient {
     return this.loginFlow.login(signal, browserRedirect, waitMs);
   }
   private disconnect(): void {
-    this.warmed = undefined;
+    this.catalog.clear();
     this.epoch++;
-    this.stderr?.();
-    this.stderr = undefined;
+    this.transportFactory.flush();
     const transport = this.transport;
     this.transport = undefined;
     this.client = undefined;
