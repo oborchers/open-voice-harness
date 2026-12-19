@@ -3,12 +3,12 @@ import type { AdapterSettingsBlock, LiveSettingsInput } from '@ovh/core/contract
 import { parseLiveSettingsInput } from '@ovh/core';
 import { digest, readLayer, writeLayer } from '../../platform/runtime';
 import type { configuration } from '../configuration';
-import { mergedProfile } from '../live-settings-profile';
+import { mergedProfile, type Profile } from '../live-settings-profile';
 import type { LiveRegistry } from '../live-registry';
 import { loadModelRoles } from '../model-role-connections';
 import { updateWorkspaceSettings, type BrowserGroups } from '../workspace-settings';
 import { lookup, selectionIssue, validateBlock } from './validation';
-import type { DefinitionMap, Profile } from './types';
+import type { DefinitionMap } from './validation';
 
 export function settingsPath(home: string, cwd: string, profile: string): string {
   return `${home}/state/settings/${digest.hash(JSON.stringify([cwd, profile]))}.toml`;

@@ -15,7 +15,7 @@ import { applyModelRoles, updateModelRoles } from './model-role-connections';
 import { summariesEnabled } from './summary-connection';
 import { textTitleCredentialAvailable, type SummaryAccess } from './summary-access';
 
-type Profile = RuntimeConfig['profile'];
+export type Profile = RuntimeConfig['profile'];
 
 export async function validateModelAccess(
   value: LiveSettingsInput,

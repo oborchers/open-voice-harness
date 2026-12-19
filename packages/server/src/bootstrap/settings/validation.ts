@@ -2,7 +2,14 @@ import { InputError } from '@ovh/core/contracts';
 import type { AdapterSettingsBlock, RegisteredLiveAdapter } from '@ovh/core/contracts';
 import { validField } from '../adapter-profile';
 import type { LiveRegistry } from '../live-registry';
-import type { DefinitionMap, ModelList, Profile } from './types';
+import type { Profile } from '../live-settings-profile';
+import type { liveModels } from '../live-models';
+import type { SummaryAccess } from '../summary-access';
+
+export type ModelList = ReturnType<typeof liveModels> & {
+  summaryAccess?: (base: Profile, profile: Profile) => Promise<SummaryAccess>;
+};
+export type DefinitionMap = ReadonlyMap<string, RegisteredLiveAdapter>;
 
 export async function validateChanges(
   changes: [string, AdapterSettingsBlock][],

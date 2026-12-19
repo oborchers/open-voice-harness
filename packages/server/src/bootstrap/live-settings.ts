@@ -17,6 +17,7 @@ import type { LiveRegistry } from './live-registry';
 import { languageSettings } from './language-settings';
 import { callLimits } from './call-limits';
 import {
+  type Profile,
   applySettings,
   mergedProfile,
   nextLiveSettings,
@@ -30,7 +31,7 @@ import {
 } from './settings/storage';
 import { validateChanges, validateSelections } from './settings/validation';
 import { publicSettings } from './settings/public';
-import type { ModelList, Profile } from './settings/types';
+import type { ModelList } from './settings/validation';
 
 export { settingsPath, readBrowserGroups } from './settings/storage';
 

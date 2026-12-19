@@ -13,10 +13,10 @@ import { adapterValues, profileValues, validField, visibleField } from '../adapt
 import type { languageSettings } from '../language-settings';
 import type { CatalogRead, CatalogResult } from '../live-models';
 import type { LiveRegistry } from '../live-registry';
-import { adapterSettingOrigin } from '../live-settings-profile';
+import { adapterSettingOrigin, type Profile } from '../live-settings-profile';
 import { modelRoles } from '../model-roles';
 import { selectionIssue } from './validation';
-import type { ModelList, Profile } from './types';
+import type { ModelList } from './validation';
 
 type SettingsContext = {
   saved: LiveSettingsInput;
