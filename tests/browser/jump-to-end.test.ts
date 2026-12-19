@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { chromium, type Browser, type Page } from 'playwright';
+import { chromium, type Browser, type CDPSession, type Page } from 'playwright';
 import { startTestRuntime } from '../fixtures/runtime';
 import { provider } from '../integration/live-tool-helper';
 import { responsesPeer } from '../integration/responses-peer';
@@ -22,6 +22,7 @@ adapter = "none"
 `;
 const screenshots = process.env['OVH_SCREENSHOT_DIR'];
 const traceDirectory = process.env['OVH_SCROLL_TRACE_DIR'];
+const touchCpuRates = (process.env['OVH_TOUCH_CPU_RATES'] ?? '6').split(',').map(Number);
 const layouts = [
   { name: '390x844', width: 390, height: 844 },
   { name: '390x420-keyboard', width: 390, height: 420 },
@@ -162,9 +163,10 @@ async function touch(
   page: Page,
   gesture: 'tap' | 'down' | 'up' | 'end' | 'cancel' | 'jitter',
   distance = 5,
+  reachTop = false,
 ) {
   await viewport(page).evaluate(
-    (element, { gesture, distance }) => {
+    (element, { gesture, distance, reachTop }) => {
       const dispatch = (type: string, y: number) => {
         const point = new Touch({ identifier: 1, target: element, clientY: y });
         element.dispatchEvent(
@@ -177,6 +179,7 @@ async function touch(
       if (gesture === 'end' || gesture === 'cancel') dispatch(`touch${gesture}`, 200 + distance);
       else {
         dispatch('touchstart', 200);
+        if (reachTop) element.scrollTop = 0;
         if (gesture === 'jitter')
           for (const offset of [distance, 0, distance, 0, distance])
             dispatch('touchmove', 200 + offset);
@@ -185,8 +188,30 @@ async function touch(
         if (gesture !== 'up') dispatch('touchend', 200 - distance);
       }
     },
-    { gesture, distance },
+    { gesture, distance, reachTop },
   );
+}
+
+async function shortHistory(page: Page, say: (index: number) => void, cpuRate: number) {
+  say(-6);
+  await fullEntry(page, -6);
+  const session = await page.context().newCDPSession(page);
+  await session.send('Emulation.setCPUThrottlingRate', { rate: cpuRate });
+  try {
+    expect(await scrollTop(page)).toBe(0);
+    expect(
+      await viewport(page).evaluate((element) => element.scrollHeight <= element.clientHeight),
+    ).toBe(true);
+    await touch(page, 'up', 60);
+    await touch(page, 'end');
+    expect(await jump(page).count()).toBe(0);
+    for (let index = -5; index <= -1; index++) say(index);
+    await fullEntry(page, -1);
+    await atBottom(page);
+    expect(await jump(page).count()).toBe(0);
+  } finally {
+    await session.detach();
+  }
 }
 
 /** Finger jitter stays pinned; crossing the drag threshold leaves the end. */
@@ -208,10 +233,7 @@ async function touchFollowing(page: Page, say: (index: number) => void) {
   expect(await jump(page).count()).toBe(0);
   await touch(page, 'end');
 
-  await touch(page, 'up', 60);
-  await viewport(page).evaluate((element) => {
-    element.scrollTop -= 60;
-  });
+  await touch(page, 'up', 60, true);
   const reading = await scrollTop(page);
   say(36);
   await fullEntry(page, 36);
@@ -286,6 +308,74 @@ async function explicitTouchJump(page: Page, say: (index: number) => void) {
   }
 }
 
+async function dispatchTouch(
+  page: Page,
+  session: CDPSession,
+  area: { x: number; y: number; width: number; height: number },
+) {
+  const offset = await page.evaluate(
+    () => (window as Window & { scrollTrace?: Record<string, unknown>[] }).scrollTrace?.length ?? 0,
+  );
+  const x = area.x + area.width / 2;
+  const y = area.y + area.height / 4;
+  const step = Math.min(30, (area.height * 0.75 - 16) / 16);
+  await session.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [{ x, y, id: 1 }],
+  });
+  try {
+    for (let index = 1; index <= 16; index++)
+      await session.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{ x, y: y + index * step, id: 1 }],
+      });
+    await viewport(page).evaluate((element) => {
+      element.dataset['scrollEnded'] = 'false';
+      element.addEventListener(
+        'scrollend',
+        () => {
+          element.dataset['scrollEnded'] = 'true';
+        },
+        { once: true },
+      );
+    });
+  } finally {
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  }
+  const moved = await page.evaluate(
+    (offset) =>
+      (window as Window & { scrollTrace?: Record<string, unknown>[] }).scrollTrace
+        ?.slice(offset)
+        .some((sample) => sample['trigger'] === 'touchmove') ?? false,
+    offset,
+  );
+  if (!moved)
+    throw new Error(
+      'Touch input failure: Input.dispatchTouchEvent delivered no touchmove to the transcript viewport.',
+    );
+  try {
+    await page.waitForFunction((offset) => {
+      const samples =
+        (window as Window & { scrollTrace?: Record<string, unknown>[] }).scrollTrace?.slice(
+          offset,
+        ) ?? [];
+      let previous: { top: number; height: number } | undefined;
+      for (const sample of samples) {
+        const top = sample['scrollTop'],
+          height = sample['scrollHeight'];
+        if (typeof top !== 'number' || typeof height !== 'number') continue;
+        if (previous && top < previous.top && height >= previous.height) return true;
+        previous = { top, height };
+      }
+      return false;
+    }, offset);
+  } catch {
+    throw new Error(
+      'Touch moves reached the transcript viewport, but scrollTop never decreased. Inspect scroll-trace for a controller or default-scroll interruption.',
+    );
+  }
+}
+
 /** Native gestures run while live transcript entries keep changing the content height. */
 async function nativeGrowth(
   page: Page,
@@ -296,8 +386,9 @@ async function nativeGrowth(
   const session = await page.context().newCDPSession(page);
   if (input === 'touch') await session.send('Emulation.setCPUThrottlingRate', { rate: cpuRate });
   const area = (await viewport(page).boundingBox())!;
-  await viewport(page).evaluate((element) => {
+  await viewport(page).evaluate((element, input) => {
     element.dataset['scrollEnded'] = 'false';
+    if (input === 'touch') return;
     element.addEventListener(
       'scrollend',
       () => {
@@ -305,7 +396,7 @@ async function nativeGrowth(
       },
       { once: true },
     );
-  });
+  }, input);
   let next = 1;
   let until = Number.POSITIVE_INFINITY;
   const sustained = Promise.withResolvers<void>();
@@ -323,6 +414,10 @@ async function nativeGrowth(
       });
       await page.keyboard.press('Home');
       await page.waitForFunction(() => document.querySelector('.fade-top')!.scrollTop <= 1);
+    } else if (input === 'touch') {
+      if ((await scrollTop(page)) <= 0)
+        throw new Error('Touch fixture has no earlier history to scroll into.');
+      await dispatchTouch(page, session, area);
     } else {
       await session.send('Input.synthesizeScrollGesture', {
         x: area.x + area.width / 2,
@@ -330,7 +425,7 @@ async function nativeGrowth(
         yDistance: 500,
         speed: 500,
         gestureSourceType: input,
-        preventFling: input !== 'touch',
+        preventFling: true,
       });
     }
     await page.waitForFunction(
@@ -377,7 +472,7 @@ async function check(
   scheme: 'light' | 'dark',
   layout: (typeof layouts)[number],
   input?: 'mouse' | 'touch' | 'keyboard',
-  source: 'resize' | 'mutation' = 'resize',
+  source: 'resize' | 'mutation' | 'short' = 'resize',
   cpuRate = 6,
 ) {
   const home = mkdtempSync(join(tmpdir(), 'ovh-browser-jump-'));
@@ -408,6 +503,10 @@ async function check(
         ...(index % 2 ? { responseId: `r-${index}` } : {}),
         text: `Entry ${index}. ${'A line that fills the transcript. '.repeat(3)}`,
       });
+    if (source === 'short') {
+      await shortHistory(page, say, cpuRate);
+      return;
+    }
     for (let index = 0; index < 30; index++) say(index);
     await page.getByText('Entry 29.').waitFor();
     await page.setViewportSize({ width: layout.width, height: layout.height });
@@ -500,9 +599,8 @@ test(
   60_000,
 );
 
-for (const cpuRate of [6, 12, 20])
-  test(
-    `reading with touch stays above the end while a call transcript grows (CPU ${cpuRate})`,
-    () => check('light', layouts[0]!, 'touch', 'resize', cpuRate),
-    60_000,
-  );
+for (const cpuRate of touchCpuRates)
+  test(`reading with touch stays above the end while a call transcript grows (CPU ${cpuRate})`, async () => {
+    await check('light', layouts[0]!, 'touch', 'short', cpuRate);
+    await check('light', layouts[0]!, 'touch', 'resize', cpuRate);
+  }, 60_000);

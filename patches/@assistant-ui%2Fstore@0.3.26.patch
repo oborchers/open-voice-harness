@@ -1,18 +1,19 @@
 diff --git a/dist/utils/thread-viewport-auto-scroll.js b/dist/utils/thread-viewport-auto-scroll.js
-index b492b315f4c9f9955315f8aff5da73b3276a40aa..c0814a098326be13a18831cededbfacbdbaa83ef 100644
+index b492b315f4c9f9955315f8aff5da73b3276a40aa..eae700707c06c85467614f730bfb2a93b9ddad7d 100644
 --- a/dist/utils/thread-viewport-auto-scroll.js
 +++ b/dist/utils/thread-viewport-auto-scroll.js
-@@ -40,6 +40,9 @@ const createThreadViewportAutoScroll = (input) => {
+@@ -40,6 +40,10 @@ const createThreadViewportAutoScroll = (input) => {
  	let scrolledSincePause = false;
  	let upwardInput = false;
  	let upwardInputFrame = null;
 +	let readerLeft = false;
 +	let readerDownInput = false;
 +	let touchUpDistance = 0;
++	let touchStartScrollTop = 0;
  	let lastTouchY = null;
  	let contentInset = 0;
  	let directContentInset = 0;
-@@ -54,6 +57,17 @@ const createThreadViewportAutoScroll = (input) => {
+@@ -54,6 +58,17 @@ const createThreadViewportAutoScroll = (input) => {
  	const anchor = createThreadViewportAnchor();
  	let prependFollowSuppressed = false;
  	let atNativeBottom = true;
@@ -22,7 +23,7 @@ index b492b315f4c9f9955315f8aff5da73b3276a40aa..c0814a098326be13a18831cededbfacb
 +    element.dispatchEvent(new CustomEvent("aui-scroll-state", { bubbles: true, detail: {
 +      trigger, time: performance.now(), scrollTop: element.scrollTop,
 +      scrollHeight: element.scrollHeight, clientHeight: element.clientHeight,
-+      lastScrollTop, lastScrollHeight, followBottom, readerLeft, readerDownInput, touchUpDistance,
++      lastScrollTop, lastScrollHeight, followBottom, readerLeft, readerDownInput, touchUpDistance, touchStartScrollTop,
 +      lastTouchY, intent, frame,
 +    }}));
 +  };
@@ -30,7 +31,7 @@ index b492b315f4c9f9955315f8aff5da73b3276a40aa..c0814a098326be13a18831cededbfacb
  	const setAtBottom = (value) => {
  		if (value === isAtBottom) return;
  		isAtBottom = value;
-@@ -82,6 +96,10 @@ const createThreadViewportAutoScroll = (input) => {
+@@ -82,6 +97,10 @@ const createThreadViewportAutoScroll = (input) => {
  	};
  	const scrollToBottom = (behavior = "auto") => {
  		if (!element) return;
@@ -41,7 +42,7 @@ index b492b315f4c9f9955315f8aff5da73b3276a40aa..c0814a098326be13a18831cededbfacb
  		followBottom = true;
  		followPaused = false;
  		scrolledSincePause = false;
-@@ -106,17 +124,25 @@ const createThreadViewportAutoScroll = (input) => {
+@@ -106,17 +125,25 @@ const createThreadViewportAutoScroll = (input) => {
  			scrollToBottom(behavior);
  		});
  	};
@@ -70,7 +71,7 @@ index b492b315f4c9f9955315f8aff5da73b3276a40aa..c0814a098326be13a18831cededbfacb
  		const escapedClamp = userScroll && element.scrollHeight >= lastScrollHeight && element.scrollTop < lastScrollTop && element.scrollTop > clampTarget;
  		const scrolledAway = scrolledUp || escapedClamp;
  		if (!holdFollow && !newIsAtBottom && (!autoScroll || !preserveFollow && intent === null && !followPaused && (scrolledAway || insetShrank))) followBottom = false;
-@@ -138,9 +164,20 @@ const createThreadViewportAutoScroll = (input) => {
+@@ -138,9 +165,20 @@ const createThreadViewportAutoScroll = (input) => {
  		lastScrollTop = element.scrollTop;
  		lastScrollHeight = element.scrollHeight;
  		anchor.measure(element);
@@ -92,7 +93,7 @@ index b492b315f4c9f9955315f8aff5da73b3276a40aa..c0814a098326be13a18831cededbfacb
  		if (frame !== null) return;
  		const { autoScroll, holdFollow } = input.getOptions();
  		if (intent && holdFollow) intent = null;
-@@ -192,25 +229,57 @@ const createThreadViewportAutoScroll = (input) => {
+@@ -192,25 +230,58 @@ const createThreadViewportAutoScroll = (input) => {
  	};
  	const noteScrollGesture = (event) => {
  		let upward = false;
@@ -129,7 +130,7 @@ index b492b315f4c9f9955315f8aff5da73b3276a40aa..c0814a098326be13a18831cededbfacb
 +      noteUpwardInput();
 +      if (event.type === "touchmove") {
 +        touchUpDistance += upwardPixels;
-+        if (touchUpDistance >= 10 && !readerLeft) {
++        if (touchUpDistance >= 10 && touchStartScrollTop > 0 && !readerLeft) {
 +          readerLeft = true;
 +          followBottom = false;
 +          intent = null;
@@ -149,12 +150,13 @@ index b492b315f4c9f9955315f8aff5da73b3276a40aa..c0814a098326be13a18831cededbfacb
  	const noteTouchStart = (event) => {
  		lastTouchY = touchY(event);
 +		touchUpDistance = 0;
++		touchStartScrollTop = element?.scrollTop ?? 0;
 +		readerDownInput = false;
 +		trace("touchstart");
  	};
  	const checkInitialize = () => {
  		if (!hasMessages) {
-@@ -318,6 +387,8 @@ const createThreadViewportAutoScroll = (input) => {
+@@ -318,6 +389,8 @@ const createThreadViewportAutoScroll = (input) => {
  		},
  		scrollToBottom,
  		messagesPrepended: (previousFirstMessageId) => {
@@ -164,20 +166,21 @@ index b492b315f4c9f9955315f8aff5da73b3276a40aa..c0814a098326be13a18831cededbfacb
  			anchor.restoreAfterPrepend(element, previousFirstMessageId, lastScrollHeight, lastScrollTop);
  			atNativeBottom = isViewportAtBottom(element);
 diff --git a/src/utils/thread-viewport-auto-scroll.ts b/src/utils/thread-viewport-auto-scroll.ts
-index 424ed0ce37750b379610730787fb7d7ea577bb7d..0d8d0ed2237adc518f1998bac3b99d265e5f8d1c 100644
+index 424ed0ce37750b379610730787fb7d7ea577bb7d..5203706085a4f956503f6260fe86230b37810731 100644
 --- a/src/utils/thread-viewport-auto-scroll.ts
 +++ b/src/utils/thread-viewport-auto-scroll.ts
-@@ -82,6 +82,9 @@ export const createThreadViewportAutoScroll = (input: {
+@@ -82,6 +82,10 @@ export const createThreadViewportAutoScroll = (input: {
    let scrolledSincePause = false;
    let upwardInput = false;
    let upwardInputFrame: number | null = null;
 +  let readerLeft = false;
 +  let readerDownInput = false;
 +  let touchUpDistance = 0;
++  let touchStartScrollTop = 0;
    let lastTouchY: number | null = null;
    let contentInset = 0;
    let directContentInset = 0;
-@@ -100,6 +103,17 @@ export const createThreadViewportAutoScroll = (input: {
+@@ -100,6 +104,17 @@ export const createThreadViewportAutoScroll = (input: {
    let prependFollowSuppressed = false;
    let atNativeBottom = true;
  
@@ -187,7 +190,7 @@ index 424ed0ce37750b379610730787fb7d7ea577bb7d..0d8d0ed2237adc518f1998bac3b99d26
 +    element.dispatchEvent(new CustomEvent("aui-scroll-state", { bubbles: true, detail: {
 +      trigger, time: performance.now(), scrollTop: element.scrollTop,
 +      scrollHeight: element.scrollHeight, clientHeight: element.clientHeight,
-+      lastScrollTop, lastScrollHeight, followBottom, readerLeft, readerDownInput, touchUpDistance,
++      lastScrollTop, lastScrollHeight, followBottom, readerLeft, readerDownInput, touchUpDistance, touchStartScrollTop,
 +      lastTouchY, intent, frame,
 +    }}));
 +  };
@@ -195,7 +198,7 @@ index 424ed0ce37750b379610730787fb7d7ea577bb7d..0d8d0ed2237adc518f1998bac3b99d26
    const setAtBottom = (value: boolean) => {
      if (value === isAtBottom) return;
      isAtBottom = value;
-@@ -134,6 +148,10 @@ export const createThreadViewportAutoScroll = (input: {
+@@ -134,6 +149,10 @@ export const createThreadViewportAutoScroll = (input: {
  
    const scrollToBottom = (behavior: ScrollBehavior = "auto") => {
      if (!element) return;
@@ -206,7 +209,7 @@ index 424ed0ce37750b379610730787fb7d7ea577bb7d..0d8d0ed2237adc518f1998bac3b99d26
      followBottom = true;
      followPaused = false;
      scrolledSincePause = false;
-@@ -158,6 +176,12 @@ export const createThreadViewportAutoScroll = (input: {
+@@ -158,6 +177,12 @@ export const createThreadViewportAutoScroll = (input: {
      });
    };
  
@@ -219,7 +222,7 @@ index 424ed0ce37750b379610730787fb7d7ea577bb7d..0d8d0ed2237adc518f1998bac3b99d26
    const handleScroll = ({
      preserveFollow = false,
      insetShrank = false,
-@@ -174,13 +198,13 @@ export const createThreadViewportAutoScroll = (input: {
+@@ -174,13 +199,13 @@ export const createThreadViewportAutoScroll = (input: {
      const { autoScroll, holdFollow } = input.getOptions();
      atNativeBottom = isViewportAtBottom(element);
      if (atNativeBottom) prependFollowSuppressed = false;
@@ -238,7 +241,7 @@ index 424ed0ce37750b379610730787fb7d7ea577bb7d..0d8d0ed2237adc518f1998bac3b99d26
      // A browser clamp lands at the bottom, which `newIsAtBottom` excludes, so a stop
      // above `clampTarget` after upward input is a reader scroll-up.
      const escapedClamp =
-@@ -221,11 +245,22 @@ export const createThreadViewportAutoScroll = (input: {
+@@ -221,11 +246,22 @@ export const createThreadViewportAutoScroll = (input: {
      lastScrollTop = element.scrollTop;
      lastScrollHeight = element.scrollHeight;
      anchor.measure(element);
@@ -262,7 +265,7 @@ index 424ed0ce37750b379610730787fb7d7ea577bb7d..0d8d0ed2237adc518f1998bac3b99d26
      if (frame !== null) return;
      const { autoScroll, holdFollow } = input.getOptions();
      if (intent && holdFollow) {
-@@ -314,28 +349,58 @@ export const createThreadViewportAutoScroll = (input: {
+@@ -314,28 +350,59 @@ export const createThreadViewportAutoScroll = (input: {
  
    const noteScrollGesture = (event: Event) => {
      let upward = false;
@@ -298,7 +301,7 @@ index 424ed0ce37750b379610730787fb7d7ea577bb7d..0d8d0ed2237adc518f1998bac3b99d26
 +      noteUpwardInput();
 +      if (event.type === "touchmove") {
 +        touchUpDistance += upwardPixels;
-+        if (touchUpDistance >= 10 && !readerLeft) {
++        if (touchUpDistance >= 10 && touchStartScrollTop > 0 && !readerLeft) {
 +          readerLeft = true;
 +          followBottom = false;
 +          intent = null;
@@ -319,12 +322,13 @@ index 424ed0ce37750b379610730787fb7d7ea577bb7d..0d8d0ed2237adc518f1998bac3b99d26
    const noteTouchStart = (event: Event) => {
      lastTouchY = touchY(event);
 +    touchUpDistance = 0;
++    touchStartScrollTop = element?.scrollTop ?? 0;
 +    readerDownInput = false;
 +    trace("touchstart");
    };
  
    const checkInitialize = () => {
-@@ -451,6 +516,8 @@ export const createThreadViewportAutoScroll = (input: {
+@@ -451,6 +518,8 @@ export const createThreadViewportAutoScroll = (input: {
      },
      scrollToBottom,
      messagesPrepended: (previousFirstMessageId) => {
