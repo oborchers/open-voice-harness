@@ -99,7 +99,7 @@ async function overview(
   if (view !== 'open') return read(view, offset);
   return {
     ...(await listTasks(ports, offset)),
-    ...(ports.mcp ? { mcp: ports.mcp.open(0) } : {}),
+    ...(ports.mcp ? { mcp: ports.mcp.open(offset) } : {}),
     ...(ports.updates
       ? { questions: ports.updates({ view: 'questions', offset: 0, id: null }) }
       : {}),

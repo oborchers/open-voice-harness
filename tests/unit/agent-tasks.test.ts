@@ -307,6 +307,25 @@ test('agent tool definitions register without a second dispatcher and forward ex
   expect(call('answer', answerArgs('guessed_1'))).rejects.toThrow('Unknown ID');
   expect(call('answer', answerArgs('msg_x', { text: 'yes' }))).rejects.toThrow('unavailable');
   expect(call('status', statusArgs('missing'))).rejects.toThrow('Unknown ID');
+  const pages: number[] = [];
+  const withMcp = new Map<string, (input: JsonValue) => Promise<JsonValue>>();
+  registerAgentTools({
+    registry: { register: ({ name }, handler) => withMcp.set(name, handler) },
+    agents: s.agents,
+    prompt: taskText,
+    answer: (value) => Promise.resolve(value),
+    mcp: {
+      open: (offset) => {
+        pages.push(offset);
+        return { tasks: [], nextOffset: null };
+      },
+      read: () => ({ status: 'unavailable' }),
+    },
+  });
+  expect(await withMcp.get('status')!(statusArgs(null, { offset: 7 }))).toMatchObject({
+    mcp: { tasks: [], nextOffset: null },
+  });
+  expect(pages).toEqual([7]);
   expect(() => call('agent_cancel', null)).toThrow();
   s.close();
 });
@@ -747,7 +766,9 @@ test('recorded ACP activity reaches voice status, REST, MCP and the session repo
       ]) as unknown,
     });
     const { canSteer, ...paged } = voice as { [key: string]: JsonValue };
-    const sharedStatus = { ...paged, total: undefined, nextOffset: undefined };
+    const sharedStatus = Object.fromEntries(
+      Object.entries(paged).filter(([key]) => key !== 'total' && key !== 'nextOffset'),
+    );
     expect(canSteer).toBe(false);
     expect(
       await mcp.call(

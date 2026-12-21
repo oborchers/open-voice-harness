@@ -212,7 +212,7 @@ function tookEffect(profile: Profile, change: CapabilityChange): boolean {
     same(
       change.tools,
       (name) =>
-        enabled?.includes(name.startsWith('mcp_r') || name === 'mcp_tasks' ? 'status' : name) ??
+        enabled?.includes(name === 'mcp_result' || name === 'mcp_tasks' ? 'status' : name) ??
         true,
     ) &&
     mcpToolGrants(change.tools ?? {}).every((name) => enabled?.includes(name) ?? true) &&

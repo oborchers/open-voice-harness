@@ -2344,7 +2344,7 @@ Both transports protect memory with a 1 MiB protocol message limit. Streamable
 HTTP applies it per event, including while a single response stream keeps
 sending progress. Tool results up to 64 KiB appear inline. Larger results,
 including any structured content and additional blocks, carry `resultId`,
-`output` and `nextOffset`. Call `mcp_result(result_id, offset)` and concatenate
+`output` and `nextOffset`. Call `status` with `id` set to `resultId` and the `offset`, and concatenate
 all pages before parsing the JSON. References stay inside the current harness
 session and expire on session close or when the 16 MiB result buffer needs the
 space. A missing reference reports expiry. Reading a page never repeats an
