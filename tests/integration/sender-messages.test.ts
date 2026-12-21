@@ -1,9 +1,9 @@
 import { afterEach, expect, test } from 'bun:test';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { conversationId } from '@ovh/core';
 import type { ConversationSelection, MessageView } from '@ovh/core/contracts';
-import { createToken, listTokens } from '@ovh/server';
+import { createToken, listTokens, revokeToken } from '@ovh/server';
 import { FakeLive } from '@ovh/live';
 import { startTestRuntime } from '../fixtures/runtime';
 import { cleanup, launch, workspace } from './mcp-helpers';
@@ -241,4 +241,34 @@ test('hanging up clears standalone offers even when an older audio client omits 
   expect(JSON.parse(requested.text)).toMatchObject({ result: { scheduled: 1 } });
   await Bun.sleep(850);
   expect(peer.received[1]?.text).toContain('Second message');
+});
+
+test('a revoked token is rejected at once and a configured token works again when re-enabled', async () => {
+  const options = workspace('[auth]\nmode="token"\ntoken_env="OVH_TEST_SENDER_ENV"');
+  const secret = 'fixture-configured-sender-000000000001';
+  const issued = createToken(options, 'Calendar');
+  process.env['OVH_TEST_SENDER_ENV'] = secret;
+  cleanup.push(() => {
+    delete process.env['OVH_TEST_SENDER_ENV'];
+  });
+  let runtime = launch(options);
+  const send = (bearer: string, key: string) =>
+    rest(runtime.url, 'notify', bearer, { ...notice, idempotency_key: key });
+  expect((await send(issued, 'issued-1')).status).toBe(200);
+  expect((await send(secret, 'configured-1')).status).toBe(200);
+
+  revokeToken(options, listTokens(options).find(({ sender }) => sender === 'Calendar')!.id);
+  expect((await send(issued, 'issued-2')).status).toBe(401);
+
+  // Disable the configured token by removing it from the configuration.
+  runtime.close();
+  const configPath = join(options.home, 'config.toml');
+  const enabled = readFileSync(configPath, 'utf8');
+  writeFileSync(configPath, enabled.replace(/token_env\s*=\s*"[^"]*"\n?/, ''));
+  runtime = launch(options);
+  expect((await send(secret, 'configured-2')).status).toBe(401);
+  runtime.close();
+  writeFileSync(configPath, enabled);
+  runtime = launch(options);
+  expect((await send(secret, 'configured-3')).status).toBe(200);
 });
