@@ -86,6 +86,30 @@ test('every list change reaches other browsers exactly once', async () => {
   expect(await told(() => send('POST', '?reuseEmpty=true'))).toEqual([]);
 });
 
+test('a repeated request leaves a later change of another browser alone', async () => {
+  const { store, cwd, send, told } = browsers();
+  const id = conversationId(store.conversations.selected(cwd)!);
+  const folder = (await send('POST', '/folders', { name: 'Work' })).id;
+  const changes: [string, string, unknown, unknown][] = [
+    ['PATCH', `/${id}/organization`, { pinned: true }, { pinned: false }],
+    ['PUT', `/${id}/folder`, { folderId: folder }, { folderId: null }],
+    ['PATCH', `/${id}`, { title: 'Travel plans' }, { title: 'Expedition' }],
+    ['PATCH', `/folders/${folder}`, { name: 'Trips' }, { name: 'Journeys' }],
+  ];
+  for (const [method, path, first, later] of changes) {
+    const key = crypto.randomUUID();
+    await send(method, path, first, key);
+    await send(method, path, later);
+    const stored = () => [
+      store.conversations.get(cwd, id),
+      store.conversations.folders.get(cwd, folder),
+    ];
+    const kept = stored();
+    expect(await told(() => send(method, path, first, key))).toEqual([]);
+    expect(stored()).toEqual(kept);
+  }
+});
+
 test('the opening title reaches the list without a title model', async () => {
   const { store, url, selected, told } = browsers();
   const id = selected();

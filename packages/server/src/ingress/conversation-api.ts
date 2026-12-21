@@ -154,7 +154,7 @@ export function conversationApi(options: ConversationApiOptions) {
     if (folders) return folderApi(options, request, url, sender, folders[1]);
     const move = /^\/v1\/conversations\/([^/]+)\/folder$/.exec(url.pathname);
     if (move && request.method === 'PUT')
-      return moveConversation(options, request, parseId('conv', move[1]!), sender.valid);
+      return moveConversation(options, request, parseId('conv', move[1]!), sender);
     if (url.pathname === '/v1/conversations/search' && request.method === 'GET')
       return searchConversations(options, url, request.signal, sender.valid);
     const match = /^\/v1\/conversations(?:\/([^/]+)(?:\/(resume|usage|organization))?)?$/.exec(
@@ -165,9 +165,9 @@ export function conversationApi(options: ConversationApiOptions) {
     const action = id ? (match[2] ?? 'item') : 'collection';
     const operation = `${request.method}:${action}`;
     if (request.method === 'GET') return readConversation(options, url, action, id);
-    if (operation === 'PATCH:item') return renameConversation(options, request, id!, sender.valid);
+    if (operation === 'PATCH:item') return renameConversation(options, request, id!, sender);
     if (operation === 'PATCH:organization')
-      return organizeConversation(options, request, id!, sender.valid);
+      return organizeConversation(options, request, id!, sender);
     if (!['POST:collection', 'POST:resume', 'DELETE:item'].includes(operation))
       return Response.json({ error: 'Route not found' }, { status: 404 });
     return mutateConversation(options, request, url, sender.principal, { operation, id });

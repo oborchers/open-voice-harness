@@ -24,6 +24,24 @@ export function listsChanged(store: Store, id: SessionId): void {
   store.recordEvent(id, 'conversations.changed', {});
 }
 
+/**
+ * Applied once per key and request: a retry after another browser changed the same thing answers
+ * with the stored result instead of undoing that change. Requests without a key stay accepted, and
+ * a client that reuses a key for another change is not refused.
+ */
+function applied<T>(store: Store, request: Request, change: string, work: () => T): T {
+  const key = request.headers.get('idempotency-key');
+  return key ? store.mutate(change, key, '', work) : store.transaction(work);
+}
+
+interface Sender {
+  principal: string;
+  valid: () => boolean;
+}
+
+const scopeOf = ({ principal }: Sender, folder: string, id: ConversationId) =>
+  `${principal}:conversation-change:${folder}:${id}`;
+
 export function credentialExpired(): Response {
   return Response.json({ error: 'Credential expired or revoked' }, { status: 401 });
 }
@@ -45,7 +63,7 @@ export async function folderApi(
   { store, folder, control }: Target,
   request: Request,
   url: URL,
-  sender: { principal: string; valid: () => boolean },
+  sender: Sender,
   key: string | undefined,
 ): Promise<Response> {
   const id =
@@ -77,7 +95,7 @@ export async function folderApi(
     const result =
       id === undefined
         ? replay(`POST:${name}`, () => told(folders.create(folder, name)))
-        : store.transaction(() => {
+        : applied(store, request, `${scope}:${name}`, () => {
             const prior = folders.get(folder, id);
             const renamed = folders.rename(folder, id, name);
             return prior.name === renamed.name ? renamed : told(renamed);
@@ -91,13 +109,14 @@ export async function moveConversation(
   { store, folder }: Target,
   request: Request,
   id: ConversationId,
-  allowed: () => boolean,
+  sender: Sender,
 ): Promise<Response> {
   const { folderId } = parseConversationFolderMove(await readJson(request));
-  if (!allowed()) return credentialExpired();
+  if (!sender.valid()) return credentialExpired();
   const conversations = store.conversations;
+  const scope = scopeOf(sender, folder, id);
   return Response.json(
-    store.transaction(() => {
+    applied(store, request, `${scope}:move:${folderId}`, () => {
       const prior = conversations.get(folder, id);
       conversations.folders.move(folder, prior.sessionId, folderId);
       const moved = conversations.get(folder, id);
@@ -112,11 +131,12 @@ export async function renameConversation(
   { store, folder }: Target,
   request: Request,
   id: ConversationId,
-  allowed: () => boolean,
+  sender: Sender,
 ): Promise<Response> {
   const { title } = parseConversationRename(await readJson(request));
-  if (!allowed()) return credentialExpired();
-  const conversation = store.transaction(() => {
+  if (!sender.valid()) return credentialExpired();
+  const scope = scopeOf(sender, folder, id);
+  const conversation = applied(store, request, `${scope}:rename:${title}`, () => {
     const prior = store.conversations.get(folder, id);
     const result = store.conversations.rename(folder, id, title.trim());
     if (prior.title !== result.title || prior.titleSource !== result.titleSource)
@@ -130,12 +150,13 @@ export async function organizeConversation(
   { store, folder }: Target,
   request: Request,
   id: ConversationId,
-  allowed: () => boolean,
+  sender: Sender,
 ): Promise<Response> {
   const change = parseConversationOrganization(await readJson(request));
-  if (!allowed()) return credentialExpired();
+  if (!sender.valid()) return credentialExpired();
+  const scope = scopeOf(sender, folder, id);
   return Response.json(
-    store.transaction(() => {
+    applied(store, request, `${scope}:organize:${change.pinned}:${change.archived}`, () => {
       const prior = store.conversations.get(folder, id);
       const result = store.conversations.organize(folder, id, change);
       if (prior.pinned !== result.pinned || prior.archived !== result.archived)

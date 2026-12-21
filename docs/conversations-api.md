@@ -316,7 +316,9 @@ what the conversation and folder lists show emits `conversations.changed`
 without content: creating, deleting, pinning, archiving or moving a
 conversation, creating, renaming or deleting a folder, and a changed opening
 title of a conversation nobody has named. It is recorded with the change, once,
-and not at all when a request changes nothing. Read the lists again on it.
+and not at all when a request changes nothing. A rename, pin, archive or move
+repeated with its `Idempotency-Key` answers with the first result and leaves
+later changes alone. Read the lists again on it.
 Selection emits
 `conversation.selected`; a fresh snapshot and conversation read
 recover state after an expired event cursor.

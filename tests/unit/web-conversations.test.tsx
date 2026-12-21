@@ -155,6 +155,73 @@ test('a change without a stream arrives with the reconnection and with a new sna
   expect(sidebar(other).textContent).not.toContain('Changelog');
 });
 
+test('archiving in one browser removes the conversation from the other', async () => {
+  const { state, a, b, other } = await twoBrowsers();
+  // The write goes through the first browser; the server then tells both.
+  a.ports.api.organizeConversation = (id, change) => {
+    const target = state.conversations.find((item) => item.id === id)!;
+    Object.assign(target, change);
+    queueMicrotask(() => {
+      a.events().event(changed);
+      b.events().event(changed);
+    });
+    return Promise.resolve({ ...target });
+  };
+  const first = document.body.firstElementChild!;
+  const options = sidebar(first).querySelector<HTMLButtonElement>(
+    '[aria-label="Options for Release notes"]',
+  )!;
+  await push(() => {
+    options.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  });
+  const archive = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) =>
+    item.textContent.includes('Archive conversation'),
+  )!;
+  await push(() => archive.click());
+  expect(sidebar(first).textContent).not.toContain('Release notes');
+  expect(sidebar(other).textContent).not.toContain('Release notes');
+});
+
+test('a change during the first load of the lists is not lost', async () => {
+  const state = server();
+  const app = connect(state);
+  const read = app.ports.api.conversations.bind(app.ports.api);
+  const held = Promise.withResolvers<void>();
+  let reads = 0;
+  app.ports.api.conversations = async (...args) => {
+    const answer = await read(...args);
+    if (reads++ === 0) await held.promise;
+    return answer;
+  };
+  const root = await mount(app);
+  state.conversations[1]!.title = 'Changelog';
+  await push(() => app.events().event(changed));
+  await push(() => held.resolve());
+  expect(sidebar(root).textContent).toContain('Changelog');
+});
+
+test('an ended sign-in reads no conversations or folders any more', async () => {
+  const state = server();
+  const app = connect(state);
+  let reads = 0;
+  const counted = <A extends unknown[], T>(read: (...args: A) => T) => {
+    return (...args: A) => {
+      reads++;
+      return read(...args);
+    };
+  };
+  const { api } = app.ports;
+  api.conversations = counted(api.conversations.bind(api));
+  api.conversationFolders = counted(api.conversationFolders.bind(api));
+  api.conversation = counted(api.conversation.bind(api));
+  await mount(app);
+  await push(() => app.events().signIn?.());
+  const before = reads;
+  await push(() => app.env.refreshPage());
+  await push(() => app.events().event(changed));
+  expect(reads).toBe(before);
+});
+
 test('the open conversation keeps the server title outside the loaded pages', async () => {
   const { state, b, other, told } = await twoBrowsers();
   await push(() => b.env.route.go(conversationPath(state.unlisted.id)));
