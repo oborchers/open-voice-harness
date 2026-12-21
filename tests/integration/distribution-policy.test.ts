@@ -132,7 +132,6 @@ test('tag pushes publish after all platform and Homebrew checks', async () => {
   expect(homebrew.needs).toBe('build');
   expect(homebrew.permissions).toBeUndefined();
   expect(homebrew['runs-on']).toBe('ubuntu-latest');
-  expect(homebrew.container?.image).toStartWith('ghcr.io/homebrew/brew');
   expect(
     homebrew.steps.find((step) => step.uses?.startsWith('actions/upload-artifact@'))?.with,
   ).toMatchObject({ overwrite: true });
@@ -144,6 +143,7 @@ test('tag pushes publish after all platform and Homebrew checks', async () => {
     'brew test',
   ])
     expect(brewGate).toContain(command);
+  expect(brewGate).toContain('ghcr.io/homebrew/brew');
   expect(brewGate).toContain('release-assets/ovh-linux-x64.tar.gz');
   expect(brewGate).not.toContain('darwin');
   const release = builds.jobs.release!;
