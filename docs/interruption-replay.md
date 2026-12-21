@@ -12,7 +12,7 @@ The same task-result message began attempts at #1862 (11:34:03.278 UTC),
 #3257 (11:35:40.293), #3877 (11:36:23.760), #4126 (11:36:41.625),
 #4440 (11:37:02.269) and #4725 (11:37:20.391).
 Each interruption returned it to `queued`. The retry limit counted only
-`uncertain` attempts, allowing unlimited interrupted attempts.
+ended attempts, allowing unlimited interrupted attempts.
 The `repeated-result` fixture captures the last three attempts and their stops.
 
 The provider also generated fragments resembling current user speech.
@@ -47,10 +47,10 @@ Neither path cancels agent work or interrupts microphone capture.
 Confirmed stops persist on delivery attempts, including attempts whose deadline
 already expired. A confirmed speech stop allows one automatic retry at the next
 pause. A manual stop suppresses automatic delivery. The voice state brief keeps
-references without any message text. After a disconnect, unknown hearing
+references without any message text. After a disconnect, the `spoken` mark
 prevents automatic retry within the same call.
 See [brief task notices](start-quiet.md) for the refined startup behavior.
-Unconfirmed speech clears remain uncertain. The profile loader rejects
+Unconfirmed speech clears carry the `spoken` mark. The profile loader rejects
 instructions over 500 UTF-8
 bytes, and runtime steering rejects them without closing the session.
 

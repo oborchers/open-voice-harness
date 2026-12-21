@@ -6,7 +6,6 @@ import type { Store } from '@ovh/core';
 import type {
   AudioPacket,
   LiveEvent,
-  PlaybackProgress,
   AttentionSignal,
   AudioHeader,
   AudioControl,
@@ -66,7 +65,6 @@ export class VoiceIdle {
       ? new AttentionPlayback({
           attention: options.attention,
           live: options.live,
-          now: () => options.store.voice.now(),
           noticeInstructions: options.profile.strings['task_notice'],
         })
       : undefined;
@@ -368,9 +366,6 @@ export class VoiceIdle {
     this.reply.event(event);
     this.delivery?.event(event);
     this.interruption.event(event);
-  }
-  receipt(progress: PlaybackProgress): void {
-    this.delivery?.receipt(progress);
   }
   interrupted(reason?: 'speech' | 'manual' | 'device', confirmedSpeech?: boolean): void {
     this.interruption.stop(reason, this.outputPlaying);

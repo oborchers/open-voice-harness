@@ -171,11 +171,12 @@ sender="registered-bridge"`);
       ])
         expect(frame.value).not.toContain(secret);
       if (!google) gpt.receive({ type: 'session.thinking.appended', client_event_id: frame.id });
-      const expected = google ? 'uncertain' : 'context_accepted';
       await until(
         () =>
-          runtime.messages.get(view.message.id).message.state === expected ? expected : undefined,
-        expected,
+          runtime.messages.get(view.message.id).message.state === 'accepted'
+            ? 'accepted'
+            : undefined,
+        'accepted',
       );
       received.push(body);
     }
@@ -206,15 +207,7 @@ sender="registered-bridge"`);
     );
     call.ws.send(JSON.stringify({ type: 'finish' }));
     await call.closed;
-    if (google) {
-      expect(runtime.messages.get(guarded.messageId)).toMatchObject({
-        message: { state: 'uncertain' },
-        details: { callEnded: true },
-        attempts: [{ data: { transportAccepted: true } }],
-      });
-    } else {
-      expect(runtime.messages.get(guarded.messageId).message.state).toBe('context_accepted');
-    }
+    expect(runtime.messages.get(guarded.messageId).message.state).toBe('accepted');
     const waiting = runtime.messages.ask({
       question: 'Pending before the next call?',
       sender: 'Offline',
@@ -262,9 +255,8 @@ sender="registered-bridge"`);
     const context = startup.find((value) => value.includes('externalMessages'))!;
     const restored = JSON.parse(envelope(context).external!.text) as { externalMessages: Quote[] };
     expect(restored.externalMessages).toEqual(
-      received
-        .filter((item) => !google || item !== guarded)
-        .map(({ messageId, kind, sender, sourceRef, quote, taskId, createdAt, validity }) => ({
+      received.map(
+        ({ messageId, kind, sender, sourceRef, quote, taskId, createdAt, validity }) => ({
           messageId,
           kind,
           sender,
@@ -273,13 +265,9 @@ sender="registered-bridge"`);
           createdAt,
           validity,
           ...(taskId ? { taskId } : {}),
-        })),
+        }),
+      ),
     );
-    if (google) {
-      expect(
-        startup.some((value) => value.includes(guardedQuote) || value.includes(guarded.messageId)),
-      ).toBe(false);
-    }
     for (const view of [waiting, displaced, withdrawn])
       expect(context).not.toContain(view.details.text);
     expect(startup.some((value) => value.includes('The caller asked about the shipment.'))).toBe(

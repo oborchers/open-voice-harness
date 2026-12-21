@@ -63,7 +63,7 @@
         "messageIndex": 0,
         "attemptIndex": 0,
         "accepted": true,
-        "state": "uncertain"
+        "state": "interrupted"
       }
     },
     {
@@ -114,7 +114,7 @@
         "messageIndex": 0,
         "attemptIndex": 1,
         "accepted": true,
-        "state": "uncertain"
+        "state": "interrupted"
       }
     },
     {

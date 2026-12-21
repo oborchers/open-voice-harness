@@ -170,48 +170,20 @@ async function backchannel(
   for (const part of parts)
     await child.command('event', { type: 'injectAck', id: part.id, mode: 'spoken' });
   const notification = await request('tasks/get', { taskId: noticeId });
-  // Acceptance does not claim that anyone heard the fake audio.
+  // Acceptance alone leaves the output running.
   expect(notification.result['status']).toBe('working');
-  // Synthetic attribution plus a socket receipt test the completion contract, not acoustics.
-  const attemptId = parts[0]!.id.replace(/_0$/, '');
-  const evidence = {
-    accepted: true,
-    attribution: 'observed',
-    endConfirmed: true,
-    deviceKnown: true,
-    uninterrupted: true,
-    segment: 1,
-    start: 0,
-    end: 2,
-    rendered: 2,
-  };
-  await child.command('event', { type: 'deliveryEvidence', attemptId, evidence });
-  browser.ws.send(
-    JSON.stringify({
-      type: 'receipt',
-      progress: {
+  // Acceptance completes the notice once the device output has ended; no playback proof is needed.
+  for (const playing of [true, false])
+    browser.ws.send(
+      JSON.stringify({
+        type: 'media_output',
         clientGen: session.clientGen,
         providerGen: session.providerGen,
         playbackEpoch: session.playbackEpoch,
-        segment: 1,
-        received: 2,
-        rendered: 2,
-        discarded: 0,
-        missing: 0,
-        concealed: 0,
-        state: 'running',
-        status: 'uncertain',
-        samplePosition: 2,
-        positionConfidence: 'exact',
-        evidence: {
-          attribution: 'observed',
-          endConfirmed: true,
-          deviceKnown: true,
-          uninterrupted: true,
-        },
-      },
-    }),
-  );
+        time: Date.now(),
+        playing,
+      }),
+    );
   await child.command('flush');
   expect((await request('tasks/get', { taskId: noticeId })).result['status']).toBe('completed');
   const ask = await request('tools/call', {

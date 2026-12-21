@@ -7,7 +7,7 @@ const controls = [
   ['call-recovery', 'SIGKILL at pending tool effect', 'recovery-process'],
   ['agent-double-start', 'ACP stores one result', 'agent-continuation'],
   ['agent-recovery', 'SIGKILL after agent submission', 'recovery-process'],
-  ['message-recovery', 'SIGKILL preserves notify delivery', 'recovery-process'],
+  ['message-recovery', 'SIGKILL closes handed-off delivery', 'recovery-process'],
   ['context-bridge', 'context pressure bridges compacted conversation', 'recovery-process'],
   ['oidc-revocation', 'SIGKILL retains OIDC login', 'oidc'],
 ] as const;

@@ -33,7 +33,7 @@ function fixture() {
       f.store.putRecord({
         id,
         sessionId: session,
-        state: 'heard',
+        state: 'accepted',
         data: {
           type: 'notify',
           principal,

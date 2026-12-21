@@ -37,7 +37,7 @@ for (const path of ['conversation', 'inbox'] as const) {
         });
       }
       expect(f.store.conversations.inbox.preferences.state(notice.message.id, 0)).toBe('read');
-      expect(f.messages.get(notice.message.id).message.state).toBe('context_accepted');
+      expect(f.messages.get(notice.message.id).message.state).toBe('accepted');
       expect(f.messages.get(notice.message.id).attempts).toHaveLength(0);
       expect(f.delivery.take('pause')).toBeUndefined();
     } finally {
@@ -46,26 +46,26 @@ for (const path of ['conversation', 'inbox'] as const) {
   });
 }
 
-test('retrieval preserves questions and delivery evidence while accepting an uncertain notice', async () => {
+test('retrieval preserves questions and delivery history while accepting a notice that was handed off', async () => {
   const f = messagesFixture();
   try {
     const deferred = f.messages.notify({ sender: 'worker', text: 'Later.', priority: 'pause' });
     f.delivery.defer(deferred.message.id);
     const heard = f.messages.notify({ sender: 'worker', text: 'Heard.', priority: 'pause' });
     const played = f.delivery.take('pause')!;
-    f.delivery.settle(played.attemptId, { outcome: 'uncertain' });
-    f.messages.save(f.messages.get(heard.message.id), 'heard');
+    f.delivery.settle(played.attemptId, { outcome: 'ended' });
+    f.messages.save(f.messages.get(heard.message.id), 'accepted');
     const uncertain = f.messages.notify({
       sender: 'worker',
       text: 'Uncertain.',
       priority: 'pause',
     });
     const attempt = f.delivery.take('pause')!;
-    f.delivery.settle(attempt.attemptId, { outcome: 'uncertain' });
+    f.delivery.settle(attempt.attemptId, { outcome: 'ended' });
     const ended = f.messages.notify({ sender: 'worker', text: 'Ended.', priority: 'pause' });
     const view = f.messages.get(ended.message.id);
     view.details.callEnded = true;
-    f.messages.save(view, 'uncertain');
+    f.messages.save(view, 'queued');
     const question = f.messages.ask({
       sender: 'worker',
       question: 'Continue?',
@@ -76,10 +76,10 @@ test('retrieval preserves questions and delivery evidence while accepting an unc
     read({ view: 'questions', id: null, offset: null });
     expect(f.messages.get(deferred.message.id).details.deferred).toBe(true);
     expect(f.messages.get(deferred.message.id).message.state).toBe('queued');
-    expect(f.messages.get(heard.message.id).message.state).toBe('heard');
-    expect(f.messages.get(uncertain.message.id).message.state).toBe('context_accepted');
-    expect(f.messages.get(uncertain.message.id).attempts[0]!.state).toBe('uncertain');
-    expect(f.messages.get(ended.message.id).message.state).toBe('uncertain');
+    expect(f.messages.get(heard.message.id).message.state).toBe('accepted');
+    expect(f.messages.get(uncertain.message.id).message.state).toBe('accepted');
+    expect(f.messages.get(uncertain.message.id).attempts[0]!.state).toBe('interrupted');
+    expect(f.messages.get(ended.message.id).message.state).toBe('queued');
     expect(f.messages.get(question.message.id).message.state).toBe('queued');
     await f.messages.answer(question.message.id, 'Yes');
     expect(f.messages.get(question.message.id).message.state).toBe('answered');
@@ -126,7 +126,7 @@ for (const path of ['conversation', 'inbox'] as const) {
       }
       expect(observed).toEqual(['read']);
       expect(f.messages.get(notice.message.id).details.updatedAt).toBe(f.clock.now());
-      expect(f.messages.get(notice.message.id).message.state).toBe('context_accepted');
+      expect(f.messages.get(notice.message.id).message.state).toBe('accepted');
       expect(f.messages.get(notice.message.id).attempts).toHaveLength(0);
       expect(delivery.take('pause')).toBeUndefined();
       expect(f.delivery.take('pause')).toBeUndefined();
@@ -153,7 +153,7 @@ test('with between-call delivery disabled, a notice becomes accepted and read on
       f.messages,
       f.inputs,
     )({ view: 'notices', offset: null, id: notice.message.id });
-    expect(f.messages.get(notice.message.id).message.state).toBe('context_accepted');
+    expect(f.messages.get(notice.message.id).message.state).toBe('accepted');
     expect(f.store.conversations.inbox.preferences.state(notice.message.id, 0)).toBe('read');
     expect(f.messages.get(notice.message.id).attempts).toHaveLength(0);
     expect(f.delivery.take('pause')).toBeUndefined();

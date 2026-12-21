@@ -120,7 +120,6 @@ export function AskInput(data: unknown): data is import('../contracts/generated'
 export function NoticeValidity(data: unknown): data is import('../contracts/generated').NoticeValidity;
 export function MessageData(data: unknown): data is import('../contracts/generated').MessageData;
 export function MessageView(data: unknown): data is import('../contracts/generated').MessageView;
-export function DeliveryEvidence(data: unknown): data is import('../contracts/generated').DeliveryEvidence;
 export function AttemptData(data: unknown): data is import('../contracts/generated').AttemptData;
 export function MessageLookup(data: unknown): data is import('../contracts/generated').MessageLookup;
 export function AskAnswerInput(data: unknown): data is import('../contracts/generated').AskAnswerInput;

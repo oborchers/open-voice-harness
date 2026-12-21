@@ -35,7 +35,7 @@ const old: InboxNotice = {
   sourceRef: 'source_a87ef9adbca8fb097c59da014b8906e7',
   origin: { conversationId: conversationId(1), title: 'Planning', createdAt: time },
   validity: 'superseded',
-  delivery: 'uncertain',
+  delivery: 'handed_off',
   time,
 };
 const current: InboxNotice = {
@@ -43,7 +43,7 @@ const current: InboxNotice = {
   id: parseId('msg', 'msg_00000000000000000000000002'),
   preview: 'Borken',
   validity: 'current',
-  delivery: 'context_accepted',
+  delivery: 'accepted',
 };
 const deleted: InboxNotice = {
   ...old,
@@ -126,7 +126,7 @@ test('loads inbox details on demand and returns keyboard focus when tidying one 
   await press('Inbox');
   expect(actions).toEqual(['list:notice:first']);
   expect(button('Borken').textContent).toContain('Model accepted it');
-  expect(button('Berlin').textContent).toContain('Delivery uncertain');
+  expect(button('Berlin').textContent).not.toContain('Model accepted it');
   await press('Borken');
   expect(document.body.textContent).not.toContain('Remove from inbox');
   await press('Borken');
@@ -208,7 +208,6 @@ test('inbox retries offline lists, long details and cleanup without discarding t
     expiresAt: time,
     taskId: parseId('task', 'task_00000000000000000000000001'),
     taskTitle: 'Plan the route',
-    modelHandoff: 'sent',
   };
   let fetched = 0;
   let read = 0;
@@ -241,7 +240,7 @@ test('inbox retries offline lists, long details and cleanup without discarding t
   await press('Read more');
   expect(document.body.textContent).toContain('Start of the full notice.');
   expect(document.body.textContent).toContain('Plan the route');
-  expect(document.body.textContent).toContain('Delivery uncertain · Sent to the model');
+  expect(document.body.textContent).toContain('Sent to the model');
   await press('Remove from inbox');
   expect(document.body.textContent).toContain('Could not remove the notice.');
   expect(document.body.textContent).toContain('Berlin');
@@ -264,8 +263,7 @@ test('open questions show their options and model handoff without offering clean
     id: current.id,
     source: 'Desk',
     taskId: parseId('task', 'task_00000000000000000000000003'),
-    delivery: 'handed_off',
-    modelHandoff: 'accepted',
+    delivery: 'accepted',
     origin: current.origin,
     preview: 'Which branch?',
     time,
@@ -549,7 +547,7 @@ test('a late notice distinguishes the time it arrived from the start of its orig
   await press('Inbox');
   const label = button(notice.preview);
   expect(reads).toBe(0);
-  expect(label.textContent).toContain('Delivery uncertain');
+  expect(label.textContent).not.toContain('Model accepted it');
   const times = Array.from(label.querySelectorAll('time'), (t) => t.getAttribute('datetime'));
   expect(times).toContain(time);
   expect(times).toContain(originTime);

@@ -65,9 +65,7 @@ function useDetail(access: InboxAccess, item: InboxItem, observed: (item: InboxI
 const deliveryLabel = {
   queued: 'No delivery recorded',
   handed_off: 'Sent to the model',
-  context_accepted: 'Accepted by the model',
-  heard: 'Playback confirmed',
-  uncertain: 'Delivery uncertain',
+  accepted: 'Accepted by the model',
 };
 
 function DetailMeta({ item }: Pick<InboxDetail, 'item'>) {
@@ -86,16 +84,7 @@ function DetailMeta({ item }: Pick<InboxDetail, 'item'>) {
       {item.kind !== 'result' && (
         <div>
           <dt className="inline font-medium">Delivery </dt>
-          <dd className="inline">
-            {item.delivery === 'handed_off' && item.modelHandoff === 'accepted'
-              ? 'Accepted by the model'
-              : deliveryLabel[item.delivery]}
-            {item.delivery === 'uncertain' &&
-              item.modelHandoff &&
-              (item.modelHandoff === 'accepted'
-                ? ' · Accepted by the model'
-                : ' · Sent to the model')}
-          </dd>
+          <dd className="inline">{deliveryLabel[item.delivery]}</dd>
         </div>
       )}
       {item.kind !== 'result' && item.sourceRef && (

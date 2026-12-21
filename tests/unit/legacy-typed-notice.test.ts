@@ -118,7 +118,7 @@ test('legacy runtime-owned agent rows remain plain saved history rather than a n
     f.store.putRecord({
       id: messageId,
       sessionId: f.sessionId,
-      state: 'heard',
+      state: 'accepted',
       data: {
         type: 'notify',
         sender: 'assistant',

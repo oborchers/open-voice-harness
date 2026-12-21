@@ -147,12 +147,12 @@ async function allItems(
 type RecallPage = { items: Pick<InboxItem, 'id' | 'preview'>[] };
 type Recap = { questions: RecallPage; nextCursor: InboxReadInput['cursor'] };
 
-function uncertainDelivery(f: ReturnType<typeof fixture>, { message }: MessageView) {
+function handedOffDelivery(f: ReturnType<typeof fixture>, { message }: MessageView) {
   const { store, messages } = f.runtime;
   store.putRecord({
     id: parseId('att', messages.ports.ids.next('att')),
     sessionId: message.sessionId,
-    state: 'uncertain',
+    state: 'interrupted',
     data: {
       messageId: message.id,
       callGen: 1,
@@ -160,7 +160,8 @@ function uncertainDelivery(f: ReturnType<typeof fixture>, { message }: MessageVi
       providerGen: 1,
       playbackEpoch: 0,
       createdAt: clock.now(),
-      transportAccepted: true,
+      accepted: true,
+      spoken: true,
     },
   });
 }
@@ -169,7 +170,7 @@ async function weekNotices(f: ReturnType<typeof fixture>, origin: SessionId, wee
   const left = f.sender(origin);
   const right = f.sender(origin);
   const old = await left.notice('Berlin', { key: 'city' });
-  uncertainDelivery(f, old);
+  handedOffDelivery(f, old);
   const due = await left.notice('Borken', { key: 'city', expires_in: week });
   const other = await right.notice('Bremen', { key: 'city' });
   const ids = [old.message.id, due.message.id, other.message.id];
@@ -251,8 +252,7 @@ test('operator cleanup persists across devices and restart while one week of sou
     sourceRef: old.details.sourceRef!,
     origin: { conversationId: conversationId(origin) },
     validity: 'superseded',
-    delivery: 'uncertain',
-    modelHandoff: 'sent',
+    delivery: 'accepted',
   });
   const otherItem = notices.find((item) => item.id === other.message.id);
   expect(otherItem).toMatchObject({
@@ -279,7 +279,7 @@ test('operator cleanup persists across devices and restart while one week of sou
   expect(await body(await f.hide(id))).toEqual({ id, hidden: true });
   await verifyAfterCleanup(f, seeded, sourceBefore, 'Phone fixture');
   sourceBefore = await left.get(id);
-  expect(sourceBefore.message.state).toBe('context_accepted');
+  expect(sourceBefore.message.state).toBe('accepted');
   f.restart();
   await verifyAfterCleanup(f, seeded, sourceBefore, 'Desktop fixture');
   expect(f.runtime.store.conversations.selected(folder)).toBe(selected);
@@ -372,8 +372,8 @@ test('reading task notices distinguishes model acceptance from playback and reta
   });
   const second = await sender.notice('The route changed', { task_id: id, shared_topic: undefined });
   for (const [view, state] of [
-    [first, 'context_accepted'],
-    [second, 'heard'],
+    [first, 'accepted'],
+    [second, 'pending'],
   ] as const) {
     store.putRecord({
       id: parseId('att', ids.next('att')),
@@ -386,7 +386,7 @@ test('reading task notices distinguishes model acceptance from playback and reta
         providerGen: 1,
         playbackEpoch: 0,
         createdAt: clock.now(),
-        accepted: true,
+        ...(state === 'accepted' && { accepted: true as const }),
       },
     });
   }
@@ -394,12 +394,12 @@ test('reading task notices distinguishes model acceptance from playback and reta
     kind: 'notice',
     taskId: id,
     taskTitle: 'Plan the route',
-    delivery: 'context_accepted',
+    delivery: 'accepted',
   });
   expect((await body<InboxDetail>(await f.lookup(second.message.id))).item).toMatchObject({
     kind: 'notice',
     taskId: id,
-    delivery: 'heard',
+    delivery: 'handed_off',
   });
   expect(await allItems(f, 'result')).toEqual([]);
   expect(store.record(id)?.state).toBe('running');
@@ -432,7 +432,7 @@ test('personal preferences synchronize across devices and restart without changi
   expect(await sender.get(id)).toEqual(original);
   await f.recall('shared_notices');
   const accepted = await sender.get(id);
-  expect(accepted.message.state).toBe('context_accepted');
+  expect(accepted.message.state).toBe('accepted');
   expect(accepted.attempts).toEqual(original.attempts);
   expect(accepted.details.text).toBe(original.details.text);
   expect((await body<InboxDetail>(await f.lookup(id))).item.readState).toBe('read');

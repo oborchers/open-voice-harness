@@ -147,7 +147,7 @@ test('notify tasks complete only on delivery, expiry fails, cancellation cannot 
   runtime.attention.settle(attempt.attemptId, { outcome: 'accepted' });
   expect((await rpc(runtime.url, 'tasks/get', { taskId: id })).result).toMatchObject({
     status: 'completed',
-    result: { structuredContent: { message: { state: 'context_accepted' } } },
+    result: { structuredContent: { message: { state: 'accepted' } } },
   });
   const expired = runtime.messages.ask({
     ...question,

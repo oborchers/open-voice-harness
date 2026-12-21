@@ -11,7 +11,7 @@ export const toolResult = (view: MessageView | VoiceStatus | VoiceInactiveError,
 /** Voice-owned questions are working, not client-side elicitation (input_required). */
 export function taskState(view: MessageView): Record<string, unknown> {
   const state = view.message.state;
-  const delivered = view.details.type === 'notify' && ['heard', 'context_accepted'].includes(state);
+  const delivered = view.details.type === 'notify' && state === 'accepted';
   const base = {
     taskId: view.message.id,
     createdAt: view.details.createdAt,
@@ -38,7 +38,7 @@ export function taskState(view: MessageView): Record<string, unknown> {
 function stoppedDelivery({ attempts, details, message: { state }, validity }: MessageView) {
   if (state === 'expired')
     return failure(details.type === 'ask' ? 'Question expired' : 'Message expired');
-  if (state === 'uncertain' && details.callEnded) return failure('Voice delivery uncertain');
+  if (details.callEnded) return failure('Voice delivery uncertain');
   if (state === 'withdrawn' || state === 'superseded') return { status: 'cancelled' };
   if (attempts.some((attempt) => attempt.state === 'pending')) return;
   if (validity === 'expired')

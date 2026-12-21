@@ -1,19 +1,13 @@
 import { expect, test } from 'bun:test';
 import { MessageDelivery, Messages, OperatorInbox, PendingInputs, StateAttention } from '@ovh/core';
-import type {
-  DeliveryEvidence,
-  ExternalEnvelope,
-  LiveCapabilities,
-  PlaybackProgress,
-} from '@ovh/core/contracts';
+import type { ExternalEnvelope, LiveCapabilities, PlaybackProgress } from '@ovh/core/contracts';
 import { fixture } from './relay.test';
 import { gptLiveCapabilities } from '@ovh/live';
 import { voiceSnapshot } from '../../packages/server/src/ingress/voice-context';
 
 function setup(capabilities: LiveCapabilities = gptLiveCapabilities) {
   const attention: StateAttention = new StateAttention((): { count: number; summary: string } => ({
-    count:
-      messages?.list().filter((v) => ['queued', 'uncertain'].includes(v.message.state)).length ?? 0,
+    count: messages?.list().filter((v) => v.message.state === 'queued').length ?? 0,
     summary: '',
   }));
   const f = fixture({ idle: { policy: 'active' } }, attention, capabilities);
@@ -164,7 +158,7 @@ for (const kind of ['ask', 'notify'] as const)
       expect(
         f.store.events(0).filter((event) => event.type === 'live.answer_followup'),
       ).toHaveLength(kind === 'ask' ? 1 : 0);
-      expect(f.messages.get(view.message.id).message.state).toBe('uncertain');
+      expect(f.messages.get(view.message.id).message.state).toBe('queued');
     } finally {
       f.finish();
     }
@@ -192,9 +186,9 @@ test('a manual clear stops result redelivery and excludes it from later voice re
     });
     f.time.advance(60000);
     expect(f.messages.get(message.message.id).attempts).toHaveLength(1);
-    // Unknown hearing already blocks a retry; the stop also suppresses later attempts.
+    // The stop suppresses later attempts.
     expect(voiceSnapshot(f.store, f.state().id).messages).toEqual([]);
-    expect(f.messages.get(message.message.id).message.state).toBe('uncertain');
+    expect(f.messages.get(message.message.id).message.state).toBe('queued');
     expect(
       f.store.conversations.history(f.state().id).some((e) => e.messageId === message.message.id),
     ).toBe(true);
@@ -202,7 +196,7 @@ test('a manual clear stops result redelivery and excludes it from later voice re
     f.finish();
   }
 });
-test('an unconfirmed speech clear remains uncertain without automatic retry', () => {
+test('an unconfirmed speech clear is not repeated in the same call', () => {
   const f = setup();
   try {
     const message = f.messages.notify(notice);
@@ -215,7 +209,10 @@ test('an unconfirmed speech clear remains uncertain without automatic retry', ()
       discarded: 0,
       reason: 'speech',
     });
-    expect(f.messages.get(message.message.id).message.state).toBe('uncertain');
+    expect(f.messages.get(message.message.id).attempts[0]).toMatchObject({
+      state: 'interrupted',
+      data: { spoken: true },
+    });
     f.control({ type: 'interruption_released' });
     f.time.advance(2500);
     f.emit({
@@ -264,7 +261,7 @@ test('a late transcript confirms result interruption despite residual audio and 
     f.finish();
   }
 });
-test('an expired pending stop cannot be confirmed by a later turn, while hearing remains unknown', () => {
+test('an expired pending stop cannot be confirmed by a later turn', () => {
   const f = setup();
   try {
     const message = f.messages.notify(notice);
@@ -291,19 +288,7 @@ test('an expired pending stop cannot be confirmed by a later turn, while hearing
     f.finish();
   }
 });
-const proof: DeliveryEvidence = {
-  accepted: true,
-  attribution: 'observed',
-  endConfirmed: true,
-  deviceKnown: true,
-  uninterrupted: true,
-  segment: 7,
-  start: 0,
-  end: 100,
-  rendered: 100,
-};
-
-test('deferred questions stay visible as references after a heard attempt and on a new call', () => {
+test('deferred questions stay visible as references after an accepted attempt and on a new call', () => {
   const f = setup();
   try {
     const question = 'Which branch?';
@@ -311,15 +296,10 @@ test('deferred questions stay visible as references after a heard attempt and on
     const id = view.message.id;
     f.time.advance(500);
     f.ack();
-    const first = f.messages.get(id).attempts[0]!;
-    f.emit({
-      type: 'deliveryEvidence',
-      providerGen: f.state().providerGen,
-      attemptId: first.id,
-      evidence: proof,
-    });
-    f.receipt();
-    expect(f.messages.get(id).message.state).toBe('heard');
+    f.output();
+    f.control({ type: 'media_output', time: 600, playing: true });
+    f.control({ type: 'media_output', time: 1200, playing: false });
+    expect(f.messages.get(id).message.state).toBe('accepted');
     expect(f.delivery.defer(id)).toEqual({ deferred: 1 });
     const snapshot = () => {
       const state = voiceSnapshot(f.store, f.state().id);
@@ -351,10 +331,11 @@ test('unacknowledged Live delivery still hands a spoken notification to the prov
       mode: 'spoken',
     });
     expect(f.messages.get(id)).toMatchObject({
-      message: { state: 'uncertain' },
-      attempts: [{ data: { transportAccepted: true } }],
+      message: { state: 'queued' },
+      attempts: [{ state: 'pending', data: { accepted: true } }],
     });
     f.emit({ type: 'outputEnded', providerGen: f.state().providerGen, observation: 'observed' });
+    expect(f.messages.get(id).message.state).toBe('accepted');
     f.time.advance(60000);
     expect(f.messages.get(id).attempts).toHaveLength(1);
   } finally {
@@ -362,7 +343,7 @@ test('unacknowledged Live delivery still hands a spoken notification to the prov
   }
 });
 
-test('notify during output waits for a pause; only fully attributed fake playback becomes heard', () => {
+test('notify during output waits for a pause; the acknowledgement and the end of output complete it', () => {
   const f = setup();
   f.emit({
     type: 'audio',
@@ -378,10 +359,14 @@ test('notify during output waits for a pause; only fully attributed fake playbac
   f.control({ type: 'diagnostic', time: 0, queueSamples: 0 });
   f.time.advance(500);
   expect(f.injected.length).toBeGreaterThan(0);
-  const attempt = f.messages.get(message.message.id).attempts[0]!;
   f.ack();
   f.receipt();
+  // Playback receipts prove nothing about delivery: the item waits for its output to end.
   expect(f.messages.get(message.message.id).message.state).toBe('queued');
+  expect(f.messages.get(message.message.id).attempts[0]).toMatchObject({
+    state: 'pending',
+    data: { accepted: true },
+  });
   f.emit({
     type: 'audio',
     providerGen: f.state().providerGen,
@@ -396,18 +381,14 @@ test('notify during output waits for a pause; only fully attributed fake playbac
       .filter((event) => event.type === 'playback.received')
       .at(-1)?.data,
   ).toMatchObject({ segment: 7, samples: 100 });
-  f.emit({
-    type: 'deliveryEvidence',
-    providerGen: f.state().providerGen,
-    attemptId: attempt.id,
-    evidence: proof,
-  });
   f.receipt();
-  expect(f.messages.get(message.message.id).message.state).toBe('heard');
   expect(f.live.progress).toHaveLength(2);
+  f.control({ type: 'media_output', time: 600, playing: true });
+  f.control({ type: 'media_output', time: 1200, playing: false });
+  expect(f.messages.get(message.message.id).message.state).toBe('accepted');
   f.finish();
 });
-test('GPT-Live-shaped receipts and append acks remain uncertain without retry or claiming heard', () => {
+test('GPT-Live-shaped receipts and append acks accept the item once and never repeat it', () => {
   const f = setup();
   const message = f.messages.notify(notice);
   f.time.advance(500);
@@ -425,7 +406,7 @@ test('GPT-Live-shaped receipts and append acks remain uncertain without retry or
   expect(f.messages.get(message.message.id).attempts[0]?.state).toBe('pending');
   f.control({ type: 'media_output', time: 600, playing: true });
   f.control({ type: 'media_output', time: 1200, playing: false });
-  expect(f.messages.get(message.message.id).message.state).toBe('uncertain');
+  expect(f.messages.get(message.message.id).message.state).toBe('accepted');
   expect(f.messages.get(message.message.id).attempts).toHaveLength(1);
   f.finish();
 });
@@ -445,7 +426,7 @@ test('now clears local playback and increments its epoch; silent appends never s
   const message = silent.messages.notify({ ...notice, priority: 'silent' });
   expect(silent.injected.every((part) => part.mode === 'silent')).toBe(true);
   silent.ack();
-  expect(silent.messages.get(message.message.id).message.state).toBe('context_accepted');
+  expect(silent.messages.get(message.message.id).message.state).toBe('accepted');
   silent.finish();
 });
 test('clear and disconnect grace expiration requeue in-flight deliveries; stale evidence is fenced', () => {
@@ -498,13 +479,17 @@ test('injection failure is visible and does not lose the message or create a del
   };
   const message = f.messages.notify(notice);
   f.time.advance(500);
-  expect(f.messages.get(message.message.id).message.state).toBe('uncertain');
+  expect(f.messages.get(message.message.id).message.state).toBe('queued');
+  expect(f.messages.get(message.message.id).attempts[0]).toMatchObject({
+    state: 'interrupted',
+    data: { spoken: true },
+  });
   f.time.advance(1000);
   expect(f.messages.get(message.message.id).attempts).toHaveLength(1);
   f.finish();
 });
 
-test('the relay marks a handed-off notice read on new audio without captions or acknowledgement', () => {
+test('the relay marks a handed-off notice read when the model acknowledges it, not on audio', () => {
   const f = setup();
   try {
     const inbox = new OperatorInbox(f.store, '/test', f.time.clock);
@@ -512,10 +497,14 @@ test('the relay marks a handed-off notice read on new audio without captions or 
     f.time.advance(500);
     expect(inbox.detail(message.message.id, 0)?.item.readState).toBe('unread');
     f.output();
+    expect(inbox.detail(message.message.id, 0)?.item.readState).toBe('unread');
+    f.ack();
     expect(inbox.detail(message.message.id, 0)?.item.readState).toBe('read');
+    const detail = inbox.detail(message.message.id, 0)?.item;
+    expect(detail?.kind === 'notice' && detail.delivery).toBe('accepted');
     f.control({ type: 'media_output', time: 600, playing: true });
     f.control({ type: 'media_output', time: 1200, playing: false });
-    expect(f.messages.get(message.message.id).attempts[0]?.state).toBe('uncertain');
+    expect(f.messages.get(message.message.id).attempts[0]?.state).toBe('accepted');
   } finally {
     f.finish();
   }
@@ -534,9 +523,13 @@ test('a browser resume in the same call retains the handed-off revision for mode
     f.hello(f.newClient(), { resumeToken: token });
     expect(f.state().providerGen).toBe(providerGen);
     expect(inbox.detail(message.message.id, 0)?.item.readState).toBe('unread');
-    f.output();
+    f.ack();
     expect(inbox.detail(message.message.id, 0)?.item.readState).toBe('read');
-    expect(f.messages.get(message.message.id).attempts[0]?.state).toBe('uncertain');
+    expect(f.messages.get(message.message.id).attempts[0]).toMatchObject({
+      state: 'accepted',
+      data: { accepted: true },
+    });
+    expect(f.messages.get(message.message.id).message.state).toBe('accepted');
   } finally {
     f.finish();
   }

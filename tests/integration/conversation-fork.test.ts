@@ -449,7 +449,7 @@ for (const accepted of [true, false]) {
         expect(JSON.stringify(started)).toContain('Earlier caller words.');
         expect(JSON.stringify(started)).not.toContain(marker);
         expect(f.messages.get(notice.message.id)).toMatchObject({
-          message: { state: 'uncertain' },
+          message: { state: 'queued' },
           details: { callEnded: true },
         });
       }
@@ -487,7 +487,7 @@ test('GPT-Live rebuilds locally when a finalized recording can contain an expire
         ),
     );
     f.peer.receive({ type: 'session.thinking.appended', client_event_id: append.event_id });
-    expect(f.messages.get(notice.message.id).message.state).toBe('context_accepted');
+    expect(f.messages.get(notice.message.id).message.state).toBe('accepted');
     await f.fresh();
     await first.closed;
     finalized(f);
@@ -504,8 +504,8 @@ test('GPT-Live rebuilds locally when a finalized recording can contain an expire
     await next.ready;
     expect(f.messages.get(notice.message.id)).toMatchObject({
       validity: 'expired',
-      message: { state: 'context_accepted' },
-      attempts: [{ state: 'context_accepted' }],
+      message: { state: 'accepted' },
+      attempts: [{ state: 'accepted' }],
     });
   } finally {
     f.close();

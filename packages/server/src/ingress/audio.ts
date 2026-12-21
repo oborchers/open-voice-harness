@@ -258,7 +258,6 @@ export class VoiceRelay implements AudioRelay {
     if (progress.samplePosition !== undefined) this.buffer.acknowledge(progress.samplePosition);
     this.turnPlayback.receipt(progress);
     this.options.live.reportPlayed(progress);
-    this.idle.receipt(progress);
     if (this.state.active) this.options.store.voice.budget(this.state.session.id, true);
   }
   private recordControl(control: AudioControl): void {

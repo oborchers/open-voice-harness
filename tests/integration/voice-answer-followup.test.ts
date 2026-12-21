@@ -52,7 +52,7 @@ test('fake provider omits ask_answer, receives server correction and returns the
   const delivery = runtime.messages.ports.attention.take?.('pause');
   if (!delivery) throw new Error('Expected the question delivery');
   runtime.messages.ports.attention.settle?.(delivery.attemptId, { outcome: 'accepted' });
-  runtime.messages.ports.attention.settle?.(delivery.attemptId, { outcome: 'uncertain' });
+  runtime.messages.ports.attention.settle?.(delivery.attemptId, { outcome: 'ended' });
   peer.receive({ type: 'session.input_transcript.delta', delta: 'Red', event_id: 'red-input' });
   peer.receive({ type: 'session.output_transcript.delta', delta: 'I will send red back.' });
   peer.receive({

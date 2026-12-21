@@ -7,28 +7,28 @@ import type {
   AttentionItem,
   LiveAdapter,
   LiveEvent,
-  PlaybackProgress,
 } from '@ovh/core/contracts';
 
 const failedResponses = ['failed', 'cancelled', 'incomplete'];
 
-/** Correlate all append acknowledgements with one durable delivery attempt. */
+/**
+ * Correlate append acknowledgements with durable delivery attempts. The model's acknowledgement is
+ * acceptance. A provider without acknowledgements accepts at the transport send.
+ */
 export class AttentionPlayback {
   private current: { id: string; others: string[]; pending: string | undefined } | undefined;
   private readonly scheduled = new Map<string, string[]>();
-  private readonly unread = new Map<string, { attempts: string[]; speech: number }>();
-  private speech = 0;
+  // Handed-off items that the model has not acknowledged yet, by envelope ID.
+  private readonly awaiting = new Map<string, string[]>();
   private answered = false;
   // Responses seen so far, and the first new one after the handoff: the answer to this item.
   private readonly seen = new Set<string>();
   private answerId: string | undefined;
-  private lastSpeechAt: number | undefined;
   private pendingStop: string[] | undefined;
   constructor(
     private readonly options: {
       attention: AttentionSignal;
       live: LiveAdapter;
-      now?: () => number;
       noticeInstructions?: string | undefined;
     },
   ) {}
@@ -43,7 +43,7 @@ export class AttentionPlayback {
       this.scheduled.set(item.envelope.id, [item.attemptId, ...others]);
     else {
       this.current = { id: item.attemptId, others, pending: item.envelope.id };
-      this.trackRead(item.envelope.id, [item.attemptId, ...others]);
+      this.awaiting.set(item.envelope.id, [item.attemptId, ...others]);
     }
     let queued = false;
     try {
@@ -55,9 +55,8 @@ export class AttentionPlayback {
     }
     if (!queued) {
       this.scheduled.delete(item.envelope.id);
-      this.unread.delete(item.envelope.id);
-      for (const id of [item.attemptId, ...others])
-        o.attention.settle?.(id, { outcome: 'uncertain' });
+      this.awaiting.delete(item.envelope.id);
+      for (const id of [item.attemptId, ...others]) o.attention.settle?.(id, { outcome: 'ended' });
     }
     return true;
   }
@@ -76,7 +75,7 @@ export class AttentionPlayback {
       event.type === 'transportRenewed' &&
       (event.phase === 'failed' || this.options.live.capabilities.resume !== 'supported')
     )
-      this.unread.clear();
+      this.awaiting.clear();
     this.observeSpeech(event);
     if (event.type === 'injectAck') this.acknowledge(event.id);
     if (event.type === 'injectSent') this.transportSent(event);
@@ -87,59 +86,28 @@ export class AttentionPlayback {
       this.ended();
     if (event.type === 'closed') this.disconnected();
     if (this.answerFailed(event)) this.release();
-    if (!this.current) return;
-    if (
-      event.type === 'deliveryEvidence' &&
-      event.attemptId === this.current.id &&
-      !this.current.others.length
-    ) {
-      this.settle({ outcome: 'attributed', evidence: event.evidence });
-    }
   }
   private transportSent(event: Extract<LiveEvent, { type: 'injectSent' }>): void {
     for (const id of event.ids) {
       const attempts = this.scheduled.get(id) ?? [];
       this.scheduled.delete(id);
-      if (attempts.length) this.trackRead(id, attempts);
       const [first, ...others] = attempts;
       if (first && event.mode === 'spoken') {
         this.current = { id: first, others, pending: undefined };
       }
       for (const attempt of attempts)
-        this.options.attention.settle?.(attempt, { outcome: 'transportAccepted' });
+        this.options.attention.settle?.(attempt, { outcome: 'accepted' });
     }
-  }
-  private trackRead(id: string, attempts: string[]): void {
-    this.unread.set(id, { attempts, speech: this.speech });
   }
   private acknowledge(id: string): void {
-    const attempts = this.unread.get(id)?.attempts;
-    this.unread.delete(id);
-    if (this.current?.pending === id) {
-      this.current.pending = undefined;
-      this.settle({ outcome: 'accepted' });
-    } else
-      for (const attempt of attempts ?? [])
-        this.options.attention.settle?.(attempt, { outcome: 'modelRead' });
+    const attempts = this.awaiting.get(id) ?? [];
+    this.awaiting.delete(id);
+    if (this.current?.pending === id) this.current.pending = undefined;
+    for (const attempt of attempts)
+      this.options.attention.settle?.(attempt, { outcome: 'accepted' });
   }
   private observeSpeech(event: LiveEvent): void {
-    if (event.type === 'outputEnded') this.lastSpeechAt = undefined;
-    if (!isSpeech(event)) return;
-    this.answered = true;
-    const now = this.options.now?.() ?? Date.now();
-    // GPT-Live has no speech-end event. Match its existing one-second quiet
-    // boundary, measured from the last fragment, never from the injection.
-    if (this.lastSpeechAt === undefined || now - this.lastSpeechAt >= 1000) this.speech++;
-    this.lastSpeechAt = now;
-    for (const [id, handoff] of this.unread) {
-      if (handoff.speech >= this.speech) continue;
-      this.unread.delete(id);
-      for (const attempt of handoff.attempts)
-        this.options.attention.settle?.(attempt, { outcome: 'modelRead' });
-    }
-  }
-  receipt(progress: PlaybackProgress): void {
-    this.settle({ outcome: 'played', progress });
+    if (isSpeech(event)) this.answered = true;
   }
   /**
    * A rejected command, or a failed or cancelled answer, ends the handoff at once. A late
@@ -173,10 +141,10 @@ export class AttentionPlayback {
   release(): void {
     const pending = [...this.scheduled.values()].flat();
     this.scheduled.clear();
-    for (const id of pending) this.options.attention.settle?.(id, { outcome: 'uncertain' });
+    for (const id of pending) this.options.attention.settle?.(id, { outcome: 'ended' });
     this.ended();
   }
-  /** The output of the handed-off item is over. An item that was never settled ends as uncertain. */
+  /** The output of the handed-off item is over. An accepted item counts as spoken. */
   ended(): void {
     const current = this.current;
     this.current = undefined;
@@ -184,14 +152,11 @@ export class AttentionPlayback {
     this.answerId = undefined;
     if (current)
       for (const id of [current.id, ...current.others])
-        this.options.attention.settle?.(id, { outcome: 'uncertain' });
+        this.options.attention.settle?.(id, { outcome: 'ended' });
   }
   disconnected(preserveRead = false): void {
     this.seen.clear();
-    if (!preserveRead) {
-      this.unread.clear();
-      this.lastSpeechAt = undefined;
-    }
+    if (!preserveRead) this.awaiting.clear();
     this.release();
   }
   interrupt(reason?: 'speech' | 'manual' | 'device'): void {
@@ -201,7 +166,9 @@ export class AttentionPlayback {
     if (current)
       for (const id of [current.id, ...current.others])
         this.options.attention.settle?.(id, {
-          outcome: reason === 'speech' ? 'uncertain' : 'interrupted',
+          outcome: 'interrupted',
+          // Unconfirmed speech may be noise: the item stays blocked in this call until confirmed.
+          ...(reason === 'speech' ? { spoken: true as const } : {}),
           ...(reason === 'manual' ? { interruptionReason: reason } : {}),
         });
   }
@@ -216,11 +183,6 @@ export class AttentionPlayback {
   }
   abandonInterruption(): void {
     this.pendingStop = undefined;
-  }
-  private settle(receipt: import('@ovh/core/contracts').DeliveryReceipt): void {
-    if (this.current)
-      for (const id of [this.current.id, ...this.current.others])
-        this.options.attention.settle?.(id, receipt);
   }
 }
 

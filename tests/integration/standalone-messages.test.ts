@@ -323,7 +323,7 @@ for (const kind of ['notify', 'ask'] as const) {
     runtime.attention.ready('pause');
     await Bun.sleep(850);
     expect(peer.received.map(({ text }) => text).join('')).toContain('Other update');
-    runtime.attention.settle(runtime.store.pendingDelivery(id)[0]!.id, { outcome: 'uncertain' });
+    runtime.attention.settle(runtime.store.pendingDelivery(id)[0]!.id, { outcome: 'ended' });
     await Bun.sleep(850);
     expect(peer.received).toHaveLength(1);
     expect(runtime.store.deliveryAttempts(id, message.id)).toHaveLength(0);

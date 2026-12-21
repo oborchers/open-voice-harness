@@ -35,7 +35,7 @@ function setup(instruction?: string) {
     });
     const delivery = f.delivery.take('pause')!;
     f.delivery.settle(delivery.attemptId, { outcome: 'accepted' });
-    f.delivery.settle(delivery.attemptId, { outcome: 'uncertain' });
+    f.delivery.settle(delivery.attemptId, { outcome: 'ended' });
     return question;
   }
   const say = (text = 'Red') =>
@@ -76,7 +76,7 @@ test('fake provider receives one correction after an unanswered turn, not an aut
     expect(f.injected).toHaveLength(1);
     expect(f.injected[0]?.mode).toBe('spoken');
     expect(f.injected[0]?.text).toContain('ask_answer');
-    expect(f.messages.get(question.message.id).message.state).toBe('uncertain');
+    expect(f.messages.get(question.message.id).message.state).toBe('accepted');
     expect(f.store.calls(f.sessionId)).toEqual([]);
     f.time.advance(10000);
     expect(f.injected).toHaveLength(1);
@@ -184,12 +184,12 @@ test('a replaced provider and unsupported injection never receive a correction',
   }
 });
 
-test('an accepted question with uncertain playback is reminded once per provider generation', () => {
+test('an accepted question is reminded once per provider generation', () => {
   const f = setup();
   try {
     const question = f.ask();
     expect(f.store.deliveryAttempts(f.sessionId, question.message.id)).toMatchObject([
-      { state: 'uncertain', data: { accepted: true } },
+      { state: 'accepted', data: { accepted: true, spoken: true } },
     ]);
     f.say();
     f.time.advance(5000);

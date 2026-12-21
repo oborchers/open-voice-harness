@@ -48,26 +48,11 @@ function itemId(id: string) {
   return parseId('msg', id);
 }
 
-function modelHandoffOf(data: Attempt['data'] | undefined) {
-  if (data?.accepted) return 'accepted';
-  if (data?.transportAccepted) return 'sent';
-}
-
-function delivery(
-  item: Message,
-  attempt: Attempt | undefined,
-): Pick<InboxNotice, 'delivery' | 'modelHandoff'> {
-  const state = attempt?.state ?? item.state;
-  if (item.state === 'heard' || state === 'heard') return { delivery: 'heard' };
-  if (item.state === 'context_accepted' || state === 'context_accepted')
-    return { delivery: 'context_accepted' };
-  const modelHandoff = modelHandoffOf(attempt?.data);
-  if (item.state === 'uncertain' || state === 'uncertain' || state === 'interrupted')
-    return { delivery: 'uncertain', ...(modelHandoff && { modelHandoff }) };
-  return {
-    delivery: modelHandoff ? 'handed_off' : 'queued',
-    ...(modelHandoff && { modelHandoff }),
-  };
+/** Queued, handed off to the model, or accepted by it. An interrupted attempt is queued again. */
+function delivery(item: Message, attempt: Attempt | undefined): Pick<InboxNotice, 'delivery'> {
+  if (item.state === 'accepted' || attempt?.state === 'accepted' || attempt?.data.accepted)
+    return { delivery: 'accepted' };
+  return { delivery: attempt?.state === 'pending' ? 'handed_off' : 'queued' };
 }
 
 /** The owner's optional view. Writes only owner preferences keyed by the original source and revision. */

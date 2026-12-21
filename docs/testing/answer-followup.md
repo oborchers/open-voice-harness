@@ -7,8 +7,7 @@ Only a successful tool result can support that confirmation.
 When a nonempty voice transcript arrives with an open back-channel question
 already accepted by the model, the server schedules one reminder five seconds
 after the last transcript fragment. A queued question without model acceptance
-is excluded. Uncertain playback with recorded model acceptance remains eligible,
-without claiming the user heard it. Each question gets at most one reminder per
+is excluded. An accepted question remains eligible without claiming the user heard it. Each question gets at most one reminder per
 provider generation.
 It checks that the original questions remain open and are not deferred or expired.
 The reminder includes their IDs and asks the model to check the user's actual

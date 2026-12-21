@@ -9,8 +9,7 @@ Detailed results remain in the transcript and available through `agent_result`.
 
 The durable call counter advances for `newStart` without a `resumeToken`.
 Browser reconnects and provider restarts preserve the call counter. Every
-attempt records its call generation. An interruption leaves delivery evidence
-separate from the outcome. A genuine return call keeps prior spoken notices
+attempt records its call generation. An interruption records its reason on the attempt. A genuine return call keeps prior spoken notices
 available for lookup. Confirmed speech and manual stops retain their durable
 suppression.
 
@@ -19,14 +18,12 @@ explanation enter a single-task spoken notice. A batch supplies total count and 
 outputs and prompts are excluded. The profile's `task_notice` instruction asks
 for one short sentence and details only on request. Existing open questions
 retain their question and options. Unanswered questions remain open and answerable through the existing answer
-tools. Confirmed deliveries, explicit stops and attempts with uncertain
-hearing in the current call are omitted from automatic voice state refreshes.
+tools. Accepted deliveries, explicit stops and attempts with the `spoken` mark
+in the current call are omitted from automatic voice state refreshes.
 The full durable records remain intact.
 
-Each batched message has its own durable attempt. All append acknowledgements
-must arrive before those attempts become accepted. No shared playback receipt
-can prove that every batched message was heard, so batched attribution remains
-unknown. `delivery.finished` and `delivery.suppressed`
+Each batched message has its own durable attempt. One acknowledgement of the
+shared append accepts every attempt of the batch. `delivery.finished` and `delivery.suppressed`
 explain the relevant transitions without logging the same exclusion every tick.
 
 ## Interruption evidence
@@ -68,7 +65,7 @@ bun run replay run tests/fixtures/replay/start-quiet.json
 The neutral fixture records eleven observations from the December 12, 2026
 13:15 owner test, inclusive source sequences 4848 through 7775. It retains
 readiness at 4854 and 7677, the two distinct attempts beginning at 4856 and 5049,
-their acceptance/uncertainty transitions and the first call's closure. Relative
+their acceptance and interruption transitions and the first call's closure. Relative
 timing and message/attempt indices come from the copied log. Names, original
 IDs, paths, output and audio are absent.
 

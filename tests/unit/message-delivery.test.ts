@@ -1,38 +1,11 @@
 import { expect, test } from 'bun:test';
 import { conversationId, MessageDelivery } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
-import type { Attempt, DeliveryEvidence, PlaybackProgress } from '@ovh/core/contracts';
+import type { Attempt } from '@ovh/core/contracts';
 import { messagesFixture } from './messages-fixture';
 import malformedInput from '../fixtures/malformed-announcement-input.json';
 
 const notice = { text: 'All tests passed', sender: 'worker', priority: 'pause' } as const;
-const proof: DeliveryEvidence = {
-  accepted: true,
-  attribution: 'observed',
-  endConfirmed: true,
-  deviceKnown: true,
-  uninterrupted: true,
-  segment: 7,
-  start: 0,
-  end: 100,
-  rendered: 100,
-};
-const progress = (): PlaybackProgress => ({
-  clientGen: 0,
-  providerGen: 0,
-  playbackEpoch: 0,
-  segment: 7,
-  received: 100,
-  rendered: 100,
-  discarded: 0,
-  missing: 0,
-  concealed: 0,
-  state: 'running',
-  status: 'uncertain',
-  positionConfidence: 'exact',
-  samplePosition: 100,
-  evidence: { attribution: 'observed', endConfirmed: true, deviceKnown: true, uninterrupted: true },
-});
 for (const timedOut of [false, true]) {
   test(`manual stop suppresses automatic redelivery durably, timeout=${timedOut}`, () => {
     const f = messagesFixture();
@@ -41,8 +14,11 @@ for (const timedOut of [false, true]) {
     if (timedOut) f.time.advance(15000);
     f.store.connect(f.sessionId, 'playback');
     f.delivery.settle(item.attemptId, { outcome: 'interrupted', interruptionReason: 'manual' });
-    expect(f.messages.get(view.message.id).message.state).toBe('uncertain');
-    expect(f.messages.get(view.message.id).attempts[0]!.state).toBe('interrupted');
+    expect(f.messages.get(view.message.id).message.state).toBe('queued');
+    expect(f.messages.get(view.message.id).attempts[0]).toMatchObject({
+      state: 'interrupted',
+      data: { interruptionReason: 'manual' },
+    });
     f.delivery.close();
     const restarted = new MessageDelivery(f.messages);
     expect(restarted.take('pause')).toBeUndefined();
@@ -100,11 +76,11 @@ test('resuming a deferred ask fences an older in-flight attempt and preserves it
     expect(returned).toBe(false);
     await f.messages.answer(id, 'Yes');
     expect(await stillWaiting).toMatchObject({ details: { answer: { text: 'Yes' } } });
-    f.delivery.settle(second.attemptId, { outcome: 'uncertain' });
+    f.delivery.settle(second.attemptId, { outcome: 'ended' });
     expect(f.messages.get(id)).toMatchObject({
       message: { state: 'answered' },
       details: { answer: { text: 'Yes' } },
-      attempts: [{ state: 'interrupted' }, { state: 'uncertain' }],
+      attempts: [{ state: 'interrupted' }, { state: 'interrupted', data: { spoken: true } }],
     });
   } finally {
     f.close();
@@ -134,7 +110,7 @@ test('expired deferred questions stay expired when the caller resumes other item
   }
 });
 
-test('heard requires accepted injection, observed complete content and all samples rendered by current client', () => {
+test('a spoken item is done when its output ends after the model accepted it', () => {
   const f = messagesFixture();
   const view = f.messages.notify(notice);
   expect(f.attention.take('silent')).toBeUndefined();
@@ -142,108 +118,92 @@ test('heard requires accepted injection, observed complete content and all sampl
   expect(item.envelope).toMatchObject({ source: 'worker', kind: 'notify' });
   expect(item.mode).toBe('spoken');
   expect(f.attention.take('now')).toBeUndefined();
-  f.attention.settle(item.attemptId, {
-    outcome: 'played',
-    progress: { ...progress(), rendered: 99 },
-  });
-  expect(f.messages.get(view.message.id).message.state).toBe('queued');
   f.attention.settle(item.attemptId, { outcome: 'accepted' });
-  f.attention.settle(item.attemptId, { outcome: 'attributed', evidence: proof });
-  f.attention.settle(item.attemptId, {
-    outcome: 'played',
-    progress: { ...progress(), clientGen: 1 },
-  });
+  // Acceptance alone leaves the output running: the attempt stays handed off.
   expect(f.messages.get(view.message.id).message.state).toBe('queued');
-  f.attention.settle(item.attemptId, { outcome: 'played', progress: progress() });
-  const heard = f.messages.get(view.message.id);
-  expect(heard.message.state).toBe('heard');
-  expect(heard.attempts[0]!.state).toBe('heard');
-  f.attention.settle(item.attemptId, { outcome: 'uncertain' });
-  expect(f.messages.get(view.message.id).message.state).toBe('heard');
+  expect(f.messages.get(view.message.id).attempts[0]).toMatchObject({
+    state: 'pending',
+    data: { accepted: true },
+  });
+  expect(f.attention.take('pause')).toBeUndefined();
+  f.attention.settle(item.attemptId, { outcome: 'ended' });
+  const done = f.messages.get(view.message.id);
+  expect(done.message.state).toBe('accepted');
+  expect(done.attempts[0]).toMatchObject({
+    state: 'accepted',
+    data: { accepted: true, spoken: true },
+  });
+  f.attention.settle(item.attemptId, { outcome: 'interrupted' });
+  expect(f.messages.get(view.message.id).message.state).toBe('accepted');
   expect(f.attention.take('pause')).toBeUndefined();
   f.close();
 });
-test('missing or partial evidence can never manufacture heard', () => {
-  for (const change of [
-    { attribution: 'estimated' },
-    { endConfirmed: false },
-    { uninterrupted: false },
-    { accepted: false },
-    { start: 110 },
-    { end: 0 },
-  ]) {
-    const f = messagesFixture();
-    const view = f.messages.notify(notice);
-    const item = f.delivery.take('pause')!;
-    f.delivery.settle(item.attemptId, { outcome: 'accepted' });
-    f.delivery.settle(item.attemptId, {
-      outcome: 'attributed',
-      evidence: { ...proof, ...change } as DeliveryEvidence,
-    });
-    f.delivery.settle(item.attemptId, { outcome: 'played', progress: progress() });
-    expect(f.messages.get(view.message.id).message.state).toBe('queued');
-    f.close();
-  }
-  for (const change of [
-    { segment: 8 },
-    { rendered: 99 },
-    { samplePosition: 99 },
-    { positionConfidence: 'estimated' },
-    { evidence: undefined },
-  ]) {
-    const f = messagesFixture();
-    const view = f.messages.notify(notice);
-    const item = f.delivery.take('pause')!;
-    f.delivery.settle(item.attemptId, { outcome: 'accepted' });
-    f.delivery.settle(item.attemptId, { outcome: 'attributed', evidence: proof });
-    f.delivery.settle(item.attemptId, {
-      outcome: 'played',
-      progress: { ...progress(), ...change } as PlaybackProgress,
-    });
-    expect(f.messages.get(view.message.id).message.state).toBe('queued');
-    f.close();
-  }
-});
-test('silent is never spoken and is context_accepted only after provider acknowledgement', () => {
+test('silent is never spoken and is accepted as soon as the model acknowledges it', () => {
   const f = messagesFixture();
   const view = f.messages.notify({ ...notice, priority: 'silent' });
   const item = f.delivery.take('silent')!;
   expect(item.mode).toBe('silent');
   expect(f.messages.get(view.message.id).message.state).toBe('queued');
   f.delivery.settle(item.attemptId, { outcome: 'accepted' });
-  expect(f.messages.get(view.message.id).message.state).toBe('context_accepted');
-  expect(f.messages.get(view.message.id).attempts[0]!.state).toBe('context_accepted');
+  expect(f.messages.get(view.message.id).message.state).toBe('accepted');
+  expect(f.messages.get(view.message.id).attempts[0]!.state).toBe('accepted');
   f.close();
 });
-test('interruption requeues but unknown hearing never retries automatically', () => {
+test('interruption of an accepted item requeues it once; an item the model never accepted is not repeated', () => {
   const f = messagesFixture();
   const view = f.messages.notify(notice);
   const first = f.delivery.take('pause')!;
+  f.delivery.settle(first.attemptId, { outcome: 'accepted' });
   f.delivery.settle(first.attemptId, { outcome: 'interrupted' });
   expect(f.messages.get(view.message.id).message.state).toBe('queued');
+  expect(f.messages.get(view.message.id).attempts[0]).toMatchObject({
+    state: 'interrupted',
+    data: { accepted: true },
+  });
   const second = f.delivery.take('pause')!;
-  f.delivery.settle(second.attemptId, { outcome: 'uncertain' });
-  expect(f.messages.get(view.message.id).message.state).toBe('uncertain');
+  f.delivery.settle(second.attemptId, { outcome: 'ended' });
+  expect(f.messages.get(view.message.id).message.state).toBe('queued');
+  expect(f.messages.get(view.message.id).attempts[1]).toMatchObject({
+    state: 'interrupted',
+    data: { spoken: true },
+  });
   expect(f.delivery.take('pause')).toBeUndefined();
   f.time.advance(15000);
-  expect(f.messages.get(view.message.id).message.state).toBe('uncertain');
   expect(f.delivery.take('pause')).toBeUndefined();
+  // A late acknowledgement in the same call shows that the model took it: it is done.
   f.delivery.settle(second.attemptId, { outcome: 'accepted' });
   expect(f.messages.get(view.message.id).attempts.map((a) => a.state)).toEqual([
     'interrupted',
-    'uncertain',
+    'accepted',
   ]);
+  expect(f.messages.get(view.message.id).message.state).toBe('accepted');
+  expect(f.delivery.take('pause')).toBeUndefined();
   f.close();
 });
-test('stale epochs requeue, unknown IDs do nothing and pending attempts recover after restart', () => {
+test('an unconfirmed speech interruption blocks a repeat until speech confirms it', () => {
   const f = messagesFixture();
   const view = f.messages.notify(notice);
   const item = f.delivery.take('pause')!;
-  f.store.connect(f.sessionId, 'playback');
-  f.delivery.settle(item.attemptId, { outcome: 'played', progress: progress() });
+  f.delivery.settle(item.attemptId, { outcome: 'accepted' });
+  f.delivery.settle(item.attemptId, { outcome: 'interrupted', spoken: true });
+  expect(f.delivery.take('pause')).toBeUndefined();
+  f.delivery.settle(item.attemptId, { outcome: 'interrupted', interruptionReason: 'speech' });
+  const attempt = f.messages.get(view.message.id).attempts[0]!;
+  expect(attempt).toMatchObject({ state: 'interrupted', data: { interruptionReason: 'speech' } });
+  expect(attempt.data.spoken).toBeUndefined();
+  expect(f.delivery.take('pause')).toBeDefined();
+  f.close();
+});
+test('a stale provider, unknown IDs and restart recovery leave no pending attempt', () => {
+  const f = messagesFixture();
+  const view = f.messages.notify(notice);
+  const item = f.delivery.take('pause')!;
+  f.store.connect(f.sessionId, 'provider');
+  f.delivery.settle(item.attemptId, { outcome: 'accepted' });
   expect(f.messages.get(view.message.id).attempts[0]!.state).toBe('interrupted');
+  expect(f.messages.get(view.message.id).message.state).toBe('queued');
   const next = f.delivery.take('pause')!;
-  f.delivery.settle(parseId('att', f.ids.next('att')), { outcome: 'uncertain' });
+  f.delivery.settle(parseId('att', f.ids.next('att')), { outcome: 'ended' });
   const other = f.store.create('/other');
   const foreign = {
     ...(f.store.record(next.attemptId) as Attempt),
@@ -251,32 +211,15 @@ test('stale epochs requeue, unknown IDs do nothing and pending attempts recover 
     sessionId: other.id,
   };
   f.store.putRecord(foreign);
-  f.delivery.settle(foreign.id, { outcome: 'uncertain' });
+  f.delivery.settle(foreign.id, { outcome: 'ended' });
   expect(f.store.record(foreign.id)!.state).toBe('pending');
   const restored = new MessageDelivery(f.messages);
-  expect(f.messages.get(view.message.id).attempts[1]!.state).toBe('uncertain');
+  expect(f.messages.get(view.message.id).attempts[1]).toMatchObject({
+    state: 'interrupted',
+    data: { spoken: true },
+  });
   restored.close();
   f.close();
-});
-test('player interruption and underrun never count as full delivery', () => {
-  for (const change of [
-    { status: 'interrupted' },
-    { discarded: 1 },
-    { missing: 1 },
-    { concealed: 1 },
-    { state: 'suspended' },
-  ]) {
-    const f = messagesFixture();
-    const view = f.messages.notify(notice);
-    const item = f.delivery.take('pause')!;
-    f.delivery.settle(item.attemptId, {
-      outcome: 'played',
-      progress: { ...progress(), ...change } as PlaybackProgress,
-    });
-    expect(['queued', 'uncertain']).toContain(f.messages.get(view.message.id).message.state);
-    expect(f.messages.get(view.message.id).attempts[0]!.state).not.toBe('heard');
-    f.close();
-  }
 });
 test('shared attention materializes backend questions and agent results without duplicating ask', async () => {
   const f = messagesFixture();
@@ -316,40 +259,19 @@ test('shared attention materializes backend questions and agent results without 
   expect(f.messages.list().filter((v) => v.details.originId === requestId)).toHaveLength(1);
   await f.messages.answer(question.message.id, 'answered while speaking');
   const attempt = f.messages.get(question.message.id).attempts.at(-1)!;
-  f.delivery.settle(attempt.id, { outcome: 'uncertain' });
+  f.delivery.settle(attempt.id, { outcome: 'ended' });
   expect(f.messages.get(question.message.id).message.state).toBe('answered');
   const backend = f.delivery.take('pause')!;
   f.delivery.settle(backend.attemptId, { outcome: 'accepted' });
-  f.delivery.settle(backend.attemptId, { outcome: 'attributed', evidence: proof });
-  f.delivery.settle(backend.attemptId, { outcome: 'played', progress: progress() });
+  f.delivery.settle(backend.attemptId, { outcome: 'ended' });
   const result = f.delivery.take('pause')!;
   f.delivery.settle(result.attemptId, { outcome: 'accepted' });
-  f.delivery.settle(result.attemptId, { outcome: 'attributed', evidence: proof });
-  f.delivery.settle(result.attemptId, { outcome: 'played', progress: progress() });
+  f.delivery.settle(result.attemptId, { outcome: 'ended' });
   expect(f.store.record(taskId)?.data).toMatchObject({ noticePending: false });
   expect(f.delivery.take('pause')).toBeUndefined();
   f.close();
 });
 
-test('delivery evidence may arrive in any order and may describe a later source interval', () => {
-  for (const order of [
-    ['accepted', 'attributed', 'played'],
-    ['played', 'attributed', 'accepted'],
-    ['played', 'accepted', 'attributed'],
-  ] as const) {
-    const f = messagesFixture();
-    const message = f.messages.notify(notice);
-    const item = f.delivery.take('pause')!;
-    for (const outcome of order)
-      f.delivery.settle(item.attemptId, {
-        outcome,
-        evidence: { ...proof, start: 100, end: 200 },
-        progress: { ...progress(), received: 200, rendered: 200, samplePosition: 200 },
-      });
-    expect(f.messages.get(message.message.id).message.state).toBe('heard');
-    f.close();
-  }
-});
 test('a backend question answered before announcement is never spoken again', async () => {
   const f = messagesFixture();
   const requestId = parseId('req', f.ids.next('req'));
@@ -428,8 +350,7 @@ test('approval questions retain options while task announcements contain only sh
     expect(entry.text).not.toContain('noticePending');
   }
   f.delivery.settle(first.attemptId, { outcome: 'accepted' });
-  f.delivery.settle(first.attemptId, { outcome: 'attributed', evidence: proof });
-  f.delivery.settle(first.attemptId, { outcome: 'played', progress: progress() });
+  f.delivery.settle(first.attemptId, { outcome: 'ended' });
   const second = f.delivery.take('pause')!;
   expect(JSON.parse(second.envelope.text)).toEqual({
     taskId,

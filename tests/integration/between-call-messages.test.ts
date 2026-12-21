@@ -72,7 +72,7 @@ function fixture(recovery = '', standalone = true) {
     const attempt = runtime.store.pendingDelivery(session)[0]!;
     expect(attempt.data.messageId).toBe(view.message.id);
     runtime.attention.settle(attempt.id, { outcome: 'accepted' });
-    runtime.attention.settle(attempt.id, { outcome: 'uncertain' });
+    runtime.attention.settle(attempt.id, { outcome: 'ended' });
   }
   return { runtime, session, target, principal, send, finish, setting, received, delivered };
 }

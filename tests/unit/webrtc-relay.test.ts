@@ -304,10 +304,9 @@ test('a silent call can reattach its sideband and resume its browser within the 
   f.done();
 });
 
-test('WebRTC durable attention receives relay receipts and finishes uncertain without content attribution', async () => {
+test('WebRTC durable attention is accepted by the model and finishes when the output ends', async () => {
   const attention: StateAttention = new StateAttention((): { count: number; summary: string } => ({
-    count:
-      messages?.list().filter((v) => ['queued', 'uncertain'].includes(v.message.state)).length ?? 0,
+    count: messages?.list().filter((v) => v.message.state === 'queued').length ?? 0,
     summary: '',
   }));
   const f = fixture({ idle: { policy: 'active' } }, attention);
@@ -358,11 +357,8 @@ test('WebRTC durable attention receives relay receipts and finishes uncertain wi
       },
     },
   });
-  expect(messages.get(message.message.id).attempts[0]!.data).toMatchObject({
-    accepted: true,
-    progress: { rendered: 100, status: 'uncertain' },
-  });
-  expect(messages.get(message.message.id).message.state).not.toBe('heard');
+  expect(messages.get(message.message.id).attempts[0]!.data).toMatchObject({ accepted: true });
+  expect(messages.get(message.message.id).message.state).toBe('queued');
   const media = (playing: boolean) =>
     f.relay.receive(
       c.link,
@@ -381,9 +377,9 @@ test('WebRTC durable attention receives relay receipts and finishes uncertain wi
   expect(messages.get(message.message.id).attempts[0]?.state).toBe('pending');
   media(false);
   const final = messages.get(message.message.id);
-  expect(final.message.state).toBe('uncertain');
+  expect(final.message.state).toBe('accepted');
   expect(final.attempts).toHaveLength(1);
-  expect(final.attempts.every((attempt) => attempt.state === 'uncertain')).toBe(true);
+  expect(final.attempts.every((attempt) => attempt.state === 'accepted')).toBe(true);
   delivery.close();
   messages.close();
   inputs.close();
