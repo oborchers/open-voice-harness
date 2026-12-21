@@ -302,6 +302,8 @@ test('conversation reads and mutations require browser authentication and same O
   const transcript = new TextDecoder().decode((await reader.read()).value);
   expect(transcript).toContain('conversation.transcript');
   expect(transcript).toContain('Selected transcript');
+  // The first message names the conversation in the list.
+  expect(await next()).toContain('conversations.changed');
   const foreign = f.store.create('/foreign');
   f.store.transcript(foreign.id, {
     role: 'user',

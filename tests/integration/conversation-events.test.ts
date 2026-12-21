@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from 'bun:test';
 import { conversationId } from '@ovh/core';
 import type { Event, SessionId } from '@ovh/core/contracts';
+import { httpApi } from '../../apps/web/platform/api';
 import { startTestRuntime } from '../fixtures/runtime';
 import { cleanup, workspace } from './mcp-helpers';
 
@@ -59,7 +60,7 @@ function browsers() {
     expect(await told(() => send(method, path, body, key))).toEqual([]);
     return result!;
   }
-  return { store, cwd, selected, send, told, once };
+  return { store, cwd, url: app.url, selected, send, told, once };
 }
 
 test('every list change reaches other browsers exactly once', async () => {
@@ -86,7 +87,7 @@ test('every list change reaches other browsers exactly once', async () => {
 });
 
 test('the opening title reaches the list without a title model', async () => {
-  const { store, selected, told } = browsers();
+  const { store, url, selected, told } = browsers();
   const id = selected();
   const say = (role: 'user' | 'assistant', text: string) => () =>
     store.transcript(id, { role, text, origin: 'typed', hearing: 'received' });
@@ -94,4 +95,8 @@ test('the opening title reaches the list without a title model', async () => {
   expect(await told(say('user', 'Plan the trip to Lisbon'))).toEqual(['conversations.changed']);
   expect(await told(say('assistant', 'Which week?'))).toEqual([]);
   expect(await told(say('user', 'The first one'))).toEqual([]);
+  // The heading reads that title by ID through the browser's adapter.
+  const api = httpApi(((path: string, init?: RequestInit) =>
+    fetch(new URL(path, url), init)) as typeof fetch);
+  expect((await api.conversation(conversationId(id))).title).toBe('Plan the trip to Lisbon');
 });
