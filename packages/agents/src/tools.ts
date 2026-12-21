@@ -18,8 +18,8 @@ import { agentDefinitions } from './generated/tools';
 import { answer } from './answer';
 import { status, type StatusPorts } from './status';
 
-import type { AgentToolService, FolderSelection } from './service';
-export type { AgentToolService } from './service';
+import type { AgentToolService, FolderSelection } from './status';
+export type { AgentToolService } from './status';
 function taskId(value: string) {
   return parseId('task', value);
 }

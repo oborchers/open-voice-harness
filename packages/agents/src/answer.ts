@@ -6,7 +6,7 @@ import type {
   TaskText,
   ToolExecutionContext,
 } from '@ovh/core/contracts';
-import type { AgentToolService } from './service';
+import type { AgentToolService } from './status';
 
 /** Ports behind `answer`. The message port is absent when back-channel messages are off. */
 export interface AnswerPorts {

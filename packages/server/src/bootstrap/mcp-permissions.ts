@@ -27,8 +27,7 @@ function granted(
     discover:
       (enabled?.includes('mcp_discover') ?? true) ? ('allowed' as const) : ('missing' as const),
     call: voice('mcp_call'),
-    result: voice('status', true),
-    tasks: voice('status', true),
+    status: voice('status', true),
   };
 }
 
@@ -50,8 +49,7 @@ export function mcpToolPermissions(
     return {
       call: pending(active.call, next.call),
       discover: pending(active.discover, next.discover),
-      result: pending(active.result, next.result),
-      tasks: pending(active.tasks, next.tasks),
+      status: pending(active.status, next.status),
       scope,
       locked: toolSettingsLocked(saved.config),
       ...(busy && { busy }),

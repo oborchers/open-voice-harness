@@ -194,9 +194,7 @@ export function mcpToolGrants(tools: NonNullable<CapabilityChange['tools']>): st
   return [
     ...(tools.mcp_discover ? ['mcp_discover', 'mcp_list'] : []),
     ...(tools.mcp_call ? ['mcp_call'] : []),
-    ...(tools.mcp_discover || tools.mcp_call || tools.mcp_tasks || tools.mcp_result
-      ? ['status']
-      : []),
+    ...(tools.mcp_discover || tools.mcp_call || tools.status ? ['status'] : []),
   ];
 }
 

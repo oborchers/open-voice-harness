@@ -271,7 +271,7 @@ extra=false
   const entries = await readPages(async (offset) => {
     const reply = await app.tools.invoke(
       'status',
-      statusArgs(task.taskId, { offset, length: 5000, view: 'acp' }),
+      statusArgs(task.taskId, { offset, view: 'acp' }),
     );
     return (JSON.parse(reply.text) as { result: Page }).result;
   });
@@ -316,7 +316,7 @@ async function readPages(read: (offset: number) => Promise<Page>) {
   while (offset !== null) {
     const page = await read(offset);
     expect(page.view).toBe('acp');
-    expect(page.output.length).toBeLessThanOrEqual(5000);
+    expect(page.output.length).toBeLessThanOrEqual(16000);
     output += page.output;
     offset = page.nextOffset;
     expect(++pages).toBeLessThan(30);

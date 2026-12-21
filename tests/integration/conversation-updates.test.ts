@@ -386,9 +386,9 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
       expect(
         await app.tool('notices', 'conversation_updates', { ...overview, view: 'notices' }),
       ).toMatchObject({ result: { items: [], nextOffset: null } });
-      expect(
-        await app.tool('report', 'status', statusArgs(taskId, { offset: 0, length: 2000 })),
-      ).toMatchObject({ result: { output: answer, state: 'completed' } });
+      expect(await app.tool('report', 'status', statusArgs(taskId))).toMatchObject({
+        result: { output: answer, state: 'completed' },
+      });
 
       const recap = 'The tests finished, and one question is still open.';
       const chunks = runtime.store.eventCount(a, 'playback.received');
@@ -466,9 +466,9 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
     expect(unclassified).toMatchObject({
       result: { since: null, results: { sinceCallEnd: {}, unclassified: { completed: 1 } } },
     });
-    expect(
-      await app.tool('early-report', 'status', statusArgs(early, { offset: 0, length: 2000 })),
-    ).toMatchObject({ result: { state: 'completed', output: answer } });
+    expect(await app.tool('early-report', 'status', statusArgs(early))).toMatchObject({
+      result: { state: 'completed', output: answer },
+    });
     const late = await submit('late', 2);
     first.ws.send(JSON.stringify({ type: 'finish' }));
     await first.closed;
@@ -638,9 +638,9 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
       ).toMatchObject({
         result: { items: [{ id: questionView.message.id }] },
       });
-      expect(
-        await app.tool('completed-task', 'status', statusArgs(taskId, { offset: 0, length: 2000 })),
-      ).toMatchObject({ result: { output: answer, state: 'completed' } });
+      expect(await app.tool('completed-task', 'status', statusArgs(taskId))).toMatchObject({
+        result: { output: answer, state: 'completed' },
+      });
       await send({ runtime: app.runtime, token: second }, 'cancel', {
         message_id: independent.message.id,
       });
@@ -1388,7 +1388,7 @@ for (const channel of ['gpt-live', 'gemini-live', 'text'] as const) {
       period: 'earlier',
       title: 'ask_session',
     });
-    const agent = await read('status', statusArgs(wanted, { offset: 0, length: 2000 }));
+    const agent = await read('status', statusArgs(wanted));
     expect(agent).toMatchObject({ result: { taskId: wanted, state: 'completed', output: answer } });
     const remote = await read('status', statusArgs(callId));
     const result = remote.result as { task: { callId: string }; result: { output: string } };

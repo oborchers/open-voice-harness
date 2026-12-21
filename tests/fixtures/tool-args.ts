@@ -2,7 +2,7 @@ import type { JsonValue } from '@ovh/core/contracts';
 
 /** Complete input of the `status` tool. Every field is required, null when unused. */
 export function statusArgs(id: string | null, extra: Record<string, JsonValue> = {}): Record<string, JsonValue> {
-  return { id, view: null, offset: null, length: null, topic: null, cursor: null, ...extra };
+  return { id, view: null, offset: null, topic: null, cursor: null, ...extra };
 }
 
 /** Complete input of the `answer` tool. Every field is required, null when unused. */

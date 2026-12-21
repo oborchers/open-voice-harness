@@ -16025,7 +16025,6 @@
           },
           "view": {
             "enum": [
-              "open",
               "unread",
               "history",
               "notices",
@@ -16033,7 +16032,7 @@
               "acp",
               null
             ],
-            "description": "Without id: open (null) lists everything open, unread lists only unread items of other conversations, history, notices and notice_history read the project inbox. With a task id: acp reads the full ACP session stream."
+            "description": "Without id: null lists everything open, unread lists only unread items of other conversations, history, notices and notice_history read the project inbox. With a task id: acp reads the full ACP session stream."
           },
           "offset": {
             "type": [
@@ -16043,14 +16042,6 @@
             "minimum": 0,
             "maximum": 9007199254740991,
             "description": "Start of the page: list position without id, character position of the text with id. Null starts at zero."
-          },
-          "length": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "minimum": 1,
-            "description": "Page length in characters of a task result, null uses 16000."
           },
           "topic": {
             "type": [
@@ -16111,7 +16102,6 @@
           "id",
           "view",
           "offset",
-          "length",
           "topic",
           "cursor"
         ]
@@ -20374,10 +20364,7 @@
               "mcp_call": {
                 "const": true
               },
-              "mcp_result": {
-                "const": true
-              },
-              "mcp_tasks": {
+              "status": {
                 "const": true
               },
               "web_fetch": {
@@ -22743,15 +22730,7 @@
               "unavailable"
             ]
           },
-          "result": {
-            "enum": [
-              "allowed",
-              "missing",
-              "pending",
-              "unavailable"
-            ]
-          },
-          "tasks": {
+          "status": {
             "enum": [
               "allowed",
               "missing",
@@ -22775,8 +22754,7 @@
         "required": [
           "discover",
           "call",
-          "result",
-          "tasks",
+          "status",
           "scope",
           "locked"
         ]

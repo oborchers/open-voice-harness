@@ -1,5 +1,8 @@
 import { InputError, parseId, textPage } from '@ovh/core/contracts';
 import type {
+  AgentAcceptance,
+  AgentTaskPage,
+  TaskText,
   AgentResult,
   ConversationUpdatesInput,
   InboxReadInput,
@@ -10,7 +13,29 @@ import type {
   ToolExecutionContext,
 } from '@ovh/core/contracts';
 import { object } from './rpc';
-import type { AgentToolService } from './service';
+
+export type FolderSelection = { resumeTaskId?: TaskId; workingFolder?: string };
+
+/** Structural service port keeps adapters independent of core implementation. */
+export interface AgentToolService {
+  list(): JsonValue;
+  tasks(offset?: number, forModel?: boolean): Promise<AgentTaskPage>;
+  requestCancel(taskId: TaskId): Promise<JsonValue>;
+  start(name: string): Promise<JsonValue>;
+  submit(
+    name: string,
+    prompt: TaskText,
+    key: string,
+    attachments?: import('@ovh/core/contracts').AttachmentId[],
+    options?: FolderSelection & { voiceCallId?: string },
+  ): AgentAcceptance;
+  status(taskId: TaskId, forModel?: boolean): Promise<AgentResult>;
+  canSteer(result: Pick<AgentResult, 'taskId' | 'state'>): boolean;
+  fetchResult(taskId: TaskId, forModel?: boolean): Promise<AgentResult>;
+  acpResult(taskId: TaskId, offset?: number, length?: number): JsonValue;
+  cancel(taskId: TaskId): Promise<'requested'>;
+  steer(taskId: TaskId, prompt: TaskText, voiceCallId?: string): Promise<void>;
+}
 
 /** Ports behind `status`. Each is absent when its source is not configured. */
 export interface StatusPorts {
@@ -20,6 +45,8 @@ export interface StatusPorts {
   inbox?: { read(input: InboxReadInput, context?: ToolExecutionContext): JsonValue };
   mcp?: { open(offset: number): JsonValue; read(id: string, offset: number): JsonValue };
 }
+
+const pageLength = 16000;
 
 const inboxViews = {
   open: 'recap',
@@ -114,14 +141,13 @@ async function taskDetail(
   offset: number,
 ): Promise<JsonValue> {
   const result = await ports.agents.status(id, true);
-  const length = Math.min(input.length ?? 16000, 16000);
   if (input.view === 'acp')
-    return { ...resultData(result), ...object(ports.agents.acpResult(id, offset, length)) };
+    return { ...resultData(result), ...object(ports.agents.acpResult(id, offset, pageLength)) };
   return {
     ...resultData(result),
     canSteer: ports.agents.canSteer(result),
     ...taskRequests(ports.pending?.() ?? [], id),
-    ...resultPage(result, offset, length),
+    ...resultPage(result, offset, pageLength),
   };
 }
 

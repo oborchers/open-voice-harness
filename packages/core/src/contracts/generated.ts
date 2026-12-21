@@ -3484,17 +3484,13 @@ export interface StatusInput {
    */
   id: string | null;
   /**
-   * Without id: open (null) lists everything open, unread lists only unread items of other conversations, history, notices and notice_history read the project inbox. With a task id: acp reads the full ACP session stream.
+   * Without id: null lists everything open, unread lists only unread items of other conversations, history, notices and notice_history read the project inbox. With a task id: acp reads the full ACP session stream.
    */
-  view: "open" | "unread" | "history" | "notices" | "notice_history" | "acp" | null;
+  view: "unread" | "history" | "notices" | "notice_history" | "acp" | null;
   /**
    * Start of the page: list position without id, character position of the text with id. Null starts at zero.
    */
   offset: number | null;
-  /**
-   * Page length in characters of a task result, null uses 16000.
-   */
-  length: number | null;
   /**
    * Optional notice topic filter for notices, such as location. Null discovers all notices.
    */
@@ -5277,8 +5273,7 @@ export interface CapabilityChange {
     skill_load?: boolean;
     mcp_discover?: true;
     mcp_call?: true;
-    mcp_result?: true;
-    mcp_tasks?: true;
+    status?: true;
     web_fetch?: boolean;
     write?: boolean;
     edit?: boolean;
@@ -6095,8 +6090,7 @@ export interface McpSettings {
 export interface McpToolPermissions {
   discover: "allowed" | "missing" | "pending";
   call: "allowed" | "missing" | "pending" | "unavailable";
-  result: "allowed" | "missing" | "pending" | "unavailable";
-  tasks: "allowed" | "missing" | "pending" | "unavailable";
+  status: "allowed" | "missing" | "pending" | "unavailable";
   scope: "working-folder" | "profile";
   locked: boolean;
   busy?: string;

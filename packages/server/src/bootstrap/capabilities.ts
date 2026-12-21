@@ -18,7 +18,7 @@ import { codingAgents } from './coding-agents';
 import { RuntimeLost } from './active-runtime';
 import { CapabilityConflict, type CapabilityControl } from '../ingress/capabilities';
 import { findProgram, newToken, writeLayer } from '../platform/runtime';
-import { configuration, type LaunchOptions } from './configuration';
+import { configuration, unlockHeader, type LaunchOptions } from './configuration';
 import { updateWorkspaceSettings } from './workspace-settings';
 import type { LiveRegistry } from './live-registry';
 import {
@@ -50,12 +50,6 @@ export interface CapabilityOptions {
   mcpUrl(): string;
   hasProgram?: ((name: string) => boolean) | undefined;
 }
-
-const header = `# Written by Open Voice Harness from Settings.
-# This layer is applied on top of profile.toml in the same folder: its values win,
-# lists replace and tables merge. Edit it freely, or delete it to undo every choice.
-
-`;
 
 function higher(config: EffectiveConfig, prefix: string): boolean {
   return Object.entries(config.origins).some(
@@ -209,12 +203,7 @@ function tookEffect(profile: Profile, change: CapabilityChange): boolean {
   const same = (entries: object | undefined, actual: (name: string) => boolean) =>
     Object.entries(entries ?? {}).every(([name, on]) => actual(name) === on);
   return (
-    same(
-      change.tools,
-      (name) =>
-        enabled?.includes(name === 'mcp_result' || name === 'mcp_tasks' ? 'status' : name) ??
-        true,
-    ) &&
+    same(change.tools, (name) => enabled?.includes(name) ?? true) &&
     mcpToolGrants(change.tools ?? {}).every((name) => enabled?.includes(name) ?? true) &&
     same(change.agents, (name) => Boolean(profile.agents?.[name])) &&
     same(change.handWork, (name) => profile.agent_jobs?.agents?.includes(name) ?? false) &&
@@ -252,7 +241,7 @@ function save(options: CapabilityOptions, change: LayerChange): void {
     updateWorkspaceSettings(workspace.path, (settings) => {
       settings.layers.unlock = layer;
     });
-  else writeLayer(unlock.path, layer, header);
+  else writeLayer(unlock.path, layer, unlockHeader);
 }
 
 function changeToken(tokens: Tokens, change: CodingAgentTokenChange): string | undefined {

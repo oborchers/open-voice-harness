@@ -8,8 +8,7 @@ type Grants = NonNullable<CapabilityChange['tools']>;
 const permissionLabels = {
   discover: 'Discover and reload catalogs',
   call: 'Call discovered tools',
-  result: 'Read further result pages',
-  tasks: 'Read tool task status and outcomes',
+  status: 'Read tool task status, outcomes and further result pages',
 } as const;
 const permissionText = {
   allowed: 'Allowed',
@@ -18,16 +17,11 @@ const permissionText = {
   unavailable: 'Unavailable on this voice route',
 };
 
-function additions(
-  { discover, call, result, tasks }: McpToolPermissions,
-  includeCalls: boolean,
-): Grants {
+function additions({ discover, call, status }: McpToolPermissions, includeCalls: boolean): Grants {
   return {
     ...(discover === 'missing' && { mcp_discover: true }),
     ...(call === 'missing' && includeCalls && { mcp_call: true }),
-    ...(result === 'missing' &&
-      (discover === 'allowed' || call === 'allowed') && { mcp_result: true }),
-    ...(tasks === 'missing' && call === 'allowed' && { mcp_tasks: true }),
+    ...(status === 'missing' && (discover === 'allowed' || call === 'allowed') && { status: true }),
   };
 }
 
@@ -70,8 +64,8 @@ export function McpPermissions({
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const change = usePermissionSave(api, refresh);
-  const { discover, call, result, tasks, locked, busy } = permissions;
-  const pending = [discover, call, result, tasks].includes('pending');
+  const { discover, call, status, locked, busy } = permissions;
+  const pending = [discover, call, status].includes('pending');
   const missing = Object.keys(additions(permissions, true));
   return (
     <section
@@ -211,7 +205,7 @@ function GrantSummary({
   includeCalls: boolean;
   setIncludeCalls: (value: boolean) => void;
 }) {
-  const { mcp_discover: discovery, mcp_call: calls, mcp_result: result, mcp_tasks: tasks } = tools;
+  const { mcp_discover: discovery, mcp_call: calls, status } = tools;
   return (
     <>
       {discovery && <p>Allow seeing selected servers and loading their tool lists.</p>}
@@ -228,10 +222,9 @@ function GrantSummary({
         ) : (
           <p>Allow calling discovered tools.</p>
         ))}
-      {(result || discovery || calls) && (
-        <p>Allow reading further pages of long catalogs and tool results.</p>
+      {(status || discovery || calls) && (
+        <p>Allow reading tool task status, outcomes and further pages of long results.</p>
       )}
-      {(tasks || calls) && <p>Allow reading tool task status and outcomes.</p>}
     </>
   );
 }

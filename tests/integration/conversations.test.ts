@@ -474,10 +474,7 @@ test('agent work and its result stay with the original conversation across voice
     await resumed.ready;
     const input = f.lives.get(id)!.inputs.at(-1)!;
     expect(JSON.stringify(input)).not.toContain('Migration check passed');
-    const lookup = await f.runtime.tools.invoke(
-      'status',
-      statusArgs(acceptance.result.taskId, { offset: 0, length: 2000 }),
-    );
+    const lookup = await f.runtime.tools.invoke('status', statusArgs(acceptance.result.taskId));
     expect(JSON.parse(lookup.text)).toMatchObject({
       status: 'succeeded',
       result: { output: 'Migration check passed. Keep PostgreSQL.' },

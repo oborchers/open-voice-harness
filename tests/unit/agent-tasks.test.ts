@@ -915,21 +915,15 @@ test('voice status is compact and active-first while canonical records and MCP r
       offset = page.nextOffset;
     } while (offset !== null);
     expect(restoredReport).toBe('result'.repeat(40000) + 'a😀z');
-    const emoji = (await handlers.get('status')!(
-      statusArgs(taskId, { offset: 240000, length: 2 }),
-    )) as { output: string; nextOffset: number };
-    expect(emoji).toMatchObject({ output: 'a', nextOffset: 240001 });
-    const aligned = (await handlers.get('status')!(
-      statusArgs(taskId, { offset: 240002, length: 2 }),
-    )) as { output: string; nextOffset: number };
-    expect(aligned).toMatchObject({ output: '😀', nextOffset: 240003 });
-    const single = (await handlers.get('status')!(
-      statusArgs(taskId, { offset: 240001, length: 1 }),
-    )) as { output: string; nextOffset: number };
-    expect(single).toMatchObject({ output: '😀', nextOffset: 240003 });
-    const short = (await handlers.get('status')!(
-      statusArgs(taskId, { offset: 240004, length: 10 }),
-    )) as { output: string; nextOffset: number | null };
+    const tail = (await handlers.get('status')!(statusArgs(taskId, { offset: 240000 }))) as {
+      output: string;
+      nextOffset: number | null;
+    };
+    expect(tail).toMatchObject({ output: 'a😀z', nextOffset: null });
+    const short = (await handlers.get('status')!(statusArgs(taskId, { offset: 240004 }))) as {
+      output: string;
+      nextOffset: number | null;
+    };
     expect(short).toMatchObject({ output: '', nextOffset: null });
     const messages = new Messages({
       store: s.store,

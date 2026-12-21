@@ -229,7 +229,7 @@ function mcpSettingsApi(url: () => string) {
     reload: (server: string) => request('mcp/reload-tools', 'POST', { server }),
     save: (server: string, address: string) =>
       request('mcp/connection', 'PUT', { server, url: address }),
-    grant: (tools: { mcp_discover?: true; mcp_call?: true; mcp_result?: true; mcp_tasks?: true }) =>
+    grant: (tools: { mcp_discover?: true; mcp_call?: true; status?: true }) =>
       request('capabilities', 'PUT', { tools }),
   };
 }
@@ -394,8 +394,7 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
     expect((await api.list()).permissions).toMatchObject({
       discover: 'allowed',
       call: 'allowed',
-      result: 'missing',
-      tasks: 'missing',
+      status: 'missing',
     });
     expect(readFileSync(unlock, 'utf8')).toBe(previous);
     expect((await api.reload('legacy')).status).toBe(200);
@@ -410,15 +409,15 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
     expect(page.nextOffset).toBeGreaterThan(0);
     const continuation = statusArgs(page.resultId, { offset: page.nextOffset });
     expect((await f.invoke('no-reader', 'status', continuation)).status).not.toBe('succeeded');
-    expect(await (await api.grant({ mcp_result: true, mcp_tasks: true })).json()).toMatchObject({
+    expect(await (await api.grant({ status: true })).json()).toMatchObject({
       pending: true,
     });
-    expect((await api.list()).permissions).toMatchObject({ result: 'pending', tasks: 'pending' });
+    expect((await api.list()).permissions).toMatchObject({ status: 'pending' });
     await finishCall(first);
     expect(await (await api.request('capabilities/apply', 'POST', {})).json()).toMatchObject({
       pending: false,
     });
-    expect((await api.list()).permissions).toMatchObject({ result: 'allowed', tasks: 'allowed' });
+    expect((await api.list()).permissions).toMatchObject({ status: 'allowed' });
     expect(app.messages.ports.sessionId).toBe(owner);
     expect(app.config.values.profile.tools?.enabled).toEqual([
       'skills_list',
@@ -450,11 +449,10 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
     app = f.restart();
     expect((await api.list()).permissions).toMatchObject({
       call: 'allowed',
-      result: 'missing',
-      tasks: 'missing',
+      status: 'missing',
       locked: true,
     });
-    expect((await api.grant({ mcp_result: true, mcp_tasks: true })).status).toBe(409);
+    expect((await api.grant({ status: true })).status).toBe(409);
   });
 }
 
