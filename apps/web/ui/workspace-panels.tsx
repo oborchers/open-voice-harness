@@ -14,7 +14,7 @@ import { useConversationSearch } from './conversation-search';
 import { useConversationFolders } from './conversation-folders';
 import { useMedia, usePreference, type Ports } from './hooks';
 import type { Workspace } from './workspace';
-import type { useInboxStatus } from './use-inbox-status';
+import type { useInboxStatus } from './inbox-queries';
 
 /** The areas beside the conversation. One is open at a time; Tasks is the default. */
 export type Area = 'inbox' | 'files' | 'usage';
