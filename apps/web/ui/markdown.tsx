@@ -35,11 +35,32 @@ function ScrollTable({ node: _node, ...props }: ComponentProps<'table'> & ExtraP
 }
 export const markdownComponents = { a: SafeLink, img: NoImage, table: ScrollTable };
 
-/** Stored external text, formatted like an answer in the transcript. */
+interface MdastNode {
+  type: string;
+  value?: string;
+  children?: MdastNode[];
+}
+function breakLines(node: MdastNode): void {
+  if (!node.children) return;
+  node.children = node.children.flatMap((child) => {
+    breakLines(child);
+    if (child.type !== 'text') return [child];
+    return child
+      .value!.split('\n')
+      .flatMap((value, line) => [...(line ? [{ type: 'break' }] : []), { type: 'text', value }]);
+  });
+}
+/** Senders write stored texts as plain lines, so a single line break stays one. */
+function lineBreaks() {
+  return (tree: MdastNode) => breakLines(tree);
+}
+const storedPlugins = [...markdownPlugins, lineBreaks];
+
+/** Stored external text, formatted like an answer in the transcript, with its line breaks. */
 export function Markdown({ text, className }: { text: string; className?: string }) {
   return (
     <div className={cn('markdown', className)}>
-      <ReactMarkdown remarkPlugins={markdownPlugins} components={markdownComponents}>
+      <ReactMarkdown remarkPlugins={storedPlugins} components={markdownComponents}>
         {text}
       </ReactMarkdown>
     </div>
@@ -69,6 +90,6 @@ export function isPlainText(text: string): boolean {
   return (
     !rest.length &&
     first.type === 'paragraph' &&
-    first.children.every(({ type }) => type === 'text')
+    first.children.every((node) => node.type === 'text' && !node.value.includes('\n'))
   );
 }

@@ -185,6 +185,26 @@ test('inbox details do not repeat a short plain text', async () => {
   expect(details.textContent).not.toContain('Borken');
 });
 
+test('inbox details keep the single line breaks of a plain text', async () => {
+  const text = 'Build passed\nDeploy waits';
+  const { details } = await openNotice(text, [text]);
+  expect(found('.markdown p', details).querySelectorAll('br')).toHaveLength(1);
+});
+
+test('line breaks in a stored list add no space between its items', async () => {
+  const text = '- first\n  continued\n\n- second\n  - nested';
+  const { details } = await openNotice('list', [text]);
+  expect(found('.markdown', details).querySelectorAll('br')).toHaveLength(1);
+});
+
+test('the transcript keeps the Markdown rule for single line breaks', async () => {
+  const app = fakes();
+  await render(app);
+  await press('Start conversation');
+  await push(() => app.events().event(spoken(entry(1, 3, 'assistant', 'one\ntwo'))));
+  expect(found('[role=log] .markdown').querySelector('br')).toBeNull();
+});
+
 test('running task output is formatted like the transcript', async () => {
   const app = fakes();
   await render(app);
