@@ -110,6 +110,33 @@ test('a repeated request leaves a later change of another browser alone', async 
   }
 });
 
+test('a request without an effect reports nothing, with a new key or none', async () => {
+  const { store, cwd, url, send, told } = browsers();
+  const id = conversationId(store.conversations.selected(cwd)!);
+  const folder = (await send('POST', '/folders', { name: 'Work' })).id;
+  const changes: [string, string, unknown][] = [
+    ['PATCH', `/${id}/organization`, { pinned: true }],
+    ['PUT', `/${id}/folder`, { folderId: folder }],
+    ['PATCH', `/${id}`, { title: 'Travel plans' }],
+    ['PATCH', `/folders/${folder}`, { name: 'Trips' }],
+  ];
+  for (const [method, path, body] of changes) {
+    await send(method, path, body);
+    expect(await told(() => send(method, path, body))).toEqual([]);
+    // A client without a key is still accepted.
+    const bare = await fetch(new URL('/v1/conversations' + path, url), {
+      method,
+      body: JSON.stringify(body),
+    });
+    expect(bare.status).toBe(200);
+  }
+  const unknown = await fetch(new URL(`/v1/conversations/folders/${folder}`, url), {
+    method: 'PUT',
+    headers: { 'Idempotency-Key': 'unknown' },
+  });
+  expect(unknown.status).toBe(404);
+});
+
 test('the opening title reaches the list without a title model', async () => {
   const { store, url, selected, told } = browsers();
   const id = selected();
