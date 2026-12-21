@@ -1,0 +1,237 @@
+import { expect, test } from 'bun:test';
+import { externalEnvelope } from '@ovh/core';
+import type { ExternalEnvelope, ProfileText } from '@ovh/core/contracts';
+import { parseId } from '@ovh/core/contracts';
+import { FakeLive } from '@ovh/live';
+import { AttentionPlayback } from '../../packages/server/src/ingress/attention-playback';
+import { VoiceIdle } from '../../packages/server/src/ingress/voice-idle';
+import { VoiceTaskResults } from '../../packages/server/src/ingress/voice-task-results';
+import { effectiveConfig } from '@ovh/core';
+import { messagesFixture } from './messages-fixture';
+
+const answer = 'Use the debug build, then restart.';
+
+function setup() {
+  const f = messagesFixture();
+  const live = new FakeLive();
+  const injected: { text: string; mode: string }[] = [];
+  live.inject = (envelope: ExternalEnvelope | ProfileText, mode) => {
+    injected.push({ text: JSON.stringify(envelope), mode });
+    return true;
+  };
+  const results = new VoiceTaskResults({ store: f.store, sessionId: f.sessionId, live });
+  const claim = () =>
+    f.store.voice.claim(
+      f.sessionId,
+      { token: 'call', newStart: true },
+      { hash: (value: string) => value },
+    );
+  let sequence = 0;
+  /** A Task result as RemoteMcpTasks writes it: one message with the full text in its transcript. */
+  function result(text = answer) {
+    const callId = parseId('call', `call_0000000000000000000000000${++sequence}`);
+    f.store.putRecord({
+      id: callId,
+      sessionId: f.sessionId,
+      state: 'succeeded',
+      data: { scope: 'live:provider', providerGen: 1, name: 'mcp_call', startedAt: f.clock.now() },
+    });
+    f.messages.toolResult(
+      'sessions',
+      externalEnvelope(f.store, f.sessionId, {
+        id: callId,
+        kind: 'tool_result',
+        source: 'mcp:sessions/ask_session',
+        time: f.clock.now(),
+        text,
+      }),
+      { kind: 'task_reply', callId, source: 'sessions', tool: 'ask_session', state: 'completed' },
+    );
+    return callId;
+  }
+  return {
+    ...f,
+    live,
+    results,
+    injected,
+    claim,
+    result,
+    done() {
+      results.close();
+      f.delivery.close();
+      f.close();
+    },
+  };
+}
+
+test('a result of the running call reaches the context once, the announcement only points to it', async () => {
+  const f = setup();
+  try {
+    f.claim();
+    f.time.advance(10);
+    f.results.start();
+    f.result();
+    await Promise.resolve();
+    const attempt = f.delivery.take('pause');
+    expect(attempt).toBeDefined();
+    const spoken = JSON.stringify(attempt?.envelope);
+    expect(spoken).not.toContain('debug build');
+    expect(spoken).toContain('sessions');
+    const all = [...f.injected.map(({ text }) => text), spoken];
+    expect(all.filter((text) => text.includes('debug build'))).toHaveLength(1);
+    expect(f.injected.filter(({ mode }) => mode === 'silent')).toHaveLength(1);
+    // The full text stays in the transcript, where inbox and conversation read it.
+    expect(f.store.snapshot(f.sessionId).messages).toHaveLength(1);
+    expect(
+      f.store.conversations.since(f.sessionId, 0).filter((entry) => entry.text === answer),
+    ).toHaveLength(1);
+  } finally {
+    f.done();
+  }
+});
+
+function spokenWith(accept: boolean | 'unsupported') {
+  const f = setup();
+  if (accept === 'unsupported')
+    Object.defineProperty(f.live, 'capabilities', {
+      value: { ...f.live.capabilities, contextInjection: 'unsupported' },
+    });
+  else f.live.inject = () => accept;
+  f.claim();
+  f.time.advance(10);
+  f.results.start();
+  f.result();
+  return f;
+}
+
+test('without silent context support the announcement keeps the full text', async () => {
+  const f = spokenWith('unsupported');
+  try {
+    await Promise.resolve();
+    expect(JSON.stringify(f.delivery.take('pause')?.envelope)).toContain('debug build');
+  } finally {
+    f.done();
+  }
+});
+
+test('while the silent injection is rejected the announcement keeps the full text', async () => {
+  const f = spokenWith(false);
+  try {
+    await Promise.resolve();
+    expect(JSON.stringify(f.delivery.take('pause')?.envelope)).toContain('debug build');
+  } finally {
+    f.done();
+  }
+});
+
+test('a new provider connection without the context speaks the full text again', async () => {
+  const f = spokenWith(true);
+  try {
+    await Promise.resolve();
+    f.store.connect(f.sessionId, 'provider', 'audio');
+    expect(JSON.stringify(f.delivery.take('pause')?.envelope)).toContain('debug build');
+  } finally {
+    f.done();
+  }
+});
+
+test('after hangup the message keeps the full text and the inbox text', () => {
+  const f = setup();
+  try {
+    f.claim();
+    f.time.advance(10);
+    f.store.voice.endCall(f.sessionId);
+    f.result();
+    expect(f.messages.list('queued')[0]?.details.text).toBe(answer);
+    expect(JSON.stringify(f.delivery.take('pause')?.envelope)).toContain('debug build');
+  } finally {
+    f.done();
+  }
+});
+
+function idle() {
+  const f = setup();
+  f.claim();
+  f.time.advance(10);
+  const profile = effectiveConfig([], false).values.profile;
+  const voice = new VoiceIdle({
+    store: f.store,
+    id: f.sessionId,
+    live: f.live,
+    profile,
+    scheduler: f.scheduler,
+    attention: f.attention,
+    state: () => ({ ready: true, active: true, away: false, started: true }),
+    closeProvider() {},
+    openProvider() {},
+    signal() {},
+  });
+  voice.start();
+  const states = () => f.store.pendingDelivery(f.sessionId).map(({ state }) => state);
+  return {
+    ...f,
+    voice,
+    states,
+    done() {
+      voice.dispose();
+      f.done();
+    },
+  };
+}
+
+test('the queue never hangs: with no receipt at all the pause ends the open attempt, without a deadline', () => {
+  const f = idle();
+  try {
+    f.result('first');
+    f.time.advance(600);
+    expect(f.states()).toEqual(['pending']);
+    f.time.advance(1000);
+    expect(f.states()).toEqual([]);
+    f.result('second');
+    f.time.advance(1500);
+    expect(f.messages.list('open')[0]?.message.state).toBe('uncertain');
+    expect(f.states()).toEqual([]);
+  } finally {
+    f.done();
+  }
+});
+
+test('output that is running holds the queue, however long, and its end releases it', () => {
+  const f = idle();
+  try {
+    f.result('first');
+    f.time.advance(600);
+    expect(f.states()).toEqual(['pending']);
+    f.voice.output();
+    for (let i = 0; i < 20; i++) {
+      f.time.advance(10000);
+      f.voice.output();
+    }
+    expect(f.states()).toEqual(['pending']);
+    f.voice.playback({ type: 'media_output', playing: false } as never);
+    f.time.advance(1000);
+    expect(f.states()).toEqual([]);
+  } finally {
+    f.done();
+  }
+});
+
+test('an interruption by the user earns exactly one new attempt', () => {
+  const f = setup();
+  try {
+    const playback = new AttentionPlayback({ attention: f.attention, live: f.live });
+    f.result('first');
+    for (const round of [1, 2]) {
+      expect(playback.inject('pause')).toBe(true);
+      playback.interrupt('speech');
+      playback.confirmInterruption();
+      expect(f.store.pendingDelivery(f.sessionId)).toEqual([]);
+      expect(
+        f.store.deliveryAttempts(f.sessionId, f.messages.list('open')[0]!.message.id),
+      ).toHaveLength(round);
+    }
+    expect(playback.inject('pause')).toBe(false);
+  } finally {
+    f.done();
+  }
+});

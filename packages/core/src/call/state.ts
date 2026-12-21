@@ -27,6 +27,8 @@ export class VoiceState {
   // Presence belongs to a running relay. A restart can leave a durable session marked live.
   private readonly attachedSince = new Map<SessionId, string>();
   private readonly sound = new Map<SessionId, { off: boolean; until: number | undefined }>();
+  // Task results that a provider connection holds in its context, by call ID.
+  private readonly resultsInContext = new Map<string, number>();
 
   constructor(
     private readonly db: DatabasePort,
@@ -51,6 +53,13 @@ export class VoiceState {
     return (
       state !== undefined && (state.off || (state.until !== undefined && state.until >= since))
     );
+  }
+  /** The silent context of provider connection `providerGen` now holds this Task result. */
+  resultInContext(callId: string, providerGen: number): void {
+    this.resultsInContext.set(callId, providerGen);
+  }
+  holdsResult(callId: string, providerGen: number): boolean {
+    return this.resultsInContext.get(callId) === providerGen;
   }
   attached(id: SessionId): void {
     if (!this.attachedSince.has(id)) this.attachedSince.set(id, this.clock.now());

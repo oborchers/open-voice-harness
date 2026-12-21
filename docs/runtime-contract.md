@@ -2505,9 +2505,12 @@ back-channel. Supply a call ID to `mcp_tasks` to read its state, the bounded res
 text (`text`, with the way to the rest when cut) and the saved result, even after
 the task closes. A final outcome of a task started in the running call also enters the
 live context at once as a silent `tool_result` from `mcp:<server>/<tool>`, once per
-provider connection; the queued message is still announced at the next pause. A handed-off
-message that gets no playback evidence for 20 seconds, while no output is audible, settles
-as uncertain so that later messages are not held for the rest of the call. Use `mcp_task_cancel` with that ID to request cancellation. Add both tools to an
+provider connection. The announcement of such a result points to it with a short hint, once per call, only while the
+silent context of the current provider connection holds it. Without that context (provider
+`contextInjection` `unsupported`, rejected injection, new connection), after hangup, or for a
+task from an earlier call, the message speaks the full text as before. A handed-off message holds the queue
+only while output runs. At the first pause without output it ends as uncertain, however little
+playback evidence arrived, so later messages are not held. Use `mcp_task_cancel` with that ID to request cancellation. Add both tools to an
 explicit profile tool allowlist to make them available to voice. For receipt recovery, the owning integration must declare `idempotency_keys` in
 its server configuration. This maps each eligible tool name to its string key
 argument. The declaration guarantees that identical arguments with the same

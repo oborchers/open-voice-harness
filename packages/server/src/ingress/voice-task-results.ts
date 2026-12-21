@@ -118,6 +118,7 @@ export class VoiceTaskResults {
       });
       if (!accepted) return;
       this.given.set(callId, this.generation);
+      store.voice.resultInContext(callId, this.generation);
     }
   }
 }

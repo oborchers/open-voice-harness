@@ -363,9 +363,7 @@ test('WebRTC durable attention receives relay receipts and finishes uncertain wi
     progress: { rendered: 100, status: 'uncertain' },
   });
   expect(messages.get(message.message.id).message.state).not.toBe('heard');
-  f.time.advance(30000);
-  expect(messages.get(message.message.id).attempts[0]?.state).toBe('pending');
-  for (const playing of [true, false])
+  const media = (playing: boolean) =>
     f.relay.receive(
       c.link,
       JSON.stringify({
@@ -377,6 +375,11 @@ test('WebRTC durable attention receives relay receipts and finishes uncertain wi
         playing,
       }),
     );
+  media(true);
+  // Output that runs holds the attempt, however long, and its end settles it.
+  f.time.advance(30000);
+  expect(messages.get(message.message.id).attempts[0]?.state).toBe('pending');
+  media(false);
   const final = messages.get(message.message.id);
   expect(final.message.state).toBe('uncertain');
   expect(final.attempts).toHaveLength(1);

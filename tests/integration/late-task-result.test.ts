@@ -57,6 +57,13 @@ async function app() {
   const frames = () => peer.requests as Frame[];
   const appended = (type: string) =>
     frames().filter((frame) => frame.type === type && frame.content?.includes(answer));
+  /** The announcement points to the silent result and never repeats its text. */
+  const announced = () =>
+    frames().filter(
+      (frame) =>
+        frame.type === 'session.commentary.append' &&
+        frame.content?.includes('already in your context'),
+    );
   const settle = async (ms = 0) => {
     time.advance(ms);
     await Bun.sleep(150);
@@ -73,7 +80,20 @@ async function app() {
     peer.event({ type: 'response.completed', response: { id: 'continued' } });
     await settle();
   };
-  return { server, time, peer, runtime, id, callId, frames, appended, settle, pause, quiet };
+  return {
+    server,
+    time,
+    peer,
+    runtime,
+    id,
+    callId,
+    frames,
+    appended,
+    announced,
+    settle,
+    pause,
+    quiet,
+  };
 }
 
 test('a result that arrives while the model is busy reaches its context at once, in full', async () => {
@@ -102,10 +122,12 @@ test('the same result is spoken once at the next pause and never read to the mod
   await f.quiet();
   await f.pause();
   expect(f.appended('session.thinking.append')).toHaveLength(1);
-  expect(f.appended('session.commentary.append')).toHaveLength(1);
+  expect(f.announced()).toHaveLength(1);
+  expect(f.appended('session.commentary.append')).toHaveLength(0);
   await f.settle(60000);
   expect(f.appended('session.thinking.append')).toHaveLength(1);
-  expect(f.appended('session.commentary.append')).toHaveLength(1);
+  expect(f.announced()).toHaveLength(1);
+  expect(f.appended('session.commentary.append')).toHaveLength(0);
 });
 
 test('mcp_tasks returns the bounded result text as a fallback', async () => {
@@ -132,18 +154,17 @@ test('a new provider connection in the same call gets the result again, once', a
   expect(f.appended('session.thinking.append')).toHaveLength(2);
 });
 
-test('a message that gets no playback evidence does not hold the queue for the whole call', async () => {
+test('a message that gets no playback evidence does not hold the queue past the first pause', async () => {
   const f = await app();
   await f.quiet();
   f.server.set('completed');
   await f.settle(1000);
   await f.pause();
-  const first = f.appended('session.commentary.append');
+  const first = f.announced();
   expect(first).toHaveLength(1);
   // The provider takes the commentary, but the model stays silent: no audio, no receipt.
   f.peer.receive({ type: 'session.commentary.appended', client_event_id: first[0]!.event_id });
   await f.settle(1000);
-  expect(f.runtime.store.pendingDelivery(f.id)).toHaveLength(1);
   const later = 'a later result';
   f.runtime.messages.toolResult('sessions', {
     id: 'call_00000000000000000000000002',
@@ -152,9 +173,8 @@ test('a message that gets no playback evidence does not hold the queue for the w
     time: new Date().toISOString(),
     text: later,
   } as never);
+  // No deadline: the first pause without output ends the silent attempt and frees the queue.
   await f.pause();
-  expect(f.frames().some(({ content }) => content?.includes(later))).toBe(false);
-  await f.settle(25000);
   await f.pause();
   expect(
     f.runtime.store
