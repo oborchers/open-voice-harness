@@ -120,11 +120,9 @@ Never persist or echo it. The client reads that environment variable and sets
 `Authorization: Bearer <value>` on requests. The token defines the principal;
 `sender` is only display attribution. Reuse the same home as the running server.
 
-For `notify` and `ask` without an owned open `task_id`, preview the client and
-its target using `ovh message-access preview --home <home>`. The operator can
-grant the principal access to exactly one existing conversation using
-`ovh message-access grant <principal> <conversation-id> --home <home>` from
-that conversation's working folder.
+`notify` and `ask` without an owned open `task_id` need only a valid credential.
+Send `conversation_id` to name the destination conversation of the working
+folder.
 
 For Claude Code and Codex setup, use the README's "Connect your coding agent"
 section. Classic Streamable HTTP supports `initialize` with revisions
@@ -214,8 +212,7 @@ ovh --home <home> --profile offline --host 127.0.0.1 --port 0 --new
 ```
 
 Obtain the process's listener URL once at startup. Do not scrape UI output.
-Record the conversation ID through the local report and grant the fixture
-token standalone access to that conversation. Send the `notify` example
+Send the `notify` example
 through authenticated MCP and verify its durable
 message handle with `messages/get`. The fake profile needs no provider key or
 paid service. Queue acceptance verifies the voice delivery path's input, not

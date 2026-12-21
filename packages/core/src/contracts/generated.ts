@@ -3633,7 +3633,7 @@ export interface NotifyInput {
    */
   expires_in?: number;
   /**
-   * Optional topic tag for filtering notices in the working folder inbox. Setting a tag requires a current standalone grant for the origin conversation. Untagged authorized notices remain discoverable.
+   * Optional topic tag for filtering notices in the working folder inbox. Setting a tag requires a notice without a task ID. Untagged authorized notices remain discoverable.
    */
   shared_topic?: string;
   /**
@@ -3879,7 +3879,7 @@ export interface MessageData {
   type: "notify" | "ask";
   sharedTopic?: string;
   /**
-   * Accepted under an explicit grant for this sender and conversation. Receipt only queues it.
+   * Accepted from an authenticated sender without a task ID. Receipt only queues it.
    */
   standalone?: true;
   /**
@@ -5013,7 +5013,7 @@ export interface McpNotifyInput {
    */
   expires_in?: number;
   /**
-   * Optional topic tag for filtering notices in the working folder inbox. Setting a tag requires a current standalone grant for the origin conversation. Untagged authorized notices remain discoverable.
+   * Optional topic tag for filtering notices in the working folder inbox. Setting a tag requires a notice without a task ID. Untagged authorized notices remain discoverable.
    */
   shared_topic?: string;
   /**

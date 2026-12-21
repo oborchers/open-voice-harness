@@ -4,7 +4,6 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startTestRuntime } from '../fixtures/runtime';
-import { previousMessageRouting } from '../fixtures/message-access';
 import { client, provider } from './live-tool-helper';
 import { virtualTime } from '../unit/time';
 
@@ -36,7 +35,6 @@ test('fake provider omits answer, receives server correction and returns the ans
     ].join('\n'),
   );
   const options = { cwd, home, port: 0 };
-  previousMessageRouting(options);
   const peer = provider();
   const time = virtualTime();
   const runtime = startTestRuntime(options, {
@@ -50,6 +48,7 @@ test('fake provider omits answer, receives server correction and returns the ans
     question: 'Red or blue?',
     idempotency_key: 'q',
   });
+  await runtime.tools.invoke('message_resume', {});
   const delivery = runtime.messages.ports.attention.take?.('pause');
   if (!delivery) throw new Error('Expected the question delivery');
   runtime.messages.ports.attention.settle?.(delivery.attemptId, { outcome: 'accepted' });

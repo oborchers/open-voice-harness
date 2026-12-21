@@ -47,8 +47,6 @@ export { parseUserRequestAnswer } from './validation';
 export {
   VoiceInactive,
   askMessageForRequest,
-  MessageAccessDenied,
-  messageAccessPreview,
   deliverySuppressed,
   noticeIsCurrent,
   noticeValidity,

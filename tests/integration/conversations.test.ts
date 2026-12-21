@@ -1,8 +1,5 @@
 import { statusArgs, answerArgs } from '../fixtures/tool-args';
-import {
-  previousMessageRouting,
-  previousMessageToken as createToken,
-} from '../fixtures/message-access';
+import { createToken } from '@ovh/server';
 import { expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { copyFileSync, mkdtempSync, mkdirSync, realpathSync, writeFileSync, rmSync } from 'node:fs';
@@ -106,7 +103,6 @@ maxConcurrentTasks=${maxConcurrentTasks}
     },
     agents: { backends: new Map([['continuing-test', factory]]) },
   };
-  previousMessageRouting({ cwd, home });
   let runtime = start({ cwd, home, port: 0 }, ports);
   const request = (path: string, method = 'GET', key = path) =>
     fetch(new URL(path, runtime.url), { method, headers: { 'Idempotency-Key': key } });
@@ -671,23 +667,14 @@ test('messages and task status keep their principal and owner across selection, 
       state.messages.some(({ id, state }) => id === mcpView.message.id && state === 'queued'),
     ).toBe(true);
     expect(JSON.stringify(startup)).not.toContain('MCP question for A?');
-    const spoken: ExternalEnvelope[] = [];
-    const inject = liveA.inject.bind(liveA);
-    await new Promise<void>((questionDelivered) => {
-      liveA.inject = (input, mode) => {
-        inject(input, mode);
-        if (typeof input === 'string' || mode !== 'spoken' || !input.id.startsWith('att_')) return;
-        spoken.push(input);
-        // The fake finishes output without proof of hearing so the next item can be offered.
-        queueMicrotask(() => {
-          f.runtime.attention.settle?.(input.id, { outcome: 'ended' });
-          if (input.text.includes(mcpView.message.id)) questionDelivered();
-        });
-      };
-      // The relay can start the first queued notice while announcing ready.
-      for (const attempt of f.runtime.store.pendingDelivery(id))
-        f.runtime.attention.settle?.(attempt.id, { outcome: 'ended' });
-    });
+    // Delivery of the question can start while the call announces ready.
+    const deadline = Date.now() + 3000;
+    while (
+      !liveA.received.some((input) => input.text.includes(mcpView.message.id)) &&
+      Date.now() < deadline
+    )
+      await Bun.sleep(10);
+    const spoken: ExternalEnvelope[] = liveA.received;
     await Bun.sleep(750);
     const quotes = spoken.filter((input) => input.text.includes('MCP question for A?'));
     expect(quotes).toHaveLength(1);

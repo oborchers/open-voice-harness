@@ -33,7 +33,6 @@ import { client, geminiPeer as toolGeminiPeer, provider as toolGptPeer } from '.
 import { cleanup as mcpCleanup, httpPeer, put } from './mcp-helpers';
 import { answer, taskServer, taskId } from './mcp-task-peer';
 import { settingsPath } from '../../packages/server/src/bootstrap/live-settings';
-import { grantFixtureMessages } from '../fixtures/message-access';
 
 const cleanup: Array<() => void> = [];
 const key = 'fixture-setup-key-sentinel';
@@ -582,7 +581,6 @@ for (const provider of ['gpt-live', 'gemini-live'] as const) {
       const token = settings
         ? await localWebhookToken(f.runtime.url)
         : createToken(f.options, 'report-monitor');
-      grantFixtureMessages(f.options, token, session);
       const text = 'Report ready.';
       const accepted = await fetch(new URL('/v1/webhooks/notify', f.runtime.url), {
         method: 'POST',

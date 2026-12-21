@@ -17,7 +17,6 @@ for (const path of ['conversation', 'inbox'] as const) {
     try {
       start(f, 'first');
       f.store.voice.endCall(f.sessionId);
-      f.db.query('INSERT INTO standalone_message_grants VALUES(?,?)').run('local', f.sessionId);
       const notice = f.messages.notify({ sender: 'worker', text: 'Ready.', priority: 'pause' });
       start(f, 'second');
       if (path === 'conversation') {
@@ -97,7 +96,6 @@ for (const path of ['conversation', 'inbox'] as const) {
     try {
       start(f, 'source');
       if (readerId !== f.sessionId) start({ ...f, sessionId: readerId }, 'reader');
-      f.db.query('INSERT INTO standalone_message_grants VALUES(?,?)').run('local', f.sessionId);
       const notice = f.messages.notify({ sender: 'worker', text: 'Ready.', priority: 'pause' });
       expect(f.messages.get(notice.message.id).attempts).toHaveLength(0);
       if (readerId !== f.sessionId) expect(delivery.take('pause')).toBeUndefined();

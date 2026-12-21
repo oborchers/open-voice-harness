@@ -1,5 +1,4 @@
 import { answerArgs } from '../fixtures/tool-args';
-import { grantFixtureMessages, previousMessageRouting } from '../fixtures/message-access';
 import { expect, spyOn, test } from 'bun:test';
 import {
   chmodSync,
@@ -199,7 +198,6 @@ async function notifyEstimate(f: ReturnType<typeof fixture>, text: string) {
 test('typed context drops a notice replaced after the previous turn', async () => {
   const f = fixture();
   try {
-    grantFixtureMessages({ cwd: f.cwd, home: f.home }, f.token, f.initial);
     const previous = await notifyEstimate(f, 'Previous estimate.');
     const { preferences } = f.runtime.store.conversations.inbox;
     expect(preferences.state(previous, 0)).toBe('unread');
@@ -230,7 +228,6 @@ test('a failed text turn leaves notices from its context unread', async () => {
     },
   });
   try {
-    grantFixtureMessages({ cwd: f.cwd, home: f.home }, f.token, f.initial);
     const notice = await notifyEstimate(f, 'Estimate still pending.');
     const first = await submit(f, 'What is the estimate?');
     expect((await f.complete(first.id)).state).toBe('failed');
@@ -757,7 +754,6 @@ test('typed models cannot answer pending requests even during a live call', asyn
     },
   });
   try {
-    previousMessageRouting(f);
     const socket = await voice(f);
     try {
       const { inputs, messages, store } = f.runtime;
@@ -1171,7 +1167,6 @@ for (const dispatcher of [false, true]) {
     };
     try {
       const otherSender = createToken(f, 'other');
-      for (const token of [f.token, otherSender]) grantFixtureMessages(f, token, f.initial);
       const old = await send(f.token, 'Earlier office');
       const independent = await send(otherSender, 'Independent office');
       expect(peer.requests).toHaveLength(0);
@@ -1225,8 +1220,6 @@ for (const dispatcher of [false, true]) {
     try {
       const first = createToken(f, 'registered-bridge');
       const second = createToken(f, 'registered-program');
-      for (const bearer of [first, second]) grantFixtureMessages(f, bearer, f.initial);
-      previousMessageRouting(f);
       const post = (kind: string, token: string, body: object) =>
         fetch(new URL(`/v1/messages/${kind}`, f.runtime.url), {
           method: 'POST',
@@ -1299,7 +1292,6 @@ for (const dispatcher of [false, true]) {
       const secondConversation = await f.request('/v1/conversations', 'POST', 'separate');
       expect(secondConversation.status).toBe(200);
       const { conversation } = (await secondConversation.json()) as ConversationSelection;
-      grantFixtureMessages(f, first, conversation.sessionId);
       const unrelated = await send('notify', first, {
         ...notice,
         text: 'Unrelated conversation notice',

@@ -1,5 +1,5 @@
 import type { InboxReadFilter, MessageId, SessionId } from '../contracts';
-import { noticeReadAccess } from '../message';
+import { activeSender, noticeReadAccess } from '../message';
 import { readPredicate } from './preferences';
 
 export type InboxLookup = {
@@ -31,8 +31,6 @@ export const outcomes = `json_extract(t.value,'$.toolEvent.kind')='agent_result'
       AND json_extract(t.value,'$.toolEvent.state') IN ('completed','failed','cancelled','unknown'))`;
 const callEnd = "json_extract(v.value,'$.lastCallEnd.sequence')";
 const details = (field: string) => `json_extract(r.value,'$.data.${field}')`;
-const explicitGrant = `EXISTS (SELECT 1 FROM standalone_message_grants g
-  WHERE g.principal=${details('principal')} AND g.session_id=s.id)`;
 const messages = `${origin},r.state,${details('taskId')} AS taskId,substr(${details('sender')},1,160) AS source,
   ${details('sourceRef')} AS sourceRef,${details('createdAt')} AS time,
   ${details('expiresAt')} AS expiresAt,${quote(details('text'))} AS text`;
@@ -103,7 +101,7 @@ export function questionsQuery(input: InboxLookup, keys = false) {
             AND json_extract(req.value,'$.data.input.details.messageId')=r.id
             AND json_extract(req.value,'$.data.input.kind')='input'
             AND json_type(req.value,'$.data.input.approval') IS NULL)
-        AND (?2 IS NULL OR CASE WHEN ${details('standalone')}=1 THEN ${explicitGrant}
+        AND (?2 IS NULL OR CASE WHEN ${details('standalone')}=1 THEN ${activeSender(details('principal'), '?4')}
           ELSE EXISTS (SELECT 1 FROM records task
             WHERE task.id=${details('taskId')} AND task.kind='task' AND task.session_id=s.id) END)
         AND ${olderMessage(input)}${readClause(input, '0')}

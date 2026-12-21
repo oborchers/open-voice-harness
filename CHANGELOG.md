@@ -22,6 +22,10 @@ Message delivery now has three stages instead of a chain of proofs: handed off t
 - An item that the model accepted is not offered again, also in later calls. Before this change an accepted item that had no playback proof stayed open and came back in the next call.
 - Stored deliveries map onto the new states by a migration: `heard` and `context_accepted` become `accepted`, `uncertain` becomes `accepted` when the model had accepted the attempt and otherwise `queued` (attempt `interrupted` with the `spoken` mark).
 
+Per-sender rights for messages are gone. A valid bearer credential is the whole permission to send `notify` and `ask` without a task.
+
+**Breaking change:** the standalone message grants (`ovh message-access preview|grant|revoke|mode`), the previous-routing allowances and the policy mode are removed without a deprecation period (maintainer decision, 21 Dec 2026). State database version 20 drops their tables. A message without a task reaches the conversation named by `conversation_id`, else the conversation the sender uniquely owns through open work, else the selected conversation. A sender with open work in several conversations must send `conversation_id` or `task_id`. The incoming webhook reaches the selected conversation instead of a granted one. Unauthenticated requests still return HTTP 401; requests that returned HTTP 403 for a missing grant now succeed. The built-in agents (`agent_submit`, ACP) are unchanged.
+
 ### Breaking changes
 
 Removed without a deprecation period (maintainer decision, 21 Dec 2026).

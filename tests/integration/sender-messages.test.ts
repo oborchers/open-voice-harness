@@ -1,98 +1,46 @@
 import { afterEach, expect, test } from 'bun:test';
-import { existsSync, mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { conversationId, Tokens } from '@ovh/core';
+import { conversationId } from '@ovh/core';
 import type { ConversationSelection, MessageView } from '@ovh/core/contracts';
-import {
-  createToken,
-  listTokens,
-  previewMessageAccess,
-  setMessageAccess,
-  setMessageAccessMode,
-} from '@ovh/server';
+import { createToken, listTokens, revokeToken } from '@ovh/server';
 import { FakeLive } from '@ovh/live';
-import { digest, identity } from '../../packages/server/src/platform/runtime';
-import { openDatabase } from '../../packages/server/src/platform/database';
-import { createRuntimeDatabase, migrationBackups } from '../fixtures/runtime-database';
 import { startTestRuntime } from '../fixtures/runtime';
 import { cleanup, launch, workspace } from './mcp-helpers';
-import { post, rpc } from './mcp-helper';
+import { rpc } from './mcp-helper';
 import { client } from './live-tool-helper';
 
 afterEach(() => {
   for (const close of cleanup.splice(0).reverse()) close();
 });
 
-function preview(options: ReturnType<typeof workspace>) {
-  return JSON.parse(command(options.cwd, options.home, ['preview'])) as ReturnType<
-    typeof previewMessageAccess
-  >;
-}
-
 const notice = { text: 'Meeting moved.', priority: 'now', sender: 'Calendar' };
 const question = { question: 'Does Tuesday work?', sender: 'Calendar' };
 
-function rest(base: string, operation: string, bearer: string, payload: object) {
+function rest(base: string, operation: string, bearer: string | null, payload: object) {
   return fetch(base + 'v1/messages/' + operation, {
     method: 'POST',
-    headers: { Authorization: 'Bearer ' + bearer, 'Content-Type': 'application/json' },
+    headers: {
+      ...(bearer ? { Authorization: 'Bearer ' + bearer } : {}),
+      'Content-Type': 'application/json',
+    },
     body: JSON.stringify(payload),
   });
 }
 
-function command(cwd: string, home: string, args: string[]) {
-  const run = Bun.spawnSync({
-    cmd: [
-      process.execPath,
-      import.meta.dir + '/../../apps/cli/index.ts',
-      'message-access',
-      ...args,
-      '--home',
-      home,
-    ],
-    cwd,
-  });
-  expect(run.stderr.toString()).toBe('');
-  expect(run.exitCode).toBe(0);
-  return run.stdout.toString();
-}
-
-test('standalone messages use a granted conversation, preserve exact answer and retry ownership, and never start work', async () => {
+test('an authenticated sender sends messages and questions without a per-sender right, keeps the exact answer and retry ownership, and never starts work', async () => {
   const options = workspace('[auth]\nmode="token"');
   const owner = createToken(options, 'Calendar');
   const principal = 'token:' + listTokens(options)[0]!.id;
   const other = createToken(options, 'Calendar', false);
-  let runtime = launch(options);
+  const runtime = launch(options);
   const target = runtime.messages.ports.sessionId;
-  const id = conversationId(target);
-  expect(() => setMessageAccess(options, 'token:missing', id)).toThrow('client not found');
   const notify = { ...notice, idempotency_key: 'notice' };
   const ask = { ...question, idempotency_key: 'question' };
 
-  expect((await rest(runtime.url, 'notify', owner, notify)).status).toBe(403);
-  expect((await rest(runtime.url, 'ask', other, ask)).status).toBe(403);
-  const before = preview(options);
-  expect(previewMessageAccess(options)).toEqual(before);
-  expect(before.mode).toBe('restricted');
-  expect(before.clients.find((entry) => entry.principal === principal)).toEqual({
-    principal,
-    name: 'Calendar',
-    target: null,
-    transition: 'task-only',
-    restricted: 'task-only',
-  });
-  command(options.cwd, options.home, ['grant', principal, id]);
-  const granted = preview(options);
-  expect(previewMessageAccess(options)).toEqual(granted);
-  expect(granted.clients.find((entry) => entry.principal === principal)).toMatchObject({
-    target: { conversationId: id, folder: options.cwd },
-    restricted: 'conversation',
-  });
-  runtime.close(); // The allowance survives reopening the state database.
-  runtime = launch(options);
-  const switched = await fetch(runtime.url + 'v1/conversations', { method: 'POST' });
-  // This listener requires an operator for conversation creation. A token cannot change selection.
-  expect(switched.status).toBe(401);
+  expect((await rest(runtime.url, 'notify', null, notify)).status).toBe(401);
+  expect((await rest(runtime.url, 'ask', null, ask)).status).toBe(401);
+  expect(runtime.messages.list()).toHaveLength(0);
 
   const first = await rest(runtime.url, 'notify', owner, notify);
   expect(first.status).toBe(200);
@@ -101,8 +49,6 @@ test('standalone messages use a granted conversation, preserve exact answer and 
     message: { sessionId: target, state: 'queued' },
     details: { principal, sender: 'Calendar', standalone: true },
   });
-  expect((await rest(runtime.url, 'notify', other, notify)).status).toBe(403);
-  expect((await rest(runtime.url, 'ask', other, ask)).status).toBe(403);
   const firstAsk = await rest(runtime.url, 'ask', owner, ask);
   expect(firstAsk.status).toBe(200);
   const asked = (await firstAsk.json()) as MessageView;
@@ -143,13 +89,6 @@ test('standalone messages use a granted conversation, preserve exact answer and 
     ).result,
   ).toMatchObject({ status: 'working' });
 
-  command(options.cwd, options.home, ['revoke', principal]);
-  expect(
-    (await rest(runtime.url, 'notify', owner, { ...notify, idempotency_key: 'new' })).status,
-  ).toBe(403);
-  expect((await rest(runtime.url, 'ask', owner, { ...ask, idempotency_key: 'new' })).status).toBe(
-    403,
-  );
   expect(await (await rest(runtime.url, 'notify', owner, notify)).json()).toMatchObject({
     message: { id: view.message.id },
   });
@@ -161,14 +100,12 @@ test('standalone messages use a granted conversation, preserve exact answer and 
   expect(runtime.store.messages(target)).toHaveLength(3);
 });
 
-test('a pinned grant ignores selection and another working folder, and deletion retires its destination', async () => {
+test('a named conversation keeps its message across selection, and another folder or a deleted conversation is refused', async () => {
   const options = workspace();
   const token = createToken(options, 'calendar');
-  const principal = 'token:' + listTokens(options)[0]!.id;
   const runtime = launch(options);
   const target = runtime.messages.ports.sessionId;
   const id = conversationId(target);
-  setMessageAccess(options, principal, id);
   const changed = await fetch(runtime.url + 'v1/conversations', {
     method: 'POST',
     headers: { 'Idempotency-Key': 'select' },
@@ -177,17 +114,24 @@ test('a pinned grant ignores selection and another working folder, and deletion 
   const next = (await changed.json()) as ConversationSelection;
   expect(runtime.messages.ports.sessionId).not.toBe(target);
 
-  const sent = await rest(runtime.url, 'notify', token, { ...notice, idempotency_key: 'pinned' });
-  expect(sent.status).toBe(200);
-  expect(await sent.json()).toMatchObject({ message: { sessionId: target } });
-  expect(
-    (await rest(runtime.url, 'notify', token, { ...notice, conversation_id: next.conversation.id }))
-      .status,
-  ).toBe(403);
+  const named = await rest(runtime.url, 'notify', token, {
+    ...notice,
+    conversation_id: id,
+    idempotency_key: 'named',
+  });
+  expect(named.status).toBe(200);
+  expect(await named.json()).toMatchObject({ message: { sessionId: target } });
+  const selected = await rest(runtime.url, 'notify', token, {
+    ...notice,
+    idempotency_key: 'selected',
+  });
+  expect(await selected.json()).toMatchObject({
+    message: { sessionId: runtime.messages.ports.sessionId },
+  });
   expect(
     (await rest(runtime.url, 'notify', token, { ...notice, only_if_active: true })).status,
   ).toBe(409);
-  expect(runtime.store.messages(runtime.messages.ports.sessionId)).toHaveLength(0);
+  expect(next.conversation.id).not.toBe(id);
 
   const folder = join(options.root, 'second');
   mkdirSync(folder);
@@ -196,11 +140,8 @@ test('a pinned grant ignores selection and another working folder, and deletion 
   const active = await client(elsewhere.url, cleanup);
   expect(
     (await rest(elsewhere.url, 'notify', token, { ...notice, conversation_id: id })).status,
-  ).toBe(403);
+  ).not.toBe(200);
   expect(elsewhere.messages.list()).toHaveLength(0);
-  expect(() => setMessageAccess({ ...options, cwd: folder }, principal, id)).toThrow(
-    'Conversation not found',
-  );
   expect(active.ws.readyState).toBe(WebSocket.OPEN);
   expect(elsewhere.store.session(elsewhere.messages.ports.sessionId).providerGen).toBe(1);
   active.ws.close();
@@ -217,82 +158,8 @@ test('a pinned grant ignores selection and another working folder, and deletion 
     ).status,
   ).toBe(200);
   expect(
-    (await rest(returned.url, 'notify', token, { ...notice, idempotency_key: 'pinned' })).status,
-  ).toBe(409);
-  expect(
     (await rest(returned.url, 'notify', token, { ...notice, conversation_id: id })).status,
-  ).toBe(403);
-  expect((await rest(returned.url, 'notify', token, notice)).status).toBe(403);
-  expect(returned.messages.list()).toHaveLength(0);
-  expect(
-    previewMessageAccess(options).clients.find((client) => client.principal === principal)?.target,
-  ).toBeNull();
-});
-
-test('schema eight retains only its previous callers and previews the cutover without writing', async () => {
-  const options = workspace(
-    'state_path="legacy.sqlite"\n[auth]\nmode="token"\ntoken_env="OVH_TEST_STANDALONE_ENV"',
-  );
-  const path = join(options.home, 'legacy.sqlite');
-  expect(previewMessageAccess(options)).toMatchObject({
-    mode: 'restricted',
-    migrationPending: false,
-  });
-  expect(existsSync(path)).toBe(false);
-  createRuntimeDatabase(path, 8).close();
-  expect(previewMessageAccess(options)).toMatchObject({
-    mode: 'restricted',
-    migrationPending: true,
-  });
-  const db = openDatabase(path);
-  const tokens = new Tokens(db, digest, identity);
-  const old = 'fixture-original-sender-000000000001';
-  const env = 'fixture-disabled-sender-000000000001';
-  const oldId = tokens.register(old, 'Calendar');
-  tokens.configure(env);
-  tokens.configure(undefined);
-  db.close();
-  const before = preview(options);
-  expect(previewMessageAccess(options)).toEqual(before);
-  expect(before).toMatchObject({ mode: 'transition', migrationPending: true });
-  expect(before.clients.find((entry) => entry.principal === 'token:' + oldId)).toMatchObject({
-    transition: 'previous-routing',
-    restricted: 'task-only',
-  });
-  expect(migrationBackups(path)).toHaveLength(0);
-  const fresh = createToken(options, 'Calendar', false);
-  expect(migrationBackups(path)).toHaveLength(1);
-  process.env['OVH_TEST_STANDALONE_ENV'] = env;
-  cleanup.push(() => {
-    delete process.env['OVH_TEST_STANDALONE_ENV'];
-  });
-  const runtime = launch(options);
-  expect((await rest(runtime.url, 'notify', old, notice)).status).toBe(200);
-  expect(
-    (await rest(runtime.url, 'ask', fresh, { ...question, idempotency_key: 'new' })).status,
-  ).toBe(403);
-  expect((await rest(runtime.url, 'notify', env, notice)).status).toBe(403);
-
-  command(options.cwd, options.home, ['mode', 'restricted']);
-  expect((await rest(runtime.url, 'notify', old, notice)).status).toBe(403);
-  setMessageAccessMode(options, 'transition');
-  expect((await rest(runtime.url, 'notify', old, notice)).status).toBe(200);
-  expect((await rest(runtime.url, 'notify', fresh, notice)).status).toBe(403);
-  command(options.cwd, options.home, ['revoke', 'token:' + oldId]);
-  expect((await rest(runtime.url, 'notify', old, notice)).status).toBe(403);
-  expect(runtime.messages.list()).toHaveLength(2);
-});
-
-test('a fresh anonymous client has no standalone return path', async () => {
-  const runtime = launch(workspace());
-  const denied = await post(runtime.url, 'tools/call', {
-    name: 'ask',
-    arguments: { ...question, idempotency_key: 'anon' },
-  });
-  expect(denied.status).toBe(403);
-  const body = (await denied.json()) as { error: { message: string } };
-  expect(body.error.message).toContain('Standalone messages require');
-  expect(runtime.messages.list()).toHaveLength(0);
+  ).not.toBe(200);
 });
 
 for (const kind of ['notify', 'ask'] as const) {
@@ -301,7 +168,6 @@ for (const kind of ['notify', 'ask'] as const) {
     const bearer = createToken(options, 'Calendar');
     const original = launch(options);
     const id = original.messages.ports.sessionId;
-    setMessageAccess(options, 'token:' + listTokens(options)[0]!.id, conversationId(id));
     const input = {
       ...(kind === 'notify' ? notice : question),
       idempotency_key: 'received-while-away',
@@ -350,7 +216,6 @@ test('hanging up clears standalone offers even when an older audio client omits 
   const runtime = startTestRuntime(options, { live: () => peer });
   cleanup.push(runtime.close);
   const target = runtime.messages.ports.sessionId;
-  setMessageAccess(options, 'token:' + listTokens(options)[0]!.id, conversationId(target));
   const hello = { type: 'hello', version: 1 } as const;
   const firstCall = await client(runtime.url, cleanup, hello);
   const addNotice = async (label: string) => {
@@ -376,4 +241,34 @@ test('hanging up clears standalone offers even when an older audio client omits 
   expect(JSON.parse(requested.text)).toMatchObject({ result: { scheduled: 1 } });
   await Bun.sleep(850);
   expect(peer.received[1]?.text).toContain('Second message');
+});
+
+test('a revoked token is rejected at once and a configured token works again when re-enabled', async () => {
+  const options = workspace('[auth]\nmode="token"\ntoken_env="OVH_TEST_SENDER_ENV"');
+  const secret = 'fixture-configured-sender-000000000001';
+  const issued = createToken(options, 'Calendar');
+  process.env['OVH_TEST_SENDER_ENV'] = secret;
+  cleanup.push(() => {
+    delete process.env['OVH_TEST_SENDER_ENV'];
+  });
+  let runtime = launch(options);
+  const send = (bearer: string, key: string) =>
+    rest(runtime.url, 'notify', bearer, { ...notice, idempotency_key: key });
+  expect((await send(issued, 'issued-1')).status).toBe(200);
+  expect((await send(secret, 'configured-1')).status).toBe(200);
+
+  revokeToken(options, listTokens(options).find(({ sender }) => sender === 'Calendar')!.id);
+  expect((await send(issued, 'issued-2')).status).toBe(401);
+
+  // Disable the configured token by removing it from the configuration.
+  runtime.close();
+  const configPath = join(options.home, 'config.toml');
+  const enabled = readFileSync(configPath, 'utf8');
+  writeFileSync(configPath, enabled.replace(/token_env\s*=\s*"[^"]*"\n?/, ''));
+  runtime = launch(options);
+  expect((await send(secret, 'configured-2')).status).toBe(401);
+  runtime.close();
+  writeFileSync(configPath, enabled);
+  runtime = launch(options);
+  expect((await send(secret, 'configured-3')).status).toBe(200);
 });

@@ -40,7 +40,7 @@ import { RemoteMcpJournal } from './tool-call';
 import { agentTranscript, callTranscript } from './tool-transcript';
 import { snapshotVersions } from './event-versions';
 import { ConversationOutcomes } from './inbox';
-import { MessageAccess, MessageQueries } from './message';
+import { MessageQueries } from './message';
 
 export { Conflict, CursorExpired } from './kernel-errors';
 type Row = { value: string };
@@ -63,7 +63,6 @@ export class Store {
   readonly toolCallQueries: StoreViews['toolCallQueries'];
   readonly textModels: ConversationTextModels;
   readonly textEfforts: ConversationTextEfforts;
-  readonly messageAccess: MessageAccess;
   readonly acpOutput: AcpOutput;
   readonly remoteMcp: RemoteMcpJournal;
   readonly outcomes: ConversationOutcomes;
@@ -92,7 +91,6 @@ export class Store {
     this.connections = new CallConnections(this.kernel, this.voice);
     this.textModels = new ConversationTextModels(db);
     this.textEfforts = new ConversationTextEfforts(db);
-    this.messageAccess = new MessageAccess(db);
     this.messageQueries = new MessageQueries(db, this.kernel);
     this.conversation = new ConversationMemory(db, clock);
     this.acpOutput = new AcpOutput(db);

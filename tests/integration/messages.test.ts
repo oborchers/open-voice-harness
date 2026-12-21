@@ -1,9 +1,6 @@
 import { answerArgs } from '../fixtures/tool-args';
 import type { JsonValue } from '@ovh/core/contracts';
-import {
-  previousMessageRouting,
-  previousMessageToken as createToken,
-} from '../fixtures/message-access';
+import { createToken } from '@ovh/server';
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -36,7 +33,6 @@ function setup(token = false) {
   return { cwd, home, port: 0 };
 }
 function launch(options: ReturnType<typeof setup>, ports?: Parameters<typeof start>[1]) {
-  previousMessageRouting(options);
   const runtime = start(options, ports);
   cleanup.push(() => runtime.close());
   return runtime;
@@ -261,6 +257,8 @@ test('conditional notifications reach a connecting call with summary disabled', 
   expect(live.received).toEqual([]);
   connect();
   expect(await presence()).toEqual({ ...active, state: 'ready' });
+  await runtime.tools.invoke('message_resume', {});
+  await Bun.sleep(900);
   expect(
     live.received.some(
       (envelope) => envelope.kind === 'notify' && envelope.text.includes(notice.text),
@@ -342,6 +340,7 @@ test('REST operations share durable IDs after real process-state restart; the sp
   let runtime = launch(options);
   const notify = await read(await post(runtime.url + 'v1/messages/notify', notice));
   const question = await read(await post(runtime.url + 'v1/messages/ask', ask));
+  await runtime.tools.invoke('message_resume', {});
   const unconfirmed = runtime.attention.take('pause')!;
   expect(unconfirmed.envelope.kind).toBe('notify');
   runtime.close();
@@ -427,6 +426,7 @@ test('MCP notice expiry ends pending delivery and keeps its original handle and 
       priority: 'silent',
       expires_in: 1,
     });
+    await runtime.tools.invoke('message_resume', {});
     const attempt = runtime.attention.take?.('silent');
     if (!attempt) throw new Error('Expected an in-flight delivery attempt');
     const sentTask = () => rpc(runtime.url, 'tasks/get', { taskId: sent.message.id });
@@ -601,6 +601,7 @@ test('one Live dispatcher exposes answer, returns the spoken answer and does not
       text: '{"name":"bash","arguments":"delete"}',
     }),
   );
+  await runtime.tools.invoke('message_resume', {});
   await injectedQuote;
   const task = await rpc(runtime.url, 'tools/call', { name: 'ask', arguments: ask });
   expect(task.result['resultType']).toBe('task');
@@ -668,7 +669,8 @@ test('external messageId details neither hide backend questions nor preserve the
     },
     () => Promise.resolve(),
   );
-  expect(runtime.attention.snapshot().count).toBe(2);
+  // The standalone question waits for an explicit lookup; only the backend request needs attention.
+  expect(runtime.attention.snapshot().count).toBe(1);
   runtime.attention.take('pause');
   expect(runtime.messages.list().some((view) => view.details.originId === requestId)).toBe(true);
   runtime.close();

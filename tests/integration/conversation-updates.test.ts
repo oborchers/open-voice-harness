@@ -19,15 +19,15 @@ import type {
   SessionId,
   TaskId,
 } from '@ovh/core/contracts';
-import { createToken } from '@ovh/server';
+import { createToken, listTokens, revokeToken } from '@ovh/server';
 import { clock, identity } from '../../packages/server/src/platform/runtime';
-import { grantFixtureMessages } from '../fixtures/message-access';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { client, geminiPeer, provider } from './live-tool-helper';
 import { cleanup, outcome, put, workspace } from './mcp-helpers';
 import { taskServer, answer as remoteAnswer } from './mcp-task-peer';
 
 afterEach(() => {
+  pinned = undefined;
   for (const close of cleanup.splice(0).reverse()) close();
 });
 
@@ -176,16 +176,23 @@ url="${mcpUrl}mcp"`,
 
 type Runtime = ReturnType<typeof start>;
 
+/** Conversation that receives the notices and questions a test sends. */
+let pinned: SessionId | undefined;
+
 async function send(
   app: { runtime: Runtime; token: string },
   kind: 'notify' | 'ask' | 'get' | 'cancel',
   value: object,
   status = 200,
 ) {
+  const target =
+    pinned && (kind === 'notify' || kind === 'ask')
+      ? { conversation_id: conversationId(pinned) }
+      : {};
   const response = await fetch(new URL(`v1/messages/${kind}`, app.runtime.url), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${app.token}` },
-    body: JSON.stringify(value),
+    body: JSON.stringify({ ...target, ...value }),
   });
   const result = (await response.json()) as MessageView;
   expect(response.status).toBe(status);
@@ -275,7 +282,7 @@ async function buildAbsence(app: ReturnType<typeof setup>, a: SessionId, taskId:
     app,
     'notify',
     { ...notices, shared_topic: 'location', text: 'Task-only source' },
-    403,
+    400,
   );
   for (let n = 0; n < 20; n++)
     await send(app, 'notify', {
@@ -540,8 +547,8 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
         ...completed,
         data: { ...completed.data, noticePending: false },
       });
+      pinned = session;
       const second = createToken(app.options, 'independent');
-      for (const token of [app.token, second]) grantFixtureMessages(app.options, token, session);
       const call = await client(app.runtime.url, cleanup);
       expect(JSON.stringify(app.frames())).toContain('Previously delivered notices');
       const before = app.frames().length;
@@ -841,9 +848,8 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
     try {
       const app = setup(adapter);
       const a = app.runtime.messages.ports.sessionId;
+      pinned = a;
       const second = createToken(app.options, 'second');
-      grantFixtureMessages(app.options, app.token, a);
-      grantFixtureMessages(app.options, second, a);
       const same = { sender: 'Planner', idempotency_key: 'same-question', question };
       const firstQuestion = await send(app, 'ask', same);
       const secondQuestion = await send({ runtime: app.runtime, token: second }, 'ask', same);
@@ -1056,12 +1062,11 @@ test('inbox distinguishes outcomes for the same task title in two equally named 
   expect(app.agents.reduce((total, backend) => total + backend.submissions, 0)).toBe(2);
 });
 
-test('inbox rechecks withdrawal, sender grant and working folder at the source', async () => {
+test('inbox rechecks withdrawal, sender credential and working folder at the source', async () => {
   const app = setup('gpt-live');
   const a = app.runtime.messages.ports.sessionId;
+  pinned = a;
   const second = createToken(app.options, 'second');
-  grantFixtureMessages(app.options, app.token, a);
-  grantFixtureMessages(app.options, second, a);
   const fresh = await send(app, 'ask', {
     sender: 'Worker',
     question,
@@ -1101,7 +1106,7 @@ test('inbox rechecks withdrawal, sender grant and working folder at the source',
   });
   const selected = await app.tool('read-revoked', 'status', statusArgs(revoked.message.id));
   expect(selected).toMatchObject({ result: { available: true } });
-  grantFixtureMessages(app.options, second, null);
+  revokeToken(app.options, listTokens(app.options).find(({ sender }) => sender === 'second')!.id);
   app.user('Use release.');
   await until(() =>
     app.runtime.store.conversations.history(b).some(({ text }) => text === 'Use release.'),
@@ -1158,7 +1163,7 @@ test('a typed request discovers untagged inbox notices without storing the tool 
     },
   });
   const a = app.runtime.messages.ports.sessionId;
-  grantFixtureMessages(app.options, app.token, a);
+  pinned = a;
   const {
     conversation: { id, sessionId: b },
   } = await change(app.runtime, '', 'new');
@@ -1207,7 +1212,7 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
   test(`${adapter} answers a planning question with the current untagged notice from an archived conversation`, async () => {
     const app = setup(adapter);
     const a = app.runtime.messages.ports.sessionId;
-    grantFixtureMessages(app.options, app.token, a);
+    pinned = a;
     const b = (await change(app.runtime, '', 'new')).conversation.sessionId;
     await fileAndArchive(app.runtime, a);
     const notice = { sender: 'Planner', priority: 'silent', key: 'city', expires_in: 3600 };
@@ -1290,7 +1295,7 @@ for (const channel of ['gpt-live', 'gemini-live', 'text'] as const) {
     const app = setup(channel === 'gemini-live' ? channel : 'gpt-live', model, server.url);
     const { runtime } = app;
     const owner = runtime.messages.ports.sessionId;
-    grantFixtureMessages(app.options, app.token, owner);
+    pinned = owner;
     const first = await client(runtime.url, cleanup);
     const submit = async (key: string) => {
       const accepted = outcome(

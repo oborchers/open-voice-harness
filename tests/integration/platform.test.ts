@@ -1,4 +1,3 @@
-import { previousMessageRouting } from '../fixtures/message-access';
 import { Database } from 'bun:sqlite';
 import { afterEach, expect, test, spyOn } from 'bun:test';
 import {
@@ -221,7 +220,6 @@ test('version 2 data keeps delivered text and removes the old session questions 
   const config = { ...options(), cwd };
   useFakeProfile(config);
   useFakeProfile(established);
-  previousMessageRouting(established);
   const first = start(established);
   const id = first.messages.ports.sessionId;
   const message = first.messages.notify({

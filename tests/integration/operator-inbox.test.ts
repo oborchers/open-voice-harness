@@ -14,7 +14,6 @@ import type {
 } from '@ovh/core/contracts';
 import { createToken } from '@ovh/server';
 import { clock } from '../../packages/server/src/platform/runtime';
-import { grantFixtureMessages } from '../fixtures/message-access';
 import { startTestRuntime } from '../fixtures/runtime';
 import { cleanup, workspace } from './mcp-helpers';
 
@@ -76,8 +75,8 @@ function fixture() {
       return body(response);
     },
     sender(session: SessionId) {
+      const conversation_id = conversationId(session);
       const token = createToken(options, 'Desk');
-      grantFixtureMessages(options, token, session);
       return {
         token,
         notice: (text: string, input: object = {}) =>
@@ -86,6 +85,7 @@ function fixture() {
             text,
             priority: 'silent',
             shared_topic: 'location',
+            conversation_id,
             idempotency_key: text,
             ...input,
           }),
@@ -94,6 +94,7 @@ function fixture() {
             sender: 'Desk',
             question: 'Which branch?',
             wait_seconds: 0,
+            conversation_id,
             idempotency_key: key,
             ...input,
           }),
