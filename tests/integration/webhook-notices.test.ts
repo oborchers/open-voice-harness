@@ -7,8 +7,7 @@ import type {
   MessageView,
   WebhookNoticeReceipt,
 } from '@ovh/core/contracts';
-import { createToken, listTokens, revokeToken, setMessageAccess } from '@ovh/server';
-import { grantFixtureMessages, previousMessageRouting } from '../fixtures/message-access';
+import { createToken, listTokens, revokeToken } from '@ovh/server';
 import { startTestRuntime } from '../fixtures/runtime';
 import { client, provider } from './live-tool-helper';
 import { cleanup, outcome, workspace } from './mcp-helpers';
@@ -79,7 +78,7 @@ function setup(profile = '') {
   };
 }
 
-test('a configured webhook stores one quoted notice per source and event in its granted archived conversation', async () => {
+test('a configured webhook stores one quoted notice per source and event in the selected conversation', async () => {
   const app = setup(`[profile.live]
 adapter="gpt-live"
 [profile.live.adapters.gpt-live]
@@ -88,20 +87,8 @@ model="test"
 voice="nuri"
 responsesModel="test"`);
   const a = app.runtime.messages.ports.sessionId;
-  const {
-    snapshot: {
-      session: { id: b },
-    },
-  } = await app.select('/v1/conversations?reuseEmpty=false');
-  expect(b).not.toBe(a);
-  const archived = await app.request(`/v1/conversations/${conversationId(a)}/organization`, {
-    method: 'PATCH',
-    body: JSON.stringify({ archived: true }),
-  });
-  expect(archived.status).toBe(200);
   const first = createToken(app.options, source);
   const second = createToken(app.options, source);
-  for (const token of [first, second]) grantFixtureMessages(app.options, token, a);
 
   const manual = await app.post(
     '/v1/messages/notify',
@@ -124,15 +111,11 @@ responsesModel="test"`);
   expect(retry).toEqual(left);
   expect(new Set([left.message_id, right.message_id, direct.message.id]).size).toBe(3);
   app.restart();
-  expect(app.runtime.messages.ports.sessionId).toBe(b);
+  expect(app.runtime.messages.ports.sessionId).toBe(a);
   expect(await app.receipt(first, { text: event.text, event_id: event.event_id })).toEqual(left);
   expect(await app.receipt(second, otherEvent)).toEqual(right);
   expect((await app.post(webhook, { ...event, text: 'Changed' }, first)).status).toBe(409);
   expect(app.runtime.store.messages(a)).toHaveLength(3);
-  expect(app.runtime.store.messages(b)).toEqual([]);
-  expect(app.runtime.store.conversations.get(app.options.cwd, conversationId(a)).archived).toBe(
-    true,
-  );
   expect(app.peer.requests).toEqual([]);
   expect(app.modelCalls()).toBe(0);
   const detail = app.runtime.messages.get(left.message_id);
@@ -200,24 +183,19 @@ responsesModel="test"`);
   await call.closed;
   const history = await app.request(`/v1/conversations/${conversationId(a)}`);
   expect(history.status).toBe(200);
-  const { conversation, entries } = (await history.json()) as ConversationView;
-  expect(conversation.archived).toBe(true);
+  const { entries } = (await history.json()) as ConversationView;
   expect(
     entries.filter((entry) => entry.role === 'assistant' && entry.text === recap),
   ).toHaveLength(1);
 });
 
-test('the webhook requires an explicit grant and cannot resurrect a deleted notice', async () => {
+test('the webhook needs a signed-in sender and cannot resurrect a deleted notice', async () => {
   const app = setup();
   const a = app.runtime.messages.ports.sessionId;
   const token = createToken(app.options, source);
   const id = listTokens(app.options)[0]!.id;
   expect((await app.post(webhook, event)).status).toBe(401);
   expect((await app.post(webhook, event, 'invalid')).status).toBe(401);
-  expect((await app.post(webhook, event, token)).status).toBe(403);
-  previousMessageRouting(app.options, token);
-  expect((await app.post(webhook, event, token)).status).toBe(403);
-  grantFixtureMessages(app.options, token, a);
   for (const wrong of [
     { text: event.text },
     { ...event, event_id: ' ' },
@@ -235,29 +213,24 @@ test('the webhook requires an explicit grant and cannot resurrect a deleted noti
 
   const saved = await app.receipt(token);
   const next = { ...event, event_id: 'report-9' };
-  setMessageAccess(app.options, `token:${id}`, null);
-  expect((await app.post(webhook, next, token)).status).toBe(403);
-  expect((await app.post(webhook, event, token)).status).toBe(403);
-  expect(app.runtime.store.messages(a)).toHaveLength(1);
+  expect((await app.post(webhook, next, token)).status).toBe(200);
+  expect(await app.receipt(token)).toEqual(saved);
+  expect(app.runtime.store.messages(a)).toHaveLength(2);
 
-  grantFixtureMessages(app.options, token, a);
   expect(await app.receipt(token)).toEqual(saved);
   const {
     snapshot: {
       session: { id: b },
     },
   } = await app.select('/v1/conversations?reuseEmpty=false');
-  grantFixtureMessages(app.options, token, b);
   expect((await app.post(webhook, event, token)).status).toBe(409);
   expect(app.runtime.store.messages(b)).toEqual([]);
-  grantFixtureMessages(app.options, token, a);
   const removed = await app.request(`/v1/conversations/${conversationId(a)}`, {
     method: 'DELETE',
     headers: { 'Idempotency-Key': 'delete-original' },
   });
   expect(removed.status).toBe(200);
-  expect((await app.post(webhook, next, token)).status).toBe(403);
-  grantFixtureMessages(app.options, token, b);
+  expect((await app.post(webhook, next, token)).status).toBe(409);
   expect((await app.post(webhook, event, token)).status).toBe(409);
   expect(app.runtime.store.messages(b)).toEqual([]);
   revokeToken(app.options, id);

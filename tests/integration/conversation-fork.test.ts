@@ -1,9 +1,8 @@
-import { previousMessageRouting } from '../fixtures/message-access';
 import { expect, spyOn, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { conversationId, effectiveConfig } from '@ovh/core';
+import { conversationId, effectiveConfig, Messages } from '@ovh/core';
 import { liveInstructionMeasurement, liveStartupContextSize } from '@ovh/live';
 import type { AudioWelcome, ConversationSelection, LiveTransport } from '@ovh/core/contracts';
 import { start } from '@ovh/server';
@@ -49,7 +48,6 @@ store=${store}
   };
   let selection = writeProfile(true);
   let startupSize: ReturnType<typeof liveStartupContextSize>;
-  previousMessageRouting({ cwd, home });
   const startRuntime = () =>
     start(
       { cwd, home, port: 0 },
@@ -88,6 +86,7 @@ store=${store}
     get messages() {
       return app.messages;
     },
+    resume: () => app.tools.invoke('message_resume', {}),
     fresh: () => select('/v1/conversations'),
     select: () => select(`/v1/conversations/${conversationId(id)}/resume`),
     call: (selected?: ConversationSelection) => browser(app.url, selected, transport),
@@ -424,6 +423,7 @@ for (const accepted of [true, false]) {
         idempotency_key: 'call-only',
         only_if_active: true,
       });
+      await f.resume();
       const append = await until(() =>
         f.peer.sent
           .map((text) => JSON.parse(text) as { type: string; event_id: string; content?: string })
@@ -473,7 +473,10 @@ test('GPT-Live rebuilds locally when a finalized recording can contain an expire
     f.peer.receive({ type: 'session.started', session: { id: 'provider-session' } });
     await first.ready;
     const marker = 'Office before the deadline.';
-    const notice = f.messages.notify({
+    // A message without routing is delivered to the running call at once.
+    const unrouted = { ...f.messages.ports };
+    delete unrouted.route;
+    const notice = new Messages(unrouted).notify({
       sender: 'External program',
       text: marker,
       priority: 'silent',

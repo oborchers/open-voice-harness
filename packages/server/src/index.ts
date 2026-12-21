@@ -7,11 +7,6 @@ export {
   trust,
   configuration,
 } from './bootstrap';
-export {
-  previewMessageAccess,
-  setMessageAccess,
-  setMessageAccessMode,
-} from './bootstrap/message-access';
 export type { LaunchOptions } from './bootstrap';
 export { report, formatReport, exportReportAudio } from './bootstrap/report';
 export { endCall } from './bootstrap/call-control';

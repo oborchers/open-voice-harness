@@ -1,5 +1,5 @@
 import { backendSender, jobCredential, principal, type RequestIdentity } from './credentials';
-import { Conflict, MessageAccessDenied } from '@ovh/core';
+import { Conflict } from '@ovh/core';
 import type { AgentResult, TaskId, HttpMcpBridge } from '@ovh/core/contracts';
 import type { Messages } from '@ovh/core';
 import { McpDispatch } from './mcp-dispatch';
@@ -182,7 +182,6 @@ export class MessageMcp {
 }
 
 function responseStatus(error: unknown): number {
-  if (error instanceof MessageAccessDenied) return 403;
   if (error instanceof Conflict) return 409;
   if (error instanceof McpError && error.code === -32601) return 404;
   return 200;

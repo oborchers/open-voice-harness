@@ -1,4 +1,3 @@
-import { grantFixtureMessages, previousMessageRouting } from '../fixtures/message-access';
 import { afterEach, expect, test } from 'bun:test';
 import { FakeAgent } from '@ovh/agents';
 import { conversationId } from '@ovh/core';
@@ -101,7 +100,6 @@ sender="registered-bridge"`);
         ]),
       },
     };
-    previousMessageRouting(app);
     let runtime = start(app, ports);
     const submission = await runtime.tools.invoke('agent_submit', {
       agent: 'worker',
@@ -114,7 +112,6 @@ sender="registered-bridge"`);
     expect(taskId).toBeDefined();
     cleanup.push(() => runtime.close());
     const session = runtime.store.events(0)[0]!.sessionId;
-    grantFixtureMessages(app, second, session);
     const call = await client(runtime.url, cleanup);
     const quote = 'External update: the shipment arrived.';
     const guardedQuote = 'Only for the current call.';

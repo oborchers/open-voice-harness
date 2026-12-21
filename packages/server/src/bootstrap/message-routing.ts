@@ -1,13 +1,5 @@
 import { InputError } from '@ovh/core/contracts';
-import {
-  Conflict,
-  MessageAccessDenied,
-  conversationId,
-  isTerminalTask,
-  messageScope,
-  jobPrincipal,
-  ownsResource,
-} from '@ovh/core';
+import { Conflict, isTerminalTask, messageScope, jobPrincipal, ownsResource } from '@ovh/core';
 import type { Messages, Store } from '@ovh/core';
 import type {
   AgentResult,
@@ -52,7 +44,7 @@ export function messageRouting(options: RoutingOptions) {
       backend?: string,
     ) => {
       const webhookTarget =
-        kind === 'webhook' ? messageTarget(options, input, principal, backend, false) : undefined;
+        kind === 'webhook' ? messageTarget(options, input, principal, backend) : undefined;
       const key = input.idempotency_key;
       const prior = key
         ? options.store.idempotentResult<string>(messageScope(options.folder, kind, principal), key)
@@ -92,23 +84,6 @@ function owned(options: RoutingOptions, id: string) {
     throw new InputError('Record not found');
   return record;
 }
-function transitionTarget(
-  options: RoutingOptions,
-  input: VoiceStatusInput,
-  principal: string,
-  backend?: string,
-): SessionId {
-  if (input.conversation_id)
-    return conversationTarget(options, input.conversation_id, principal, backend);
-  const owners = options.store.messageRouting.taskOwners(
-    options.folder,
-    principal,
-    backend ?? principal,
-  );
-  if (owners.length > 1)
-    throw new Conflict('Target conversation is ambiguous; supply task_id or conversation_id');
-  return owners[0] ?? options.current();
-}
 function owningTask(
   options: RoutingOptions,
   input: VoiceStatusInput,
@@ -131,44 +106,30 @@ function owningTask(
     throw new Conflict('Task and conversation differ');
   return task;
 }
+/** An authenticated sender reaches a named conversation of this folder, else its owner or the selected one. */
 function messageTarget(
   options: RoutingOptions,
   input: VoiceStatusInput,
   principal: string,
   backend?: string,
-  allowTransition = true,
 ) {
-  const grant = options.store.messageAccess.target(principal);
-  if (!grant && allowTransition && options.store.messageAccess.inTransition(principal))
-    return { id: transitionTarget(options, input, principal, backend) };
-  if (
-    grant?.folder !== options.folder ||
-    (input.conversation_id && input.conversation_id !== conversationId(grant.sessionId))
-  )
-    throw new MessageAccessDenied();
-  return { id: grant.sessionId, standalone: true as const };
+  if (input.conversation_id)
+    return {
+      id: options.store.conversations.get(options.folder, input.conversation_id).sessionId,
+      standalone: true as const,
+    };
+  const owners = options.store.messageRouting.taskOwners(
+    options.folder,
+    principal,
+    backend ?? principal,
+  );
+  if (owners.length > 1)
+    throw new Conflict('Target conversation is ambiguous; supply task_id or conversation_id');
+  return { id: owners[0] ?? options.current(), standalone: true as const };
 }
 
 function openTask<T extends { state: Parameters<typeof isTerminalTask>[0] }>(task: T): T {
   if (isTerminalTask(task.state) || task.state === 'unknown')
     throw new Conflict('Task is not open for new messages');
   return task;
-}
-
-function conversationTarget(
-  options: RoutingOptions,
-  id: NonNullable<NotifyInput['conversation_id']>,
-  principal: string,
-  backend?: string,
-) {
-  const { store, folder } = options;
-  const session = store.conversations.get(folder, id).sessionId;
-  const requester = principal.startsWith('token:') ? principal.slice(6) : principal;
-  if (
-    session !== options.current() &&
-    !store.messageRouting.hasOwner(session, principal, requester) &&
-    !store.messageRouting.taskOwners(folder, principal, backend ?? principal).includes(session)
-  )
-    throw new InputError('Conversation not found');
-  return session;
 }

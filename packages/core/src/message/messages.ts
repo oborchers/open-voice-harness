@@ -27,7 +27,6 @@ import {
 } from '../validation';
 import { jsonObject } from '../json';
 import { noticeValidity } from './validity';
-import { MessageAccessDenied } from './access';
 import { MessageCreation } from './creation';
 import { messageScope } from './identity';
 
@@ -101,7 +100,7 @@ export class Messages {
         owner.notifyInSession(input, principal, undefined, true, 'webhook'),
       ),
     );
-    if (!accepted) throw new MessageAccessDenied();
+    if (!accepted) throw new InputError('Webhook notices need message routing');
     return { message_id: accepted.message.id };
   }
   toolResult(
@@ -129,9 +128,7 @@ export class Messages {
       () => {
         const sharedTopic = input.shared_topic?.trim();
         if (input.shared_topic !== undefined && (!standalone || !sharedTopic))
-          throw new MessageAccessDenied(
-            'Shared notices require a topic and an explicit standalone grant',
-          );
+          throw new InputError('Shared notices require a topic and no task ID');
         this.creation.requireActive(input);
         const createdAt = this.ports.clock.now();
         if (input.key) this.replaceNotice(input.key, principal, taskId, createdAt);

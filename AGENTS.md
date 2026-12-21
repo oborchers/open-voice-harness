@@ -121,7 +121,8 @@ for what each integration supports today.
   conversations. Keep each item at its source. The user can inspect and
   tidy the view. The assistant can use a notice without the user opening it.
 - **Standalone messages** are notices or questions without an open task.
-  Require explicit permission for that sender and destination. A question
+  An authenticated sender (a valid bearer token) may send them; no further
+  permission per sender or destination exists. A question
   needs a valid return path. Bind replies to the exact question, even when
   two questions sound identical. Keep task updates linked to their original
   task, including work delegated to an external system.

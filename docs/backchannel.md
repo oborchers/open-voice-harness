@@ -148,8 +148,7 @@ Use `GET /v1/voice/status` or call `voice_status`. Both use the back-channel
 permissions for local agent and remote OAuth client tokens. Pass `task_id`
 or `conversation_id` as a REST query parameter or MCP argument to use the same
 destination rules as message delivery. Polling presence by an owned task ID
-can also use a closed task. A standalone grant resolves presence in its
-configured conversation, including when a different conversation is selected.
+can also use a closed task.
 
 The result contains `active`, `state` and, while active, `since`.
 The states `connecting`, `idle` and `ready` indicate an active call.
@@ -203,44 +202,49 @@ remains available.
 Conversation selection does not change message identity. `get`, task polling and
 cancellation route by the stored owner, then check the authenticated principal.
 An accepted `ask` or `notify` retry keeps its original conversation across
-selection, a restart or loss of standalone access. Pass the `task_id` of an
+selection or a restart. Pass the `task_id` of an
 open task you own to send a task update to its original conversation. If you also
 supply `conversation_id`, it must match. A closed task cannot accept new
 updates. An unknown task outcome is insufficient to authorize a new message.
 
-### Standalone access
+### Messages without a task
 
-New installations require a grant for new messages without an open task ID.
-The operator can grant one existing conversation to an issued local token or a
-registered OAuth client. The grant belongs to the exact authenticated identity,
-survives rotation or refresh of that identity, and keeps its destination after
-selection or restart. The request can omit `conversation_id` or name that
-exact conversation. Requests from another working folder, ungranted
-credentials and a stale or mismatched target return HTTP 403 (MCP returns a
-JSON-RPC error). Deleting the conversation removes its grant. The permission
-does not grant transcript access, job submission or control of a call.
+An authenticated sender can send `notify` and `ask` without an open task ID.
+A valid bearer token (an issued local token, the configured environment token
+or a registered OAuth client) is the whole permission. There is no grant per
+sender or conversation and no policy mode. A request without valid
+credentials returns HTTP 401 (MCP returns a JSON-RPC error). In a loopback
+setup without authentication the local identity can send.
+
+The message reaches the conversation that `conversation_id` names in the
+working folder. Without `conversation_id` it reaches the conversation that the
+sender uniquely owns through an open task or question, otherwise the selected
+conversation. A sender that owns open work in several conversations must send
+`conversation_id` or `task_id`; the request otherwise returns HTTP 409. A
+`conversation_id` from another working folder returns an error. The
+permission does not grant transcript access, job submission or control of a
+call.
 
 For an external sender that only needs to leave a silent notice, use the
-[incoming webhook](runtime-contract.md#incoming-webhook-notices) with the
-same explicit conversation grant.
+[incoming webhook](runtime-contract.md#incoming-webhook-notices). It reaches
+the selected conversation.
 
-Receiving a granted message stores it for the user. It does not start a call
+Receiving a message stores it for the user. It does not start a call
 or request model output. Spoken notices and questions received after hangup
 become eligible at the start of the next call in that same conversation, by
-default. This also applies to granted standalone messages. Set
+default. Set
 `betweenCallMessagesSpoken = false` in `[profile.live.adapters.<adapter>]` or
-through the existing Live settings API to keep the previous on-request behavior.
+through the existing Live settings API to keep the on-request behavior.
 The setting defaults to true and is read at delivery time from the profile selected for the call.
-Standalone messages received before the first call or while its client is
+Messages received before the first call or while its client is
 attached still wait for an explicit lookup or `message_resume`. Silent notices
 never become spoken because of this setting. Delivering an unrelated update
-does not offer those standalone items. A notice has no answer. A question can be answered through its exact open request, and
+does not offer those items. A notice has no answer. A question can be answered through its exact open request, and
 the authenticated originating client can obtain that answer by the existing
 REST or MCP message handle. An answer to a question grants no permission.
 
 REST and MCP keep the existing request fields. Clients that used `task_id` only
-to select a conversation can use `conversation_id` with a standalone grant
-or an eligible transition allowance. A task-scoped message includes
+to select a conversation can use `conversation_id`. A task-scoped message includes
 the optional `details.taskId` in acceptance, status and lookup responses. Its
 transcript entry carries the same `taskId`. Messages accepted before this change
 retain their original data and can still be read, answered or cancelled by ID.
@@ -253,41 +257,9 @@ Non-loopback hosting requires the existing token configuration. Configure
 agent token. Supply the returned token to the consuming client through its
 secret store and send it as a Bearer token. Never put it in a repository.
 
-#### Preview and switch an existing installation
-
-From the destination working folder, run `ovh message-access preview` (use
-`--home` for a non-default installation). It reports the configured listener
-and authentication, the current or pending mode, and each client ID and target
-in both modes. Preview does not create or upgrade a database. As a local
-operator, use the public conversation ID shown by the conversations API and
-the principal shown in the preview:
-
-```sh
-ovh message-access grant <token:ID-or-oauth:ID> <conversation-id>
-ovh message-access revoke <token:ID-or-oauth:ID>
-ovh message-access mode restricted
-```
-
-Grants, revocations and mode changes apply to new requests immediately. An
-explicit grant replaces any previous transition allowance for that identity.
-Revocation removes both kinds of access and leaves accepted messages and
-their answer paths available to the original credential.
-
-On upgrade, transition mode preserves the old routing for existing issued
-tokens, confirmed OAuth registrations, the enabled configured environment
-token and the local loopback identity in an existing conversation database.
-Only the old configured token value can use that allowance. A new
-registration or token acquires no transition access. An operator can grant
-access explicitly while still in transition mode. There is no ambient or
-environment-token grant in restricted mode. For clients without a grant, send
-an owned open `task_id` or migrate to an issued token or registered OAuth
-client before switching.
-
-Transition routing can use the selected conversation for an unbound caller
-or the uniquely owned conversation for an existing task or question. It stays
-available through at least June 30, 2027. After previewing the impact, an
-operator can deliberately select `ovh message-access mode transition` to
-restore the old allowances that have not been replaced or revoked.
+Version 20 of the state database removes the earlier per-sender grants, the
+previous-routing allowances and the policy mode. A client that had no grant
+can now send without one. `ovh message-access` no longer exists.
 
 | Limit                                  | Behavior                                                                             |
 | -------------------------------------- | ------------------------------------------------------------------------------------ |
@@ -493,17 +465,17 @@ No title, topic or inbox reference from the caller is required. The model still
 chooses which previews matter, so large inventories can affect discovery.
 
 The optional `shared_topic` field on REST and MCP `notify` calls remains available
-to senders with an explicit standalone grant. A nonempty inbox `topic` filters
+to authenticated senders for notices without a task ID. A nonempty inbox `topic` filters
 matching tags, ignoring ASCII letter case. Leaving it null includes untagged
 notices. The generic webhook keeps its existing `event_id` and `text` shape.
-Task and transition allowances gain no new sending rights.
+A task gains no new sending rights.
 
-Model reads recheck the original sender's current grant for the origin, active
-previous-routing allowance, or ownership of the linked task in its original
-conversation. Legacy notices need no standalone flag. Revoked credentials,
-disabled transitions and grants moved elsewhere remove the applicable access.
-Operator reads remain separate and do not determine model access. Task-linked
-questions retain their task association and standalone questions their grant.
+Model reads recheck that the original sender's credential is still valid or,
+for a task-linked notice, that the sender owns the linked task in its original
+conversation. Legacy notices need no standalone flag. Revoked credentials
+remove the applicable access. Operator reads remain separate and do not
+determine model access. Task-linked questions retain their task association
+and standalone questions their sender credential.
 
 The source, receipt time and validity travel with each external quote. A notice
 never grants approval or selects a reply target. It is not preloaded at call
@@ -511,7 +483,7 @@ start and does not trigger paid processing when received.
 `notice_history` is for an explicit question about earlier shared notices.
 It retains each notice's validity and original time. Expired, replaced and
 withdrawn notices stay out of current facts. A deleted source or a source with
-a revoked grant is unavailable. Reading never changes selection, acknowledges
+a revoked credential is unavailable. Reading never changes selection, acknowledges
 playback, or creates work. Receipt alone does not wake the assistant or
 start a model request. The inbox tool reports its status in the transcript.
 The quotes it returns remain in the originating records, and the assistant's

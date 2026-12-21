@@ -1,4 +1,3 @@
-import { previousMessageRouting } from '../fixtures/message-access';
 import { fitsAppend, preloadTokenizer } from '../../packages/live/src/gpt-injection';
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
@@ -67,7 +66,6 @@ policy="active"
 renewalMinSeconds=1
 ${extra}`,
   );
-  previousMessageRouting({ cwd, home });
   return { cwd, home, port: 0 };
 }
 async function launch(options: ReturnType<typeof setup>) {
@@ -158,6 +156,7 @@ test('SIGKILL closes handed-off delivery, keeps Tasks ask identity and one commi
   const question = { sender: 'worker', question: 'Which branch?', idempotency_key: 'ask' };
   const accepted = await rpc(child.url, 'tools/call', { name: 'ask', arguments: question });
   const id = accepted.result['taskId'] as string;
+  await child.command('resume');
   const attempt = await child.command<AttentionItem>('take', { priority: 'pause' });
   expect(attempt.envelope.text).toContain(notification.message.id);
   await child.command('settle', { id: attempt.attemptId, receipt: { outcome: 'accepted' } });
@@ -177,6 +176,7 @@ test('SIGKILL closes handed-off delivery, keeps Tasks ask identity and one commi
   expect((await state(child)).records.find((r) => r.id === notification.message.id)?.state).toBe(
     'accepted',
   );
+  await child.command('resume');
   const questionDelivery = await child.command<AttentionItem>('take', { priority: 'pause' });
   expect(questionDelivery.attemptId).not.toBe(attempt.attemptId);
   expect(questionDelivery.envelope.text).toContain('Which branch?');

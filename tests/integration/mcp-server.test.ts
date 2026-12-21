@@ -1,7 +1,4 @@
-import {
-  previousMessageRouting,
-  previousMessageToken as createToken,
-} from '../fixtures/message-access';
+import { createToken } from '@ovh/server';
 import { version } from '../../package.json';
 import { afterEach, expect, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -28,7 +25,6 @@ function setup(auth = false) {
   return { cwd, home, port: 0 };
 }
 function launch(options: ReturnType<typeof setup>) {
-  previousMessageRouting(options);
   const runtime = start(options);
   cleanup.push(() => runtime.close());
   return runtime;
@@ -143,6 +139,7 @@ test('notify tasks complete only on delivery, expiry fails, cancellation cannot 
   const id = created['taskId'] as string;
   expect(created['status']).toBe('working');
   expect(runtime.messages.get(id).details.sender).toBe('local');
+  await runtime.tools.invoke('message_resume', {});
   const attempt = runtime.attention.take('silent')!;
   runtime.attention.settle(attempt.attemptId, { outcome: 'accepted' });
   expect((await rpc(runtime.url, 'tasks/get', { taskId: id })).result).toMatchObject({

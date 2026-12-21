@@ -5863,7 +5863,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 160,
-          "description": "Optional topic tag for filtering notices in the working folder inbox. Setting a tag requires a current standalone grant for the origin conversation. Untagged authorized notices remain discoverable."
+          "description": "Optional topic tag for filtering notices in the working folder inbox. Setting a tag requires a notice without a task ID. Untagged authorized notices remain discoverable."
         },
         "only_if_active": {
           "type": "boolean",
@@ -5944,7 +5944,7 @@
         },
         "standalone": {
           "const": true,
-          "description": "Accepted under an explicit grant for this sender and conversation. Receipt only queues it."
+          "description": "Accepted from an authenticated sender without a task ID. Receipt only queues it."
         },
         "only_if_active": {
           "const": true,
@@ -8802,7 +8802,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 160,
-          "description": "Optional topic tag for filtering notices in the working folder inbox. Setting a tag requires a current standalone grant for the origin conversation. Untagged authorized notices remain discoverable."
+          "description": "Optional topic tag for filtering notices in the working folder inbox. Setting a tag requires a notice without a task ID. Untagged authorized notices remain discoverable."
         },
         "only_if_active": {
           "type": "boolean",
@@ -12315,11 +12315,11 @@
     },
     "notify": {
       "input": "McpNotifyInput",
-      "description": "Queue an external notice. Supply the ID of your open task, or use a sender with a standalone grant."
+      "description": "Queue an external notice. Supply the ID of your open task, or send as an authenticated sender without one."
     },
     "ask": {
       "input": "McpAskInput",
-      "description": "Ask through voice. Supply the ID of your open task, or use a sender with a standalone grant. Returns a durable handle; answers grant no permission."
+      "description": "Ask through voice. Supply the ID of your open task, or send as an authenticated sender without one. Returns a durable handle; answers grant no permission."
     },
     "messages/get": {
       "input": "MessageLookup",

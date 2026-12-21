@@ -23,7 +23,6 @@ import { recoveryProcess, recoveryBrowser, invoke } from './recovery-helper';
 import type { RecoveryProcess } from './recovery-helper';
 import { rpc } from './mcp-helper';
 import { createToken } from '@ovh/server';
-import { grantFixtureMessages } from '../fixtures/message-access';
 
 type State = {
   startup: LiveConnect;
@@ -319,7 +318,6 @@ test('example profile proves every core seam in a real process with empty HOME a
     ).toContain('portable MCP');
   }
   const bearer = createToken(options, 'plain-client');
-  grantFixtureMessages(options, bearer, initial.snapshot.session.id);
   await backchannel(child, browser, bearer);
   await call(child, 'agent_start', { agent: 'assistant' });
   const task = await call(child, 'agent_submit', {

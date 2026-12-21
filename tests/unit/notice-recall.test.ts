@@ -50,18 +50,12 @@ function fixture() {
     available(id: string, topic: string | null = null) {
       return inbox.read({ ...input, id, topic });
     },
-    transition(principal: string, configuredDigest: string | null = null) {
-      f.db
-        .query('INSERT INTO transition_message_senders VALUES(?,?)')
-        .run(principal, configuredDigest);
-      f.store.messageAccess.setMode('transition');
-    },
   };
 }
 
-for (const route of ['grant', 'transition'] as const) {
+{
   for (const kind of ['issued', 'configured', 'oauth'] as const) {
-    test(`${kind} ${route} notice reads recheck credentials for filtered and unfiltered details`, () => {
+    test(`${kind} notice reads recheck credentials for filtered and unfiltered details`, () => {
       const f = fixture();
       const secret = 'simulated-fixture-token-value-123456789';
       let id: string;
@@ -76,10 +70,6 @@ for (const route of ['grant', 'transition'] as const) {
           .run(id, Date.parse(f.clock.now()) / 1000 + 3600, 'simulated');
       }
       const principal = `${kind === 'oauth' ? 'oauth' : 'token'}:${id}`;
-      if (route === 'grant') {
-        // Configured principals can have persisted grants but gain no new mutation rights.
-        f.db.query('INSERT INTO standalone_message_grants VALUES(?,?)').run(principal, f.origin);
-      } else f.transition(principal, kind === 'configured' ? digest.hash(secret) : null);
       const tagged = f.notice(principal, { sharedTopic: 'location' });
       const untagged = f.notice(principal);
       for (const topic of [null, 'LOCATION'])
@@ -111,34 +101,6 @@ for (const route of ['grant', 'transition'] as const) {
     });
   }
 }
-
-test('transition disablement, configured replacement and moved grants remove origin access', () => {
-  const f = fixture();
-  const secret = 'simulated-fixture-token-value-123456789';
-  f.tokens.configure(secret);
-  const principal = `token:${f.tokens.configuredOwner()!}`;
-  f.transition(principal, digest.hash(secret));
-  const notice = f.notice(principal);
-  expect(f.available(notice)).toMatchObject({ available: true });
-  f.store.messageAccess.setMode('restricted');
-  expect(f.available(notice)).toMatchObject({ available: false });
-  f.store.messageAccess.setMode('transition');
-  f.tokens.configure(undefined);
-  expect(f.available(notice)).toMatchObject({ available: false });
-  f.tokens.configure(secret);
-  expect(f.available(notice)).toMatchObject({ available: true });
-  f.tokens.configure(secret + '-replacement');
-  expect(f.available(notice)).toMatchObject({ available: false });
-
-  const issued = `token:${f.tokens.register(secret, 'Planner')}`;
-  f.store.messageAccess.set(issued, f.origin);
-  const shared = f.notice(issued, { sharedTopic: 'location' });
-  f.store.messageAccess.set(issued, f.store.create('/test').id);
-  for (const topic of [null, 'location'])
-    expect(f.available(shared, topic)).toMatchObject({ available: false });
-  f.store.messageAccess.set(issued, null);
-  expect(f.available(shared)).toMatchObject({ available: false });
-});
 
 test('task notices require the authorized task in the original conversation, including legacy backend ownership', () => {
   const f = fixture();
@@ -173,7 +135,6 @@ test('task notices require the authorized task in the original conversation, inc
 test('current facts exclude invalidations after handoff while explicit history preserves validity and long details', () => {
   const f = fixture();
   const principal = `token:${f.tokens.register('planner-fixture-token-value-123456789', 'Planner')}`;
-  f.store.messageAccess.set(principal, f.origin);
   const long = 'Mainz and its surroundings. '.repeat(400);
   const current = f.notice(principal, { text: long });
   const first = f.available(current);

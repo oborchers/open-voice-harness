@@ -15,7 +15,7 @@ export const messageTools = [
   {
     name: 'notify',
     description:
-      'Queue an external notice. Supply the ID of your open task, or use a sender with a standalone grant.',
+      'Queue an external notice. Supply the ID of your open task, or send as an authenticated sender without one.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -37,7 +37,7 @@ export const messageTools = [
           minLength: 1,
           maxLength: 160,
           description:
-            'Optional topic tag for filtering notices in the working folder inbox. Setting a tag requires a current standalone grant for the origin conversation. Untagged authorized notices remain discoverable.',
+            'Optional topic tag for filtering notices in the working folder inbox. Setting a tag requires a notice without a task ID. Untagged authorized notices remain discoverable.',
         },
         only_if_active: {
           type: 'boolean',
@@ -53,7 +53,7 @@ export const messageTools = [
   {
     name: 'ask',
     description:
-      'Ask through voice. Supply the ID of your open task, or use a sender with a standalone grant. Returns a durable handle; answers grant no permission.',
+      'Ask through voice. Supply the ID of your open task, or send as an authenticated sender without one. Returns a durable handle; answers grant no permission.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,

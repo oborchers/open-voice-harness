@@ -403,10 +403,9 @@ token. `ovh token revoke <id>` disables it. `ovh token rotate <id>` replaces it
 and prints the new token once. Rotate credentials in the client before sending
 new work. Keep the token ID and the message or job IDs separately.
 
-For `notify` or `ask`, send the ID of an open task owned by this token. To send
-standalone notices and questions, use the local
-[message-access command](docs/backchannel.md#standalone-access) to grant the
-token access to one conversation.
+For `notify` or `ask`, send the ID of an open task owned by this token, or
+send without one. A [message without a task](docs/backchannel.md#messages-without-a-task)
+needs only a valid token.
 
 The loopback MCP examples below use the shared listener without
 `server.public_url`. For a public browser, use the separate Local API address

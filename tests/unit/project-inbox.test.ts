@@ -177,11 +177,6 @@ test('shared notices use stable pages across origins with equal timestamps', () 
     const principals = origins.map(
       (_, index) => `token:${tokens.register(`fixture-${index}`.repeat(8), `fixture-${index}`)}`,
     );
-    for (const [index, origin] of origins.entries()) {
-      f.db
-        .query('INSERT INTO standalone_message_grants VALUES(?,?)')
-        .run(principals[index]!, origin);
-    }
     const newest = [];
     for (let n = 0; n < 7; n++) {
       const index = n % 2;
