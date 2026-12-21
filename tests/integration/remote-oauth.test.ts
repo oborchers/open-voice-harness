@@ -11,8 +11,7 @@ import type {
   TypedMessage,
   WebhookNoticeReceipt,
 } from '@ovh/core/contracts';
-import { createToken, setMessageAccess } from '@ovh/server';
-import { grantFixtureMessages } from '../fixtures/message-access';
+import { createToken } from '@ovh/server';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { fakeIdp } from '../fixtures/oidc-provider';
 import { post, rpc } from './mcp-helper';
@@ -294,17 +293,6 @@ test('voice presence is available to agent tokens only on their authorized liste
     fetch(new URL(path, app.runtime.apiUrl), token ? { headers: authorization(token) } : {});
   expect((await localStatus()).status).toBe(401);
   expect((await localStatus(issued.access_token)).status).toBe(401);
-  expect((await localStatus(local)).status).toBe(403);
-  expect((await app.request(path, { headers: authorization(issued.access_token) })).status).toBe(
-    403,
-  );
-  const sessionId = app.runtime.messages.ports.sessionId;
-  grantFixtureMessages(f.options, local, sessionId);
-  setMessageAccess(
-    f.options,
-    'oauth:' + registered.client_id,
-    app.runtime.store.session(sessionId).conversationId,
-  );
   expect(await (await localStatus(local)).json()).toEqual({ active: false, state: 'inactive' });
   expect((await app.request(path)).status).toBe(401);
   expect((await app.request(path, { headers: authorization(local) })).status).toBe(401);
@@ -367,10 +355,8 @@ test('a remote webhook uses the OAuth registration and keeps its receipt after t
     403,
   );
   expect((await rest(app, path, local, event)).status).toBe(401);
-  expect((await rest(app, path, issued.access_token, event)).status).toBe(403);
   const destination = app.runtime.messages.ports.sessionId;
   const principal = 'oauth:' + registered.client_id;
-  setMessageAccess(f.options, principal, app.runtime.store.session(destination).conversationId);
   const accepted = await rest(app, path, issued.access_token, event);
   expect(accepted.status).toBe(200);
   const receipt = (await accepted.json()) as WebhookNoticeReceipt;
@@ -384,8 +370,6 @@ test('a remote webhook uses the OAuth registration and keeps its receipt after t
   const retry = await rest(app, path, rotated.access_token, event);
   expect(retry.status).toBe(200);
   expect(await retry.json()).toEqual(receipt);
-  setMessageAccess(f.options, principal, null);
-  expect((await rest(app, path, rotated.access_token, event)).status).toBe(403);
   expect(app.runtime.store.messages(destination)).toHaveLength(1);
 });
 
@@ -563,11 +547,6 @@ test('one OAuth access token reaches MCP and REST through discovery, registratio
     idempotency_key: 'remote-ask',
     wait_seconds: 0,
   };
-  expect((await rest(app, '/v1/messages/ask', issued.access_token, question)).status).toBe(403);
-  const destination = app.runtime.store.session(
-    app.runtime.messages.ports.sessionId,
-  ).conversationId;
-  setMessageAccess(f.options, 'oauth:' + primary.client_id, destination);
   const message = await rest(app, '/v1/messages/ask', issued.access_token, question);
   expect(message.status).toBe(200);
   const {
@@ -582,23 +561,12 @@ test('one OAuth access token reaches MCP and REST through discovery, registratio
   delete withoutSecret.client_secret;
   expect((await app.request('/token', form(withoutSecret))).status).toBe(400);
   const foreign = await tokens(await app.request('/token', form(otherExchange)));
-  expect((await rest(app, '/v1/messages/ask', foreign.access_token, question)).status).toBe(403);
-  expect(
-    (
-      await rest(app, '/v1/messages/notify', foreign.access_token, {
-        text: 'Ready',
-        priority: 'silent',
-        sender: question.sender,
-      })
-    ).status,
-  ).toBe(403);
   expect(
     (await rest(app, '/v1/messages/get', foreign.access_token, { message_id: id })).status,
   ).toBe(400);
   expect(
     (await rpc(app.base, 'tasks/get', { taskId: id }, true, mcpAuth(foreign.access_token))).error,
   ).toBeDefined();
-  setMessageAccess(f.options, 'oauth:' + other.client_id, destination);
   const otherMessage = await rest(app, '/v1/messages/ask', foreign.access_token, {
     question: 'Which client?',
     sender: 'Fixture client',
@@ -638,8 +606,6 @@ test('one OAuth access token reaches MCP and REST through discovery, registratio
   expect(rotated.refresh_token).not.toBe(issued.refresh_token);
   const notice = { text: 'Ready', priority: 'silent', sender: question.sender };
   expect((await rest(app, '/v1/messages/notify', rotated.access_token, notice)).status).toBe(200);
-  setMessageAccess(f.options, 'oauth:' + primary.client_id, null);
-  expect((await rest(app, '/v1/messages/notify', rotated.access_token, notice)).status).toBe(403);
   expect(
     (await rest(app, '/v1/messages/get', rotated.access_token, { message_id: id })).status,
   ).toBe(200);

@@ -1,4 +1,3 @@
-import { grantFixtureMessages } from '../fixtures/message-access';
 import { version as buildVersion } from '../../package.json';
 import { afterEach, expect, test } from 'bun:test';
 import type { MessageView } from '@ovh/core/contracts';
@@ -19,8 +18,6 @@ function fixture() {
   const token = createToken(options, 'classic-client');
   const other = createToken(options, 'classic-client');
   const app = launch(options);
-  for (const bearer of [token, other])
-    grantFixtureMessages(options, bearer, app.messages.ports.sessionId);
   async function post(
     method: string,
     params: object = {},

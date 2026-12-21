@@ -1,9 +1,8 @@
 import { afterEach, expect, test } from 'bun:test';
-import { existsSync, mkdirSync, readFileSync, symlinkSync } from 'node:fs';
+import { mkdirSync, readFileSync, symlinkSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { conversationId } from '@ovh/core';
 import { createToken, listTokens } from '@ovh/server';
-import { main } from '../../apps/cli/index';
 import { cleanup, workspace, put, launch } from './mcp-helpers';
 import { rpc } from './mcp-helper';
 
@@ -92,19 +91,6 @@ test('every skill CLI command and option is supported by the executable', async 
   }
 }, 20000);
 
-test('message access rejects an incomplete grant or unknown mode before opening state', () => {
-  const { home } = workspace();
-  for (const args of [
-    ['grant', 'token:fixture'],
-    ['mode', 'unknown'],
-  ]) {
-    expect(() => main(['message-access', ...args, '--home', home])).toThrow(
-      'Usage: ovh message-access',
-    );
-  }
-  expect(existsSync(join(home, 'state', 'runtime.sqlite'))).toBe(false);
-});
-
 test('checkout commands read a report without ovh on PATH', () => {
   const opts = workspace();
   const bin = join(opts.root, 'bin');
@@ -158,11 +144,6 @@ test('skill MCP tools match discovery, send an offline notice, ask and read a JS
   const clientEnvironment = { OVH_SENDER_TOKEN: issued.stdout.toString().trim() };
   const headers = { Authorization: `Bearer ${clientEnvironment.OVH_SENDER_TOKEN}` };
   const app = launch(opts);
-  const principal = 'token:' + listTokens(opts).find(({ sender }) => sender === 'coding-agent')!.id;
-  const destination = conversationId(app.messages.ports.sessionId);
-  expect(
-    run(['message-access', 'grant', principal, destination, '--home', opts.home], opts).exitCode,
-  ).toBe(0);
   expect((await rpc(app.url, 'server/discover', {}, false, headers)).result).toMatchObject({
     supportedVersions: ['2026-07-28'],
   });

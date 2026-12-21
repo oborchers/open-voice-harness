@@ -208,6 +208,8 @@ async function command(op: string, args: Record<string, unknown>): Promise<unkno
         inputs: runtime.inputs.list(),
         conversation: summary.read(),
       };
+    case 'resume':
+      return runtime.tools.invoke('message_resume', {}).then(() => null);
     case 'take':
       return runtime.attention.take(String(args.priority) as 'pause') ?? null;
     case 'settle':

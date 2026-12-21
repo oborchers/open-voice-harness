@@ -15,7 +15,7 @@ import type {
   Session,
   SessionId,
 } from '@ovh/core/contracts';
-import { createToken, listTokens } from '@ovh/server';
+import { createToken } from '@ovh/server';
 import { startTestRuntime } from '../fixtures/runtime';
 import { createRuntimeDatabase, migrationBackups } from '../fixtures/runtime-database';
 import { cleanup, launch, workspace } from './mcp-helpers';
@@ -172,7 +172,7 @@ test('same-title conversations keep their identity, search position and selected
   }
 });
 
-test('folder keys and message grants stay scoped to the real working folder', async () => {
+test('folder keys stay scoped to the real working folder', async () => {
   const options = workspace();
   const outside = join(options.root, 'outside');
   mkdirSync(outside);
@@ -180,15 +180,8 @@ test('folder keys and message grants stay scoped to the real working folder', as
   try {
     const selected = app.store.conversations.selected(options.cwd)!;
     const token = createToken(options, 'folder-fixture');
-    const sender = listTokens(options).find(({ sender }) => sender === 'folder-fixture')!;
-    const principal = `token:${sender.id}`;
-    app.store.messageAccess.set(principal, selected);
     const first = await createFolder(app, 'Shared name');
     await move(app, selected, first.id);
-    expect(app.store.messageAccess.target(principal)).toEqual({
-      sessionId: selected,
-      folder: options.cwd,
-    });
     const forbidden = await fetch(new URL(folders, app.url), {
       headers: { Authorization: `Bearer ${token}` },
     });
@@ -212,10 +205,6 @@ test('folder keys and message grants stay scoped to the real working folder', as
       (await request(app, `${folders}/${first.id}`, 'PATCH', { name: 'Foreign' })).status,
     ).toBe(404);
     expect((await request(app, `${folders}/${first.id}`, 'DELETE')).status).toBe(404);
-    expect(app.store.messageAccess.target(principal)).toEqual({
-      sessionId: selected,
-      folder: options.cwd,
-    });
   } finally {
     app.close();
   }

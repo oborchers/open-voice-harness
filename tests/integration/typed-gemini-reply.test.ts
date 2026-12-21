@@ -3,7 +3,6 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createToken } from '@ovh/server';
-import { grantFixtureMessages } from '../fixtures/message-access';
 import { conversationId } from '@ovh/core';
 import type { ConversationAttachment, TypedMessage } from '@ovh/core/contracts';
 import { startTestRuntime } from '../fixtures/runtime';
@@ -122,7 +121,6 @@ model="gemini-4-live"
     });
     cleanup.push(stop);
     const token = createToken({ cwd: root, home }, 'other-agent');
-    grantFixtureMessages({ cwd: root, home }, token, session);
     const notice = await fetch(new URL('/v1/messages/notify', runtime.url), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },

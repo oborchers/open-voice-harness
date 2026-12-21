@@ -2,12 +2,7 @@ export { Messages } from './messages';
 export { MessageDelivery } from './delivery';
 export { VoiceInactive } from './creation';
 export { askMessageForRequest, messageScope } from './identity';
-export {
-  MessageAccess,
-  MessageAccessDenied,
-  messageAccessPreview,
-  noticeReadAccess,
-} from './access';
+export { activeSender, noticeReadAccess } from './read-access';
 export { noticeIsCurrent, noticeValidity } from './validity';
 export {
   currentCallMessage,

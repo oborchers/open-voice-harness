@@ -6,7 +6,6 @@ import type { ConversationSelection, MessageView, Session } from '@ovh/core/cont
 import { parseId } from '@ovh/core/contracts';
 import { configuration, createToken } from '@ovh/server';
 import { digest, identity } from '../../packages/server/src/platform/runtime';
-import { grantFixtureMessages } from '../fixtures/message-access';
 import { startTestRuntime } from '../fixtures/runtime';
 import { createRuntimeDatabase, migrationBackups } from '../fixtures/runtime-database';
 import { rpc } from './mcp-helper';
@@ -36,13 +35,6 @@ test('REST, MCP and the unchanged generic webhook publish untagged notices avail
   const token = createToken(options, 'Planner');
   const app = launch(options);
   const origin = app.runtime.messages.ports.sessionId;
-  grantFixtureMessages(options, token, origin);
-  const response = await fetch(new URL('/v1/conversations?reuseEmpty=false', app.runtime.url), {
-    method: 'POST',
-    headers: { 'Idempotency-Key': 'new' },
-  });
-  expect(response.status).toBe(200);
-  const b = ((await response.json()) as ConversationSelection).conversation.sessionId;
   const post = (path: string, value: object) =>
     fetch(new URL(path, app.runtime.url), {
       method: 'POST',
@@ -76,6 +68,12 @@ test('REST, MCP and the unchanged generic webhook publish untagged notices avail
   const receipt = (await hook.json()) as { message_id: string };
   expect(receipt).toEqual({ message_id: receipt.message_id });
   expect(app.calls()).toBe(0);
+  const response = await fetch(new URL('/v1/conversations?reuseEmpty=false', app.runtime.url), {
+    method: 'POST',
+    headers: { 'Idempotency-Key': 'new' },
+  });
+  expect(response.status).toBe(200);
+  const b = ((await response.json()) as ConversationSelection).conversation.sessionId;
   const reader = new ProjectInbox(app.runtime.messages);
   expect(reader.read(input)).toMatchObject({
     items: [
@@ -97,7 +95,7 @@ test('REST, MCP and the unchanged generic webhook publish untagged notices avail
   expect(restarted.calls()).toBe(0);
 });
 
-test('version-eight notices without standalone or topic keep previous-routing access through upgrade and restart', () => {
+test('version-eight notices without standalone or topic stay readable through upgrade and restart', () => {
   const options = workspace();
   const configured = configuration(options);
   // Use the owning runtime's normal state location and backup path.
@@ -166,14 +164,9 @@ test('version-eight notices without standalone or topic keep previous-routing ac
     origin: { conversationId: conversationId(a) },
   });
   expect(migrationBackups(configured.statePath)).toHaveLength(1);
-  expect(app.runtime.store.messageAccess.inTransition(principal)).toBe(true);
-  expect(app.runtime.messages.get(id).details.standalone).toBeUndefined();
   app.runtime.close();
   const restarted = launch(options);
   const inbox = new ProjectInbox(restarted.runtime.messages);
   expect(inbox.read({ ...input, id })).toMatchObject({ available: true });
-  restarted.runtime.store.messageAccess.setMode('restricted');
-  for (const view of ['shared_notices', 'notice_history'] as const)
-    expect(inbox.read({ ...input, view, id })).toMatchObject({ available: false });
   expect(app.calls() + restarted.calls()).toBe(0);
 });

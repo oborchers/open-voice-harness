@@ -1,6 +1,5 @@
 import {
   Conflict,
-  MessageAccessDenied,
   VoiceInactive,
   RequestAnswerConflict,
   CursorExpired,
@@ -23,7 +22,6 @@ export function apiError(
   options: { store: Store; conversations?: ConversationControl; sessionId: SessionId },
 ): Response {
   if (error instanceof VoiceInactive) return json(error.result(), 409);
-  if (error instanceof MessageAccessDenied) return json({ error: error.message }, 403);
   if (error instanceof ConversationBusy)
     return json({ error: error.message, tasks: error.tasks }, 409);
   if (error instanceof RequestAnswerConflict)

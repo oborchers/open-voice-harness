@@ -1,4 +1,3 @@
-import { grantFixtureMessages } from '../fixtures/message-access';
 import { afterEach, expect, test } from 'bun:test';
 import {
   mkdtempSync,
@@ -242,7 +241,6 @@ test('idempotency and profile capacity survive conversation switches and changed
 test('a job submitted to an inactive conversation survives asynchronous authorization', async () => {
   const f = fixture(false, 20, 'await Bun.stdin.text();', undefined, undefined, 'none');
   const background = f.app.store.resume(f.options.cwd);
-  grantFixtureMessages(f.options, f.a.Authorization.slice(7), background.id);
   const notice = await f.call('notify', {
     text: 'Bind the earlier conversation to this client',
     priority: 'silent',
@@ -718,7 +716,6 @@ test('two tokens with one sender see their own message, task result and replay o
     [f.a, 'First private message'],
     [f.same, 'Second private message'],
   ] as const) {
-    grantFixtureMessages(f.options, headers.Authorization.slice(7), f.app.messages.ports.sessionId);
     const message = await f.call(
       'notify',
       {
@@ -814,8 +811,6 @@ test('local rotation and CLI revocation stop both open stream types and leave an
   const headers = { Authorization: `Bearer ${original}` };
   const entry = listTokens(f.options).find((token) => token.sender === 'rotating')!;
   expect(entry.id).not.toBe(original);
-  grantFixtureMessages(f.options, original, sessionId);
-  grantFixtureMessages(f.options, f.a.Authorization.slice(7), sessionId);
   const ask = await f.call(
     'ask',
     {
@@ -939,8 +934,6 @@ test('a local token keeps its question and its job', async () => {
   const { id } = settings.tokens.find(({ sender }) => sender === 'laptop')!;
   const owner = { Authorization: `Bearer ${token}` };
   const same = { Authorization: `Bearer ${createToken(f.options, 'laptop')}` };
-  const session = f.app.messages.ports.sessionId;
-  grantFixtureMessages(f.options, token!, session);
   const ask = await rest('/v1/messages/ask', owner, {
     sender: 'laptop',
     question: 'Which branch?',
@@ -1024,7 +1017,6 @@ test('a fresh client can update its confirmed open task at the origin after sele
       headers: { ...headers, 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
-  expect((await send(update)).status).toBe(403);
   expect((await send({ ...update, task_id: taskId }, f.same)).status).toBe(400);
   const owned = { ...update, task_id: taskId };
   const response = await send(owned);
@@ -1040,7 +1032,6 @@ test('a fresh client can update its confirmed open task at the origin after sele
   await f.call('agent_cancel', { task_id: taskId });
   await waitAgentTask(f.app.store, taskId, 'cancelled');
   expect((await send({ ...owned, idempotency_key: 'closed-task' })).status).toBe(409);
-  expect((await send({ ...update, idempotency_key: 'completed-is-not-a-grant' })).status).toBe(403);
   expect(await (await send(owned)).json()).toMatchObject({ message: { id: message.id } });
   expect(
     f.app.store.messages(origin).filter(({ data }) => JSON.stringify(data).includes(update.text)),

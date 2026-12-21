@@ -175,7 +175,8 @@ tasks, including older results. Each index entry points to its original task
 and output record. Downloads read that record's bytes. Deleting the task
 removes its file references with its journal.
 Version 9 records standalone message grants by sender and conversation and
-preserves eligible older senders through a transition policy.
+preserves eligible older senders through a transition policy. Version 20 removes
+them again: a valid sender credential is the whole permission.
 Version 10 adds display folders for organizing conversations within a working folder.
 Version 11 indexes inbox lookups of saved outcomes, open questions and shared notices.
 Version 12 stores conversation pins and archive flags separately. Existing
@@ -1182,8 +1183,8 @@ For Claude Code and Codex, configure the HTTP MCP server URL as
 Local hooks and REST clients use the same base address, for example
 `http://127.0.0.1:7879/v1/messages/notify`. Create each sender token with
 `bun run ovh token create <sender>` and keep it in the client's credential store.
-To send notices or questions without an owned open task ID, use a
-[standalone message grant](backchannel.md#standalone-access).
+To send notices or questions without an owned open task ID, see
+[messages without a task](backchannel.md#messages-without-a-task).
 Only the browser listener goes through the HTTPS proxy or tunnel. Keep the
 agent listener on the local machine.
 
@@ -1256,13 +1257,8 @@ browser listener, use an access token from [remote OAuth](#remote-oauth-for-rest
   `"conversation_updates"`, then restart after editing the profile. A new
   profile set up in the browser starts with a restricted tool list.
 
-Grant the credential access to one conversation using
-[`ovh message-access grant`](backchannel.md#standalone-access). Find the local
-token ID with `ovh token list` and run
-`ovh message-access grant 'token:<token-id>' '<conversation-id>'`.
-Use an `oauth:<client-id>` principal for a registered remote client.
-The source comes from the authenticated credential. The grant supplies the
-destination. Additional JSON fields, including sender, target and priority,
+The source comes from the authenticated credential. The notice reaches the
+selected conversation. Additional JSON fields, including sender, target and priority,
 are rejected.
 
 ```sh
@@ -1279,19 +1275,17 @@ translation outside OVH.
 
 HTTP 200 returns `{"message_id":"msg_..."}` after the silent notice is stored.
 The receipt confirms storage only. The receiver starts no call or model
-request. In the granted conversation, a caller can ask what the source
+request. In that conversation, a caller can ask what the source
 reported and the model can read the quote through `conversation_updates`.
 
-With the same grant, authenticated source, event ID and text, a retry returns
+With the same authenticated source, event ID and text, a retry returns
 the original receipt after a restart. Another source can use the same event
 ID. Direct REST and MCP notices have separate retry keys. Reusing the event ID
-with changed text or after granting a different destination returns HTTP 409
-while the credential has an active grant. Deleting the conversation removes
-the grant and retires its accepted event IDs, so a later grant cannot
-recreate those notices. Invalid payloads return HTTP 400. Missing or invalid
-bearer credentials return HTTP 401. A browser session alone and missing or
-revoked conversation grants return HTTP 403. Use
-`ovh message-access revoke <principal>` to remove access.
+with changed text or after the selection moved to another conversation
+returns HTTP 409. Deleting the conversation retires its accepted event IDs, so
+a later request cannot recreate those notices. Invalid payloads return HTTP 400.
+Missing or invalid bearer credentials return HTTP 401. A browser session alone
+returns HTTP 403.
 
 ### Remote OAuth for REST and MCP
 
@@ -1350,10 +1344,8 @@ Set `agent_submit_clients` to explicitly grant both transports the right to subm
 jobs for that client. The profile's agent and approval rules still apply. The
 public API has no access to effective configuration, incoming agent events,
 configured HTTP tools, browser settings or secrets.
-For inbound notices and questions outside an open task, manage a separate
-[standalone message grant](backchannel.md#standalone-access). The local
-`ovh message-access preview` command shows the affected identities and targets
-before switching a previous installation to restricted mode.
+Inbound notices and questions outside an open task need no extra permission;
+see [messages without a task](backchannel.md#messages-without-a-task).
 
 The service limits requests per endpoint across all clients. By default,
 `/register` accepts 12 requests per minute. This leaves room for connector
