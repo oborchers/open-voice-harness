@@ -189,7 +189,7 @@ test('a message that gets no playback evidence does not hold the queue past the 
       .messages(f.id)
       .filter(({ data }) => (data as { text?: string }).text === answer)
       .map(({ state }) => state),
-  ).toEqual(['uncertain']);
+  ).toEqual(['accepted']);
   expect(
     f
       .frames()

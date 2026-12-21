@@ -176,7 +176,7 @@ test('selection, idempotency, task results and deletion leave no restorable conv
   const messageId = parseId('msg', 'msg_' + '1'.repeat(26));
   const scope = messageScope('/project', 'notify', 'worker');
   const jobs = JSON.stringify(['/project', 'agent-job', 'worker']);
-  f.store.putRecord({ id: messageId, sessionId: f.first.id, state: 'heard', data: {} });
+  f.store.putRecord({ id: messageId, sessionId: f.first.id, state: 'accepted', data: {} });
   f.store.mutate(scope, 'notification', '{"text":"private notice"}', () => messageId);
   f.store.mutate(jobs, 'job', '{"prompt":"private prompt"}', () => ({ taskId }));
   f.store.mutate(`agent:${f.first.id}`, 'accepted', '', () => ({ taskId }));

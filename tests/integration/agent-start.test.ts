@@ -100,7 +100,7 @@ startTimeoutMs=100
           runtime.store
             .records(runtime.store.resume(cwd).id)
             .filter((record) => record.id.startsWith('att_'))
-            .every((record) => record.state !== 'heard'),
+            .every((record) => record.state !== 'accepted'),
         ).toBe(true);
       }
     } finally {

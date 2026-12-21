@@ -37,15 +37,14 @@ export function obsoleteProgress(store: MessageRecordPort, message: Message, dat
   );
 }
 
-/** Respect explicit stops and confirmed delivery. Retry uncertain hearing on a later call. */
+/** Respect explicit stops. An accepted or spoken attempt is not repeated in the same call. */
 export function deliverySuppressed(attempts: Attempt[], callGen: number): boolean {
   const current = attempts.filter(({ data }) => !data.beforeResume);
   return current.some(
     (attempt, index) =>
-      attempt.state === 'heard' ||
-      attempt.state === 'context_accepted' ||
+      attempt.state === 'accepted' ||
       attempt.data.interruptionReason === 'manual' ||
       (attempt.data.interruptionReason === 'speech' && index < current.length - 1) ||
-      (attempt.data.callGen === callGen && attempt.state === 'uncertain'),
+      (attempt.data.callGen === callGen && attempt.data.spoken === true),
   );
 }

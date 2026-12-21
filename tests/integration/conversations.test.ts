@@ -683,13 +683,13 @@ test('messages and task status keep their principal and owner across selection, 
         spoken.push(input);
         // The fake finishes output without proof of hearing so the next item can be offered.
         queueMicrotask(() => {
-          f.runtime.attention.settle?.(input.id, { outcome: 'uncertain' });
+          f.runtime.attention.settle?.(input.id, { outcome: 'ended' });
           if (input.text.includes(mcpView.message.id)) questionDelivered();
         });
       };
       // The relay can start the first queued notice while announcing ready.
       for (const attempt of f.runtime.store.pendingDelivery(id))
-        f.runtime.attention.settle?.(attempt.id, { outcome: 'uncertain' });
+        f.runtime.attention.settle?.(attempt.id, { outcome: 'ended' });
     });
     await Bun.sleep(750);
     const quotes = spoken.filter((input) => input.text.includes('MCP question for A?'));

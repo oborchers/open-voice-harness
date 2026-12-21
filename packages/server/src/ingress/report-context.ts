@@ -19,13 +19,13 @@ export function reportContext(events: Event[]) {
   }[] = [];
   let bridges = 0;
   let queuedBridges = 0;
-  let transportAcceptedAppends = 0;
+  let injectSentAppends = 0;
   for (const event of events) {
     if (event.type === 'context.bridge') {
       if (eventData(event)['queued'] === true) queuedBridges++;
       else bridges++;
     }
-    if (event.type === 'live.injectSent') transportAcceptedAppends++;
+    if (event.type === 'live.injectSent') injectSentAppends++;
     if (!['provider.opened', 'connection.provider', 'live.usage'].includes(event.type)) continue;
     const row = generations.get(event.providerGen) ?? { maximumUsageRatio: null };
     generations.set(event.providerGen, row);
@@ -51,7 +51,7 @@ export function reportContext(events: Event[]) {
     maximumUsageRatio: measured.length ? Math.max(...measured) : null,
     bridges,
     queuedBridges,
-    transportAcceptedAppends,
+    injectSentAppends,
     omissions: contextOmissions(events),
     generations: [...generations].map(([providerGen, row]) => ({
       providerGen,

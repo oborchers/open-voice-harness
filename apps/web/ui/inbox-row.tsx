@@ -27,9 +27,7 @@ function itemState(item: InboxItem) {
 
 function DeliverySummary({ item }: { item: InboxItem }) {
   if (item.kind === 'result') return null;
-  if (item.delivery === 'uncertain')
-    return <span className="text-warn"> · Delivery uncertain</span>;
-  if (item.delivery === 'context_accepted') return <span> · Model accepted it</span>;
+  if (item.delivery === 'accepted') return <span> · Model accepted it</span>;
   return null;
 }
 

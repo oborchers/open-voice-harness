@@ -12,12 +12,12 @@ const notification = {
 } as const;
 const question = { question: 'Which branch?', sender: 'worker', idempotency_key: 'question' };
 
-test('call end keeps uncertain deliveries visible and closes pending attempts without replay', async () => {
+test('call end keeps unconfirmed deliveries visible and closes pending attempts without replay', async () => {
   const f = messagesFixture();
   f.store.voice.attached(f.sessionId);
   const uncertain = f.messages.notify({ ...notification, only_if_active: true });
   const first = f.delivery.take('pause')!;
-  f.delivery.settle(first.attemptId, { outcome: 'uncertain' });
+  f.delivery.settle(first.attemptId, { outcome: 'ended' });
   const pending = f.messages.ask({ ...question, only_if_active: true, expires_in: 30 });
   const attempt = f.delivery.take('pause')!;
   expect(f.messages.get(pending.message.id).attempts[0]?.state).toBe('pending');
@@ -25,17 +25,17 @@ test('call end keeps uncertain deliveries visible and closes pending attempts wi
   f.store.voice.detached(f.sessionId);
   f.messages.expireVoiceMessages();
   expect(await waiting).toMatchObject({
-    message: { state: 'uncertain' },
+    message: { state: 'queued' },
     details: { callEnded: true },
-    attempts: [{ state: 'uncertain' }],
+    attempts: [{ state: 'interrupted', data: { spoken: true } }],
   });
   expect(f.messages.get(uncertain.message.id)).toMatchObject({
-    message: { state: 'uncertain' },
+    message: { state: 'queued' },
     details: { callEnded: true },
   });
   expect(f.inputs.list()).toEqual([]);
   expect(f.time.pending).toBe(0);
-  f.delivery.settle(attempt.attemptId, { outcome: 'uncertain' });
+  f.delivery.settle(attempt.attemptId, { outcome: 'ended' });
   f.store.voice.attached(f.sessionId);
   expect(f.store.snapshot(f.sessionId).messages).toEqual([]);
   expect(f.store.attentionRecords(f.sessionId)).toEqual([]);
@@ -70,7 +70,7 @@ test('reconstruction expires undelivered call-bound messages and their stored in
     only_if_active: true,
     priority: 'silent',
   });
-  f.messages.save(delivered, 'context_accepted');
+  f.messages.save(delivered, 'accepted');
   f.messages.close();
   f.inputs.close();
   f.store.voice.detached(f.sessionId);
@@ -86,7 +86,7 @@ test('reconstruction expires undelivered call-bound messages and their stored in
     details: { answer: { text: 'main' } },
   });
   expect(pending.list().map((input) => input.requestId)).toEqual([durable.details.requestId!]);
-  expect(messages.get(delivered.message.id).message.state).toBe('context_accepted');
+  expect(messages.get(delivered.message.id).message.state).toBe('accepted');
   expect(f.store.conversations.voiceHistory(f.sessionId).map((entry) => entry.messageId)).toEqual([
     answered.message.id,
     durable.message.id,
@@ -187,7 +187,7 @@ test('withdrawal after acknowledged delivery preserves the delivery record', () 
   const item = f.delivery.take('silent')!;
   f.delivery.settle(item.attemptId, { outcome: 'accepted' });
   const delivered = f.messages.get(notice.message.id);
-  expect(delivered.message.state).toBe('context_accepted');
+  expect(delivered.message.state).toBe('accepted');
   expect(() => f.messages.cancel(notice.message.id, 'agent:b')).toThrow('not found');
   expect(f.messages.cancel(notice.message.id, 'agent:a')).toMatchObject({
     message: { state: delivered.message.state },

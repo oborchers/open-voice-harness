@@ -98,4 +98,4 @@ outside the pull request gate.
 
 The [brief task notice replay](start-quiet.md) uses neutral events from the
 December 12 startup incident. It verifies first delivery of never attempted
-results, suppression of prior-call attempts and no retry on unknown hearing.
+results, suppression of prior-call attempts and no repeat of a spoken attempt in the same call.

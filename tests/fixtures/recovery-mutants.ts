@@ -31,7 +31,7 @@ const mutations: Record<string, { file: string; before: string; after: string }>
   },
   'message-recovery': {
     file: 'core/src/message/delivery.ts',
-    before: "this.settle(attempt.id, { outcome: 'uncertain' });",
+    before: "this.settle(attempt.id, { outcome: 'ended' });",
     after: 'void attempt;',
   },
   'context-bridge': {

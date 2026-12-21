@@ -124,8 +124,8 @@ covers the separate acoustic and mobile evidence.
 On WebRTC, the server creates the provider session and owns the control channel.
 The browser negotiates media and receives allowlisted transcript events. On the
 WebSocket relay, the browser sends and receives audio through OVH. The browser
-stops local playback on interruption. When delivery evidence is incomplete,
-OVH records uncertainty. See [playback and idle behavior](playback-idle.md).
+stops local playback on interruption. Delivery records only handoff, model acceptance and interruption;
+playback uncertainty stays in the transcript. See [playback and idle behavior](playback-idle.md).
 
 ## Tools and effects
 

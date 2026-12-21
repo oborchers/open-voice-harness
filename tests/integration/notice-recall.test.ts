@@ -137,7 +137,7 @@ test('version-eight notices without standalone or topic keep previous-routing ac
       JSON.stringify({
         id,
         sessionId: a,
-        state: 'heard',
+        state: 'accepted',
         data: {
           type: 'notify',
           principal,

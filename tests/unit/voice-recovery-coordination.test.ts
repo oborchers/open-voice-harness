@@ -37,7 +37,7 @@ function setup() {
     f.messages.ask({ sender: 'Worker', question: 'Red or blue?', idempotency_key: key });
     const delivery = f.delivery.take('pause')!;
     f.delivery.settle(delivery.attemptId, { outcome: 'accepted' });
-    f.delivery.settle(delivery.attemptId, { outcome: 'uncertain' });
+    f.delivery.settle(delivery.attemptId, { outcome: 'ended' });
   };
   ask();
   const say = (role: 'user' | 'assistant' = 'user', text = 'Red') => {

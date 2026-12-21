@@ -18,11 +18,7 @@ function fixture(unacknowledged = false) {
       contextInjection: unacknowledged ? 'unacknowledged' : 'acknowledged',
     },
   });
-  const playback = new AttentionPlayback({
-    attention: f.attention,
-    live,
-    now: () => Date.parse(f.clock.now()),
-  });
+  const playback = new AttentionPlayback({ attention: f.attention, live });
   const event = (value: LiveEvent) => playback.event(value);
   const speech = (text = 'The checks passed.') =>
     event({ type: 'transcript', providerGen: 0, role: 'assistant', text });
@@ -43,84 +39,54 @@ function fixture(unacknowledged = false) {
 }
 
 for (const unacknowledged of [false, true]) {
-  test(`new speech reads a handoff without proving playback, unacknowledged=${unacknowledged}`, () => {
+  test(`the model's acceptance reads a handoff and the end of output completes it, unacknowledged=${unacknowledged}`, () => {
     const f = fixture(unacknowledged);
     try {
       const message = f.notify();
-      if (unacknowledged) message.sent();
-      expect(message.read()).toBe('unread');
       f.speech();
+      expect(message.read()).toBe('unread');
+      if (unacknowledged) message.sent();
+      else message.ack();
       expect(message.read()).toBe('read');
+      expect(message.state()).toBe('pending');
       f.playback.ended();
-      expect(message.state()).toBe('uncertain');
+      expect(message.state()).toBe('accepted');
       expect(f.delivery.take('pause')).toBeUndefined();
     } finally {
       f.close();
     }
   });
-  test(`hangup before a response leaves the handoff unread, unacknowledged=${unacknowledged}`, () => {
+  test(`hangup before acceptance leaves the handoff unread, unacknowledged=${unacknowledged}`, () => {
     const f = fixture(unacknowledged);
     try {
       const message = f.notify();
-      if (unacknowledged) message.sent();
       f.event({ type: 'closed', providerGen: 0, reason: 'remote_hangup' });
       f.time.advance(2000);
       f.speech();
       message.ack();
       expect(message.read()).toBe('unread');
-      expect(message.state()).toBe('uncertain');
+      expect(message.state()).toBe('interrupted');
     } finally {
       f.close();
     }
   });
 }
 
-test('the observed timing reads a result while delivery remains uncertain after hangup', () => {
+test('a rejected injection cannot become read or accepted', () => {
   const f = fixture();
   try {
-    f.speech('I am waiting for the checks.');
-    f.time.advance(5700);
+    f.live.inject = () => false;
     const message = f.notify();
-    f.time.advance(1700);
     f.speech();
-    expect(message.read()).toBe('read');
-    f.time.advance(3100);
-    f.playback.interrupt('speech');
-    f.time.advance(700);
-    f.playback.ended();
-    f.time.advance(700);
-    f.playback.disconnected();
-    expect(message.read()).toBe('read');
-    expect(message.state()).toBe('uncertain');
-  } finally {
-    f.close();
-  }
-});
-
-test('continuous fragments of speech already running at handoff do not count', () => {
-  const f = fixture();
-  try {
-    f.speech('The previous answer');
-    f.time.advance(100);
-    const message = f.notify();
-    for (let i = 0; i < 5; i++) {
-      f.time.advance(500);
-      f.speech(' continues.');
-    }
-    f.playback.interrupt('speech');
     expect(message.read()).toBe('unread');
-    expect(message.state()).toBe('uncertain');
-    f.time.advance(1000);
-    f.speech('Now the result.');
-    expect(message.read()).toBe('read');
-    expect(message.state()).toBe('uncertain');
+    expect(message.state()).toBe('interrupted');
   } finally {
     f.close();
   }
 });
 
 for (const end of ['interruption', 'playback end'] as const)
-  test(`a late acknowledgement after ${end} reads without changing the delivery outcome`, () => {
+  test(`a late acknowledgement after ${end} reads the handoff${end === 'interruption' ? ' and keeps the interruption' : ' and completes it'}`, () => {
     const f = fixture();
     try {
       const message = f.notify();
@@ -128,80 +94,43 @@ for (const end of ['interruption', 'playback end'] as const)
         f.store.connect(f.sessionId, 'playback');
         f.playback.interrupt('manual');
       } else f.playback.ended();
-      const state = message.state();
       expect(message.read()).toBe('unread');
       message.ack();
       expect(message.read()).toBe('read');
-      expect(message.state()).toBe(state);
+      expect(message.state()).toBe(end === 'interruption' ? 'interrupted' : 'accepted');
+      // The model's acceptance is stored, also on an interrupted attempt that keeps its retry.
+      expect(f.store.record(message.attemptId)).toMatchObject({ data: { accepted: true } });
     } finally {
       f.close();
     }
   });
 
-test('Gemini speech before the queued handoff is sent does not read it', () => {
+test('Gemini counts the handoff as accepted when the transport sends it, not before', () => {
   const f = fixture(true);
   try {
     const message = f.notify();
     f.speech();
     expect(message.read()).toBe('unread');
     message.sent();
-    f.speech('The old turn continues.');
-    expect(message.read()).toBe('unread');
+    expect(message.read()).toBe('read');
     f.event({ type: 'outputEnded', providerGen: 0, observation: 'observed' });
-    f.event({ type: 'outputStarted', providerGen: 0, observation: 'observed' });
-    expect(message.read()).toBe('read');
-    expect(message.state()).toBe('uncertain');
+    expect(message.state()).toBe('accepted');
   } finally {
     f.close();
   }
 });
 
-test('new audio counts without captions, while empty captions and user speech do not', () => {
-  const f = fixture();
-  try {
-    const message = f.notify();
-    f.speech(' ');
-    f.event({ type: 'transcript', providerGen: 0, role: 'user', text: 'Hello.' });
-    expect(message.read()).toBe('unread');
-    f.event({
-      type: 'audio',
-      providerGen: 0,
-      audio: '6APoAw==',
-      segment: 0,
-      position: 0,
-      attribution: 'unknown',
-    });
-    expect(message.read()).toBe('read');
-  } finally {
-    f.close();
-  }
-});
-
-test('a rejected injection cannot become read through later model speech', () => {
-  const f = fixture();
-  try {
-    f.live.inject = () => false;
-    const message = f.notify();
-    f.speech();
-    expect(message.read()).toBe('unread');
-    expect(message.state()).toBe('uncertain');
-  } finally {
-    f.close();
-  }
-});
-
-test('a late acknowledgement for a displaced pending handoff changes only its read state', () => {
+test('a late acknowledgement for a displaced pending handoff reads it without touching the other', () => {
   const f = fixture();
   try {
     const first = f.notify();
     const pending = f.store.record(first.attemptId) as Attempt;
-    f.delivery.settle(first.attemptId, { outcome: 'uncertain' });
+    f.delivery.settle(first.attemptId, { outcome: 'ended' });
     const second = f.notify();
     // Exercise overlapping delivery ports with both original attempts still pending.
     f.store.putRecord(pending);
     first.ack();
     expect(first.read()).toBe('read');
-    expect(f.store.record(first.attemptId)).toEqual(pending);
     expect(second.read()).toBe('unread');
     expect(second.state()).toBe('pending');
   } finally {
@@ -224,7 +153,7 @@ for (const resume of ['supported', 'unsupported', 'unverified'] as const)
             reason: 'transport_closed',
             droppedInputMs: 0,
           });
-        f.speech();
+        message.ack();
         expect(message.read()).toBe(
           resume === 'supported' && phase === 'completed' ? 'read' : 'unread',
         );
@@ -234,7 +163,7 @@ for (const resume of ['supported', 'unsupported', 'unverified'] as const)
       }
     });
 
-test('one model response reads every jointly handed-off task revision without proving delivery', () => {
+test('one acknowledgement accepts every jointly handed-off task revision', () => {
   const f = fixture();
   try {
     const ids = ['First check', 'Second check'].map((title) => {
@@ -257,9 +186,17 @@ test('one model response reads every jointly handed-off task revision without pr
     expect(f.playback.inject('pause')).toBe(true);
     expect(f.messages.list()).toHaveLength(2);
     f.speech();
+    for (const id of ids) expect(f.inbox.detail(id, 0)?.item.readState).toBe('unread');
+    const [first] = f.messages.list();
+    f.event({
+      type: 'injectAck',
+      providerGen: 0,
+      id: first!.attempts[0]!.id,
+      mode: 'spoken',
+    });
     for (const id of ids) expect(f.inbox.detail(id, 0)?.item.readState).toBe('read');
     f.playback.ended();
-    for (const view of f.messages.list()) expect(view.attempts[0]?.state).toBe('uncertain');
+    for (const view of f.messages.list()) expect(view.attempts[0]?.state).toBe('accepted');
     expect(f.delivery.take('pause')).toBeUndefined();
   } finally {
     f.close();

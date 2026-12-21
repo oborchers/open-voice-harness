@@ -301,7 +301,8 @@ response audio range for this check, so its entries stay `uncertain`.
 See [GPT-Live playback evidence](live-capabilities.md#gpt-live-playback-evidence).
 Text answers without a call use `received` when the runtime stores them. The
 contract reserves `heard` for full content and playback evidence. Agent message
-delivery has separate evidence rules.
+delivery has three stages (handed off, accepted by the model, interrupted) and
+does not use this field.
 
 The existing `/v1/events` stream publishes `conversation.transcript` with the
 same `TranscriptEntry` returned by REST. The existing `record.changed` events

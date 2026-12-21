@@ -771,7 +771,7 @@ The single injection boundary is `VoiceIdle.injectAttention(priority)` in
 `packages/server/src/ingress/voice-idle.ts`. A later delivery implementation can
 replace its `snapshot()` read with `take(priority)` and correlate player receipts
 with `settle(attemptId, outcome)`. Those operations are not implemented here.
-This readiness bridge does not acknowledge messages as heard.
+This readiness bridge does not accept messages.
 
 Software measurements include `wake.ready`, `wake.first_output`, and browser
 diagnostics `wakePrefixSamples` and `wakeToRenderMs`. They distinguish connection,
@@ -826,9 +826,9 @@ output device. First output and underruns have separate diagnostics.
 Receipts distinguish source samples at 24 kHz from concealed device-rate samples.
 `renderSampleRate` identifies the latter clock. Earcons use the same context but
 do not enter the content ledger. Receipts include evidence flags. Primary Live
-has no reliable source attribution or output-end signal, so receipts stay
-`uncertain` or `interrupted`, never `heard`. A suspended context marks device
-evidence unknown immediately.
+has no reliable source attribution or output-end signal, so a receipt never
+establishes that a message was heard. Message delivery does not use receipts.
+A suspended context marks device evidence unknown immediately.
 
 The selected detector and earcon paths belong to the profile. `manual` disables
 automatic detection while retaining the stop button. `earcons = false` disables
@@ -1865,7 +1865,7 @@ language profiles use the corresponding keys ending in `_de`.
 
 The journal and the back-channel record the deferred outcome together. The
 back-channel delivers it during a pause, or the conversation retains it if
-the caller hangs up. If the transport leaves delivery uncertain, OVH attempts
+the caller hangs up. If the transport leaves delivery unconfirmed, OVH attempts
 to speak the result at most once and keeps it available in the transcript.
 An unfinished detached effect cannot resume after a server restart. Its
 journal entry becomes `unknown`, and its result is no longer available. A
@@ -2465,9 +2465,10 @@ silent context of the current provider connection holds it. Without that context
 `contextInjection` `unsupported`, rejected injection, new connection), after hangup, or for a
 task from an earlier call, the message speaks the full text as before. A handed-off message holds the queue
 from its handoff until the provider has begun its answer (output or a response in progress)
-and a pause follows. That pause ends it as uncertain, however little playback evidence arrived,
-so later messages are not held. A rejected provider command (an `error` event) or a response
-that fails, is cancelled or ends incomplete ends the attempt at once as uncertain. There is no
+and a pause follows. That pause ends it, accepted if the model acknowledged it and otherwise interrupted with the
+`spoken` mark, however little playback evidence arrived, so later messages are not held.
+A rejected provider command (an `error` event) or a response
+that fails, is cancelled or ends incomplete ends the attempt at once. There is no
 timer. A model that stays silent without reporting an error is freed by the user's next speech,
 hangup or a closed connection. Use `mcp_task_cancel` with that ID to request cancellation. Add both tools to an
 explicit profile tool allowlist to make them available to voice. For receipt recovery, the owning integration must declare `idempotency_keys` in
@@ -2708,7 +2709,7 @@ The existing authenticated `/v1/audio` WebSocket carries signaling:
 5. The browser applies the answer. Microphone and speaker media travel directly
    through the peer connection. `sendAudio` returns false for this adapter.
    Reflected sideband audio establishes activity only. It is not relayed as PCM
-   and cannot establish rendered delivery or a `heard` receipt. The browser
+   and cannot establish rendered delivery. The browser
    plays its ready tone after the peer connection, server readiness and local
    audio setup are all ready. If the peer is still unconnected ten seconds
    after receiving the answer, the browser closes it and emits `webrtc_failed`
@@ -2932,7 +2933,7 @@ answered through their original handles.
 On a return call, spoken updates left over from an earlier call wait for a
 request. [The recap tool](backchannel.md#ask-what-happened-while-you-were-away)
 reads saved outcomes and open questions in the current conversation. Repeated
-reads preserve the same answer targets and delivery evidence.
+reads preserve the same answer targets and delivery history.
 
 Replies from MCP tools called by a voice conversation arrive through the
 [client task journal](#mcp-client-4b). An active call can offer a new reply at
@@ -2942,11 +2943,11 @@ When a user transcript confirms that speech interrupted a question or notice, de
 offers it once more at the next pause. The attempt shows `interrupted` and
 `interruptionReason: speech` in message lookup. Deferral stops that retry
 until the caller asks for the deferred items. Manual stops suppress automatic
-delivery. Unconfirmed hearing follows the call recovery policy. An expired question reports `expired`
+delivery. An unconfirmed interruption follows the call recovery policy. An expired question reports `expired`
 with its timeout outcome and retained attempts.
 
 See [the back-channel contract and voice acceptance recipe](backchannel.md)
-for priorities, bounds, recovery and the evidence required for `heard`.
+for priorities, bounds, recovery and the three delivery stages.
 The same operations are available on the [MCP Tasks server](backchannel.md#mcp-and-tasks).
 
 ## Session report
@@ -3917,8 +3918,8 @@ lifecycle.
 
 The adapter batches context in order at an observed turn boundary. A spoken
 batch asks the model to respond. Silent context waits for the next input.
-`live.injectSent` records WebSocket transport acceptance. A delivery attempt
-with only this evidence remains `uncertain`. Open approvals remain available
+`live.injectSent` records WebSocket transport acceptance. Gemini sends no acknowledgement,
+so this send accepts the delivery attempt for the model. Open approvals remain available
 through the task status tools and the web interface.
 
 ### Gemini transport renewal and context compression

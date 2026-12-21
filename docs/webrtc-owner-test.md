@@ -57,7 +57,7 @@ lassen. Pro Transport genau eine kurze Sitzung starten und wieder beenden.
 7. Während einer Antwort eine `pause`-Meldung nach dem Rezept in
    [backchannel.md](backchannel.md#sprachrezept-für-den-eigentümertest) einliefern.
    Sie muss in einer Pause hörbar werden. Unterbrechen und einmal aussprechen lassen.
-   Ihr Status bleibt ohne Inhaltszuordnung `uncertain`.
+   Der Versuch endet als angenommen, sobald das Modell sie bestätigt hat und die Ausgabe zu Ende ist.
 8. Nach der Antwort schweigen. WebRTC meldet Anbieter-Standby durch den Standby-Ton.
    Der Mikrofon-Track bleibt für Sprach-Wake offen. Der WebSocket-Vergleich schließt
    bei 60 Sekunden den Anbieter statt WebRTC-Standby zu behaupten.

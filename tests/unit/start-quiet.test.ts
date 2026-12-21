@@ -1,6 +1,5 @@
 import { expect, test } from 'bun:test';
 import { conversationId, MessageDelivery } from '@ovh/core';
-import type { Attempt } from '@ovh/core/contracts';
 import { parseId } from '@ovh/core/contracts';
 import { FakeLive } from '@ovh/live';
 import { AttentionPlayback } from '../../packages/server/src/ingress/attention-playback';
@@ -24,15 +23,17 @@ function task(f: ReturnType<typeof messagesFixture>, title = 'Readme') {
   });
   return id;
 }
-for (const state of ['interrupted', 'uncertain', 'heard'] as const) {
-  test(`a prior ${state} delivery is retried in a new call only when the outcome is unresolved`, () => {
+for (const state of ['interrupted', 'spoken', 'accepted'] as const) {
+  test(`a prior ${state} delivery is retried in a new call only when the model never accepted it`, () => {
     const f = messagesFixture();
     try {
       const taskId = task(f);
       const first = f.delivery.take('pause')!;
-      f.delivery.settle(first.attemptId, { outcome: 'uncertain' });
-      const attempt = f.store.record(first.attemptId) as Attempt;
-      f.store.putRecord({ ...attempt, state });
+      if (state === 'accepted') f.delivery.settle(first.attemptId, { outcome: 'accepted' });
+      f.delivery.settle(
+        first.attemptId,
+        state === 'interrupted' ? { outcome: 'interrupted' } : { outcome: 'ended' },
+      );
       if (state !== 'interrupted') expect(f.delivery.take('pause')).toBeUndefined();
       f.store.claimVoice(
         f.sessionId,
@@ -41,12 +42,12 @@ for (const state of ['interrupted', 'uncertain', 'heard'] as const) {
         { hash: (text) => text },
       );
       const next = f.delivery.take('pause');
-      if (state === 'heard') {
+      if (state === 'accepted') {
         expect(next).toBeUndefined();
         expect(voiceSnapshot(f.store, f.sessionId).messages).toHaveLength(0);
       } else {
         expect(JSON.parse(next!.envelope.text)).toMatchObject({ taskId, title: 'Readme' });
-        f.delivery.settle(next!.attemptId, { outcome: 'uncertain' });
+        f.delivery.settle(next!.attemptId, { outcome: 'ended' });
         expect(f.delivery.take('pause')).toBeUndefined();
       }
       expect(f.store.record(taskId)?.data).toMatchObject({
@@ -109,8 +110,8 @@ test('never attempted results completed while disconnected are announced once to
     playback.ended();
     expect(playback.inject('pause')).toBe(false);
     expect(f.messages.list().map((message) => message.message.state)).toEqual([
-      'uncertain',
-      'uncertain',
+      'accepted',
+      'accepted',
     ]);
     expect(f.messages.list().map((message) => message.attempts.length)).toEqual([1, 1]);
     f.delivery.close();

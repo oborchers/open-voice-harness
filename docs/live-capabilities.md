@@ -445,8 +445,8 @@ text model answers typed messages. It also handles image attachments during a
 Gemini call, because OVH does not send image bytes to Gemini Live. Gemini's
 separate history update path continues to carry silent context. Delayed MCP Task
 replies use the back-channel at an idle boundary, with the server name and the
-reply text quoted as external content. Sending that update confirms transport
-acceptance, without evidence of playback. On a continued provider session,
+reply text quoted as external content. Sending that update counts as acceptance by the model,
+without evidence of playback. On a continued provider session,
 a notice already sent can remain in context. For both Live adapters, a fresh
 `conversation_updates` read returns the current notices for the conversation.
 See [notice validity](backchannel.md#notice-validity-in-model-context).

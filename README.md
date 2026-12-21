@@ -140,7 +140,7 @@ open.
 - **Provider freedom.** A profile selects the voice model, the task models, the
   search provider and the prompts. Your files stay yours.
 - **Honest records.** The harness stores the event log in SQLite and records
-  whether a spoken message was heard, interrupted or uncertain.
+  whether a message was handed to the model, accepted by it or interrupted.
 - **One executable.** Build a standalone archive for macOS or Linux with the
   browser assets included.
 

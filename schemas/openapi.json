@@ -9853,10 +9853,8 @@
             "type": "string",
             "enum": [
               "queued",
-              "heard",
-              "context_accepted",
+              "accepted",
               "answered",
-              "uncertain",
               "superseded",
               "withdrawn",
               "expired"
@@ -10015,11 +10013,10 @@
             "type": "string",
             "enum": [
               "pending",
-              "heard",
-              "interrupted",
-              "uncertain",
-              "context_accepted"
-            ]
+              "accepted",
+              "interrupted"
+            ],
+            "description": "Delivery stage: handed off to the model, accepted by the model, or interrupted."
           },
           "data": {
             "$ref": "#/components/schemas/AttemptData"
@@ -14217,31 +14214,6 @@
             "additionalProperties": false,
             "properties": {
               "type": {
-                "const": "deliveryEvidence"
-              },
-              "providerGen": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "attemptId": {
-                "type": "string"
-              },
-              "evidence": {
-                "$ref": "#/components/schemas/DeliveryEvidence"
-              }
-            },
-            "required": [
-              "type",
-              "providerGen",
-              "attemptId",
-              "evidence"
-            ]
-          },
-          {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "type": {
                 "enum": [
                   "rtc.offer_requested",
                   "rtc.close_requested",
@@ -16636,62 +16608,6 @@
           "attempts"
         ]
       },
-      "DeliveryEvidence": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "accepted": {
-            "type": "boolean"
-          },
-          "attribution": {
-            "enum": [
-              "unknown",
-              "estimated",
-              "observed"
-            ]
-          },
-          "endConfirmed": {
-            "type": "boolean"
-          },
-          "deviceKnown": {
-            "type": "boolean"
-          },
-          "uninterrupted": {
-            "type": "boolean"
-          },
-          "segment": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991
-          },
-          "start": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991
-          },
-          "end": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991
-          },
-          "rendered": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991
-          }
-        },
-        "required": [
-          "accepted",
-          "attribution",
-          "endConfirmed",
-          "deviceKnown",
-          "uninterrupted",
-          "segment",
-          "start",
-          "end",
-          "rendered"
-        ]
-      },
       "AttemptData": {
         "type": "object",
         "additionalProperties": false,
@@ -16723,14 +16639,13 @@
             "type": "string",
             "format": "date-time"
           },
-          "evidence": {
-            "$ref": "#/components/schemas/DeliveryEvidence"
-          },
-          "transportAccepted": {
-            "type": "boolean"
-          },
           "accepted": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "The model accepted this attempt."
+          },
+          "spoken": {
+            "const": true,
+            "description": "The output ran in this call without a confirmed interruption. It blocks a repeat in the same call."
           },
           "interruptionReason": {
             "enum": [
@@ -16741,9 +16656,6 @@
           "beforeResume": {
             "const": true,
             "description": "This attempt predates the caller's request to hear deferred items."
-          },
-          "progress": {
-            "$ref": "#/components/schemas/PlaybackProgress"
           }
         },
         "required": [
@@ -16790,13 +16702,10 @@
           "outcome": {
             "enum": [
               "accepted",
-              "transportAccepted",
-              "modelRead",
-              "attributed",
-              "played",
-              "interrupted",
-              "uncertain"
-            ]
+              "ended",
+              "interrupted"
+            ],
+            "description": "accepted: the model took the item. ended: the output is over. interrupted: it was cut off."
           },
           "interruptionReason": {
             "enum": [
@@ -16804,11 +16713,9 @@
               "manual"
             ]
           },
-          "progress": {
-            "$ref": "#/components/schemas/PlaybackProgress"
-          },
-          "evidence": {
-            "$ref": "#/components/schemas/DeliveryEvidence"
+          "spoken": {
+            "const": true,
+            "description": "An unconfirmed interruption: the output may have run, so the item is not repeated in this call."
           }
         },
         "required": [
@@ -19472,14 +19379,6 @@
             "enum": [
               "queued",
               "handed_off",
-              "context_accepted",
-              "heard",
-              "uncertain"
-            ]
-          },
-          "modelHandoff": {
-            "enum": [
-              "sent",
               "accepted"
             ]
           },
@@ -19556,14 +19455,6 @@
             "enum": [
               "queued",
               "handed_off",
-              "context_accepted",
-              "heard",
-              "uncertain"
-            ]
-          },
-          "modelHandoff": {
-            "enum": [
-              "sent",
               "accepted"
             ]
           }

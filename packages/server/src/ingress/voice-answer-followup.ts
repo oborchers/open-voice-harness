@@ -51,8 +51,7 @@ export class VoiceAnswerFollowup {
         .deliveryAttempts(sessionId, messageId)
         .some(
           ({ state, data }) =>
-            !data.beforeResume &&
-            (data.accepted === true || state === 'context_accepted' || state === 'heard'),
+            !data.beforeResume && (data.accepted === true || state === 'accepted'),
         );
       return !accepted ||
         details.deferred ||

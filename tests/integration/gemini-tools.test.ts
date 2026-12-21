@@ -458,8 +458,8 @@ test('native approval is sent at the boundary, stays uncertain and forwards the 
     expect(JSON.stringify(spoken)).toContain(request.approval.target);
     const sessionId = runtime.store.events(0)[0]!.sessionId;
     const attempts = runtime.store.records(sessionId).filter(({ id }) => id.startsWith('att_'));
-    expect(attempts).toMatchObject([{ state: 'uncertain', data: { transportAccepted: true } }]);
-    expect(attempts[0]?.data).not.toHaveProperty('accepted');
+    // The transport send is the model's acceptance for a provider without acknowledgements.
+    expect(attempts).toMatchObject([{ state: 'pending', data: { accepted: true } }]);
     expect(runtime.inputs.list()).toMatchObject([{ requestId: request.requestId }]);
     expect(runtime.store.events(0).some(({ type }) => type === 'live.injectAck')).toBe(false);
 

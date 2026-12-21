@@ -1423,7 +1423,8 @@ for (const channel of ['gpt-live', 'gemini-live', 'text'] as const) {
         runtime.store.conversations.history(owner).some(({ text }) => text === summary),
       );
     }
-    expect(runtime.store.record(pending.message.id)?.state).toBe('uncertain');
+    // The ended attempt is not repeated, whether the provider accepted it or not.
+    expect(['queued', 'accepted']).toContain(runtime.store.record(pending.message.id)?.state ?? '');
     expect(runtime.store.deliveryAttempts(owner, pending.message.id)).toHaveLength(1);
     expect(runtime.messages.get(pending.message.id).details.answer).toBeUndefined();
     expect(personal.detail(wanted, 0)!.item).toMatchObject({

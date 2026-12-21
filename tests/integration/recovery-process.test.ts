@@ -143,7 +143,7 @@ for (const mode of ['pending', 'complete']) {
   });
 }
 
-test('SIGKILL preserves notify delivery uncertainty, Tasks ask identity and one committed answer', async () => {
+test('SIGKILL closes handed-off delivery, keeps Tasks ask identity and one committed answer', async () => {
   const options = setup();
   let child = await launch(options);
   const notifyInput = {
@@ -164,17 +164,18 @@ test('SIGKILL preserves notify delivery uncertainty, Tasks ask identity and one 
   expect(await child.kill()).toEqual({ code: null, signal: 'SIGKILL' });
   child = await launch(options);
   const restored = await state(child);
-  expect(restored.records.find((r) => r.id === attempt.attemptId)?.state).toBe('uncertain');
-  expect(restored.records.find((r) => r.id === notification.message.id)?.state).toBe('uncertain');
+  // The model accepted the item before the crash: its closed attempt is accepted.
+  expect(restored.records.find((r) => r.id === attempt.attemptId)?.state).toBe('accepted');
+  expect(restored.records.find((r) => r.id === notification.message.id)?.state).toBe('accepted');
   expect(
     (await rpc(child.url, 'tools/call', { name: 'ask', arguments: question })).result['taskId'],
   ).toBe(id);
   expect((await rpc(child.url, 'tasks/get', { taskId: id })).result['status']).toBe('working');
   expect(restored.inputs).toHaveLength(1);
-  // An old acceptance cannot turn an uncertain spoken attempt into heard.
+  // A repeated acceptance changes nothing.
   await child.command('settle', { id: attempt.attemptId, receipt: { outcome: 'accepted' } });
   expect((await state(child)).records.find((r) => r.id === notification.message.id)?.state).toBe(
-    'uncertain',
+    'accepted',
   );
   const questionDelivery = await child.command<AttentionItem>('take', { priority: 'pause' });
   expect(questionDelivery.attemptId).not.toBe(attempt.attemptId);
@@ -183,52 +184,8 @@ test('SIGKILL preserves notify delivery uncertainty, Tasks ask identity and one 
     id: questionDelivery.attemptId,
     receipt: { outcome: 'accepted' },
   });
-  await child.command('settle', {
-    id: questionDelivery.attemptId,
-    receipt: {
-      outcome: 'attributed',
-      evidence: {
-        accepted: true,
-        attribution: 'observed',
-        endConfirmed: true,
-        deviceKnown: true,
-        uninterrupted: true,
-        segment: 7,
-        start: 0,
-        end: 100,
-        rendered: 100,
-      },
-    },
-  });
-  await child.command('settle', {
-    id: questionDelivery.attemptId,
-    receipt: {
-      outcome: 'played',
-      progress: {
-        clientGen: 0,
-        providerGen: 0,
-        playbackEpoch: 0,
-        segment: 7,
-        received: 100,
-        rendered: 100,
-        discarded: 0,
-        missing: 0,
-        concealed: 0,
-        state: 'running',
-        status: 'uncertain',
-        positionConfidence: 'exact',
-        samplePosition: 100,
-        evidence: {
-          attribution: 'observed',
-          endConfirmed: true,
-          deviceKnown: true,
-          uninterrupted: true,
-        },
-      },
-    },
-  });
   expect((await state(child)).records.find((r) => r.id === notification.message.id)?.state).toBe(
-    'uncertain',
+    'accepted',
   );
   await child.command('answer', { id, text: 'main' });
   const answered = await state(child);
@@ -246,10 +203,10 @@ test('SIGKILL preserves notify delivery uncertainty, Tasks ask identity and one 
     (await rpc(child.url, 'tools/call', { name: 'notify', arguments: notifyInput }, false)).result,
   ).toMatchObject({ structuredContent: { message: { id: notification.message.id } } });
   const final = await state(child);
-  expect(final.records.find((r) => r.id === notification.message.id)?.state).toBe('uncertain');
-  expect(final.records.filter((r) => r.id.startsWith('att_') && r.state === 'heard')).toHaveLength(
-    1,
-  );
+  expect(final.records.find((r) => r.id === notification.message.id)?.state).toBe('accepted');
+  expect(
+    final.records.filter((r) => r.id.startsWith('att_') && r.state === 'accepted'),
+  ).toHaveLength(2);
   expect(await child.command('take', { priority: 'pause' })).toBeNull();
   expect(final.records.filter((r) => r.id.startsWith('msg_'))).toHaveLength(2);
   expect(
@@ -667,7 +624,7 @@ test('SIGKILL after agent completion retains the terminal result and one announc
   expect(restored.records.find((r) => r.id === accepted.taskId)).toEqual(
     before.records.find((r) => r.id === accepted.taskId),
   );
-  expect(restored.records.find((record) => record.id === notice.id)?.state).toBe('uncertain');
+  expect(restored.records.find((record) => record.id === notice.id)?.state).toBe('queued');
   expect(restored.records.filter((record) => record.id.startsWith('att_'))).toHaveLength(1);
   expect(await child.command('take', { priority: 'pause' })).toBeNull();
   expect((await state(child)).records.filter((r) => r.id.startsWith('msg_'))).toHaveLength(1);
