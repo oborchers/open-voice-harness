@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { written } from '../state/approvals';
 import type { Answer } from './approval-card';
 import type { Ports } from './hooks';
@@ -21,6 +21,7 @@ export function useInput(ports: Ports, ws: Workspace, answer: Answer | undefined
   const reply = useDraft(ports, `answer ${question?.id}`, undefined, ({ text }) =>
     answer!(written(question!, text.trim())),
   );
+  const sendGuard = useRef({ sending: false, until: 0 });
   const [engaged, setEngaged] = useState<string>();
   const [declined, setDeclined] = useState<string>();
   const idle = !message.text && !message.files.length;
@@ -35,6 +36,7 @@ export function useInput(ports: Ports, ws: Workspace, answer: Answer | undefined
   return {
     draft: answering ? reply : message,
     attach: message.add,
+    sendGuard,
     ...(answering ? { asked: { question: question.question, cancel: stop } } : {}),
   };
 }

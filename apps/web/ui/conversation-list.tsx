@@ -1,12 +1,7 @@
 import { useEffect, useRef, useState, type Ref } from 'react';
 import { DropdownMenu } from 'radix-ui';
 import { Archive, ArrowLeft, PanelLeftClose, Plus, Settings, UserRound, X } from 'lucide-react';
-import type {
-  Conversation,
-  ConversationFolder,
-  ConversationOrganization,
-  ConversationSearchHit,
-} from '@ovh/core/contracts';
+import type { Conversation, ConversationFolder, ConversationSearchHit } from '@ovh/core/contracts';
 import {
   ConversationSearchField,
   ConversationSearchResults,
@@ -16,12 +11,9 @@ import { IconButton } from './button';
 import { cn } from './cn';
 import { Brand } from './logo';
 import { FolderIndex } from './conversation-folders';
-import {
-  useConversationList,
-  useConversationWrites,
-  type FolderCatalog,
-} from './conversation-queries';
+import { useConversationList, type FolderCatalog } from './conversation-queries';
 import type { Ports } from './hooks';
+import { OrganizationNotice, useListActions } from './conversation-organize';
 import { ConversationRow, type ConversationRowActions } from './conversation-row';
 
 export interface ConversationListProps {
@@ -42,6 +34,8 @@ export interface ConversationListProps {
   open: (id: string) => void;
   home: () => void;
   loadMore: () => void;
+  retry: () => void;
+  later: Ports['env']['later'];
   download: ConversationRowActions['download'];
   copyLink: ConversationRowActions['copyLink'];
   remove: (conversation: Conversation) => void;
@@ -53,12 +47,6 @@ const row =
   'flex min-h-10 w-full cursor-pointer items-center gap-3 rounded-lg px-3 text-left text-sm text-ink hover:bg-soft';
 const entry =
   'flex min-h-10 cursor-pointer items-center gap-3 rounded-lg px-3 text-sm outline-none data-highlighted:bg-soft';
-const organizationSaved = {
-  pin: 'Conversation pinned.',
-  unpin: 'Conversation unpinned.',
-  archive: 'Conversation moved to Archive.',
-  restore: 'Conversation restored.',
-};
 /** One place for settings; further entries join this menu. */
 function Footer({
   signedIn,
@@ -132,70 +120,10 @@ function ListHeader({ props }: { props: ConversationListProps }) {
   );
 }
 
-function useListActions(props: ConversationListProps) {
-  const writes = useConversationWrites(props.api);
-  const [organizing, setOrganizing] = useState(false);
-  const [notice, setNotice] = useState<{ text: string; failed?: true }>();
-  const organize = async (id: string, input: ConversationOrganization) => {
-    const action =
-      input.archived === undefined
-        ? input.pinned
-          ? 'pin'
-          : 'unpin'
-        : input.archived
-          ? 'archive'
-          : 'restore';
-    setOrganizing(true);
-    setNotice({ text: 'Saving conversation changes…' });
-    try {
-      await writes.organize(id, input);
-      setNotice({ text: organizationSaved[action] });
-      return true;
-    } catch {
-      setNotice({
-        text: `Could not ${action} this conversation. Open its options to try again.`,
-        failed: true,
-      });
-      return false;
-    } finally {
-      setOrganizing(false);
-    }
-  };
-  const actions = {
-    download: props.download,
-    copyLink: props.copyLink,
-    remove: props.remove,
-    rename: writes.rename,
-    folders: props.catalog.folders,
-    organizing,
-    organize,
-    move: writes.move,
-  };
-  return { actions, notice };
-}
-
-function OrganizationNotice({ notice }: { notice: ReturnType<typeof useListActions>['notice'] }) {
-  return (
-    <>
-      <p
-        role="status"
-        className={notice && !notice.failed ? 'px-3 py-2 text-sm text-muted' : 'sr-only'}
-      >
-        {notice?.failed ? '' : notice?.text}
-      </p>
-      {notice?.failed && (
-        <p role="alert" className="px-3 py-2 text-sm text-bad">
-          {notice.text}
-        </p>
-      )}
-    </>
-  );
-}
-
 export function ConversationList(props: ConversationListProps) {
   const [folderId, setFolderId] = useState<number>();
   const [archived, setArchived] = useState(false);
-  const { actions, notice } = useListActions(props);
+  const { actions, notice, undoArchive } = useListActions(props);
   const archiveButton = useRef<HTMLButtonElement>(null);
   const returningFromArchive = useRef(false);
   const lastOpened = useRef<number>(undefined);
@@ -220,7 +148,7 @@ export function ConversationList(props: ConversationListProps) {
       <div className="min-h-0 flex-1 overflow-y-auto">
         <ListHeader props={props} />
         <div className="px-2 pt-1 pb-2">
-          <OrganizationNotice notice={notice} />
+          <OrganizationNotice notice={notice} undo={undoArchive} focus={archiveButton} />
           {props.search.active ? (
             <ConversationSearchResults
               search={props.search}
@@ -277,6 +205,7 @@ interface ListPage {
   failed: boolean;
   more: boolean;
   loadMore: () => void;
+  retry: () => void;
 }
 
 function CollectionContents({
@@ -326,11 +255,6 @@ function CollectionContents({
         }}
         page={page}
       />
-      {listing.failed && (
-        <button type="button" className={row} onClick={listing.retry}>
-          Try again
-        </button>
-      )}
     </section>
   );
 }
@@ -347,9 +271,14 @@ function ConversationItems({
   return (
     <>
       {page.failed && (
-        <p role="alert" className="px-3 py-2 text-sm text-bad">
-          Conversations could not be loaded.
-        </p>
+        <>
+          <p role="alert" className="px-3 py-2 text-sm text-bad">
+            Conversations could not be loaded.
+          </p>
+          <button type="button" className={cn(row, 'pointer-coarse:min-h-11')} onClick={page.retry}>
+            Try again
+          </button>
+        </>
       )}
       <ul>
         {page.items.map((conversation) => (

@@ -104,6 +104,9 @@ test('pin and archive protect empty conversations and remain independent', async
 
   app.store.conversations.rename(cwd, conversationId(pin), 'Same title');
   app.store.conversations.rename(cwd, conversationId(archived), 'Same title');
+  const folders = app.store.conversations.folders;
+  const folder = folders.create(cwd, 'Travel');
+  folders.move(cwd, pin, folder.id);
   await json(await organize(app, pin, { archived: true }));
   expect(await walk(app, '&archived=true')).toEqual([archived, pin]);
   expect(await walk(app)).not.toContain(pin);
@@ -115,6 +118,7 @@ test('pin and archive protect empty conversations and remain independent', async
   expect(await json<Conversation>(await organize(app, pin, { archived: false }))).toMatchObject({
     sessionId: pin,
     pinned: true,
+    conversationFolder: { id: folder.id },
   });
   expect(await walk(app, '&archived=true')).toEqual([archived]);
   expect((await walk(app))[0]).toBe(pin);

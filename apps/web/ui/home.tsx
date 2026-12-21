@@ -14,7 +14,10 @@ interface HomeProps {
   /** A call already runs, possibly behind this view. */
   busy: boolean;
   start: () => void;
-  input: Pick<ComposerProps, 'draft' | 'asked' | 'touch' | 'later' | 'livePreferences' | 'actions'>;
+  input: Pick<
+    ComposerProps,
+    'draft' | 'sendGuard' | 'asked' | 'touch' | 'later' | 'livePreferences' | 'actions'
+  >;
 }
 
 export function Home({ auth, notice, connecting, busy, start, input }: HomeProps) {
