@@ -345,7 +345,7 @@ test('REST operations share durable IDs after real process-state restart; the sp
   runtime.close();
   runtime = launch(options);
   expect(await read(await post(runtime.url + 'v1/messages/notify', notice))).toMatchObject({
-    message: { id: notify.message.id, state: 'uncertain' },
+    message: { id: notify.message.id, state: 'queued' },
   });
   const restored = await read(await post(runtime.url + 'v1/messages/ask', ask));
   expect(restored.message.id).toBe(question.message.id);

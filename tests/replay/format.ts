@@ -63,7 +63,7 @@ const enums: Record<string, readonly string[]> = {
   reason: ['speech', 'manual', 'device', 'user_ended', 'idle_policy', 'close_requested'],
   observation: ['observed'],
   name: ['web_search'],
-  state: ['pending', 'interrupted', 'uncertain', 'heard', 'context_accepted'],
+  state: ['pending', 'accepted', 'interrupted'],
 };
 /** Closed field and value allowlists. No arbitrary strings, paths, IDs or nested payloads survive. */
 function neutralData(value: unknown): Record<string, Scalar> {

@@ -191,7 +191,12 @@ test('the pause after the answer frees the queue, without a deadline and whateve
     f.voice.playback({ type: 'media_output', playing: false } as never);
     f.time.advance(1000);
     expect(f.states()).toEqual([]);
-    expect(f.messages.list('open')[0]?.message.state).toBe('uncertain');
+    expect(f.messages.list('open')[0]?.message.state).toBe('queued');
+    // The ended output blocks a repeat in this call.
+    expect(f.messages.list('open')[0]?.attempts[0]).toMatchObject({
+      state: 'interrupted',
+      data: { spoken: true },
+    });
   } finally {
     f.done();
   }
@@ -222,8 +227,8 @@ test('an answer that begins after 1.5 s holds the next message, and both are spo
     f.time.advance(1500);
     expect(f.states()).toEqual([]);
     expect(f.messages.list('open').map(({ message }) => message.state)).toEqual([
-      'uncertain',
-      'uncertain',
+      'queued',
+      'queued',
     ]);
   } finally {
     f.done();
@@ -346,7 +351,7 @@ test.each([
     expect(f.states()).toEqual(['pending']);
     f.voice.deliveryEvent({ ...event, providerGen: 1 } as never);
     expect(f.states()).toEqual([]);
-    expect(f.messages.list('open')[0]?.message.state).toBe('uncertain');
+    expect(f.messages.list('open')[0]?.message.state).toBe('queued');
     f.time.advance(600);
     const spoken = f.injected.filter(({ mode, text }) => mode === 'spoken' && /second/.test(text));
     expect(spoken).toHaveLength(1);

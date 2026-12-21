@@ -14,12 +14,12 @@ export function acceptRetrievedMessages(
   for (const id of ids) {
     if (!id.startsWith('msg_')) continue;
     const record = store.record(id);
-    if (!record || !['queued', 'uncertain'].includes(record.state)) continue;
+    if (!record || record.state !== 'queued') continue;
     const details = readMessageData(record.data);
     if (!details || details.type !== 'notify' || details.callEnded || details.deferred) continue;
     store.putRecord({
       ...record,
-      state: 'context_accepted',
+      state: 'accepted',
       data: { ...jsonObject(record.data), updatedAt: time },
     } as Message);
   }

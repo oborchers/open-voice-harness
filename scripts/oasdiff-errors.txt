@@ -18,3 +18,28 @@ DR-1663 2027-01-17 PUT /v1/settings/earcons added the new `dialing` enum value t
 # set-transcript-verify. Remove these entries after the comparison baseline includes the removal.
 DR-1777 2027-01-31 GET /v1/sessions/{sessionId}/transcript API path removed without deprecation
 DR-1777 2027-01-31 POST /v1/settings/coding-agents removed `subschema #3, subschema #4` from the request body `oneOf` list
+
+# DR-1778 (Zustellversuche auf übergeben, angenommen und unterbrochen reduzieren)
+# https://github.com/oborchers/open-voice-harness/pull/257
+# Approved: maintainer decision of 21 Dec 2026, no backwards compatibility. Message and attempt
+# states heard, context_accepted and uncertain are replaced by accepted (and queued, interrupted),
+# and the inbox delivery values become queued, handed_off and accepted without a deprecation period.
+# Callers with closed response validators must accept the new value accepted and drop the removed
+# values and the field modelHandoff. Remove these entries after the comparison baseline includes the change.
+DR-1778 2027-01-31 POST /v1/conversations added the new `accepted` enum value to the `snapshot/messages/items/state` response property for the response status `200`
+DR-1778 2027-01-31 POST /v1/conversations/{id}/resume added the new `accepted` enum value to the `snapshot/messages/items/state` response property for the response status `200`
+DR-1778 2027-01-31 GET /v1/inbox added the new `accepted` enum value to the `items/items/anyOf[#/components/schemas/InboxNotice]/delivery` response property for the response status `200`
+DR-1778 2027-01-31 GET /v1/inbox added the new `accepted` enum value to the `items/items/anyOf[#/components/schemas/InboxQuestion]/delivery` response property for the response status `200`
+DR-1778 2027-01-31 GET /v1/inbox/{id} added the new `accepted` enum value to the `item/anyOf[#/components/schemas/InboxNotice]/delivery` response property for the response status `200`
+DR-1778 2027-01-31 GET /v1/inbox/{id} added the new `accepted` enum value to the `item/anyOf[#/components/schemas/InboxQuestion]/delivery` response property for the response status `200`
+DR-1778 2027-01-31 PUT /v1/inbox/{id}/read-state added the new `accepted` enum value to the `anyOf[#/components/schemas/InboxNotice]/delivery` response property for the response status `200`
+DR-1778 2027-01-31 PUT /v1/inbox/{id}/read-state added the new `accepted` enum value to the `anyOf[#/components/schemas/InboxQuestion]/delivery` response property for the response status `200`
+DR-1778 2027-01-31 POST /v1/messages/ask added the new `accepted` enum value to the `attempts/items/state` response property for the response status `200`
+DR-1778 2027-01-31 POST /v1/messages/ask added the new `accepted` enum value to the `message/state` response property for the response status `200`
+DR-1778 2027-01-31 POST /v1/messages/cancel added the new `accepted` enum value to the `attempts/items/state` response property for the response status `200`
+DR-1778 2027-01-31 POST /v1/messages/cancel added the new `accepted` enum value to the `message/state` response property for the response status `200`
+DR-1778 2027-01-31 POST /v1/messages/get added the new `accepted` enum value to the `attempts/items/state` response property for the response status `200`
+DR-1778 2027-01-31 POST /v1/messages/get added the new `accepted` enum value to the `message/state` response property for the response status `200`
+DR-1778 2027-01-31 POST /v1/messages/notify added the new `accepted` enum value to the `attempts/items/state` response property for the response status `200`
+DR-1778 2027-01-31 POST /v1/messages/notify added the new `accepted` enum value to the `message/state` response property for the response status `200`
+DR-1778 2027-01-31 GET /v1/session added the new `accepted` enum value to the `messages/items/state` response property for the response status `200`

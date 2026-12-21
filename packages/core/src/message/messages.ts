@@ -280,7 +280,7 @@ export class Messages {
       (view) =>
         view.details.only_if_active &&
         !view.details.callEnded &&
-        (view.details.deferred || ['queued', 'uncertain'].includes(view.message.state)),
+        (view.details.deferred || view.message.state === 'queued'),
     );
     if (!queued.length) return;
     this.ports.store.transaction(() => {
@@ -289,16 +289,26 @@ export class Messages {
   }
   private endVoiceMessage(view: MessageView): void {
     const pending = view.attempts.filter((attempt) => attempt.state === 'pending');
-    for (const attempt of pending) this.ports.store.putRecord({ ...attempt, state: 'uncertain' });
+    for (const attempt of pending)
+      this.ports.store.putRecord({
+        ...attempt,
+        state: attempt.data.accepted ? 'accepted' : 'interrupted',
+        data: { ...attempt.data, spoken: true },
+      });
+    const delivered = pending.some((attempt) => attempt.data.accepted);
     const answer = this.ports.inputs.expireRequest(view.details.requestId);
     if (answer) view.details.answer = answer;
     this.timers.get(view.message.id)?.();
     this.timers.delete(view.message.id);
     if (answer && answer.outcome !== 'timeout') this.save(view, 'answered');
     else if (view.details.deferred) this.save(view, 'expired');
-    else if (pending.length || view.message.state === 'uncertain') {
+    else if (delivered) this.save(view, 'accepted');
+    else if (
+      pending.length ||
+      view.attempts.some(({ data }) => data.spoken && !data.beforeResume)
+    ) {
       view.details.callEnded = true;
-      this.save(view, 'uncertain');
+      this.save(view, 'queued');
     } else this.save(view, 'expired');
   }
   save(view: MessageView, state: Message['state']): void {
@@ -312,7 +322,7 @@ export class Messages {
     return (
       ['answered', 'expired', 'withdrawn', 'superseded'].includes(message.state) ||
       details.callEnded === true ||
-      (details.type === 'notify' && ['heard', 'context_accepted'].includes(message.state))
+      (details.type === 'notify' && message.state === 'accepted')
     );
   }
   wait(id: string, seconds: number, signal?: AbortSignal): Promise<MessageView> {

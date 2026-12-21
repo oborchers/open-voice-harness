@@ -103,9 +103,11 @@ enforced checks and the remaining limits of record-kind ownership checks.
   answer. A question may stand alone. Hearing it leaves it open until answered,
   withdrawn or expired. Deferring it postpones delivery. **Approval** is a
   separate decision on a specific action. An ordinary reply grants no permission.
-- **Delivery attempt** means one attempt to convey a stored message. Keep
-  acceptance, playback evidence, interruption, uncertainty and the user's
-  answer distinct. Never infer that the user heard something from a transcript.
+- **Delivery attempt** means one attempt to convey a stored message. It has
+  three stages: handed off, accepted by the model and interrupted. A mark
+  "spoken in this call" blocks a repeat in that call. Keep the user's answer
+  distinct from them. Never infer that the user heard something from a
+  transcript.
 
 ### Communication and the inbox
 
@@ -128,10 +130,10 @@ for what each integration supports today.
   today can inform today's plans without an announcement. It says nothing
   about tomorrow's location. Skip superseded updates. A notice expiring
   never ends the underlying work.
-- **Delivery** has separate evidence for storage, handoff to a model, model
-  acceptance and playback. A notice needs no human acknowledgment. Reading
-  it answers no question and approves no action. Receiving it alone must
-  never start a paid model call.
+- **Delivery** has separate evidence for storage, handoff to a model and model
+  acceptance. Playback is no delivery stage. A notice needs no human
+  acknowledgment. Reading it answers no question and approves no action.
+  Receiving it alone must never start a paid model call.
 - **Forwarding** a notice requires a request to share it and an identified
   recipient. “Tell my assistant I'm in town today” requests delivery.
   “I'm in town today” alone does not. Sending a notice creates no job and

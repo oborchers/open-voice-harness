@@ -35,22 +35,19 @@ const voiceModelVisible = `${modelVisible} AND NOT EXISTS (
   SELECT 1 FROM records AS message
   WHERE message.id=json_extract(transcript.value,'$.messageId')
     AND json_extract(message.value,'$.data.only_if_active')=1
-    AND message.state NOT IN ('heard','context_accepted','answered')
+    AND message.state NOT IN ('accepted','answered')
 )`;
 
 const restoredQuote = `AND (
-  message.state IN ('heard','context_accepted','answered')
-  OR (message.state IN ('queued','uncertain')
+  message.state IN ('accepted','answered')
+  OR (message.state='queued'
     AND json_extract(message.value,'$.data.type')='notify'
     AND json_extract(message.value,'$.data.only_if_active') IS NOT 1
     AND EXISTS (
       SELECT 1 FROM records AS attempt
       WHERE attempt.session_id=message.session_id AND attempt.kind='att'
         AND json_extract(attempt.value,'$.data.messageId')=message.id
-        AND (json_extract(attempt.value,'$.data.accepted')=1 OR (
-          json_extract(message.value,'$.data.priority')='silent'
-          AND json_extract(attempt.value,'$.data.transportAccepted')=1
-        ))
+        AND json_extract(attempt.value,'$.data.accepted')=1
     ))
 )`;
 
@@ -180,7 +177,7 @@ export class ModelHistory {
         WHERE attempt.session_id=? AND attempt.kind='att' AND message.kind='msg'
           AND json_extract(attempt.value,'$.data.providerGen')=?
           AND json_extract(message.value,'$.data.only_if_active')=1
-          AND message.state NOT IN ('heard','context_accepted','answered') LIMIT 1`,
+          AND message.state NOT IN ('accepted','answered') LIMIT 1`,
         )
         .get(id, providerGen),
     );

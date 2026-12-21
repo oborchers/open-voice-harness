@@ -38,9 +38,9 @@ the first block above it. This admits low-level noise with individual peaks abov
 the floor, unlike a peak-sample check. Only whole blocks are discarded, so catch-up
 can retain up to one extra block above the target. Receipts count those source
 samples as discarded. Output observation never establishes semantic completion
-or a heard message. If catch-up discards a segment's end, its receipt may remain
-`uncertain`. That conservative result is intentional, because discarded content
-cannot prove hearing.
+or a heard message, and delivery does not depend on it. If catch-up discards a
+segment's end, its receipt may remain `uncertain`. That conservative result is
+intentional, because discarded content cannot prove hearing.
 
 `tests/unit/playback-idle.test.ts` sends synthetic speech-shaped PCM followed
 by continuous silence in the observed 100 ms / 2,400-sample cadence. A 900 ms

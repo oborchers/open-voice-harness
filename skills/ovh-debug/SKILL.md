@@ -30,7 +30,7 @@ description: Diagnose a reported Open Voice Harness failure from its session rep
    Use `--log-level debug` on a fresh start to include debug entries.
 7. Classify the result as configuration, unsupported behavior, unconfirmed
    symptom, reproduced defect, or security concern. Preserve exact errors and
-   observations. A queued or uncertain delivery does not prove the user heard it.
+   observations. A queued, handed-off or accepted delivery does not prove the user heard it.
 
 Read existing state without editing SQLite, replaying effects, changing
 credentials, or restarting a service. Reproduce in a separate test setup when

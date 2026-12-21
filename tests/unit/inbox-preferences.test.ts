@@ -15,7 +15,7 @@ function fixture() {
     f.store.putRecord({
       id,
       sessionId,
-      state: 'heard',
+      state: 'accepted',
       data: {
         type: 'notify',
         principal: 'fixture',
@@ -59,7 +59,7 @@ test('upgrade preserves unknown earlier revisions without deriving personal evid
     expect(f.inbox.status()).toMatchObject({ unreadCount: 1 });
     expect(f.inbox.readAll()).toMatchObject({ unreadCount: 0 });
     expect(f.inbox.detail(notice, 0)?.item.readState).toBe('read');
-    expect(f.store.record(notice)?.state).toBe('heard');
+    expect(f.store.record(notice)?.state).toBe('accepted');
     expect(f.db.query('PRAGMA foreign_key_check').all()).toEqual([]);
     f.store.conversations.remove(f.source);
     expect(f.db.query('SELECT * FROM inbox_read_preferences').all()).toEqual([]);

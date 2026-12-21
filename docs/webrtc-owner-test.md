@@ -57,7 +57,7 @@ lassen. Pro Transport genau eine kurze Sitzung starten und wieder beenden.
 7. Während einer Antwort eine `pause`-Meldung nach dem Rezept in
    [backchannel.md](backchannel.md#sprachrezept-für-den-eigentümertest) einliefern.
    Sie muss in einer Pause hörbar werden. Unterbrechen und einmal aussprechen lassen.
-   Ihr Status bleibt ohne Inhaltszuordnung `uncertain`.
+   Der Versuch endet als angenommen, sobald das Modell sie bestätigt hat und die Ausgabe zu Ende ist.
 8. Nach der Antwort schweigen. WebRTC meldet Anbieter-Standby durch den Standby-Ton.
    Der Mikrofon-Track bleibt für Sprach-Wake offen. Der WebSocket-Vergleich schließt
    bei 60 Sekunden den Anbieter statt WebRTC-Standby zu behaupten.
@@ -96,19 +96,19 @@ Ende und Differenz festhalten. Verdeckte Samples ersetzen fehlendes Audio im
 Empfang. Sie sind keine gerenderten OVH-Quellsamples. RTC-Quittungen enthalten
 keine erfundene Quellposition und keine aus Laufzeit hochgerechneten Samples.
 
-| Feld | Ergebnis |
-| --- | --- |
-| Betriebssystem, Browser, Gerät, Lautstärke, Netzwerk | offen |
-| A/B-Stimme, Prompt und Modell identisch | offen |
-| Klangpräferenz und Grund | offen |
-| Zwei automatische Stopps und passende Folgeantwort | offen |
-| Fehlstopps pro Minute reiner Assistentenausgabe | offen |
-| Werkzeug und Meldung erfolgreich | offen |
-| Standby-Ton und Wake-Ton | offen |
-| Wake bis erstes hörbares Wort, erster Befehl erhalten | offen |
-| `wake.ready` / `wake.first_output`, Anzahl gültiger Proben | offen |
-| Codec, Jitter, Verdeckungs- und Verlustzähler | offen |
-| Anbieter-Nutzungsquittung, aktive/Standby-Sekunden | offen |
+| Feld                                                       | Ergebnis |
+| ---------------------------------------------------------- | -------- |
+| Betriebssystem, Browser, Gerät, Lautstärke, Netzwerk       | offen    |
+| A/B-Stimme, Prompt und Modell identisch                    | offen    |
+| Klangpräferenz und Grund                                   | offen    |
+| Zwei automatische Stopps und passende Folgeantwort         | offen    |
+| Fehlstopps pro Minute reiner Assistentenausgabe            | offen    |
+| Werkzeug und Meldung erfolgreich                           | offen    |
+| Standby-Ton und Wake-Ton                                   | offen    |
+| Wake bis erstes hörbares Wort, erster Befehl erhalten      | offen    |
+| `wake.ready` / `wake.first_output`, Anzahl gültiger Proben | offen    |
+| Codec, Jitter, Verdeckungs- und Verlustzähler              | offen    |
+| Anbieter-Nutzungsquittung, aktive/Standby-Sekunden         | offen    |
 
 ## Peer allein schließen, ohne Seitenkanal
 
@@ -170,15 +170,15 @@ Die ausdrücklich freigegebene Einzelprobe wurde genau einmal auf Commit
 `05af83808840fe3ab49d81c02fe68b2613fb109a` ausgeführt. Sie nutzte einen stillen
 synthetischen Mikrofon-Track, `gpt-live-1.1` und `nuri`.
 
-| Beobachtung | Ergebnis |
-| --- | --- |
-| Seitenkanal getrennt | 2522 ms nach Beginn des Erstellungsversuchs |
-| Schließereignis während Inspektion empfangen | 3067 ms nach Beginn, Grund `remote_hangup` |
-| Expliziter `session.close` gesendet | nein |
-| Anbieter-Verbrauch | 15 aktive Sekunden, 0 Standby-Sekunden |
-| Berechnete Livekosten | 0,0125 USD bei 0,05 USD pro aktiver Minute |
-| Empfangsstatistik | Opus, 2 ms Jitter, 0 verdeckte Samples, 0 verlorene Pakete |
-| Erneute Anbindung | nach dem Schließereignis fehlgeschlagen |
+| Beobachtung                                  | Ergebnis                                                   |
+| -------------------------------------------- | ---------------------------------------------------------- |
+| Seitenkanal getrennt                         | 2522 ms nach Beginn des Erstellungsversuchs                |
+| Schließereignis während Inspektion empfangen | 3067 ms nach Beginn, Grund `remote_hangup`                 |
+| Expliziter `session.close` gesendet          | nein                                                       |
+| Anbieter-Verbrauch                           | 15 aktive Sekunden, 0 Standby-Sekunden                     |
+| Berechnete Livekosten                        | 0,0125 USD bei 0,05 USD pro aktiver Minute                 |
+| Empfangsstatistik                            | Opus, 2 ms Jitter, 0 verdeckte Samples, 0 verlorene Pakete |
+| Erneute Anbindung                            | nach dem Schließereignis fehlgeschlagen                    |
 
 Die Anbieterquittung enthält `active_seconds: 15`, `paused_seconds: 0` und
 `seconds: 15`. Das ist mit der dokumentierten Initialisierung vereinbar.
@@ -209,20 +209,20 @@ Die einmalige stille Anbieterprobe auf `f510139` lieferte fünf echte
 Browsermeldungen. Die [neutralen Statistikwerte](webrtc-metrics-evidence.json)
 enthalten keine SDP-Daten, Adressen oder Anbieterkennung.
 
-| Beobachtung | Ergebnis |
-| --- | --- |
-| Tatsächlicher Jitter-Puffer | 51,18 bis 51,96 ms |
-| Ziel-Jitter-Puffer | 37,2 bis 40 ms |
-| Verdeckung im gemessenen Intervall | 0 % |
-| Paketverlust im gemessenen Intervall | 0 % |
-| Jitter | 1 bis 2 ms |
-| Umlaufzeit des ausgewählten Kandidatenpaars | 131 bis 132 ms |
-| Empfangsbitrate | 1183 bis 1208 Bit/s |
-| Sendebitrate bei stillem synthetischem Eingang | 0 Bit/s |
-| ICE verbunden nach Peer-Erstellung | 2448,9 ms |
-| Opus, FEC, RED, transport-cc ausgehandelt | ja, ja, nein, ja |
-| Erste Audioenergie, ERL und ERLE | unbekannt |
-| Anbieter-Schließung bestätigt | ja, `remote_hangup` |
+| Beobachtung                                    | Ergebnis                       |
+| ---------------------------------------------- | ------------------------------ |
+| Tatsächlicher Jitter-Puffer                    | 51,18 bis 51,96 ms             |
+| Ziel-Jitter-Puffer                             | 37,2 bis 40 ms                 |
+| Verdeckung im gemessenen Intervall             | 0 %                            |
+| Paketverlust im gemessenen Intervall           | 0 %                            |
+| Jitter                                         | 1 bis 2 ms                     |
+| Umlaufzeit des ausgewählten Kandidatenpaars    | 131 bis 132 ms                 |
+| Empfangsbitrate                                | 1183 bis 1208 Bit/s            |
+| Sendebitrate bei stillem synthetischem Eingang | 0 Bit/s                        |
+| ICE verbunden nach Peer-Erstellung             | 2448,9 ms                      |
+| Opus, FEC, RED, transport-cc ausgehandelt      | ja, ja, nein, ja               |
+| Erste Audioenergie, ERL und ERLE               | unbekannt                      |
+| Anbieter-Schließung bestätigt                  | ja, `remote_hangup`            |
 | Gemeldeter Verbrauch und geschätzte Livekosten | 15 aktive Sekunden, 0,0125 USD |
 
 Die Auswertung dieser Meldungen ergibt Rot für Umlaufzeit und ICE-Aufbau,

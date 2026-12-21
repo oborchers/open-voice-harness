@@ -22,7 +22,7 @@ import {
   deliverySuppressed,
 } from './relevance';
 
-/** One durable delivery batch at a time; missing attribution can never become heard. */
+/** One durable delivery batch at a time. The model accepts it or the user interrupts it. */
 export class MessageDelivery implements AttentionDelivery {
   private readonly receipts: DeliveryReceipts;
   private readonly offeredStandalone = new Set<MessageId>();
@@ -214,16 +214,13 @@ export class MessageDelivery implements AttentionDelivery {
     const toolResult = view.details.originId?.startsWith('call_');
     const mayHaveAnnounced =
       toolResult &&
-      view.attempts.some(
-        ({ state, data }) =>
-          !data.beforeResume && (data.accepted || data.transportAccepted || state === 'uncertain'),
-      );
+      view.attempts.some(({ data }) => !data.beforeResume && (data.accepted || data.spoken));
     if (mayHaveAnnounced || deliverySuppressed(view.attempts, callGen)) {
       store.mutate(`delivery:${sessionId}`, `${view.message.id}:${callGen}`, '', () => {
         store.recordEvent(sessionId, 'delivery.suppressed', {
           messageId: view.message.id,
           callGen,
-          reason: 'previous_attempt_or_unknown_hearing',
+          reason: 'previous_attempt',
           attempts: view.attempts.length,
         });
         return true;
@@ -231,7 +228,7 @@ export class MessageDelivery implements AttentionDelivery {
       return false;
     }
     return (
-      ['queued', 'uncertain'].includes(view.message.state) &&
+      view.message.state === 'queued' &&
       (view.details.priority === priority ||
         (priority === 'pause' && ['now', 'silent'].includes(view.details.priority)))
     );
@@ -275,6 +272,6 @@ export class MessageDelivery implements AttentionDelivery {
   close(): void {
     const { store, sessionId } = this.messages.ports;
     for (const attempt of store.pendingDelivery(sessionId))
-      this.settle(attempt.id, { outcome: 'uncertain' });
+      this.settle(attempt.id, { outcome: 'ended' });
   }
 }

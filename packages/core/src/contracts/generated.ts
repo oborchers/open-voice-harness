@@ -616,12 +616,6 @@ export type LiveEvent =
       text: string;
     }
   | {
-      type: "deliveryEvidence";
-      providerGen: number;
-      attemptId: string;
-      evidence: DeliveryEvidence;
-    }
-  | {
       type: "rtc.offer_requested" | "rtc.close_requested" | "rtc.disconnected";
       providerGen: number;
     }
@@ -981,7 +975,7 @@ export interface TaskData {
 export interface Message {
   id: MessageId;
   sessionId: SessionId;
-  state: "queued" | "heard" | "context_accepted" | "answered" | "uncertain" | "superseded" | "withdrawn" | "expired";
+  state: "queued" | "accepted" | "answered" | "superseded" | "withdrawn" | "expired";
   data: JsonValue;
 }
 /**
@@ -1032,7 +1026,10 @@ export interface Item {
 export interface Attempt {
   id: AttemptId;
   sessionId: SessionId;
-  state: "pending" | "heard" | "interrupted" | "uncertain" | "context_accepted";
+  /**
+   * Delivery stage: handed off to the model, accepted by the model, or interrupted.
+   */
+  state: "pending" | "accepted" | "interrupted";
   data: AttemptData;
 }
 /**
@@ -1046,66 +1043,19 @@ export interface AttemptData {
   providerGen: number;
   playbackEpoch: number;
   createdAt: string;
-  evidence?: DeliveryEvidence;
-  transportAccepted?: boolean;
+  /**
+   * The model accepted this attempt.
+   */
   accepted?: boolean;
+  /**
+   * The output ran in this call without a confirmed interruption. It blocks a repeat in the same call.
+   */
+  spoken?: true;
   interruptionReason?: "speech" | "manual";
   /**
    * This attempt predates the caller's request to hear deferred items.
    */
   beforeResume?: true;
-  progress?: PlaybackProgress;
-}
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "DeliveryEvidence".
- */
-export interface DeliveryEvidence {
-  accepted: boolean;
-  attribution: "unknown" | "estimated" | "observed";
-  endConfirmed: boolean;
-  deviceKnown: boolean;
-  uninterrupted: boolean;
-  segment: number;
-  start: number;
-  end: number;
-  rendered: number;
-}
-/**
- * PCM received/rendered/discarded/missing count source samples at 24000 Hz. PCM concealed counts render samples at renderSampleRate. With evidence.rtcSamples, all counts are native receiver samples. Evidence never establishes human perception.
- *
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "PlaybackProgress".
- */
-export interface PlaybackProgress {
-  clientGen: number;
-  providerGen: number;
-  playbackEpoch: number;
-  segment: number;
-  received: number;
-  rendered: number;
-  discarded: number;
-  /**
-   * Subset of discarded source samples removed by quiet backlog trimming.
-   */
-  quietTrimmed?: number;
-  missing: number;
-  concealed: number;
-  state: "running" | "suspended" | "interrupted" | "closed";
-  status: "uncertain" | "interrupted";
-  renderSampleRate?: number;
-  evidence?: {
-    attribution: "unknown" | "estimated" | "observed";
-    endConfirmed: boolean;
-    deviceKnown: boolean;
-    uninterrupted: boolean;
-    /**
-     * Receiver sample counts. Rendered and discarded estimate playout disposition from jitter-buffer emissions and the local playback state.
-     */
-    rtcSamples?: true;
-  };
-  samplePosition?: number;
-  positionConfidence?: "exact" | "estimated";
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -2922,6 +2872,42 @@ export interface AudioHeader {
   samples: number;
 }
 /**
+ * PCM received/rendered/discarded/missing count source samples at 24000 Hz. PCM concealed counts render samples at renderSampleRate. With evidence.rtcSamples, all counts are native receiver samples. Evidence never establishes human perception.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "PlaybackProgress".
+ */
+export interface PlaybackProgress {
+  clientGen: number;
+  providerGen: number;
+  playbackEpoch: number;
+  segment: number;
+  received: number;
+  rendered: number;
+  discarded: number;
+  /**
+   * Subset of discarded source samples removed by quiet backlog trimming.
+   */
+  quietTrimmed?: number;
+  missing: number;
+  concealed: number;
+  state: "running" | "suspended" | "interrupted" | "closed";
+  status: "uncertain" | "interrupted";
+  renderSampleRate?: number;
+  evidence?: {
+    attribution: "unknown" | "estimated" | "observed";
+    endConfirmed: boolean;
+    deviceKnown: boolean;
+    uninterrupted: boolean;
+    /**
+     * Receiver sample counts. Rendered and discarded estimate playout disposition from jitter-buffer emissions and the local playback state.
+     */
+    rtcSamples?: true;
+  };
+  samplePosition?: number;
+  positionConfidence?: "exact" | "estimated";
+}
+/**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "IceCandidateSummary".
  */
@@ -3947,10 +3933,15 @@ export interface MessageDeferInput {
  * via the `definition` "DeliveryReceipt".
  */
 export interface DeliveryReceipt {
-  outcome: "accepted" | "transportAccepted" | "modelRead" | "attributed" | "played" | "interrupted" | "uncertain";
+  /**
+   * accepted: the model took the item. ended: the output is over. interrupted: it was cut off.
+   */
+  outcome: "accepted" | "ended" | "interrupted";
   interruptionReason?: "speech" | "manual";
-  progress?: PlaybackProgress;
-  evidence?: DeliveryEvidence;
+  /**
+   * An unconfirmed interruption: the output may have run, so the item is not repeated in this call.
+   */
+  spoken?: true;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -4705,8 +4696,7 @@ export interface InboxNotice {
   expiresAt?: string;
   taskId?: TaskId;
   taskTitle?: string;
-  delivery: "queued" | "handed_off" | "context_accepted" | "heard" | "uncertain";
-  modelHandoff?: "sent" | "accepted";
+  delivery: "queued" | "handed_off" | "accepted";
   validity: NoticeValidity;
   topic?: string;
 }
@@ -4727,8 +4717,7 @@ export interface InboxQuestion {
   expiresAt?: string;
   taskId?: TaskId;
   taskTitle?: string;
-  delivery: "queued" | "handed_off" | "context_accepted" | "heard" | "uncertain";
-  modelHandoff?: "sent" | "accepted";
+  delivery: "queued" | "handed_off" | "accepted";
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

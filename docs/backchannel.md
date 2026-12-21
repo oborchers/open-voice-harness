@@ -65,16 +65,16 @@ return `resultType: "complete"` and the ordinary `MessageView` in both text
 and `structuredContent`. Plain clients poll `messages/get` with `message_id`
 and withdraw using `messages/cancel`. Plain `ask` also supports bounded waiting.
 
-| Method or state                            | Behavior                                                                  |
-| ------------------------------------------ | ------------------------------------------------------------------------- |
-| `tasks/get`                                | Returns `resultType: "complete"` with the full task state                 |
-| `answered`                                 | `completed`, with the answer in `result.structuredContent.details.answer` |
-| Notification `heard` or `context_accepted` | `completed`, with the final message view                                  |
-| `expired`                                  | `failed`, with a JSON-RPC expiration error                                |
-| `withdrawn` or `superseded`                | `cancelled`                                                               |
-| Other message states                       | `working`, including voice-owned questions                                |
-| `tasks/cancel`                             | Empty complete acknowledgement, cooperatively withdraws pending work      |
-| `tasks/update`                             | Empty complete acknowledgement; ignores unknown input response keys       |
+| Method or state             | Behavior                                                                  |
+| --------------------------- | ------------------------------------------------------------------------- |
+| `tasks/get`                 | Returns `resultType: "complete"` with the full task state                 |
+| `answered`                  | `completed`, with the answer in `result.structuredContent.details.answer` |
+| Notification `accepted`     | `completed`, with the final message view                                  |
+| `expired`                   | `failed`, with a JSON-RPC expiration error                                |
+| `withdrawn` or `superseded` | `cancelled`                                                               |
+| Other message states        | `working`, including voice-owned questions                                |
+| `tasks/cancel`              | Empty complete acknowledgement, cooperatively withdraws pending work      |
+| `tasks/update`              | Empty complete acknowledgement; ignores unknown input response keys       |
 
 Voice questions stay `working`: `input_required` means a request for input from
 the MCP client, which this server does not issue. Cancelling a completed message
@@ -179,14 +179,16 @@ If the owning conversation was deleted, a retry under an accepted key returns
 a JSON-RPC error in MCP.
 
 A conditional message belongs to the call that accepted it. If that call
-ends before any delivery attempt, the message becomes `expired`. An attempt
-still pending at call end becomes `uncertain`. A message already marked
-`uncertain` keeps that state. Its `callEnded` flag confirms that a later call
-will skip it. Both outcomes close an open question and return the final view
-to any waiting `ask`. Look up the view later with `messages/get`.
+ends before any delivery attempt, the message becomes `expired`. A pending
+attempt that the model had accepted counts as delivered and the message becomes
+`accepted`. A pending attempt that the model never accepted ends as `interrupted`
+with the `spoken` mark, and the message stays `queued` with its `callEnded` flag.
+That flag confirms that a later call will skip it. Both outcomes close an open
+question and return the final view to any waiting `ask`. Look up the view later
+with `messages/get`.
 
-A question that was already heard can still be answered. For silent delivery,
-provider context acceptance counts as delivery.
+A question that the model already accepted can still be answered. Acceptance by
+the provider counts as delivery.
 
 A valid resume within the call preserves its pending messages. Ending the
 call, replacing it without a valid resume, or reaching the configured
@@ -306,12 +308,9 @@ records the source reference at authenticated acceptance. Earlier records
 without this evidence retain the available quote and display name.
 
 Text reads quotes from the conversation being answered. Voice recovery keeps
-previously delivered quotes as passive context. For an ordinary silent notice,
-a transport receipt can contribute context while model acceptance and hearing
-remain uncertain. A notice limited to the previous call requires confirmed
-model acceptance for silent delivery. If that call ended with delivery
-uncertain, the quote stays in the saved transcript and stays out of the next
-call. If a stored provider session may contain that quote, the next call
+previously delivered quotes as passive context. A notice limited to the
+previous call requires model acceptance. If that call ended without it, the
+quote stays in the saved transcript and stays out of the next call. If a stored provider session may contain that quote, the next call
 starts from local history instead of inheriting the recording. Queued,
 withdrawn and superseded messages do not enter locally restored history. Pending
 messages continue through their usual delivery path.
@@ -342,33 +341,34 @@ without that capability. `silent` injects context without speaking or waking a
 closed provider. Startup and reconnect restore pending state through the same
 attention path.
 
-| Observation                                                                                                                                                | Durable outcome                                                                                                          |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Accepted silent injection                                                                                                                                  | `context_accepted`                                                                                                       |
-| Accepted injection, observed complete content attribution, confirmed end, exact sample position and uninterrupted current-client rendering of every sample | `heard`                                                                                                                  |
-| Manual clear or speech clear confirmed by a subsequent user transcript                                                                                     | Attempt `interrupted`, message `uncertain`. A question or notice interrupted by speech gets one retry at the next pause. |
-| Unconfirmed device interruption                                                                                                                            | Attempt `interrupted`, message available for a later eligible pause                                                      |
-| Playback ends or the connection is lost before hearing is proven                                                                                           | Attempt and message `uncertain`, available on request in a later call                                                    |
+| Observation                                                                            | Durable outcome                                                                                                      |
+| -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Item handed to the provider                                                            | Attempt `pending`, message `queued`                                                                                  |
+| Provider acknowledges the append. A provider without acknowledgements sends it instead | The attempt is accepted: the inbox entry becomes read. A silent item is `accepted` at once                           |
+| Spoken output ends after acceptance                                                    | Attempt and message `accepted`, with the `spoken` mark                                                               |
+| Manual clear or speech clear confirmed by a subsequent user transcript                 | Attempt `interrupted`, message `queued`. A question or notice interrupted by speech gets one retry at the next pause |
+| Unconfirmed speech clear                                                               | Attempt `interrupted` with the `spoken` mark: no repeat in this call until speech confirms it                        |
+| Unconfirmed device interruption                                                        | Attempt `interrupted`, message available for a later eligible pause                                                  |
+| Output ends or the connection is lost before the model accepted the item               | Attempt `interrupted` with the `spoken` mark, message `queued`: no repeat in this call, available in a later call    |
 
-GPT-Live does not supply reliable content-to-audio attribution or a content-end
-signal. Its production delivery therefore remains `uncertain`. Transcript text,
-an empty buffer and append acknowledgement alone cannot establish `heard`.
-The fake tests exercise complete evidence independently of that provider limit.
+There are three delivery stages: handed off, accepted by the model and
+interrupted. Playback is no stage. Transcript text, an empty buffer or a player
+receipt neither accepts nor completes a delivery. The `spoken` mark means that
+the output ran in this call. It blocks a repeat in the same call and nothing
+else. A late acknowledgement in the same call and provider connection still
+accepts the item, because the model has read it.
 
 The sound key of a call is a separate fact from the microphone. The browser sends
 `sound` with `off` each time the key changes and repeats it after a reconnect or a new
-provider generation. While sound is off, or was off at any time since a delivery attempt
-began, no spoken answer counts as heard. The player and RTC counters exclude
-silenced samples from rendering evidence. A turn that played while the sound
-was off is never confirmed as played in the transcript. The sound state belongs
+provider generation. The player and RTC counters exclude silenced samples from
+rendering evidence. A turn that played while the sound was off is never
+confirmed as played in the transcript. Delivery does not depend on the sound key. The sound state belongs
 to the client link. Each connection starts with sound on and the browser repeats
 its state after reconnecting.
 
-A pending delivery can collect evidence for as long as it remains active.
 A confirmed manual stop suppresses automatic delivery. The transcript and
 message lookup retain the full message and its delivery history. Silent
-notices can supply context without starting a response. Acceptance by the
-provider is independent of playback evidence.
+notices can supply context without starting a response.
 See [the interruption replay](interruption-replay.md) for the recorded regression.
 
 Questions use `PendingInputs`, just like backend questions. They carry source,
@@ -523,14 +523,14 @@ Open **Inbox** in the workspace to inspect notices, open questions and saved
 outcomes in the current working folder. Each category loads in pages. Expand
 a row for its details and the link to the original conversation. An outcome
 link opens its recorded transcript entry. The view separates notice validity
-from model handoff and playback evidence. Each row shows the sender with its
+from its delivery stage: queued, handed off or accepted. Each row shows the sender with its
 receipt or outcome time, then the original conversation and when it started.
 Start times use minutes normally and add seconds or recorded fractions only
 when equal titles would otherwise be confused in the loaded excerpt. Identical
 results in the same conversation show their original entry numbers. Dates use the browser's locale. Truly unnamed
 origins show **Untitled conversation**, even when a different conversation is
 literally named **New conversation**. Expanded details retain full source and
-conversation references. Delivery uncertainty remains separate from playback.
+conversation references.
 
 The browser reuses the saved title or the existing local opening-title path,
 including voice fragments. This lookup creates no model title, loads at most
@@ -552,29 +552,25 @@ Reading leaves a question open, grants no approval and never executes a result.
 The assistant can still use an already read notice.
 
 An inbox entry becomes read at the revision the voice or text model retrieves
-through a tool or the provider acknowledges. A message handed to the voice model
-also becomes read when the model starts new speech in the same call, even without
-an acknowledgement. Without either acknowledgement or new speech it stays unread.
-For GPT-Live, new speech means audio or spoken transcript after at least one second
-without either, measured from the last fragment before or after handoff. Gemini
-also provides an explicit output-end boundary before new output. Fragments of
-speech already running at handoff do not count. Queued Gemini context counts only
-after the adapter sends it. Correlation survives interruption and playback end,
-so a late acknowledgement or new speech can still mark that revision read.
-Browser loss and resume retain it within the same call and provider connection.
-Provider disconnect or call end clears this correlation. Transport renewal keeps
-unacknowledged handoffs only when the adapter supports preserved session context
-and renewal succeeds, as with Gemini's checkpoint resumption. Otherwise new speech
-cannot read those handoffs. Late acknowledgements for displaced attempts update
-only read state, leaving their delivery evidence unchanged. Playback, speaker settings and
-the delivery outcome remain independent: an uncertain attempt stays uncertain.
+through a tool or accepts. Acceptance is the provider's acknowledgement of the
+append. A provider without acknowledgements, such as Gemini, accepts at the moment
+the adapter sends the queued context. Speech, playback and the sound key do not
+mark an entry read. Correlation survives interruption and playback end, so a
+late acknowledgement can still mark that revision read. Browser loss and resume
+retain it within the same call and provider connection. Provider disconnect or
+call end clears this correlation. Transport renewal keeps unacknowledged
+handoffs only when the adapter supports preserved session context and renewal
+succeeds, as with Gemini's checkpoint resumption. Otherwise a later
+acknowledgement cannot read those handoffs. Late acknowledgements for displaced
+attempts update only read state. The delivery stage and the read state follow
+the same event, the model's acceptance.
 The server emits `inbox.changed` so all devices show the same state. A later
 revision starts unread, and automatic marking preserves an explicit preference
 for the same revision.
 
 **Remove from inbox** is available for replaced, expired and withdrawn notices.
 The server stores this choice across browsers and restarts. The source notice,
-delivery evidence and historical voice lookup remain available at the origin.
+delivery history and historical voice lookup remain available at the origin.
 Questions and outcomes have their existing answer and history paths. Opening,
 reading or tidying the inbox leaves the selected conversation and call as they
 were and starts no work or model request.
@@ -641,7 +637,7 @@ Die automatischen Tests benötigen keinen bezahlten Dienst.
    Der Client soll seine aktuelle Wiedergabe stoppen. Prüfe den neuen Versuch
    und die erhöhte Wiedergabeepoche im REST-Ergebnis.
 3. Sende eine `notify` mit `priority: "silent"`. Es soll keine Ansage folgen.
-   Nach der Annahme durch den Anbieter zeigt der Datensatz `context_accepted`.
+   Nach der Annahme durch den Anbieter zeigt der Datensatz `accepted`.
 4. Sende eine `ask` mit einer kurzen Frage, zwei Optionen und festem
    `idempotency_key`. Antworte per Sprache. Ein wartender Aufruf und späteres
    `POST /v1/messages/get` sollen dieselbe Antwort mit derselben Nachrichten-ID liefern.
@@ -659,8 +655,9 @@ Die automatischen Tests benötigen keinen bezahlten Dienst.
    wartend sein. Starte den Harness mit demselben Zustandsordner neu.
    Offene Fragen und Meldungen sollen weiterhin abrufbar sein.
 8. Sende als Nachricht den Text eines Werkzeugaufrufs. Es darf dadurch kein
-   Werkzeug laufen. Prüfe bei GPT-Live nach der Ansage `uncertain`. Ein grüner
-   Abspielpuffer oder vollständiger Text darf daraus kein `heard` machen.
+   Werkzeug laufen. Prüfe bei GPT-Live nach der Annahme und dem Ende der Ansage
+   `accepted`. Ein grüner Abspielpuffer oder vollständiger Text darf daraus
+   keine weitere Stufe machen.
 
 ## Agent jobs
 

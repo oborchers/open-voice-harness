@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+Message delivery now has three stages instead of a chain of proofs: handed off to the model, accepted by the model, interrupted. Playback evidence no longer steers delivery.
+
+- The model's acceptance is the one delivery signal. A provider that acknowledges the append (GPT-Live) accepts on that acknowledgement. A provider without acknowledgements (Gemini) accepts when the adapter sends the context. The inbox marks an entry read at the same moment.
+- A spoken item is done when its output ends after the model accepted it. A user interruption that speech confirms still gives the item one new attempt. A manual stop still ends automatic delivery.
+- A `spoken` mark on the attempt, "spoken in this call", blocks a repeat in the same call: when the output ended or the connection was lost before the model accepted it, and while a speech interruption is unconfirmed. A later call can offer such an item again.
+- An item that the model accepted is not offered again, also in later calls. Before this change an accepted item that had no playback proof stayed open and came back in the next call.
+- Stored deliveries map onto the new states by a migration: `heard` and `context_accepted` become `accepted`, `uncertain` becomes `accepted` when the model had accepted the attempt and otherwise `queued` (attempt `interrupted` with the `spoken` mark).
+
+### Breaking changes
+
+Removed without a deprecation period (maintainer decision, 21 Dec 2026).
+
+- Message states `heard`, `context_accepted` and `uncertain` are gone. A message is `queued`, `accepted`, `answered`, `superseded`, `withdrawn` or `expired`. Attempt states are `pending`, `accepted` and `interrupted`.
+- The delivery receipt outcomes `transportAccepted`, `modelRead`, `attributed`, `played` and `uncertain` are gone, together with the fields `evidence` and `progress`. The outcomes are `accepted`, `ended` and `interrupted`.
+- The schema `DeliveryEvidence`, the Live event `deliveryEvidence` and the attempt fields `evidence`, `progress` and `transportAccepted` are removed.
+- Inbox items report `delivery` as `queued`, `handed_off` or `accepted`. The field `modelHandoff` is removed.
+- Playback receipts no longer reach delivery attempts. The transcript field `hearing` keeps its values.
+- Speech that follows a handoff no longer marks an inbox entry read. Only the model's acceptance does.
+
 A result from a task that you started in the running call now reaches the voice model at once, and a silent model can no longer hold back every later message.
 
 - The model does not have to poll for a status. When a task such as `ask_chief` finishes, its full text enters the model's context straight away as a tool result. The model speaks it at the next fitting moment without being asked.

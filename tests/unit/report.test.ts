@@ -662,7 +662,7 @@ test('context report retains per-generation maxima and labels large drops as obs
     maximumUsageRatio: 0.95,
     bridges: 1,
     queuedBridges: 1,
-    transportAcceptedAppends: 1,
+    injectSentAppends: 1,
     possibleProviderSwitches: 1,
     omissions: [{ providerGen: 3, id: 'startup', omitted: 7 }],
     generations: [
