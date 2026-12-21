@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useMemo } from 'react';
 import {
   useInfiniteQuery,
   useMutation,
@@ -60,15 +60,8 @@ async function written(client: QueryClient, write?: () => void) {
   refresh(client, 'inbox');
 }
 
-export function useInboxStatus({ api, env }: Ports, enabled: boolean) {
+export function useInboxStatus({ api }: Ports, enabled: boolean) {
   const client = useQueryClient();
-  useEffect(
-    () =>
-      env.watchPage(() => {
-        if (env.pageVisible()) refresh(client, 'inbox');
-      }),
-    [env, client],
-  );
   const { data, isError } = useQuery({
     queryKey: ['inbox', 'status'],
     queryFn: ({ signal }) => api.inbox.status(signal),

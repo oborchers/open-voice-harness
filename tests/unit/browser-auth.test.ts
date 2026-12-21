@@ -289,10 +289,10 @@ test('conversation reads and mutations require browser authentication and same O
   }
   const created = await request('/v1/conversations', 'POST');
   expect(created.status).toBe(200);
-  const changed =
-    new TextDecoder().decode((await reader.read()).value) +
-    new TextDecoder().decode((await reader.read()).value);
+  const next = async () => new TextDecoder().decode((await reader.read()).value);
+  const changed = (await next()) + (await next()) + (await next());
   expect(changed).toContain('conversation.selected');
+  expect(changed).toContain('conversations.changed');
   f.store.transcript(selected, {
     role: 'user',
     text: 'Selected transcript',

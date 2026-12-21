@@ -105,8 +105,15 @@ export interface Api {
   callStatus(signal?: AbortSignal): Promise<CallStatus>;
   endDisplayedCall(id: string): Promise<CallEnd>;
   inbox: InboxAccess;
-  conversations(cursor?: number, folderId?: number, archived?: boolean): Promise<ConversationPage>;
-  conversationFolders(cursor?: number): Promise<ConversationFolderPage>;
+  conversations(
+    cursor?: number,
+    folderId?: number,
+    archived?: boolean,
+    signal?: AbortSignal,
+  ): Promise<ConversationPage>;
+  /** Title and place of one conversation, listed or not. */
+  conversation(id: string, signal?: AbortSignal): Promise<Conversation>;
+  conversationFolders(cursor?: number, signal?: AbortSignal): Promise<ConversationFolderPage>;
   createConversationFolder(name: string): Promise<ConversationFolder>;
   renameConversationFolder(id: number, name: string): Promise<ConversationFolder>;
   deleteConversationFolder(id: number): Promise<ConversationFolder>;

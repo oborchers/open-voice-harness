@@ -953,7 +953,9 @@ The snapshot carries `inboxVersion` (sequence of the latest inbox change in the
 session's folder) and `historyVersion` (sequence of the latest transcript change
 of its conversation). The browser reads the shown inbox again after every new or
 resumed stream, on `inbox.changed` and when the page becomes visible, without
-comparing `inboxVersion`. It compares `historyVersion` with its last confirmed
+comparing `inboxVersion`. It reads the conversation lists, folders and the open
+conversation's title the same way, on `conversations.changed` and
+`conversation.title`. It compares `historyVersion` with its last confirmed
 value and reads the history again only when they differ. A viewed conversation
 other than the snapshot's has no version and is read once per new snapshot.
 

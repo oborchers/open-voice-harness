@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useReducer, useState, useSyncExternalStore } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { darkQuery } from '../platform/browser';
 import { callResume } from '../platform/call-resume';
 import type { Api } from '../platform/api';
@@ -12,7 +12,6 @@ import { refresh } from '../platform/server-state';
 
 import { inCall, type CallState } from '../state/call';
 import { emptySession, sessionReducer } from '../state/session';
-import type { Conversation, ConversationPage, JsonValue } from '@ovh/core/contracts';
 
 /** Everything with a browser effect, injected so the interface runs on fakes. */
 export interface Ports {
@@ -57,17 +56,26 @@ const callStatusEvents = new Set([
   'config.changed',
 ]);
 
+/** Read again everything the browser shows from the server's stored state. */
+function readAgain(client: QueryClient) {
+  refresh(client, 'inbox');
+  refresh(client, 'conversations');
+}
+
 /** `generation` restarts the stream after the selected conversation changed. */
-export function useSession(
-  ports: Ports,
-  generation: number,
-  switched: () => void,
-  titled: (conversation: Conversation) => void,
-) {
+export function useSession(ports: Ports, generation: number, switched: () => void) {
   const [session, dispatch] = useReducer(sessionReducer, emptySession);
   const [notice, setNotice] = useState<string>();
   const [callRevision, setCallRevision] = useState(0);
   const client = useQueryClient();
+  const { env } = ports;
+  useEffect(
+    () =>
+      env.watchPage(() => {
+        if (env.pageVisible()) readAgain(client);
+      }),
+    [env, client],
+  );
   useEffect(() => {
     let active = true;
     let sessionId: string | undefined;
@@ -77,8 +85,8 @@ export function useSession(
         sessionId = snapshot.session.id;
         dispatch({ type: 'snapshot', snapshot, recovered });
         // A new stream starts at the server's current event, so changes made while no
-        // stream was open are never replayed. Read the inbox again.
-        refresh(client, 'inbox');
+        // stream was open are never replayed.
+        readAgain(client);
         setNotice((previous) => (previous === signInNotice ? undefined : previous));
         // Read on every connection; changes arrive as events afterwards.
         ports.api.approvalMode().then(
@@ -86,17 +94,14 @@ export function useSession(
           () => {},
         );
       },
-      reconnected: () => active && refresh(client, 'inbox'),
+      reconnected: () => active && readAgain(client),
       event: (event) => {
         if (!active) return;
         if (event.type === 'inbox.changed') return refresh(client, 'inbox');
         if (callStatusEvents.has(event.type) || event.type.startsWith('idle.'))
           setCallRevision(event.seq);
-        if (event.type === 'conversation.title') {
-          const conversation = titledConversation(event.data);
-          if (conversation) titled(conversation);
-          return;
-        }
+        if (event.type === 'conversation.title' || event.type === 'conversations.changed')
+          return refresh(client, 'conversations');
         if (event.type !== 'conversation.selected') dispatch({ type: 'event', event });
         else if (event.sessionId !== sessionId) {
           active = false;
@@ -117,91 +122,8 @@ export function useSession(
       unlisten();
       disconnect();
     };
-  }, [ports, client, generation, switched, titled]);
+  }, [ports, client, generation, switched]);
   return { session, notice, callRevision, signInRequired: notice === signInNotice };
-}
-
-function titledConversation(value: JsonValue): Conversation | undefined {
-  if (
-    value &&
-    typeof value === 'object' &&
-    !Array.isArray(value) &&
-    typeof value['id'] === 'string' &&
-    typeof value['title'] === 'string' &&
-    (value['titleSource'] === 'manual' || value['titleSource'] === 'model')
-  )
-    return value as unknown as Conversation;
-}
-
-export function useConversations(
-  { api }: Pick<Ports, 'api'>,
-  revision: string,
-  folderId?: number,
-  archived = false,
-) {
-  const [page, setPage] = useState<ConversationPage>();
-  const [failed, setFailed] = useState(false);
-  const [reloads, setReloads] = useState(0);
-  useEffect(() => {
-    let current = true;
-    api.conversations(undefined, folderId, archived).then(
-      (next) => {
-        if (!current) return;
-        setPage(next);
-        setFailed(false);
-      },
-      () => current && setFailed(true),
-    );
-    return () => {
-      current = false;
-    };
-  }, [api, revision, folderId, archived, reloads]);
-  const loadMore = useCallback(() => {
-    if (page?.nextCursor === undefined) return;
-    api.conversations(page.nextCursor, folderId, archived).then(
-      (next) =>
-        // A list reloaded in the meantime wins over this older page.
-        setPage((current) =>
-          current === page
-            ? {
-                ...next,
-                conversations: [
-                  ...new Map(
-                    [...page.conversations, ...next.conversations].map((entry) => [
-                      entry.id,
-                      entry,
-                    ]),
-                  ).values(),
-                ],
-              }
-            : current,
-        ),
-      () => setFailed(true),
-    );
-  }, [api, page, folderId, archived]);
-  const updateFolder = (updated: Conversation) => {
-    setPage(
-      (current) =>
-        current && {
-          ...current,
-          conversations: current.conversations.map((entry) => {
-            if (entry.id !== updated.id) return entry;
-            const next = { ...entry };
-            if (updated.conversationFolder) next.conversationFolder = updated.conversationFolder;
-            else delete next.conversationFolder;
-            return next;
-          }),
-        },
-    );
-  };
-  return {
-    page,
-    failed,
-    loadMore,
-    updateFolder,
-    revision,
-    reload: () => setReloads((count) => count + 1),
-  };
 }
 
 export function useAuth({ api }: Ports) {

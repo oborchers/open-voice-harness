@@ -627,7 +627,7 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
       return run('list', () =>
         cursor === undefined
           ? {
-              conversations: [...list],
+              conversations: list.map((item) => ({ ...item })),
               selectedId: conversationId(selected),
               nextCursor: 1,
               attachments: value.policy,
@@ -635,6 +635,8 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
           : { conversations: [conversation(3, 'Older')], selectedId: conversationId(selected) },
       );
     },
+    conversation: (id) =>
+      Promise.resolve({ ...(list.find((c) => c.id === id) ?? conversation(3, 'Older')) }),
     searchConversations: () => Promise.resolve({ hits: [] }),
     view: (id) =>
       run('view', () => ({

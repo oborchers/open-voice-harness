@@ -9,15 +9,21 @@ import type {
 import { base, failure, folders, jsonResponse } from './api-http';
 import type { Api, Json } from './api-types';
 
+/** A read that stops with its signal. */
+function reader(fetch: typeof globalThis.fetch) {
+  return <T>(path: string, signal?: AbortSignal): Promise<T> =>
+    fetch(path, { credentials: 'same-origin', ...(signal ? { signal } : {}) }).then(
+      jsonResponse<T>,
+    );
+}
+
 export function callControlApi(
   fetch: typeof globalThis.fetch,
   json: Json,
 ): Pick<Api, 'callStatus' | 'endDisplayedCall'> {
+  const read = reader(fetch);
   return {
-    callStatus: (signal) =>
-      fetch('/v1/call', { credentials: 'same-origin', ...(signal ? { signal } : {}) }).then(
-        jsonResponse<CallStatus>,
-      ),
+    callStatus: (signal) => read<CallStatus>('/v1/call', signal),
     endDisplayedCall: (id) => json(`/v1/call/${encodeURIComponent(id)}/end`, 'POST'),
   };
 }
@@ -28,6 +34,7 @@ export function conversationReads(
 ): Pick<
   Api,
   | 'conversations'
+  | 'conversation'
   | 'inbox'
   | 'organizeConversation'
   | 'searchConversations'
@@ -39,8 +46,13 @@ export function conversationReads(
 > &
   ReturnType<typeof conversationFolderApi> &
   ReturnType<typeof historyApi> {
+  const read = reader(fetch);
   return {
-    ...conversationFolderApi(json),
+    ...conversationFolderApi(json, read),
+    conversation: (id, signal) =>
+      read<ConversationView>(`${base}/${encodeURIComponent(id)}?limit=1&latest=true`, signal).then(
+        (view) => view.conversation,
+      ),
     ...historyApi(base, json, fetch, jsonResponse<ConversationView>),
     conversationTextModel: (id) => json(`${base}/${id}/text-model`),
     saveConversationTextModel: (id, model) => json(`${base}/${id}/text-model`, 'PUT', { model }),
@@ -49,20 +61,17 @@ export function conversationReads(
 
     inbox: readInbox(fetch, jsonResponse),
     organizeConversation: (id, change) => json(`${base}/${id}/organization`, 'PATCH', change),
-    conversations: (cursor, folderId, archived) => {
+    conversations: (cursor, folderId, archived, signal) => {
       const params = new URLSearchParams();
       if (cursor !== undefined) params.set('cursor', String(cursor));
       if (folderId !== undefined) params.set('folderId', String(folderId));
       if (archived) params.set('archived', 'true');
-      return json(params.size ? `${base}?${params}` : base);
+      return read(params.size ? `${base}?${params}` : base, signal);
     },
     searchConversations: (query, cursor, signal) => {
       const params = new URLSearchParams({ q: query });
       if (cursor) params.set('cursor', cursor);
-      return fetch(`${base}/search?${params}`, {
-        credentials: 'same-origin',
-        ...(signal ? { signal } : {}),
-      }).then(jsonResponse<ConversationSearchPage>);
+      return read<ConversationSearchPage>(`${base}/search?${params}`, signal);
     },
     async downloadAttachment(conversation, id) {
       const path = `${base}/${encodeURIComponent(conversation)}/attachments/${encodeURIComponent(id)}`;
@@ -71,15 +80,13 @@ export function conversationReads(
       return response.blob();
     },
     conversationUsage: (id, signal) =>
-      fetch(`${base}/${encodeURIComponent(id)}/usage`, {
-        credentials: 'same-origin',
-        ...(signal ? { signal } : {}),
-      }).then(jsonResponse<ConversationUsage>),
+      read<ConversationUsage>(`${base}/${encodeURIComponent(id)}/usage`, signal),
   };
 }
 
 function conversationFolderApi(
   json: Json,
+  read: ReturnType<typeof reader>,
 ): Pick<
   Api,
   | 'conversationFolders'
@@ -89,8 +96,8 @@ function conversationFolderApi(
   | 'moveConversation'
 > {
   return {
-    conversationFolders: (cursor) =>
-      json(cursor === undefined ? folders : `${folders}?cursor=${cursor}`),
+    conversationFolders: (cursor, signal) =>
+      read(cursor === undefined ? folders : `${folders}?cursor=${cursor}`, signal),
     createConversationFolder: (name) => json(folders, 'POST', { name }),
     renameConversationFolder: (id, name) => json(`${folders}/${id}`, 'PATCH', { name }),
     deleteConversationFolder: (id) => json(`${folders}/${id}`, 'DELETE'),

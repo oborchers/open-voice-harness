@@ -1,0 +1,97 @@
+import { afterEach, expect, test } from 'bun:test';
+import { conversationId } from '@ovh/core';
+import type { Event, SessionId } from '@ovh/core/contracts';
+import { startTestRuntime } from '../fixtures/runtime';
+import { cleanup, workspace } from './mcp-helpers';
+
+afterEach(() => {
+  for (const close of cleanup.splice(0).reverse()) close();
+});
+
+/** A runtime and what another browser of the working folder is told about each write. */
+function browsers() {
+  const options = workspace();
+  const app = startTestRuntime(options);
+  cleanup.push(() => app.close());
+  const { store } = app;
+  const { cwd } = options;
+  const selected = () => store.conversations.selected(cwd)!;
+  async function send(method: string, path: string, body?: unknown, key?: string) {
+    const response = await fetch(new URL('/v1/conversations' + path, app.url), {
+      method,
+      headers: { 'Idempotency-Key': key ?? crypto.randomUUID() },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    expect(response.status).toBe(200);
+    return (await response.json()) as { id: number; conversation: { id: string } };
+  }
+  /** The list events a stream delivers for the writes in `work`. */
+  async function told(work: () => unknown): Promise<string[]> {
+    const mark = store.watermark();
+    await work();
+    store.recordEvent(selected(), 'test.end', {});
+    const abort = new AbortController();
+    const response = await fetch(new URL('/v1/events', app.url), {
+      headers: { 'Last-Event-ID': String(mark) },
+      signal: abort.signal,
+    });
+    const reader = response.body!.getReader();
+    const decoder = new TextDecoder();
+    let text = '';
+    while (!text.includes('"test.end"')) text += decoder.decode((await reader.read()).value);
+    abort.abort();
+    return text
+      .split('\n')
+      .filter((line) => line.startsWith('data: '))
+      .map((line) => (JSON.parse(line.slice(6)) as Event).type)
+      .filter((type) => type === 'conversations.changed' || type === 'conversation.title');
+  }
+  /** One event for the first request, none for its repetition with the same key. */
+  async function once(
+    method: string,
+    path: string,
+    body?: unknown,
+    type = 'conversations.changed',
+  ) {
+    const key = crypto.randomUUID();
+    let result: Awaited<ReturnType<typeof send>> | undefined;
+    expect(await told(async () => (result = await send(method, path, body, key)))).toEqual([type]);
+    expect(await told(() => send(method, path, body, key))).toEqual([]);
+    return result!;
+  }
+  return { store, cwd, selected, send, told, once };
+}
+
+test('every list change reaches other browsers exactly once', async () => {
+  const { store, cwd, send, told, once } = browsers();
+  const first = store.conversations.selected(cwd)!;
+  const other = store.create(cwd).id;
+  const path = (id: SessionId) => '/' + conversationId(id);
+
+  await once('PATCH', path(first) + '/organization', { pinned: true });
+  await once('PATCH', path(first) + '/organization', { archived: true });
+  await once('PATCH', path(first), { title: 'Travel plans' }, 'conversation.title');
+  const folder = await once('POST', '/folders', { name: 'Work' });
+  await once('PATCH', `/folders/${folder.id}`, { name: 'Trips' });
+  await once('PUT', path(first) + '/folder', { folderId: folder.id });
+  await once('PUT', path(first) + '/folder', { folderId: null });
+  await once('DELETE', `/folders/${folder.id}`);
+  await once('POST', '');
+  // Deleting a background conversation and the selected one both report once.
+  await once('DELETE', path(other));
+  await once('DELETE', path(store.conversations.selected(cwd)!));
+  // Asking for the unused conversation that is already there changes nothing.
+  await send('POST', '?reuseEmpty=true');
+  expect(await told(() => send('POST', '?reuseEmpty=true'))).toEqual([]);
+});
+
+test('the opening title reaches the list without a title model', async () => {
+  const { store, selected, told } = browsers();
+  const id = selected();
+  const say = (role: 'user' | 'assistant', text: string) => () =>
+    store.transcript(id, { role, text, origin: 'typed', hearing: 'received' });
+
+  expect(await told(say('user', 'Plan the trip to Lisbon'))).toEqual(['conversations.changed']);
+  expect(await told(say('assistant', 'Which week?'))).toEqual([]);
+  expect(await told(say('user', 'The first one'))).toEqual([]);
+});

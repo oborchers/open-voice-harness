@@ -16,12 +16,7 @@ function openQuestion({ board }: Workspace) {
  * waits for. A question never takes over text that is already being written.
  */
 export function useInput(ports: Ports, ws: Workspace, answer: Answer | undefined) {
-  const message = useDraft(
-    ports,
-    ws.viewed ?? 'home',
-    ws.conversations.page?.attachments,
-    ws.deliver,
-  );
+  const message = useDraft(ports, ws.viewed ?? 'home', ws.conversations.attachments, ws.deliver);
   const question = answer ? openQuestion(ws) : undefined;
   const reply = useDraft(ports, `answer ${question?.id}`, undefined, ({ text }) =>
     answer!(written(question!, text.trim())),

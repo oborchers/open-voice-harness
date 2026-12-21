@@ -11,7 +11,7 @@ import type { ConversationFile } from '../state/conversation-files';
 import { ConversationList } from './conversation-list';
 import { useConversationDownload } from './conversation-row';
 import { useConversationSearch } from './conversation-search';
-import { useConversationFolders } from './conversation-folders';
+import { useConversationFolders } from './conversation-queries';
 import { useMedia, usePreference, type Ports } from './hooks';
 import type { Workspace } from './workspace';
 import type { useInboxStatus } from './inbox-queries';
@@ -220,12 +220,12 @@ export function Navigation({
   settingsButton,
   ports,
 }: NavigationProps) {
-  const page = ws.conversations.page;
   const download = useConversationDownload(ws.download);
   const search = useConversationSearch(ports);
+  const enabled = !ws.signInRequired;
   const catalog = useConversationFolders(
     ports.api,
-    panels.narrow ? panels.drawer === 'nav' : panels.nav,
+    enabled && (panels.narrow ? panels.drawer === 'nav' : panels.nav),
   );
   const then = (action: () => void) => () => {
     action();
@@ -233,18 +233,15 @@ export function Navigation({
   };
   const list = (
     <ConversationList
-      items={page?.conversations ?? []}
+      items={ws.conversations.items ?? []}
       folder={ws.folder}
       api={ports.api}
       catalog={catalog}
-      revision={ws.conversations.revision}
-      updateFolder={ws.conversations.updateFolder}
-      reload={ws.conversations.reload}
-      titleOf={ws.titleOf}
+      enabled={enabled}
       search={search}
       openResult={(hit) => then(() => ws.openResult(hit))()}
       current={ws.viewed}
-      more={page?.nextCursor !== undefined}
+      more={ws.conversations.more}
       failed={ws.conversations.failed}
       signedIn={signedIn}
       settings={settings}
@@ -254,7 +251,6 @@ export function Navigation({
       loadMore={ws.conversations.loadMore}
       download={download}
       copyLink={ws.copyLink}
-      rename={ws.rename}
       remove={(conversation) => then(() => ws.askDelete(conversation))()}
       {...(panels.narrow ? { close: panels.close } : { collapse: panels.hideNav })}
     />

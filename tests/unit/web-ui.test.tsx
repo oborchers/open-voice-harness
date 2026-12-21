@@ -1057,19 +1057,27 @@ test('tool disclosures update one row and keep the delayed reply readable when c
   expect(first.querySelector('pre')?.textContent).toBe('{"ask":true}');
 });
 
-test('the sidebar and header follow the complete first voice contribution as it streams', async () => {
+test('the sidebar and header follow the opening title while the first contribution streams', async () => {
   const app = fakes();
   await render(app);
   await click('Start conversation');
+  const stored = (await app.ports.api.view(conversationId(1))).conversation;
   const first = { ...entry(1, 3, 'user', 'Hi, grü'), inputId: 'opening' };
+  const told = (seq: number, title: string) => {
+    stored.title = title;
+    app.events().event({ ...record(null), type: 'conversations.changed', seq });
+  };
   await push(() => {
     app.events().event({ ...spoken(first), seq: 1 });
-    app.events().event({ ...spoken(entry(1, 4, 'assistant', 'Hello.')), seq: 2 });
-    app.events().event({ ...spoken({ ...first, sequence: 5, text: 'ß dich.' }), seq: 3 });
+    told(2, 'Hi, grü');
+  });
+  expect(named('Hi, grü')).toBeDefined();
+  await push(() => {
+    app.events().event({ ...spoken({ ...first, sequence: 4, text: 'ß dich.' }), seq: 3 });
+    told(4, 'Hi, grüß dich.');
   });
   expect(named('Hi, grüß dich.')).toBeDefined();
-  expect(document.querySelector('main')?.textContent).toContain('Hi, grüß dich.');
-  expect(document.querySelector('[role=log]')?.textContent).toContain('Hello.');
+  expect(document.querySelector('h1')?.textContent).toBe('Hi, grüß dich.');
 });
 test('an interrupted answer says where it was cut and offers no playback hint', async () => {
   const app = fakes();
@@ -1790,28 +1798,25 @@ test('moving from the recent list and out of a folder preserves the opened conve
   expect(app.log).not.toContain('resume');
 });
 
-test('a saved title updates a viewed live conversation and takes precedence over fresh fragments', async () => {
+test('a saved title updates a viewed live conversation and stays through later fragments', async () => {
   const app = fakes();
   await render(app);
   await click('Start conversation');
-  const id = conversationId(1);
-  const original = (await app.ports.api.view(id)).conversation;
-  const conversation = { id: original.id, title: 'Paper order', titleSource: 'model' };
-  const publishTitle = (data: typeof conversation, seq: number) =>
+  const stored = (await app.ports.api.view(conversationId(1))).conversation;
+  const publishTitle = (title: string, seq: number) => {
+    Object.assign(stored, { title, titleSource: 'manual' });
     app.events().event({
       ...record(null),
       type: 'conversation.title',
-      sessionId: original.sessionId,
-      data,
+      sessionId: stored.sessionId,
+      data: null,
       seq,
     });
-  await push(() => publishTitle(conversation, 2));
+  };
+  await push(() => publishTitle('Paper order', 2));
   expect(named('Options for Paper order')).toBeDefined();
-  await push(() =>
-    publishTitle({ ...conversation, title: 'New conversation', titleSource: 'manual' }, 3),
-  );
+  await push(() => publishTitle('New conversation', 3));
   await push(() => app.events().event(spoken(entry(1, 4, 'user', 'Further voice transcript'))));
-  await push(() => publishTitle(conversation, 5));
   expect(named('Options for New conversation')).toBeDefined();
   expect(document.querySelector('h1')?.textContent).toContain('New conversation');
   expect(document.querySelector('header')?.textContent).not.toContain('New conversation');

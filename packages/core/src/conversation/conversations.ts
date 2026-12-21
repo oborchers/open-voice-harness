@@ -93,6 +93,13 @@ export class Conversations {
   private metadata(row: ConversationMetadata): Conversation {
     return describeConversation(row, () => this.opening.read(row.session_id));
   }
+  /** The title the list shows while nobody has named the conversation. */
+  openingTitle(id: SessionId): string | undefined {
+    const { title_state: state } = this.db
+      .query('SELECT title_state FROM conversations WHERE session_id=?')
+      .get(id) as Pick<ConversationMetadata, 'title_state'>;
+    return state === 'manual' || state === 'model' ? undefined : this.opening.read(id);
+  }
   rename(folder: string, id: ConversationId, title: string): Conversation {
     const conversation = this.get(folder, id);
     this.db

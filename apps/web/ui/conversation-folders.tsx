@@ -2,63 +2,10 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Folder, FolderPlus, Pencil, Trash2 } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
 import type { ConversationFolder } from '@ovh/core/contracts';
-import { ApiError, type Api } from '../platform/api';
+import { ApiError } from '../platform/api';
+import type { FolderCatalog } from './conversation-queries';
 import { ConversationOptions, optionItem } from './conversation-options';
 import { FolderNameDialog } from './conversation-folder-dialog';
-
-async function readFolders(api: Api) {
-  const folders: ConversationFolder[] = [];
-  let cursor: number | undefined;
-  do {
-    const page = await api.conversationFolders(cursor);
-    folders.push(...page.folders);
-    cursor = page.nextCursor;
-  } while (cursor !== undefined);
-  return folders;
-}
-
-export function useConversationFolders(api: Api, visible: boolean) {
-  const [folders, setFolders] = useState<ConversationFolder[]>();
-  const [failed, setFailed] = useState(false);
-  const [revision, setRevision] = useState(0);
-  useEffect(() => {
-    if (!visible) return;
-    let valid = true;
-    readFolders(api).then(
-      (items) => {
-        if (!valid) return;
-        setFolders(items);
-        setFailed(false);
-      },
-      () => valid && setFailed(true),
-    );
-    return () => {
-      valid = false;
-    };
-  }, [api, visible, revision]);
-  return {
-    folders: folders?.slice().sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id),
-    failed,
-    reload: () => setRevision((value) => value + 1),
-    async create(name: string) {
-      const item = await api.createConversationFolder(name);
-      setFolders((items) => [...(items ?? []).filter(({ id }) => id !== item.id), item]);
-      setRevision((value) => value + 1);
-    },
-    async rename(id: number, name: string) {
-      const item = await api.renameConversationFolder(id, name);
-      setFolders((items) => items?.map((folder) => (folder.id === item.id ? item : folder)));
-      setRevision((value) => value + 1);
-    },
-    async remove(id: number) {
-      await api.deleteConversationFolder(id);
-      setFolders((items) => items?.filter((item) => item.id !== id));
-      setRevision((value) => value + 1);
-    },
-  };
-}
-
-export type FolderCatalog = ReturnType<typeof useConversationFolders>;
 
 export function FolderIndex({
   catalog,

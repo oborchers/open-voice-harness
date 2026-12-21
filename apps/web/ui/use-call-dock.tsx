@@ -8,10 +8,17 @@ import { dockState } from './dock-state';
 import type { HomeAuth } from './home';
 import type { Ports } from './hooks';
 import type { Workspace } from './workspace';
+import { useConversation } from './conversation-queries';
+import type { Conversation } from '@ovh/core/contracts';
 
 type Reading = ReturnType<typeof useActiveCall>;
 
-function titledCall(reading: Reading, ws: Workspace): Reading {
+const titleFields = ({ title, titleSource }: Conversation) => ({
+  title,
+  ...(titleSource ? { titleSource } : {}),
+});
+
+function titledCall(reading: Reading, ws: Workspace, title: Conversation | undefined): Reading {
   const { call } = reading;
   if (
     ws.state.status === 'resume_expired' &&
@@ -19,13 +26,8 @@ function titledCall(reading: Reading, ws: Workspace): Reading {
     call.conversationId === ws.live
   )
     return { ...reading, call: null };
-  const title = call && ws.titleOf(call.conversationId);
-  return call && title
-    ? {
-        ...reading,
-        call: { ...call, title: title.title, titleSource: title.titleSource! },
-      }
-    : reading;
+  // The list reads this conversation too, so both show the same name.
+  return call && title ? { ...reading, call: { ...call, ...titleFields(title) } } : reading;
 }
 
 /** Questions and approvals wait in the call's conversation; one tap leads to them from anywhere. */
@@ -67,7 +69,9 @@ function useFittedWorkspace() {
 function useWorkspaceCall(ports: Ports, authorized: boolean, ws: Workspace) {
   // The audio link can finish before the independent event stream reports the end.
   // Reconcile on local phase changes too, and discard reads from the previous phase.
-  return titledCall(useActiveCall(ports, authorized, ws.callStatusRevision, ws.state.phase), ws);
+  const reading = useActiveCall(ports, authorized, ws.callStatusRevision, ws.state.phase);
+  const title = useConversation(ports.api, reading.call?.conversationId, authorized);
+  return titledCall(reading, ws, title);
 }
 
 /** The slim settings line ends a call that this browser holds. */
