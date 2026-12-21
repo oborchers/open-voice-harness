@@ -6892,11 +6892,16 @@ test('a retry keeps the focus, and pages added above are not read out', async ()
     new Promise((resolve, reject) => {
       release = () => void view(id, options).then(resolve, reject);
     });
-  expect(log().getAttribute('aria-live')).toBeNull();
+  const announced: (string | null)[] = [];
+  const watch = new MutationObserver(() => announced.push(log().getAttribute('aria-live')));
+  watch.observe(log(), { attributeFilter: ['aria-live'] });
   await click('Try again');
-  expect(log().getAttribute('aria-live')).toBe('off');
+  // A reply that arrives during the read is still announced.
+  expect(log().getAttribute('aria-live')).toBeNull();
   await push(release);
   expect(log().getAttribute('aria-live')).toBeNull();
+  watch.disconnect();
+  expect(announced.length).toBeGreaterThan(0);
   expect(document.activeElement?.textContent).toContain('Entry 1.');
 });
 

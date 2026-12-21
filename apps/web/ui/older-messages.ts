@@ -15,24 +15,31 @@ const scrollKeys = new Set(['ArrowUp', 'PageUp', 'Home', ' ']);
 
 /**
  * Reads one page at a time and puts it in when the area is at rest. The reader has to move
- * again for the next one. The thread itself keeps the read message in its place.
+ * again for the next one. The thread itself keeps the read message in its place. `inserting` is set
+ * only while a page goes in, so that a reply arriving during the read is still announced.
  */
 function useOlderRead(env: BrowserEnv, area: RefObject<HTMLElement | null>, edges: Edges) {
   const [rest] = useState(() => scrollRest(env.later));
   /** The reader did something that may scroll, since the last page went in. */
   const armed = useRef(false);
   const refocus = useRef(false);
+  const [inserting, setInserting] = useState(false);
   const { loadOlder } = edges;
+  const loading = edges.loading === 'older';
+  useEffect(() => {
+    if (inserting && !loading) return env.later(() => setInserting(false), restMs);
+  }, [env, inserting, loading]);
   const load = useCallback(
     () =>
       loadOlder(async () => {
         await rest.rest();
         armed.current = false;
+        setInserting(true);
         refocus.current = !!area.current?.ownerDocument.activeElement?.hasAttribute(olderButton);
       }),
     [loadOlder, rest, area],
   );
-  return { rest, armed, refocus, load };
+  return { rest, armed, refocus, inserting, load };
 }
 
 /** Until the messages fill the screen there is nothing to scroll, so pages come by themselves. */
@@ -58,16 +65,6 @@ function useFillScreen(
   }, [env, area, conversation, first, wanted, load]);
 }
 
-/** Whether the transcript is being added to above. */
-function useInserting(env: BrowserEnv, loading: boolean) {
-  const [inserting, setInserting] = useState(false);
-  useEffect(() => {
-    if (loading) setInserting(true);
-    else if (inserting) return env.later(() => setInserting(false), restMs);
-  }, [env, loading, inserting]);
-  return loading || inserting;
-}
-
 interface Shown {
   conversation: string | undefined;
   /** The first message shown, which changes when older ones arrive. */
@@ -84,7 +81,7 @@ export function useOlderMessages(
   edges: Edges,
   shown: Shown,
 ) {
-  const { rest, armed, refocus, load } = useOlderRead(env, area, edges);
+  const { rest, armed, refocus, inserting, load } = useOlderRead(env, area, edges);
   const position = useRef(0);
   const finger = useRef(0);
   const allowed = edges.older && !edges.loading && !edges.failed;
@@ -102,7 +99,6 @@ export function useOlderMessages(
       if (item) focusTranscriptItem(item);
     }, restMs);
   }, [env, area, edges.older, shown.first, refocus]);
-  const inserting = useInserting(env, edges.loading === 'older');
   const handlers = {
     onScroll(event: UIEvent<HTMLElement>) {
       const { scrollTop, clientHeight } = event.currentTarget;
