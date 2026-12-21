@@ -5,6 +5,11 @@
 - A quiet tone during a call tells you that the model is still working on your request, while it thinks or runs tools and nobody speaks. It starts after 2 seconds, thins out to one tone every 20 seconds and ends when the work does, so lasting silence means it is your turn. Background tasks do not sound. Switch it off with "Working sound" in the model panel or in Settings under Sounds (both apply to the running call), or replace the file with `profile.earcon_assets.working`.
 - The audio channel has a new server message `work`, and sound settings list the new `working` sound. A client with a closed validator for sound keys must add it.
 
+### Changed
+
+- The browser inbox reads counts, lists and details from one cache. It reads them again on every new or resumed event stream, so a change made while the page was connecting is no longer missed.
+- A change made in one browser updates an open entry's row in the other. An opened text stays as it is until you reopen the entry.
+
 ## v0.12.0
 
 This release makes the round trip between a call and your agents reliable and much simpler. It removes a lot of machinery and breaks several interfaces on purpose, without a transition period. Read "Before you update" first.

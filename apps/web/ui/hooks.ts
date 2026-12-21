@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useReducer, useState, useSyncExternalStore } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { darkQuery } from '../platform/browser';
 import { callResume } from '../platform/call-resume';
 import type { Api } from '../platform/api';
@@ -7,6 +8,7 @@ import type { Call } from '../platform/call';
 import type { CallDiagnostics } from '../platform/call-diagnostics';
 import type { MobileCall } from '../platform/mobile-call';
 import type { connectEvents, EventConsumer } from '../platform/events';
+import { refresh } from '../platform/server-state';
 
 import { inCall, type CallState } from '../state/call';
 import { emptySession, sessionReducer } from '../state/session';
@@ -65,8 +67,7 @@ export function useSession(
   const [session, dispatch] = useReducer(sessionReducer, emptySession);
   const [notice, setNotice] = useState<string>();
   const [callRevision, setCallRevision] = useState(0);
-  const [inboxRevision, setInboxRevision] = useState(0);
-  const inboxVersion = useRef<number | undefined>(undefined);
+  const client = useQueryClient();
   useEffect(() => {
     let active = true;
     let sessionId: string | undefined;
@@ -76,11 +77,8 @@ export function useSession(
         sessionId = snapshot.session.id;
         dispatch({ type: 'snapshot', snapshot, recovered });
         // A new stream starts at the server's current event, so changes made while no
-        // stream was open are never replayed. Read the inbox again when its version moved.
-        const previous = inboxVersion.current;
-        inboxVersion.current = snapshot.inboxVersion;
-        if (recovered || (previous !== undefined && previous !== snapshot.inboxVersion))
-          setInboxRevision((value) => value + 1);
+        // stream was open are never replayed. Read the inbox again.
+        refresh(client, 'inbox');
         setNotice((previous) => (previous === signInNotice ? undefined : previous));
         // Read on every connection; changes arrive as events afterwards.
         ports.api.approvalMode().then(
@@ -88,14 +86,10 @@ export function useSession(
           () => {},
         );
       },
-      reconnected: () => active && setInboxRevision((value) => value + 1),
+      reconnected: () => active && refresh(client, 'inbox'),
       event: (event) => {
         if (!active) return;
-        if (event.type === 'inbox.changed') {
-          inboxVersion.current = event.seq;
-          setInboxRevision((value) => value + 1);
-          return;
-        }
+        if (event.type === 'inbox.changed') return refresh(client, 'inbox');
         if (callStatusEvents.has(event.type) || event.type.startsWith('idle.'))
           setCallRevision(event.seq);
         if (event.type === 'conversation.title') {
@@ -110,7 +104,11 @@ export function useSession(
           switched();
         }
       },
-      signIn: () => setNotice(signInNotice),
+      signIn: () => {
+        // Nothing read with the old sign-in stays.
+        client.clear();
+        setNotice(signInNotice);
+      },
       reload: () => setNotice(reloadNotice),
     });
     const unlisten = ports.env.onPageHide(disconnect);
@@ -119,8 +117,8 @@ export function useSession(
       unlisten();
       disconnect();
     };
-  }, [ports, generation, switched, titled]);
-  return { session, notice, callRevision, inboxRevision, signInRequired: notice === signInNotice };
+  }, [ports, client, generation, switched, titled]);
+  return { session, notice, callRevision, signInRequired: notice === signInNotice };
 }
 
 function titledConversation(value: JsonValue): Conversation | undefined {
