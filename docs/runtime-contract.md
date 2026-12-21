@@ -1838,7 +1838,7 @@ is automatically repeated. The repository includes an example mapping, not an
 executable wrapper. A user-provided wrapper may return its verified ID.
 Status returns a canonical `state`. Result returns `output`. Invalid responses
 or timeouts produce `unknown`. No mapping expression language is evaluated.
-`examples/herdr/profile.toml` illustrates an application-specific mapping to a
+`examples/external-sessions/profile.toml` illustrates an application-specific mapping to a
 user-provided MCP wrapper, without bundling or controlling any real session.
 `POST /v1/agents/events` accepts canonical `AgentEvent` with `Idempotency-Key`.
 The bearer sender must match the configured sender. On unauthenticated loopback,

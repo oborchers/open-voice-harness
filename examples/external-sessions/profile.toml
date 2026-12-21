@@ -1,7 +1,7 @@
-# Example only. Configure your own MCP wrapper around Herdr to expose these tools.
+# Example only. Configure your own MCP wrapper around your session manager to expose these tools.
 # A submit reply may return accepted plus sessionId equal to sessionRef.
 # Bare accepted remains opaque and unconfirmed, without a start announcement.
-# No Herdr server or workflow is included. Each tool uses the fixed arguments
+# No session server or workflow is included. Each tool uses the fixed arguments
 # documented in docs/runtime-contract.md. No real session is selected here.
 config_version = 1
 
@@ -11,9 +11,9 @@ sessionRef = "example-agent"
 sender = "example-sender"
 
 [profile.agents.existing.operations]
-submit = "herdr__submit"
-status = "herdr__status"
-result = "herdr__result"
-cancel = "herdr__cancel"
-steer = "herdr__steer"
-answer = "herdr__answer"
+submit = "sessions__submit"
+status = "sessions__status"
+result = "sessions__result"
+cancel = "sessions__cancel"
+steer = "sessions__steer"
+answer = "sessions__answer"
