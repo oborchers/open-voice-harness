@@ -54,6 +54,33 @@ test('allowed key patterns are listed', () => {
   expect(text).toContain('pattern ^x');
 });
 
+test('a schema without declared fields says no fields are allowed', () => {
+  const text = reason({ nope: 1 }, { properties: undefined, required: [] });
+  expect(text).toContain('no fields are allowed');
+});
+
+test('other constraints and nested paths are described without values', () => {
+  const nested = {
+    properties: { items: { type: 'array', items: { type: 'string', minLength: 3 } } },
+    required: [],
+  };
+  const text = reason({ items: ['SECRETVALUE'.slice(0, 1)] }, nested);
+  expect(text).toBe('Invalid MCP arguments: field /items/0 must NOT have fewer than 3 characters');
+});
+
+test('errors beyond the cap are summarised and duplicates collapse', () => {
+  const properties = {
+    a: { type: 'string' },
+    b: { type: 'string' },
+    c: { type: 'string' },
+    d: { type: 'string' },
+  };
+  const text = reason({ a: 1, b: 1, c: 1, d: 1 }, { properties, required: [] });
+  expect(text).toBe(
+    'Invalid MCP arguments: field /a must be string; field /b must be string; field /c must be string; ...',
+  );
+});
+
 test('no detail yields the plain message', () => {
   expect(describeInvalidArguments(null)).toBe('Invalid MCP arguments');
 });
