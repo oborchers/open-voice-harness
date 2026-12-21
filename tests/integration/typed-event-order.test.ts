@@ -49,7 +49,7 @@ test('typed acceptance commits transcript before the audio-sourced message event
       role: 'user',
       text: 'Run checks',
     });
-    expect(events[1]!.data).toMatchObject({ id: message.id, state: 'queued' });
+    expect(events[2]!.data).toMatchObject({ id: message.id, state: 'queued' });
   } finally {
     answer.resolve({ text: 'Passed', toolCalls: [], finish: 'stop' });
     runtime.close();
