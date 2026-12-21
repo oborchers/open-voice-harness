@@ -10,7 +10,7 @@ import type {
   ToolExecutionContext,
 } from '@ovh/core/contracts';
 import { object } from './rpc';
-import type { AgentToolService } from './tools';
+import type { AgentToolService } from './service';
 
 /** Ports behind `status`. Each is absent when its source is not configured. */
 export interface StatusPorts {
@@ -42,26 +42,36 @@ export async function status(
     return overview(ports, input, offset, context);
   }
   const { id } = input;
-  if (id.startsWith('msg_')) {
-    if (!user) throw new InputError('The project inbox requires the user conversation');
-    return messageDetail(ports, id, offset, context);
-  }
-  if (id.startsWith('task_') && !user)
-    throw new InputError('Agent tasks require the user conversation');
-  try {
-    const found = id.startsWith('task_')
-      ? await taskDetail(ports, parseId('task', id), input, offset)
-      : ports.mcp?.read(id, offset);
-    if (found !== undefined && object(found)['status'] !== 'unavailable') return found;
-  } catch (error) {
-    if (!user || !ports.inbox) throw unknownId(error);
-  }
+  if (!user && (id.startsWith('msg_') || id.startsWith('task_')))
+    throw new InputError('Tasks and the project inbox require the user conversation');
+  if (id.startsWith('msg_')) return messageDetail(ports, id, offset, context);
+  const own = await ownDetail(ports, input, id, offset, user);
+  if (own !== undefined) return own;
   // An outcome of another conversation in this folder is read from the project inbox.
   const other = user
     ? ports.inbox?.read({ view: 'recap', offset, id, topic: null }, context)
     : undefined;
   if (other && object(other)['available'] !== false) return other;
   throw unknownId();
+}
+
+/** A task of this conversation, an MCP task call or a saved MCP result. Undefined when there is none. */
+async function ownDetail(
+  ports: StatusPorts,
+  input: StatusInput,
+  id: string,
+  offset: number,
+  user: boolean,
+): Promise<JsonValue | undefined> {
+  try {
+    const found = id.startsWith('task_')
+      ? await taskDetail(ports, parseId('task', id), input, offset)
+      : ports.mcp?.read(id, offset);
+    return found !== undefined && object(found)['status'] === 'unavailable' ? undefined : found;
+  } catch (error) {
+    if (user && ports.inbox) return undefined;
+    throw unknownId(error);
+  }
 }
 
 function unknownId(cause?: unknown): InputError {

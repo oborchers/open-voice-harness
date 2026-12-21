@@ -1,9 +1,6 @@
 import { parseId, InputError } from '@ovh/core/contracts';
 import type {
   JsonValue,
-  AgentResult,
-  AgentAcceptance,
-  AgentTaskPage,
   AgentWorkingFolder,
   AnswerInput,
   TaskText,
@@ -14,7 +11,6 @@ import type {
   InboxReadInput,
   StatusInput,
   ToolExecutionContext,
-  TaskId,
   ToolRegistration,
 } from '@ovh/core/contracts';
 import { object, text } from './rpc';
@@ -22,28 +18,8 @@ import { agentDefinitions } from './generated/tools';
 import { answer } from './answer';
 import { status, type StatusPorts } from './status';
 
-type FolderSelection = { resumeTaskId?: TaskId; workingFolder?: string };
-
-/** Structural service port keeps adapters independent of core implementation. */
-export interface AgentToolService {
-  list(): JsonValue;
-  tasks(offset?: number, forModel?: boolean): Promise<AgentTaskPage>;
-  requestCancel(taskId: TaskId): Promise<JsonValue>;
-  start(name: string): Promise<JsonValue>;
-  submit(
-    name: string,
-    prompt: TaskText,
-    key: string,
-    attachments?: import('@ovh/core/contracts').AttachmentId[],
-    options?: FolderSelection & { voiceCallId?: string },
-  ): AgentAcceptance;
-  status(taskId: TaskId, forModel?: boolean): Promise<AgentResult>;
-  canSteer(result: Pick<AgentResult, 'taskId' | 'state'>): boolean;
-  fetchResult(taskId: TaskId, forModel?: boolean): Promise<AgentResult>;
-  acpResult(taskId: TaskId, offset?: number, length?: number): JsonValue;
-  cancel(taskId: TaskId): Promise<'requested'>;
-  steer(taskId: TaskId, prompt: TaskText, voiceCallId?: string): Promise<void>;
-}
+import type { AgentToolService, FolderSelection } from './service';
+export type { AgentToolService } from './service';
 function taskId(value: string) {
   return parseId('task', value);
 }
