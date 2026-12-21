@@ -166,9 +166,12 @@ test('a message that gets no playback evidence does not hold the queue past the 
   await f.pause();
   const first = f.announced();
   expect(first).toHaveLength(1);
-  // The provider takes the commentary, but the model stays silent: no audio, no receipt.
+  // The provider takes the commentary and the model answers, but no playback receipt ever comes.
   f.peer.receive({ type: 'session.commentary.appended', client_event_id: first[0]!.event_id });
+  f.peer.event({ type: 'response.created', response: { id: 'announcement' } });
   await f.settle(1000);
+  f.peer.event({ type: 'response.completed', response: { id: 'announcement' } });
+  await f.settle(500);
   const later = 'a later result';
   f.runtime.messages.toolResult('sessions', {
     id: 'call_00000000000000000000000002',
@@ -177,7 +180,7 @@ test('a message that gets no playback evidence does not hold the queue past the 
     time: new Date().toISOString(),
     text: later,
   } as never);
-  // No deadline: the first pause without output ends the silent attempt and frees the queue.
+  // No deadline: the pause after the answer ends the attempt and frees the queue.
   await f.pause();
   await f.pause();
   expect(

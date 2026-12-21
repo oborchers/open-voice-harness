@@ -180,18 +180,51 @@ function idle() {
   };
 }
 
-test('the queue never hangs: with no receipt at all the pause ends the open attempt, without a deadline', () => {
+test('the pause after the answer frees the queue, without a deadline and whatever receipts arrive', () => {
   const f = idle();
   try {
     f.result('first');
     f.time.advance(600);
     expect(f.states()).toEqual(['pending']);
+    f.voice.output();
+    f.time.advance(300);
+    f.voice.playback({ type: 'media_output', playing: false } as never);
     f.time.advance(1000);
     expect(f.states()).toEqual([]);
-    f.result('second');
-    f.time.advance(1500);
     expect(f.messages.list('open')[0]?.message.state).toBe('uncertain');
+  } finally {
+    f.done();
+  }
+});
+
+test('an answer that begins after 1.5 s holds the next message, and both are spoken in turn', () => {
+  const f = idle();
+  try {
+    f.result('first');
+    f.result('second');
+    const spoken = () =>
+      f.injected.filter(({ mode, text }) => mode === 'spoken' && /first|second/.test(text));
+    f.time.advance(600);
+    f.time.advance(1500);
+    // The provider is still preparing its first answer: nothing else is handed over.
+    expect(f.states()).toEqual(['pending']);
+    expect(spoken()).toHaveLength(1);
+    expect(spoken()[0]?.text).toContain('first');
+    f.voice.output();
+    f.time.advance(2000);
+    f.voice.playback({ type: 'media_output', playing: false } as never);
+    f.time.advance(1500);
+    expect(spoken()).toHaveLength(2);
+    expect(spoken()[1]?.text).toContain('second');
+    f.voice.output();
+    f.time.advance(2000);
+    f.voice.playback({ type: 'media_output', playing: false } as never);
+    f.time.advance(1500);
     expect(f.states()).toEqual([]);
+    expect(f.messages.list('open').map(({ message }) => message.state)).toEqual([
+      'uncertain',
+      'uncertain',
+    ]);
   } finally {
     f.done();
   }

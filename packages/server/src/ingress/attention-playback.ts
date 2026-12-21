@@ -16,6 +16,7 @@ export class AttentionPlayback {
   private readonly scheduled = new Map<string, string[]>();
   private readonly unread = new Map<string, { attempts: string[]; speech: number }>();
   private speech = 0;
+  private answered = false;
   private lastSpeechAt: number | undefined;
   private pendingStop: string[] | undefined;
   constructor(
@@ -31,6 +32,7 @@ export class AttentionPlayback {
       item = o.attention.take?.(priority);
     if (!item) return false;
     const others = item.additionalAttemptIds ?? [];
+    this.answered = false;
     if (o.live.capabilities.contextInjection === 'unacknowledged')
       this.scheduled.set(item.envelope.id, [item.attemptId, ...others]);
     else {
@@ -116,6 +118,7 @@ export class AttentionPlayback {
   private observeSpeech(event: LiveEvent): void {
     if (event.type === 'outputEnded') this.lastSpeechAt = undefined;
     if (!isSpeech(event)) return;
+    this.answered = true;
     const now = this.options.now?.() ?? Date.now();
     // GPT-Live has no speech-end event. Match its existing one-second quiet
     // boundary, measured from the last fragment, never from the injection.
@@ -135,7 +138,17 @@ export class AttentionPlayback {
   get open(): boolean {
     return this.current !== undefined || this.scheduled.size > 0;
   }
-  /** No output runs: end the open item and any item that never got sent. */
+  /**
+   * Called on every idle tick. The queue is held from the handoff until the provider's answer
+   * has run, and the pause after it frees the queue; no timer. An item that was never sent has
+   * no answer to wait for.
+   */
+  idle(working: boolean, atPause: () => boolean): void {
+    if (!this.open) return;
+    if (working) this.answered = true;
+    else if ((this.current === undefined || this.answered) && atPause()) this.release();
+  }
+  /** End the open item and any item that never got sent. */
   release(): void {
     const pending = [...this.scheduled.values()].flat();
     this.scheduled.clear();
@@ -146,6 +159,7 @@ export class AttentionPlayback {
   ended(): void {
     const current = this.current;
     this.current = undefined;
+    this.answered = false;
     if (current)
       for (const id of [current.id, ...current.others])
         this.options.attention.settle?.(id, { outcome: 'uncertain' });
