@@ -29,6 +29,8 @@ test('immediate Responses work remains busy through local results and continuati
   );
   responses.event({ type: 'response.completed', response: { id: 'r' } }, 'd');
   expect(responses.pending).toBe(true);
+  // The open call is journaled. The backend itself waits for its result.
+  expect(responses.working).toBe(false);
   responses.result(
     'fixture:response:c',
     externalEnvelope(store, session.id, {
@@ -41,6 +43,7 @@ test('immediate Responses work remains busy through local results and continuati
   );
   expect(responses.pending).toBe(true);
   expect(sent.at(-1)).toEqual({ type: 'response.create' });
+  expect(responses.working).toBe(true);
   responses.event({ type: 'response.created', response: { id: 'r2' } }, 'd');
   responses.event({ type: 'response.completed', response: { id: 'r2' } }, 'd');
   expect(responses.pending).toBe(false);

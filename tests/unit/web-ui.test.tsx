@@ -6827,7 +6827,74 @@ test('a version change reads the newest entries again and keeps the older ones, 
   expect(named('Earlier messages')).toBeDefined();
 });
 
-const missedSwitch = () => document.querySelector<HTMLElement>('[role=switch]');
+const labelledSwitch = (label: string) =>
+  [...document.querySelectorAll<HTMLElement>('[role=switch]')].find(
+    (item) => document.querySelector(`label[for="${item.id}"]`)?.textContent === label,
+  ) ?? null;
+const missedSwitch = () => labelledSwitch('Read missed notices');
+const workingSwitch = () => labelledSwitch('Working sound');
+
+test('the call panel switches the working sound as the saved sound setting', async () => {
+  const app = fakes();
+  withMissedNotices(app);
+  const saves: unknown[] = [];
+  const save = app.ports.api.saveEarconSettings.bind(app.ports.api);
+  app.ports.api.saveEarconSettings = (value) => {
+    saves.push(value);
+    return save(value);
+  };
+  await render(app);
+  await click('Model and reasoning');
+  expect(workingSwitch()!.getAttribute('aria-checked')).toBe('true');
+  await push(() => workingSwitch()!.click());
+  expect(saves.at(-1)).toEqual({ assets: { working: 'off' } });
+  expect(workingSwitch()!.getAttribute('aria-checked')).toBe('false');
+  expect((await app.ports.api.earconSettings()).values.assets?.['working']).toBe('off');
+  await push(() => workingSwitch()!.click());
+  expect(saves.at(-1)).toEqual({});
+  expect(workingSwitch()!.getAttribute('aria-checked')).toBe('true');
+});
+
+test('a failed save keeps the working sound switch on and shows the error', async () => {
+  const app = fakes();
+  withMissedNotices(app);
+  app.ports.api.saveEarconSettings = () => Promise.reject(new Error('offline'));
+  await render(app);
+  await click('Model and reasoning');
+  await push(() => workingSwitch()!.click());
+  expect(workingSwitch()!.getAttribute('aria-checked')).toBe('true');
+  expect(page()).toContain('Sounds could not be saved');
+});
+
+test('the switches under the call model show only what can be changed', async () => {
+  for (const [mode, sounds] of [
+    ['unlisted', true],
+    ['listed', false],
+    ['unlisted', false],
+  ] as const) {
+    const app = fakes();
+    withMissedNotices(app, mode);
+    if (!sounds) app.ports.api.earconSettings = () => Promise.reject(new Error('offline'));
+    await render(app);
+    await click('Model and reasoning');
+    expect(workingSwitch() !== null).toBe(sounds);
+    expect(missedSwitch() !== null).toBe(mode === 'listed');
+    expect(document.querySelector('[aria-label="Voice options"]') !== null).toBe(
+      sounds || mode === 'listed',
+    );
+    await push(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
+  }
+});
+
+test('the working sound switch is off and inactive while call sounds are off', async () => {
+  const app = fakes();
+  withMissedNotices(app);
+  await app.ports.api.saveEarconSettings({ enabled: false });
+  await render(app);
+  await click('Model and reasoning');
+  expect(workingSwitch()!.getAttribute('aria-checked')).toBe('false');
+  expect(workingSwitch()!.hasAttribute('disabled')).toBe(true);
+});
 
 /** Adds the between-call switch to the selected adapter, or points the selection at a missing one. */
 function withMissedNotices(

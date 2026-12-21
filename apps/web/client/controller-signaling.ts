@@ -1,5 +1,11 @@
 import { decodeAudio } from '@ovh/core/contracts';
-import type { AudioContext, AudioWelcome, AudioSignal, LiveEvent } from '@ovh/core/contracts';
+import type {
+  AudioContext,
+  AudioWelcome,
+  AudioSignal,
+  AudioWork,
+  LiveEvent,
+} from '@ovh/core/contracts';
 import { callWarning, terminalBeforeWelcome } from './reconnect';
 import { limitLine } from '../state/call';
 import type { ClientContext } from './controller-context';
@@ -17,9 +23,11 @@ export async function receive(
     else c.pendingAudio.push(packet);
     return;
   }
-  const event = JSON.parse(value) as AudioWelcome | LiveEvent | AudioSignal | AudioContext;
+  const event = JSON.parse(value) as
+    AudioWelcome | LiveEvent | AudioSignal | AudioContext | AudioWork;
   if (event.type === 'welcome') return acceptWelcome(c, event, token);
   if (event.type === 'connection') return connection(c, event, token);
+  if (event.type === 'work') return c.working.work(event.active);
   if (event.type !== 'ready') return liveEvent(c, event, token);
   if (c.welcome && event.providerGen !== c.welcome.providerGen) return;
   c.providerReady = true;
@@ -52,6 +60,7 @@ async function liveEvent(
   else if (event.type === 'rtc.offer_requested') await offer(c, token);
   else if (event.type === 'rtc.disconnected') {
     c.providerReady = false;
+    c.working.interrupt();
     c.device?.rtcProviderReady?.(false);
   } else if (event.type === 'rtc.close_requested') {
     c.rtcReady = false;
@@ -62,6 +71,7 @@ async function liveEvent(
 }
 function transportReady(c: ClientContext, ready: boolean): void {
   c.providerReady = ready;
+  if (!ready) c.working.interrupt();
   if (c.phase === 'active') c.notices.status(ready ? 'active' : 'reconnecting');
   else if (ready) c.ready();
 }
@@ -117,6 +127,7 @@ function connectionNotice(c: ClientContext, event: AudioSignal): boolean {
 }
 function recover(c: ClientContext): void {
   c.providerReady = false;
+  c.working.interrupt();
   c.reconnecting = true;
   if (c.phase !== 'waking') c.phase = 'reconnecting';
   c.notices.status('reconnecting');
@@ -125,6 +136,7 @@ async function generation(c: ClientContext, event: AudioSignal, token: number): 
   if (event.providerGen !== c.welcome!.providerGen) {
     c.rtcReady = false;
     c.providerReady = false;
+    c.working.interrupt();
     c.startup.newProvider();
     c.ports.context?.(undefined);
     c.exchange?.reset();

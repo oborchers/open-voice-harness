@@ -37,7 +37,7 @@ function playbackStopped(
   stop: Extract<WorkletEvent, { type: 'stop' }>['stop'],
   welcome: AudioWelcome,
 ): void {
-  c.ports.output?.(false);
+  c.output(false);
   welcome.playbackEpoch = stop.epoch;
   const progress = stop.progress;
   c.lastProgress = progress;
@@ -65,7 +65,7 @@ function playbackProgress(
   event: Extract<WorkletEvent, { type: 'progress' }>,
   welcome: AudioWelcome,
 ): void {
-  c.ports.output?.(event.playing);
+  c.output(event.playing);
   c.lastProgress = event.progress;
   c.send({ type: 'receipt', progress: event.progress });
   c.send({

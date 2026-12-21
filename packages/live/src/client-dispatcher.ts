@@ -63,6 +63,10 @@ export class ClientDispatcher {
   get pending(): boolean {
     return this.queue.length > 0 || this.calls.size > 0;
   }
+  /** The dispatcher model works on an order. Its tool calls are journaled. */
+  get working(): boolean {
+    return !this.paused && !!this.controller;
+  }
   updateTools(tools: LiveTool[]): void {
     this.options.input.tools = tools;
   }

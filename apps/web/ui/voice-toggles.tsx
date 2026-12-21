@@ -1,9 +1,8 @@
-import { useId } from 'react';
-import { Switch } from 'radix-ui';
 import type { LivePreferences } from './live-preferences';
 import { adapterChange, findAdapter } from './adapter-change';
 import { callScope } from './reasoning-picker';
 import { hasVoiceChoices } from './voice-choices';
+import { ToggleRow } from './toggle-row';
 
 const nextCall = 'Applies to the next call';
 
@@ -14,42 +13,6 @@ const labels: Record<(typeof keys)[number], { label: string; detail: string }> =
     detail: 'Read notices and questions from since the last call when it starts.',
   },
 };
-
-function ToggleRow({
-  label,
-  detail,
-  checked,
-  disabled,
-  change,
-}: {
-  label: string;
-  detail: string;
-  checked: boolean;
-  disabled: boolean;
-  change: (next: boolean) => void;
-}) {
-  const id = useId();
-  return (
-    <div className="flex min-h-11 items-center justify-between gap-3">
-      <label htmlFor={id} className="min-w-0 cursor-pointer text-sm">
-        {label}
-      </label>
-      <span id={`${id}-detail`} className="sr-only">
-        {detail}
-      </span>
-      <Switch.Root
-        id={id}
-        aria-describedby={`${id}-detail`}
-        checked={checked}
-        disabled={disabled}
-        onCheckedChange={change}
-        className="h-6 w-11 shrink-0 cursor-pointer rounded-full border border-muted bg-bg data-[state=checked]:border-action data-[state=checked]:bg-action disabled:cursor-default disabled:opacity-50"
-      >
-        <Switch.Thumb className="block size-4 translate-x-[3px] rounded-full bg-muted transition-transform motion-reduce:transition-none data-[state=checked]:translate-x-[23px] data-[state=checked]:bg-on-action" />
-      </Switch.Root>
-    </div>
-  );
-}
 
 function voiceFields(preferences: LivePreferences) {
   const { settings } = preferences;
@@ -68,8 +31,49 @@ export function hasVoiceToggles(preferences: LivePreferences) {
   return voiceFields(preferences).fields.length > 0;
 }
 
-/** The two voice switches beside the call model, saved like every adapter setting. */
+/** Saved as the sound setting itself, so it applies at once. */
+function WorkingSoundToggle({ preferences }: { preferences: LivePreferences }) {
+  const { workingSound } = preferences;
+  if (!workingSound) return null;
+  return (
+    <>
+      <ToggleRow
+        label="Working sound"
+        detail="A quiet tone while work runs. A running call follows at once."
+        checked={workingSound.checked}
+        disabled={workingSound.disabled}
+        change={workingSound.change}
+      />
+      {workingSound.error && (
+        <p role="alert" className="text-xs text-bad">
+          {workingSound.error}
+        </p>
+      )}
+    </>
+  );
+}
+
+/**
+ * The switches beside the call model. The working sound comes first, so that no note about
+ * the next call stands above it. The others are saved like every adapter setting.
+ */
 export function VoiceToggles({
+  preferences,
+  inCall,
+}: {
+  preferences: LivePreferences;
+  inCall: boolean;
+}) {
+  if (!preferences.workingSound && !hasVoiceToggles(preferences)) return null;
+  return (
+    <div role="group" aria-label="Voice options" className="border-t border-line pt-1">
+      <WorkingSoundToggle preferences={preferences} />
+      <AdapterToggles preferences={preferences} inCall={inCall} />
+    </div>
+  );
+}
+
+function AdapterToggles({
   preferences,
   inCall,
 }: {
@@ -82,7 +86,7 @@ export function VoiceToggles({
   const { change } = adapterChange(settings, current, save);
   const scope = callScope(settings, inCall);
   return (
-    <div role="group" aria-label="Voice options" className="border-t border-line pt-1">
+    <>
       {scope !== nextCall && !hasVoiceChoices(preferences) && (
         <p className="pt-1 text-xs text-muted">{nextCall}</p>
       )}
@@ -96,6 +100,6 @@ export function VoiceToggles({
           change={(next) => change(key, next)}
         />
       ))}
-    </div>
+    </>
   );
 }

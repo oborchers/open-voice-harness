@@ -15,13 +15,12 @@ export class Responses {
   private readonly hosted = new Map<string, string>();
   private awaitingContinuation = false;
   private cancelContinuation: (() => void) | undefined;
+  /** The backend model or a hosted tool runs. Calls waiting for their result are journaled. */
+  get working(): boolean {
+    return this.awaitingContinuation || this.active.size > 0 || this.hosted.size > 0;
+  }
   get pending(): boolean {
-    return (
-      this.awaitingContinuation ||
-      this.active.size > 0 ||
-      this.hosted.size > 0 ||
-      [...this.calls.values()].some((call) => !call.delivered)
-    );
+    return this.working || [...this.calls.values()].some((call) => !call.delivered);
   }
   private readonly calls = new Map<
     string,

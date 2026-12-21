@@ -5,6 +5,7 @@ import type { BrowserEnv } from '../platform/browser';
 import { useLoaded } from './settings/loaded';
 import { useModelCatalog } from './model-catalog';
 import { useSaveStatus } from './settings-status';
+import { useWorkingSound } from './working-sound';
 import type { Workspace } from './workspace';
 
 export function useLivePreferences(
@@ -30,6 +31,7 @@ export function useLivePreferences(
     callStatusRevision,
   ]);
   const loaded = useLoaded(() => api.liveSettings(false), true, refreshKey);
+  const workingSound = useWorkingSound(api, env, refreshKey);
   const { replace } = loaded;
   const { catalog, loadCatalog, refreshCatalog, invalidateCatalog } = useModelCatalog(
     api,
@@ -62,6 +64,7 @@ export function useLivePreferences(
   });
   return {
     loaded,
+    workingSound,
     textChoice: workspace.textChoice,
     settings,
     status: { ...status, busy: status.busy || catalog === 'loading' },

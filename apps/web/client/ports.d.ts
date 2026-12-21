@@ -51,6 +51,8 @@ export interface VoiceDevice {
   pauseCapture?(): number;
   stopCapture?(): number;
   play(name: string, started?: () => void): Promise<void>;
+  /** One quiet working tone. Returns how to cut it off, or nothing when it stays silent. */
+  workingTone?(): (() => void) | undefined;
   close(): Promise<void>;
 }
 export interface ClientPorts {

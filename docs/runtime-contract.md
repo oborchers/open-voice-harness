@@ -863,6 +863,59 @@ Model and locally supplied WASM bytes are checked against SHA-256 values in
 `apps/web/assets.lock.json` during build. WASM comes from a pinned package. Runtime
 inference uses one WASM thread. `/ASSET-LICENSES.txt` supplies their notices.
 
+### Working tone
+
+The working tone answers one question during a call: is the model still working
+on what you said? A tone means yes. Lasting silence means it is your turn.
+
+The server sends `{"type":"work","active":true}` on the audio channel while one of
+these is true for the call:
+
+- a tool or Model Context Protocol (MCP) call of this voice call is in state
+  `running` and the model waits for it
+- the delegated model behind the voice model thinks between those calls
+
+`active: false` ends it. A call that ends, fails, is cancelled, waits for
+approval or an answer or has an unknown outcome does not count. Neither does work
+that continues after the model has answered: agent tasks, remote MCP tasks and
+calls moved to the background after `profile.tools.live_wait_ms`. A delegation
+that reports no step for 3 minutes counts as hung. A browser that reconnects
+receives the state again. The message costs no model request.
+
+The browser plays the `working` sound, waits and repeats it:
+
+| Time since the wait began | Gap between tones |
+| ------------------------- | ----------------- |
+| First tone                | after 2 s         |
+| Up to 20 s                | 5 s               |
+| 20 s to 60 s              | 10 s              |
+| After 60 s                | 20 s              |
+
+The tone does not end while the work runs. Delegation, thinking and several
+calls are one wait: a pause of up to 3 seconds between them neither starts the
+first delay again nor resets the gaps, and nothing sounds during the pause.
+
+The tone stays silent while the caller or the voice speaks, with sound off, in
+standby, while the connection is lost or recovering and after hang-up. After
+speech, such as a short interim sentence, it waits for 2 seconds of silence and
+continues on the gaps it had reached. Speech, sound off, a lost connection,
+hang-up and the end of the work cut a sounding tone with a 25 ms fade. Failures
+and questions need no tone of their own, because the voice announces them. With
+`profile.detector = "manual"` the browser gets no speech events from the caller,
+so the tone can sound while they speak.
+
+The switch "Working sound" in the model panel and the same row in Settings under
+Sounds save one setting. Unlike the other sounds, switching the tone on or off
+applies to the running call at once. A call therefore loads the working sound
+even while it or all call sounds are off. A different sound file applies from
+the next call.
+
+The tone plays through the same Web Audio context as the other call sounds. On
+iPhone, a second media element could pause the remote voice or change the audio
+session. The tone is far below the call sounds (peak about -32 dBFS) and does not
+enter the output ledger or hearing evidence. Whether an iPhone microphone picks
+it up needs a listening test on the device.
+
 ### Call and connection sounds
 
 The first successful connection plays `ready`. Normal hang-up stops microphone
@@ -872,6 +925,8 @@ with a natural room tail. Start, hang-up, standby and wake last 2.2 seconds. Los
 2.6 seconds. Dialing is a two-second loop with decaying stereo echoes.
 It loads first after the welcome while the call is connecting.
 The other sounds load in the background without delaying call readiness.
+The working tone is a low A in the same voice and room. It is not loudness
+normalized, so it stays quiet. `profile.earcon_assets.working` replaces it.
 The loop stops immediately when the call becomes ready, is cancelled or fails.
 Stopping dialing fades the loop over 25 ms to prevent a click.
 The other sounds have no fade of the reverb tail.
@@ -896,6 +951,7 @@ lost = ""
 | `restored` | Reconnection succeeds          |
 | `standby`  | Standby or silence timeout     |
 | `wake`     | Return from standby            |
+| `working`  | The model works on a request   |
 
 Relative file paths resolve from the global OVH directory (`~/.ovh` by default),
 so the example reads `~/.ovh/earcons/my-connect.wav`. `~/` expands to the user's
@@ -915,7 +971,7 @@ sounds. To restore a stock sound, use its built-in path, for example
 `ready = "/earcons/ready.wav"` or `ended = "/earcons/ended.wav"`.
 
 The MIT generator is `scripts/generate-earcons.ts`, with its synthesis in
-`scripts/earcon-synthesis.ts`. `bun run generate:earcons` reproduces all seven
+`scripts/earcon-synthesis.ts`. `bun run generate:earcons` reproduces all eight
 committed WAV files with Bun 1.4.5 and FFmpeg 9.0.2. An optional output directory
 allows comparison without replacing them, for example
 `bun run generate:earcons /tmp/ovh-earcons`. The build verifies SHA-256 values
@@ -3881,7 +3937,8 @@ sound overrides, including the global switch override.
 An empty sound-settings object restores profile defaults. Saving sound settings
 preserves Live overrides, and saving Live settings preserves sound overrides.
 Both groups use the same atomic server-side settings file. Sound changes apply
-at the next call boundary and survive restart. The effective configuration marks
+at the next call boundary, except the [working tone](#working-tone), and survive
+restart. The effective configuration marks
 overridden `profile.earcons` and `profile.earcon_assets` fields as
 `browser-settings`.
 

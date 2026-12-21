@@ -47,6 +47,9 @@ export class GptLive implements LiveAdapter {
       this.textInput.receipts.typedPending
     );
   }
+  get delegatedWork(): boolean {
+    return Boolean(this.client?.working || this.responses?.working);
+  }
   private readonly listeners = new Set<(event: LiveEvent) => void>();
   private socket: LiveSocket | undefined;
   protected ready = false;
