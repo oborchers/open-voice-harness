@@ -887,16 +887,17 @@ test('a snapshot that replaces an expired position reads the inbox again', async
   expect(button('Borken').textContent).toContain('Moved to Read');
 });
 
-test('an inbox change event reads the shown entries again', async () => {
+test('a burst of inbox change events reads the shown entries again', async () => {
   const app = fakes();
   let preview = 'Borken';
   app.ports.api.inbox.list = () => Promise.resolve({ items: [{ ...current, preview }] });
   await render(app);
   await press('Inbox');
   preview = 'Aktuell';
-  await push(() =>
-    app.events().event({ seq: 9, sessionId: session(1), type: 'inbox.changed', data: {} } as never),
-  );
+  await push(() => {
+    app.events().event(changedEvent);
+    app.events().event(changedEvent);
+  });
   expect(button('Aktuell')).toBeDefined();
 });
 
