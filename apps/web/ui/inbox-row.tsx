@@ -4,6 +4,7 @@ import { InboxItemDetail } from './inbox-item-detail';
 import { sideOf } from './inbox-queries';
 import { inboxTime, type OriginPrecision } from './inbox-time';
 import { InboxOriginLabel } from './inbox-origin';
+import { MarkdownPreview } from './markdown';
 import type { InboxAccess } from '../platform/inbox-api';
 import type { InboxItem, InboxReadFilter } from '@ovh/core/contracts';
 
@@ -68,7 +69,13 @@ export function InboxRow({
       >
         <ReadStatus item={item} view={view} />
         <span className="block text-sm font-medium wrap-anywhere">
-          {item.preview || (item.kind === 'result' ? item.subject : itemState(item))}
+          {item.preview ? (
+            <MarkdownPreview text={item.preview} />
+          ) : item.kind === 'result' ? (
+            item.subject
+          ) : (
+            itemState(item)
+          )}
         </span>
         <span className="mt-1 block text-xs wrap-anywhere text-muted">
           <span className="font-semibold text-ink">{itemState(item)}</span>

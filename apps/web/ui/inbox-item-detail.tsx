@@ -3,6 +3,7 @@ import { Button } from './button';
 import { useInboxDetail } from './inbox-queries';
 import { InboxReadPreference } from './inbox-read-preference';
 import { inboxTime } from './inbox-time';
+import { isPlainText, Markdown } from './markdown';
 import type { InboxAccess } from '../platform/inbox-api';
 import type { InboxDetail, InboxItem } from '@ovh/core/contracts';
 
@@ -143,7 +144,9 @@ function DetailBody({
 }) {
   return (
     <>
-      {text !== item.preview && <p className="text-sm wrap-anywhere whitespace-pre-wrap">{text}</p>}
+      {(text !== item.preview || !isPlainText(text)) && (
+        <Markdown text={text} className="text-sm wrap-anywhere" />
+      )}
       {labels && (
         <ul
           aria-label="Answer options"

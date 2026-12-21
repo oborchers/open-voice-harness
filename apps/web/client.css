@@ -492,9 +492,21 @@
 .markdown pre code {
   padding: 0;
 }
-.markdown table {
-  display: block;
+.markdown blockquote {
+  border-left: 2px solid var(--line);
+  padding-left: 0.75rem;
+}
+.markdown .task-list-item {
+  list-style: none;
+}
+.markdown .task-list-item > input {
+  margin: 0 0.4em 0 -1.4em;
+}
+.markdown-table {
   overflow-x: auto;
+  overflow-wrap: normal;
+}
+.markdown table {
   border-collapse: collapse;
 }
 .markdown :is(th, td) {
