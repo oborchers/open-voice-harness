@@ -17,17 +17,6 @@ export interface RtcEnvironment {
   hidden?(): boolean;
 }
 
-export interface RtcEnvironment {
-  peer(): RTCPeerConnection;
-  audioCodecs?(): RTCRtpCodec[];
-  audio(): HTMLAudioElement;
-  meter(stream: MediaStream): RtcMeter;
-  stream(track: MediaStreamTrack): MediaStream;
-  scheduler: Scheduler;
-  now(): number;
-  hidden?(): boolean;
-}
-
 export interface RtcContext {
   metrics: RtcMetrics | undefined;
   counts: RtcOutput | undefined;
