@@ -29,7 +29,7 @@ function respond(method, params) {
   if (JSON.stringify(meta['io.modelcontextprotocol/clientCapabilities']) !== JSON.stringify(fixture.clientCapabilities))
     throw new Error('Missing Tasks capability');
   if (method === 'tools/call' && params.name === 'ask_session')
-    return { ...base, ...fixture.create, pollIntervalMs: 120, _meta: { ansage: 'Question sent.' } };
+    return { ...base, ...fixture.create, pollIntervalMs: 120, _meta: { announcement: 'Question sent.' } };
   if (method === 'tasks/get' && params.taskId === base.taskId) return {
     ...base, ...fixture.poll, status: 'completed',
     result: { resultType: 'complete', content: [{ type: 'text', text: 'Use the debug build.' + seen }] },

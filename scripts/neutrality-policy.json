@@ -29,17 +29,6 @@
       "reason": "Historical research and throwaway prototypes describe tested third-party integrations; they are not runtime configuration."
     },
     {
-      "path": "^examples/herdr/profile\\.toml$",
-      "rules": ["personal orchestration"],
-      "reason": "Optional public integration example, never loaded by default."
-    },
-    {
-      "path": "^docs/runtime-contract\\.md$",
-      "rules": ["personal orchestration"],
-      "literal": "`examples/herdr/profile.toml`",
-      "reason": "Only the inline path to the optional public example is exempt."
-    },
-    {
       "path": "^tests/fixtures/neutrality\\.txt$",
       "rules": ["personal orchestration"],
       "reason": "Deliberately invalid fixture proves the scan rejects orchestration terms elsewhere."

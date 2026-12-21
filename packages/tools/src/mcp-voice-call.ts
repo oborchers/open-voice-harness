@@ -67,7 +67,7 @@ async function callForVoice(
     const receipt = mcpTaskReceipt(result);
     if (!receipt) return { status: 'failed', reason: 'Invalid MCP task receipt' };
     const id = journal.accept(callId, target, receipt);
-    const acknowledgement = receipt._meta?.['ansage'];
+    const acknowledgement = receipt._meta?.['announcement'];
     return {
       ...fields(result),
       callId: id,
