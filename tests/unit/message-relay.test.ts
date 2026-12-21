@@ -433,6 +433,7 @@ test('now clears local playback and increments its epoch; silent appends never s
   const f = setup();
   f.time.advance(500);
   const old = f.messages.notify(notice);
+  f.output();
   f.time.advance(500);
   const epoch = f.state().playbackEpoch;
   f.messages.notify({ ...notice, priority: 'now', text: 'urgent' });

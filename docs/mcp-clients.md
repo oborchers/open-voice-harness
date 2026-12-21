@@ -51,8 +51,9 @@ requires approval for cancellation.
 The voice model does not poll. When the task was started in the call that is still
 running, the final outcome enters the model's context as soon as it is known, in the
 form of a synchronous tool result with its source and the mark for external content.
-Receiving it starts no model response. The spoken announcement stays with the queued
-message and its pause rule, so nobody has to ask first. `mcp_tasks` is the fallback.
+Receiving it starts no model response. While that context holds the outcome, the queued message announces it with a short hint, not
+the text again, at the next pause, so nobody has to ask first. If the provider cannot take the
+silent context, the message speaks the full text. `mcp_tasks` is the fallback.
 A new provider connection in the same call receives the outcome again, once. Outcomes
 after hangup or in another conversation keep the message path only.
 
