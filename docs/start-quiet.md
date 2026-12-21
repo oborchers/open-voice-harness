@@ -3,7 +3,7 @@
 Completed tasks can receive a short status announcement during a call. Several
 pending task notices can share one announcement. On a return call, existing
 outcomes wait for [a request for updates](backchannel.md#ask-what-happened-while-you-were-away).
-Detailed results remain in the transcript and available through `agent_result`.
+Detailed results remain in the transcript and available through `status`.
 
 ## Delivery behavior
 

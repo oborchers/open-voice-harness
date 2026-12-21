@@ -29,13 +29,11 @@ export const toggleTools = builtinDefinitions
 const agentTools = agentDefinitions.map(({ name }) => name);
 /** Connected agents need voice controls for their questions. */
 export const answerTools = [
-  'ask_answer',
-  'request_answer',
+  'answer',
+  'status',
   'message_defer',
   'message_resume',
   'conversation_updates',
-  'inbox_read',
-  'inbox_answer',
 ];
 
 /** `answers` follows from connecting an agent and is not part of the wire change. */
@@ -117,7 +115,7 @@ function removeAgent(draft: Draft, state: UnlockState, name: CodingAgentKind): v
   if (others.length || Object.keys(draft.agents).length) return;
   for (const tool of agentTools)
     if (
-      !['conversation_updates', 'inbox_read', 'inbox_answer'].includes(tool) &&
+      !['conversation_updates', 'status', 'answer'].includes(tool) &&
       !(state.connected && answerTools.includes(tool))
     )
       toggle(draft, state, tool, false);
@@ -148,7 +146,7 @@ function setSearch(draft: Draft, state: UnlockState, selection: CapabilitySearch
         : 'builtin';
   if (local) {
     draft.tools.search = local;
-    toggle(draft, state, 'request_answer', true);
+    toggle(draft, state, 'answer', true);
   } else delete draft.tools.search;
   draft.changed = true;
   // A configured local search stays registered while every tool is enabled.
@@ -196,8 +194,9 @@ export function mcpToolGrants(tools: NonNullable<CapabilityChange['tools']>): st
   return [
     ...(tools.mcp_discover ? ['mcp_discover', 'mcp_list'] : []),
     ...(tools.mcp_call ? ['mcp_call'] : []),
-    ...(tools.mcp_call || tools.mcp_tasks ? ['mcp_tasks'] : []),
-    ...(tools.mcp_discover || tools.mcp_call || tools.mcp_result ? ['mcp_result'] : []),
+    ...(tools.mcp_discover || tools.mcp_call || tools.mcp_tasks || tools.mcp_result
+      ? ['status']
+      : []),
   ];
 }
 
@@ -209,7 +208,7 @@ function setTools(
   for (const name of [...toggleTools, ...skillToggleTools]) {
     const on = tools[name];
     if (on !== undefined) toggle(draft, state, name, on);
-    if (on && interactiveBuiltins.has(name)) toggle(draft, state, 'request_answer', true);
+    if (on && interactiveBuiltins.has(name)) toggle(draft, state, 'answer', true);
   }
   for (const name of mcpToolGrants(tools)) toggle(draft, state, name, true);
 }

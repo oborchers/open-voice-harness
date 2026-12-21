@@ -1,3 +1,4 @@
+import { statusArgs } from '../fixtures/tool-args';
 import { afterEach, expect, test } from 'bun:test';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -366,10 +367,7 @@ async function readMcpPages(app: ReturnType<typeof launch>, first: unknown) {
   let json = page.output;
   while (page.nextOffset !== null) {
     page = outcome(
-      await app.tools.invoke('mcp_result', {
-        result_id: page.resultId,
-        offset: page.nextOffset,
-      }),
+      await app.tools.invoke('status', statusArgs(page.resultId, { offset: page.nextOffset })),
     ).result as Page;
     json += page.output;
   }

@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Breaking changes: two voice model tools replace nine
+
+The voice model now sees two tools for answering and reading state. The old tools are removed without an alias and without a transition period.
+
+- `answer(id, text, option_id, scope, decline, content_json)` replaces `request_answer`, `ask_answer`, `inbox_answer` and `agent_steer`. The prefix of `id` names the target: `req_` answers an agent question, permission or confirmation (an approval stays its own decision with `option_id` and `scope`), `msg_` answers a back-channel or inbox question, `task_` sends one follow-up to a running task. The field `answer_ref` of `inbox_answer` is gone: reading the question with `status` selects it.
+- `status(id, view, offset, length, topic, cursor)` replaces `agent_tasks`, `agent_status`, `agent_result`, `mcp_tasks`, `mcp_result` and `inbox_read`. Without `id` it lists open tasks, open MCP tasks, open questions and unread items. With `id` it returns the full state and the result text in pages. `view` selects `unread`, `history`, `notices`, `notice_history` or `acp`.
+- `agent_submit`, `agent_cancel`, `agent_list` and the built-in agents are unchanged. The external MCP tools `agent_status` and `agent_result` for submitting clients are unchanged.
+- A profile with an explicit `profile.tools.enabled` list must name `answer` and `status` instead of the old names. The settings API keys `mcp_result` and `mcp_tasks` stay and grant `status`.
+- `conversation_updates` no longer returns `answerTool`. Every question is answered with `answer`.
+- A text conversation may use `answer` only for a follow-up to a task. Questions and approvals still need the voice call.
+
 **Breaking change:** a task receipt now carries its spoken acknowledgement in `_meta.announcement`. Open Voice Harness no longer reads `_meta.ansage`, and there is no transition period. A server that set `ansage` must set `announcement`. See [MCP clients](docs/mcp-clients.md#announce-a-task-receipt).
 
 - The default session instructions and the agent tool descriptions no longer name specific tools or sessions. The tool list in the web interface labels a forwarding tool by its display name or its tool name instead of a built-in label.

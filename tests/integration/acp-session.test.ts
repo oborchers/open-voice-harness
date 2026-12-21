@@ -1,3 +1,4 @@
+import { statusArgs } from '../fixtures/tool-args';
 import { afterEach, expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import {
@@ -268,12 +269,10 @@ extra=false
   ]);
   expect(app.agents.result(task.taskId).output).toBe('Neue Antwort 🔊');
   const entries = await readPages(async (offset) => {
-    const reply = await app.tools.invoke('agent_result', {
-      task_id: task.taskId,
-      view: 'acp',
-      offset,
-      length: 5000,
-    });
+    const reply = await app.tools.invoke(
+      'status',
+      statusArgs(task.taskId, { offset, length: 5000, view: 'acp' }),
+    );
     return (JSON.parse(reply.text) as { result: Page }).result;
   });
   const updates = entries

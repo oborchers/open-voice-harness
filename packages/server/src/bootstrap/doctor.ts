@@ -112,10 +112,8 @@ function startupCatalog(
     try {
       for (const definition of agentToolCatalog({
         approvalMode: true,
-        askAnswer: true,
         backchannel: true,
         updates: true,
-        inbox: true,
         workingFolder: Object.values(loaded.config.values.profile.agents ?? {}).some(
           ({ backend }) => backend === 'acp',
         ),

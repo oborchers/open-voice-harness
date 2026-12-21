@@ -27,8 +27,8 @@ function granted(
     discover:
       (enabled?.includes('mcp_discover') ?? true) ? ('allowed' as const) : ('missing' as const),
     call: voice('mcp_call'),
-    result: voice('mcp_result', true),
-    tasks: voice('mcp_tasks'),
+    result: voice('status', true),
+    tasks: voice('status', true),
   };
 }
 

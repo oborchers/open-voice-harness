@@ -3460,29 +3460,69 @@ export interface AgentTaskInput {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "AgentSteerInput".
+ * via the `definition` "AnswerInput".
  */
-export interface AgentSteerInput {
-  task_id: string;
-  prompt: string;
+export interface AnswerInput {
+  /**
+   * req_ for an agent question, permission or confirmation. msg_ for a back-channel or inbox question. task_ for a follow-up to a running task.
+   */
+  id: string;
+  /**
+   * The caller's actual words for msg_ or req_, or the follow-up for task_.
+   */
+  text: string | null;
+  /**
+   * req_ only: the exact option ID the caller chose.
+   */
+  option_id: string | null;
+  /**
+   * req_ approval only: the scope the caller chose after hearing the concrete action and target. Null means once.
+   */
+  scope: "once" | "task" | "session" | null;
+  /**
+   * req_ only: true declines the request. Null means false.
+   */
+  decline: boolean | null;
+  /**
+   * req_ only: JSON object matching the pending form schema, or null.
+   */
+  content_json: string | null;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "RequestAnswerToolInput".
+ * via the `definition` "StatusInput".
  */
-export interface RequestAnswerToolInput {
-  request_id: string;
-  outcome: "answered" | "declined";
-  option_id: string | null;
-  text: string | null;
+export interface StatusInput {
   /**
-   * JSON object matching the pending form schema, or null.
+   * task_, call_, msg_ or a resultId. Null lists what is open.
    */
-  content_json: string | null;
+  id: string | null;
   /**
-   * Only the scope explicitly chosen by the user after reading the concrete action and target aloud. Missing or null means once.
+   * Without id: open (null) lists everything open, unread lists only unread items of other conversations, history, notices and notice_history read the project inbox. With a task id: acp reads the full ACP session stream.
    */
-  scope: "once" | "task" | "session" | null;
+  view: "open" | "unread" | "history" | "notices" | "notice_history" | "acp" | null;
+  /**
+   * Start of the page: list position without id, character position of the text with id. Null starts at zero.
+   */
+  offset: number | null;
+  /**
+   * Page length in characters of a task result, null uses 16000.
+   */
+  length: number | null;
+  /**
+   * Optional notice topic filter for notices, such as location. Null discovers all notices.
+   */
+  topic: string | null;
+  /**
+   * Pass nextCursor of the previous unread page unchanged for the next page. Null for the first page.
+   */
+  cursor: {
+    resultsBefore: number | null;
+    questionsBefore: {
+      time: string;
+      id: string;
+    } | null;
+  } | null;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -3926,14 +3966,6 @@ export interface MessageLookup {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "AskAnswerInput".
- */
-export interface AskAnswerInput {
-  msg_id: string;
-  answer: string;
-}
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "MessageDeferInput".
  */
 export interface MessageDeferInput {
@@ -3979,14 +4011,6 @@ export interface McpDiscoverInput {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "McpTasksInput".
- */
-export interface McpTasksInput {
-  offset?: number | null;
-  call_id?: string | null;
-}
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "McpTaskCancelInput".
  */
 export interface McpTaskCancelInput {
@@ -4009,14 +4033,6 @@ export interface McpContextInput {
   cursor: string | null;
   target: string | null;
   arguments: string | null;
-}
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "McpResultInput".
- */
-export interface McpResultInput {
-  result_id: string;
-  offset: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -4345,14 +4361,6 @@ export interface InboxReadInput {
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "InboxAnswerInput".
- */
-export interface InboxAnswerInput {
-  answer_ref: string;
-  answer: string;
-}
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "ConversationUpdatesInput".
  */
 export interface ConversationUpdatesInput {
@@ -4362,13 +4370,6 @@ export interface ConversationUpdatesInput {
    * A question or notice ID for its full text. Use null to list.
    */
   id: string | null;
-}
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "AgentTasksInput".
- */
-export interface AgentTasksInput {
-  offset: number | null;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

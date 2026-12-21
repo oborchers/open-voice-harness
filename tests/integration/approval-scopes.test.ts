@@ -1,3 +1,4 @@
+import { answerArgs } from '../fixtures/tool-args';
 import { expect, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync, symlinkSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -59,14 +60,10 @@ test('HTTP and voice-tool scopes share runtime grants, but a resumed server neve
     expect(runtime.inputs.list()).toEqual([]);
     expect(answers).toHaveLength(2);
     const other = add('git status');
-    const voice = await runtime.tools.invoke('request_answer', {
-      request_id: other.requestId,
-      outcome: 'answered',
-      option_id: 'once',
-      scope: 'session',
-      text: null,
-      content_json: null,
-    });
+    const voice = await runtime.tools.invoke(
+      'answer',
+      answerArgs(other.requestId, { option_id: 'once', scope: 'session' }),
+    );
     expect(JSON.parse(voice.text)).toMatchObject({
       status: 'succeeded',
       result: { scope: 'session' },

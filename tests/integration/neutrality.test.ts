@@ -1,3 +1,4 @@
+import { statusArgs, answerArgs } from '../fixtures/tool-args';
 import { afterEach, expect, test } from 'bun:test';
 import {
   cpSync,
@@ -232,7 +233,7 @@ async function backchannel(
       .map((value) => (value as ExternalEnvelope).text)
       .join(''),
   ).toContain('Choose a branch');
-  await call(child, 'ask_answer', { msg_id: askId, answer: 'Use main' });
+  await call(child, 'answer', answerArgs(askId, { text: 'Use main' }));
   expect((await request('tasks/get', { taskId: askId })).result['status']).toBe('completed');
   expect(
     JSON.stringify(
@@ -358,7 +359,7 @@ test('example profile proves every core seam in a real process with empty HOME a
   const taskId = String(task['taskId']);
   // ACP completion is asynchronous. Status is a real tool call through the dispatcher.
   await Bun.sleep(100);
-  expect(await call(child, 'agent_result', { task_id: taskId })).toMatchObject({
+  expect(await call(child, 'status', statusArgs(taskId))).toMatchObject({
     state: 'completed',
     output: 'Offline agent completed.',
   });

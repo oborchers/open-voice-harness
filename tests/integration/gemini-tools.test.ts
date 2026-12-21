@@ -1,3 +1,4 @@
+import { statusArgs, answerArgs } from '../fixtures/tool-args';
 import { expect, test } from 'bun:test';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -463,21 +464,18 @@ test('native approval is sent at the boundary, stays uncertain and forwards the 
     expect(runtime.store.events(0).some(({ type }) => type === 'live.injectAck')).toBe(false);
 
     expect(
-      (await call('status', 'agent_status', { task_id: taskId })).response.output.result,
+      (await call('status', 'status', statusArgs(taskId))).response.output.result,
     ).toMatchObject({ requests: [{ requestId: request.requestId, approval: request.approval }] });
-    expect(
-      (await call('tasks', 'agent_tasks', { offset: null })).response.output.result,
-    ).toMatchObject({ tasks: [{ taskId, requests: [{ requestId: request.requestId }] }] });
+    expect((await call('tasks', 'status', statusArgs(null))).response.output.result).toMatchObject({
+      tasks: [{ taskId, requests: [{ requestId: request.requestId }] }],
+    });
     expect(
       (
-        await call('answer', 'request_answer', {
-          request_id: request.requestId,
-          outcome: 'answered',
-          option_id: 'allow',
-          scope: 'task',
-          text: null,
-          content_json: null,
-        })
+        await call(
+          'answer',
+          'answer',
+          answerArgs(request.requestId, { option_id: 'allow', scope: 'task' }),
+        )
       ).response.output.status,
     ).toBe('succeeded');
     expect(agent.answers).toEqual([

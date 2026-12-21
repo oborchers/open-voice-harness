@@ -43,8 +43,8 @@ When Open Voice Harness calls a tool on a server that advertises MCP Tasks,
 the server can acknowledge the call with a task handle and publish the answer
 through `tasks/get`. Open Voice Harness sends the answer to the conversation
 that asked the question. The reply is delivered as readable text from the server,
-with compact structured content as a fallback. Use `mcp_tasks` in that conversation to see outstanding
-requests. Supply a call ID to `mcp_tasks` to look up its state, the bounded result
+with compact structured content as a fallback. Use `status` in that conversation to see outstanding
+requests. Supply a call ID to `status` to look up its state, the bounded result
 text and the saved result, or to `mcp_task_cancel` to request cancellation. Ask first
 requires approval for cancellation.
 
@@ -53,12 +53,12 @@ running, the final outcome enters the model's context as soon as it is known, in
 form of a synchronous tool result with its source and the mark for external content.
 Receiving it starts no model response. While that context holds the outcome, the queued message announces it with a short hint, not
 the text again, at the next pause, so nobody has to ask first. If the provider cannot take the
-silent context, the message speaks the full text. `mcp_tasks` is the fallback.
+silent context, the message speaks the full text. `status` is the fallback.
 A new provider connection in the same call receives the outcome again, once. Outcomes
 after hangup or in another conversation keep the message path only.
 
 When upgrading a deployment that used the linked reply bridge, enable
-`mcp_tasks` and `mcp_task_cancel` in its explicit voice tool list. Open Voice
+`status` and `mcp_task_cancel` in its explicit voice tool list. Open Voice
 Harness ignores the old `auth.reply_bridge_token_id` setting during startup
 and reports it in the runtime log and `ovh doctor`. The runtime drops the old
 question table. Previously delivered answers remain in the conversation. Send any

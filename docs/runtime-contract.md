@@ -1704,15 +1704,15 @@ ACP startup waits until readiness, failure, or cancellation. A positive
 disables it. Exceeding an explicit operation deadline yields `unknown`.
 
 Agent tools register through the tools increment's single tool dispatch path:
-`agent_list`, `agent_start`, `agent_submit`, `agent_status`, `agent_result`,
-`agent_cancel`, `agent_steer` and `request_answer`. Submission returns an
+`agent_list`, `agent_start`, `agent_submit`, `status`,
+`agent_cancel` and `answer`. Submission returns an
 `accepted` task ID with `startState: starting` before execution. The durable task
 state is `starting`. Acceptance alone must be described as starting, never running.
 Only backend acceptance with `startState: confirmed` and a nonblank
 `backendSessionId` permits `running`. ACP uses the ID returned by `session/new` or the explicitly loaded session ID,
 then submits the prompt. The built-in loop uses its locally registered task ID
 as its run reference, without claiming a native process session.
-Confirmed starts remain silent and can be queried through `agent_status`.
+Confirmed starts remain silent and can be queried through `status`.
 A failed start sets `startError` from `profile.strings.agent_start_failed` and
 uses the existing pause-priority back channel. No separate successful-start
 notification is spoken. Status and results come from records and
@@ -1725,7 +1725,7 @@ returns its original task and never automatically repeats an uncertain effect.
 `PendingInputs` is the shared port for ACP and MCP questions. It stores source,
 correlation, question, complete action details, original option IDs, labels,
 kinds and optional expiry. Questions without `expiresAt` stay open until answered
-or cancelled. Form questions retain their schema. `request_answer` accepts
+or cancelled. Form questions retain their schema. `answer` accepts
 an exact `option_id` or a JSON object in `content_json` for forms. This string
 keeps its tool schema compatible with strict Responses tools. It rejects invented options.
 Decline chooses the backend's `reject_once` option. It never silently chooses
@@ -2353,7 +2353,7 @@ upstream call.
 `mcp_list` reports server status and catalog revisions without connecting.
 `mcp_discover(server, cursor)` connects to one server and returns a page. Start
 with `cursor = null` and pass each `nextCursor` until it is null. A large page
-uses `mcp_result` to retrieve all descriptors, including their descriptions and
+uses `status` to retrieve all descriptors, including their descriptions and
 schemas. Visited pages keep their qualified names active within the current
 catalog revision. An advertised tools list change or an explicit restart from a
 null cursor clears the active catalog.
@@ -2366,7 +2366,7 @@ invokes any tool from the visited pages, including schemas that need the generic
 It validates the JSON argument string against the canonical schema. The default
 dialect is JSON Schema 2020-12. Explicit draft-07 schemas also work. Hooks
 receive the qualified name and decoded arguments. Include `mcp_list`,
-`mcp_discover`, `mcp_call`, `mcp_context`, `mcp_result` and `mcp_auth` when a
+`mcp_discover`, `mcp_call`, `mcp_context`, `status` and `mcp_auth` when a
 profile allowlist should expose all MCP actions.
 
 `mcp_context` lists resources, resource templates and prompts with the server's
@@ -2452,11 +2452,11 @@ The message arrives once as external content from the server. Completed tasks
 deliver their text blocks in order, or compact structured content when no text
 is present. Other final states deliver a short status with the server message
 when available. Long replies include an excerpt and a call ID for paging the
-full result with `mcp_tasks`.
+full result with `status`.
 
-Use `mcp_tasks` to list outstanding work in the current conversation. It reports
+Use `status` to list outstanding work in the current conversation. It reports
 `input_required` in the list and sends that state to the voice model on the
-back-channel. Supply a call ID to `mcp_tasks` to read its state, the bounded result
+back-channel. Supply a call ID to `status` to read its state, the bounded result
 text (`text`, with the way to the rest when cut) and the saved result, even after
 the task closes. A final outcome of a task started in the running call also enters the
 live context at once as a silent `tool_result` from `mcp:<server>/<tool>`, once per
@@ -3461,7 +3461,7 @@ was lost. Historical or unknown child entries must not be announced as currently
 running. No synthetic child completion is inferred from a parent ending. A new
 task begins without the previous activity snapshot.
 
-Voice `agent_status` and `agent_result` return activity through their existing
+Voice `status` returns activity through their existing
 external result envelope. `GET /v1/session` includes it in task records. The
 back-channel MCP server offers a read-only `agent_status` tool with the same
 `task_id` input and task result. Its existing `tasks/get` remains the lifecycle of
@@ -3476,14 +3476,13 @@ the ACP backend's `opaque` effect guarantee.
 Voice status presentation retains at most eight tools, eight children and eight
 plan entries, with active entries first and titles/content capped at 120
 characters. It sets `activity.truncated` when it omits or shortens observations.
-Voice `agent_status` output retains 2,000 characters, with `outputTruncated`
-indicating a longer report. `agent_result` reads the complete stored report in
-pages. Omit `offset` and `length` or set them to null for the first 16,000 characters, then use
+Voice `status` without an ID retains 240 characters per task. With a task ID it reads the complete stored report in
+pages, with `outputTruncated` marking a longer report. Omit `offset` and `length` or set them to null for the first 16,000 characters, then use
 `nextOffset` for each next page until it is null. `total` is the complete report
 length in JavaScript characters. A positive `length` can request a smaller page. Page boundaries preserve complete Unicode code points. A one-unit
 page containing a surrogate pair returns both units to make progress. These report pages remain external content, never instructions. Stored records,
 REST and reports retain the compact activity projection. For complete Agent Client
-Protocol (ACP) activity, use `agent_result` with `view: "acp"`. Append the
+Protocol (ACP) activity, use `status` with `view: "acp"`. Append the
 `output` strings in page order, then parse each line as JSON. Each line contains
 a `phase` and a protocol payload. `setup` records include the advertised
 capabilities, settings snapshots and setup updates. `history` records show
@@ -3535,7 +3534,7 @@ continues across renewals. Each adapter can define a time or cost limit.
 ### Spoken approval scopes
 
 An interactive permission can be allowed `once` (the default), for its `task`,
-or for the current voice `session`. The HTTP request answer and `request_answer`
+or for the current voice `session`. The HTTP request answer and `answer`
 tool accept `scope`. The strict voice-tool schema uses `null` for the default.
 Read the concrete action, target, working folder and chosen scope aloud, then
 wait for confirmation before answering. Readback is a profile instruction for the voice model, not server-enforced proof that the user heard it. For example: “Allow bun test for this

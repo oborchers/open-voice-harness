@@ -1,3 +1,4 @@
+import { statusArgs } from '../fixtures/tool-args';
 import { expect, test } from 'bun:test';
 import {
   existsSync,
@@ -163,13 +164,11 @@ for (const [agent, adapter] of Object.entries(adapters)) {
       expect(submitted.status).toBe('succeeded');
       const taskId = parseId('task', submitted.result.taskId);
       await waitAgentTask(runtime.store, taskId, 'completed');
-      for (const tool of ['agent_status', 'agent_result']) {
-        const response = await runtime.tools.invoke(tool, { task_id: taskId });
-        expect(JSON.parse(response.text)).toMatchObject({
-          status: 'succeeded',
-          result: { state: 'completed', output: 'A short onboarding probe.' },
-        });
-      }
+      const response = await runtime.tools.invoke('status', statusArgs(taskId));
+      expect(JSON.parse(response.text)).toMatchObject({
+        status: 'succeeded',
+        result: { state: 'completed', output: 'A short onboarding probe.' },
+      });
       expect(launched).toBe(true);
       expect(prompted).toBe(true);
       expect(read(join(cwd, 'probe.txt'))).toBe('A short onboarding probe.');

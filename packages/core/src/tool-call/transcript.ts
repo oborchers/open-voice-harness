@@ -21,8 +21,10 @@ export function callTranscript(
   const { id, data, state } = record as Call;
   if (!validCallData(data)) return;
   const live = data.scope.startsWith('live:');
-  if (!live && (data.name === 'agent_submit' || data.name === 'agent_steer'))
-    return agentToolFailure(state, data);
+  const followUp =
+    data.name === 'answer' && String(jsonObject(data.input)['id']).startsWith('task_');
+  if (!live && (data.name === 'agent_submit' || followUp))
+    return agentToolFailure(state, data, followUp ? 'agent_steer' : data.name);
   const identity = {
     callId: id,
     ...toolIdentity(data),
@@ -63,13 +65,13 @@ function mcpCallState(taskState: string | undefined) {
   return taskState === 'working' || taskState === 'input_required' ? 'waiting_reply' : 'completed';
 }
 
-function agentToolFailure(state: Call['state'], data: ToolCallData) {
+function agentToolFailure(state: Call['state'], data: ToolCallData, tool: string) {
   if (state !== 'failed' && state !== 'denied' && state !== 'cancelled' && state !== 'unknown')
     return;
   const { agent, prompt } = jsonObject(data.input);
   return toolTranscript({
     kind: 'agent_call',
-    tool: data.name,
+    tool,
     state,
     ...(typeof agent === 'string' ? { source: agent } : {}),
     ...(typeof prompt === 'string' ? { title: taskTitle(prompt, '') } : {}),

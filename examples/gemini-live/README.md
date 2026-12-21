@@ -174,4 +174,4 @@ runs through the workspace tool.
 The adapter batches context at an observed turn boundary. A spoken update can
 start a new response. The transport reports when it has sent the batch.
 Approval delivery remains uncertain and the open request stays available in
-the web interface, `agent_status` and `agent_tasks`.
+the web interface, `status`.

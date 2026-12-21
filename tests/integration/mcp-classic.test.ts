@@ -1,3 +1,4 @@
+import { answerArgs } from '../fixtures/tool-args';
 import { grantFixtureMessages } from '../fixtures/message-access';
 import { version as buildVersion } from '../../package.json';
 import { afterEach, expect, test } from 'bun:test';
@@ -81,7 +82,7 @@ test('classic revisions negotiate and use durable messages through the authentic
       )
     ).json()) as Reply;
     const id = ask.result.structuredContent.message.id;
-    await app.tools.invoke('ask_answer', { msg_id: id, answer: 'main' });
+    await app.tools.invoke('answer', answerArgs(id, { text: 'main' }));
     expect(
       await (
         await post('tools/call', { name: 'messages/get', arguments: { message_id: id } }, version)

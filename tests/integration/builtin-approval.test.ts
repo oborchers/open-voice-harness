@@ -1,3 +1,4 @@
+import { answerArgs } from '../fixtures/tool-args';
 import { expect, test } from 'bun:test';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -173,7 +174,7 @@ for (const { name, args } of [
 }
 
 test('voice delivers the approval and requires a readback, a new user turn and a valid option', async () => {
-  const s = fixture(['edit', 'read', 'request_answer']);
+  const s = fixture(['edit', 'read', 'answer']);
   const file = join(s.root, 'marker.txt');
   writeFileSync(file, 'original');
   try {
@@ -188,14 +189,7 @@ test('voice delivers the approval and requires a readback, a new user turn and a
     s.emit({ serverContent: { turnComplete: true, interactionStatus: 'IDLE' } });
     s.time.advance(0);
     const answer = (id: string, option: string) =>
-      s.call(id, 'request_answer', {
-        request_id: requestId,
-        outcome: 'answered',
-        option_id: option,
-        scope: null,
-        text: null,
-        content_json: null,
-      });
+      s.call(id, 'answer', answerArgs(requestId, { option_id: option }));
     expect(await answer('early', 'allow')).toMatchObject({ output: { status: 'failed' } });
     expect(await answer('invalid', 'guessed')).toMatchObject({ output: { status: 'failed' } });
     expect(

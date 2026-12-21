@@ -120,9 +120,9 @@ export class VoiceAnswerFollowup {
       if (!this.playback) this.flush();
     }
     const name = data['name'];
-    if (event.type !== 'tool.requested' || (name !== 'ask_answer' && name !== 'message_defer'))
-      return;
-    const id = object(data['input'])['msg_id'];
+    if (event.type !== 'tool.requested' || (name !== 'answer' && name !== 'message_defer')) return;
+    const input = object(data['input']);
+    const id = name === 'answer' ? input['id'] : input['msg_id'];
     const removed = this.pending.filter(
       (candidate) => candidate === id || (id === null && data['name'] === 'message_defer'),
     );

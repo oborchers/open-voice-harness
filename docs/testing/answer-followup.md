@@ -15,7 +15,7 @@ The reminder includes their IDs and asks the model to check the user's actual
 words. Ambiguous answers need clarification. Unrelated turns require no answer.
 The server never selects an answer or grants approval itself.
 
-An `ask_answer` or `message_defer` tool attempt removes only its target question
+An `answer` or `message_defer` tool attempt removes only its target question
 from the reminder, even if its outcome is unknown. Deferring all questions
 removes all pending targets. A running tool also suppresses the reminder.
 Provider replacement and close cancel pending work. During model output the
@@ -49,7 +49,7 @@ bun test tests/integration/voice-answer-followup.test.ts
 
 The fake provider first emits a user answer and a spoken promise without a tool.
 No answer is stored. After five seconds it receives the correction over the
-provider protocol. A subsequent `ask_answer` call traverses the real dispatcher
+provider protocol. A subsequent `answer` call traverses the real dispatcher
 and resolves the original question. No paid provider is contacted.
 
 ## Pending live proof
@@ -60,7 +60,7 @@ one short call, then inspect Usage for its actual cost. Do not run this as CI.
 
 1. Start a call in an isolated test conversation using the configured provider.
 2. Have a permitted test sender ask "Red or blue?" through the back channel.
-3. Say "Red". Verify `tool.requested` for `ask_answer` in the same turn, before
+3. Say "Red". Verify `tool.requested` for `answer` in the same turn, before
    a spoken delivery confirmation. Read the successful result and the sender's
    returned answer. Do not count the promise alone as delivery.
 4. Ask "Send the test feedback 'answer tool test completed' to the receiving

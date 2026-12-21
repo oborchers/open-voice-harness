@@ -103,11 +103,7 @@ export class BuiltinAgent implements AgentBackend {
     )
       throw new Error('Builtin concurrency limit');
     const tools = structuredClone(this.ports.tools()).filter(
-      (tool) =>
-        !tool.name.startsWith('agent_') &&
-        !['request_answer', 'ask_answer', 'approval_mode', 'inbox_read', 'inbox_answer'].includes(
-          tool.name,
-        ),
+      (tool) => !tool.name.startsWith('agent_') && !['answer', 'approval_mode'].includes(tool.name),
     );
     const run: Run = {
       input,

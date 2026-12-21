@@ -129,8 +129,7 @@ process-group shutdown still terminates them. Waiting tasks consume no process.
 Tasks start in acceptance order among those whose profile has a free slot.
 A blocked profile does not prevent another eligible profile from using a slot.
 
-`agent_submit` initially returns `accepted/starting`. `agent_status` and
-`agent_tasks` then expose `queued`, `starting`, or the confirmed task state.
+`agent_submit` initially returns `accepted/starting`. `status` then expose `queued`, `starting`, or the confirmed task state.
 Queued status includes the profile's `agent_queued` spoken template. The German
 example says: "Der Auftrag wartet auf einen freien Platz." No start deadline
 runs while queued. Startup can wait indefinitely. A configured start deadline begins at admission.

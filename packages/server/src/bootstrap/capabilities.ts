@@ -209,7 +209,12 @@ function tookEffect(profile: Profile, change: CapabilityChange): boolean {
   const same = (entries: object | undefined, actual: (name: string) => boolean) =>
     Object.entries(entries ?? {}).every(([name, on]) => actual(name) === on);
   return (
-    same(change.tools, (name) => enabled?.includes(name) ?? true) &&
+    same(
+      change.tools,
+      (name) =>
+        enabled?.includes(name.startsWith('mcp_r') || name === 'mcp_tasks' ? 'status' : name) ??
+        true,
+    ) &&
     mcpToolGrants(change.tools ?? {}).every((name) => enabled?.includes(name) ?? true) &&
     same(change.agents, (name) => Boolean(profile.agents?.[name])) &&
     same(change.handWork, (name) => profile.agent_jobs?.agents?.includes(name) ?? false) &&

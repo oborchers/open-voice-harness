@@ -376,10 +376,10 @@ idempotency correlation, options and expiry. An accepted task-linked question
 has a `relatedTaskId` and an independent reply path. It stays open when the task
 ends, subject to the question's own expiry, withdrawal and conditional call
 lifetime. Backend inputs that the task is waiting for still close with the task.
-`agent_status` and `agent_tasks` include open questions for their verified task in
+`status` include open questions for their verified task in
 the current conversation. Return a back-channel answer via its exact message ID.
-The existing `request_answer` tool
-accepts an exact option or free text. `ask_answer(msg_id, answer)` is a small
+The existing `answer` tool
+accepts an exact option or free text. `answer` is a small
 voice-facing alias for the same answer function. Answers persist on the
 message, wake waiting callers and appear in polling results. Decline is explicit.
 If the caller says to leave a question or notice for later, the voice calls
@@ -420,8 +420,8 @@ leaves the notice, any related work and all delivery evidence intact.
 
 The result list includes agent work and confirmed external MCP tasks. It
 reports unknown outcomes separately.
-Use the exact task ID with `agent_result` or the call ID
-with `mcp_tasks` for full results. A question or notice ID opens the full text
+Use the exact task ID or the call ID
+with `status` for full results. A question or notice ID opens the full text
 for that item. Continue with `nextOffset` where present.
 
 On a return call, internal result and status announcements wait for a request.
@@ -450,7 +450,7 @@ record content. Tokens are never recorded there.
 ## Project inbox
 
 Ask what you missed from another conversation in the same working folder.
-`inbox_read` reads the original tasks, remote task results and ordinary
+`status` reads the original tasks, remote task results and ordinary
 back-channel questions. Its `recap` lists only unread outcomes and open
 questions, newest first, in separate pages of up to five. Call-end times do
 not filter the list. `total` counts unread outcomes and questions before this
@@ -475,7 +475,7 @@ message ID. Questions also identify the display sender and authenticated
 source reference when available. Different execution IDs remain separate when
 titles match. Reading details shows the question and its options. When more
 than one question matches, the assistant asks the caller which one they mean.
-After reading the selected question, `inbox_answer` can return a subsequent
+After reading the selected question, `answer` can return a subsequent
 spoken reply to that exact source. The tool verifies one complete new
 transcribed contribution, preserving corrections and punctuation. A contribution that started before selection is rejected. Separate
 contributions are not joined. If the provider cannot identify which fragments
@@ -486,7 +486,7 @@ reply cannot authorize work or grant permission.
 
 An authorized notice can inform requests in other conversations in the same
 working folder, including archived origins and notices already read. The assistant
-uses `inbox_read` with `shared_notices` and `topic: null` when a request depends
+uses `status` with `shared_notices` and `topic: null` when a request depends
 on a current project fact. It discovers bounded previews, chooses relevant items,
 and reads exact IDs for details. Pages and long details have `nextOffset`.
 No title, topic or inbox reference from the caller is required. The model still
@@ -535,7 +535,7 @@ conversation references. Delivery uncertainty remains separate from playback.
 The browser reuses the saved title or the existing local opening-title path,
 including voice fragments. This lookup creates no model title, loads at most
 five origins per page, and does not add opening text to another conversation's
-`inbox_read` model context. `InboxOrigin.untitled` is additive operator metadata;
+`status` model context. `InboxOrigin.untitled` is additive operator metadata;
 older responses without it retain their supplied title.
 
 Personal read status follows the owner across devices and restarts. A new item
@@ -653,7 +653,7 @@ Die automatischen Tests benötigen keinen bezahlten Dienst.
    Alle vier sollen `priority: "now"` behalten.
 7. Unterbrich eine Meldung per Sprache oder Stoppknopf. Es darf keine automatische
    Neuansage folgen, auch nach Ablauf der 15 Sekunden und nach Wiederverbindung.
-   Frage nach dem Ergebnis, es muss weiterhin über `agent_result` verfügbar sein.
+   Frage nach dem Ergebnis, es muss weiterhin über `status` verfügbar sein.
    Trenne anschließend den Sprach-Client länger als die Pufferfrist während einer neuen Meldung.
    Verbinde ihn wieder. Der Versuch soll unterbrochen und die Meldung erneut
    wartend sein. Starte den Harness mit demselben Zustandsordner neu.

@@ -1,3 +1,4 @@
+import { statusArgs, answerArgs } from '../fixtures/tool-args';
 import {
   previousMessageRouting,
   previousMessageToken as createToken,
@@ -473,12 +474,10 @@ test('agent work and its result stay with the original conversation across voice
     await resumed.ready;
     const input = f.lives.get(id)!.inputs.at(-1)!;
     expect(JSON.stringify(input)).not.toContain('Migration check passed');
-    const lookup = await f.runtime.tools.invoke('agent_result', {
-      task_id: acceptance.result.taskId,
-      offset: 0,
-      length: 2000,
-      view: null,
-    });
+    const lookup = await f.runtime.tools.invoke(
+      'status',
+      statusArgs(acceptance.result.taskId, { offset: 0, length: 2000 }),
+    );
     expect(JSON.parse(lookup.text)).toMatchObject({
       status: 'succeeded',
       result: { output: 'Migration check passed. Keep PostgreSQL.' },
@@ -1414,9 +1413,10 @@ test('two identical questions retain their distinct task and reply route in the 
     ).toEqual([first, second, undefined]);
     expect(f.runtime.store.conversations.selected(f.cwd)).toBe(b.snapshot.session.id);
     expect(
-      JSON.parse((await f.runtime.tools.invoke('agent_status', { task_id: second })).text),
+      JSON.parse((await f.runtime.tools.invoke('status', statusArgs(second))).text),
     ).toMatchObject({
-      status: 'failed',
+      status: 'succeeded',
+      result: { id: second, available: true },
     });
     await f.request('/v1/conversations/' + a + '/resume', 'POST', 'test-questions-resume');
     const open = f.runtime.inputs.list();
@@ -1425,7 +1425,7 @@ test('two identical questions retain their distinct task and reply route in the 
         (view) => open.find((input) => input.requestId === view.details.requestId)?.relatedTaskId,
       ),
     ).toEqual([first, second, undefined]);
-    const status = await f.runtime.tools.invoke('agent_status', { task_id: second });
+    const status = await f.runtime.tools.invoke('status', statusArgs(second));
     expect(JSON.parse(status.text)).toMatchObject({
       status: 'succeeded',
       result: {
@@ -1433,10 +1433,10 @@ test('two identical questions retain their distinct task and reply route in the 
         requests: [{ relatedTaskId: second, details: { messageId: site.message.id } }],
       },
     });
-    const answer = await f.runtime.tools.invoke('ask_answer', {
-      msg_id: site.message.id,
-      answer: 'release',
-    });
+    const answer = await f.runtime.tools.invoke(
+      'answer',
+      answerArgs(site.message.id, { text: 'release' }),
+    );
     expect(JSON.parse(answer.text)).toMatchObject({ status: 'succeeded' });
 
     f.restart();
@@ -1569,7 +1569,7 @@ test('an accepted question outlives its task but further messages require an ope
     );
     expect(f.runtime.inputs.list()).toMatchObject([{ requestId, relatedTaskId: taskId }]);
     const answer = (text: string) =>
-      f.runtime.tools.invoke('ask_answer', { msg_id: accepted.message.id, answer: text });
+      f.runtime.tools.invoke('answer', answerArgs(accepted.message.id, { text }));
     const replies = await Promise.all([answer('release'), answer('wrong')]);
     expect(replies.map((reply) => (JSON.parse(reply.text) as { status: string }).status)).toEqual([
       'succeeded',
