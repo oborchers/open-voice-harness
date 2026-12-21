@@ -243,6 +243,7 @@ export class Store {
   transcript(id: SessionId, input: TranscriptInput): TranscriptEntry | undefined {
     return this.transaction(() => {
       const session = this.session(id);
+      const opening = input.role === 'user' ? this.conversations.openingTitle(id) : undefined;
       const entry = this.conversations.append(id, input);
       if (!entry) return;
       if (input.role !== 'agent') {
@@ -250,6 +251,8 @@ export class Store {
         this.conversation.append(id, input.role, input.text);
       }
       this.append(session, 'conversation.transcript', 'runtime', [id], entry);
+      if (opening !== undefined && opening !== this.conversations.openingTitle(id))
+        this.append(session, 'conversations.changed', 'runtime', [], {});
       if (entry.toolEvent?.kind === 'agent_result' || entry.toolEvent?.kind === 'task_reply')
         this.append(session, 'inbox.changed', 'runtime', [], {});
       return entry;

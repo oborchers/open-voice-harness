@@ -1,19 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { endNotice, inCall } from '../state/call';
 import { conversationFilename, conversationMarkdown } from '../state/conversation-markdown';
 import type { Phase } from '../state/call';
 import { recordedActivity } from '../state/recorded-activity';
 import type { SessionState } from '../state/session';
 import { taskBoard, type Board } from '../state/tasks';
-import type { ThreadItem } from '../state/thread';
 import type { Conversation, TypedMessage, TypedMessageInput } from '@ovh/core/contracts';
-import { transcriptTitle } from '@ovh/core/contracts';
 import type { Deletion } from './delete-dialog';
 import { displayTitle, emptyTitle } from './title';
-import { useCall, useConversations, useSession } from './hooks';
+import { useCall, useSession } from './hooks';
+import {
+  useConversation,
+  useConversationList,
+  useConversationWrites,
+} from './conversation-queries';
+import { refresh as readAgain } from '../platform/server-state';
 import { useViewedHistory, useWindowView } from './viewed-history';
 import type { useConversationRoute } from './conversation-route';
-import type { History } from './history';
 import { conversationPath } from '../platform/paths';
 import type { Ports } from './hooks';
 import { ApiError } from '../platform/api';
@@ -28,19 +32,16 @@ export function useWorkspace(ports: Ports) {
   const [generation, setGeneration] = useState(0);
   const [sentCount, setSentCount] = useState(0);
   const refresh = useCallback(() => setGeneration((value) => value + 1), []);
-  const { titles, titled, titleOf, rename } = useTitles(ports.api);
-  const { session, notice, callRevision, signInRequired } = useSession(
-    ports,
-    generation,
-    refresh,
-    titled,
-  );
+  const { session, notice, callRevision, signInRequired } = useSession(ports, generation, refresh);
   const spoken = Object.values(session.entries).some((entry) => entry.role === 'user');
   const calling = inCall(state.phase);
-  const revision = `${session.sessionId} ${calling} ${spoken} ${generation} ${sentCount}`;
-  const conversations = useConversations(ports, revision);
+  const conversations = useConversationList(ports.api, !signInRequired);
+  const { rename } = useConversationWrites(ports.api);
   const { history, view, ...location } = useViewedHistory(ports, session);
   const { viewed } = location;
+  // Until its own read answers, the heading shows what the list already read about it.
+  const listed = conversations.items?.find(({ id }) => id === viewed);
+  const opened = useConversation(ports.api, viewed, !signInRequired, listed);
   const textChoice = useConversationTextChoice(ports.api, viewed);
   useEffect(() => {
     if (state.status === 'conversation_changed') refresh();
@@ -67,7 +68,7 @@ export function useWorkspace(ports: Ports) {
   const typed = useTypedStatus(ports, history, session.typed);
   const { items, ...windowView } = useWindowView(history, location, session, viewed, typed);
   const board = useTaskBoard(session);
-  const { title, page } = visibleConversation(viewed, conversations.page, history, items, titles);
+  const title = viewed ? displayTitle(opened?.title ?? emptyTitle, opened?.titleSource) : '';
   return {
     state,
     call,
@@ -81,14 +82,13 @@ export function useWorkspace(ports: Ports) {
     autoApprove: session.approvalMode === 'auto',
     notice: notice ?? endNotice(state),
     title: location.unavailable ? '' : title,
-    titleOf,
     rename,
     loading: !!viewed && !history,
     historyFailed: history?.failed ?? false,
     items,
-    ...activityView(board, viewed, session.conversationId, page),
+    ...activityView(board, viewed, session.conversationId, conversations.items),
     recorded: useMemo(() => recordedActivity(items), [items]),
-    conversations: { ...conversations, page },
+    conversations,
     ...{ deliver, textChoice },
     sentCount,
     ...typedActivity(typed, viewed),
@@ -130,18 +130,20 @@ async function downloadConversation({ api, env }: Ports, id: string): Promise<vo
 }
 
 type View = Pick<ReturnType<typeof useConversationRoute>, 'show' | 'showing'>;
-type Page = ReturnType<typeof useConversations>['page'];
+type Listed = Conversation[] | undefined;
 const noActivity = taskBoard({}, {});
 
 function activityView(
   board: Board,
   viewed: string | undefined,
   selected: string | undefined,
-  page: Page,
+  listed: Listed,
 ) {
   const viewedSelected = !!viewed && viewed === selected;
   const other =
-    !viewedSelected && selected && board.summary ? otherActivity(board, selected, page) : undefined;
+    !viewedSelected && selected && board.summary
+      ? otherActivity(board, selected, listed)
+      : undefined;
   return {
     viewedSelected,
     selectedBoard: board,
@@ -150,8 +152,8 @@ function activityView(
   };
 }
 
-function otherActivity(board: Board, id: string, page: Page) {
-  const owner = page?.conversations.find((entry) => entry.id === id);
+function otherActivity(board: Board, id: string, listed: Listed) {
+  const owner = listed?.find((entry) => entry.id === id);
   const title = owner ? displayTitle(owner.title, owner.titleSource) : undefined;
   const waiting = board.waiting > 0;
   const label = `${waiting ? 'Waiting' : 'Work in progress'} in selected conversation${title ? `: ${title}` : ''}`;
@@ -164,69 +166,6 @@ function typedActivity(typed: Record<string, TypedMessage>, viewed: string | und
   );
   const currentTyped = pending.find(({ state }) => state === 'running') ?? pending[0];
   return { currentTyped, working: currentTyped !== undefined };
-}
-
-function useTitles(api: Ports['api']) {
-  const [titles, setTitles] = useState<Record<string, Conversation>>({});
-  const titled = useCallback((conversation: Conversation) => {
-    setTitles((previous) => {
-      if (
-        previous[conversation.id]?.titleSource === 'manual' &&
-        conversation.titleSource === 'model'
-      )
-        return previous;
-      return { ...previous, [conversation.id]: conversation };
-    });
-  }, []);
-  return {
-    titles,
-    titled,
-    titleOf: (id: string) => titles[id],
-    rename: async (id: string, title: string) => titled(await api.rename(id, title)),
-  };
-}
-
-function applyTitles(page: Page, titles: Record<string, Conversation>): Page {
-  if (!page) return;
-  return {
-    ...page,
-    conversations: page.conversations.map((entry) => {
-      const update = titles[entry.id];
-      return update ? { ...entry, title: update.title, titleSource: update.titleSource! } : entry;
-    }),
-  };
-}
-
-function visibleConversation(
-  viewed: string | undefined,
-  original: Page,
-  history: History | undefined,
-  items: ThreadItem[],
-  titles: Record<string, Conversation>,
-): { title: string; page: Page } {
-  const page = applyTitles(original, titles);
-  if (!viewed) return { title: '', page };
-  const listed = page?.conversations.find((entry) => entry.id === viewed);
-  const saved = [titles[viewed], listed, history?.conversation].find((item) => item?.titleSource);
-  if (saved) return { title: saved.title, page };
-  const opening = items.find((item) => item.role === 'user' && item.text.trim());
-  if (!history || history.failed || !opening?.fresh)
-    return {
-      title: displayTitle(listed?.title ?? history?.conversation?.title ?? emptyTitle),
-      page,
-    };
-  const title = transcriptTitle(opening.text);
-  return { title: displayTitle(title), page: withOpeningTitle(page, viewed, title) };
-}
-
-function withOpeningTitle(page: Page, id: string, title: string): Page {
-  if (!page) return;
-  return {
-    ...page,
-    conversations: page.conversations.map((entry) =>
-      entry.id === id ? { ...entry, title } : entry,
-    ),
-  };
 }
 
 /** Uploads the files, then posts the message into the conversation that is shown. */
@@ -312,6 +251,7 @@ function conversationActions({
     if (phase === 'idle' || phase === 'active') setPendingStart(undefined);
   }, [pendingStart, phase, view.show, viewed]);
   const { api } = ports;
+  const client = useQueryClient();
   return {
     deletion,
     awaitingCall: pendingStart !== undefined,
@@ -339,6 +279,7 @@ function conversationActions({
           draftStore.clear(conversation.id);
           // The answer can come late: replace only the entry that still shows this conversation.
           if (view.showing() === conversation.id) view.show(undefined, 'replace');
+          readAgain(client, 'conversations');
           refresh();
         },
         () => setDeletion({ conversation, failed: true }),

@@ -430,7 +430,7 @@ test('the selected event stream includes other titles from the same folder only'
     store.recordEvent(other, 'conversation.title', { title: 'Paper order' });
     store.recordEvent(other, 'conversation.transcript', { text: 'Other transcript' });
     store.recordEvent(foreign, 'conversation.title', { title: 'Other folder' });
-    const scope = { folder: '/project', conversationTitles: true };
+    const scope = { folder: '/project', conversations: true };
     const seen = store.events(watermark, 10, active, scope);
     expect(seen).toMatchObject([{ type: 'conversation.title', sessionId: other }]);
     expect(store.events(watermark, 10, active)).toEqual([]);

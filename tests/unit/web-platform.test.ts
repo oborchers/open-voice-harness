@@ -103,6 +103,20 @@ test('folder navigation pages independently and sends only organization metadata
   ]);
 });
 
+test('conversation reads stop with their signal', async () => {
+  const signals: (AbortSignal | null | undefined)[] = [];
+  const answer = (_input: unknown, init?: RequestInit) => {
+    signals.push(init?.signal);
+    return Promise.resolve(Response.json({ conversation: { id: 'conv_1' } }));
+  };
+  const api = httpApi(answer as typeof fetch);
+  const { signal } = new AbortController();
+  await api.conversations(undefined, undefined, false, signal);
+  await api.conversationFolders(undefined, signal);
+  expect(await api.conversation('conv_1', signal)).toEqual({ id: 'conv_1' } as never);
+  expect(signals).toEqual([signal, signal, signal]);
+});
+
 test('an export asks for attachment status on every page and rejects a failed later page', async () => {
   let broken = true;
   const { sent, api } = server((path) => {

@@ -9,6 +9,14 @@ export interface EventConsumer {
   reconnected?(): void;
 }
 
+/** Events that concern every conversation of the working folder. */
+const folderWide = new Set([
+  'conversation.selected',
+  'conversation.title',
+  'conversations.changed',
+  'inbox.changed',
+]);
+
 /** An independent status connection. It never feeds historical events into audio control. */
 export function connectEvents(
   consumer: EventConsumer,
@@ -65,11 +73,7 @@ export function connectEvents(
         if (!Number.isSafeInteger(event.seq) || event.seq <= cursor!) return;
         // A selection made elsewhere is announced under the newly selected session.
         const elsewhere = event.sessionId !== session;
-        if (
-          elsewhere &&
-          !['conversation.selected', 'conversation.title', 'inbox.changed'].includes(event.type)
-        )
-          return;
+        if (elsewhere && !folderWide.has(event.type)) return;
         consumer.event(event);
         cursor = event.seq;
         retryMs = 1000;

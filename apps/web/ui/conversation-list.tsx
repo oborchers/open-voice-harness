@@ -15,8 +15,13 @@ import {
 import { IconButton } from './button';
 import { cn } from './cn';
 import { Brand } from './logo';
-import { FolderIndex, type FolderCatalog } from './conversation-folders';
-import { useConversations, type Ports } from './hooks';
+import { FolderIndex } from './conversation-folders';
+import {
+  useConversationList,
+  useConversationWrites,
+  type FolderCatalog,
+} from './conversation-queries';
+import type { Ports } from './hooks';
 import { ConversationRow, type ConversationRowActions } from './conversation-row';
 
 export interface ConversationListProps {
@@ -24,10 +29,8 @@ export interface ConversationListProps {
   folder: string | undefined;
   api: Ports['api'];
   catalog: FolderCatalog;
-  revision: string;
-  updateFolder: (conversation: Conversation) => void;
-  reload: () => void;
-  titleOf: (id: string) => Conversation | undefined;
+  /** False after the sign-in ended; nothing is read then. */
+  enabled: boolean;
   search: ConversationSearch;
   openResult: (hit: ConversationSearchHit) => void;
   current: string | undefined;
@@ -42,7 +45,6 @@ export interface ConversationListProps {
   download: ConversationRowActions['download'];
   copyLink: ConversationRowActions['copyLink'];
   remove: (conversation: Conversation) => void;
-  rename: (id: string, title: string) => Promise<void>;
   collapse?: () => void;
   /** Set instead of `collapse` when the list is a drawer. */
   close?: () => void;
@@ -131,14 +133,9 @@ function ListHeader({ props }: { props: ConversationListProps }) {
 }
 
 function useListActions(props: ConversationListProps) {
-  const [changes, setChanges] = useState(0);
+  const writes = useConversationWrites(props.api);
   const [organizing, setOrganizing] = useState(false);
   const [notice, setNotice] = useState<{ text: string; failed?: true }>();
-  const move = async (id: string, destination: number | null) => {
-    const updated = await props.api.moveConversation(id, destination);
-    props.updateFolder(updated);
-    setChanges((count) => count + 1);
-  };
   const organize = async (id: string, input: ConversationOrganization) => {
     const action =
       input.archived === undefined
@@ -151,9 +148,7 @@ function useListActions(props: ConversationListProps) {
     setOrganizing(true);
     setNotice({ text: 'Saving conversation changes…' });
     try {
-      await props.api.organizeConversation(id, input);
-      props.reload();
-      setChanges((count) => count + 1);
+      await writes.organize(id, input);
       setNotice({ text: organizationSaved[action] });
       return true;
     } catch {
@@ -170,13 +165,13 @@ function useListActions(props: ConversationListProps) {
     download: props.download,
     copyLink: props.copyLink,
     remove: props.remove,
-    rename: props.rename,
+    rename: writes.rename,
     folders: props.catalog.folders,
     organizing,
     organize,
-    move,
+    move: writes.move,
   };
-  return { actions, changes, notice };
+  return { actions, notice };
 }
 
 function OrganizationNotice({ notice }: { notice: ReturnType<typeof useListActions>['notice'] }) {
@@ -200,7 +195,7 @@ function OrganizationNotice({ notice }: { notice: ReturnType<typeof useListActio
 export function ConversationList(props: ConversationListProps) {
   const [folderId, setFolderId] = useState<number>();
   const [archived, setArchived] = useState(false);
-  const { actions, changes, notice } = useListActions(props);
+  const { actions, notice } = useListActions(props);
   const archiveButton = useRef<HTMLButtonElement>(null);
   const returningFromArchive = useRef(false);
   const lastOpened = useRef<number>(undefined);
@@ -238,7 +233,6 @@ export function ConversationList(props: ConversationListProps) {
               props={props}
               folder={currentFolder}
               actions={actions}
-              revision={`${props.revision}:${changes}`}
               back={back}
             />
           ) : (
@@ -289,31 +283,17 @@ function CollectionContents({
   props,
   folder,
   actions,
-  revision,
   back,
 }: {
   props: ConversationListProps;
   folder: ConversationFolder | undefined;
   actions: ConversationRowActions;
-  revision: string;
   back: () => void;
 }) {
   const trigger = useRef<HTMLButtonElement>(null);
-  const [retry, setRetry] = useState(0);
-  const listing = useConversations({ api: props.api }, `${revision}:${retry}`, folder?.id, !folder);
+  const listing = useConversationList(props.api, props.enabled, folder?.id, !folder);
   useEffect(() => trigger.current?.focus(), []);
-  const page = {
-    items:
-      listing.page?.conversations.map((conversation) => {
-        const title = props.titleOf(conversation.id);
-        return title
-          ? { ...conversation, title: title.title, titleSource: title.titleSource! }
-          : conversation;
-      }) ?? [],
-    more: listing.page?.nextCursor !== undefined,
-    failed: listing.failed,
-    loadMore: listing.loadMore,
-  };
+  const page = { ...listing, items: listing.items ?? [] };
   return (
     <section aria-label={folder ? `Folder ${folder.name}` : 'Archived conversations'}>
       <button
@@ -327,12 +307,12 @@ function CollectionContents({
       <h2 className="px-3 pt-4 pb-1 text-sm font-semibold [overflow-wrap:anywhere]">
         {folder?.name ?? 'Archive'}
       </h2>
-      {!listing.page && !listing.failed && (
+      {!listing.items && !listing.failed && (
         <p role="status" className="px-3 py-2 text-xs text-muted">
           Loading conversations…
         </p>
       )}
-      {listing.page && !page.items.length && (
+      {listing.items && !page.items.length && (
         <p className="px-3 py-2 text-sm text-muted">
           {folder ? 'This folder is empty.' : 'No archived conversations.'}
         </p>
@@ -347,7 +327,7 @@ function CollectionContents({
         page={page}
       />
       {listing.failed && (
-        <button type="button" className={row} onClick={() => setRetry((count) => count + 1)}>
+        <button type="button" className={row} onClick={listing.retry}>
           Try again
         </button>
       )}

@@ -1,12 +1,5 @@
 import { InputError, localAttachmentId } from '@ovh/core/contracts';
-import {
-  Conflict,
-  conversationId,
-  parseConversationRename,
-  parseConversationOrganization,
-  parseConversationFolderMove,
-  parseConversationFolderName,
-} from '@ovh/core';
+import { Conflict, conversationId } from '@ovh/core';
 import type { Store, TranscriptRequest } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
 import type {
@@ -18,7 +11,16 @@ import type {
   Task,
 } from '@ovh/core/contracts';
 
-import { readJson } from './request-json';
+import {
+  boundedInteger,
+  credentialExpired,
+  folderApi,
+  integer,
+  listsChanged,
+  moveConversation,
+  organizeConversation,
+  renameConversation,
+} from './conversation-changes-api';
 
 export interface ConversationControl {
   current(): SessionId;
@@ -33,17 +35,6 @@ export class ConversationBusy extends Conflict {
 }
 export function isConversationPath(path: string): boolean {
   return path === '/v1/conversations' || path.startsWith('/v1/conversations/');
-}
-function integer(url: URL, name: string, fallback: number, max: number): number {
-  const value = url.searchParams.get(name);
-  if (value === null) return fallback;
-  return boundedInteger(value, name, max, name === 'cursor' ? 0 : 1);
-}
-function boundedInteger(value: string, name: string, max: number, min: number): number {
-  const result = Number(value);
-  if (!/^\d+$/.test(value) || !Number.isSafeInteger(result) || result > max || result < min)
-    throw new InputError(`Invalid ${name}`);
-  return result;
 }
 function pageFiles(
   page: ConversationView,
@@ -163,7 +154,7 @@ export function conversationApi(options: ConversationApiOptions) {
     if (folders) return folderApi(options, request, url, sender, folders[1]);
     const move = /^\/v1\/conversations\/([^/]+)\/folder$/.exec(url.pathname);
     if (move && request.method === 'PUT')
-      return moveConversation(options, request, parseId('conv', move[1]!), sender.valid);
+      return moveConversation(options, request, parseId('conv', move[1]!), sender);
     if (url.pathname === '/v1/conversations/search' && request.method === 'GET')
       return searchConversations(options, url, request.signal, sender.valid);
     const match = /^\/v1\/conversations(?:\/([^/]+)(?:\/(resume|usage|organization))?)?$/.exec(
@@ -174,73 +165,13 @@ export function conversationApi(options: ConversationApiOptions) {
     const action = id ? (match[2] ?? 'item') : 'collection';
     const operation = `${request.method}:${action}`;
     if (request.method === 'GET') return readConversation(options, url, action, id);
-    if (operation === 'PATCH:item') return renameConversation(options, request, id!, sender.valid);
+    if (operation === 'PATCH:item') return renameConversation(options, request, id!, sender);
     if (operation === 'PATCH:organization')
-      return organizeConversation(options, request, id!, sender.valid);
+      return organizeConversation(options, request, id!, sender);
     if (!['POST:collection', 'POST:resume', 'DELETE:item'].includes(operation))
       return Response.json({ error: 'Route not found' }, { status: 404 });
     return mutateConversation(options, request, url, sender.principal, { operation, id });
   };
-}
-
-async function folderApi(
-  { store, folder }: ConversationApiOptions,
-  request: Request,
-  url: URL,
-  sender: { principal: string; valid: () => boolean },
-  key: string | undefined,
-): Promise<Response> {
-  const id =
-    key === undefined ? undefined : boundedInteger(key, 'folder ID', Number.MAX_SAFE_INTEGER, 1);
-  const folders = store.conversations.folders;
-  const scope = `${sender.principal}:conversation-folders:${folder}:${url.pathname}`;
-  const replay = <T>(fingerprint: string, action: () => T) =>
-    store.mutate(scope, request.headers.get('idempotency-key') ?? '', fingerprint, action);
-  if (id === undefined && request.method === 'GET')
-    return Response.json(
-      folders.list(
-        folder,
-        integer(url, 'cursor', Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER),
-        integer(url, 'limit', 50, 100),
-      ),
-    );
-  if (id !== undefined && request.method === 'DELETE')
-    return Response.json(replay('DELETE', () => folders.remove(folder, id)));
-  if (
-    (id === undefined && request.method === 'POST') ||
-    (id !== undefined && request.method === 'PATCH')
-  ) {
-    const name = parseConversationFolderName(await readJson(request)).name.trim();
-    if (!sender.valid()) return credentialExpired();
-    const result =
-      id === undefined
-        ? replay(`POST:${name}`, () => folders.create(folder, name))
-        : store.transaction(() => folders.rename(folder, id, name));
-    return Response.json(result);
-  }
-  return Response.json({ error: 'Route not found' }, { status: 404 });
-}
-
-function credentialExpired(): Response {
-  return Response.json({ error: 'Credential expired or revoked' }, { status: 401 });
-}
-
-async function moveConversation(
-  { store, folder }: ConversationApiOptions,
-  request: Request,
-  id: ConversationId,
-  allowed: () => boolean,
-): Promise<Response> {
-  const { folderId } = parseConversationFolderMove(await readJson(request));
-  if (!allowed()) return credentialExpired();
-  const conversations = store.conversations;
-  return Response.json(
-    store.transaction(() => {
-      const { sessionId } = conversations.get(folder, id);
-      conversations.folders.move(folder, sessionId, folderId);
-      return conversations.get(folder, id);
-    }),
-  );
 }
 
 function mutateConversation(
@@ -268,6 +199,7 @@ function mutateConversation(
           if (reuse && store.conversations.unused(current)) return selection(current);
           const session = store.create(folder);
           control.select(session.id);
+          listsChanged(store, session.id);
           return selection(session.id);
         }
         const conversation = store.conversations.get(folder, id!);
@@ -287,6 +219,7 @@ function mutateConversation(
         if (replacement === undefined && store.conversations.selected(folder) === undefined)
           store.conversations.select(folder, control.current());
         store.recordEvent(replacement ?? control.current(), 'inbox.changed', {});
+        listsChanged(store, replacement ?? control.current());
         return { deletedId: id!, selectedId: conversationId(replacement ?? control.current()) };
       },
     );
@@ -297,33 +230,6 @@ function mutateConversation(
   if (replacement) control.select(replacement);
   if (removed) control.remove(removed);
   return Response.json(result);
-}
-
-async function renameConversation(
-  { store, folder }: ConversationApiOptions,
-  request: Request,
-  id: ConversationId,
-  allowed: () => boolean,
-): Promise<Response> {
-  const { title } = parseConversationRename(await readJson(request));
-  if (!allowed()) return credentialExpired();
-  const conversation = store.transaction(() => {
-    const result = store.conversations.rename(folder, id, title.trim());
-    store.recordEvent(result.sessionId, 'conversation.title', result);
-    return result;
-  });
-  return Response.json(conversation);
-}
-
-async function organizeConversation(
-  { store, folder }: ConversationApiOptions,
-  request: Request,
-  id: ConversationId,
-  allowed: () => boolean,
-): Promise<Response> {
-  const change = parseConversationOrganization(await readJson(request));
-  if (!allowed()) return credentialExpired();
-  return Response.json(store.transaction(() => store.conversations.organize(folder, id, change)));
 }
 
 function archiveFilter(url: URL): boolean {

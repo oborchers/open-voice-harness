@@ -2,7 +2,8 @@ import type { SessionId } from './contracts';
 
 export interface EventScope {
   folder: string;
-  conversationTitles?: boolean;
+  /** Changes to any conversation of the folder: its titles and the lists they appear in. */
+  conversations?: boolean;
   inbox?: boolean;
   own?: { owner: string; principal: string };
 }
@@ -12,7 +13,7 @@ export function eventQuery(after: number, sessionId?: SessionId, scope?: EventSc
   const values: (string | number)[] = [after];
   if (sessionId) {
     const types = [
-      ...(scope?.conversationTitles ? ["'conversation.title'"] : []),
+      ...(scope?.conversations ? ["'conversation.title'", "'conversations.changed'"] : []),
       ...(scope?.inbox ? ["'inbox.changed'"] : []),
     ];
     conditions.push(
