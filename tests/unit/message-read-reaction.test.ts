@@ -98,6 +98,8 @@ for (const end of ['interruption', 'playback end'] as const)
       message.ack();
       expect(message.read()).toBe('read');
       expect(message.state()).toBe(end === 'interruption' ? 'interrupted' : 'accepted');
+      // The model's acceptance is stored, also on an interrupted attempt that keeps its retry.
+      expect(f.store.record(message.attemptId)).toMatchObject({ data: { accepted: true } });
     } finally {
       f.close();
     }

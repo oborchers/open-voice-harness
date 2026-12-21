@@ -43,12 +43,12 @@ provider acknowledgement is invented.
 instruction `eventId`, complete profile instruction, UTF-8 byte count and the
 actual socket result for `session.instructions.append`:
 
-| Field                          | Meaning                                                                          |
-| ------------------------------ | -------------------------------------------------------------------------------- |
-| `transportResult: accepted`    | The socket's send method returned true.                                          |
-| `transportResult: rejected`    | The send method returned false or threw.                                         |
+| Field | Meaning |
+| --- | --- |
+| `transportResult: accepted` | The socket's send method returned true. |
+| `transportResult: rejected` | The send method returned false or threw. |
 | `transportResult: unavailable` | The adapter was inactive, not ready, or the instruction exceeded its byte limit. |
-| `providerAcceptance: unknown`  | No independent provider processing acknowledgement is available.                 |
+| `providerAcceptance: unknown` | No independent provider processing acknowledgement is available. |
 
 `live.interruption_requested.accepted` reflects the adapter's return value.
 It is not a provider acknowledgement. Both `bun run ovh report` and its `--json`

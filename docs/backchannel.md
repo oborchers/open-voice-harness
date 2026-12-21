@@ -65,16 +65,16 @@ return `resultType: "complete"` and the ordinary `MessageView` in both text
 and `structuredContent`. Plain clients poll `messages/get` with `message_id`
 and withdraw using `messages/cancel`. Plain `ask` also supports bounded waiting.
 
-| Method or state             | Behavior                                                                  |
-| --------------------------- | ------------------------------------------------------------------------- |
-| `tasks/get`                 | Returns `resultType: "complete"` with the full task state                 |
-| `answered`                  | `completed`, with the answer in `result.structuredContent.details.answer` |
-| Notification `accepted`     | `completed`, with the final message view                                  |
-| `expired`                   | `failed`, with a JSON-RPC expiration error                                |
-| `withdrawn` or `superseded` | `cancelled`                                                               |
-| Other message states        | `working`, including voice-owned questions                                |
-| `tasks/cancel`              | Empty complete acknowledgement, cooperatively withdraws pending work      |
-| `tasks/update`              | Empty complete acknowledgement; ignores unknown input response keys       |
+| Method or state                            | Behavior                                                                  |
+| ------------------------------------------ | ------------------------------------------------------------------------- |
+| `tasks/get`                                | Returns `resultType: "complete"` with the full task state                 |
+| `answered`                                 | `completed`, with the answer in `result.structuredContent.details.answer` |
+| Notification `accepted`                    | `completed`, with the final message view                                  |
+| `expired`                                  | `failed`, with a JSON-RPC expiration error                                |
+| `withdrawn` or `superseded`                | `cancelled`                                                               |
+| Other message states                       | `working`, including voice-owned questions                                |
+| `tasks/cancel`                             | Empty complete acknowledgement, cooperatively withdraws pending work      |
+| `tasks/update`                             | Empty complete acknowledgement; ignores unknown input response keys       |
 
 Voice questions stay `working`: `input_required` means a request for input from
 the MCP client, which this server does not issue. Cancelling a completed message
@@ -341,15 +341,15 @@ without that capability. `silent` injects context without speaking or waking a
 closed provider. Startup and reconnect restore pending state through the same
 attention path.
 
-| Observation                                                                            | Durable outcome                                                                                                      |
-| -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Item handed to the provider                                                            | Attempt `pending`, message `queued`                                                                                  |
-| Provider acknowledges the append. A provider without acknowledgements sends it instead | The attempt is accepted: the inbox entry becomes read. A silent item is `accepted` at once                           |
-| Spoken output ends after acceptance                                                    | Attempt and message `accepted`, with the `spoken` mark                                                               |
-| Manual clear or speech clear confirmed by a subsequent user transcript                 | Attempt `interrupted`, message `queued`. A question or notice interrupted by speech gets one retry at the next pause |
-| Unconfirmed speech clear                                                               | Attempt `interrupted` with the `spoken` mark: no repeat in this call until speech confirms it                        |
-| Unconfirmed device interruption                                                        | Attempt `interrupted`, message available for a later eligible pause                                                  |
-| Output ends or the connection is lost before the model accepted the item               | Attempt `interrupted` with the `spoken` mark, message `queued`: no repeat in this call, available in a later call    |
+| Observation | Durable outcome |
+| --- | --- |
+| Item handed to the provider | Attempt `pending`, message `queued` |
+| Provider acknowledges the append. A provider without acknowledgements sends it instead | The attempt is accepted: the inbox entry becomes read. A silent item is `accepted` at once |
+| Spoken output ends after acceptance | Attempt and message `accepted`, with the `spoken` mark |
+| Manual clear or speech clear confirmed by a subsequent user transcript | Attempt `interrupted`, message `queued`. A question or notice interrupted by speech gets one retry at the next pause |
+| Unconfirmed speech clear | Attempt `interrupted` with the `spoken` mark: no repeat in this call until speech confirms it |
+| Unconfirmed device interruption | Attempt `interrupted`, message available for a later eligible pause |
+| Output ends or the connection is lost before the model accepted the item | Attempt `interrupted` with the `spoken` mark, message `queued`: no repeat in this call, available in a later call |
 
 There are three delivery stages: handed off, accepted by the model and
 interrupted. Playback is no stage. Transcript text, an empty buffer or a player

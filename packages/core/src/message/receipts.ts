@@ -24,16 +24,20 @@ export class DeliveryReceipts {
     const view = this.messages.get(attempt.data.messageId);
     // A read belongs to the handed-off revision, independent of later interruptions.
     // Never carry it into another call or provider.
-    if (
-      attempt.data.callGen === store.voice.callGeneration(sessionId) &&
-      store.accepts(sessionId, { providerGen: attempt.data.providerGen })
-    )
-      this.modelRead.modelMessageRead(sessionId, view);
+    const providerCurrent = store.accepts(sessionId, { providerGen: attempt.data.providerGen });
+    const sameConnection =
+      attempt.data.callGen === store.voice.callGeneration(sessionId) && providerCurrent;
+    if (sameConnection) this.modelRead.modelMessageRead(sessionId, view);
     // An acknowledgement that follows the end of an unacknowledged output still completes it.
     const late =
       attempt.state === 'interrupted' && attempt.data.spoken && !attempt.data.interruptionReason;
-    if (attempt.state !== 'pending' && !late) return;
-    if (!store.accepts(sessionId, { providerGen: attempt.data.providerGen })) {
+    if (attempt.state !== 'pending' && !late) {
+      // The model took an interrupted item: remember it, keep the interruption and its retry.
+      if (sameConnection && !attempt.data.accepted)
+        store.putRecord({ ...attempt, data: { ...attempt.data, accepted: true } });
+      return;
+    }
+    if (!providerCurrent) {
       if (!late) this.finish(attempt, attempt.data, view, 'interrupted');
       return;
     }

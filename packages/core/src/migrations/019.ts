@@ -21,9 +21,10 @@ export const migration19 = {
       WHERE kind='att' AND (json_extract(value,'$.data.transportAccepted')=1
         OR state IN ('heard','context_accepted'));
     UPDATE records SET value=json_set(value,'$.data.spoken',json('true'))
-      WHERE kind='att' AND state='uncertain';
+      WHERE kind='att' AND state='uncertain' AND json_extract(value,'$.data.interruptionReason') IS NULL;
     UPDATE records SET value=json_set(value,'$.state',CASE
         WHEN state IN ('heard','context_accepted') THEN 'accepted'
+        WHEN json_extract(value,'$.data.interruptionReason') IS NOT NULL THEN 'interrupted'
         WHEN json_extract(value,'$.data.accepted')=1 THEN 'accepted'
         ELSE 'interrupted' END)
       WHERE kind='att' AND state IN ('heard','context_accepted','uncertain');

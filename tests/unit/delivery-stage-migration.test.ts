@@ -59,6 +59,7 @@ test('stored delivery states map onto the three stages', () => {
   put(id('att', 5), 'context_accepted', attemptData(id('msg', 2), { accepted: true }));
   put(id('att', 6), 'pending', attemptData(id('msg', 6), { transportAccepted: true }));
   put(id('att', 7), 'interrupted', attemptData(id('msg', 6), { interruptionReason: 'speech' }));
+  put(id('att', 8), 'uncertain', attemptData(id('msg', 6), { interruptionReason: 'speech' }));
 
   initializeVersionedSchema(db, migrations);
 
@@ -85,6 +86,12 @@ test('stored delivery states map onto the three stages', () => {
     state: 'interrupted',
     data: { interruptionReason: 'speech' },
   });
+  // A confirmed speech interruption keeps its retry: no spoken mark.
+  expect(read(db, id('att', 8))).toMatchObject({
+    state: 'interrupted',
+    data: { interruptionReason: 'speech' },
+  });
+  expect(read(db, id('att', 8)).data).not.toHaveProperty('spoken');
   for (const n of [1, 2, 3, 4, 5, 6, 7])
     for (const key of ['evidence', 'progress', 'transportAccepted'])
       expect(read(db, id('att', n)).data).not.toHaveProperty(key);
