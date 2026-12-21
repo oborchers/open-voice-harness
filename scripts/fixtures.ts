@@ -29,6 +29,7 @@ const text = (path: string) => Bun.file(base + path).text();
 const lint = new ESLint();
 const shape: Record<string, string> = {
   file: 'max-lines',
+  limit: 'max-lines',
   function: 'max-lines-per-function',
   complexity: 'complexity',
   depth: 'max-depth',
@@ -117,20 +118,6 @@ export async function fixtures(): Promise<number> {
     unsupportedGuarantee = true;
   }
   rejected(unsupportedGuarantee, 'backend-guarantee.json');
-  count++;
-  const advisory = new ESLint({
-    overrideConfig: {
-      rules: { 'max-lines': ['warn', { max: 400, skipBlankLines: true, skipComments: true }] },
-    },
-  });
-  const [warning] = await advisory.lintText(await text('shape/warning.txt'), {
-    filePath: 'packages/core/src/store.ts',
-  });
-  rejected(
-    warning?.messages.some((message) => message.ruleId === 'max-lines' && message.severity === 1) ??
-      false,
-    '400-line warning',
-  );
   count++;
   const typed = new ESLint({
     ignore: false,

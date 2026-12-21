@@ -211,8 +211,8 @@ nested arrays.
 
 ## Changes
 
-Keep TypeScript strict. Production files warn above 400 executable lines and fail
-above 600. Files above 400 lines must not grow; extract into the domain module first.
+Keep TypeScript strict. Production files fail above 400 executable lines. Extract into a
+sibling module of the same domain before a file reaches the limit.
 Functions allow 80 executable lines, complexity 15, nesting 4 and five
 parameters. Test logic is linted and type-checked without production size limits.
 

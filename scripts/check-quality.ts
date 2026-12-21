@@ -1,4 +1,3 @@
-import { ESLint } from 'eslint';
 import { run, runAsync } from './run';
 import { checkSizeRatchet } from './size-ratchet';
 
@@ -61,17 +60,5 @@ export async function checkQuality(parallel = false): Promise<void> {
     for (const result of results) if (result.status === 'rejected') throw result.reason;
   } else {
     for (const command of commands) run(command);
-  }
-  if (parallel) return;
-  const advisory = new ESLint({
-    overrideConfig: {
-      rules: { 'max-lines': ['warn', { max: 400, skipBlankLines: true, skipComments: true }] },
-    },
-  });
-  for (const result of await advisory.lintFiles(['packages/**/*.ts', 'apps/**/*.{ts,tsx}'])) {
-    for (const message of result.messages.filter(
-      (m) => m.ruleId === 'max-lines' && m.severity === 1,
-    ))
-      console.warn(`${result.filePath}: ${message.message}`);
   }
 }

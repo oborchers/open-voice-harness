@@ -1,10 +1,5 @@
-import {
-  instructionReader,
-  instructionSources,
-  registerInstructionReader,
-} from './live-instructions';
 import { searchBackends } from '@ovh/live';
-import { externalEnvelope, taskToolResults, parseHooks, EffectGate } from '@ovh/core';
+import { externalEnvelope, parseHooks, EffectGate } from '@ovh/core';
 import type { Store } from '@ovh/core';
 import type {
   EffectiveConfig,
@@ -16,34 +11,21 @@ import type {
   PreToolInput,
   ToolBoundary,
   ResolvedSources,
-  SkillSettingsInput,
   PendingInput,
-  Clock,
-  Scheduler,
 } from '@ovh/core/contracts';
-import {
-  Tools,
-  builtins,
-  skillTools,
-  McpTools,
-  registerTaskResult,
-  sourcePrompt,
-} from '@ovh/tools';
+import { Tools, builtins, McpTools } from '@ovh/tools';
 import type { SourceLayer } from '@ovh/tools';
 import { clock, identity, readLayer } from '../platform/runtime';
 import { ToolRuntime } from '../platform/tool-runtime';
-import { loadSources, selectedRuleFiles, withRules, workspaceRules } from './sources';
-import { withSkills, workspaceSkills } from './skill-settings';
-import { sourceFile, selectedSkillPath } from '../platform/source-files';
-import { skillExecutionContext } from '../platform/source-loader';
-import { mcpRuntime } from '../platform/mcp-runtime';
+import { loadSources, workspaceRules } from './sources';
+import { workspaceSkills } from './skill-settings';
 import { builtinExecutor } from './search';
 import type { SecretOptions } from '../platform/secrets';
 import { preTool } from '../platform/tool-process';
 import { installHttp } from './http';
 import { builtinApproval } from './builtin-approval';
-import { scheduler } from '../platform/provider';
-import { RemoteMcpTasks } from './remote-mcp-tasks';
+import { diagnosedMcp, installMcpTools, mcpReload, type RemoteTaskTiming } from './tools-mcp';
+import { installSourceTools, searchCatalog, sourceTools } from './tools-sources';
 import type { McpConnections } from './mcp-connections';
 
 function hookLayers(loaded: { cwd: string; home: string; config: EffectiveConfig }): SourceLayer[] {
@@ -137,36 +119,8 @@ function newGate(
     toolDisplayName: (name) => mcp.displayName(name),
   });
 }
-function mcpReload(
-  mcp: McpTools,
-  boundary: ToolBoundary,
-  approval: ReturnType<typeof builtinApproval>,
-  enabled: string[] | undefined,
-) {
-  return async (name: string, signal: AbortSignal) => {
-    if (!mcp.taskClient(name)) return;
-    const tool = 'mcp_discover';
-    if (enabled && !enabled.includes(tool)) return { status: 'denied' as const };
-    if (approval.required(tool)) return { status: 'denied' as const };
-    const decision = await boundary.before(
-      boundary.next(),
-      tool,
-      { server: name, cursor: null },
-      { source: 'mcp:catalog' },
-      signal,
-    );
-    if (!decision.allowed) return { status: 'denied' as const };
-    signal.throwIfAborted();
-    return mcp.reload(name, signal);
-  };
-}
 function withFolderPreview(enabled: string[] | undefined): string[] | undefined {
   return enabled?.includes('agent_submit') ? [...enabled, 'agent_working_folder'] : enabled;
-}
-
-export interface RemoteTaskTiming {
-  clock: Clock;
-  scheduler: Scheduler;
 }
 
 function contextEnvelope(boundary: ToolBoundary, text: string) {
@@ -258,53 +212,6 @@ export function toolServices(
   };
 }
 
-function installMcpTools(
-  mcp: McpTools,
-  tools: Tools,
-  gate: () => EffectGate,
-  {
-    sources,
-    loaded,
-    connections,
-  }: {
-    sources: ResolvedSources;
-    loaded: Parameters<typeof workspaceSkills>[0];
-    connections: McpConnections | undefined;
-  },
-) {
-  let installed = false;
-  function install() {
-    if (installed || !sources.mcpServers.length) return;
-    mcp.install(
-      tools,
-      { invoke: (...args) => gate().invoke(...args) },
-      {
-        invoke: (name, input, _id, _background, signal) => gate().invokeModel(name, input, signal),
-      },
-    );
-    installed = true;
-  }
-  if (!connections) {
-    install();
-    return;
-  }
-  const sync = () => {
-    const { servers } = connections.sources(loaded);
-    mcp.syncSources(servers, connections.enabled);
-    for (const { name } of sources.mcpServers) delete sources.origins[`mcpServers.${name}`];
-    sources.mcpServers.splice(
-      0,
-      sources.mcpServers.length,
-      ...servers.filter(({ name }) => connections.enabled(name)),
-    );
-    for (const { name, source } of sources.mcpServers)
-      sources.origins[`mcpServers.${name}`] = source;
-    install();
-  };
-  sync();
-  return connections.watch(sync);
-}
-
 function bindTools(tools: Tools, gate: EffectGate, close: () => void) {
   return {
     register: tools.register.bind(tools),
@@ -314,148 +221,6 @@ function bindTools(tools: Tools, gate: EffectGate, close: () => void) {
     cancel: gate.cancel.bind(gate),
     close,
   };
-}
-
-function sourceTools(
-  tools: Tools,
-  {
-    rules,
-    skills,
-  }: {
-    rules: ReturnType<typeof workspaceRules>;
-    skills: ReturnType<typeof workspaceSkills>;
-  },
-  catalog: ResolvedSources,
-  { projectTrusted, values: { profile } }: EffectiveConfig,
-  diagnostic: (message: string) => void,
-) {
-  const execution = skillExecutionContext<ReturnType<typeof skills.current>>();
-  let pinnedRules = rules.current();
-  let pinnedSkills: ReturnType<typeof skills.current> | undefined;
-  let parts = instructionSources(withRules(withSkills(catalog, skills.current()), pinnedRules));
-  const sources = () =>
-    withRules(withSkills(catalog, execution.current() ?? skills.current()), rules.current());
-  registerInstructionReader(tools, parts, profile);
-  return {
-    sources,
-    captureContext: () => execution.capture(skills.current()),
-    skillCatalog: () => (execution.current() ?? pinnedSkills ?? skills.current()).catalog,
-    prompt: () => sourcePrompt(sources()),
-    files: () => [...selectedRuleFiles(rules.current().snapshot), ...skills.current().files],
-    settings(active: boolean, reload: boolean) {
-      if (reload) rules.reload().diagnostics.forEach(diagnostic);
-      return {
-        active: active ? pinnedRules.snapshot : null,
-        next: rules.current().snapshot,
-        projectTrusted,
-        skills: skills.current().files,
-      };
-    },
-    skillSettings(this: void, action: 'get' | 'reload' | SkillSettingsInput) {
-      const current =
-        action === 'get'
-          ? skills.current()
-          : skills.reload(action === 'reload' ? undefined : action);
-      if (action !== 'get') current.diagnostics.forEach(diagnostic);
-      return {
-        active: pinnedSkills?.snapshot ?? null,
-        next: current.snapshot,
-        projectTrusted,
-        selection: current.selection,
-        global: current.global,
-        folder: current.folder,
-        project: current.project,
-      };
-    },
-    voice: {
-      instructions: () => parts,
-      startCall() {
-        pinnedRules = rules.current();
-        pinnedSkills = skills.current();
-        parts = instructionSources(withRules(withSkills(catalog, pinnedSkills), pinnedRules));
-        tools.removeTool(instructionReader, `tool:${instructionReader}`);
-        registerInstructionReader(tools, parts, profile);
-      },
-      finishCall() {
-        pinnedSkills = undefined;
-      },
-    },
-  };
-}
-
-function diagnosedMcp(
-  loaded: { cwd: string; home: string },
-  sources: ResolvedSources,
-  store: Store,
-  sessionId: SessionId,
-  {
-    remoteTaskTiming = { clock, scheduler },
-    mcpConnections,
-  }: {
-    remoteTaskTiming?: RemoteTaskTiming;
-    mcpConnections?: McpConnections;
-  },
-) {
-  let closed = false;
-  const remoteTasks = new RemoteMcpTasks({
-    store,
-    sessionId,
-    ...remoteTaskTiming,
-    client: (name) => mcp.taskClient(name, mcpConnections?.loaded(name)),
-  });
-  const mcp: McpTools = new McpTools(
-    sources,
-    {
-      ...mcpRuntime(loaded.cwd, `${loaded.home}/state`, (source, text) => {
-        if (!closed) store.diagnostic(sessionId, 'mcp.stderr', { source }, 'stderr', text);
-      }),
-      observe: (event) => {
-        if (!closed) store.recordEvent(sessionId, 'mcp.observation', event);
-      },
-    },
-    remoteTasks,
-  );
-  return {
-    mcp,
-    remoteTasks,
-    closeMcp(this: void) {
-      remoteTasks.close();
-      mcp.close();
-      closed = true;
-    },
-  };
-}
-
-function installSourceTools(
-  tools: Tools,
-  store: Store,
-  sessionId: SessionId,
-  sources: Parameters<typeof skillTools>[1],
-) {
-  registerTaskResult(tools, (taskId) => taskToolResults(store, sessionId, taskId));
-  skillTools(tools, sources, {
-    load: (skill, resource) => {
-      const path = selectedSkillPath(skill.path, resource);
-      return Promise.resolve({
-        path,
-        ...sourceFile(path),
-        trusted: resource === null && skill.trusted === true,
-      });
-    },
-  });
-}
-
-function searchCatalog(
-  profile: EffectiveConfig['values']['profile'],
-  tools: Tools,
-  backends: ReadonlyMap<string, SearchBackend>,
-) {
-  if (!profile.tools?.search_backend) return [];
-  const install = backends.get(profile.tools.search_backend);
-  if (!install) throw new Error('Unknown search backend');
-  return !profile.tools?.enabled || profile.tools.enabled.includes('web_search')
-    ? install(tools)
-    : [];
 }
 
 function permissionBoundary(boundary: ToolBoundary) {

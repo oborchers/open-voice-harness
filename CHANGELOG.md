@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Maintenance: 400 executable lines is now a hard limit for production files
+
+Three large server files are split by responsibility into sibling files (`bootstrap/tools.ts`, `bootstrap/remote-mcp-tasks.ts`, `ingress/typed-conversation.ts`). Behavior is unchanged. ESLint `max-lines` now fails above 400 instead of 600, and the 400-line warning step is gone.
+
 ### Behavior change: a notice during a live call is announced by itself
 
 A standalone spoken notice (`notify` without a task) that reaches a conversation while its call is live is now announced at the next pause with its sender. Before, the voice model accepted it but spoke it only after the caller asked (`message_resume`). The announcement never interrupts speech, speaks each notice once per call and skips a notice that was replaced, withdrawn or expired. Without a live call nothing is announced and no model request starts. A notice for another conversation leaves a running call alone. Standalone questions are unchanged: they are offered on request and keep their binding to the exact question. The documents `docs/backchannel.md` and `docs/runtime-contract.md` and the Standalone messages and Delivery rules in `AGENTS.md` describe the new contract. There is no setting to turn it off.

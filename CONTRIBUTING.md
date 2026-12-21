@@ -122,7 +122,7 @@ distribution tests. The full Linux CI remains required for every pull request.
 
 The file growth guard runs in both checks. It counts lines like ESLint with
 `skipBlankLines` and `skipComments`, including imports and types. Each production
-file may have at most `max(baseline size, 400)` lines. New paths, including renames,
+file may have at most 400 lines, as ESLint `max-lines` also enforces. A file above 400 in the baseline may not grow. New paths, including renames,
 have no baseline allowance. ESLint suppression comments do not disable this guard.
 The guard reads the working tree, including untracked files. On topic branches,
 it uses the merge base with upstream/main (origin/main when upstream is absent).

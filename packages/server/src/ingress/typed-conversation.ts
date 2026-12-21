@@ -1,6 +1,6 @@
 import { conversationId, externalEnvelope, taskText, profileText } from '@ovh/core';
 import type { EffectGate, Store } from '@ovh/core';
-import { InputError, parseId, previewsAgentFolder } from '@ovh/core/contracts';
+import { InputError, parseId } from '@ovh/core/contracts';
 import type {
   LiveAdapter,
   LiveEvent,
@@ -20,19 +20,8 @@ import type { ConversationAttachments } from '@ovh/core/contracts';
 import type { VoiceRelay } from './audio';
 import { TypedContext } from './typed-context';
 import { typedReply } from './typed-reply';
+import { allowedInBatch, appendAnswer, cancellable } from './typed-conversation-run';
 
-function allowedInBatch(
-  tools: readonly LiveTool[],
-  calls: readonly { name: string }[],
-  allowed: ((name: string, input: JsonValue) => boolean) | undefined,
-) {
-  const preview = previewsAgentFolder(calls);
-  const names = new Set(tools.map(({ name }) => name));
-  return ({ name, input }: { name: string; input: JsonValue }) =>
-    names.has(name) && (!preview || name !== 'agent_submit') && (!allowed || allowed(name, input))
-      ? [name]
-      : [];
-}
 function voiceReady(event: LiveEvent): boolean {
   return (
     event.type === 'ready' || (event.type === 'transportRenewed' && event.phase === 'completed')
@@ -402,24 +391,5 @@ export class TypedConversation {
     for (const sent of this.sent.values())
       this.finishSent(sent, 'Live text delivery is unconfirmed');
     // Queued and running entries remain durable and become interrupted on the next start.
-  }
-}
-
-function appendAnswer(answer: string, step: string): string {
-  return answer && step ? answer + '\n\n' + step : answer || step;
-}
-
-/** Release the queue when an adapter ignores cancellation. The turn still checks the signal before effects. */
-async function cancellable<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
-  let cancel!: () => void;
-  const aborted = new Promise<never>((_, reject) => {
-    cancel = () => reject(new Error('Text message cancelled'));
-    if (signal.aborted) cancel();
-    else signal.addEventListener('abort', cancel, { once: true });
-  });
-  try {
-    return await Promise.race([work, aborted]);
-  } finally {
-    signal.removeEventListener('abort', cancel);
   }
 }
