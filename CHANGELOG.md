@@ -9,6 +9,10 @@ A result from a task that you started in the running call now reaches the voice 
 - A message that the provider accepted but that never got any playback evidence ended as pending for the rest of the call and blocked all later messages. It now ends as uncertain after 20 seconds of silence, and the queue moves on.
 - Results after hangup or from another conversation behave as before.
 
+### Fixed
+
+- A rejected MCP call now says why. The message names the unknown, missing or wrongly typed field and lists the allowed field names, so the model can correct a misspelled name. It never contains argument values. The call still fails with delivery `not_sent`.
+
 ## v0.11.0
 
 Calls now use GPT-Live 1.2 by default, and writing on a phone got much better. You can pick the voice and how long the model waits before it replies, right beside the call model.
