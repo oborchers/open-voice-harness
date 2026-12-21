@@ -13,7 +13,12 @@ function recorder(answer: (path: string) => Response = () => Response.json({})) 
     calls.push({
       path,
       method: init.method ?? 'GET',
-      body: typeof init.body === 'string' ? init.body : init.body?.toString(),
+      body:
+        typeof init.body === 'string'
+          ? init.body
+          : init.body instanceof URLSearchParams
+            ? init.body.toString()
+            : undefined,
       signal: init.signal !== undefined,
     });
     return Promise.resolve(answer(path));
@@ -26,22 +31,22 @@ test('settings routes use their documented method and path', async () => {
   const { calls, api } = recorder();
   await api.capabilities();
   await api.clientAccess();
-  await api.changeCapabilities({} as never);
+  await api.changeCapabilities({});
   await api.applyCapabilities();
   await api.selectAgent('agent');
   await api.checkAgent('agent');
   await api.codingAgentToken({} as never);
   await api.secrets();
   await api.callLimits();
-  await api.saveCallLimits({} as never);
+  await api.saveCallLimits({});
   await api.updateSettings();
   await api.saveUpdateSettings({} as never);
   await api.earconSettings();
-  await api.saveEarconSettings({} as never);
+  await api.saveEarconSettings({});
   await api.liveSettings();
   await api.liveSettings(false);
   await api.liveSettings(true, true);
-  await api.saveLiveSettings({} as never, false);
+  await api.saveLiveSettings({}, false);
   await api.mcpSettings();
   await api.mcpSaveConnection({} as never);
   await api.mcpSetEnabled({} as never);
@@ -110,7 +115,7 @@ test('call and conversation routes encode ids, filters and cancellation signals'
   await api.searchConversations('words', 'next', signal);
   await api.conversationUsage('a/b');
   await api.conversationUsage('a/b', signal);
-  await api.organizeConversation('c1', {} as never);
+  await api.organizeConversation('c1', {});
   await api.conversationTextModel('c1');
   await api.saveConversationTextModel('c1', 'model');
   await api.saveConversationTextEffort('c1', 'low');
