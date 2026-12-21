@@ -11,6 +11,7 @@ export function power(c: ClientContext, state: string): void {
 }
 function idlePower(c: ClientContext, state: string): void {
   c.output(false);
+  c.working.interrupt();
   if (state === 'closed') {
     c.rtcReady = false;
     c.device?.disconnect?.();

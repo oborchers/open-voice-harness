@@ -23,7 +23,9 @@ export class Earcons {
     const generation = ++this.configuration;
     this.enabled = enabled;
     this.buffers.clear();
-    if (!enabled) return;
+    // The working tone can be switched on during a call, so it is loaded either way.
+    // The server signals work only while the setting allows the tone.
+    if (!enabled) return this.load('working', paths['working'] ?? '', generation);
     await this.load('dialing', paths['dialing'] ?? '', generation);
     for (const [name, path] of Object.entries(paths))
       if (name !== 'dialing') void this.load(name, path, generation);
@@ -58,7 +60,7 @@ export class Earcons {
   /** A single short sound without diagnostics, because work repeats it. */
   pulse(name: string): (() => void) | undefined {
     const buffer = this.buffers.get(name);
-    if (!this.enabled || !buffer || this.context.state !== 'running') return;
+    if (!buffer || this.context.state !== 'running') return;
     const source = this.context.createBufferSource();
     source.buffer = buffer;
     const gain = this.context.createGain();

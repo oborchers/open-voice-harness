@@ -206,6 +206,14 @@ test('a working pulse plays once and a cut fades it without a click', async () =
   expect(f.earcons.pulse('working')).toBeUndefined();
 });
 
+test('the working sound loads although call sounds are off, so it can be switched on', async () => {
+  const f = fixture();
+  await f.earcons.configure(false, { working: '/working.wav', dialing: '/dialing.wav' });
+  expect(f.earcons.pulse('working')).toBeDefined();
+  f.earcons.loop('dialing');
+  expect(f.sources).toHaveLength(1);
+});
+
 test('late assets from an older configuration cannot replace a disabled sound', async () => {
   const f = fixture();
   let loaded!: (value: ArrayBuffer) => void;

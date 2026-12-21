@@ -54,6 +54,13 @@ export class WorkingTone {
     if (spoke !== speaking) this.gate(speaking);
   }
 
+  /** The call stops listening for a moment. A sounding tone ends, the wait goes on. */
+  interrupt(): void {
+    this.quiet();
+    if (this.chain) this.chain.open = this.options.now();
+    this.schedule();
+  }
+
   /** A new, finished or lost call keeps nothing of the last one. */
   reset(): void {
     this.userSpeaking = this.modelSpeaking = false;

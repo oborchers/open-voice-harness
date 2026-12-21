@@ -1828,6 +1828,22 @@ test('caller speech, voice output and standby keep the working tone silent', asy
   await f.client.finish();
 });
 
+test.each([
+  { type: 'connection', reason: 'power', power: 'standby', providerGen: 1 },
+  { type: 'connection', reason: 'reconnecting', providerGen: 1 },
+  { type: 'transportRenewed', phase: 'started', reason: 'go_away', providerGen: 1 },
+])('a sounding tone is cut when the call stops listening: $type $reason', async (message) => {
+  const f = await workingCall();
+  f.work(true);
+  f.time.advance(2000);
+  f.send(message);
+  await settle();
+  expect(f.working).toEqual({ played: 1, cut: 1 });
+  f.time.advance(30_000);
+  expect(f.working.played).toBe(1);
+  await f.client.finish();
+});
+
 test.each(['lost connection', 'hang-up'])('a %s ends the working tone', async (kind) => {
   const f = await workingCall();
   f.work(true);

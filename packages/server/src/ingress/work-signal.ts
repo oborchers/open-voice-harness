@@ -4,7 +4,7 @@ import type { AudioWork, LiveAdapter, LiveEvent, Scheduler, SessionId } from '@o
 /** Client delegation starts its model turn without any event. */
 const delegationPollMs = 500;
 /** A delegation that reports no step for this long hangs, so silence hands the turn back. */
-export const delegationHangMs = 90_000;
+export const delegationHangMs = 180_000;
 
 /** The working sound setting, which also applies to a running call. */
 export interface WorkingSoundSetting {

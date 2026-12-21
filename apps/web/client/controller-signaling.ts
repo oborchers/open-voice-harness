@@ -60,6 +60,7 @@ async function liveEvent(
   else if (event.type === 'rtc.offer_requested') await offer(c, token);
   else if (event.type === 'rtc.disconnected') {
     c.providerReady = false;
+    c.working.interrupt();
     c.device?.rtcProviderReady?.(false);
   } else if (event.type === 'rtc.close_requested') {
     c.rtcReady = false;
@@ -70,6 +71,7 @@ async function liveEvent(
 }
 function transportReady(c: ClientContext, ready: boolean): void {
   c.providerReady = ready;
+  if (!ready) c.working.interrupt();
   if (c.phase === 'active') c.notices.status(ready ? 'active' : 'reconnecting');
   else if (ready) c.ready();
 }
@@ -125,6 +127,7 @@ function connectionNotice(c: ClientContext, event: AudioSignal): boolean {
 }
 function recover(c: ClientContext): void {
   c.providerReady = false;
+  c.working.interrupt();
   c.reconnecting = true;
   if (c.phase !== 'waking') c.phase = 'reconnecting';
   c.notices.status('reconnecting');
@@ -133,6 +136,7 @@ async function generation(c: ClientContext, event: AudioSignal, token: number): 
   if (event.providerGen !== c.welcome!.providerGen) {
     c.rtcReady = false;
     c.providerReady = false;
+    c.working.interrupt();
     c.startup.newProvider();
     c.ports.context?.(undefined);
     c.exchange?.reset();

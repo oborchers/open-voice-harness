@@ -854,7 +854,7 @@ these is true for the call:
 approval or an answer or has an unknown outcome does not count. Neither does work
 that continues after the model has answered: agent tasks, remote MCP tasks and
 calls moved to the background after `profile.tools.live_wait_ms`. A delegation
-that reports no step for 90 seconds counts as hung. A browser that reconnects
+that reports no step for 3 minutes counts as hung. A browser that reconnects
 receives the state again. The message costs no model request.
 
 The browser plays the `working` sound, waits and repeats it:
@@ -878,9 +878,10 @@ hang-up and the end of the work cut a sounding tone with a 25 ms fade. Failures
 and questions need no tone of their own, because the voice announces them.
 
 The switch "Working sound" in the model panel and the same row in Settings under
-Sounds save one setting. Unlike the other sounds, a change applies to the
-running call at once. Calls therefore load the working sound even while it is
-off.
+Sounds save one setting. Unlike the other sounds, switching the tone on or off
+applies to the running call at once. A call therefore loads the working sound
+even while it or all call sounds are off. A different sound file applies from
+the next call.
 
 The tone plays through the same Web Audio context as the other call sounds. On
 iPhone, a second media element could pause the remote voice or change the audio
