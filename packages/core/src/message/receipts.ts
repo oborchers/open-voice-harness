@@ -25,8 +25,12 @@ export class DeliveryReceipts {
     const view = this.messages.get(attempt.data.messageId);
     // A read belongs to the handed-off revision, independent of later interruptions.
     // Never carry it into another call or provider.
-    const providerCurrent = store.accepts(sessionId, { providerGen: attempt.data.providerGen });
-    const sameConnection = attempt.data.callId === store.voice.callId(sessionId) && providerCurrent;
+    // An attempt from before a resume no longer counts.
+    const counts = currentAttempts(view.attempts, view.details).some(({ id }) => id === attempt.id);
+    const providerCurrent =
+      store.accepts(sessionId, { providerGen: attempt.data.providerGen }) &&
+      attempt.data.callId === store.voice.callId(sessionId);
+    const sameConnection = counts && providerCurrent;
     if (sameConnection) this.modelRead.modelMessageRead(sessionId, view);
     // An acknowledgement that follows the end of an unacknowledged output still completes it.
     const late =

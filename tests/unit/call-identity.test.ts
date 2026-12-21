@@ -129,6 +129,21 @@ test('resuming after a hangup fences the attempt of the earlier call', () => {
   }
 });
 
+test('a late acceptance of an attempt from before a resume does not mark the message read', () => {
+  const f = messagesFixture();
+  try {
+    claim(f, 'a');
+    const { message } = f.messages.notify(notice);
+    const earlier = f.delivery.take('pause')!;
+    f.delivery.defer(message.id);
+    expect(f.delivery.resume()).toEqual({ scheduled: 1 });
+    f.delivery.settle(earlier.attemptId, { outcome: 'accepted' });
+    expect(read(f, message.id)).not.toBe('read');
+  } finally {
+    f.close();
+  }
+});
+
 test('a result that arrives for call A after the switch to call B stays with A', () => {
   const f = messagesFixture();
   const other = f.store.create('/other').id;

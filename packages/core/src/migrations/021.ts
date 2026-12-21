@@ -27,12 +27,13 @@ interface Row {
 type Json = { [key: string]: unknown };
 
 function replaceGenerationCounters(db: DatabasePort): void {
-  const sessions = db.query('SELECT session_id, value FROM voice_state').all() as Array<{
-    session_id: string;
-    value: string;
-  }>;
-  for (const { session_id: session, value } of sessions) {
-    const voice = JSON.parse(value) as Voice;
+  // A conversation can hold messages without ever having had a call, so it has no voice state.
+  const sessions = db.query('SELECT id FROM sessions').all() as Array<{ id: string }>;
+  for (const { id: session } of sessions) {
+    const stored = db.query('SELECT value FROM voice_state WHERE session_id=?').get(session) as {
+      value: string;
+    } | null;
+    const voice = (stored ? JSON.parse(stored.value) : {}) as Voice;
     const generation =
       voice.deliveryGen ?? Math.max(voice.callGen ?? 0, Number(!!voice.transcriptStart));
     const last = db
@@ -45,10 +46,11 @@ function replaceGenerationCounters(db: DatabasePort): void {
     const callGen = voice.callGen ?? 0;
     delete voice.callGen;
     delete voice.deliveryGen;
-    db.query('UPDATE voice_state SET value=? WHERE session_id=?').run(
-      JSON.stringify({ ...voice, callId, previousCallId }),
-      session,
-    );
+    if (stored)
+      db.query('UPDATE voice_state SET value=? WHERE session_id=?').run(
+        JSON.stringify({ ...voice, callId, previousCallId }),
+        session,
+      );
     const ids = { callId, previousCallId, generation, callGen };
     const records = db
       .query(

@@ -104,6 +104,20 @@ test('generation counters become call IDs and a resume watermark', () => {
   expect(read(db, id('req', 2)).data).toMatchObject({ callId: 'earlier-stale' });
 });
 
+test('a conversation that never had voice state is converted too', () => {
+  const { db, put } = earlier({ token: '', callGen: 0 });
+  db.query('DELETE FROM voice_state').run();
+  db.query('DELETE FROM conversation_calls').run();
+  put(id('msg', 1), 'queued', { type: 'notify', text: 'Typed', deliveryCallGen: 0 });
+  put(id('req', 1), 'open', { input: {}, deliveryCallGen: 0 });
+
+  initializeVersionedSchema(db, migrations);
+
+  expect(db.query('SELECT 1 FROM voice_state').get()).toBeNull();
+  expect(read(db, id('msg', 1)).data).toEqual({ type: 'notify', text: 'Typed' });
+  expect(read(db, id('req', 1)).data).toEqual({ input: {} });
+});
+
 test('a conversation without a call keeps its first-call leniency', () => {
   const { db, put } = earlier({ token: '', callGen: 0 });
   db.query('DELETE FROM conversation_calls').run();
