@@ -1751,3 +1751,23 @@ test('a connection setup failure stops dialing without waiting for device close'
   expect(f.dialing).toEqual([true, false]);
   expect(f.client.phase).toBe('idle');
 });
+
+test('a failing tone while the provider closes, wakes or resumes ends the call as an error', async () => {
+  const power = (f: ReturnType<typeof fixture>, state: string) =>
+    f.network.data(
+      JSON.stringify({ type: 'connection', reason: 'power', power: state, providerGen: 1 }),
+    );
+  for (const [first, second] of [
+    ['standby', undefined],
+    ['waking', undefined],
+    ['closed', 'active'],
+  ] as const) {
+    const f = fixture();
+    await f.start();
+    f.fail('play');
+    power(f, first);
+    if (second) power(f, second);
+    await settle();
+    expect(f.client.phase).toBe('idle');
+  }
+});
