@@ -28,7 +28,7 @@ async function main(): Promise<void> {
   const output = Bun.argv[2];
   if (!output) throw new Error('Pass an output directory');
   mkdirSync(output, { recursive: true });
-  for (const name of ['breath', 'drop', 'ticks', 'texture'] as const) {
+  for (const name of ['wood-low', 'wood-deep', 'drop-soft'] as const) {
     const path = join(output, `${name}.wav`);
     await Bun.write(path, wav(preview(workingSound(name))));
     console.log(path);
