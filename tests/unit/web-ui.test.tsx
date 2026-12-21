@@ -6927,7 +6927,11 @@ test('a search hit loads the entries around it, with newer ones on request and t
   );
   expect(page()).toContain('Entry 70.');
   expect(page()).not.toContain('Entry 200.');
+  app.fail.add('view');
   await click('Newer messages');
+  expect(page()).toContain('Couldn’t load newer messages.');
+  app.fail.delete('view');
+  await click('Try again');
   expect(page()).toContain('Entry 120.');
   await click('Latest messages');
   expect(page()).toContain('Entry 200.');
