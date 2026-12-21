@@ -28,10 +28,12 @@ import type {
   RuntimeConfig,
   PendingInput,
   SessionId,
+  ResultImageKeeper,
 } from '@ovh/core/contracts';
 import { AgentProcesses } from '../platform/agent-process';
 import { clock, identity } from '../platform/runtime';
 import { agentBackends } from './agent-backends';
+import { capturingImages } from './agent-result-images';
 import type { AgentBackendFactory, AgentBackendInstance } from './agent-backends';
 import type { AgentSources } from '../platform/agent-sources';
 import { scheduler } from '../platform/provider';
@@ -62,6 +64,7 @@ export function agentRuntime(ports: {
     ids: import('@ovh/core/contracts').AttachmentId[],
   ) => import('@ovh/core/contracts').AttachmentContent[];
   beforePermission?: (input: PendingInput) => Promise<{ allowed: boolean; reason: string }>;
+  keepImage: ResultImageKeeper;
   messageRouting?: MessageRouting;
   betweenCallMessagesSpoken?: () => boolean;
 }) {
@@ -243,7 +246,12 @@ function registerBackends({
     processes,
     ...admissionPorts(ports.adapters),
     processLimit: ports.config.profile.agent_process_limit ?? 4,
-    captureAcp: (taskId) => ports.store.acpOutput.writer(taskId, scheduler),
+    captureAcp: (taskId) =>
+      capturingImages(
+        ports.store.acpOutput.writer(taskId, scheduler),
+        ports.keepImage,
+        (attachments) => agents.addResultAttachments(taskId, attachments),
+      ),
     ...(ports.config.profile.approval_programs
       ? { approvalPrograms: ports.config.profile.approval_programs }
       : {}),

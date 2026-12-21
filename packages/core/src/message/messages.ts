@@ -108,10 +108,12 @@ export class Messages {
     name: string,
     result: import('../contracts').ExternalEnvelope,
     toolEvent?: import('../contracts').TranscriptToolEvent,
+    attachments: import('../contracts').TranscriptAttachment[] = [],
   ): void {
     this.announcement(result.id, name, result.text, {
       text: result.text,
       ...(toolEvent ? { toolEvent } : { toolDelivery: true }),
+      ...(attachments.length ? { attachments } : {}),
     });
     this.ports.attention.ready('pause');
   }
@@ -202,7 +204,7 @@ export class Messages {
     text: string,
     transcript: Pick<
       TranscriptInput,
-      'kind' | 'text' | 'requestId' | 'taskId' | 'toolEvent' | 'toolDelivery'
+      'kind' | 'text' | 'requestId' | 'taskId' | 'toolEvent' | 'toolDelivery' | 'attachments'
     >,
   ): void {
     if (this.ports.store.hasAnnouncement(this.ports.sessionId, originId, text)) return;

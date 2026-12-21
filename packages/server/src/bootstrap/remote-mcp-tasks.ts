@@ -1,6 +1,7 @@
 import {
   conversationId,
   externalEnvelope,
+  extractResultImages,
   markInboxRead,
   type Messages,
   type Store,
@@ -13,8 +14,10 @@ import type {
   McpTaskReceipt,
   McpTaskTarget,
   RemoteMcpTask,
+  ResultImageKeeper,
   Scheduler,
   SessionId,
+  TranscriptAttachment,
 } from '@ovh/core/contracts';
 import { mcpTaskReceipt, type McpClient } from '@ovh/tools';
 import { detailText, fields, noticeText } from './remote-mcp-text';
@@ -48,6 +51,7 @@ export class RemoteMcpTasks implements McpTaskPort {
   private readonly abort = new AbortController();
   private readonly timers = new Map<string, () => void>();
   private messages!: Messages;
+  private keepImage!: ResultImageKeeper;
   constructor(private readonly options: RemoteTaskOptions) {}
   private conversation(): string {
     return conversationId(this.options.sessionId);
@@ -58,8 +62,9 @@ export class RemoteMcpTasks implements McpTaskPort {
   private get journal() {
     return this.options.store.remoteMcp;
   }
-  start(messages: Messages): void {
+  start(messages: Messages, keepImage: ResultImageKeeper): void {
     this.messages = messages;
+    this.keepImage = keepImage;
     for (const call of this.journal.pending(this.options.sessionId)) this.schedule(call.id);
   }
   close(): void {
@@ -350,8 +355,9 @@ export class RemoteMcpTasks implements McpTaskPort {
       const { call, task } = open;
       const data = { ...task, state, account: account ?? task.account };
       delete data.waitingForAuth;
-      this.journal.save(call, result === undefined ? data : { ...data, result });
-      this.notice(callId, task, state, result);
+      const kept = result === undefined ? undefined : extractResultImages(result, this.keepImage);
+      this.journal.save(call, kept === undefined ? data : { ...data, result: kept.value });
+      this.notice(callId, task, state, kept?.value, kept?.attachments);
     });
     this.timers.get(callId)?.();
     this.timers.delete(callId);
@@ -361,6 +367,7 @@ export class RemoteMcpTasks implements McpTaskPort {
     task: RemoteMcpTask,
     state: NoticeState,
     result?: JsonValue,
+    attachments?: TranscriptAttachment[],
   ): void {
     const { store, clock, sessionId } = this.options;
     this.messages.toolResult(
@@ -380,6 +387,7 @@ export class RemoteMcpTasks implements McpTaskPort {
         state,
         detail: result === undefined ? `Call ID: ${callId}` : detailText(callId, result),
       },
+      attachments,
     );
   }
   private pollFailed(callId: string, error: unknown): void {

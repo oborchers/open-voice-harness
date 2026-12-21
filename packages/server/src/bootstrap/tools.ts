@@ -4,6 +4,7 @@ import type { Store } from '@ovh/core';
 import type {
   EffectiveConfig,
   ForwardedAttachment,
+  ResultImageKeeper,
   SessionId,
   JsonValue,
   SearchBackend,
@@ -190,8 +191,8 @@ export function toolServices(
       boundary.before(boundary.next(), name, input, { source: `agent-job:${name}` }),
     httpBridge: http.bridge,
     approval,
-    createGate: (attachments?: () => ForwardedAttachment[]) =>
-      newGate({ store, sessionId, executor: tools, boundary, approval, attachments }, mcp),
+    createGate: (attachments?: () => ForwardedAttachment[], images?: ResultImageKeeper) =>
+      newGate({ store, sessionId, executor: tools, boundary, approval, attachments, images }, mcp),
     bind(effectGate: EffectGate) {
       gate = effectGate;
       return bindTools(tools, gate, () => {

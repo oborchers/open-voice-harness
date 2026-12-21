@@ -1,5 +1,5 @@
 import type { Store, EffectGate } from '@ovh/core';
-import type { SessionId, RuntimeConfig } from '@ovh/core/contracts';
+import type { SessionId, RuntimeConfig, ResultImageKeeper } from '@ovh/core/contracts';
 import type { configuration } from './configuration';
 import type { VoiceRuntimePorts } from './runtime-ports';
 import type { LiveRegistry } from './live-registry';
@@ -33,15 +33,18 @@ export function prepareVoice(
 ) {
   const services = toolServices(store, sessionId, loaded, ports.searchBackends, ports);
   let voice: ReturnType<typeof assembleVoice> | undefined;
-  const gate = services.createGate(() =>
-    context.files.forward(
-      sessionId,
-      store.modelHistory.recentAttachments(
+  const keepImage = (data: string) => context.files.keepImage(sessionId, data);
+  const gate = services.createGate(
+    () =>
+      context.files.forward(
         sessionId,
-        forwardedAttachmentLimit,
-        voice?.audio.callActive ? store.voice.transcriptStart(sessionId)?.sequence : undefined,
+        store.modelHistory.recentAttachments(
+          sessionId,
+          forwardedAttachmentLimit,
+          voice?.audio.callActive ? store.voice.transcriptStart(sessionId)?.sequence : undefined,
+        ),
       ),
-    ),
+    keepImage,
   );
   const tools = services.bind(gate);
   const cleanup = [() => tools.close()];
@@ -52,6 +55,7 @@ export function prepareVoice(
       gate,
       tools,
       cleanup,
+      keepImage,
     });
     return voice;
   } catch (error) {
@@ -72,9 +76,10 @@ function assembleVoice(
     gate: EffectGate;
     tools: ReturnType<ReturnType<typeof toolServices>['bind']>;
     cleanup: Array<() => void>;
+    keepImage: ResultImageKeeper;
   },
 ) {
-  const { files, messageRouting, services, gate, tools, cleanup } = context;
+  const { files, messageRouting, services, gate, tools, cleanup, keepImage } = context;
   const provider = runtimeLive(loaded, ports, store, sessionId, services);
   cleanup.unshift(() => provider.adapter.close());
   const adapters = agentAdapters(services, ports.agents);
@@ -94,12 +99,13 @@ function assembleVoice(
     preferredAgent: provider.preferredAgent,
     betweenCallMessagesSpoken: () => betweenCallDelivery(provider.profile()),
     beforePermission: services.beforePermission,
+    keepImage,
     attachments: (ids) => agentAttachmentContent(files, store, sessionId, ids),
     ...(messageRouting ? { messageRouting } : {}),
   });
   cleanup.unshift(() => agentControl.close());
   services.approval.bind(agentControl.inputs);
-  services.remoteTasks.start(agentControl.messages);
+  services.remoteTasks.start(agentControl.messages, keepImage);
   const dispatcher = voiceDispatcher(store, sessionId, provider, services, {
     gate,
     messages: agentControl.messages,

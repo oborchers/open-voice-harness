@@ -1,45 +1,100 @@
-import { FileText } from 'lucide-react';
+import { FileText, ImageOff } from 'lucide-react';
+import { Dialog } from 'radix-ui';
+import { useState } from 'react';
 import { localAttachmentId } from '@ovh/core/contracts';
 import type { ThreadItem } from '../state/thread';
+import { Button } from './button';
 import { cn } from './cn';
 
 type Attachment = NonNullable<ThreadItem['attachments']>[number];
+
+/** A thumbnail that opens the whole picture over the conversation. */
+function Picture({ reference, name = 'Image' }: Attachment) {
+  // A damaged or missing file would otherwise leave a broken picture.
+  const [broken, setBroken] = useState(false);
+  if (broken) return <Unshown problem="This image cannot be displayed." />;
+  return (
+    <Dialog.Root>
+      <Dialog.Trigger
+        className="block cursor-pointer overflow-hidden rounded-2xl"
+        aria-label={`Open ${name}`}
+      >
+        <img
+          src={reference}
+          alt={name}
+          className="aspect-square w-60 max-w-full bg-soft object-contain"
+          onError={() => setBroken(true)}
+        />
+      </Dialog.Trigger>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/80" />
+        <Dialog.Content
+          aria-describedby={undefined}
+          className="fixed inset-0 z-50 flex flex-col gap-3 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+        >
+          <Dialog.Title className="sr-only">{name}</Dialog.Title>
+          <img src={reference} alt={name} className="min-h-0 w-full flex-1 object-contain" />
+          <div className="flex justify-center gap-2">
+            <a
+              href={reference}
+              download={name}
+              className="inline-flex h-11 items-center rounded-full border border-line bg-raise px-4 text-sm font-medium text-ink hover:bg-soft"
+            >
+              Download
+            </a>
+            <Dialog.Close asChild>
+              <Button variant="primary">Close</Button>
+            </Dialog.Close>
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+/** A returned image that was not stored, with the reason. */
+function Unshown({ problem }: { problem: string }) {
+  return (
+    <p className="flex items-center gap-2 rounded-2xl bg-soft px-3 py-2 text-sm text-muted">
+      <ImageOff aria-hidden="true" className="size-4 shrink-0" />
+      {problem}
+    </p>
+  );
+}
 
 /** Only the server's own addresses are loaded; anything else is just named. */
 export function Attachments({
   items,
   conversation,
+  side = 'end',
 }: {
   items: Attachment[];
   conversation: string | undefined;
+  side?: 'start' | 'end';
 }) {
   return (
-    <ul aria-label="Attached" className="flex max-w-[85%] flex-wrap justify-end gap-2">
-      {items.map(({ kind, reference, name }) => {
+    <ul
+      aria-label="Attached"
+      className={cn('flex max-w-[85%] flex-wrap gap-2', side === 'end' && 'justify-end')}
+    >
+      {items.map((item) => {
+        const { kind, reference, name, problem } = item;
         const own = !!conversation && !!localAttachmentId(reference, conversation);
-        const image = own && kind === 'image';
         return (
           <li key={reference} className="min-w-0">
-            <a
-              {...(own ? { href: reference, download: name } : {})}
-              className={cn(
-                'block overflow-hidden rounded-2xl',
-                !image && 'flex items-center gap-2 bg-soft px-3 py-2 text-sm',
-              )}
-            >
-              {image ? (
-                <img
-                  src={reference}
-                  alt={name}
-                  className="aspect-square w-60 max-w-full bg-soft object-contain"
-                />
-              ) : (
-                <>
-                  <FileText className="size-4 shrink-0 text-muted" />
-                  <span className="truncate">{name}</span>
-                </>
-              )}
-            </a>
+            {problem ? (
+              <Unshown problem={problem} />
+            ) : own && kind === 'image' ? (
+              <Picture {...item} />
+            ) : (
+              <a
+                {...(own ? { href: reference, download: name } : {})}
+                className="flex items-center gap-2 overflow-hidden rounded-2xl bg-soft px-3 py-2 text-sm"
+              >
+                <FileText className="size-4 shrink-0 text-muted" />
+                <span className="truncate">{name}</span>
+              </a>
+            )}
           </li>
         );
       })}

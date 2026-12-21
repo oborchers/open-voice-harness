@@ -73,7 +73,8 @@ function contributions(entries: TranscriptEntry[]): TranscriptEntry[][] {
 
 function attachmentDetails(entry: TranscriptEntry): string[] {
   return (entry.attachments ?? []).map(
-    ({ kind, name, reference: location, availability, availabilityIssue }) => {
+    ({ kind, name, reference: location, availability, availabilityIssue, problem }) => {
+      if (problem) return line(problem);
       const label = name ? `${line(name)} (${kind})` : kind;
       const status = {
         available: '',

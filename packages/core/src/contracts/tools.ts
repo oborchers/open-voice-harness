@@ -7,6 +7,7 @@ import type {
   HostedTool,
   RuntimeFailure,
   TaskId,
+  TranscriptAttachment,
 } from './generated';
 
 export interface McpInvocationOptions {
@@ -27,6 +28,8 @@ export type ToolHandler = (
   signal?: AbortSignal,
   context?: ToolExecutionContext,
 ) => Promise<JsonValue>;
+/** Stores one base64 image of a tool or agent result, or says why it cannot be shown. */
+export type ResultImageKeeper = (data: string) => TranscriptAttachment;
 export interface ToolExecutionContext {
   invocationId?: string | undefined;
   approvalKey?: string | undefined;
@@ -36,6 +39,8 @@ export interface ToolExecutionContext {
   /** Lazy list of the user's recent attachments. Only a server that wants them reads it. */
   attachments?: (() => ForwardedAttachment[]) | undefined;
   taskId?: TaskId | undefined;
+  /** Stores the images of a result and returns it with notes in their place. */
+  keepImages?: ((result: JsonValue) => JsonValue) | undefined;
   /**
    * Called synchronously, right before a request leaves for its peer. False means the call was
    * abandoned and nothing may be sent. True means the request now outlives the provider.

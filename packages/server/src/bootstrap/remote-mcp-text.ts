@@ -17,11 +17,17 @@ function completedText(result: Record<string, JsonValue>): string | undefined {
   const content = result['content'];
   const blocks = Array.isArray(content)
     ? content.flatMap((block) => {
-        const { type, text } = fields(block);
-        return type === 'text' && typeof text === 'string' && text.trim() ? [text] : [];
+        const { type, text, resultImage } = fields(block);
+        return type === 'text' && typeof text === 'string' && text.trim()
+          ? [{ text, image: resultImage === true }]
+          : [];
       })
     : [];
-  return blocks.length ? blocks.join('\n\n') : JSON.stringify(result['structuredContent']);
+  const own = blocks.filter(({ image }) => !image).map(({ text }) => text);
+  const structured = result['structuredContent'];
+  const main = own.length || structured === undefined ? own : [JSON.stringify(structured)];
+  const notes = blocks.filter(({ image }) => image).map(({ text }) => text);
+  return [...main, ...notes].join('\n\n') || undefined;
 }
 
 export function noticeText(
