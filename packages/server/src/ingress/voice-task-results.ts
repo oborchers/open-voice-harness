@@ -26,9 +26,16 @@ function started(store: Store, callId: string): string | undefined {
  * known, in the form of a synchronous tool result. The spoken announcement stays with the queued
  * message and its pause rule. One provider connection receives each outcome at most once; a new
  * connection starts without the context and receives it again.
+ *
+ * This silent context never waits for an attention hold: the user asks for the answer exactly
+ * while it is on its way. The transcript is read once, forward from a cursor, and only after an
+ * event that carries a Task outcome.
  */
 export class VoiceTaskResults {
   private readonly given = new Map<string, number>();
+  private known: Outcome[] = [];
+  private callSequence = -1;
+  private cursor = 0;
   private unsubscribe: (() => void) | undefined;
   private queued = false;
   private generation = -1;
@@ -38,7 +45,6 @@ export class VoiceTaskResults {
       sessionId: SessionId;
       live: LiveAdapter;
     },
-    private readonly holdAttention: () => boolean,
   ) {}
   start(): void {
     const { store, sessionId } = this.options;
@@ -48,7 +54,7 @@ export class VoiceTaskResults {
   }
   /** Retry what a rejected or lost injection left over, at the next provider event. */
   event(): void {
-    if (this.unsubscribe && this.pending().length) this.offer();
+    if (this.unsubscribe && this.unsent().length) this.offer();
   }
   close(): void {
     this.unsubscribe?.();
@@ -57,31 +63,41 @@ export class VoiceTaskResults {
   private observe(event: Event): void {
     if (event.sessionId !== this.options.sessionId || event.type !== 'conversation.transcript')
       return;
+    const data = event.data as { toolEvent?: { kind?: string } } | null;
+    if (data?.toolEvent?.kind !== 'task_reply' || this.queued) return;
     // The transcript event is published inside the writing transaction. Offer after it.
-    if (this.queued) return;
     this.queued = true;
     queueMicrotask(() => {
       this.queued = false;
       if (this.unsubscribe) this.offer();
     });
   }
-  private pending(): Outcome[] {
+  private unsent(): Outcome[] {
+    return this.known.filter(({ callId }) => this.given.get(callId) !== this.generation);
+  }
+  /** Add the outcomes written since the last look, for the call that is running now. */
+  private scan(): void {
     const { store, sessionId } = this.options;
     const call = store.voice.transcriptStart(sessionId);
-    if (!call) return [];
-    return store.conversations.history(sessionId).flatMap((entry: TranscriptEntry) => {
+    if (!call) return;
+    if (call.sequence !== this.callSequence) {
+      this.callSequence = this.cursor = call.sequence;
+      this.known = [];
+    }
+    for (const entry of store.conversations.since(sessionId, this.cursor)) {
+      this.cursor = entry.sequence;
       const task = entry.toolEvent;
       const callId = task?.callId;
-      if (task?.kind !== 'task_reply' || !callId || !finalStates.includes(task.state)) return [];
-      if (entry.sequence <= call.sequence || this.given.get(callId) === this.generation) return [];
-      if ((started(store, callId) ?? '') < call.time) return [];
-      return [{ callId, source: `mcp:${task.source ?? 'unknown'}/${task.tool}`, entry }];
-    });
+      if (task?.kind !== 'task_reply' || !callId || !finalStates.includes(task.state)) continue;
+      if ((started(store, callId) ?? '') < call.time) continue;
+      this.known.push({ callId, source: `mcp:${task.source ?? 'unknown'}/${task.tool}`, entry });
+    }
   }
   private offer(): void {
     const { store, sessionId, live } = this.options;
-    if (live.capabilities.contextInjection === 'unsupported' || this.holdAttention()) return;
-    for (const { callId, source, entry } of this.pending()) {
+    if (live.capabilities.contextInjection === 'unsupported') return;
+    this.scan();
+    for (const { callId, source, entry } of this.unsent()) {
       const envelope = storedExternalEnvelope({
         id: callId,
         kind: 'tool_result',

@@ -41,7 +41,7 @@ export class VoiceRefresh {
     private readonly holdAttention: () => boolean,
   ) {
     this.answers = new VoiceAnswerFollowup(options, holdAttention);
-    this.results = new VoiceTaskResults(options, holdAttention);
+    this.results = new VoiceTaskResults(options);
   }
   event(event: LiveEvent): void {
     this.answers.event(event);

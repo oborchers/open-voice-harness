@@ -57,6 +57,10 @@ export class Transcript {
   history(id: SessionId): TranscriptEntry[] {
     return transcriptRows(this.db, id, 0, Number.MAX_SAFE_INTEGER);
   }
+  /** Rows written after the cursor, oldest first. */
+  since(id: SessionId, sequence: number): TranscriptEntry[] {
+    return transcriptRows(this.db, id, sequence, Number.MAX_SAFE_INTEGER);
+  }
   userTranscript(id: SessionId, options: TranscriptWindow): PendingTranscriptProof {
     const { start, through = Number.MAX_SAFE_INTEGER, typedOnly } = options;
     const requestedAt = this.clock.now();
