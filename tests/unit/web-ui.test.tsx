@@ -5066,6 +5066,13 @@ function connectionInput(name: string) {
   return document.querySelector<HTMLInputElement>(`form input[name="${name}"]`)!;
 }
 
+/** Types into a field as a browser does, with the event the form listens to. */
+function fillConnection(name: string, value: string) {
+  const field = connectionInput(name);
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, value);
+  field.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
 function connectionAuth(value: string) {
   const select = document.querySelector<HTMLSelectElement>('select[name="authentication"]')!;
   return push(() => {
@@ -5117,10 +5124,10 @@ test('MCP connection forms preserve input and focus, and verify the displayed re
   await render(app);
   await click('Add connection');
   expect(document.activeElement).toBe(connectionInput('server'));
-  connectionInput('server').value = 'fixture';
-  connectionInput('url').value = target;
+  await push(() => fillConnection('server', 'fixture'));
+  await push(() => fillConnection('url', target));
   await connectionAuth('bearer');
-  connectionInput('environment').value = 'MCP_TOKEN';
+  await push(() => fillConnection('environment', 'MCP_TOKEN'));
   await click('Save connection');
   expect(page()).toContain('Enter a valid server address.');
   expect(connectionInput('environment').value).toBe('MCP_TOKEN');
@@ -5136,7 +5143,7 @@ test('MCP connection forms preserve input and focus, and verify the displayed re
   await click('Cancel');
   expect(document.activeElement).toBe(get('Edit fixture'));
   await click('Edit fixture');
-  connectionInput('url').value = next;
+  await push(() => fillConnection('url', next));
   await connectionAuth('oauth');
   await click('Save connection');
   expect(saved).toHaveBeenLastCalledWith({ server: 'fixture', url: next, oauth: true });

@@ -4,7 +4,7 @@ import type { CallStatus, LiveSettingsInput } from '@ovh/core/contracts';
 import { ApiError, type Api } from '../platform/api';
 import type { BrowserEnv } from '../platform/browser';
 import { useModelCatalog } from './model-catalog';
-import { settingsQueries } from './settings-queries';
+import { saveSetting, settingsQueries } from './settings-queries';
 import { useSaveStatus } from './settings-status';
 import { useWorkingSound } from './working-sound';
 import type { Workspace } from './workspace';
@@ -38,7 +38,7 @@ export function useLivePreferences(
   const save = (value: LiveSettingsInput) =>
     void status.run(async () => {
       invalidateCatalog();
-      client.setQueryData(query.queryKey, await api.saveLiveSettings(value, false));
+      await saveSetting(client, query, () => api.saveLiveSettings(value, false));
     });
   return {
     loaded,

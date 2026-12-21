@@ -5,7 +5,7 @@ import type { Api } from '../../platform/api';
 import type { BrowserEnv } from '../../platform/browser';
 import { useSaveStatus } from '../settings-status';
 import { LoadResult } from './loaded';
-import { settingsQueries } from '../settings-queries';
+import { saveSetting, settingsQueries } from '../settings-queries';
 
 const releaseStatus = {
   disabled: 'Update checks are off.',
@@ -58,11 +58,9 @@ export function Updates({ api, env, signIn }: { api: Api; env: BrowserEnv; signI
               onChange={(event) => {
                 if (save.busy) return;
                 const enabled = event.currentTarget.checked;
-                void save.run(async () => {
-                  const next = await api.saveUpdateSettings({ enabled });
-                  await client.cancelQueries({ queryKey: query.queryKey });
-                  client.setQueryData(query.queryKey, next);
-                });
+                void save.run(() =>
+                  saveSetting(client, query, () => api.saveUpdateSettings({ enabled })),
+                );
               }}
             />
             Check for updates

@@ -1,4 +1,4 @@
-import { queryOptions } from '@tanstack/react-query';
+import { queryOptions, type QueryClient } from '@tanstack/react-query';
 import type { Api } from '../platform/api';
 
 /**
@@ -33,3 +33,22 @@ export const settingsQueries = {
   textModel: (api: Api, id: string | undefined) =>
     setting(['conversation', id, 'text-model'], () => api.conversationTextModel(id!)),
 };
+
+/**
+ * Shows what the server answered to a write. A read that overlapped the write may be newer
+ * or older than that answer, so the server is asked once more.
+ */
+export async function saveSetting<T>(
+  client: QueryClient,
+  { queryKey }: { queryKey: readonly unknown[] },
+  write: () => Promise<T>,
+): Promise<void> {
+  const reads = () => client.getQueryState(queryKey)?.dataUpdateCount;
+  const before = reads();
+  const next = await write();
+  const overlapped =
+    reads() !== before || client.getQueryState(queryKey)?.fetchStatus === 'fetching';
+  await client.cancelQueries({ queryKey });
+  client.setQueryData(queryKey, next);
+  if (overlapped) void client.invalidateQueries({ queryKey });
+}

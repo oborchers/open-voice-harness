@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from 'bun:test';
 import { conversationId } from '@ovh/core';
 import type { ConversationTextModelSettings } from '@ovh/core/contracts';
+import { settingsEvents } from '../../packages/server/src/bootstrap/config-audit';
 import { startTestRuntime } from '../fixtures/runtime';
 import { cleanup, put, workspace } from './mcp-helpers';
 
@@ -112,10 +113,33 @@ test('tokens, keys and reloaded rules are announced when they change something',
   expect(await told(async () => expect((await key()).status).toBe(200))).toEqual([
     'config.changed',
   ]);
+  // Saving the same key again changes nothing a page shows.
+  expect(await told(async () => expect((await key()).status).toBe(200))).toEqual([]);
   const reload = () => send('POST', '/v1/settings/instructions');
   expect(await told(reload)).toEqual([]);
   put(`${options.home}/AGENTS.md`, 'Answer briefly.');
   expect(await told(reload)).toEqual(['config.changed']);
+});
+
+test('another change during a slow write does not swallow its announcement', async () => {
+  const { options, store } = folder();
+  const current = () => store.conversations.selected(options.cwd)!;
+  const events = settingsEvents(store, current);
+  const mark = store.watermark();
+  let state = 'before';
+  await events.announced(
+    'mcp.tools',
+    () => state,
+    async () => {
+      events.changed('updates');
+      await Promise.resolve();
+      state = 'after';
+    },
+  );
+  expect(store.events(mark).map(({ data }) => data)).toEqual([
+    { fields: ['updates'] },
+    { fields: ['mcp.tools'] },
+  ]);
 });
 
 test('a conversation text choice is announced to the other conversations of the folder', async () => {

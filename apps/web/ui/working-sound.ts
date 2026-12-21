@@ -3,7 +3,7 @@ import type { EarconChoice, EarconSettings } from '@ovh/core/contracts';
 import type { Api } from '../platform/api';
 import type { BrowserEnv } from '../platform/browser';
 import { soundChanges } from './earcon-choices';
-import { settingsQueries } from './settings-queries';
+import { saveSetting, settingsQueries } from './settings-queries';
 import { useSaveStatus } from './settings-status';
 
 /** Switching on returns to the profile's sound, or to the built-in one if the profile has none. */
@@ -28,7 +28,7 @@ export function useWorkingSound(api: Api, env: BrowserEnv) {
       const working: EarconChoice = on ? turnedOn(settings) : 'off';
       const assets = { ...settings.values.assets, working };
       const value = soundChanges({ ...settings.values, assets }, settings.defaults);
-      client.setQueryData(query.queryKey, await api.saveEarconSettings(value));
+      await saveSetting(client, query, () => api.saveEarconSettings(value));
     });
   return {
     checked: sounds && settings.values.assets?.['working'] !== 'off',

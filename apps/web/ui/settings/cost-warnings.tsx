@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId } from 'react';
 import type { CostWarningPeriod, CostWarningPreferences, CostWarnings } from '@ovh/core/contracts';
 import { ApiError } from '../../platform/api';
 import { Button } from '../button';
@@ -7,6 +7,7 @@ import type { Ports } from '../hooks';
 import { useSaveStatus } from '../settings-status';
 import { money, usageGaps } from '../usage-display';
 import { LoadResult } from './loaded';
+import { useDraft } from '../settings-draft';
 
 const fields = [
   { key: 'dailyUsd', label: 'Daily warning (USD)' },
@@ -16,8 +17,6 @@ const fields = [
 const inputStyle =
   'min-h-11 w-full rounded-lg border border-muted/70 bg-raise px-3 text-base tabular-nums text-ink placeholder:text-muted focus-visible:outline-2 focus-visible:outline-accent';
 const timeZones = new Set(['UTC', ...Intl.supportedValuesOf('timeZone')]);
-
-type Draft = Partial<Record<keyof CostWarningPreferences, string>>;
 
 function CostWarningForm({
   ports: { api, env },
@@ -31,18 +30,18 @@ function CostWarningForm({
   available: boolean;
 }) {
   const id = useId();
-  const [draft, setDraft] = useState<Draft>({});
+  const draft = useDraft({
+    timeZone: preferences.timeZone,
+    dailyUsd: String(preferences.dailyUsd ?? ''),
+    monthlyUsd: String(preferences.monthlyUsd ?? ''),
+  });
   const status = useSaveStatus(env, (error) =>
     error instanceof ApiError && error.status === 400
       ? 'Enter a named time zone and use positive amounts for warnings.'
       : 'Cost warnings could not be saved. Try again.',
   );
-  const value = (key: keyof CostWarningPreferences) => draft[key] ?? String(preferences[key] ?? '');
-  const dirty =
-    !available ||
-    Object.entries(draft).some(
-      ([key, text]) => text !== String(preferences[key as keyof CostWarningPreferences] ?? ''),
-    );
+  const value = (key: keyof CostWarningPreferences) => draft.value[key];
+  const dirty = !available || draft.dirty;
   const save = () =>
     status.run(async () => {
       const input: CostWarningPreferences = { timeZone: value('timeZone').trim() };
@@ -51,7 +50,7 @@ function CostWarningForm({
         if (amount !== '') input[key] = Number(amount);
       }
       replace(await api.saveCostWarnings(input));
-      setDraft({});
+      draft.reset();
     });
   return (
     <form
@@ -70,7 +69,7 @@ function CostWarningForm({
         id={id}
         busy={status.busy}
         value={value}
-        change={(key, text) => setDraft((current) => ({ ...current, [key]: text }))}
+        change={(key, text) => draft.change({ [key]: text })}
       />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <Button

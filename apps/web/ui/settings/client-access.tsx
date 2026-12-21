@@ -7,7 +7,7 @@ import { ClientTokenCommands } from '../client-token-commands';
 import { Section } from '../unlock-kit';
 import { ClientTokenActions, CreateClientToken, type TokenChange } from './client-access-controls';
 import { LoadResult } from './loaded';
-import { settingsQueries } from '../settings-queries';
+import { saveSetting, settingsQueries } from '../settings-queries';
 
 const authentication = {
   none: 'Direct connections from this computer can also use the local API and MCP without a token.',
@@ -159,19 +159,27 @@ function useTokenChanges(api: Api) {
     trigger?: HTMLButtonElement,
   ) => {
     setNotice({ text: 'Saving…', state: 'saving' });
-    void api.codingAgentToken(input).then(
-      ({ token, settings: { tokens, mcpUrl } }) => {
+    let created: { token: string | undefined; url: string };
+    void saveSetting(client, settingsQueries.clientAccess(api), async () => {
+      const {
+        token,
+        settings: { tokens, mcpUrl },
+      } = await api.codingAgentToken(input);
+      created = { token, url: mcpUrl };
+      const { configuredId, ...other } = settings;
+      return {
+        ...other,
+        issued: tokens.filter(({ id }) => id !== 'configured'),
+        ...(configuredId && tokens.some(({ id }) => id === 'configured') ? { configuredId } : {}),
+      };
+    }).then(
+      () => {
         revokedTrigger.current =
           input.action === 'revoke' && trigger?.ownerDocument.activeElement === trigger
             ? trigger
             : undefined;
-        const { configuredId, ...other } = settings;
-        client.setQueryData(settingsQueries.clientAccess(api).queryKey, {
-          ...other,
-          issued: tokens.filter(({ id }) => id !== 'configured'),
-          ...(configuredId && tokens.some(({ id }) => id === 'configured') ? { configuredId } : {}),
-        });
-        if (token) setSecret({ token, url: mcpUrl, trigger });
+        const { token, url } = created;
+        if (token) setSecret({ token, url, trigger });
         if (input.action === 'revoke') setSecret(undefined);
         setNotice({ text: resultFor(input), state: 'saved' });
       },

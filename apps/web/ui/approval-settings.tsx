@@ -5,7 +5,7 @@ import { TriangleAlert } from 'lucide-react';
 import type { Api } from '../platform/api';
 import type { BrowserEnv } from '../platform/browser';
 import { Button } from './button';
-import { settingsQueries } from './settings-queries';
+import { saveSetting, settingsQueries } from './settings-queries';
 import { SettingsFooter, useSaveStatus } from './settings-status';
 
 function ModeCard({
@@ -115,8 +115,10 @@ export function ApprovalOptions({
   const status = useSaveStatus(env, 'Approval mode could not be saved. Try again.');
   const save = (next: 'ask' | 'auto') =>
     status.run(async () => {
-      await api.setApprovalMode(next);
-      client.setQueryData(settingsQueries.approvalMode(api).queryKey, next);
+      await saveSetting(client, settingsQueries.approvalMode(api), async () => {
+        await api.setApprovalMode(next);
+        return next;
+      });
       setConfirm(false);
     });
   return (

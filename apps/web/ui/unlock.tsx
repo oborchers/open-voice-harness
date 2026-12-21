@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, type Api } from '../platform/api';
 import { Button } from './button';
-import { settingsQueries } from './settings-queries';
+import { saveSetting, settingsQueries } from './settings-queries';
 import type { Unlock } from './unlock-kit';
 
 function reasonOf(error: unknown): string {
@@ -28,12 +28,14 @@ function useUnlock(api: Api) {
   const run = (work: () => Promise<CapabilitySettings>) => {
     setBusy(true);
     setNotice({ text: 'Saving…', failed: false });
-    void work()
+    let pending = false;
+    void saveSetting(client, query, async () => {
+      const next = await work();
+      pending = next.pending;
+      return next;
+    })
       .then(
-        (next) => {
-          client.setQueryData(query.queryKey, next);
-          setNotice(next.pending ? undefined : { text: 'Saved', failed: false });
-        },
+        () => setNotice(pending ? undefined : { text: 'Saved', failed: false }),
         (error: unknown) => setNotice({ text: reasonOf(error), failed: true }),
       )
       .finally(() => setBusy(false));

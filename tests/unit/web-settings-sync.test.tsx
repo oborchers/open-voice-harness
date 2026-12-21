@@ -225,3 +225,91 @@ test('the working sound switch and the text choice of the open conversation foll
   expect(labelled('Working sound').getAttribute('aria-checked')).toBe('false');
   expect(button().textContent).toContain('text-second');
 });
+
+test('a save answered late does not hide a newer change of another browser', async () => {
+  const state = await server();
+  const app = await browser(state, '/settings/models');
+  const field = () => document.querySelectorAll<HTMLInputElement>('form input[type=number]')[1]!;
+  const limits = (seconds: number): CallLimits => ({
+    ...state.limits,
+    maxCallSeconds: { seconds, inheritedSeconds: 600, origin: 'browser-settings' },
+  });
+  const answer = Promise.withResolvers<CallLimits>();
+  app.ports.api.saveCallLimits = () => answer.promise;
+  await type(field(), '100');
+  await act(() => {
+    control<HTMLFormElement>('form[aria-labelledby="call-time-limits-heading"]').requestSubmit();
+    return Promise.resolve();
+  });
+  // The server stored this save first and the other browser's change after it.
+  state.limits = limits(200);
+  await changedElsewhere(app);
+  await act(() => {
+    answer.resolve(limits(100));
+    return Promise.resolve();
+  });
+  await settle();
+  expect(field().value).toBe('200');
+});
+
+test('a reverted cost warning entry follows the next change', async () => {
+  const state = await server();
+  const app = await browser(state, '/settings/cost-warnings');
+  const daily = () => control<HTMLInputElement>('form input[type=number]');
+  await type(daily(), '5');
+  await type(daily(), '');
+  app.ports.api.costWarnings = () =>
+    Promise.resolve({
+      preferences: { timeZone: 'UTC', dailyUsd: 9 },
+      preferencesAvailable: true,
+      coverageSince: '2026-12-10T12:00:00.000Z',
+      periods: [],
+    });
+  await act(() => {
+    app.env.tick();
+    return Promise.resolve();
+  });
+  await settle();
+  expect(daily().value).toBe('9');
+});
+
+test('an open MCP connection follows in the fields nobody edited', async () => {
+  const state = await server();
+  const app = await browser(state, '/settings/approvals');
+  let url = 'https://first.example.test/mcp';
+  app.ports.api.mcpSettings = () =>
+    Promise.resolve({
+      configFiles: [],
+      profileFile: 'profile.toml',
+      configError: false,
+      canManage: true,
+      servers: [
+        {
+          name: 'fixture',
+          sourcePath: 'settings',
+          source: 'settings',
+          transport: 'http',
+          status: 'ok',
+          selected: false,
+          oauth: false,
+          signedIn: false,
+          editable: { server: 'fixture', url },
+        },
+      ],
+    });
+  await act(() => {
+    app.env.route.go('/settings/mcp');
+    return Promise.resolve();
+  });
+  await settle();
+  await act(() => {
+    control<HTMLButtonElement>('[aria-label="Edit fixture"]').click();
+    return Promise.resolve();
+  });
+  await settle();
+  const address = () => control<HTMLInputElement>('input[name=url]');
+  expect(address().value).toBe(url);
+  url = 'https://second.example.test/mcp';
+  await changedElsewhere(app);
+  expect(address().value).toBe(url);
+});

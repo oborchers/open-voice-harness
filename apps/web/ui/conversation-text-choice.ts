@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ConversationTextModelSettings } from '@ovh/core/contracts';
 import { ApiError, type Api } from '../platform/api';
-import { settingsQueries } from './settings-queries';
+import { saveSetting, settingsQueries } from './settings-queries';
 
 /** A pending Home choice stays local until a conversation is prepared. */
 export function useConversationTextChoice(api: Api, viewed: string | undefined) {
@@ -29,14 +29,10 @@ export function useConversationTextChoice(api: Api, viewed: string | undefined) 
   async function save(write: (id: string) => Promise<ConversationTextModelSettings>) {
     const id = viewed;
     if (!id) return;
-    const { queryKey } = settingsQueries.textModel(api, id);
     setBusy(true);
     setFailure(undefined);
     try {
-      const next = await write(id);
-      // A read that began before this write must not replace what the server confirmed.
-      await client.cancelQueries({ queryKey });
-      client.setQueryData(queryKey, next);
+      await saveSetting(client, settingsQueries.textModel(api, id), () => write(id));
     } catch (error) {
       setFailure({
         id,

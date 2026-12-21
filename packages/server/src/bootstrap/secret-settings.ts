@@ -212,9 +212,9 @@ export function browserPages(
         .map(({ descriptor }) => setupSecretName(loaded.home, descriptor.id)),
     ),
     now: () => Date.parse(clock.now()),
-    audit: (data) => {
+    audit: (data, changed) => {
       context.store.auditSecret(context.sessionId, data);
-      announce();
+      if (changed) announce();
     },
   });
   return {

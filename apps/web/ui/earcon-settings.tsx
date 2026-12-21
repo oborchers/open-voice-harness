@@ -9,7 +9,7 @@ import { Button } from './button';
 import { cn } from './cn';
 import { soundChanges } from './earcon-choices';
 import { SettingSelect } from './setting-select';
-import { settingsQueries } from './settings-queries';
+import { saveSetting, settingsQueries } from './settings-queries';
 import { SettingsFooter, useSaveStatus } from './settings-status';
 import { useSoundPreview } from './sound-preview';
 
@@ -136,8 +136,9 @@ export function EarconOptions({
   );
   const save = (value: EarconSettingsInput) =>
     status.run(async () => {
-      const next = await api.saveEarconSettings(soundChanges(value, settings.defaults));
-      client.setQueryData(settingsQueries.earcons(api).queryKey, next);
+      await saveSetting(client, settingsQueries.earcons(api), () =>
+        api.saveEarconSettings(soundChanges(value, settings.defaults)),
+      );
     });
   const change = (patch: EarconSettingsInput) => void save({ ...settings.values, ...patch });
   return (

@@ -43,13 +43,17 @@ export function settingsEvents(store: Store, current: () => SessionId) {
   const announced = <T>(field: string, view: () => string, write: () => T): T => {
     const before = view();
     const mark = store.watermark();
-    const finish = <R>(result: R): R => {
-      const told = store.events(mark).some(({ type }) => type === 'config.changed');
-      if (!told && view() !== before) changed(field);
-      return result;
-    };
     const result = write();
-    return result instanceof Promise ? (result.then(finish) as T) : finish(result);
+    // Another write may announce itself while this one waits, which says nothing about this one.
+    if (result instanceof Promise)
+      return result.then((value: unknown) => {
+        if (view() !== before) changed(field);
+        return value;
+      }) as T;
+    // Nothing interleaves with a synchronous write, so a new event is its own.
+    const told = store.events(mark).some(({ type }) => type === 'config.changed');
+    if (!told && view() !== before) changed(field);
+    return result;
   };
   return {
     changed,

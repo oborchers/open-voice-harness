@@ -6,7 +6,7 @@ import type { BrowserEnv } from '../../platform/browser';
 import { Button } from '../button';
 import { settingSource } from '../setting-source';
 import { useDraft } from '../settings-draft';
-import { settingsQueries } from '../settings-queries';
+import { saveSetting, settingsQueries } from '../settings-queries';
 import { useSaveStatus } from '../settings-status';
 import { targetsCallLimits } from './pages';
 
@@ -107,8 +107,7 @@ export function CallLimitOptions({
       const input: CallLimitsInput = {};
       if (!useInherited)
         for (const { key } of fields) if (draft[key] !== '') input[key] = Number(draft[key]);
-      const next = await api.saveCallLimits(input);
-      client.setQueryData(settingsQueries.callLimits(api).queryKey, next);
+      await saveSetting(client, settingsQueries.callLimits(api), () => api.saveCallLimits(input));
       reset();
     });
   return (

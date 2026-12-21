@@ -4,7 +4,7 @@ import type { InstructionSnapshot } from '@ovh/core/contracts';
 import type { Api } from '../../platform/api';
 import { Button } from '../button';
 import { LoadResult } from './loaded';
-import { settingsQueries } from '../settings-queries';
+import { saveSetting, settingsQueries } from '../settings-queries';
 import { SkillSources } from './skill-sources';
 
 type Level = InstructionSnapshot['levels'][number];
@@ -90,7 +90,7 @@ export function Personalization({ api, signIn }: { api: Api; signIn: string }) {
     if (feedback === 'busy') return;
     setFeedback('busy');
     try {
-      client.setQueryData(query.queryKey, await api.reloadInstructions());
+      await saveSetting(client, query, () => api.reloadInstructions());
       setFeedback('success');
     } catch {
       setFeedback('failed');
