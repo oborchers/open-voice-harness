@@ -206,15 +206,7 @@ export class ProjectInbox {
       throw new InputError(
         'Read the exact inbox question detail before returning the caller’s answer',
       );
-    const proof = context.userTranscript;
-    const spoken =
-      proof?.sessionId === sessionId &&
-      store.inbox.voiceReply(
-        sessionId,
-        (proof.references ?? proof.entries)
-          .filter(({ sequence }) => sequence > selected.after)
-          .map(({ sequence }) => sequence),
-      );
+    const spoken = store.inbox.voiceReply(sessionId, selected.after);
     if (!spoken || !spoken.trim() || spoken.trim() !== answer.trim())
       throw new InputError('Use the complete new caller response as transcribed for this question');
     if (!store.inbox.questions(this.lookup(selected.id, clock.now()))[0])

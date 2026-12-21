@@ -12,7 +12,6 @@ import type {
   SessionId,
   TranscriptEntry,
   TypedMessage,
-  UserTranscriptProof,
 } from '@ovh/core/contracts';
 import { threadItems } from '../../apps/web/state/thread';
 import { startTestRuntime as start } from '../fixtures/runtime';
@@ -33,7 +32,7 @@ function setup(
   serverOptions?: ServerOptions,
   connection: 'http' | 'stdio' | 'managed' = 'http',
   remoteTime?: ReturnType<typeof virtualTime>,
-  serverConfig = 'transcript_proof=true',
+  serverConfig = '',
 ) {
   const options = workspace(`[profile.approvals]
 mode="auto"
@@ -61,7 +60,7 @@ api_key="env:OPENAI_API_KEY"
 transport="stdio"
 command=${JSON.stringify(process.execPath)}
 args=${JSON.stringify([resolve('tests/fixtures/mcp/tasks-stdio.mjs')])}
-${serverConfig === 'transcript_proof=true' ? '' : serverConfig}`,
+${serverConfig}`,
     );
   else if (connection === 'http') configure(options.home, server.url, serverConfig);
   const launch = () => {
@@ -85,7 +84,7 @@ ${serverConfig === 'transcript_proof=true' ? '' : serverConfig}`,
   return { ...launch(), launch, server, options };
 }
 
-function configure(home: string, url: URL, serverConfig = 'transcript_proof=true') {
+function configure(home: string, url: URL, serverConfig = '') {
   put(
     join(home, 'mcp.toml'),
     `config_version=1
@@ -233,12 +232,7 @@ test.each([
   { retention: 'with a four-day server retention time', ttlMs: 96 * hour },
 ])('recovers a 72-hour result in its original conversation $retention', async ({ ttlMs }) => {
   const time = virtualTime();
-  const app = setup(
-    ttlMs === undefined ? {} : { ttlMs },
-    'http',
-    time,
-    'transcript_proof=true\ndiagnostic_context=true',
-  );
+  const app = setup(ttlMs === undefined ? {} : { ttlMs }, 'http', time, 'diagnostic_context=true');
   const original = app.runtime.messages.ports.sessionId;
   const {
     connection: { ws, closed },
@@ -438,7 +432,7 @@ for (const [state, text] of [
   });
 }
 
-test('lost MCP receipt is recovered after restart with identical arguments and transcript proof', async () => {
+test('lost MCP receipt is recovered after restart with identical arguments and no transcript proof', async () => {
   const app = setup();
   app.server.loseReceipt();
   await app.runtime.mcp.discover('sessions');
@@ -462,13 +456,7 @@ test('lost MCP receipt is recovered after restart with identical arguments and t
   expect(app.server.calls[0]).toMatchObject(askInput);
   expect((app.server.calls[0] as { request_id: string }).request_id).toMatch(/^call_/);
   expect(app.server.calls[1]).toEqual(app.server.calls[0]);
-  expect(app.server.proofs[0] as UserTranscriptProof).toMatchObject({
-    sessionId: id,
-    sinceSequence: null,
-    none: false,
-    entries: [{ text: 'Ask which build to use.' }],
-  });
-  expect(app.server.proofs[1]).toEqual(app.server.proofs[0]);
+  expect(app.server.proofs.filter((proof) => proof !== undefined)).toEqual([]);
   expect(notices(next.runtime, id)).toHaveLength(1);
 }, 10000);
 
@@ -921,98 +909,89 @@ function until(condition: () => boolean) {
   });
 }
 
-for (const proof of [true, false]) {
-  test(`diagnostic context reaches call, status and cancel requests ${proof ? 'with' : 'without'} transcript proof`, async () => {
-    const time = virtualTime();
-    const app = setup(
-      { distinctTasks: true },
-      'http',
-      time,
-      `diagnostic_context=true${proof ? '\ntranscript_proof=true' : ''}`,
-    );
-    await app.runtime.mcp.discover('sessions');
-    const connection = await client(app.runtime.url, cleanup);
-    const [first, second] = await Promise.all([
-      question(app.peer, 'first'),
-      question(app.peer, 'second'),
-    ]);
-    const callIds = [receiptId(first), receiptId(second)];
-    expect(new Set(callIds).size).toBe(2);
-    const taskIds = new Map(callIds.map((id, index) => [`${taskId}-${index + 1}`, id]));
-    const { metas } = app.server;
-    const sessionId = app.runtime.messages.ports.sessionId;
-    expect(metas.filter(({ method }) => method === 'tools/call')).toHaveLength(2);
-    time.advance(250);
-    await waitFor(app.runtime, () =>
-      callIds.every((id) => {
-        const task = app.runtime.store.remoteMcp.read(sessionId, id)?.data.remoteTask;
-        return !!task?.nextPollAt && task.nextPollAt > time.clock.now();
-      }),
-    );
-    const cancellation = await app.runtime.tools.invoke('mcp_task_cancel', {
-      call_id: callIds[0]!,
-    });
-    expect(outcome(cancellation).result).toMatchObject({ status: 'cancelled' });
-    connection.ws.send(JSON.stringify({ type: 'finish' }));
-    await connection.closed;
-    // A restart ends the first process. The later status request keeps the call ID.
-    const beforeRestart = metas.length;
-    app.close();
-    const restarted = app.launch();
-    app.server.set('completed');
-    const afterRestart = () =>
-      metas
-        .slice(beforeRestart)
-        .filter(({ method, taskId: id }) => method === 'tasks/get' && id === `${taskId}-2`);
-    time.advance(250);
-    await waitFor(
-      restarted.runtime,
-      () =>
-        restarted.runtime.store.remoteMcp.read(sessionId, callIds[1]!)?.data.remoteTask?.state ===
-        'completed',
-    );
-    const later = afterRestart();
-    expect(restarted.runtime.messages.ports.sessionId).toBe(sessionId);
-    expect(later.every(({ meta }) => meta[operationKey] === callIds[1])).toBe(true);
-    expect(metas.every(({ meta }) => meta[conversationKey] === conversationId(sessionId))).toBe(
-      true,
-    );
-    expect(later.length).toBeGreaterThan(0);
+test(`diagnostic context reaches call, status and cancel requests`, async () => {
+  const time = virtualTime();
+  const app = setup({ distinctTasks: true }, 'http', time, 'diagnostic_context=true');
+  await app.runtime.mcp.discover('sessions');
+  const connection = await client(app.runtime.url, cleanup);
+  const [first, second] = await Promise.all([
+    question(app.peer, 'first'),
+    question(app.peer, 'second'),
+  ]);
+  const callIds = [receiptId(first), receiptId(second)];
+  expect(new Set(callIds).size).toBe(2);
+  const taskIds = new Map(callIds.map((id, index) => [`${taskId}-${index + 1}`, id]));
+  const { metas } = app.server;
+  const sessionId = app.runtime.messages.ports.sessionId;
+  expect(metas.filter(({ method }) => method === 'tools/call')).toHaveLength(2);
+  time.advance(250);
+  await waitFor(app.runtime, () =>
+    callIds.every((id) => {
+      const task = app.runtime.store.remoteMcp.read(sessionId, id)?.data.remoteTask;
+      return !!task?.nextPollAt && task.nextPollAt > time.clock.now();
+    }),
+  );
+  const cancellation = await app.runtime.tools.invoke('mcp_task_cancel', {
+    call_id: callIds[0]!,
+  });
+  expect(outcome(cancellation).result).toMatchObject({ status: 'cancelled' });
+  connection.ws.send(JSON.stringify({ type: 'finish' }));
+  await connection.closed;
+  // A restart ends the first process. The later status request keeps the call ID.
+  const beforeRestart = metas.length;
+  app.close();
+  const restarted = app.launch();
+  app.server.set('completed');
+  const afterRestart = () =>
+    metas
+      .slice(beforeRestart)
+      .filter(({ method, taskId: id }) => method === 'tasks/get' && id === `${taskId}-2`);
+  time.advance(250);
+  await waitFor(
+    restarted.runtime,
+    () =>
+      restarted.runtime.store.remoteMcp.read(sessionId, callIds[1]!)?.data.remoteTask?.state ===
+      'completed',
+  );
+  const later = afterRestart();
+  expect(restarted.runtime.messages.ports.sessionId).toBe(sessionId);
+  expect(later.every(({ meta }) => meta[operationKey] === callIds[1])).toBe(true);
+  expect(metas.every(({ meta }) => meta[conversationKey] === conversationId(sessionId))).toBe(true);
+  expect(later.length).toBeGreaterThan(0);
 
-    const spans = new Set<string>();
-    const traces = new Map<string, Set<string>>();
-    for (const { method, taskId: id, meta } of metas) {
-      const header = meta['traceparent'] as string;
-      expect(header).toMatch(traceparent);
-      const [, trace, span] = header.split('-') as [string, string, string];
-      expect(spans.has(span)).toBe(false);
-      spans.add(span);
-      const operation = meta[operationKey] as string;
-      if (method !== 'tools/call') expect(operation).toBe(taskIds.get(id!)!);
-      else expect(callIds).toContain(operation);
-      traces.set(operation, (traces.get(operation) ?? new Set()).add(trace));
-      expect('ovh/userTranscript' in meta).toBe(proof && method === 'tools/call');
-    }
-    expect([...traces.keys()].sort()).toEqual([...callIds].sort());
-    expect(new Set(metas.map(({ method }) => method))).toEqual(
-      new Set(['tools/call', 'tasks/get', 'tasks/cancel']),
+  const spans = new Set<string>();
+  const traces = new Map<string, Set<string>>();
+  for (const { method, taskId: id, meta } of metas) {
+    const header = meta['traceparent'] as string;
+    expect(header).toMatch(traceparent);
+    const [, trace, span] = header.split('-') as [string, string, string];
+    expect(spans.has(span)).toBe(false);
+    spans.add(span);
+    const operation = meta[operationKey] as string;
+    if (method !== 'tools/call') expect(operation).toBe(taskIds.get(id!)!);
+    else expect(callIds).toContain(operation);
+    traces.set(operation, (traces.get(operation) ?? new Set()).add(trace));
+    expect('ovh/userTranscript' in meta).toBe(false);
+  }
+  expect([...traces.keys()].sort()).toEqual([...callIds].sort());
+  expect(new Set(metas.map(({ method }) => method))).toEqual(
+    new Set(['tools/call', 'tasks/get', 'tasks/cancel']),
+  );
+  const first_ = traces.get(callIds[0]!)!;
+  const second_ = traces.get(callIds[1]!)!;
+  expect(first_.size).toBe(1);
+  expect([...first_][0]).not.toBe([...second_][0]);
+  const observed = restarted.runtime.store
+    .events(0)
+    .filter(({ type }) => type === 'mcp.observation')
+    .map(
+      ({ data }) => data as { phase: string; method?: string; spanId?: string; callId?: string },
     );
-    const first_ = traces.get(callIds[0]!)!;
-    const second_ = traces.get(callIds[1]!)!;
-    expect(first_.size).toBe(1);
-    expect([...first_][0]).not.toBe([...second_][0]);
-    const observed = restarted.runtime.store
-      .events(0)
-      .filter(({ type }) => type === 'mcp.observation')
-      .map(
-        ({ data }) => data as { phase: string; method?: string; spanId?: string; callId?: string },
-      );
-    const observedSpans = new Set(observed.flatMap(({ spanId }) => (spanId ? [spanId] : [])));
-    for (const span of spans) expect(observedSpans.has(span)).toBe(true);
-    for (const method of ['tools/call', 'tasks/get', 'tasks/cancel'])
-      expect(observed.some((item) => item.method === method && item.callId)).toBe(true);
-  }, 15000);
-}
+  const observedSpans = new Set(observed.flatMap(({ spanId }) => (spanId ? [spanId] : [])));
+  for (const span of spans) expect(observedSpans.has(span)).toBe(true);
+  for (const method of ['tools/call', 'tasks/get', 'tasks/cancel'])
+    expect(observed.some((item) => item.method === method && item.callId)).toBe(true);
+}, 15000);
 
 test('diagnostic context stays off unless the server enables it', async () => {
   const app = setup({}, 'http');

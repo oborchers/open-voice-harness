@@ -32,14 +32,9 @@ function withTokens<T>(options: LaunchOptions, run: (tokens: Tokens) => T): T {
   }
 }
 
-export function createToken(
-  options: LaunchOptions,
-  sender: string,
-  agentSubmit = false,
-  transcriptVerify = false,
-): string {
+export function createToken(options: LaunchOptions, sender: string, agentSubmit = false): string {
   const token = newToken();
-  withTokens(options, (tokens) => tokens.register(token, sender, agentSubmit, transcriptVerify));
+  withTokens(options, (tokens) => tokens.register(token, sender, agentSubmit));
   return token;
 }
 
@@ -49,14 +44,6 @@ export function listTokens(options: LaunchOptions): ReturnType<Tokens['list']> {
 
 export function revokeToken(options: LaunchOptions, id: string): void {
   withTokens(options, (tokens) => tokens.revoke(id));
-}
-
-export function setTokenTranscriptVerify(
-  options: LaunchOptions,
-  id: string,
-  enabled: boolean,
-): void {
-  withTokens(options, (tokens) => tokens.setTranscriptVerify(id, enabled));
 }
 
 export function rotateToken(options: LaunchOptions, id: string): string {

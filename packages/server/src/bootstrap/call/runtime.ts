@@ -67,27 +67,6 @@ export function voiceDispatcher(
     resolveInput: options.resolveToolInput,
     tools: () => services.tools.modelDefinitions(),
     canonical: () => provider.resolved().canonicalTools === true,
-    userTranscript: (event) => {
-      const { name } = event;
-      if (
-        name !== 'mcp_call' &&
-        name !== 'inbox_answer' &&
-        !services.mcp.serverFor(name) &&
-        !(name === 'web_search' && provider.profile().tools?.search?.provider === 'mcp')
-      )
-        return;
-      const start = store.voice.transcriptStart(sessionId);
-      if (start) return store.conversations.userTranscript(sessionId, { start, response: event });
-      const time = clock.now();
-      return {
-        sessionId,
-        since: time,
-        requestedAt: time,
-        sinceSequence: null,
-        entries: [],
-        none: true,
-      };
-    },
   });
 }
 

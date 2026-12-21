@@ -16,7 +16,6 @@ import type {
   EffectApproval,
   EffectRunOptions,
   TaskId,
-  ToolInvocation,
 } from '../contracts';
 import type { EffectStorePort } from './ports';
 
@@ -53,13 +52,12 @@ export class EffectGate {
     name: string,
     input: JsonValue,
     callId?: string,
-    background: NonNullable<Parameters<ToolInvocation['invoke']>[3]> = false,
+    background = false,
     signal?: AbortSignal,
   ) {
     const result = await this.execution.invoke(name, input, callId, {
       ...this.owner(),
-      background: Boolean(background),
-      ...(typeof background === 'object' ? background : {}),
+      background,
       approvalDenial: this.directApprovalDenial(name),
       ...(signal ? { signal } : {}),
     });

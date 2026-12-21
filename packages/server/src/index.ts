@@ -7,7 +7,6 @@ export {
   trust,
   configuration,
 } from './bootstrap';
-export { setTokenTranscriptVerify } from './bootstrap/tokens';
 export {
   previewMessageAccess,
   setMessageAccess,

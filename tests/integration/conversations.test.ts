@@ -994,7 +994,8 @@ function copyIntoPreviousSchema(source: string, destination: string) {
     INSERT INTO selected_conversations SELECT * FROM established.selected_conversations;
     INSERT INTO records (id, session_id, value) SELECT id, session_id, value FROM established.records;
     INSERT INTO transcript SELECT * FROM established.transcript;
-    INSERT INTO issued_tokens SELECT * FROM established.issued_tokens;
+    INSERT INTO issued_tokens (id,digest,sender,agent_submit)
+      SELECT id,digest,sender,agent_submit FROM established.issued_tokens;
     INSERT INTO idempotency SELECT * FROM established.idempotency;
   `);
 }

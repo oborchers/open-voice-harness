@@ -201,14 +201,6 @@ test('a configured bearer appears by its owner ID and keeps its existing lifecyc
     };
     const { configuredId } = await read();
     expect(configuredId).toStartWith('tok_');
-    for (const id of [configuredId, 'configured', 'tok_missing']) {
-      const change = await f.call('/v1/settings/coding-agents', 'POST', {
-        action: 'set-transcript-verify',
-        id,
-        transcriptVerify: true,
-      });
-      expect(change.status).toBe(409);
-    }
     const rotate = await f.call('/v1/settings/coding-agents', 'POST', {
       action: 'rotate',
       id: 'configured',
@@ -300,20 +292,23 @@ test('tokens can be renewed and revoked, and work only with submit permission', 
     const response = await f.call('/v1/settings/coding-agents', 'POST', body);
     return { response, result: (await response.json()) as CodingAgentTokenResult };
   };
-  const created = await act({
-    action: 'create',
-    sender: 'codex',
-    submit: true,
-    transcriptVerify: true,
-  });
+  expect(
+    (await act({ action: 'create', sender: 'codex', submit: true, transcriptVerify: true }))
+      .response.status,
+  ).toBe(400);
+  expect(
+    (await act({ action: 'set-transcript-verify', id: 'tok_x', transcriptVerify: true })).response
+      .status,
+  ).toBe(400);
+  const created = await act({ action: 'create', sender: 'codex', submit: true });
   expect(created.response.status).toBe(200);
-  expect(created.result.settings.tokens).toMatchObject([{ submit: true, transcriptVerify: true }]);
-  const id = created.result.settings.tokens[0]!.id;
+  const [issued] = created.result.settings.tokens;
+  expect(created.result.settings.tokens).toHaveLength(1);
+  expect(issued).toEqual({ id: issued!.id, sender: 'codex', submit: true });
+  const id = issued!.id;
   const renewed = await act({ action: 'rotate', id });
   expect(renewed.result.token).not.toBe(created.result.token);
-  expect(renewed.result.settings.tokens).toMatchObject([
-    { id, submit: true, transcriptVerify: true },
-  ]);
+  expect(renewed.result.settings.tokens).toMatchObject([{ id, submit: true }]);
   expect((await act({ action: 'rotate', id: 'tok_missing' })).response.status).toBe(409);
 });
 

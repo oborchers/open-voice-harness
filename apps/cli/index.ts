@@ -6,7 +6,6 @@ import {
   listTokens,
   revokeToken,
   rotateToken,
-  setTokenTranscriptVerify,
   previewMessageAccess,
   setMessageAccess,
   setMessageAccessMode,
@@ -41,11 +40,10 @@ Start the voice server in the current folder and print its browser URL.
 
 Commands:
   trust                         Trust this folder's project configuration and sources
-  token create <sender> [--agent-submit] [--transcript-verify]  Create a sender token with optional grants
+  token create <sender> [--agent-submit]  Create a sender token with optional grants
   token list                    List active token IDs and permissions
   token revoke <id>             Revoke a token by its listed ID
   token rotate <id>             Replace an issued token and print the new value
-  token transcript-verify <id> on|off  Change transcript verification for an issued token
   message-access preview        Show how standalone message access differs between modes
   message-access grant <principal> <conversation-id>  Allow standalone messages in one conversation
   message-access revoke <principal>  End standalone access for this client
@@ -157,35 +155,20 @@ function tokenCommand(args: string[]): void {
   const options = (values: string[]) => argumentsFor(values, process.cwd());
   if (action === 'list') {
     for (const token of listTokens(options(args.slice(1)))) {
-      const grants = [
-        token.submit && 'agent-submit',
-        token.transcriptVerify && 'transcript:verify',
-      ];
-      console.log([token.id, token.sender, ...grants.filter(Boolean)].join('\t'));
+      console.log([token.id, token.sender, ...(token.submit ? ['agent-submit'] : [])].join('\t'));
     }
     return;
   }
   if (!action || !target || target.startsWith('--'))
-    throw new Error(
-      'Usage: ovh token create <sender> | list | revoke <id> | rotate <id> | transcript-verify <id> on|off',
-    );
+    throw new Error('Usage: ovh token create <sender> | list | revoke <id> | rotate <id>');
   switch (action) {
     case 'create': {
-      const config = options(
-        rest.filter((arg) => !['--agent-submit', '--transcript-verify'].includes(arg)),
-      );
+      const config = options(rest.filter((arg) => arg !== '--agent-submit'));
       if (listTokens(config).some((entry) => entry.sender === target))
         console.warn(
           'This sender already has a token. Each token owns separate messages and jobs.',
         );
-      console.log(
-        createToken(
-          config,
-          target,
-          rest.includes('--agent-submit'),
-          rest.includes('--transcript-verify'),
-        ),
-      );
+      console.log(createToken(config, target, rest.includes('--agent-submit')));
       return;
     }
     case 'revoke':
@@ -194,13 +177,6 @@ function tokenCommand(args: string[]): void {
     case 'rotate':
       console.log(rotateToken(options(rest), target));
       return;
-    case 'transcript-verify': {
-      const [enabled, ...flags] = rest;
-      if (enabled !== 'on' && enabled !== 'off')
-        throw new Error('Usage: ovh token transcript-verify <id> on|off');
-      setTokenTranscriptVerify(options(flags), target, enabled === 'on');
-      return;
-    }
     default:
       throw new Error('Unknown token command');
   }

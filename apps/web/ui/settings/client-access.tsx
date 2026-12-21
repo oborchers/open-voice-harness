@@ -13,22 +13,12 @@ const authentication = {
   oidc: 'The browser uses OpenID Connect. The separate local API and MCP require a bearer token.',
 };
 
-function Permissions({
-  submit,
-  transcriptVerify,
-}: {
-  submit: boolean;
-  transcriptVerify?: boolean | undefined;
-}) {
+function Permissions({ submit }: { submit: boolean }) {
   return (
     <dl className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
       <div className="flex items-baseline gap-1">
         <dt className="text-muted">Job submission</dt>
         <dd>{submit ? 'Allowed' : 'Off'}</dd>
-      </div>
-      <div className="flex items-baseline gap-1">
-        <dt className="text-muted">Transcript verification</dt>
-        <dd>{transcriptVerify ? 'Allowed' : 'Off'}</dd>
       </div>
     </dl>
   );
@@ -68,15 +58,14 @@ function LocalTokens({ settings, busy, change }: TokensProps) {
     return <p className="py-2 text-sm text-muted">No active bearer tokens.</p>;
   return (
     <ul aria-label="Active bearer tokens">
-      {issued.map(({ id, sender, submit, transcriptVerify }) => (
+      {issued.map(({ id, sender, submit }) => (
         <ClientRow key={id} id={id} name={sender} type="Locally issued token">
-          <Permissions submit={submit} transcriptVerify={transcriptVerify} />
+          <Permissions submit={submit} />
           {editable && (
             <ClientTokenActions
               identity={`${sender} (${id})`}
               issued
               id={id}
-              transcriptVerify={Boolean(transcriptVerify)}
               busy={busy}
               change={change}
             />
@@ -94,7 +83,6 @@ function LocalTokens({ settings, busy, change }: TokensProps) {
               identity={`configured token (${configuredId})`}
               issued={false}
               id="configured"
-              transcriptVerify={false}
               busy={busy}
               change={change}
             />
@@ -140,8 +128,7 @@ function Authentication({ authMode, oauth }: ClientAccessSettings) {
       )}
       <p className="text-muted">
         Authenticated clients can check voice status, send notices, ask questions and read their own
-        answers. They can check and cancel their own jobs. Job submission and transcript
-        verification are separate permissions.
+        answers. They can check and cancel their own jobs. Job submission is a separate permission.
       </p>
     </section>
   );
@@ -264,9 +251,5 @@ function resultFor(input: CodingAgentTokenChange) {
       return 'Token replaced';
     case 'revoke':
       return 'Token revoked';
-    case 'set-transcript-verify':
-      return input.transcriptVerify
-        ? 'Transcript verification allowed'
-        : 'Transcript verification removed';
   }
 }

@@ -923,7 +923,7 @@ test('an invalid bearer cannot fall back to the unauthenticated loopback operato
   expect((await request()).status).toBe(200);
 });
 
-test('changing transcript verification keeps a local token, its question and its job', async () => {
+test('a local token keeps its question and its job', async () => {
   const f = fixture(false, 20, '', 'acp-pool-peer.mjs', 'ask', 'none');
   const rest = (path: string, headers?: HeadersInit, body?: object) =>
     fetch(new URL(path, f.app.url), {
@@ -941,14 +941,6 @@ test('changing transcript verification keeps a local token, its question and its
   const same = { Authorization: `Bearer ${createToken(f.options, 'laptop')}` };
   const session = f.app.messages.ports.sessionId;
   grantFixtureMessages(f.options, token!, session);
-  const entry = f.app.store.transcript(session, {
-    role: 'user',
-    text: 'Proof fixture',
-    origin: 'voice',
-    hearing: 'received',
-  })!;
-  const verify = (headers = owner) =>
-    rest(`/v1/sessions/${session}/transcript?ids=${entry.sequence}`, headers);
   const ask = await rest('/v1/messages/ask', owner, {
     sender: 'laptop',
     question: 'Which branch?',
@@ -965,29 +957,6 @@ test('changing transcript verification keeps a local token, its question and its
   const { taskId } = (await started.json()) as { taskId: TaskId };
   await waitAgentTask(f.app.store, taskId, 'waiting_input');
   const status = (headers = owner) => rest('/v1/agents/status', headers, { task_id: taskId });
-  const change = (transcriptVerify: boolean, headers?: HeadersInit) =>
-    rest('/v1/settings/coding-agents', headers, {
-      action: 'set-transcript-verify',
-      id,
-      transcriptVerify,
-    });
-  expect((await verify()).status).toBe(403);
-  expect((await change(true, same)).status).toBe(403);
-  const beforeGrant = (await rest('/v1/events', owner)).body!.getReader();
-  cleanup.push(() => void beforeGrant.cancel().catch(() => {}));
-  expect((await beforeGrant.read()).done).toBe(false);
-  const grant = await change(true);
-  expect(grant.status).toBe(200);
-  expect((await beforeGrant.read()).done).toBe(true);
-  expect(await grant.json()).not.toHaveProperty('token');
-  expect(await (await verify()).json()).toMatchObject({ entries: [{ text: 'Proof fixture' }] });
-  expect((await verify(same)).status).toBe(403);
-  const stream = (await rest('/v1/events', owner)).body!.getReader();
-  cleanup.push(() => void stream.cancel().catch(() => {}));
-  expect((await stream.read()).done).toBe(false);
-  expect((await change(false)).status).toBe(200);
-  expect((await stream.read()).done).toBe(true);
-  expect((await verify()).status).toBe(403);
   expect((await message()).status).toBe(200);
   const requestId = f.app.messages.get(message_id).details.requestId!;
   const answer = await rest(

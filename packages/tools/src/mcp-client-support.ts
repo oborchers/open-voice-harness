@@ -19,7 +19,6 @@ import type {
   JsonValue,
   McpContextInput,
   McpRuntime,
-  UserTranscriptProof,
 } from '@ovh/core/contracts';
 import type { DiagnosticAttempt } from './mcp-diagnostic-context';
 
@@ -207,7 +206,6 @@ export function ownership({ conversationId, attachments }: CallScope): CallScope
 }
 
 export interface DispatchOptions extends CallScope {
-  userTranscript?: UserTranscriptProof | undefined;
   attempt?: DiagnosticAttempt | undefined;
   dispatched?: () => void;
   handOver?: (() => boolean) | undefined;

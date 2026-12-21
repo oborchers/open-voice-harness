@@ -3,7 +3,6 @@ import type {
   JsonValue,
   McpTaskPort,
   McpTaskTarget,
-  UserTranscriptProof,
   ToolExecutionContext,
 } from '@ovh/core/contracts';
 import { mcpTaskReceipt } from './mcp-july';
@@ -19,7 +18,6 @@ interface VoiceCall {
   callId: string;
   input: JsonValue;
   signal?: AbortSignal | undefined;
-  userTranscript?: UserTranscriptProof | undefined;
   /** Public conv_ ID of the conversation that owns the call. */
   conversationId?: string | undefined;
   /** The user's recent attachments, read only for a server with diagnostic context. */
@@ -36,7 +34,7 @@ interface VoiceCall {
 async function callForVoice(
   journal: McpTaskPort,
   route: Pick<McpRoute, 'server' | 'tool' | 'schema' | 'validate'>,
-  { callId, input, signal, userTranscript, conversationId, attachments, handOver }: VoiceCall,
+  { callId, input, signal, conversationId, attachments, handOver }: VoiceCall,
 ): Promise<JsonValue> {
   let target: McpTaskTarget | undefined;
   let retry = false;
@@ -47,7 +45,6 @@ async function callForVoice(
   signal?.addEventListener('abort', onAbort, { once: true });
   try {
     const result = await route.server.call(route.tool, input, signal, {
-      userTranscript,
       callId,
       conversationId,
       attachments,
@@ -90,8 +87,7 @@ export function callMcpRoute(
   context: ToolExecutionContext,
   tasks?: McpTaskPort,
 ): Promise<JsonValue> {
-  const userTranscript = route.server.transcriptProofEnabled ? context.userTranscript : undefined;
-  const options = { userTranscript, ...ownership(context), handOver: context.handOver };
+  const options = { ...ownership(context), handOver: context.handOver };
   return context.voiceCallId && tasks
     ? callForVoice(tasks, route, { ...options, callId: context.voiceCallId, input, signal })
     : route.server.call(route.tool, input, signal, { ...options, callId: context.invocationId });

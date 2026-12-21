@@ -6,10 +6,8 @@ import type {
   TaskId,
   ToolBoundary,
   ToolExecutionContext,
-  PendingTranscriptProof,
-  UserTranscriptProof,
 } from '../contracts';
-import { InputError, parseId, runtimeErrorClass } from '../contracts';
+import { InputError, runtimeErrorClass } from '../contracts';
 import { storedExternalEnvelope } from '../envelope';
 import type { EffectExecutor, EffectPermit, ToolEffect } from '../contracts/effect-executor';
 
@@ -25,13 +23,8 @@ interface ExecutionContext {
   onStart?: () => void;
   handOver?: () => boolean;
   taskId?: TaskId;
-  userTranscript?: PendingTranscriptProof | UserTranscriptProof;
 }
 
-function transcriptForCall(id: string, proof: ExecutionContext['userTranscript']) {
-  if (!proof || 'callId' in proof) return proof;
-  return { ...proof, callId: parseId('call', id) };
-}
 function handlerContext(
   id: string,
   approvalKey: string | undefined,
@@ -43,7 +36,6 @@ function handlerContext(
     voiceCallId: context.voice ? id : undefined,
     ...context.owner,
     taskId: context.taskId,
-    userTranscript: transcriptForCall(id, context.userTranscript),
     handOver: context.handOver,
   };
 }

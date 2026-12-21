@@ -86,7 +86,7 @@ export function directLoopbackOrigin(
   return `http://${request.headers.get('host')!.toLowerCase()}`;
 }
 
-export function directLoopbackPeer(request: Request, peer: string | undefined): boolean {
+function directLoopbackPeer(request: Request, peer: string | undefined): boolean {
   return (
     peer !== undefined &&
     ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(peer) &&

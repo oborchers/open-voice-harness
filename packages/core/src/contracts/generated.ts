@@ -656,45 +656,6 @@ export type LiveEvent =
     };
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "UserTranscriptProof".
- */
-export type UserTranscriptProof = {
-  sessionId: SessionId;
-  callId: CallId;
-  requestedAt: string;
-  since: string;
-  sinceSequence: number | null;
-  /**
-   * @maxItems 64
-   */
-  entries: TranscriptProofEntry[];
-  /**
-   * @minItems 1
-   */
-  references?: [TranscriptProofReference, ...TranscriptProofReference[]];
-  overflow?: true;
-  none: boolean;
-};
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "TranscriptProofEntry".
- */
-export type TranscriptProofEntry = {
-  id: string;
-  sequence: number;
-  time: string;
-  text: string;
-};
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "TranscriptProofReference".
- */
-export type TranscriptProofReference = {
-  id: string;
-  sequence: number;
-};
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "ApprovalScope".
  */
 export type ApprovalScope = "once" | "task" | "session";
@@ -761,11 +722,6 @@ export type ProviderCredentialStatus =
   "no_reference" | "missing" | "unreadable" | "unverified" | "verified" | "rejected";
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "TranscriptVerificationResponse".
- */
-export type TranscriptVerificationResponse = TranscriptVerification | TranscriptCallVerification;
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "InboxKind".
  */
 export type InboxKind = "notice" | "question" | "result";
@@ -830,17 +786,6 @@ export type CodingAgentTokenChange =
   | {
       action: "rotate" | "revoke";
       id: string;
-    }
-  | {
-      action: "create";
-      sender: string;
-      submit?: boolean;
-      transcriptVerify: true;
-    }
-  | {
-      action: "set-transcript-verify";
-      id: string;
-      transcriptVerify: boolean;
     };
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -2502,10 +2447,6 @@ export interface McpServerConfig {
   url?: string;
   bearer_token_env_var?: string;
   /**
-   * Include user transcript proof on conversation tool calls to this server.
-   */
-  transcript_proof?: boolean;
-  /**
    * Send a W3C traceparent, the original call ID and the public conv_ ID of the owning conversation in params._meta of tools/call, tasks/get and tasks/cancel to this server. tools/call also carries references to the user's recent attachments.
    */
   diagnostic_context?: boolean;
@@ -3130,7 +3071,6 @@ export interface ToolCallData {
   step?: number;
   index?: number;
   typedMessageId?: TypedMessageId;
-  userTranscript?: UserTranscriptProof;
   remoteTask?: {
     server: string;
     endpoint: string;
@@ -4632,7 +4572,6 @@ export interface TranscriptEntry {
  * via the `definition` "McpToolRequestMeta".
  */
 export interface McpToolRequestMeta {
-  "ovh/userTranscript"?: UserTranscriptProof;
   /**
    * W3C Trace Context, version 00, one new span ID for every request attempt.
    */
@@ -4724,52 +4663,6 @@ export interface ForwardedAttachment {
    * Absolute path of the stored file.
    */
   path: string;
-}
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "VerifiedTranscriptEntry".
- */
-export interface VerifiedTranscriptEntry {
-  id: string;
-  sequence: number;
-  time: string;
-  role: "user" | "typed" | "assistant" | "agent";
-  text?: string;
-}
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "TranscriptVerification".
- */
-export interface TranscriptVerification {
-  entries: VerifiedTranscriptEntry[];
-}
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "TranscriptCallProof".
- */
-export interface TranscriptCallProof {
-  sessionId: SessionId;
-  callId: CallId;
-  requestedAt: string;
-  since: string | null;
-  sinceSequence: number | null;
-  none: boolean;
-  overflow: boolean;
-  /**
-   * @maxItems 64
-   */
-  entries: (VerifiedTranscriptEntry & {
-    role?: "user" | "typed";
-    [k: string]: unknown;
-  })[];
-  references: TranscriptProofReference[];
-}
-/**
- * This interface was referenced by `RuntimeContracts`'s JSON-Schema
- * via the `definition` "TranscriptCallVerification".
- */
-export interface TranscriptCallVerification {
-  proof: TranscriptCallProof;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -5447,7 +5340,6 @@ export interface CodingAgentToken {
   id: string;
   sender: string;
   submit: boolean;
-  transcriptVerify?: true;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

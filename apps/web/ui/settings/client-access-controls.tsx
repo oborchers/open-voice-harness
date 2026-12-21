@@ -3,9 +3,6 @@ import { useEffect, useId, useRef, useState, type FormEvent, type RefObject } fr
 import { Button } from '../button';
 import { field } from '../unlock-kit';
 
-const transcriptScope =
-  'Clients can check stored transcript proofs and read user speech and typed text by ID in this workspace.';
-
 export type TokenChange = (change: CodingAgentTokenChange, trigger?: HTMLButtonElement) => void;
 
 export function CreateClientToken({
@@ -17,7 +14,6 @@ export function CreateClientToken({
   nameRef: RefObject<HTMLInputElement | null>;
   change: TokenChange;
 }) {
-  const scope = useId();
   const create = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
@@ -27,7 +23,6 @@ export function CreateClientToken({
       action: 'create',
       sender: sender.trim(),
       submit: data.has('submit'),
-      ...(data.has('transcriptVerify') ? { transcriptVerify: true } : {}),
     });
   };
   return (
@@ -49,18 +44,6 @@ export function CreateClientToken({
           <input type="checkbox" name="submit" className="size-4 shrink-0 accent-accent" />
           Allow job submission to enabled agents
         </label>
-        <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
-          <input
-            type="checkbox"
-            name="transcriptVerify"
-            aria-describedby={scope}
-            className="size-4 shrink-0 accent-accent"
-          />
-          Allow transcript verification
-        </label>
-        <p id={scope} className="text-sm text-muted">
-          {transcriptScope}
-        </p>
         <Button type="submit" variant="primary">
           Create token
         </Button>
@@ -69,12 +52,11 @@ export function CreateClientToken({
   );
 }
 
-type ReviewAction = 'transcript' | 'rotate' | 'revoke';
+type ReviewAction = 'rotate' | 'revoke';
 type TokenControlProps = {
   identity: string;
   issued: boolean;
   id: string;
-  transcriptVerify: boolean;
   busy: boolean;
   change: TokenChange;
 };
@@ -84,32 +66,18 @@ type ReviewProps = {
   identity: string;
   action: string;
   mode: ReviewAction;
-  transcriptVerify: boolean;
   busy: boolean;
   cancel: () => void;
   confirm: () => void;
 };
 
-function consequence(mode: ReviewAction, transcriptVerify: boolean) {
+function consequence(mode: ReviewAction) {
   if (mode === 'revoke')
     return 'Open connections for this identity will close. A replacement token cannot retrieve its open question answers or job results. Work already accepted may continue.';
-  if (mode === 'rotate')
-    return 'The old token stops working and its open connections close. The new token keeps the same permissions and access to open questions and jobs.';
-  return transcriptVerify
-    ? 'The client loses access to transcript proofs and user text. Its open connections close. It can reconnect with the same token and retrieve its own answers and job results.'
-    : `${transcriptScope} Open connections for this identity will close. Reconnect with the same token to use the new permission.`;
+  return 'The old token stops working and its open connections close. The new token keeps the same permissions and access to open questions and jobs.';
 }
 
-function Review({
-  id,
-  identity,
-  action,
-  mode,
-  transcriptVerify,
-  busy,
-  cancel,
-  confirm,
-}: ReviewProps) {
+function Review({ id, identity, action, mode, busy, cancel, confirm }: ReviewProps) {
   const cancelButton = useRef<HTMLButtonElement>(null);
   useEffect(() => cancelButton.current?.focus(), [action]);
   const confirmation = mode === 'revoke' ? 'revocation' : action.toLowerCase();
@@ -118,7 +86,7 @@ function Review({
       <p className="font-medium [overflow-wrap:anywhere]">
         {action} for {identity}?
       </p>
-      <p>{consequence(mode, transcriptVerify)}</p>
+      <p>{consequence(mode)}</p>
       <div className="flex flex-wrap gap-2">
         <Button ref={cancelButton} onClick={cancel}>
           Cancel
@@ -129,7 +97,7 @@ function Review({
           disabled={busy}
           onClick={confirm}
         >
-          {mode === 'transcript' ? 'Save permission' : action}
+          {action}
         </Button>
       </div>
     </div>
@@ -155,13 +123,9 @@ function ReviewButton({
 }) {
   return (
     <Button
-      variant={mode === 'transcript' ? 'outline' : 'ghost'}
+      variant="ghost"
       aria-disabled={busy}
-      className={
-        mode === 'transcript'
-          ? 'aria-disabled:opacity-50 max-sm:w-full'
-          : 'aria-disabled:opacity-50'
-      }
+      className="aria-disabled:opacity-50"
       aria-label={`${label} for ${identity}`}
       aria-expanded={active}
       aria-controls={active ? reviewId : undefined}
@@ -172,14 +136,7 @@ function ReviewButton({
   );
 }
 
-export function ClientTokenActions({
-  identity,
-  issued,
-  id,
-  transcriptVerify,
-  busy,
-  change,
-}: TokenControlProps) {
+export function ClientTokenActions({ identity, issued, id, busy, change }: TokenControlProps) {
   const [review, setReview] = useState<ReviewAction>();
   const returnTo = useRef<HTMLButtonElement>(null);
   const reviewId = useId();
@@ -195,22 +152,13 @@ export function ClientTokenActions({
   const confirm = () => {
     if (!review) return;
     cancel();
-    change(
-      review === 'transcript'
-        ? { action: 'set-transcript-verify', id, transcriptVerify: !transcriptVerify }
-        : { action: review, id },
-      returnTo.current ?? undefined,
-    );
+    change({ action: review, id }, returnTo.current ?? undefined);
   };
-  const transcriptAction = transcriptVerify
-    ? 'Remove transcript verification'
-    : 'Allow transcript verification';
   const actions = {
-    transcript: transcriptAction,
     rotate: 'Replace token',
     revoke: 'Revoke token',
   };
-  const choices: ReviewAction[] = issued ? ['transcript', 'rotate', 'revoke'] : ['revoke'];
+  const choices: ReviewAction[] = issued ? ['rotate', 'revoke'] : ['revoke'];
   return (
     <>
       <div className="flex flex-wrap gap-2">
@@ -233,7 +181,6 @@ export function ClientTokenActions({
           identity={identity}
           action={actions[review]}
           mode={review}
-          transcriptVerify={transcriptVerify}
           busy={busy}
           cancel={cancel}
           confirm={confirm}

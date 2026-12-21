@@ -9,7 +9,6 @@ export type Operation =
   | 'backend-event'
   | 'agent'
   | 'submit'
-  | 'transcript:verify'
   | 'mcp'
   | 'assets'
   | 'secrets'
@@ -141,7 +140,6 @@ export function isReturnPath(path: string): boolean {
 export const displayedCallEnd = /^\/v1\/call\/([A-Za-z0-9_-]+)\/end$/;
 
 const patterns: readonly [RegExp, Operation][] = [
-  [/^GET \/v1\/sessions\/[^/]+\/transcript$/, 'transcript:verify'],
   [/^GET \/v1\/inbox\/[^/]+$/, 'operator'],
   [/^PUT \/v1\/inbox\/[^/]+\/(hide|read-state)$/, 'operator'],
   [/^(GET|PATCH|DELETE) \/v1\/conversations\/[^/]+$/, 'operator'],
@@ -198,7 +196,6 @@ const localOperations = new Set<Operation>([
   'local-operator',
   'backend-event',
   'call-end',
-  'transcript:verify',
   ...remoteOperations,
 ]);
 
@@ -266,7 +263,6 @@ export function allowed(
       return (
         listener === 'shared' &&
         operation !== 'submit' &&
-        operation !== 'transcript:verify' &&
         operation !== 'consent' &&
         operation !== 'oauth'
       );

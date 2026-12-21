@@ -364,22 +364,12 @@ test('CLI parses all start options and supports trust and token commands', () =>
   const output = spyOn(console, 'log').mockImplementation(() => {});
   try {
     void main(['trust', '--home', config.home]);
-    void main(['token', 'create', 'test', '--transcript-verify', '--home', config.home]);
+    void main(['token', 'create', 'test', '--agent-submit', '--home', config.home]);
     void main(['token', 'list', '--home', config.home]);
     expect(output.mock.calls).toHaveLength(3);
     expect(String(output.mock.calls[1]?.[0]).length).toBeGreaterThan(32);
-    expect(String(output.mock.calls[2]?.[0])).toEndWith('\ttest\ttranscript:verify');
-    const id = String(output.mock.calls[2]?.[0]).split('\t')[0]!;
-    const set = (value: string) =>
-      main(['token', 'transcript-verify', id, value, '--home', config.home]);
-    expect(() => set('maybe')).toThrow('on|off');
-    void set('off');
-    void main(['token', 'list', '--home', config.home]);
-    expect(output.mock.calls[3]?.[0]).toBe(`${id}\ttest`);
-    void set('on');
-    void main(['token', 'list', '--home', config.home]);
-    expect(output.mock.calls[4]?.[0]).toBe(`${id}\ttest\ttranscript:verify`);
-    expect(output.mock.calls).toHaveLength(5);
+    expect(String(output.mock.calls[2]?.[0])).toEndWith('\ttest\tagent-submit');
+    expect(() => main(['token', 'transcript-verify', 'tok_1', 'on'])).toThrow('Unknown');
   } finally {
     output.mockRestore();
   }
