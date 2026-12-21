@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- A quiet tone during a call tells you that work is running: tool and MCP calls, delegated work and running agent tasks of the conversation. It starts after 2 seconds, thins out over time and ends after 3 minutes. Speech, sound off, standby and hang-up keep it silent. Change or turn it off in Settings under Sounds, or replace the file with `profile.earcon_assets.working`.
+- The audio channel has a new server message `work`, and sound settings list the new `working` sound. A client with a closed validator for sound keys must add it.
+
 ## v0.12.0
 
 This release makes the round trip between a call and your agents reliable and much simpler. It removes a lot of machinery and breaks several interfaces on purpose, without a transition period. Read "Before you update" first.

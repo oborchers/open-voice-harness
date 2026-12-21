@@ -420,7 +420,7 @@ export function fakes(queries: string[] = [], motion = false): Fakes {
     } as ConversationSelection;
   };
   const stock = Object.fromEntries(
-    ['dialing', 'ready', 'ended', 'lost', 'restored', 'standby', 'wake'].map((name) => [
+    ['dialing', 'ready', 'ended', 'lost', 'restored', 'standby', 'wake', 'working'].map((name) => [
       name,
       `/earcons/${name}.wav`,
     ]),

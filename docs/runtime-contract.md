@@ -838,6 +838,46 @@ Model and locally supplied WASM bytes are checked against SHA-256 values in
 `apps/web/assets.lock.json` during build. WASM comes from a pinned package. Runtime
 inference uses one WASM thread. `/ASSET-LICENSES.txt` supplies their notices.
 
+### Working tone
+
+During a call, a quiet tone says that work is running. The server sends
+`{"type":"work","active":true}` on the audio channel while the call's conversation
+has one of the following:
+
+- a tool or Model Context Protocol (MCP) call of this voice call in state `running`
+- an agent task in state `running`
+- a remote MCP task that is being dispatched or worked on
+- delegated backend work of the Live model, unless a voice call waits for the caller
+
+Queued, accepted, starting, unknown and input-waiting work does not count, and
+neither does work of another conversation. A repeated `active: true` means that
+new work joined. `active: false` ends the tone. A browser that reconnects
+receives the state again. The message costs no model request.
+
+The browser plays the `working` sound once, waits and repeats it:
+
+| Time since work started or new work joined | Gap between tones |
+| ------------------------------------------ | ----------------- |
+| First tone                                 | after 2 s         |
+| Up to 20 s                                 | 5 s               |
+| 20 s to 60 s                               | 10 s              |
+| 60 s to 3 min                              | 20 s              |
+| After 3 min                                | silent            |
+
+Several pieces of work share one tone. New work starts the short gaps again but
+never postpones a tone that is already due. The tone stays silent while the
+caller or the voice speaks, with sound off, in standby, while the connection is
+lost or recovering and after hang-up. Speech, sound off, a lost connection,
+hang-up and the end of the work cut a sounding tone with a 25 ms fade. After
+speech the browser waits 2 s again. Failures and questions need no tone of their
+own, because the voice announces them.
+
+The tone plays through the same Web Audio context as the other call sounds. On
+iPhone, a second media element could pause the remote voice or change the audio
+session. The tone is far below the call sounds (peak about -32 dBFS) and does not
+enter the output ledger or hearing evidence. Whether an iPhone microphone picks
+it up needs a listening test on the device.
+
 ### Call and connection sounds
 
 The first successful connection plays `ready`. Normal hang-up stops microphone
@@ -847,6 +887,8 @@ with a natural room tail. Start, hang-up, standby and wake last 2.2 seconds. Los
 2.6 seconds. Dialing is a two-second loop with decaying stereo echoes.
 It loads first after the welcome while the call is connecting.
 The other sounds load in the background without delaying call readiness.
+The working tone is a low A in the same voice and room. It is not loudness
+normalized, so it stays quiet. `profile.earcon_assets.working` replaces it.
 The loop stops immediately when the call becomes ready, is cancelled or fails.
 Stopping dialing fades the loop over 25 ms to prevent a click.
 The other sounds have no fade of the reverb tail.
@@ -871,6 +913,7 @@ lost = ""
 | `restored` | Reconnection succeeds          |
 | `standby`  | Standby or silence timeout     |
 | `wake`     | Return from standby            |
+| `working`  | Work runs during a call        |
 
 Relative file paths resolve from the global OVH directory (`~/.ovh` by default),
 so the example reads `~/.ovh/earcons/my-connect.wav`. `~/` expands to the user's
@@ -890,7 +933,7 @@ sounds. To restore a stock sound, use its built-in path, for example
 `ready = "/earcons/ready.wav"` or `ended = "/earcons/ended.wav"`.
 
 The MIT generator is `scripts/generate-earcons.ts`, with its synthesis in
-`scripts/earcon-synthesis.ts`. `bun run generate:earcons` reproduces all seven
+`scripts/earcon-synthesis.ts`. `bun run generate:earcons` reproduces all eight
 committed WAV files with Bun 1.4.5 and FFmpeg 9.0.2. An optional output directory
 allows comparison without replacing them, for example
 `bun run generate:earcons /tmp/ovh-earcons`. The build verifies SHA-256 values

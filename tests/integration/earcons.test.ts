@@ -55,7 +55,7 @@ ended=""
       await fetch(new URL('/v1/settings/earcons', runtime.url))
     ).json()) as EarconSettings;
     expect(Object.keys(settings.stockPreviews).sort()).toEqual(
-      ['dialing', 'ready', 'ended', 'lost', 'restored', 'standby', 'wake'].sort(),
+      ['dialing', 'ready', 'ended', 'lost', 'restored', 'standby', 'wake', 'working'].sort(),
     );
     const response = await fetch(new URL(path!, runtime.url));
     expect(response.status).toBe(200);

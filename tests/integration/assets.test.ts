@@ -108,7 +108,16 @@ test('manifest ships all selected stock WAVs unchanged through the static route'
   try {
     await voiceAssets(root);
     const tones: Uint8Array[] = [];
-    for (const name of ['dialing', 'ready', 'ended', 'lost', 'restored', 'standby', 'wake']) {
+    for (const name of [
+      'dialing',
+      'ready',
+      'ended',
+      'lost',
+      'restored',
+      'standby',
+      'wake',
+      'working',
+    ]) {
       const response = await webAsset(new Request(`http://localhost/earcons/${name}.wav`), root);
       expect(response?.status).toBe(200);
       const bytes = new Uint8Array(await response!.arrayBuffer());
