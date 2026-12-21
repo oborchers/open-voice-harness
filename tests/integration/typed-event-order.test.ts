@@ -40,6 +40,8 @@ test('typed acceptance commits transcript before the audio-sourced message event
     const events = accepted;
     expect(events.map(({ type, refs, source }) => ({ type, refs, source }))).toEqual([
       { type: 'conversation.transcript', refs: [session], source: 'runtime' },
+      // The first message names the conversation in the list.
+      { type: 'conversations.changed', refs: [], source: 'runtime' },
       { type: 'conversation.message', refs: [session], source: 'audio' },
     ]);
     expect(events[0]!.data).toMatchObject({

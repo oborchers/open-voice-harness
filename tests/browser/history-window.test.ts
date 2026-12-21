@@ -142,7 +142,8 @@ async function session(
     const reads: string[] = [];
     page.on('request', (request) => {
       const url = new URL(request.url());
-      if (url.pathname === f.api) reads.push(url.search);
+      // The heading reads the conversation's title with a single entry; that is no history read.
+      if (url.pathname === f.api && url.searchParams.get('limit') !== '1') reads.push(url.search);
     });
     await run(page, f, reads);
   } finally {
