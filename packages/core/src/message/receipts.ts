@@ -95,7 +95,10 @@ export class DeliveryReceipts {
       const resumed = !currentAttempts(view.attempts, view.details).some(
         ({ id }) => id === attempt.id,
       );
-      if (!resumed && !this.messages.terminal(view.message) && !view.details.deferred)
+      // A late receipt never takes back what the model already accepted, else the item repeats.
+      const accepted = this.messages.get(data.messageId).message.state === 'accepted';
+      const keep = state === 'interrupted' && accepted;
+      if (!resumed && !keep && !this.messages.terminal(view.message) && !view.details.deferred)
         this.messages.save(view, state === 'accepted' ? 'accepted' : 'queued');
       if (state === 'accepted' && !resumed && view.details.originId?.startsWith('task_')) {
         const origin = store.record(view.details.originId);

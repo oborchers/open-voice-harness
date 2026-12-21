@@ -129,6 +129,28 @@ test('resuming after a hangup fences the attempt of the earlier call', () => {
   }
 });
 
+test('a late receipt of an earlier provider connection does not reopen an accepted question', () => {
+  const f = messagesFixture();
+  try {
+    claim(f, 'a');
+    const { message } = f.messages.ask({
+      sender: 'worker',
+      question: 'Continue?',
+      idempotency_key: 'late',
+    });
+    const earlier = f.delivery.take('pause')!;
+    // The model took the question on the next provider connection.
+    f.store.connect(f.sessionId, 'provider');
+    f.messages.save(f.messages.get(message.id), 'accepted');
+    f.delivery.settle(earlier.attemptId, { outcome: 'ended' });
+    expect(f.messages.get(message.id).message.state).toBe('accepted');
+    expect(f.messages.get(message.id).attempts).toMatchObject([{ state: 'interrupted' }]);
+    expect(f.delivery.take('pause')).toBeUndefined();
+  } finally {
+    f.close();
+  }
+});
+
 test('a late acceptance of an attempt from before a resume does not mark the message read', () => {
   const f = messagesFixture();
   try {
