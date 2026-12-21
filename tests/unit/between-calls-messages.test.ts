@@ -6,7 +6,7 @@ function start(f: ReturnType<typeof messagesFixture>, token: string) {
   f.store.claimVoice(
     f.sessionId,
     f.store.session(f.sessionId).clientGen,
-    { token, newStart: true },
+    { token, callId: token, newStart: true },
     { hash: (text) => text },
   );
 }

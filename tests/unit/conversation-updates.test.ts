@@ -207,7 +207,12 @@ test('finished work displaces queued and deferred progress when voice checks for
 test('a backend question held over from a previous call stays available on request', () => {
   const f = messagesFixture();
   try {
-    f.store.claimVoice(f.sessionId, 0, { token: 'first', newStart: true }, digest);
+    f.store.claimVoice(
+      f.sessionId,
+      0,
+      { token: 'first', callId: 'call-first', newStart: true },
+      digest,
+    );
     const requestId = parseId('req', f.ids.next('req'));
     const question = 'Which report should I check?';
     f.inputs.add(
@@ -223,7 +228,12 @@ test('a backend question held over from a previous call stays available on reque
       () => Promise.resolve(),
     );
     f.store.voice.endCall(f.sessionId);
-    f.store.claimVoice(f.sessionId, 1, { token: 'second', newStart: true }, digest);
+    f.store.claimVoice(
+      f.sessionId,
+      1,
+      { token: 'second', callId: 'call-second', newStart: true },
+      digest,
+    );
     expect(f.delivery.take('pause')).toBeUndefined();
     expect(
       conversationUpdates(f.messages, f.inputs)({ ...overview, view: 'questions' }),

@@ -9,6 +9,7 @@ export {
   nextCallMessage,
   obsoleteProgress,
   deliverySuppressed,
+  currentAttempts,
 } from './relevance';
 export { acceptRetrievedMessages } from './read';
 export { ModelHistory } from './history';

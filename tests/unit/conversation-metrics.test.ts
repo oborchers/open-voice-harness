@@ -172,7 +172,12 @@ test('a valid resume after process loss retains call identity and excludes the u
         { signal() {}, end() {} },
       );
     const first = guard(store, time, 'first-call');
-    const initial = store.claimVoice(id, 0, { token: 'first-resume' }, digest);
+    const initial = store.claimVoice(
+      id,
+      0,
+      { token: 'first-resume', callId: 'first-call' },
+      digest,
+    );
     first.claim(link, initial.resumed);
     time.advance(40000);
     expect(store.voice.calls.total(id)).toMatchObject({ durationMs: 40000, complete: true });
@@ -189,6 +194,7 @@ test('a valid resume after process loss retains call identity and excludes the u
       initial.session.clientGen,
       {
         token: 'second-resume',
+        callId: 'different-id',
         resumeToken: 'first-resume',
       },
       digest,

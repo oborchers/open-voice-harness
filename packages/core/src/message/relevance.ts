@@ -6,8 +6,8 @@ export function currentCallMessage(
   session: SessionId,
   data: MessageData,
 ) {
-  const generation = store.voice.deliveryGeneration(session);
-  return data.priority === 'silent' || generation <= 1 || data.deliveryCallGen === generation;
+  const { callId, previousCallId } = store.voice.callState(session);
+  return data.priority === 'silent' || previousCallId === '' || (data.callId ?? '') === callId;
 }
 
 /** Only external, spoken messages queued after hangup may enter the next call. */
@@ -16,14 +16,17 @@ export function nextCallMessage(
   session: SessionId,
   data: MessageData,
 ) {
-  if (data.originId || data.priority === 'silent') return false;
-  const generation = store.voice.deliveryGeneration(session);
-  return (
-    data.nextCallGen === generation ||
-    (data.deliveryCallGen === generation &&
-      data.nextCallGen === generation + 1 &&
-      store.voice.messageGeneration(session) === generation)
-  );
+  if (data.originId || data.priority === 'silent' || !data.betweenCalls) return false;
+  const { callId, previousCallId, betweenCalls } = store.voice.callState(session);
+  const created = data.callId ?? '';
+  // The call that was lost resumes, or the call that follows the one the message waited in.
+  return created === previousCallId || (created === callId && !betweenCalls);
+}
+
+/** Attempts that count: those after the caller asked to hear deferred items. */
+export function currentAttempts(attempts: Attempt[], data: Pick<MessageData, 'resumedAfter'>) {
+  const resumed = attempts.findIndex(({ id }) => id === data.resumedAfter);
+  return attempts.slice(resumed + 1);
 }
 
 export function obsoleteProgress(store: MessageRecordPort, message: Message, data: MessageData) {
@@ -38,13 +41,17 @@ export function obsoleteProgress(store: MessageRecordPort, message: Message, dat
 }
 
 /** Respect explicit stops. An accepted or spoken attempt is not repeated in the same call. */
-export function deliverySuppressed(attempts: Attempt[], callGen: number): boolean {
-  const current = attempts.filter(({ data }) => !data.beforeResume);
+export function deliverySuppressed(
+  attempts: Attempt[],
+  data: Pick<MessageData, 'resumedAfter'>,
+  callId: string,
+): boolean {
+  const current = currentAttempts(attempts, data);
   return current.some(
     (attempt, index) =>
       attempt.state === 'accepted' ||
       attempt.data.interruptionReason === 'manual' ||
       (attempt.data.interruptionReason === 'speech' && index < current.length - 1) ||
-      (attempt.data.callGen === callGen && attempt.data.spoken === true),
+      (attempt.data.callId === callId && attempt.data.spoken === true),
   );
 }

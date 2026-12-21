@@ -1463,7 +1463,18 @@ mutations. Future external effects need their own provider correlation and
 reconciliation. It does not make an arbitrary network call transactional.
 
 Each attach increments its connection generation. Old client, provider and backend
-generations fail `Store.accepts`. Playback has its own epoch. The voice relay uses a durable generation claim and hashed resume token.
+generations fail `Store.accepts`. Playback has its own epoch. The voice relay uses a durable claim and hashed resume token.
+
+Three identities separate late signals from current ones. The `callId` names the call. A claim
+without a valid resume token starts a new call, and a valid resume keeps it. A message, a request
+and a delivery attempt record the call they belong to. `providerGen` names the provider connection.
+A receipt from an older connection ends its attempt and changes nothing else. The playback epoch
+names what plays now. A message received after hangup or connection loss also carries
+`betweenCalls`: it may enter the resumed call or the one call that follows, never a later one.
+When the caller resumes deferred items, the message names the last earlier attempt in
+`resumedAfter`. Earlier attempts no longer count, and their late receipts change nothing. There
+are no separate delivery, message or next-call counters. State database version 21 maps the
+stored counters onto call IDs. Data that no known call matches is stale and is never delivered.
 `ClientLease` owns only the current socket after that claim succeeds.
 
 External envelopes are validated and logged before the fake provider receives

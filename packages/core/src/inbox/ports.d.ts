@@ -46,7 +46,7 @@ export interface ProjectInboxStorePort extends ModelInboxReadPort, InboxDetailPo
   putRecord(record: StateRecord): void;
   record(id: string): StateRecord | undefined;
   session(id: SessionId): { folder: string };
-  voice: Pick<VoiceState, 'deliveryGeneration'>;
+  voice: Pick<VoiceState, 'callId'>;
   inbox: Pick<
     InboxRows,
     'notices' | 'questions' | 'outcomes' | 'counts' | 'lastSequence' | 'voiceReply'

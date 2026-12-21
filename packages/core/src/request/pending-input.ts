@@ -68,12 +68,12 @@ export class PendingInputs implements PendingInputPort {
     callback: Entry['callback'],
     agentPermission = false,
     quiet = false,
-    deliveryCallGen = this.ports.store.voice.deliveryGeneration(this.ports.sessionId),
+    callId = this.ports.store.voice.callId(this.ports.sessionId),
   ): void {
     const value = structuredClone(input);
     const entry: Entry = {
       input: value,
-      deliveryCallGen,
+      callId,
       callback,
       cancel: () => {},
       agentPermission,
@@ -117,8 +117,8 @@ export class PendingInputs implements PendingInputPort {
       });
       void callback(answer);
     } else {
-      const callGen = data['deliveryCallGen'];
-      this.register(input, callback, false, quiet, typeof callGen === 'number' ? callGen : 0);
+      const callId = data['callId'];
+      this.register(input, callback, false, quiet, typeof callId === 'string' ? callId : '');
     }
   }
   expireRequest(id: RequestId | undefined): RequestAnswer | undefined {
@@ -355,7 +355,7 @@ export class PendingInputs implements PendingInputPort {
       data: JSON.parse(
         JSON.stringify({
           input: entry.input,
-          deliveryCallGen: entry.deliveryCallGen,
+          callId: entry.callId,
           openedAt: this.openedAt,
           answer: entry.answer ?? null,
           submitted: entry.submitted,

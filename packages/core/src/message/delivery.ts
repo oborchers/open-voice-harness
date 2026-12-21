@@ -20,6 +20,7 @@ import {
   nextCallMessage,
   obsoleteProgress,
   deliverySuppressed,
+  currentAttempts,
 } from './relevance';
 
 /** One durable delivery batch at a time. The model accepts it or the user interrupts it. */
@@ -154,12 +155,11 @@ export class MessageDelivery implements AttentionDelivery {
           this.messages.save(view, 'withdrawn');
           continue;
         }
-        for (const attempt of view.attempts) {
-          if (!attempt.data.beforeResume)
-            store.putRecord({ ...attempt, data: { ...attempt.data, beforeResume: true } });
-        }
         delete view.details.deferred;
-        view.details.deliveryCallGen = store.voice.deliveryGeneration(view.message.sessionId);
+        const earlier = view.attempts.at(-1);
+        if (earlier) view.details.resumedAfter = earlier.id;
+        const { callId } = store.voice.callState(view.message.sessionId);
+        if (callId) view.details.callId = callId;
         this.messages.save(view, 'queued');
         if (!view.details.standalone) count++;
       }
@@ -190,11 +190,10 @@ export class MessageDelivery implements AttentionDelivery {
   private begin(view: MessageView): string {
     const { store, sessionId, ids, clock } = this.messages.ports;
     const attemptId = parseId('att', ids.next('att'));
-    const { clientGen, providerGen, playbackEpoch } = store.session(sessionId);
+    const { providerGen, playbackEpoch } = store.session(sessionId);
     const details: AttemptData = {
       messageId: view.message.id,
-      callGen: store.voice.callGeneration(sessionId),
-      clientGen,
+      callId: store.voice.callId(sessionId),
       providerGen,
       playbackEpoch,
       createdAt: clock.now(),
@@ -210,16 +209,16 @@ export class MessageDelivery implements AttentionDelivery {
     }
     const { store, sessionId } = this.messages.ports;
     if (obsoleteProgress(store, view.message, view.details)) return false;
-    const callGen = store.voice.callGeneration(sessionId);
+    const callId = store.voice.callId(sessionId);
     const toolResult = view.details.originId?.startsWith('call_');
     const mayHaveAnnounced =
       toolResult &&
-      view.attempts.some(({ data }) => !data.beforeResume && (data.accepted || data.spoken));
-    if (mayHaveAnnounced || deliverySuppressed(view.attempts, callGen)) {
-      store.mutate(`delivery:${sessionId}`, `${view.message.id}:${callGen}`, '', () => {
+      currentAttempts(view.attempts, view.details).some(({ data }) => data.accepted || data.spoken);
+    if (mayHaveAnnounced || deliverySuppressed(view.attempts, view.details, callId)) {
+      store.mutate(`delivery:${sessionId}`, `${view.message.id}:${callId}`, '', () => {
         store.recordEvent(sessionId, 'delivery.suppressed', {
           messageId: view.message.id,
-          callGen,
+          callId,
           reason: 'previous_attempt',
           attempts: view.attempts.length,
         });
@@ -238,11 +237,11 @@ export class MessageDelivery implements AttentionDelivery {
   }
   private materialize(): void {
     const { store, sessionId } = this.messages.ports;
-    const generation = store.voice.deliveryGeneration(sessionId);
+    const { callId, previousCallId } = store.voice.callState(sessionId);
     for (const record of store.openRequests(sessionId)) {
       if (askMessageForRequest(store, record)) continue;
-      const { input: rawInput, deliveryCallGen } = jsonObject(record.data);
-      if (generation > 1 && deliveryCallGen !== generation) continue;
+      const { input: rawInput, callId: requestCallId } = jsonObject(record.data);
+      if (previousCallId !== '' && (requestCallId ?? '') !== callId) continue;
       let input;
       try {
         input = parsePendingInput(rawInput);
@@ -260,7 +259,11 @@ export class MessageDelivery implements AttentionDelivery {
     const started = store.voice.transcriptStart(sessionId);
     for (const record of store.pendingNotices(sessionId)) {
       const updatedAt = record.data['updatedAt'] ?? record.data.finishedAt;
-      if (generation > 1 && started && (typeof updatedAt !== 'string' || updatedAt <= started.time))
+      if (
+        previousCallId !== '' &&
+        started &&
+        (typeof updatedAt !== 'string' || updatedAt <= started.time)
+      )
         continue;
       this.messages.announcement(record.id, 'agent', JSON.stringify(record), {
         kind: 'task_notice',

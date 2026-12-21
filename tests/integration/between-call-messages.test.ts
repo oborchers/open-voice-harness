@@ -81,7 +81,7 @@ test('between-call notices and exact questions wait for their own conversation w
   const first = await f.send('ask', 'first-question');
   const second = await f.send('ask', 'second-question');
   expect(f.runtime.store.voice.since(f.session)).toBeUndefined();
-  expect(f.runtime.store.voice.callGeneration(f.session)).toBe(1);
+  expect(f.runtime.store.voice.callState(f.session).betweenCalls).toBe(true);
   expect(f.runtime.store.session(f.session).providerGen).toBe(1);
   expect(f.received()).toHaveLength(0);
   expect(f.runtime.store.snapshot(f.session).tasks).toHaveLength(0);
@@ -171,8 +171,8 @@ for (const kind of ['notify', 'ask'] as const) {
           f.runtime.store.session(f.session).state === (expiredGrace ? 'detached' : 'client_away'),
       );
       const view = await f.send(kind, 'after-network-loss');
-      expect(view.details).toMatchObject({ deliveryCallGen: 1, nextCallGen: 2 });
-      expect(f.runtime.store.voice.callGeneration(f.session)).toBe(1);
+      const callId = f.runtime.store.voice.callId(f.session);
+      expect(view.details).toMatchObject({ callId, betweenCalls: true });
       const next = await client(f.runtime.url, cleanup);
       expect(next.welcome?.resumed).toBe(false);
       await f.delivered(view);
@@ -192,7 +192,7 @@ test('resuming the same call does not repeat between-call notices or questions',
   const call = await client(f.runtime.url, cleanup);
   await f.delivered(notify);
   await f.delivered(ask);
-  const generation = f.runtime.store.voice.deliveryGeneration(f.session);
+  const callId = f.runtime.store.voice.callId(f.session);
   call.ws.close();
   await call.closed;
   await until(() => f.runtime.store.session(f.session).state === 'client_away');
@@ -202,7 +202,7 @@ test('resuming the same call does not repeat between-call notices or questions',
     resumeToken: call.welcome!.resumeToken!,
   });
   expect(resumed.welcome?.resumed).toBe(true);
-  expect(f.runtime.store.voice.deliveryGeneration(f.session)).toBe(generation);
+  expect(f.runtime.store.voice.callId(f.session)).toBe(callId);
   await Bun.sleep(850);
   expect(f.received()).toHaveLength(2);
   for (const view of [notify, ask])
@@ -219,7 +219,8 @@ for (const kind of ['notify', 'ask'] as const) {
     await call.closed;
     await until(() => f.runtime.store.session(f.session).state === 'client_away');
     const view = await f.send(kind, 'during-short-network-loss');
-    expect(view.details).toMatchObject({ deliveryCallGen: 1, nextCallGen: 2 });
+    const callId = f.runtime.store.voice.callId(f.session);
+    expect(view.details).toMatchObject({ callId, betweenCalls: true });
     expect(view.details.standalone).toBe(true);
     expect(f.received()).toHaveLength(0);
     const resumed = await client(f.runtime.url, cleanup, {
@@ -228,7 +229,7 @@ for (const kind of ['notify', 'ask'] as const) {
       resumeToken: call.welcome!.resumeToken!,
     });
     expect(resumed.welcome?.resumed).toBe(true);
-    expect(f.runtime.store.voice.deliveryGeneration(f.session)).toBe(1);
+    expect(f.runtime.store.voice.callId(f.session)).toBe(callId);
     await f.delivered(view);
     expect(f.runtime.store.deliveryAttempts(f.session, view.message.id)).toHaveLength(1);
     await f.finish(resumed);
