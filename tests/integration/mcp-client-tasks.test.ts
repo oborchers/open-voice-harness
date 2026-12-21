@@ -135,6 +135,19 @@ function delivered(runtime: App['runtime'], id: SessionId) {
   return deferred.promise;
 }
 
+test('a receipt with _meta.announcement is confirmed and one with _meta.ansage is not', async () => {
+  for (const [acknowledgementKey, expected] of [
+    ['announcement', true],
+    ['ansage', false],
+  ] as const) {
+    const app = setup({ acknowledgementKey });
+    const { receipt } = await ask(app);
+    expect(receipt).toMatchObject({ status: 'succeeded', result: { taskId } });
+    const { result } = receipt as { result: { acknowledgement?: string } };
+    expect(result.acknowledgement).toBe(expected ? acknowledgement : undefined);
+  }
+});
+
 for (const restart of [false, true]) {
   test(`MCP task replies exactly once in the original conversation after ${restart ? 'restart' : 'hangup'}`, async () => {
     const app = setup();
@@ -382,7 +395,7 @@ test.each([
       id: taskId,
       name: 'research',
       answer,
-      ansage: acknowledgement,
+      announcement: acknowledgement,
       done: true,
     }),
   },

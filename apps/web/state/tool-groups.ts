@@ -54,7 +54,6 @@ const descriptions: ReadonlyMap<string, Forms> = new Map([
   ['mcp_list', ['List MCP servers', 'Listing MCP servers', 'Listed MCP servers']],
   ['skills_list', ['List skills', 'Listing skills', 'Listed skills']],
   ['agent_list', ['List agents', 'Listing agents', 'Listed agents']],
-  ['ask_session', ['Ask', 'Asking', 'Asked']],
   ['skill_load', ['Load', 'Loading', 'Loaded']],
   ['agent_submit', ['Assign a task to', 'Assigning a task to', 'Assigned a task to']],
   ['agent_steer', ['Send instructions to', 'Sending instructions to', 'Sent instructions to']],
@@ -86,8 +85,6 @@ export function toolDescription(event: ToolEvent, detail: string): string {
 function toolDescriptionWithArgument(event: ToolEvent, detail: string, action: string): string {
   const args = argumentsOf(detail);
   switch (event.tool) {
-    case 'ask_session':
-      return `${action} ${identifier(args['name']) || 'a session'} for a reply`;
     case 'skill_load': {
       const skill = identifier(args['name']);
       return `${action} ${skill ? `skill ${skill}` : 'a skill'}`;

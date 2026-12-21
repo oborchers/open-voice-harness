@@ -64,6 +64,14 @@ and reports it in the runtime log and `ovh doctor`. The runtime drops the old
 question table. Previously delivered answers remain in the conversation. Send any
 unanswered questions again through Tasks.
 
+## Announce a task receipt
+
+A task receipt can carry a short spoken acknowledgement in `_meta.announcement`.
+Any MCP server can set it, for example `{ "_meta": { "announcement": "Question sent." } }`.
+Open Voice Harness passes a string value to the voice model as `acknowledgement`
+in the function result. Other values are ignored. The key replaces `_meta.ansage`,
+which Open Voice Harness no longer reads.
+
 ## Correlate a tool call with the other side's observation
 
 Set `diagnostic_context = true` in the receiving server's table in `mcp.toml`
@@ -143,7 +151,7 @@ For example, an integration with two question tools can declare:
 [servers.sessions]
 transport = "http"
 url = "http://localhost:3000/mcp"
-idempotency_keys = { ask_session = "request_id", ask_chief = "request_id" }
+idempotency_keys = { forward_question = "request_id", forward_priority_question = "request_id" }
 ```
 
 A different tool can use its own argument, for example

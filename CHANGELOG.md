@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+**Breaking change:** a task receipt now carries its spoken acknowledgement in `_meta.announcement`. Open Voice Harness no longer reads `_meta.ansage`, and there is no transition period. A server that set `ansage` must set `announcement`. See [MCP clients](docs/mcp-clients.md#announce-a-task-receipt).
+
+- The default session instructions and the agent tool descriptions no longer name specific tools or sessions. The tool list in the web interface labels a forwarding tool by its display name or its tool name instead of a built-in label.
+
 A result from a task that you started in the running call now reaches the voice model at once, and a silent model can no longer hold back every later message.
 
 - The model does not have to poll for a status. When a task such as `ask_chief` finishes, its full text enters the model's context straight away as a tool result. The model speaks it at the next fitting moment without being asked.

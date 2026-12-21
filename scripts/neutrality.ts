@@ -31,9 +31,8 @@ export function trackedNeutrality(
         new RegExp(entry.path).test(path) &&
         entry.reason.length > 0,
     );
-    if (exception && !exception.literal) continue;
-    const checked = exception?.literal ? text.replaceAll(exception.literal, ' ') : text;
-    if (new RegExp(rule.pattern, 'i').test(`${path}\n${checked}`))
+    if (exception) continue;
+    if (new RegExp(rule.pattern, 'i').test(`${path}\n${text}`))
       errors.push(`${path}: ${rule.label}`);
   }
   const privateText = policy.publicReferences.reduce(

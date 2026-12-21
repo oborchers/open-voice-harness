@@ -1793,7 +1793,7 @@ is automatically repeated. The repository includes an example mapping, not an
 executable wrapper. A user-provided wrapper may return its verified ID.
 Status returns a canonical `state`. Result returns `output`. Invalid responses
 or timeouts produce `unknown`. No mapping expression language is evaluated.
-`examples/herdr/profile.toml` illustrates an application-specific mapping to a
+`examples/external-sessions/profile.toml` illustrates an application-specific mapping to a
 user-provided MCP wrapper, without bundling or controlling any real session.
 `POST /v1/agents/events` accepts canonical `AgentEvent` with `Idempotency-Key`.
 The bearer sender must match the configured sender. On unauthenticated loopback,
@@ -2428,7 +2428,7 @@ advertised extensions. Servers using older revisions retain the classic
 `io.modelcontextprotocol/tasks` in its per-request capabilities. Both the direct
 and generic MCP tools accept an immediate result or a task receipt. The voice
 model gets the receipt as its function result, including the acknowledgement
-from `_meta.ansage` when supplied.
+from `_meta.announcement` when supplied. See [MCP clients](mcp-clients.md#announce-a-task-receipt).
 
 The tool journal records the task ID, server, account and original conversation.
 Hanging up leaves an acknowledged task open. On startup, a due poll checks

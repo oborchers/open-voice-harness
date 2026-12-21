@@ -325,7 +325,7 @@ test('voice reads real task state, steers once, and cancels only after target re
       expect(instructions).toContain('nicht zusätzlich selbst im Web');
       expect(instructions).toContain('Nutzerantwort');
       expect(instructions).toContain(
-        'If ask_session or ask_chief fails, state the failure and wait.',
+        'If a tool that forwards a question to another session fails, state the failure and wait.',
       );
       expect(instructions).toContain('local agents (kind local_agent), not sessions');
     }
