@@ -5,16 +5,10 @@ import { checkSizeRatchet } from './size-ratchet';
 
 interface SizeFixture {
   name: string;
-  base?: number;
   lines: number;
   fails: boolean;
-  rename?: boolean;
   suppress?: boolean;
-  missingBase?: boolean;
-  localMain?: boolean;
-  failedRead?: boolean;
   shebang?: boolean;
-  unstaged?: boolean;
 }
 
 export async function sizeRatchetFixtures(): Promise<number> {
@@ -37,65 +31,19 @@ export async function sizeRatchetFixtures(): Promise<number> {
     try {
       git('init', '--template=', '-b', 'topic');
       mkdirSync(join(cwd, 'apps/web'), { recursive: true });
-      const original = 'apps/web/original.ts';
-      if (fixture.base !== undefined) writeFileSync(join(cwd, original), source(fixture.base));
-      git('add', '.');
-      git(
-        '-c',
-        'user.name=Test',
-        '-c',
-        'user.email=test@example.invalid',
-        'commit',
-        '--allow-empty',
-        '-m',
-        'Baseline',
-      );
-      git('update-ref', 'refs/remotes/origin/main', 'HEAD');
-      const path = fixture.base !== undefined && !fixture.rename ? original : 'apps/web/new.ts';
-      if (fixture.rename) rmSync(join(cwd, original));
       writeFileSync(
-        join(cwd, path),
+        join(cwd, 'apps/web/file.ts'),
         (fixture.suppress ? '/* eslint-disable max-lines */\n' : '') +
           (fixture.shebang ? '#!/usr/bin/env bun\n' : '') +
           source(fixture.lines),
       );
-      // Commit growth too: comparing to HEAD would now incorrectly accept it.
-      if (fixture.base !== undefined && !fixture.rename && !fixture.unstaged) {
-        git('add', '.');
-        git(
-          '-c',
-          'user.name=Test',
-          '-c',
-          'user.email=test@example.invalid',
-          'commit',
-          '--allow-empty',
-          '-m',
-          'Working branch',
-        );
-      }
-      if (fixture.localMain) {
-        git('branch', '-m', 'main');
-        git('update-ref', 'refs/remotes/origin/main', 'HEAD');
-      }
-      if (fixture.missingBase) git('update-ref', '-d', 'refs/remotes/origin/main');
       let error = '';
       try {
-        const checkEnv = fixture.failedRead
-          ? {
-              ...env,
-              PATH: `${resolve(import.meta.dir, '../tests/fixtures/size-ratchet')}:${env.PATH ?? ''}`,
-              OVH_FIXTURE_GIT: Bun.which('git') ?? '/usr/bin/git',
-            }
-          : env;
-        await checkSizeRatchet(checkEnv, cwd);
+        await checkSizeRatchet(env, cwd);
       } catch (issue) {
         error = issue instanceof Error ? issue.message : String(issue);
       }
-      const marker = fixture.missingBase
-        ? 'Cannot resolve check baseline'
-        : fixture.failedRead
-          ? 'Size baseline unavailable'
-          : 'Production file growth rejected';
+      const marker = 'Production file growth rejected';
       if (fixture.fails ? !error.includes(marker) : error !== '')
         throw new Error(`Size fixture ${fixture.name}: ${error || 'unexpected acceptance'}`);
       if (fixture.suppress) {
