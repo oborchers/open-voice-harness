@@ -1271,7 +1271,9 @@ for every entry. Both lists are empty for `none: true`. The route returns 404
 when the session or its proof cannot be found.
 
 The outbound MCP metadata includes `sinceSequence`, the global transcript
-sequence of the last model contribution from an earlier response or round.
+sequence of the model contribution just before the user's last turn. Words
+the model speaks after that turn, before it calls the tool, do not end it. A
+turn the model answered after a tool result is no longer open.
 Verify that every cited entry follows that sequence when it is set and that
 the entry's timestamp is at or before the UTC `requestedAt` of the associated
 `callId`. The `since` timestamp remains available for compatibility. See

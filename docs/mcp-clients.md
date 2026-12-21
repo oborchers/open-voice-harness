@@ -82,8 +82,8 @@ conversation. The key is sent only with `diagnostic_context = true`.
 `tools/call` also carries one more key. It is a list of references, never file
 content:
 
-| Key                                                  | Value                                                                                                                                                                                  |
-| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Key                                                  | Value                                                                                                                                                                                                                                       |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `io.github.oborchers.open-voice-harness/attachments` | The attachments the user sent during the current voice call, or since the last model answer outside a voice call, oldest first, at most 10. Each entry is `{id, name, mediaType, size, path}`. The name is cut to its first 200 characters. |
 
 Screenshots sent during a call stay eligible for later requests in that call,
@@ -155,11 +155,23 @@ Set `transcript_proof = true` in the receiving server's table in `mcp.toml` to
 receive `params._meta["ovh/userTranscript"]` on calls from the conversation model.
 The switch defaults to off for every server. The proof carries the session ID,
 the Open Voice Harness `call_` ID, and the UTC request time (`requestedAt`).
-The lower bound (`sinceSequence`) is the latest model transcript contribution
-from an earlier response or round. A preamble in the same response does not
-move the lower bound. Before the first such contribution in a call, the
-sequence is null and the window starts at the beginning of that call.
-`since` continues to carry the timestamp of the lower bound.
+The proof covers the user's last turn. A turn is the user words since the last
+model contribution before them, so it includes words the user added after
+an interruption. Speech the model adds after the turn, such as "I will pass
+that on", does not end the turn. The model often says this in its own response
+before it calls the tool. Older turns that the model already answered stay out.
+Several calls of one round carry the same words.
+
+The lower bound (`sinceSequence`) is the model contribution just before
+that turn. A preamble in the same response does not move it. Before the first
+such contribution in a call, the sequence is null and the window starts at
+the beginning of that call. `since` continues to carry the timestamp of the
+lower bound.
+
+A turn counts as answered when the model has spoken after a tool result that
+followed it. A later call then carries `none: true` until the user speaks
+again. The proof never claims more than the user said. The receiver can see
+how old the words are from their times and `requestedAt`.
 
 The proof contains the original user entries (`id`, `sequence`, `time`,
 `text`). Every entry's time is at or before `requestedAt`. Tools invoked by

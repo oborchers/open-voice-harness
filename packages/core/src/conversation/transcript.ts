@@ -22,6 +22,9 @@ interface Row {
 }
 const transcriptReference = `CAST(sequence AS TEXT) AS id,sequence,json_extract(value,'$.time') AS time`;
 const modelTranscript = "json_extract(value,'$.role')='assistant'";
+const otherResponse = `NOT (json_extract(model.value,'$.providerGen') IS ?
+  AND coalesce(json_extract(model.value,'$.responseId'),'') IN (SELECT value FROM json_each(?)))`;
+const userText = "json_extract(value,'$.role')='user' AND json_extract(value,'$.text')<>''";
 const inlineTextBytes = 4096;
 
 export interface TranscriptWindow {
@@ -29,6 +32,29 @@ export interface TranscriptWindow {
   through?: number;
   typedOnly?: boolean;
   response?: { providerGen: number; responseId?: string; toolRoundId?: string };
+}
+function responseParameters(response: TranscriptWindow['response']): [number | null, string] {
+  const ids = [response?.responseId, response?.toolRoundId].filter(Boolean);
+  return [response?.providerGen ?? null, JSON.stringify(ids)];
+}
+function packProof(
+  proof: Pick<PendingTranscriptProof, 'sessionId' | 'since' | 'sinceSequence' | 'requestedAt'>,
+  entries: TranscriptProofEntry[],
+): PendingTranscriptProof {
+  const first = entries[0];
+  if (
+    first &&
+    (entries.length > transcriptVerificationLimit ||
+      entries.some(({ text }) => new TextEncoder().encode(text).length > inlineTextBytes))
+  )
+    return {
+      ...proof,
+      entries: [],
+      overflow: true,
+      none: false,
+      references: [reference(first), ...entries.slice(1).map(reference)],
+    };
+  return { ...proof, entries, none: entries.length === 0 };
 }
 function reference({ id, sequence }: TranscriptProofEntry) {
   return { id, sequence };
@@ -61,47 +87,94 @@ export class Transcript {
     const { start, through = Number.MAX_SAFE_INTEGER, typedOnly } = options;
     const requestedAt = this.clock.now();
     const firstSequence = start?.sequence ?? 0;
-    const previous = this.previousModelContribution(id, firstSequence, through, options.response);
+    const origin = typedOnly ? 'typed' : 'voice';
+    // The window ends at the user's last words. A bridge the model spoke after them does not move
+    // it. Once the model has spoken after a tool result, that turn is answered and nothing is left.
+    const last = this.openTurn(
+      id,
+      { after: firstSequence, through, origin, requestedAt },
+      options.response,
+    );
+    const previous = this.previousModelContribution(
+      id,
+      firstSequence,
+      last ?? through,
+      options.response,
+    );
     const boundary = previous ?? start;
-    const entries = this.db
+    const entries =
+      last === null
+        ? []
+        : this.userEntries(id, boundary?.sequence ?? firstSequence, last, origin, requestedAt);
+    return packProof(
+      {
+        sessionId: id,
+        since: boundary?.time ?? this.createdAt(id),
+        sinceSequence: previous?.sequence ?? null,
+        requestedAt,
+      },
+      entries,
+    );
+  }
+  private userEntries(
+    id: SessionId,
+    after: number,
+    through: number,
+    origin: 'typed' | 'voice',
+    requestedAt: string,
+  ): TranscriptProofEntry[] {
+    return this.db
       .query(
         `SELECT ${transcriptReference},json_extract(value,'$.text') AS text FROM transcript
-         WHERE session_id=? AND sequence>? AND sequence<=? AND json_extract(value,'$.role')='user'
+         WHERE session_id=? AND sequence>? AND sequence<=? AND ${userText}
          AND json_extract(value,'$.origin') IN ('typed',?) AND json_extract(value,'$.time')<=?
-         AND json_extract(value,'$.text')<>''
          ORDER BY sequence`,
       )
-      .all(
-        id,
-        boundary?.sequence ?? firstSequence,
-        through,
-        typedOnly ? 'typed' : 'voice',
-        requestedAt,
-      ) as TranscriptProofEntry[];
-    const proof = {
-      sessionId: id,
-      since: boundary?.time ?? this.createdAt(id),
-      sinceSequence: previous?.sequence ?? null,
-      requestedAt,
-    };
-    const first = entries[0];
-    if (
-      first &&
-      (entries.length > transcriptVerificationLimit ||
-        entries.some(({ text }) => new TextEncoder().encode(text).length > inlineTextBytes))
-    )
-      return {
-        ...proof,
-        entries: [],
-        overflow: true,
-        none: false,
-        references: [reference(first), ...entries.slice(1).map(reference)],
-      };
-    return {
-      ...proof,
-      entries,
-      none: entries.length === 0,
-    };
+      .all(id, after, through, origin, requestedAt) as TranscriptProofEntry[];
+  }
+  private openTurn(
+    id: SessionId,
+    bounds: { after: number; through: number; origin: 'typed' | 'voice'; requestedAt: string },
+    response: TranscriptWindow['response'],
+  ): number | null {
+    const { after, through, origin, requestedAt } = bounds;
+    const found = this.lastUserSequence(id, after, through, origin, requestedAt);
+    return found !== null && !this.answered(id, found, through, response) ? found : null;
+  }
+  private lastUserSequence(
+    id: SessionId,
+    after: number,
+    through: number,
+    origin: 'typed' | 'voice',
+    requestedAt: string,
+  ): number | null {
+    const row = this.db
+      .query(
+        `SELECT sequence FROM transcript
+         WHERE session_id=? AND sequence>? AND sequence<=? AND ${userText}
+         AND json_extract(value,'$.origin') IN ('typed',?) AND json_extract(value,'$.time')<=?
+         ORDER BY sequence DESC LIMIT 1`,
+      )
+      .get(id, after, through, origin, requestedAt) as { sequence: number } | null;
+    return row?.sequence ?? null;
+  }
+  /** True when the model spoke, in another response, after a tool result that followed these user words. */
+  private answered(
+    id: SessionId,
+    user: number,
+    through: number,
+    response: TranscriptWindow['response'],
+  ): boolean {
+    return !!this.db
+      .query(
+        `SELECT 1 FROM transcript model
+         WHERE model.session_id=? AND model.sequence>? AND model.sequence<=?
+         AND json_extract(model.value,'$.role')='assistant' AND ${otherResponse}
+         AND EXISTS (SELECT 1 FROM transcript result WHERE result.session_id=model.session_id
+          AND result.sequence>? AND result.sequence<model.sequence
+          AND json_extract(result.value,'$.toolEvent.kind')='tool_result') LIMIT 1`,
+      )
+      .get(id, user, through, ...responseParameters(response), user);
   }
   private previousModelContribution(
     id: SessionId,
@@ -109,16 +182,14 @@ export class Transcript {
     through: number,
     response: TranscriptWindow['response'],
   ): { sequence: number; time: string } | null {
-    const responseIds = [response?.responseId, response?.toolRoundId].filter(Boolean);
     return this.db
       .query(
-        `SELECT sequence,json_extract(value,'$.time') AS time FROM transcript
+        `SELECT sequence,json_extract(value,'$.time') AS time FROM transcript model
          WHERE session_id=? AND sequence>? AND sequence<=? AND ${modelTranscript}
-         AND NOT (json_extract(value,'$.providerGen') IS ?
-          AND coalesce(json_extract(value,'$.responseId'),'') IN (SELECT value FROM json_each(?)))
+         AND ${otherResponse}
          ORDER BY sequence DESC LIMIT 1`,
       )
-      .get(id, after, through, response?.providerGen ?? null, JSON.stringify(responseIds)) as {
+      .get(id, after, through, ...responseParameters(response)) as {
       sequence: number;
       time: string;
     } | null;
