@@ -339,6 +339,25 @@ test('a notice waits while the caller speaks and two notices in a row are each a
   expect(spoken(f, 'Build second')).toHaveLength(1);
 });
 
+test('a notice with priority now still waits while the model speaks and never stops the playback', async () => {
+  const f = await roundtrip();
+  const send = notifier(f);
+  const response = { id: 'voice_live' };
+  f.peer.event({ type: 'response.created', response });
+  f.peer.receive({ type: 'session.output_audio.delta', delta: btoa('4\x12'.repeat(480)) });
+  f.playing(true);
+  await f.settle(100);
+  expect((await send('urgent', { priority: 'now' })).status).toBe(200);
+  await f.settle(100);
+  expect(spoken(f, 'Build urgent')).toHaveLength(0);
+  expect(f.sent('session.clear')).toHaveLength(0);
+  f.peer.event({ type: 'response.completed', response });
+  f.playing(false);
+  await f.settle(100);
+  await f.pause();
+  expect(spoken(f, 'Build urgent')).toHaveLength(1);
+});
+
 test('an expired or replaced notice is never announced', async () => {
   const f = await roundtrip();
   const send = notifier(f);

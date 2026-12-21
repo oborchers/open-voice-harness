@@ -160,7 +160,8 @@ export class Messages {
       (!result.details.standalone ||
         liveCallNotice(this.ports.store, this.ports.sessionId, result.details))
     )
-      this.ports.attention.ready(result.details.priority);
+      // A standalone notice never interrupts: even priority now waits for the pause.
+      this.ports.attention.ready(result.details.standalone ? 'pause' : result.details.priority);
     return result;
   }
   private replaceNotice(key: string, principal: string, taskId: TaskId | undefined, at: string) {

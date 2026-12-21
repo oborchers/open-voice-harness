@@ -232,7 +232,7 @@ the selected conversation.
 Receiving a message stores it for the user. It does not start a call
 or request model output. A standalone spoken notice (`notify` without a task, priority
 `pause` or `now`) that reaches a conversation while its call is live is announced by
-itself at the next pause, in one short announcement that names the sender. The caller does not
+itself at the next pause, also with priority `now`, in one short announcement that names the sender. The caller does not
 have to ask for it, and `only_if_active` is not required. The announcement waits for the
 caller's speech and for the model's own turn to end, and it never interrupts either. Each
 notice is announced once per call. A notice that was superseded by its `key`, withdrawn
@@ -246,8 +246,8 @@ default. Set
 `betweenCallMessagesSpoken = false` in `[profile.live.adapters.<adapter>]` or
 through the existing Live settings API to keep the on-request behavior.
 The setting defaults to true and is read at delivery time from the profile selected for the call.
-Messages received before the first call, and standalone questions, still wait for an
-explicit lookup or `message_resume`. Silent notices
+Messages received before the first call, and standalone questions received during a
+call, still wait for an explicit lookup or `message_resume`. Silent notices
 never become spoken because of this setting. Delivering an unrelated update
 does not offer those items. A notice has no answer. A question can be answered through its exact open request, and
 the authenticated originating client can obtain that answer by the existing
