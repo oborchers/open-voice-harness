@@ -1,3 +1,4 @@
+import { statusArgs } from '../fixtures/tool-args';
 import { expect, test } from 'bun:test';
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -700,13 +701,7 @@ async function useSelectedAgent(page: Page, app: SetupRuntime, original: Convers
   await endCall(page);
   await page.reload();
   expect(app.runtime.messages.ports.sessionId).toBe(conversation);
-  const retrieved = await app.runtime.tools.invoke('status', {
-    id: taskId,
-    view: null,
-    offset: null,
-    length: null,
-    topic: null,
-  });
+  const retrieved = await app.runtime.tools.invoke('status', statusArgs(taskId));
   expect(JSON.parse(retrieved.text)).toMatchObject({ result: { output: fixtureText } });
   expect(app.agent.methods.filter((method) => method === 'session/prompt')).toEqual([
     'session/prompt',
