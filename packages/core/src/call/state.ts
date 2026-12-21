@@ -3,8 +3,8 @@ import { ConversationCalls } from './calls';
 
 interface VoiceData {
   token: string;
-  callGen: number;
-  deliveryGen: number;
+  callId: string;
+  previousCallId: string;
   awayAt: number | null;
   spentMs: number;
   openAt: number | null;
@@ -16,6 +16,8 @@ interface VoiceData {
 }
 export interface VoiceClaim {
   token: string;
+  /** Becomes the call ID when this claim starts a new call. A resume keeps the current one. */
+  callId: string;
   resumeToken?: string;
   newStart?: boolean;
   resumeOnly?: boolean;
@@ -96,9 +98,8 @@ export class VoiceState {
       spentMs: 0,
       openAt: null,
       ...data,
-      callGen: data?.callGen ?? 0,
-      deliveryGen:
-        data?.deliveryGen ?? Math.max(data?.callGen ?? 0, Number(!!data?.transcriptStart)),
+      callId: data?.callId ?? '',
+      previousCallId: data?.previousCallId ?? '',
       providerOpens: data?.providerOpens ?? 0,
       lastOpenAt: data?.lastOpenAt ?? null,
       idleOpens: data?.idleOpens ?? [],
@@ -120,8 +121,10 @@ export class VoiceState {
     data.token = digest.hash(input.token);
     data.awayAt = null;
     if (!resumed || !data.transcriptStart) data.transcriptStart = this.transcriptBoundary(id);
-    if (!resumed) data.deliveryGen++;
-    if (input.newStart && input.resumeToken === undefined) data.callGen++;
+    if (!resumed) {
+      data.previousCallId = data.callId;
+      data.callId = input.callId;
+    }
     if (input.newStart) {
       data.spentMs = 0;
       data.openAt = null;
@@ -134,16 +137,17 @@ export class VoiceState {
   transcriptStart(id: SessionId): VoiceData['transcriptStart'] {
     return this.read(id).transcriptStart;
   }
-  callGeneration(id: SessionId): number {
-    return this.read(id).callGen;
+  /** The current call, or the last one after hangup. Empty before the first call. */
+  callId(id: SessionId): string {
+    return this.read(id).callId;
   }
-  deliveryGeneration(id: SessionId): number {
-    return this.read(id).deliveryGen;
-  }
-  /** Messages after hangup or connection loss may enter the next fresh call. */
-  messageGeneration(id: SessionId): number {
-    const data = this.read(id);
-    return data.deliveryGen + Number(data.deliveryGen > 0 && (!data.token || data.awayAt !== null));
+  /**
+   * The call that messages belong to. `previousCallId` is empty during the first call.
+   * `betweenCalls` is true after hangup or connection loss: such messages may enter the next call.
+   */
+  callState(id: SessionId) {
+    const { callId, previousCallId, token, awayAt } = this.read(id);
+    return { callId, previousCallId, betweenCalls: callId !== '' && (!token || awayAt !== null) };
   }
   private transcriptBoundary(id: SessionId) {
     const { sequence } = this.db

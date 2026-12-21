@@ -102,7 +102,7 @@ export class AudioChannel {
   claimVoice(
     link: ClientLink,
     expected: number,
-    control: Extract<AudioControl, { type: 'hello' }> & { token: string },
+    control: Extract<AudioControl, { type: 'hello' }> & { token: string; callId: string },
     digest: Digest,
   ) {
     const { store, sessionId } = this.options;

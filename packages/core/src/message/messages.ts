@@ -28,6 +28,7 @@ import {
 import { jsonObject } from '../json';
 import { noticeValidity } from './validity';
 import { MessageCreation } from './creation';
+import { currentAttempts } from './relevance';
 import { messageScope } from './identity';
 
 const jsonValue = (value: unknown): JsonValue => JSON.parse(JSON.stringify(value)) as JsonValue;
@@ -198,7 +199,6 @@ export class Messages {
       TranscriptInput,
       'kind' | 'text' | 'requestId' | 'taskId' | 'toolEvent' | 'toolDelivery'
     >,
-    deliveryCallGen = this.ports.store.voice.deliveryGeneration(this.ports.sessionId),
   ): void {
     if (this.ports.store.hasAnnouncement(this.ports.sessionId, originId, text)) return;
     this.creation.create(
@@ -209,7 +209,6 @@ export class Messages {
         priority: 'pause',
         text,
         originId,
-        deliveryCallGen,
         createdAt: this.ports.clock.now(),
       },
       undefined,
@@ -302,7 +301,7 @@ export class Messages {
     else if (delivered) this.save(view, 'accepted');
     else if (
       pending.length ||
-      view.attempts.some(({ data }) => data.spoken && !data.beforeResume)
+      currentAttempts(view.attempts, view.details).some(({ data }) => data.spoken)
     ) {
       view.details.callEnded = true;
       this.save(view, 'queued');

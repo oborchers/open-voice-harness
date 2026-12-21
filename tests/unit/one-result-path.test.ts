@@ -23,7 +23,7 @@ function setup() {
   const claim = () =>
     f.store.voice.claim(
       f.sessionId,
-      { token: 'call', newStart: true },
+      { token: 'call', callId: 'call-call', newStart: true },
       { hash: (value: string) => value },
     );
   let sequence = 0;

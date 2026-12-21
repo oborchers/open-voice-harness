@@ -164,8 +164,7 @@ function handedOffDelivery(f: ReturnType<typeof fixture>, { message }: MessageVi
     state: 'interrupted',
     data: {
       messageId: message.id,
-      callGen: 1,
-      clientGen: 1,
+      callId: 'call-1',
       providerGen: 1,
       playbackEpoch: 0,
       createdAt: clock.now(),
@@ -390,8 +389,7 @@ test('reading task notices distinguishes model acceptance from playback and reta
       state,
       data: {
         messageId: view.message.id,
-        callGen: 1,
-        clientGen: 1,
+        callId: 'call-1',
         providerGen: 1,
         playbackEpoch: 0,
         createdAt: clock.now(),

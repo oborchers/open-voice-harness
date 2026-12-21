@@ -112,7 +112,8 @@ export class CallGuard {
     if (recovered) return { ...recovered, state: 'recovered' };
     // A replacement without a valid resume token must not inherit the previous hangup action.
     if (previous) calls.finish(sessionId, previous.id, now);
-    const id = this.options.token();
+    // A claim without a valid resume token has already started the call the store names.
+    const id = (!resumed && store.voice.callId(sessionId)) || this.options.token();
     calls.start(sessionId, id, now);
     return { id, durationMs: 0, state: 'new' };
   }

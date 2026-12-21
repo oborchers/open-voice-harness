@@ -48,6 +48,7 @@ export {
   VoiceInactive,
   askMessageForRequest,
   deliverySuppressed,
+  currentAttempts,
   noticeIsCurrent,
   noticeValidity,
   currentCallMessage,

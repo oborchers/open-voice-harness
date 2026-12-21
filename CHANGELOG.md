@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Breaking changes: three identities replace the call counters
+
+Late signals are told apart by three identities only: the call ID, the provider connection (`providerGen`) and the playback epoch. The delivery, message and next-call counters are removed without a deprecation period (maintainer decision, 21 Dec 2026).
+
+- A claim without a valid resume token starts a new call with a new call ID. A valid resume keeps it. Before this change an older audio client that omitted the new-start flag stayed in the same call for the "spoken in this call" mark. It now starts a new call and may hear an interrupted item again when it asks.
+- A message and a request record the call they belong to (`callId`). A message received after hangup or connection loss also carries `betweenCalls`. It may enter the resumed call or the one call that follows. `deliveryCallGen`, `nextCallGen`, `deliveryGen`, `callGen` and the voice state's message generation are gone.
+- A delivery attempt records `callId`, `providerGen` and `playbackEpoch`. `callGen` and `clientGen` are gone from `AttemptData` in the OpenAPI schema and the runtime contract.
+- Resuming deferred items no longer rewrites older attempts with `beforeResume`. The message names the last earlier attempt in `resumedAfter`. Earlier attempts no longer count, and their late receipts change nothing.
+- State database version 21 converts stored messages, requests, attempts and voice state. The usual upgrade backup of the database runs before it. Stored data that no known call matches counts as stale and is never delivered.
+
 ### Breaking changes: two voice model tools replace nine
 
 The voice model now sees two tools for answering and reading state. The old tools are removed without an alias and without a transition period.

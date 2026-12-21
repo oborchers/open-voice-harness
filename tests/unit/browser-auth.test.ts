@@ -209,7 +209,7 @@ test('cookie snapshot and SSE stay bound to the audio session and never expose a
   const claim = f.store.claimVoice(
     session.id,
     session.clientGen,
-    { token: 'new-client', newStart: true },
+    { token: 'new-client', callId: 'call-new-client', newStart: true },
     { hash: (value) => value },
   );
   expect(claim.session.id).toBe(session.id);

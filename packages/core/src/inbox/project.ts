@@ -49,7 +49,7 @@ function page(items: Item[], offset: number) {
 
 /** A read can select one reply target. It never writes to the source or copies its history. */
 export class ProjectInbox {
-  private selection?: { id: string; call: number; after: number };
+  private selection?: { id: string; call: string; after: number };
 
   constructor(private readonly messages: ProjectInboxMessagesPort) {}
 
@@ -170,7 +170,7 @@ export class ProjectInbox {
 
   private select(id: string) {
     const { store, sessionId } = this.messages.ports;
-    const call = store.voice.deliveryGeneration(sessionId);
+    const call = store.voice.callId(sessionId);
     if (this.selection?.id === id && this.selection.call === call) return;
     this.selection = { id, call, after: store.inbox.lastSequence(sessionId) };
   }
@@ -181,7 +181,7 @@ export class ProjectInbox {
     if (
       !selected ||
       selected.id !== id ||
-      selected.call !== store.voice.deliveryGeneration(sessionId) ||
+      selected.call !== store.voice.callId(sessionId) ||
       !context?.voiceCallId
     )
       throw new InputError(

@@ -38,7 +38,7 @@ for (const state of ['interrupted', 'spoken', 'accepted'] as const) {
       f.store.claimVoice(
         f.sessionId,
         f.store.snapshot(f.sessionId).session.clientGen,
-        { token: 'new', newStart: true },
+        { token: 'new', callId: 'call-new', newStart: true },
         { hash: (text) => text },
       );
       const next = f.delivery.take('pause');
@@ -77,7 +77,7 @@ test('never attempted results completed while disconnected are announced once to
     f.store.claimVoice(
       f.sessionId,
       f.store.snapshot(f.sessionId).session.clientGen,
-      { token: 'new', newStart: true },
+      { token: 'new', callId: 'call-new', newStart: true },
       { hash: (text) => text },
     );
     const injections: { text: unknown; mode: string }[] = [];
@@ -128,7 +128,7 @@ test('new long task results yield a bounded status with details retained for ret
     f.store.claimVoice(
       f.sessionId,
       f.store.snapshot(f.sessionId).session.clientGen,
-      { token: 'new', newStart: true },
+      { token: 'new', callId: 'call-new', newStart: true },
       { hash: (text) => text },
     );
     const taskId = task(f);
@@ -153,27 +153,40 @@ test('a resumed connection may retry delivery, while a new call keeps the result
   const f = messagesFixture();
   const digest = { hash: (text: string) => text };
   try {
-    f.store.claimVoice(f.sessionId, 0, { token: 'first', newStart: true }, digest);
-    expect(f.store.voice.callGeneration(f.sessionId)).toBe(1);
+    f.store.claimVoice(
+      f.sessionId,
+      0,
+      { token: 'first', callId: 'call-first', newStart: true },
+      digest,
+    );
+    expect(f.store.voice.callId(f.sessionId)).toBe('call-first');
     task(f);
     const first = f.delivery.take('pause')!;
     f.delivery.settle(first.attemptId, { outcome: 'interrupted' });
     const resumed = f.store.claimVoice(
       f.sessionId,
       1,
-      { token: 'second', resumeToken: 'first' },
+      { token: 'second', callId: 'call-second', resumeToken: 'first' },
       digest,
     );
     expect(resumed.resumed).toBe(true);
     expect(resumed.session.clientGen).toBe(2);
-    expect(f.store.voice.callGeneration(f.sessionId)).toBe(1);
+    expect(f.store.voice.callId(f.sessionId)).toBe('call-first');
     expect(voiceSnapshot(f.store, f.sessionId).messages).toHaveLength(1);
     const retry = f.delivery.take('pause')!;
     expect(retry).toBeDefined();
-    expect(f.messages.list()[0]!.attempts.map((attempt) => attempt.data.callGen)).toEqual([1, 1]);
+    expect(f.messages.list()[0]!.attempts.map((attempt) => attempt.data.callId)).toEqual([
+      'call-first',
+      'call-first',
+    ]);
     f.delivery.settle(retry.attemptId, { outcome: 'interrupted' });
-    f.store.claimVoice(f.sessionId, 2, { token: 'third', newStart: true }, digest);
-    expect(f.store.voice.callGeneration(f.sessionId)).toBe(2);
+    f.store.claimVoice(
+      f.sessionId,
+      2,
+      { token: 'third', callId: 'call-third', newStart: true },
+      digest,
+    );
+    expect(f.store.voice.callId(f.sessionId)).toBe('call-third');
     expect(f.delivery.take('pause')).toBeUndefined();
     expect(voiceSnapshot(f.store, f.sessionId).messages).toHaveLength(0);
     expect(f.messages.list()[0]!.attempts).toHaveLength(2);
@@ -199,7 +212,12 @@ test('previously attempted unanswered questions stay open and answerable on a la
     });
     const attempt = f.delivery.take('pause')!;
     f.delivery.settle(attempt.attemptId, { outcome: 'interrupted' });
-    f.store.claimVoice(f.sessionId, 0, { token: 'new', newStart: true }, { hash: (text) => text });
+    f.store.claimVoice(
+      f.sessionId,
+      0,
+      { token: 'new', callId: 'call-new', newStart: true },
+      { hash: (text) => text },
+    );
     expect(f.delivery.take('pause')).toBeDefined();
     expect(f.inputs.list()).toHaveLength(1);
     await f.messages.answer(question.message.id, 'Yes');

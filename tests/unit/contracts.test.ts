@@ -63,8 +63,7 @@ test('current session, task and attempt contracts require complete records', () 
     state: 'pending' as const,
     data: {
       messageId: parseId('msg', id('msg')),
-      callGen: 0,
-      clientGen: 0,
+      callId: '',
       providerGen: 0,
       playbackEpoch: 0,
       createdAt: clock.now(),

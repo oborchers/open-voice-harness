@@ -1,4 +1,4 @@
-import { askMessageForRequest, parseMessageData, profileText } from '@ovh/core';
+import { askMessageForRequest, currentAttempts, parseMessageData, profileText } from '@ovh/core';
 import { voiceTurnRecovery } from './voice-turn-recovery';
 import type { Store } from '@ovh/core';
 import type {
@@ -47,12 +47,9 @@ export class VoiceAnswerFollowup {
       const messageId = askMessageForRequest(store, request);
       if (!messageId) return [];
       const details = parseMessageData(store.record(messageId)!.data);
-      const accepted = store
-        .deliveryAttempts(sessionId, messageId)
-        .some(
-          ({ state, data }) =>
-            !data.beforeResume && (data.accepted === true || state === 'accepted'),
-        );
+      const accepted = currentAttempts(store.deliveryAttempts(sessionId, messageId), details).some(
+        ({ state, data }) => data.accepted === true || state === 'accepted',
+      );
       return !accepted ||
         details.deferred ||
         (details.expiresAt && Date.parse(details.expiresAt) <= store.voice.now())

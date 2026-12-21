@@ -24,7 +24,7 @@ export function hello(
   const claim = call.channel.claimVoice(
     link,
     expected,
-    { ...control, token, newStart },
+    { ...control, token, callId: call.options.token(), newStart },
     call.options.digest,
   );
   if (!claim) return;

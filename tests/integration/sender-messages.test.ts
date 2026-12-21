@@ -223,7 +223,7 @@ test('hanging up clears standalone offers even when an older audio client omits 
     expect(response.status).toBe(200);
     return ((await response.json()) as MessageView).message.id;
   };
-  await addNotice('First message');
+  const firstId = await addNotice('First message');
   const secondId = await addNotice('Second message');
   const resumed = await runtime.tools.invoke('message_resume', {});
   expect(JSON.parse(resumed.text)).toMatchObject({ result: { scheduled: 2 } });
@@ -238,9 +238,12 @@ test('hanging up clears standalone offers even when an older audio client omits 
   expect(runtime.store.deliveryAttempts(target, secondId)).toHaveLength(0);
   expect(peer.received).toHaveLength(1);
   const requested = await runtime.tools.invoke('message_resume', {});
-  expect(JSON.parse(requested.text)).toMatchObject({ result: { scheduled: 1 } });
+  // A client without the flag still starts a new call. The first message was handed off but
+  // never accepted, so the new call may offer it again. The second waits behind it.
+  expect(JSON.parse(requested.text)).toMatchObject({ result: { scheduled: 2 } });
   await Bun.sleep(850);
-  expect(peer.received[1]?.text).toContain('Second message');
+  expect(runtime.store.deliveryAttempts(target, firstId)).toHaveLength(2);
+  expect(runtime.store.deliveryAttempts(target, secondId)).toHaveLength(0);
 });
 
 test('a revoked token is rejected at once and a configured token works again when re-enabled', async () => {

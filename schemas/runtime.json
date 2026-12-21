@@ -6002,15 +6002,18 @@
           "const": true,
           "description": "The call ended with delivery uncertain. This message will not be delivered again."
         },
-        "nextCallGen": {
-          "type": "integer",
-          "minimum": 1,
-          "description": "Candidate delivery window for an external message received after hangup or connection loss. Used only when between-call delivery is enabled."
+        "callId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The call in which a spoken message was created or explicitly resumed. Absent before the first call."
         },
-        "deliveryCallGen": {
-          "type": "integer",
-          "minimum": 0,
-          "description": "Call generation in which a spoken message was created or explicitly resumed."
+        "betweenCalls": {
+          "const": true,
+          "description": "An external message received after hangup or connection loss. It may also enter the next call when between-call delivery is enabled."
+        },
+        "resumedAfter": {
+          "$ref": "#/$defs/AttemptId",
+          "description": "The last attempt before the caller asked to hear deferred items. Earlier attempts no longer count."
         },
         "sender": {
           "type": "string",
@@ -6119,15 +6122,9 @@
         "messageId": {
           "$ref": "#/$defs/MessageId"
         },
-        "callGen": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991
-        },
-        "clientGen": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991
+        "callId": {
+          "type": "string",
+          "description": "The call in which this attempt ran. Empty when no call had started."
         },
         "providerGen": {
           "type": "integer",
@@ -6153,13 +6150,9 @@
         },
         "interruptionReason": {
           "enum": ["speech", "manual"]
-        },
-        "beforeResume": {
-          "const": true,
-          "description": "This attempt predates the caller's request to hear deferred items."
         }
       },
-      "required": ["messageId", "callGen", "clientGen", "providerGen", "playbackEpoch", "createdAt"]
+      "required": ["messageId", "callId", "providerGen", "playbackEpoch", "createdAt"]
     },
     "MessageLookup": {
       "type": "object",
