@@ -172,6 +172,9 @@ export class Conversations {
   history(id: SessionId) {
     return this.transcript.history(id);
   }
+  since(id: SessionId, sequence: number) {
+    return this.transcript.since(id, sequence);
+  }
   userTranscript(id: SessionId, options: TranscriptWindow) {
     return this.transcript.userTranscript(id, options);
   }

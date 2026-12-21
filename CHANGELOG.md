@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+A result from a task that you started in the running call now reaches the voice model at once, and a silent model can no longer hold back every later message.
+
+- The model does not have to poll for a status. When a task such as `ask_chief` finishes, its full text enters the model's context straight away as a tool result. The model speaks it at the next fitting moment without being asked.
+- `mcp_tasks` with a call ID now also returns the result text, cut at a limit with a pointer to the rest. It is the fallback when the text is not in the context.
+- A message that the provider accepted but that never got any playback evidence ended as pending for the rest of the call and blocked all later messages. It now ends as uncertain after 20 seconds of silence, and the queue moves on.
+- Results after hangup or from another conversation behave as before.
+
 ### Fixed
 
 - A rejected MCP call now says why. The message names the unknown, missing or wrongly typed field and lists the allowed field names, so the model can correct a misspelled name. It never contains argument values. The call still fails with delivery `not_sent`.

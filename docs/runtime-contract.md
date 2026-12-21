@@ -2501,8 +2501,13 @@ full result with `mcp_tasks`.
 
 Use `mcp_tasks` to list outstanding work in the current conversation. It reports
 `input_required` in the list and sends that state to the voice model on the
-back-channel. Supply a call ID to `mcp_tasks` to read a saved result, even after
-the task closes. Use `mcp_task_cancel` with that ID to request cancellation. Add both tools to an
+back-channel. Supply a call ID to `mcp_tasks` to read its state, the bounded result
+text (`text`, with the way to the rest when cut) and the saved result, even after
+the task closes. A final outcome of a task started in the running call also enters the
+live context at once as a silent `tool_result` from `mcp:<server>/<tool>`, once per
+provider connection; the queued message is still announced at the next pause. A handed-off
+message that gets no playback evidence for 20 seconds, while no output is audible, settles
+as uncertain so that later messages are not held for the rest of the call. Use `mcp_task_cancel` with that ID to request cancellation. Add both tools to an
 explicit profile tool allowlist to make them available to voice. For receipt recovery, the owning integration must declare `idempotency_keys` in
 its server configuration. This maps each eligible tool name to its string key
 argument. The declaration guarantees that identical arguments with the same

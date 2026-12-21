@@ -44,9 +44,17 @@ the server can acknowledge the call with a task handle and publish the answer
 through `tasks/get`. Open Voice Harness sends the answer to the conversation
 that asked the question. The reply is delivered as readable text from the server,
 with compact structured content as a fallback. Use `mcp_tasks` in that conversation to see outstanding
-requests. Supply a call ID to `mcp_tasks` to look up its saved result, or to
-`mcp_task_cancel` to request cancellation. Ask first requires approval for
-cancellation.
+requests. Supply a call ID to `mcp_tasks` to look up its state, the bounded result
+text and the saved result, or to `mcp_task_cancel` to request cancellation. Ask first
+requires approval for cancellation.
+
+The voice model does not poll. When the task was started in the call that is still
+running, the final outcome enters the model's context as soon as it is known, in the
+form of a synchronous tool result with its source and the mark for external content.
+Receiving it starts no model response. The spoken announcement stays with the queued
+message and its pause rule, so nobody has to ask first. `mcp_tasks` is the fallback.
+A new provider connection in the same call receives the outcome again, once. Outcomes
+after hangup or in another conversation keep the message path only.
 
 When upgrading a deployment that used the linked reply bridge, enable
 `mcp_tasks` and `mcp_task_cancel` in its explicit voice tool list. Open Voice
@@ -82,8 +90,8 @@ conversation. The key is sent only with `diagnostic_context = true`.
 `tools/call` also carries one more key. It is a list of references, never file
 content:
 
-| Key                                                  | Value                                                                                                                                                                                  |
-| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Key                                                  | Value                                                                                                                                                                                                                                       |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `io.github.oborchers.open-voice-harness/attachments` | The attachments the user sent during the current voice call, or since the last model answer outside a voice call, oldest first, at most 10. Each entry is `{id, name, mediaType, size, path}`. The name is cut to its first 200 characters. |
 
 Screenshots sent during a call stay eligible for later requests in that call,

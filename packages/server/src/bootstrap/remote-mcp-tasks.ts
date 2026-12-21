@@ -17,6 +17,7 @@ import type {
   SessionId,
 } from '@ovh/core/contracts';
 import { mcpTaskReceipt, type McpClient } from '@ovh/tools';
+import { detailText, fields, noticeText, resultPageSize } from './remote-mcp-text';
 
 const defaultPoll = 1000;
 const minPoll = 250;
@@ -27,7 +28,6 @@ const longPollInterval = 15 * 60 * 1000;
 const pollTimeout = 60000;
 const maxTimerDelay = 2 ** 31 - 1;
 const pageSize = 10;
-const resultPageSize = 16000;
 
 type TaskClient = Pick<
   McpClient,
@@ -130,7 +130,10 @@ export class RemoteMcpTasks implements McpTaskPort {
     if (!task) return { status: 'unavailable' };
     const result = this.resultPage(callId, task, offset) ?? null;
     this.markResultRead(callId);
-    return { task: taskView(callId, task), result };
+    // The same bounded text that reached the model as the outcome. A cut ends with the way to the rest.
+    const text =
+      !pending(task) && offset === 0 ? noticeText(callId, task.state, task.result) : undefined;
+    return { task: taskView(callId, task), ...(text === undefined ? {} : { text }), result };
   }
   async cancel(callId: string): Promise<JsonValue> {
     const task = this.open(callId)?.task;
@@ -411,46 +414,6 @@ export class RemoteMcpTasks implements McpTaskPort {
 
 type TaskPollResponse = Awaited<ReturnType<McpClient['getTask']>>;
 type PollResult = Extract<TaskPollResponse, { status: 'ok' }>['task'];
-
-function detailText(callId: string, result: JsonValue): string {
-  const json = JSON.stringify(result);
-  if (json.length <= resultPageSize) return json;
-  return `Read the full result with mcp_tasks using call_id ${callId}.`;
-}
-
-function fields(value: JsonValue | undefined): Record<string, JsonValue> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
-}
-
-function completedText(result: Record<string, JsonValue>): string | undefined {
-  const content = result['content'];
-  const blocks = Array.isArray(content)
-    ? content.flatMap((block) => {
-        const { type, text } = fields(block);
-        return type === 'text' && typeof text === 'string' && text.trim() ? [text] : [];
-      })
-    : [];
-  return blocks.length ? blocks.join('\n\n') : JSON.stringify(result['structuredContent']);
-}
-
-function noticeText(callId: string, state: RemoteMcpTask['state'], result?: JsonValue): string {
-  const data = fields(result);
-  const readResult = `Read the full result with mcp_tasks using call_id ${callId}.`;
-  if (state === 'input_required') return `Task requires input. Call ID: ${callId}.`;
-  const text =
-    state === 'completed'
-      ? (completedText(data) ?? `Task completed. ${readResult}`)
-      : statusText(state, data);
-  if (text.length <= resultPageSize) return text;
-  const page = textPage(text, 0, resultPageSize - readResult.length - 2);
-  return `${page.text}\n\n${readResult}`;
-}
-
-function statusText(state: RemoteMcpTask['state'], data: Record<string, JsonValue>): string {
-  const status = state === 'unknown' ? 'Task outcome could not be verified' : `Task ${state}`;
-  const message = data['message'] ?? data['reason'];
-  return typeof message === 'string' && message.trim() ? `${status}: ${message}` : `${status}.`;
-}
 
 function pending(task: RemoteMcpTask): boolean {
   return ['dispatching', 'working', 'input_required'].includes(task.state);

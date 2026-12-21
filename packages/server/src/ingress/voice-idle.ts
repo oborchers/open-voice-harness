@@ -67,6 +67,8 @@ export class VoiceIdle {
           attention: options.attention,
           live: options.live,
           now: () => options.store.voice.now(),
+          scheduler: options.scheduler,
+          playing: () => this.outputPlaying || this.devicePlaying,
           noticeInstructions: options.profile.strings['task_notice'],
         })
       : undefined;
@@ -390,10 +392,7 @@ export class VoiceIdle {
     this.cancel?.();
     this.cancel = undefined;
     this.queue.length = this.samples = 0;
-    this.speaking = false;
-    this.outputPlaying = false;
-    this.outputObserved = false;
-    this.devicePlaying = false;
+    this.speaking = this.outputPlaying = this.outputObserved = this.devicePlaying = false;
   }
   dispose(): void {
     this.close();

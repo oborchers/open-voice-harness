@@ -8,6 +8,7 @@ import type {
   SessionId,
 } from '@ovh/core/contracts';
 import { VoiceAnswerFollowup } from './voice-answer-followup';
+import { VoiceTaskResults } from './voice-task-results';
 import { summaryBrief } from './summary-context';
 import { resumeLine, voiceContext, voiceSnapshot } from './voice-context';
 
@@ -19,6 +20,7 @@ interface RejectedContext {
 /** Refresh changed execution state or context pressure, without inventing engine events. */
 export class VoiceRefresh {
   private readonly answers: VoiceAnswerFollowup;
+  private readonly results: VoiceTaskResults;
   private generation = -1;
   private pending = false;
   private ratio: number | undefined;
@@ -39,9 +41,11 @@ export class VoiceRefresh {
     private readonly holdAttention: () => boolean,
   ) {
     this.answers = new VoiceAnswerFollowup(options, holdAttention);
+    this.results = new VoiceTaskResults(options);
   }
   event(event: LiveEvent): void {
     this.answers.event(event);
+    this.results.event();
     if (event.type === 'usage') this.pressure(event.contextUsageRatio);
     if (
       event.type === 'outputEnded' &&
@@ -121,6 +125,7 @@ export class VoiceRefresh {
   }
   start(): void {
     if (this.options.live.capabilities.contextInjection === 'unsupported') return;
+    this.results.start();
     if (this.watermark < 0) {
       this.state = JSON.stringify(voiceSnapshot(this.options.store, this.options.sessionId));
       this.watermark = this.options.store.snapshot(this.options.sessionId).watermark;
@@ -136,6 +141,7 @@ export class VoiceRefresh {
   }
   close(): void {
     this.answers.close();
+    this.results.close();
     this.cancel?.();
     this.cancel = undefined;
     this.watermark = -1;
