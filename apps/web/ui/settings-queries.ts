@@ -1,7 +1,5 @@
-import { useEffect, useRef } from 'react';
-import { queryOptions, useQueryClient } from '@tanstack/react-query';
+import { queryOptions } from '@tanstack/react-query';
 import type { Api } from '../platform/api';
-import { refresh } from '../platform/server-state';
 
 /**
  * Every setting read from the server, keyed by what it belongs to: the server, the working
@@ -35,14 +33,3 @@ export const settingsQueries = {
   textModel: (api: Api, id: string | undefined) =>
     setting(['conversation', id, 'text-model'], () => api.conversationTextModel(id!)),
 };
-
-/** What a browser sees of the call also changes what the server answers. */
-export function useSettingsContext(context: string) {
-  const client = useQueryClient();
-  const seen = useRef(context);
-  useEffect(() => {
-    if (seen.current === context) return;
-    seen.current = context;
-    refresh(client, 'settings');
-  }, [client, context]);
-}

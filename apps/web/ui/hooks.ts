@@ -94,10 +94,10 @@ export function useSession(ports: Ports, generation: number, switched: () => voi
       event: (event) => {
         if (!active) return;
         if (event.type === 'inbox.changed') return refresh(client, 'inbox');
-        if (callStatusEvents.has(event.type) || event.type.startsWith('idle.'))
-          setCallRevision(event.seq);
-        if (event.type === 'config.changed' || event.type === 'approvals.mode_changed')
-          return refresh(client, 'settings');
+        const callChanged = callStatusEvents.has(event.type) || event.type.startsWith('idle.');
+        if (callChanged) setCallRevision(event.seq);
+        // Saved settings, config.changed among them, and a call change what settings pages show.
+        if (callChanged || event.type === 'approvals.mode_changed') refresh(client, 'settings');
         if (event.type === 'conversation.title' || event.type === 'conversations.changed')
           return refresh(client, 'conversations');
         if (event.type !== 'conversation.selected') dispatch({ type: 'event', event });

@@ -3303,16 +3303,13 @@ test('the call picker follows the provider status from its event and after a rec
   expect(page()).toContain('OpenAI rejected the change: Fixture rejected the model.');
   expect(page()).toContain('This call keeps GPT-6 Luna.');
   f.set({ ...change, status: 'rejected', message: 'Fixture validation failed.' });
-  await push(() => app.status('reconnecting', 'reconnecting'));
-  await push(() => app.status('ready', 'active'));
+  await push(() => app.events().reconnected?.());
   expect(page()).toContain('The current reasoning model is unconfirmed.');
   f.set({ ...change, status: 'next-call' });
-  await push(() => app.status('reconnecting', 'reconnecting'));
-  await push(() => app.status('ready', 'active'));
+  await push(() => app.events().reconnected?.());
   expect(page()).toContain('The saved setting applies from the next call.');
   f.set({ ...change, status: 'pending' });
-  await push(() => app.status('reconnecting', 'reconnecting'));
-  await push(() => app.status('ready', 'active'));
+  await push(() => app.events().reconnected?.());
   const reads = f.reads();
   await push(() => app.env.tick());
   expect(f.reads()).toBe(reads);
@@ -6352,6 +6349,8 @@ for (const explicit of [false, true]) {
         roles.dispatcher = { ...roles.dispatcher!, model, overrides: { model } };
         f.initial.typedInput!.model = model;
       }
+      // The server announces the saved change to every page, this one included.
+      app.events().event({ ...record({}), type: 'config.changed', seq: 900 });
       return save(input);
     };
     await render(app);
