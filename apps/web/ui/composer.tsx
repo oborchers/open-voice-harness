@@ -1,5 +1,5 @@
 import { ArrowUp, Phone, Square, X } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { recoverWebKitPaste } from '../platform/paste';
 import { AttachMenu } from './attach-menu';
 import type { RareAction } from './attach-menu';
@@ -14,7 +14,16 @@ import { lineMeasure, narrowWidth, needsFullWidth } from './field-lines';
 import { ClearKey, useClearUndo } from './composer-clear';
 import type { ClearUndo } from './composer-clear';
 
+/** Outlives one composer: a send from the start page puts another one in its place. */
+interface SendGuard {
+  /** A send was under way when the key was last drawn. */
+  sending: boolean;
+  /** Taps on the key that took Send's place are ignored until then. */
+  until: number;
+}
+
 export interface ComposerProps {
+  sendGuard: RefObject<SendGuard>;
   /** The agent question that the field currently answers. */
   asked?: { question: string; cancel: () => void };
   inCall: boolean;
@@ -213,15 +222,14 @@ function EndAction({
 }) {
   const { draft, stopMessage, start, inCall, busy = false } = composer;
   // A double tap on Send must not hit the Stop or Start call key that takes its place a moment later.
-  const guard = useRef(0);
-  const wasSend = useRef(false);
+  const guard = composer.sendGuard;
   const replaced = !content && (!!stopMessage || (!inCall && !!start));
   useEffect(() => {
-    if (replaced && wasSend.current) guard.current = Date.now() + 400;
-    wasSend.current = content;
-  }, [replaced, content]);
+    if (replaced && guard.current.sending) guard.current.until = Date.now() + 400;
+    guard.current.sending = draft.sending;
+  }, [replaced, draft.sending, guard]);
   const settled = (act: () => void) => () => {
-    if (Date.now() >= guard.current) act();
+    if (Date.now() >= guard.current.until) act();
   };
   if (content)
     return (

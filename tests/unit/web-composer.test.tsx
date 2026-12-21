@@ -1117,6 +1117,22 @@ for (const delayed of [false, true])
     expect(selects()).toBe(before + 1);
   });
 
+test('a second tap after Send from the start page starts no call', async () => {
+  const app = fakes();
+  await render(app);
+  await click('New conversation');
+  await type('Message', 'Hello');
+  await click('Send');
+  // The send opened the conversation, so this is another composer than the one that sent.
+  const selects = () => app.log.filter((line) => line.startsWith('resume')).length;
+  const before = selects();
+  await click('Start call');
+  expect(selects()).toBe(before);
+  await act(() => Bun.sleep(450));
+  await click('Start call');
+  expect(selects()).toBe(before + 1);
+});
+
 test('a send without a connection says so, and a reason from the server stays', async () => {
   const app = fakes();
   let failure: Error = new TypeError('Failed to fetch');
@@ -1228,6 +1244,15 @@ test('the archive Undo ends when the time is up', async () => {
   await push(() => timers.find((timer) => timer.milliseconds === 10_000)!.work());
   expect(named('Undo')).toBeUndefined();
   expect(page()).toContain('Conversation moved to Archive.');
+});
+
+test('a focused archive Undo hands the focus to Archive when the time is up', async () => {
+  const app = fakes();
+  const timers = heldTimers(app);
+  await archived(app);
+  named('Undo')!.focus();
+  await push(() => timers.find((timer) => timer.milliseconds === 10_000)!.work());
+  expect(document.activeElement).toBe(named('Archive')!);
 });
 
 test('a failed archive Undo is reported', async () => {

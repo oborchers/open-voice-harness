@@ -1,4 +1,4 @@
-import { useState, type RefObject } from 'react';
+import { useCallback, useState, type RefObject } from 'react';
 import type { ConversationOrganization } from '@ovh/core/contracts';
 import { Button } from './button';
 import { useConversationWrites } from './conversation-queries';
@@ -83,6 +83,13 @@ export function OrganizationNotice({
   /** Stays in place when the Undo key leaves with its offer, so it takes the focus. */
   focus: RefObject<HTMLElement | null>;
 }) {
+  // A focused Undo leaves when its time is up, and the focus must not be lost with it.
+  const keepFocus = useCallback(
+    (key: HTMLButtonElement) => () => {
+      if (key === key.ownerDocument.activeElement) focus.current?.focus();
+    },
+    [focus],
+  );
   return (
     <>
       <div className="flex items-center gap-1">
@@ -96,13 +103,11 @@ export function OrganizationNotice({
         </p>
         {undo && (
           <Button
+            ref={keepFocus}
             variant="ghost"
             size="sm"
             className="pointer-coarse:h-11"
-            onClick={() => {
-              focus.current?.focus();
-              undo();
-            }}
+            onClick={undo}
           >
             Undo
           </Button>

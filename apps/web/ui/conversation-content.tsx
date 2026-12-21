@@ -110,9 +110,10 @@ export function Content(props: ContentProps) {
   const { ws, ports, answer, livePreferences, setupPanel, panels, auth } = props;
   const { route } = ports.env;
   // Every conversation's draft lives here, so the quiet page costs none of them.
-  const { draft, attach, asked } = useInput(ports, ws, answer);
+  const { draft, attach, asked, sendGuard } = useInput(ports, ws, answer);
   const input = {
     draft,
+    sendGuard,
     actions: rareActions(panels, Boolean(auth && auth !== 'signed-out' && !ws.signInRequired)),
     ...(asked ? { asked } : {}),
     touch: useMedia(ports, touchQuery),
