@@ -2,6 +2,14 @@ name: Platform builds and release
 on:
   push:
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  # A manual run rehearses every check for an existing version without
+  # publishing: the release job runs only for tag pushes.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Version to rehearse, for example v0.12.0 (no tag is created)
+        required: true
+        type: string
 permissions:
   contents: read
 concurrency:
@@ -18,10 +26,11 @@ jobs:
           persist-credentials: false
       - name: Validate release tag and notes
         env:
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+          EVENT: ${{ github.event_name }}
         run: |
           git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+          if [[ "$EVENT" == push ]] && ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
             echo "Release tag $TAG must point to a commit on main."
             exit 1
           fi
@@ -51,7 +60,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     env:
-      OVH_RELEASE_TAG: ${{ github.ref_name }}
+      OVH_RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -77,10 +86,8 @@ jobs:
           overwrite: true
   homebrew:
     needs: build
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 10
-    env:
-      HOMEBREW_NO_AUTO_UPDATE: '1'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -90,25 +97,30 @@ jobs:
           pattern: ovh-*
           path: release-assets
           merge-multiple: true
+      # The Homebrew image runs as its own user, so the runner's checkout is
+      # opened for it and the gate runs in a plain container.
       - name: Verify the archives and test the rendered formula
         env:
-          TAG: ${{ github.ref_name }}
-          HOMEBREW_CACHE: ${{ runner.temp }}/ovh-brew-cache
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          tap=ovh-ci/validation
-          brew tap-new --no-git "$tap"
-          formula="$(brew --repository "$tap")/Formula/ovh.rb"
-          python3 packaging/homebrew/render-formula.py "$TAG" release-assets > "$formula"
-          brew style "$formula"
-          brew trust --formula "$tap/ovh"
-          brew audit --formula "$tap/ovh"
-          # Preload the candidate because its public download URL does not exist yet.
-          cache_path=$(brew --cache --build-from-source --formula "$tap/ovh")
-          mkdir -p "$(dirname "$cache_path")"
-          cp release-assets/ovh-darwin-arm64.tar.gz "$cache_path"
-          brew install --formula "$tap/ovh"
-          brew test "$tap/ovh"
-          cp "$formula" ovh.rb
+          # The Homebrew image has no Python, so the runner renders the formula.
+          python3 packaging/homebrew/render-formula.py "$TAG" release-assets > ovh.rb
+          chmod -R a+rwX .
+          docker run --rm -v "$PWD:/work" -w /work -e TAG -e HOMEBREW_NO_AUTO_UPDATE=1 ghcr.io/homebrew/brew:main bash -euxo pipefail -c '
+            tap=ovh-ci/validation
+            brew tap-new --no-git "$tap"
+            formula="$(brew --repository "$tap")/Formula/ovh.rb"
+            cp ovh.rb "$formula"
+            brew style "$formula"
+            brew trust --formula "$tap/ovh"
+            brew audit --formula "$tap/ovh"
+            # Preload the candidate because its public download URL does not exist yet.
+            cache_path=$(brew --cache --build-from-source --formula "$tap/ovh")
+            mkdir -p "$(dirname "$cache_path")"
+            cp release-assets/ovh-linux-x64.tar.gz "$cache_path"
+            brew install --formula "$tap/ovh"
+            brew test "$tap/ovh"
+          '
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: homebrew-formula
@@ -116,6 +128,7 @@ jobs:
           if-no-files-found: error
           overwrite: true
   release:
+    if: github.event_name == 'push'
     needs: homebrew
     runs-on: ubuntu-latest
     timeout-minutes: 10
