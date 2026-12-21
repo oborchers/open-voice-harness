@@ -234,7 +234,9 @@ test('MCP validates modern and declared input schemas before sending a generic i
     content: [{ text: 'validated' }],
   });
   expect(await invoke('modern', { items: ['text'] })).toMatchObject({
-    reason: 'Invalid MCP arguments',
+    status: 'failed',
+    delivery: 'not_sent',
+    reason: 'Invalid MCP arguments: field /items/0 must be integer',
   });
   expect(await invoke('draft07', {})).toMatchObject({ content: [{ text: 'validated' }] });
   expect(await invoke('unsupported', { items: [7] })).toMatchObject({

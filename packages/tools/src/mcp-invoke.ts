@@ -5,6 +5,7 @@ import type {
   UserTranscriptProof,
 } from '@ovh/core/contracts';
 import { McpSessionRejected } from './mcp-client-support';
+import { describeInvalidArguments } from './mcp-validation';
 import { mcpValue } from './mcp-limits';
 import { qualifiedMcpName } from './mcp-routes';
 import { callMcpRoute, fields } from './mcp-voice-call';
@@ -129,7 +130,11 @@ export class McpInvoke {
         reason: 'Invalid or unsupported MCP input schema',
       };
     if (!validate(input))
-      return { status: 'failed', delivery: notSent(), reason: 'Invalid MCP arguments' };
+      return {
+        status: 'failed',
+        delivery: notSent(),
+        reason: describeInvalidArguments(validate.errors),
+      };
     let result: JsonValue;
     try {
       result = await callMcpRoute(route, input, signal, context, this.port.tasks);
