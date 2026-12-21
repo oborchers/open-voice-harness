@@ -38,7 +38,7 @@ test('argument values never appear and the message stays bounded', () => {
   const long = 'SECRETVALUE'.repeat(500);
   const text = reason({ message: 5, count: long, antwort_abwarten: long, extra: long });
   expect(text).not.toContain('SECRETVALUE');
-  expect(text.length).toBeLessThanOrEqual(403);
+  expect(text.length).toBeLessThanOrEqual(400);
   expect(text).toEndWith('; ...');
 });
 
@@ -47,6 +47,11 @@ test('many allowed names are capped', () => {
   const text = reason({ extra: 1 }, { properties, required: [] });
   expect(text).toContain('f11, ...');
   expect(text).not.toContain('f12');
+});
+
+test('allowed key patterns are listed', () => {
+  const text = reason({ nope: 1 }, { patternProperties: { '^x': {} }, required: [] });
+  expect(text).toContain('pattern ^x');
 });
 
 test('no detail yields the plain message', () => {

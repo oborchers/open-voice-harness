@@ -15,16 +15,19 @@ const MAX_NAME_LENGTH = 40;
 const MAX_REASON_LENGTH = 400;
 
 const clip = (text: string, max = MAX_NAME_LENGTH): string =>
-  text.length > max ? `${text.slice(0, max)}...` : text;
+  text.length > max ? `${text.slice(0, max - 3)}...` : text;
 
 function describeError(error: ErrorObject): string {
   const params = error.params as Record<string, unknown>;
   const path = error.instancePath === '' ? 'arguments' : `field ${clip(error.instancePath)}`;
   if (error.keyword === 'additionalProperties') {
-    const names = Object.keys(
-      (error.parentSchema as { properties?: Record<string, unknown> } | undefined)?.properties ??
-        {},
-    );
+    const parent = error.parentSchema as
+      | { properties?: Record<string, unknown>; patternProperties?: Record<string, unknown> }
+      | undefined;
+    const names = [
+      ...Object.keys(parent?.properties ?? {}),
+      ...Object.keys(parent?.patternProperties ?? {}).map((pattern) => `pattern ${pattern}`),
+    ];
     const shown = names.slice(0, MAX_NAMES).map((name) => clip(name));
     const allowed =
       names.length === 0
@@ -40,7 +43,7 @@ function describeError(error: ErrorObject): string {
 
 /** Names the failing fields and the allowed names, never the argument values. */
 export function describeInvalidArguments(errors: ErrorObject[] | null | undefined): string {
-  const unique = [...new Set((errors ?? []).map(describeError))];
+  const unique = [...new Set((errors ?? []).slice(0, 10).map(describeError))];
   if (unique.length === 0) return 'Invalid MCP arguments';
   const reason = `Invalid MCP arguments: ${unique.slice(0, MAX_ERRORS).join('; ')}${
     unique.length > MAX_ERRORS ? '; ...' : ''
