@@ -2375,7 +2375,7 @@ sending progress. Tool results up to 64 KiB appear inline. Larger results,
 including any structured content and additional blocks, carry `resultId`,
 `output` and `nextOffset`. Call `status` with `id` set to `resultId` and the `offset`, and concatenate
 all pages before parsing the JSON. References stay inside the current harness
-session and expire on session close or when the 16 MiB result buffer needs the
+session and expire on session close or when the 32 MiB result buffer needs the
 space. A missing reference reports expiry. Reading a page never repeats an
 upstream call.
 

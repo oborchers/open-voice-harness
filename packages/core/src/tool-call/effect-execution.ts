@@ -28,25 +28,24 @@ interface ExecutionContext {
   taskId?: TaskId;
   images?: ResultImageKeeper;
 }
-
-/** A call without a conversation entry has no place to show an image. */
-const unshown: ResultImageKeeper = () => {
-  const problem = 'Image not shown: this call has no conversation entry.';
-  return { kind: 'file', reference: 'ovh:unshown', name: problem, problem };
-};
-
 function handlerContext(
   id: string,
   approvalKey: string | undefined,
   context: ExecutionContext,
   attachments: TranscriptAttachment[],
 ): ToolExecutionContext {
+  const { images } = context;
   return {
-    keepImages: (result) => {
-      const kept = extractResultImages(result, context.images ?? unshown);
-      attachments.push(...kept.attachments);
-      return kept.value;
-    },
+    // Only a journalled call has a conversation entry that can show an image.
+    ...(images
+      ? {
+          keepImages: (result: JsonValue) => {
+            const kept = extractResultImages(result, images);
+            attachments.push(...kept.attachments);
+            return kept.value;
+          },
+        }
+      : {}),
     invocationId: id,
     approvalKey,
     voiceCallId: context.voice ? id : undefined,

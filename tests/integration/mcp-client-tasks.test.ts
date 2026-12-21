@@ -395,7 +395,7 @@ test.each([
   },
   {
     name: 'structured content when there is no text',
-    content: [{ type: 'image', data: 'AA==', mimeType: 'image/png' }],
+    content: [{ type: 'resource_link', uri: 'file:///report', name: 'Report' }],
     text: JSON.stringify({
       id: taskId,
       name: 'research',

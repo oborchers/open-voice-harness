@@ -25,6 +25,9 @@ const settings = () => variant === 'dedicated' ? {
   models: { currentModelId: 'light', availableModels: [{ modelId: 'light', name: 'Light' }, { modelId: 'full', name: 'Full' }] },
 } : { configOptions: configs };
 
+const onePixel =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+
 /** The image shapes of the Claude and Codex adapters, plus data that is no image. */
 function images(reply) {
   const header = Buffer.from('89504e470d0a1a0a', 'hex');
@@ -59,7 +62,7 @@ function turn(prompt, reply) {
     process.stdout.write('', () => process.exit(1));
     return;
   }
-  block({ type: 'image', data: 'aW1hZ2U=', mimeType: 'image/png' });
+  block({ type: 'image', data: onePixel, mimeType: 'image/png' });
   block({ type: 'audio', data: 'YXVkaW8=', mimeType: 'audio/wav' });
   block({ type: 'resource_link', uri: 'file:///agent/docs', name: 'Docs' });
   const document = (variant === 'files' ? prompt[0].text : '') + 'ö🔊'.repeat(6500);

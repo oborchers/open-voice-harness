@@ -19,6 +19,7 @@ import type { ConversationView, ExternalAgentResult } from '@ovh/core/contracts'
 import { createToken } from '@ovh/server';
 import { startTestRuntime as start } from '../fixtures/runtime';
 import { createRuntimeDatabase } from '../fixtures/runtime-database';
+import { png } from '../fixtures/images';
 import { waitAgentTask } from './agent-wait';
 import { rpc } from './mcp-helper';
 
@@ -134,7 +135,7 @@ test('embedded results remain distinct by task, survive the journal index upgrad
       expect(result.toolEvent?.kind).toBe('agent_result');
       const attachments = result.attachments!;
       expect(attachments.map(({ name, availability }) => [name, availability])).toEqual(
-        ['Agent image.png', 'Agent audio.wav', 'text', 'blob'].map((name) => [name, 'available']),
+        ['image.png', 'Agent audio.wav', 'text', 'blob'].map((name) => [name, 'available']),
       );
       references.push(...attachments.map(({ reference }) => reference));
       const read = async (reference: string) => {
@@ -143,7 +144,8 @@ test('embedded results remain distinct by task, survive the journal index upgrad
         expect(reply.headers.get('x-content-type-options')).toBe('nosniff');
         return reply.text();
       };
-      expect(await read(attachments[0]!.reference)).toBe('image');
+      const picture = await fetch(app.url + attachments[0]!.reference);
+      expect(Buffer.from(await picture.arrayBuffer()).toString('base64')).toBe(png);
       expect(await read(attachments[1]!.reference)).toBe('audio');
       expect(await read(attachments[2]!.reference)).toBe(
         ['blue', 'yellow'][index] + 'ö🔊'.repeat(6500),
@@ -211,8 +213,10 @@ test('embedded results remain distinct by task, survive the journal index upgrad
     taskStore.close();
   }
   const remaining = await files(reopened);
-  expect(remaining.map(({ taskId }) => taskId)).toEqual([second.taskId]);
-  expect(remaining[0]!.attachments!.map(({ reference }) => reference)).toEqual(references.slice(4));
+  // The stored picture belongs to the conversation entry, the other files to the journal.
+  expect(
+    remaining.map(({ attachments }) => attachments!.map(({ reference }) => reference)),
+  ).toEqual([[references[0]!], references.slice(4)]);
   expect((await fetch(reopened.url + references[2]!)).status).toBe(404);
   expect(await (await fetch(reopened.url + references[6]!)).text()).toBe(
     'yellow' + 'ö🔊'.repeat(6500),
@@ -281,9 +285,10 @@ extra=false
   const blocks = updates
     .filter((entry) => entry.sessionUpdate === 'agent_message_chunk')
     .map((entry) => entry.content);
+  // The journal holds a note in place of the image data.
   expect(blocks.map((block) => block.type)).toEqual([
     'text',
-    'image',
+    'text',
     'audio',
     'resource_link',
     'resource',

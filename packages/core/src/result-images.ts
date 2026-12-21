@@ -26,7 +26,8 @@ function replace(node: JsonValue, notes: ReadonlyMap<string, string>): JsonValue
   if (typeof node === 'string') return notes.get(node) ?? node;
   if (!node || typeof node !== 'object') return node;
   const data = imageData(node);
-  if (data !== undefined) return { type: 'text', text: notes.get(data)! };
+  // The marker keeps a note apart from text that the tool itself returned.
+  if (data !== undefined) return { type: 'text', text: notes.get(data)!, resultImage: true };
   if (Array.isArray(node)) return node.map((child) => replace(child, notes));
   return Object.fromEntries(
     Object.entries(node).map(([key, child]) => [key, replace(child, notes)]),

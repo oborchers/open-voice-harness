@@ -3,6 +3,7 @@ import { afterEach, expect, test } from 'bun:test';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { trust } from '@ovh/server';
+import { mcpMessageBytes } from '../../packages/tools/src/mcp-limits';
 import { configuration } from '../../packages/server/src/bootstrap/configuration';
 import { loadSources } from '../../packages/server/src/bootstrap/sources';
 import {
@@ -428,7 +429,7 @@ test('large MCP results page all blocks and structured data, with one remote inv
   };
   const large = httpPeer({ result });
   const oversized = httpPeer({
-    result: { content: [{ type: 'text', text: 'x'.repeat(1100000) }] },
+    result: { content: [{ type: 'text', text: 'x'.repeat(mcpMessageBytes) }] },
   });
   put(
     join(opts.home, 'mcp.toml'),
