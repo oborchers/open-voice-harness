@@ -4,7 +4,6 @@ import { RtcOutput } from './rtc-output';
 import type { RtcMeter } from './rtc-meter';
 import type { AudioControl, PlaybackProgress } from '@ovh/core/contracts';
 import type { DeviceEvents, DeviceState } from '../client/ports';
-import { browserScheduler } from './network';
 import type { Scheduler } from '@ovh/core/contracts';
 
 export interface RtcEnvironment {
@@ -17,17 +16,6 @@ export interface RtcEnvironment {
   now(): number;
   hidden?(): boolean;
 }
-export const rtcEnvironment: Omit<RtcEnvironment, 'meter'> = {
-  peer: () => new RTCPeerConnection(),
-  audioCodecs: () => RTCRtpReceiver.getCapabilities?.('audio')?.codecs ?? [],
-  audio: () => document.createElement('audio'),
-  stream: (track) => new MediaStream([track]),
-  scheduler: browserScheduler,
-  now: () => performance.now(),
-  hidden: () => document.hidden,
-};
-
-/** Direct RTC media with receiver counters and no answer-specific source position. */
 
 export interface RtcEnvironment {
   peer(): RTCPeerConnection;

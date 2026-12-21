@@ -5,7 +5,7 @@ import { settingSource } from './setting-source';
 
 export type Role = 'dispatcher' | 'summary';
 
-export type Titles = ModelRoleSettings['titles'];
+type Titles = ModelRoleSettings['titles'];
 
 export type TitleChoice = Titles['selected'];
 

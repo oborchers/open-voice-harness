@@ -1,30 +1,5 @@
-import type { RtcMeter } from './rtc-meter';
 import type { PlaybackProgress } from '@ovh/core/contracts';
-import { browserScheduler } from './network';
-import type { Scheduler } from '@ovh/core/contracts';
 import type { RtcContext } from './rtc-context';
-
-export interface RtcEnvironment {
-  peer(): RTCPeerConnection;
-  audioCodecs?(): RTCRtpCodec[];
-  audio(): HTMLAudioElement;
-  meter(stream: MediaStream): RtcMeter;
-  stream(track: MediaStreamTrack): MediaStream;
-  scheduler: Scheduler;
-  now(): number;
-  hidden?(): boolean;
-}
-export const rtcEnvironment: Omit<RtcEnvironment, 'meter'> = {
-  peer: () => new RTCPeerConnection(),
-  audioCodecs: () => RTCRtpReceiver.getCapabilities?.('audio')?.codecs ?? [],
-  audio: () => document.createElement('audio'),
-  stream: (track) => new MediaStream([track]),
-  scheduler: browserScheduler,
-  now: () => performance.now(),
-  hidden: () => document.hidden,
-};
-
-/** Direct RTC media with receiver counters and no answer-specific source position. */
 
 export function receipt(c: RtcContext, progress = c.position()): void {
   c.send({ type: 'receipt', progress });

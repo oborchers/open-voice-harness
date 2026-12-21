@@ -1,32 +1,7 @@
 import { selectedPair } from './rtc-startup';
 import { receiverAudio } from './rtc-output';
-import type { RtcMeter } from './rtc-meter';
-import { browserScheduler } from './network';
-import type { Scheduler } from '@ovh/core/contracts';
 import type { RtcContext } from './rtc-context';
 import { receipt, output, diagnostic } from './rtc-receipt';
-
-export interface RtcEnvironment {
-  peer(): RTCPeerConnection;
-  audioCodecs?(): RTCRtpCodec[];
-  audio(): HTMLAudioElement;
-  meter(stream: MediaStream): RtcMeter;
-  stream(track: MediaStreamTrack): MediaStream;
-  scheduler: Scheduler;
-  now(): number;
-  hidden?(): boolean;
-}
-export const rtcEnvironment: Omit<RtcEnvironment, 'meter'> = {
-  peer: () => new RTCPeerConnection(),
-  audioCodecs: () => RTCRtpReceiver.getCapabilities?.('audio')?.codecs ?? [],
-  audio: () => document.createElement('audio'),
-  stream: (track) => new MediaStream([track]),
-  scheduler: browserScheduler,
-  now: () => performance.now(),
-  hidden: () => document.hidden,
-};
-
-/** Direct RTC media with receiver counters and no answer-specific source position. */
 
 export async function observe(c: RtcContext, peer: RTCPeerConnection): Promise<void> {
   try {
@@ -57,7 +32,7 @@ export async function observe(c: RtcContext, peer: RTCPeerConnection): Promise<v
     if (peer === c.peer) c.schedule(peer);
   }
 }
-export function sample(c: RtcContext, row: RTCInboundRtpStreamStats, stats: RTCStatsReport): void {
+function sample(c: RtcContext, row: RTCInboundRtpStreamStats, stats: RTCStatsReport): void {
   const time = c.environment.now();
   if (!c.meter) return;
   sampleOutput(c, row, time);
@@ -89,7 +64,7 @@ function mutedDuration(c: RtcContext, sound: boolean, time: number): number {
   return c.mutedSoundSince === undefined ? 0 : time - c.mutedSoundSince;
 }
 /** A gap before speech end cannot release an interrupted stream. */
-export function resume(c: RtcContext, sound: boolean, time: number): void {
+function resume(c: RtcContext, sound: boolean, time: number): void {
   if (!c.stopped || c.speaking) return;
   if (!sound) {
     c.quietSince ??= time;
