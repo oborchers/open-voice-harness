@@ -14,7 +14,6 @@ import { principal, validIdentity, type RequestIdentity } from './credentials';
 import { readEvents } from './events';
 import { setupRequired, setupRoute } from './setup';
 import { callControl, callEnd, voiceStatus } from './call-api';
-import { transcriptApi } from './transcript-api';
 import { sourceSettingsRoute } from './source-settings';
 import { browserPreferencesRoute } from './browser-preferences';
 import type { ApiOptions } from './api-auth';
@@ -157,7 +156,6 @@ function apiHandler(
       if (!request.headers.has('authorization') && (operation === 'login' || operation === 'oauth'))
         return await publicRoute(request, operation, options);
       const identity = authenticatedOperation(request, options, operation);
-      if (operation === 'transcript:verify') return transcriptApi(request, options, identity, peer);
       if (identity instanceof Response) return identity;
       if (operation === 'mcp-settings' && options.mcpSettings) {
         const response = await options.mcpSettings(request, identity, peer);

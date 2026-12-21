@@ -1,9 +1,4 @@
-import type {
-  JsonValue,
-  McpInvocationOptions,
-  ToolExecutionContext,
-  UserTranscriptProof,
-} from '@ovh/core/contracts';
+import type { JsonValue, McpInvocationOptions, ToolExecutionContext } from '@ovh/core/contracts';
 import { McpSessionRejected } from './mcp-client-support';
 import { describeInvalidArguments } from './mcp-validation';
 import { mcpValue } from './mcp-limits';
@@ -33,13 +28,13 @@ export class McpInvoke {
                   arguments: JSON.stringify(input),
                 },
                 undefined,
-                options?.userTranscript ? { userTranscript: options.userTranscript } : true,
+                true,
                 signal,
               )
             ).text,
           ) as { result: JsonValue }
         ).result
-      : await this.execute(name, input, signal, { userTranscript: options?.userTranscript });
+      : await this.execute(name, input, signal);
     return mcpValue(this.port.results.resolve(result));
   }
   async search(
@@ -47,7 +42,6 @@ export class McpInvoke {
     tool: string,
     input: JsonValue,
     signal: AbortSignal,
-    userTranscript?: UserTranscriptProof,
   ): Promise<JsonValue> {
     if (!this.port.gate) throw new Error('MCP search unavailable');
     const client = this.port.available(server);
@@ -68,8 +62,7 @@ export class McpInvoke {
         (await this.port.gate.invoke('mcp_discover', args, undefined, true, signal)).text,
       ) as { status: string; result: { status?: string; nextCursor?: string | null } };
       if (page.status !== 'succeeded' || page.result.status !== 'ready') break;
-      if (this.port.routes.has(name))
-        return this.invoke(name, input, signal, userTranscript ? { userTranscript } : undefined);
+      if (this.port.routes.has(name)) return this.invoke(name, input, signal);
       cursor = page.result.nextCursor ?? null;
       if (cursor !== null) {
         if (cursors.has(cursor)) break;

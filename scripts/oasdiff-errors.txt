@@ -9,3 +9,12 @@
 # baseline includes this addition. No operation, field or existing enum value is removed.
 DR-1663 2027-01-17 GET /v1/settings/earcons added the new `dialing` enum value to the `defaults/assets/propertyNames` response property for the response status `200` (shared schema: `EarconSettingsInput`, also at `overrides/assets/propertyNames`, `values/assets/propertyNames`)
 DR-1663 2027-01-17 PUT /v1/settings/earcons added the new `dialing` enum value to the `defaults/assets/propertyNames` response property for the response status `200` (shared schema: `EarconSettingsInput`, also at `overrides/assets/propertyNames`, `values/assets/propertyNames`)
+
+# DR-1777 (Wortlaut-Nachweis für Sprachfreigaben in OVH abbauen)
+# https://github.com/oborchers/open-voice-harness/pull/256
+# Approved: maintainer decision of 21 Dec 2026, no backwards compatibility. The user transcript
+# proof, its verification route and the token grant transcript:verify are removed without a
+# deprecation period. Callers drop the route, the field transcriptVerify and the action
+# set-transcript-verify. Remove these entries after the comparison baseline includes the removal.
+DR-1777 2027-01-31 GET /v1/sessions/{sessionId}/transcript API path removed without deprecation
+DR-1777 2027-01-31 POST /v1/settings/coding-agents removed `subschema #3, subschema #4` from the request body `oneOf` list

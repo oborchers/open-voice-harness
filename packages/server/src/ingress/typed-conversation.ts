@@ -44,8 +44,7 @@ interface SentMessage {
   generation: number;
   release(): void;
 }
-type TranscriptStart = ReturnType<Store['voice']['transcriptStart']>;
-type TextRoute = { kind: 'text'; model: ModelProvider; start: TranscriptStart };
+type TextRoute = { kind: 'text'; model: ModelProvider };
 type LiveRoute = {
   kind: 'live';
   callId: string;
@@ -170,7 +169,7 @@ export class TypedConversation {
     return store.typed.get(id)!;
   }
   private captureRoute(message: TypedMessage): AcceptedRoute {
-    const { store, session, live } = this.options;
+    const { live } = this.options;
     const audio = this.options.audio();
     const call = audio.callState;
     const callId = audio.callId();
@@ -184,7 +183,6 @@ export class TypedConversation {
     return {
       kind: 'text',
       model: this.captureModel(message.id),
-      start: call.active ? store.voice.transcriptStart(session) : undefined,
     };
   }
   private captureModel(id: TypedMessageId): ModelProvider {
@@ -308,7 +306,7 @@ export class TypedConversation {
       active.inject = !message.input.attachments?.length;
       if (active.inject) this.voiceContext(message);
       const { text: answer, finish } = await cancellable(
-        this.answer(message, signal, route.start, instructions, route.model),
+        this.answer(message, signal, instructions, route.model),
         signal,
       );
       signal.throwIfAborted();
@@ -334,13 +332,10 @@ export class TypedConversation {
   private async answer(
     message: TypedMessage,
     signal: AbortSignal,
-    start: TranscriptStart,
     instructions: ReturnType<typeof profileText>,
     model: ModelProvider,
   ): Promise<Pick<ModelStep, 'text' | 'finish'>> {
     const turn = this.context.turn(model, message);
-    const { store, session } = this.options;
-    const through = store.conversations.typedSequence(session, message.id);
     const exchanges: ModelExchange[] = [];
     const allowed = this.options.policy?.();
     const tools = this.options.tools().filter((tool) => !allowed || allowed(tool.name));
@@ -372,11 +367,6 @@ export class TypedConversation {
         if (!response.text.trim()) throw new InputError('Text model returned no answer');
         return { text: answer, finish: response.finish };
       }
-      const userTranscript = store.conversations.userTranscript(session, {
-        start,
-        through,
-        typedOnly: !start,
-      });
       const calls = response.toolCalls.map((call) => ({
         ...call,
         input: this.options.resolveToolInput?.(call.name, call.input) ?? call.input,
@@ -396,7 +386,6 @@ export class TypedConversation {
           {
             canonical: true,
             signal,
-            userTranscript,
             allowedTools: batchTools(call),
           },
         );

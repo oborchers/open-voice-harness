@@ -1,6 +1,6 @@
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { McpError } from '@modelcontextprotocol/sdk/types.js';
-import type { JsonValue, UserTranscriptProof } from '@ovh/core/contracts';
+import type { JsonValue } from '@ovh/core/contracts';
 import {
   authError,
   failureReason,
@@ -85,26 +85,12 @@ export class McpCall {
       ...(callId ? { callId } : {}),
     });
   }
-  get transcriptProofEnabled(): boolean {
-    return this.port.source.config.transcript_proof === true;
-  }
   attempt(scope?: CallScope): DiagnosticAttempt | undefined {
     if (this.port.source.config.diagnostic_context !== true || !scope?.callId) return undefined;
     return this.diagnostics.attempt(scope.callId, scope.conversationId, scope.attachments?.());
   }
-  toolParams(
-    name: string,
-    input: JsonValue,
-    proof?: UserTranscriptProof,
-    attempt?: DiagnosticAttempt,
-  ) {
-    const proven = this.transcriptProofEnabled ? proof : undefined;
-    if (proven) this.port.runtime.recordTranscriptProof?.(proven);
-    return withMeta(
-      { name, arguments: input as Record<string, JsonValue> },
-      proven && { 'ovh/userTranscript': proven },
-      attempt?.meta,
-    );
+  toolParams(name: string, input: JsonValue, attempt?: DiagnosticAttempt) {
+    return withMeta({ name, arguments: input as Record<string, JsonValue> }, attempt?.meta);
   }
   private dispatch(
     client: Client,
@@ -116,7 +102,7 @@ export class McpCall {
     const july = client instanceof JulyClient && client.supportsTasks ? client : undefined;
     const account = options?.dispatching && this.taskAccount();
     const args = options?.dispatching?.(!!july, account) ?? input;
-    const params = this.toolParams(name, args, options?.userTranscript, options?.attempt);
+    const params = this.toolParams(name, args, options?.attempt);
     return handOff(options, signal, () =>
       july && account
         ? july.taskRequest('tools/call', params, this.port.options(signal))

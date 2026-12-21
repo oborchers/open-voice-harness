@@ -9,7 +9,6 @@ import type {
   McpRuntime,
   McpObservation,
   McpSource,
-  UserTranscriptProof,
 } from '@ovh/core/contracts';
 import {
   abortable,
@@ -287,9 +286,6 @@ export class McpClient {
   notSent(callId?: string): void {
     this.calls.notSent(callId);
   }
-  get transcriptProofEnabled(): boolean {
-    return this.calls.transcriptProofEnabled;
-  }
   taskEndpoint(): string {
     return this.tasks.taskEndpoint();
   }
@@ -300,10 +296,10 @@ export class McpClient {
     name: string,
     input: JsonValue,
     signal: AbortSignal,
-    proof: UserTranscriptProof,
+    callId: string,
     conversationId?: string,
   ) {
-    return this.tasks.repeatTask(name, input, signal, proof, conversationId);
+    return this.tasks.repeatTask(name, input, signal, callId, conversationId);
   }
   getTask(taskId: string, signal: AbortSignal, scope?: CallScope) {
     return this.tasks.getTask(taskId, signal, scope);

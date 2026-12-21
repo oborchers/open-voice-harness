@@ -13,7 +13,6 @@ import type {
   Scheduler,
   RuntimeConfig,
   RuntimeFailure,
-  PendingTranscriptProof,
 } from '@ovh/core/contracts';
 
 type ToolRequest = Extract<LiveEvent, { type: 'toolRequested' }>;
@@ -32,7 +31,6 @@ interface PendingCall {
   approvalReceipt?: true;
   slot: { promise: Promise<void>; resolve(): void };
   clearTimers?: () => void;
-  userTranscript?: PendingTranscriptProof;
 }
 
 export class ToolDispatcher {
@@ -61,7 +59,6 @@ export class ToolDispatcher {
       resolveInput?: (name: string, input: JsonValue) => JsonValue;
       tools?(): LiveTool[];
       canonical?(): boolean;
-      userTranscript?(event: ToolRequest): PendingTranscriptProof | undefined;
     },
   ) {
     this.unsubscribers = [
@@ -132,13 +129,11 @@ export class ToolDispatcher {
   private request(event: ToolRequest): void {
     const key = JSON.stringify([event.providerGen, event.callScope, event.callId]);
     if (this.pending.has(key)) return;
-    const userTranscript = this.options.userTranscript?.(event);
     const pending = {
       key,
       event,
       abort: new AbortController(),
       slot: Promise.withResolvers<void>(),
-      ...(userTranscript ? { userTranscript } : {}),
     };
     this.pending.set(key, pending);
     if (!event.batchSize) {
@@ -249,7 +244,6 @@ export class ToolDispatcher {
             this.options.background?.result(voiceToolName(event.name, input), result);
         },
         voice: true,
-        ...(entry.userTranscript ? { userTranscript: entry.userTranscript } : {}),
         ...(this.options.canonical?.() ? { canonical: true, retainResultSource: true } : {}),
         ...(denied || (this.options.allowed && !this.options.allowed(event.name, input))
           ? { allowedTools: [] }

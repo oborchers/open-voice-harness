@@ -61,7 +61,7 @@ function taskApp(serverOptions?: ServerOptions) {
   const server = taskServer(serverOptions);
   put(
     join(options.home, 'mcp.toml'),
-    `config_version=1\n[servers.sessions]\ntransport="http"\ntranscript_proof=true\nidempotency_keys={ask_session="request_id"}\nurl="${server.url}mcp"\n`,
+    `config_version=1\n[servers.sessions]\ntransport="http"\nidempotency_keys={ask_session="request_id"}\nurl="${server.url}mcp"\n`,
   );
   const { time, launch } = launcher(options);
   return { options, server, time, launch, ...launch() };
@@ -303,7 +303,7 @@ test('a barge-in cancellation after the request left keeps the Task', async () =
   const server = taskServer();
   put(
     join(options.home, 'mcp.toml'),
-    `config_version=1\n[servers.sessions]\ntransport="http"\ntranscript_proof=true\nidempotency_keys={ask_session="request_id"}\nurl="${server.url}mcp"\n`,
+    `config_version=1\n[servers.sessions]\ntransport="http"\nidempotency_keys={ask_session="request_id"}\nurl="${server.url}mcp"\n`,
   );
   const peer = geminiPeer();
   const time = virtualTime();

@@ -8,7 +8,6 @@ import type {
   McpObservation,
   McpReloadedTool,
   ResolvedSources,
-  UserTranscriptProof,
 } from '@ovh/core/contracts';
 import type { Tools } from './registry';
 import { McpIdempotencyDiagnostics, type McpRoute as Route } from './mcp-projection';
@@ -200,14 +199,8 @@ export class McpTools implements McpCall {
   ): Promise<JsonValue> {
     return this.invocation.invoke(name, input, signal, options);
   }
-  search(
-    server: string,
-    tool: string,
-    input: JsonValue,
-    signal: AbortSignal,
-    userTranscript?: UserTranscriptProof,
-  ): Promise<JsonValue> {
-    return this.invocation.search(server, tool, input, signal, userTranscript);
+  search(server: string, tool: string, input: JsonValue, signal: AbortSignal): Promise<JsonValue> {
+    return this.invocation.search(server, tool, input, signal);
   }
   async login(server: string, signal?: AbortSignal): Promise<JsonValue> {
     const login = await this.available(server)?.login(signal);

@@ -60,15 +60,31 @@ export class InboxRows {
         .get(id) as { sequence: number }
     ).sequence;
   }
-  voiceReply(id: SessionId, sequences: number[]): string | undefined {
-    if (!sequences.length) return;
+  /**
+   * The caller's words since the last model turn before their newest input and after a cursor,
+   * only when they are spoken and form one whole contribution. Typed input rejects the window.
+   */
+  voiceReply(id: SessionId, after: number): string | undefined {
+    const newest = this.db
+      .query(
+        `SELECT max(sequence) AS sequence FROM transcript WHERE session_id=? AND sequence>?
+        AND json_extract(value,'$.role')='user'`,
+      )
+      .get(id, after) as { sequence: number | null };
+    if (newest.sequence === null) return;
+    const turn = this.db
+      .query(
+        `SELECT coalesce(max(sequence),?) AS sequence FROM transcript WHERE session_id=?
+        AND sequence>? AND sequence<? AND json_extract(value,'$.role')='assistant'`,
+      )
+      .get(after, id, after, newest.sequence) as { sequence: number };
     const rows = this.db
       .query(
-        `SELECT sequence,value FROM transcript WHERE session_id=? AND ${transcriptUserVoice}
-        AND sequence IN (SELECT value FROM json_each(?)) ORDER BY sequence`,
+        `SELECT sequence,value,${transcriptUserVoice} AS voice FROM transcript
+        WHERE session_id=? AND sequence>? AND json_extract(value,'$.role')='user' ORDER BY sequence`,
       )
-      .all(id, JSON.stringify(sequences)) as { sequence: number; value: string }[];
-    if (rows.length !== sequences.length) return;
+      .all(id, turn.sequence) as { sequence: number; value: string; voice: number }[];
+    if (rows.some(({ voice }) => !voice)) return;
     const fragments = rows.map(({ sequence, value }) => ({
       ...(JSON.parse(value) as TranscriptEntry),
       sequence,
@@ -76,8 +92,7 @@ export class InboxRows {
     const first = fragments[0]!;
     const contribution = voiceContributionId(first);
     if (contribution === undefined) return fragments.length === 1 ? first.text : undefined;
-    // The proof window can start at question selection or at an assistant turn.
-    // In either case it must not cut off the start of the caller's contribution.
+    // The cursor is the question selection. It must not cut off the start of the contribution.
     if (
       this.db
         .query(

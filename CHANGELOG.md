@@ -19,6 +19,18 @@ A result from a task that you started in the running call now reaches the voice 
 - The fixed 20-second deadline for a handed-off message without playback evidence is gone, with no replacement setting. The message holds the queue until the model's answer has run and a pause follows. A rejected provider command, or a response that fails or is cancelled, ends it at once. A model that stays silent without an error is freed by the user's next speech, hangup or a closed connection.
 - While the silent context holds a task result, the announcement no longer repeats the text. A client that reads the announcement text of such a result sees a short hint. The full text is in the tool result, `mcp_tasks` and the transcript.
 
+Open Voice Harness no longer checks the user's words behind a spoken approval. The receiving side reads back the artifact, its version and its target. All of the following is removed without a deprecation period (maintainer decision, 21 Dec 2026). It goes before the deprecation rule in `AGENTS.md`.
+
+- The server option `transcript_proof` is removed from `mcp.toml`. A file that still sets it is invalid, and Open Voice Harness skips the whole file with a diagnostic. Delete the option from every server table before you update.
+- Tool calls to MCP servers no longer carry `params._meta["ovh/userTranscript"]`. The field `userTranscript` is gone from stored tool call records, and a migration deletes it from existing records.
+- `GET /v1/sessions/{sessionId}/transcript` is removed and answers 404, together with its `UserTranscriptProof`, `TranscriptVerification` and related schemas.
+- The token grant `transcript:verify` is removed. The field `transcriptVerify` and the action `set-transcript-verify` in `POST /v1/settings/coding-agents` are no longer valid, and a migration drops the stored grant.
+- The commands `ovh token transcript-verify` and `ovh token create --transcript-verify` are removed.
+
+### Changed
+
+- Answering an inbox question by voice reads the caller's words after the question was opened. It no longer needs a proof window.
+
 ### Fixed
 
 - A rejected MCP call now says why. The message names the unknown, missing or wrongly typed field and lists the allowed field names, so the model can correct a misspelled name. It never contains argument values. The call still fails with delivery `not_sent`.
