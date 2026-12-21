@@ -18,6 +18,7 @@ const labels: Record<string, string> = {
   restored: 'Connection restored',
   standby: 'Standby',
   wake: 'Wake',
+  working: 'Background work',
 };
 function Tone({
   name,

@@ -28,10 +28,16 @@ async function main(): Promise<void> {
   const output = Bun.argv[2];
   if (!output) throw new Error('Pass an output directory');
   mkdirSync(output, { recursive: true });
-  for (const name of ['wood-low', 'wood-deep', 'drop-soft'] as const) {
-    const path = join(output, `${name}.wav`);
-    await Bun.write(path, wav(preview(workingSound(name))));
+  for (const name of ['drop', 'wood-low', 'wood-deep'] as const) {
+    const tone = workingSound(name);
+    const path = join(output, `final-${name}.wav`);
+    await Bun.write(path, wav(preview(tone)));
     console.log(path);
+    if (name === 'drop') continue;
+    // The single knock, ready for profile.earcon_assets.working.
+    const asset = join(output, `asset-${name}.wav`);
+    await Bun.write(asset, wav(tone));
+    console.log(asset);
   }
 }
 

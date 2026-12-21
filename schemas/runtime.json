@@ -435,7 +435,7 @@
           "type": "boolean"
         },
         "name": {
-          "enum": ["dialing", "ready", "ended", "lost", "restored", "standby", "wake"]
+          "enum": ["dialing", "ready", "ended", "lost", "restored", "standby", "wake", "working"]
         },
         "outcome": {
           "enum": ["started", "ended", "timed_out", "skipped", "loaded", "load_failed"]
@@ -4308,6 +4308,13 @@
         "limit": { "type": "integer", "minimum": 1 }
       },
       "required": ["source", "ratio", "limit"]
+    },
+    "AudioWork": {
+      "description": "Whether tool calls, delegated work or running tasks of the call's conversation run right now. Queued, unknown and input-waiting work does not count. A repeated active message means new work joined.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "type": { "const": "work" }, "active": { "type": "boolean" } },
+      "required": ["type", "active"]
     },
     "AudioContext": {
       "description": "Latest context reading for the logical provider session on the audio channel.",
@@ -10181,7 +10188,7 @@
             "$ref": "#/$defs/EarconChoice"
           },
           "propertyNames": {
-            "enum": ["dialing", "ready", "ended", "lost", "restored", "standby", "wake"]
+            "enum": ["dialing", "ready", "ended", "lost", "restored", "standby", "wake", "working"]
           }
         }
       },

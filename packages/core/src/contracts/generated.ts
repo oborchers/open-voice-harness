@@ -879,7 +879,7 @@ export interface BrowserDiagnostic {
   audioState?: "running" | "suspended" | "interrupted" | "closed";
   trackState?: "live" | "ended";
   muted?: boolean;
-  name?: "dialing" | "ready" | "ended" | "lost" | "restored" | "standby" | "wake";
+  name?: "dialing" | "ready" | "ended" | "lost" | "restored" | "standby" | "wake" | "working";
   outcome?: "started" | "ended" | "timed_out" | "skipped" | "loaded" | "load_failed";
   reason?:
     | "disabled"
@@ -2969,6 +2969,16 @@ export interface ContextReading {
   source: "provider-measured" | "prompt-estimate";
   ratio: number;
   limit: number;
+}
+/**
+ * Whether tool calls, delegated work or running tasks of the call's conversation run right now. Queued, unknown and input-waiting work does not count. A repeated active message means new work joined.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AudioWork".
+ */
+export interface AudioWork {
+  type: "work";
+  active: boolean;
 }
 /**
  * Latest context reading for the logical provider session on the audio channel.

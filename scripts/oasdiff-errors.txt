@@ -63,3 +63,11 @@ DR-1781 2027-01-31 POST /v1/messages/get removed the required property `attempts
 DR-1781 2027-01-31 POST /v1/messages/get removed the required property `attempts/items/data/clientGen` from the response with the `200` status
 DR-1781 2027-01-31 POST /v1/messages/notify removed the required property `attempts/items/data/callGen` from the response with the `200` status
 DR-1781 2027-01-31 POST /v1/messages/notify removed the required property `attempts/items/data/clientGen` from the response with the `200` status
+
+# DR-1565 (Hintergrundarbeit im Anruf hörbar machen)
+# Public pull request of this change (link added when it exists).
+# Approved: maintainer decision of 21 Dec 2026, no backwards compatibility. The additional working
+# sound key preserves every existing key and choice. Callers with closed response validators must
+# add working, or tolerate new sound keys. Remove after the comparison baseline includes this addition.
+DR-1565 2027-01-31 GET /v1/settings/earcons added the new `working` enum value to the `defaults/assets/propertyNames` response property for the response status `200` (shared schema: `EarconSettingsInput`, also at `overrides/assets/propertyNames`, `values/assets/propertyNames`)
+DR-1565 2027-01-31 PUT /v1/settings/earcons added the new `working` enum value to the `defaults/assets/propertyNames` response property for the response status `200` (shared schema: `EarconSettingsInput`, also at `overrides/assets/propertyNames`, `values/assets/propertyNames`)

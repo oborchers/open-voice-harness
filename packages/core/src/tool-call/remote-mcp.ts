@@ -82,6 +82,17 @@ export class RemoteMcpJournal {
       )
       .get(sessionId);
   }
+  /** Remote tasks the server works on. Input and authorization waits are left out. */
+  runningIds(sessionId: SessionId): string[] {
+    const rows = this.db
+      .query(
+        `SELECT id FROM records WHERE session_id=? AND ${open}
+        AND json_extract(value,'$.data.remoteTask.state') <> 'input_required'
+        AND json_extract(value,'$.data.remoteTask.waitingForAuth') IS NULL`,
+      )
+      .all(sessionId) as { id: string }[];
+    return rows.map((row) => row.id);
+  }
   known(sessionId: SessionId, task: RemoteMcpTask): Call['id'] | undefined {
     const row = this.db
       .query(

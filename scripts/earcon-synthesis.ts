@@ -12,7 +12,9 @@ type Motif = {
   wet: number;
   rt: number;
 };
-type Voice = {
+export type Voice = {
+  /** Seconds until the note reaches its full level. */
+  attack: number;
   id: string;
   title: string;
   description: string;
@@ -46,6 +48,7 @@ const motifs: Motif[] = [
 const voices: Voice[] = [
   {
     id: 'seide',
+    attack: 0.022,
     title: 'Seide, heller',
     description:
       'Start: Grundton, Quinte, Terz eine Oktave höher. Auflegen: Quinte, Terz, Grundton. Helle Seide-Klangfarbe mit natürlichem Raum, ohne Delay oder Ringmodulation.',
@@ -67,7 +70,10 @@ const voices: Voice[] = [
 ];
 
 type Note = { frequency: number; onset: number; final: boolean; position: number };
-function renderNote(output: Stereo, voice: Voice, note: Note, sampleRate: number): void {
+/** The voice and the D-major root that every call sound shares. */
+export const family = { voice: voices[0]!, root: motifs[0]!.root };
+
+export function renderNote(output: Stereo, voice: Voice, note: Note, sampleRate: number): void {
   for (const unison of [-1, 0, 1]) renderUnison(output, voice, note, unison, sampleRate);
 }
 
@@ -83,7 +89,7 @@ function renderUnison(
   const firstFrame = Math.round(note.onset * sampleRate);
   for (let frame = firstFrame; frame < output[0].length; frame++) {
     const time = (frame - firstFrame) / sampleRate;
-    const attack = smooth(time / 0.022);
+    const attack = smooth(time / voice.attack);
     const indexEnvelope = attack * Math.exp(-time / voice.indexDecay);
     const glide = 0;
     const chorus = unison * 0.8 * Math.sin(2 * Math.PI * 0.65 * time);
@@ -192,6 +198,11 @@ function room(audio: Stereo, wet: number, rt: number, sampleRate: number): Stere
       return (1 - wet) * value + wet * diffuse[frame]!;
     });
   }) as Stereo;
+}
+
+/** The natural room of the call sounds. */
+export function familyRoom(audio: Stereo, sampleRate = rate): Stereo {
+  return room(audio, motifs[0]!.wet, motifs[0]!.rt, sampleRate);
 }
 
 /** D4-A4-Fis5 for connection, A4-Fis4-D4 for normal hang-up. */

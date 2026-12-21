@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { earcon } from './earcon-synthesis';
 import { wav } from './wav';
+import { workingSound } from './working-synthesis';
 
 async function ffmpeg(args: string[]): Promise<string> {
   const child = Bun.spawn(['ffmpeg', '-hide_banner', '-nostdin', ...args], {
@@ -127,6 +128,8 @@ async function main(): Promise<void> {
       const actual = await master(raw, join(output, `${name}.wav`));
       console.log(`${name}: ${actual.input_i} LUFS, ${actual.input_tp} dBTP`);
     }
+    // The working tone keeps its own low level. Loudness mastering would raise it.
+    await Bun.write(join(output, 'working.wav'), wav(workingSound('drop')));
   } finally {
     rmSync(temporary, { recursive: true, force: true });
   }

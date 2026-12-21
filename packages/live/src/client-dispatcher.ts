@@ -63,6 +63,10 @@ export class ClientDispatcher {
   get pending(): boolean {
     return this.queue.length > 0 || this.calls.size > 0;
   }
+  /** A delegated order is with the model or its tools. An unformed request is not work. */
+  get working(): boolean {
+    return !this.paused && (!!this.controller || this.calls.size > 0 || !!this.queue[0]?.order);
+  }
   updateTools(tools: LiveTool[]): void {
     this.options.input.tools = tools;
   }

@@ -50,6 +50,7 @@ export class BrowserDevice implements VoiceDevice {
   capturing = false;
   muted = false;
   private soundOff = false;
+  private silenceWorking: (() => void) | undefined;
   private reported = false;
   private generations = { clientGen: 0, providerGen: 0, playbackEpoch: 0 };
   private settleUntil = 0;
@@ -206,6 +207,7 @@ export class BrowserDevice implements VoiceDevice {
   /** The sound key. The microphone, the audio context and the connection stay as they are. */
   setSound(off: boolean): void {
     this.soundOff = off;
+    if (off) this.silenceWorking?.();
     if (this.rtc) this.rtc.setSound(off);
     else this.post({ type: 'sound', off });
     this.reportSound();
@@ -298,6 +300,12 @@ export class BrowserDevice implements VoiceDevice {
   }
   play(name: string, started?: () => void): Promise<void> {
     return this.earcons.play(name, started);
+  }
+  /** Plays through the context like the other call sounds. A second media element could pause speech on iPhone. */
+  workingTone(): (() => void) | undefined {
+    if (this.soundOff || this.closed) return;
+    this.silenceWorking = this.earcons.pulse('working');
+    return this.silenceWorking;
   }
   rtcConnected(): boolean {
     return this.rtc?.connected() ?? false;

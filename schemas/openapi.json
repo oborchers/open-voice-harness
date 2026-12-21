@@ -9582,7 +9582,8 @@
               "lost",
               "restored",
               "standby",
-              "wake"
+              "wake",
+              "working"
             ]
           },
           "outcome": {
@@ -14394,6 +14395,23 @@
           "source",
           "ratio",
           "limit"
+        ]
+      },
+      "AudioWork": {
+        "description": "Whether tool calls, delegated work or running tasks of the call's conversation run right now. Queued, unknown and input-waiting work does not count. A repeated active message means new work joined.",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "const": "work"
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "active"
         ]
       },
       "AudioContext": {
@@ -22201,7 +22219,8 @@
                 "lost",
                 "restored",
                 "standby",
-                "wake"
+                "wake",
+                "working"
               ]
             }
           }

@@ -1,20 +1,33 @@
 /** Original procedural synthesis. MIT. No samples or recordings. */
-import { rate, type Stereo } from './earcon-synthesis';
+import {
+  duration,
+  family,
+  familyRoom,
+  rate,
+  renderNote,
+  type Stereo,
+  type Voice,
+} from './earcon-synthesis';
 
-export type WorkingSound = 'wood-low' | 'wood-deep' | 'drop-soft';
+/** `drop` ships. The wooden knocks are alternatives for `profile.earcon_assets`. */
+export type WorkingSound = 'drop' | 'wood-low' | 'wood-deep';
 
-type Recipe = {
-  /** Frequency and level of each partial. Partials above 300 Hz carry it on a phone speaker. */
-  partials: [hertz: number, level: number][];
-  attack: number;
-  decay: number;
-  seconds: number;
-  /** Peaks stay far below the call sounds, which are mastered to about -20 LUFS. */
-  peak: number;
+/** Peaks stay far below the call sounds, which are mastered to about -20 LUFS. */
+const peaks: Record<WorkingSound, number> = { drop: 0.026, 'wood-low': 0.032, 'wood-deep': 0.032 };
+
+/** The voice of the call sounds, darker, shorter and with a slower onset. */
+const dropVoice: Voice = {
+  ...family.voice,
+  attack: 0.035,
+  indexPeak: 0.3,
+  indexFloor: 0.08,
+  cutoffFrom: 2200,
+  cutoffTo: 1100,
+  decay: 0.08,
 };
 
-const recipes: Record<WorkingSound, Recipe> = {
-  // One knock on a small wooden block: inharmonic partials that die faster the higher they are.
+/** Inharmonic partials that die faster the higher they are sound like a small wooden block. */
+const woods = {
   'wood-low': {
     partials: [
       [310, 1],
@@ -23,8 +36,6 @@ const recipes: Record<WorkingSound, Recipe> = {
     ],
     attack: 0.006,
     decay: 0.032,
-    seconds: 0.25,
-    peak: 0.032,
   },
   'wood-deep': {
     partials: [
@@ -34,44 +45,50 @@ const recipes: Record<WorkingSound, Recipe> = {
     ],
     attack: 0.008,
     decay: 0.045,
-    seconds: 0.3,
-    peak: 0.032,
   },
-  'drop-soft': {
-    partials: [
-      [233, 1],
-      [466, 0.2],
-    ],
-    attack: 0.035,
-    decay: 0.08,
-    seconds: 0.45,
-    peak: 0.026,
-  },
-};
+} satisfies Record<string, { partials: [number, number][]; attack: number; decay: number }>;
 
-/** A raised-cosine onset avoids the click that would draw attention. */
-function onset(time: number, attack: number): number {
-  return time < attack ? 0.5 - 0.5 * Math.cos((Math.PI * time) / attack) : 1;
+/** A raised cosine from silence to full level. */
+function ramp(position: number): number {
+  return 0.5 - 0.5 * Math.cos(Math.PI * Math.max(0, Math.min(1, position)));
 }
 
-/** One quiet working tone. The repeat timing belongs to the player, not to the file. */
-export function workingSound(name: WorkingSound, sampleRate = rate): Stereo {
-  const { partials, attack, decay, seconds, peak } = recipes[name];
-  const frames = Math.round(sampleRate * seconds);
-  const mono = new Float64Array(frames);
-  let loudest = 0;
-  for (let frame = 0; frame < frames; frame++) {
+function knock(output: Stereo, name: keyof typeof woods, sampleRate: number): void {
+  const { partials, attack, decay } = woods[name];
+  for (let frame = 0; frame < output[0].length; frame++) {
     const time = frame / sampleRate;
-    // The release reaches silence, so the end of the file cannot click.
-    const release = Math.min(1, (frames - 1 - frame) / (sampleRate * 0.02));
     let value = 0;
     for (const [hertz, level] of partials) {
       const shorter = Math.sqrt(partials[0]![0] / hertz);
       value += level * Math.sin(2 * Math.PI * hertz * time) * Math.exp(-time / (decay * shorter));
     }
-    mono[frame] = value * onset(time, attack) * release;
-    loudest = Math.max(loudest, Math.abs(mono[frame]!));
+    output[0][frame] = output[1][frame] = value * ramp(time / attack);
   }
-  for (let frame = 0; frame < frames; frame++) mono[frame] = (mono[frame]! * peak) / loudest;
-  return [mono, mono.slice()];
+}
+
+/** One quiet working tone in the room of the call sounds. The repeat timing belongs to the player. */
+export function workingSound(name: WorkingSound, sampleRate = rate): Stereo {
+  const frames = Math.round(sampleRate * duration);
+  const dry: Stereo = [new Float64Array(frames), new Float64Array(frames)];
+  if (name === 'drop')
+    // A3, the low fifth of the D-major motif.
+    renderNote(
+      dry,
+      dropVoice,
+      { frequency: family.root * 2 ** (-5 / 12), onset: 0, final: true, position: 0 },
+      sampleRate,
+    );
+  else knock(dry, name, sampleRate);
+  const audio = familyRoom(dry, sampleRate);
+  const loudest = audio.reduce(
+    (peak, channel) => channel.reduce((value, sample) => Math.max(value, Math.abs(sample)), peak),
+    0,
+  );
+  // The room tail ends in silence, so the file cannot click.
+  return audio.map((channel) =>
+    channel.map(
+      (sample, frame) =>
+        ((sample * peaks[name]) / loudest) * ramp((frames - 1 - frame) / (sampleRate * 0.25)),
+    ),
+  ) as Stereo;
 }

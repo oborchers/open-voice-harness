@@ -24,6 +24,7 @@ import type { TurnPlayback } from '../turn-playback';
 import type { VoiceIdle } from '../voice-idle';
 import type { VoiceLimits, LiveSpend } from '../voice-limits';
 import type { VoiceRefresh } from '../voice-refresh';
+import type { WorkSignal } from '../work-signal';
 
 export interface RelayOptions {
   store: Store;
@@ -78,6 +79,7 @@ export interface CallRuntime {
   readonly away: AwayDeadline;
   readonly rtc: RtcRelay;
   readonly turnPlayback: TurnPlayback;
+  readonly work: WorkSignal;
   signal(reason: string, message?: string): void;
   interrupt(reason?: 'speech' | 'manual' | 'device', confirmedSpeech?: boolean): void;
   limit(reason?: string): void;

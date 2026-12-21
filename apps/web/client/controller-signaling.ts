@@ -1,5 +1,11 @@
 import { decodeAudio } from '@ovh/core/contracts';
-import type { AudioContext, AudioWelcome, AudioSignal, LiveEvent } from '@ovh/core/contracts';
+import type {
+  AudioContext,
+  AudioWelcome,
+  AudioSignal,
+  AudioWork,
+  LiveEvent,
+} from '@ovh/core/contracts';
 import { callWarning, terminalBeforeWelcome } from './reconnect';
 import { limitLine } from '../state/call';
 import type { ClientContext } from './controller-context';
@@ -17,9 +23,11 @@ export async function receive(
     else c.pendingAudio.push(packet);
     return;
   }
-  const event = JSON.parse(value) as AudioWelcome | LiveEvent | AudioSignal | AudioContext;
+  const event = JSON.parse(value) as
+    AudioWelcome | LiveEvent | AudioSignal | AudioContext | AudioWork;
   if (event.type === 'welcome') return acceptWelcome(c, event, token);
   if (event.type === 'connection') return connection(c, event, token);
+  if (event.type === 'work') return c.working.work(event.active);
   if (event.type !== 'ready') return liveEvent(c, event, token);
   if (c.welcome && event.providerGen !== c.welcome.providerGen) return;
   c.providerReady = true;

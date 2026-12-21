@@ -15,6 +15,7 @@ import type { ClientContext } from './controller-context';
 import { CallStartup } from './call-startup';
 import { FirstExchange } from './first-exchange';
 import { CallNotices } from './call-notices';
+import { WorkingTone } from './working-tone';
 import type { ClientPorts, VoiceDevice } from './ports';
 
 /** Conversation lifecycle. Browser sockets, audio and model loading are injected. */
@@ -36,6 +37,7 @@ export class VoiceClient implements ClientContext {
   rtcReady = false;
   localCapture = false;
   readonly notices: CallNotices;
+  readonly working: WorkingTone;
   stopReason: 'manual' | 'device' | undefined;
   lastSpeech: SpeechEvent | undefined;
   lastProgress: PlaybackProgress | undefined;
@@ -44,6 +46,12 @@ export class VoiceClient implements ClientContext {
   phase: 'idle' | 'starting' | 'active' | 'reconnecting' | 'standby' | 'waking' | 'ending' = 'idle';
   constructor(readonly ports: ClientPorts) {
     this.notices = new CallNotices(ports);
+    this.working = new WorkingTone({
+      scheduler: ports.scheduler,
+      now: () => ports.startupClock?.() ?? Date.now(),
+      ready: () => this.phase === 'active' && this.providerReady,
+      play: () => this.device?.workingTone?.(),
+    });
     this.startup = new CallStartup(ports.startupClock, (mark) =>
       this.send({ type: 'call_start', ...this.generations(), mark }),
     );
@@ -58,6 +66,7 @@ export class VoiceClient implements ClientContext {
     this.prepared = false;
     this.everReady = false;
     this.notices.reset();
+    this.working.reset();
     this.providerReady = false;
     this.notices.status('starting');
     this.stopDiagnostics =
@@ -96,7 +105,8 @@ export class VoiceClient implements ClientContext {
         lost: () => {
           if (token !== this.token) return;
           this.socketReady = false;
-          this.ports.output?.(false);
+          this.working.end();
+          this.output(false);
           this.device?.rtcProviderReady?.(false);
           this.providerReady = false;
           this.phase = 'reconnecting';
@@ -116,7 +126,7 @@ export class VoiceClient implements ClientContext {
       control: (control) => {
         if (token !== this.token || !this.welcome) return;
         if (control.type === 'webrtc_failed') return this.link?.restart();
-        if (control.type === 'media_output') this.ports.output?.(control.playing);
+        if (control.type === 'media_output') this.output(control.playing);
         if (control.type === 'clear') this.welcome.playbackEpoch = control.playbackEpoch;
         this.send(control);
       },
@@ -126,6 +136,7 @@ export class VoiceClient implements ClientContext {
       speech: (event) => {
         if (token !== this.token || !this.welcome) return;
         this.lastSpeech = event;
+        this.working.user(event.speaking);
         if (event.speaking && this.phase === 'active') this.notices.spoken();
         if (event.speaking && this.phase === 'standby') {
           this.send({ type: 'power', state: 'wake', ...this.generations() });
@@ -145,7 +156,7 @@ export class VoiceClient implements ClientContext {
         if (this.welcome) {
           this.send({ type: 'diagnostic', ...this.generations(), ...state });
           if (state.audioState && state.audioState !== 'running') {
-            this.ports.output?.(false);
+            this.output(false);
             this.stopReason = 'device';
             device.stop();
             this.notices.status(state.audioState);
@@ -181,6 +192,10 @@ export class VoiceClient implements ClientContext {
       },
     });
     return device;
+  }
+  output(playing: boolean): void {
+    this.working.model(playing);
+    this.ports.output?.(playing);
   }
   audioInterrupted(): boolean {
     return this.device?.audioInterrupted?.() ?? false;
@@ -272,6 +287,7 @@ export class VoiceClient implements ClientContext {
     if (this.phase === 'idle' || this.phase === 'ending') return;
     this.token++;
     this.notices.reset();
+    this.working.reset();
     this.exchange = undefined;
     this.phase = 'ending';
     this.stopDiagnostics();

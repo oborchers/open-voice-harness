@@ -69,8 +69,9 @@ function resumeClient(
     );
     if (gap) call.signal('playback_replay_gap');
   };
-  if (replaceClientProvider(call, claim.resumed, idleClosed, welcome)) return;
+  if (replaceClientProvider(call, claim.resumed, idleClosed, welcome)) return call.work.attach();
   welcome();
+  call.work.attach();
   call.channel.replayContext(call.state.session.providerGen);
   if (call.state.ready) {
     call.channel.send(

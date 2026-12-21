@@ -40,6 +40,15 @@ export class ToolCallQueries {
       )
       .get(id);
   }
+  /** A voice call that waits for the caller's approval or answer. */
+  hasWaitingCalls(id: SessionId): boolean {
+    return !!this.db
+      .query(
+        `SELECT 1 FROM records INDEXED BY records_unfinished_calls WHERE session_id=? AND ${unfinishedCalls}
+           AND state='waiting_input' AND json_extract(value,'$.data.scope') LIKE 'live:%' LIMIT 1`,
+      )
+      .get(id);
+  }
   activeTools(id: SessionId): ActiveVoiceTool[] {
     const rows = this.db
       .query(

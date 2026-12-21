@@ -101,6 +101,9 @@ export function replaceableLive(
     get immediateWork() {
       return current.adapter.immediateWork ?? false;
     },
+    get delegatedWork() {
+      return current.adapter.delegatedWork ?? false;
+    },
 
     connect(input, recording) {
       offer.set(input.tools ?? []);
