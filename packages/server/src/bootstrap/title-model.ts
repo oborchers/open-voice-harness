@@ -112,7 +112,8 @@ function titleModel(
     const measured = result.inputTokens !== undefined && result.outputTokens !== undefined;
     if (charge !== undefined && measured)
       store.conversation.settle(charge, cost(result.inputTokens!, result.outputTokens!));
-    if (measured && result.finish === 'stop') return result.text;
+    // A finished answer is usable without token counts. Only the settlement needs them.
+    if (result.finish === 'stop') return result.text;
   };
 }
 

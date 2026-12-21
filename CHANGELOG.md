@@ -58,6 +58,13 @@ Open Voice Harness no longer checks the user's words behind a spoken approval. T
 
 - A rejected MCP call now says why. The message names the unknown, missing or wrongly typed field and lists the allowed field names, so the model can correct a misspelled name. It never contains argument values. The call still fails with delivery `not_sent`.
 
+Four audit findings (DR-1796) are fixed:
+
+- Progress of a finished task no longer reads as current in other conversations. The cross-conversation notice view marks it `superseded`, as the originating conversation already did, and notice items now carry their `taskId`.
+- A conversation can select any text model on a connection that offers model choices. The local model list only recommends models in the menu. Before this change a model the list did not know, such as `gpt-5.1`, was rejected for one conversation although the profile could use it.
+- Settings show `mcp_tasks` and `mcp_result` from the same decision that builds the tool catalog of a call. A read-only tool is allowed on a client connection without a separate grant.
+- An automatic title no longer depends on a list of greetings. The title model decides, and an empty answer is a confirmed "no topic yet" that leaves the single attempt open for the next exchange. An unknown outcome still consumes it. A finished title answer is kept when the provider reports no token counts.
+
 ## v0.11.0
 
 Calls now use GPT-Live 1.2 by default, and writing on a phone got much better. You can pick the voice and how long the model waits before it replies, right beside the call model.

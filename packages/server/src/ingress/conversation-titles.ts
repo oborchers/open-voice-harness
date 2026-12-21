@@ -4,28 +4,12 @@ import type { ModelTurn, RuntimeConfig, SessionId, TranscriptEntry } from '@ovh/
 import { transcriptTitle } from '@ovh/core/contracts';
 
 type Profile = RuntimeConfig['profile'];
+/** A string is a confirmed answer, empty when the exchange has no topic yet. Undefined is unknown. */
 export type TitleModel = (
   turn: ModelTurn,
   session: SessionId,
   signal: AbortSignal,
 ) => Promise<string | undefined>;
-
-const courtesy = [
-  /^(?:(?:hi|hey|hello)(?: there)?|good (?:morning|afternoon|evening)|how are you|how's it going|(?:can|do) you hear me(?: now| clearly)?|are you there|is this working|mic check|thanks|thank you|okay|ok|yes|no)(?=$|[\s\p{P}])/u,
-  /^(?:hallo|hey|moin|servus|guten (?:morgen|tag|abend)|grüß (?:dich|gott)|wie geht(?: es dir|'s(?: dir)?)?|(?:hörst|verstehst) du mich(?: gut| noch)?|kannst du mich hören|bist du da|funktioniert das|danke|alles klar|ja|nein)(?=$|[\s\p{P}])/u,
-  /^(?:bonjour|salut|bonsoir|comment (?:ça va|allez-vous)|ça va|tu m'entends|vous m'entendez|est-ce que tu m'entends|merci|oui|non)(?=$|[\s\p{P}])/u,
-  /^(?:hola|buenos días|buenas (?:tardes|noches)|qué tal|cómo estás|(?:me )?(?:oyes|escuchas)|gracias|sí|no)(?=$|[\s\p{P}])/u,
-  /^(?:ciao|buongiorno|buonasera|come stai|mi senti|grazie|sì|no|olá|bom dia|boa (?:tarde|noite)|tudo bem|você me ouve|obrigad[oa])(?=$|[\s\p{P}])/u,
-];
-function hasTopic(question: string): boolean {
-  let text = question.toLowerCase().replaceAll('’', "'");
-  for (;;) {
-    text = text.replace(/^[\s\p{P}]+/u, '');
-    const opening = courtesy.find((phrase) => phrase.test(text));
-    if (!opening) return /[\p{L}\p{N}]/u.test(text);
-    text = text.replace(opening, '');
-  }
-}
 
 function titleTurn(language: string, question: string, answer: TranscriptEntry): ModelTurn {
   return {
@@ -70,7 +54,7 @@ export function conversationTitles(
         if (lifetime.signal.aborted || store.session(id).folder !== folder) return;
         if (!store.conversations.titles.available(id)) return;
         const question = store.conversations.titles.question(id, answer);
-        if (!hasTopic(question)) return;
+        if (!question.trim()) return;
         const configured = profile();
         const generate = model(configured);
         if (!generate || !store.conversations.titles.claim(id)) return;
@@ -80,7 +64,12 @@ export function conversationTitles(
           id,
           signal,
         );
-        if (signal.aborted || !output?.trim()) return;
+        if (signal.aborted || output === undefined) return;
+        if (!output.trim()) {
+          // The model confirmed that there is no topic yet. A later exchange may name one.
+          store.conversations.titles.release(id);
+          return;
+        }
         const title = transcriptTitle(output);
         store.transaction(() => {
           if (!store.conversations.titles.save(id, title)) return;

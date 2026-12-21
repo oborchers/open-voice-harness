@@ -1,4 +1,6 @@
-import type { EffectiveConfig, McpToolPermissions } from '@ovh/core/contracts';
+import type { EffectiveConfig, LiveTool, McpToolPermissions } from '@ovh/core/contracts';
+import { mcpDefinitions } from '@ovh/tools';
+import { clientToolAllowed } from './client-policy';
 import type { configuration } from './configuration';
 import type { LiveRegistry } from './live-registry';
 
@@ -7,6 +9,8 @@ export function toolSettingsLocked(config: EffectiveConfig): boolean {
   const origin = config.origins['profile.tools.enabled'] ?? '';
   return /^(profile:project|project|command-line)/.test(origin);
 }
+type McpGrant = 'mcp_call' | 'mcp_result' | 'mcp_tasks';
+
 function granted(
   {
     config: {
@@ -17,17 +21,19 @@ function granted(
 ) {
   const enabled = profile.tools?.enabled;
   const resolved = profile.live.adapter && registry.resolveLive(profile).resolved;
-  const voice = (name: string, reads = false): Exclude<McpToolPermissions['call'], 'pending'> => {
+  // The same decision that builds the call's tool catalog, so Settings cannot disagree with it.
+  const voice = (name: McpGrant): Exclude<McpToolPermissions['call'], 'pending'> => {
     if (!resolved || !resolved.offerTools) return 'unavailable';
-    const client = resolved.needsDispatcher;
-    if (client && !reads && resolved.readOnlyTools) return 'unavailable';
-    return (enabled?.includes(name) ?? (!client || reads)) ? 'allowed' : 'missing';
+    if (!resolved.needsDispatcher) return (enabled?.includes(name) ?? true) ? 'allowed' : 'missing';
+    const tool: LiveTool = mcpDefinitions[name as keyof typeof mcpDefinitions];
+    if (clientToolAllowed(profile, tool, resolved.readOnlyTools)) return 'allowed';
+    return resolved.readOnlyTools ? 'unavailable' : 'missing';
   };
   return {
     discover:
       (enabled?.includes('mcp_discover') ?? true) ? ('allowed' as const) : ('missing' as const),
     call: voice('mcp_call'),
-    result: voice('mcp_result', true),
+    result: voice('mcp_result'),
     tasks: voice('mcp_tasks'),
   };
 }

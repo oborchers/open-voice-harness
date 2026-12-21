@@ -132,20 +132,23 @@ function modelBody(init: RequestInit | undefined): Record<string, unknown> {
   if (typeof init?.body !== 'string') throw new Error('Expected a JSON model request');
   return JSON.parse(init.body) as Record<string, unknown>;
 }
-function titledPeer(result: Promise<string> | string) {
+function titledPeer(
+  result: Promise<string> | string | ((request: number) => Promise<string> | string),
+  usage = true,
+) {
   const requests: { path: string; body: Record<string, unknown> }[] = [];
   const http: ModelHttp = async (url, init) => {
     requests.push({
       path: modelUrl(url).pathname,
       body: modelBody(init),
     });
-    const text = await result;
+    const text = await (typeof result === 'function' ? result(requests.length) : result);
     return Response.json({
       id: 'fixture-title',
       model: 'fixture-title',
       created: 1,
       choices: [{ index: 0, message: { role: 'assistant', content: text }, finish_reason: 'stop' }],
-      usage: { prompt_tokens: 40, completion_tokens: 5, total_tokens: 45 },
+      ...(usage ? { usage: { prompt_tokens: 40, completion_tokens: 5, total_tokens: 45 } } : {}),
     });
   };
   return { http, requests };
@@ -205,7 +208,8 @@ ${adapter === 'gpt-live' ? 'model="gpt-live-1.1"\nvoice="nuri"\nresponsesModel="
 ${textRoute}`);
     const peer = voicePeer(adapter);
     const title = Promise.withResolvers<string>();
-    const endpoint = titledPeer(title.promise);
+    // The first exchange is a greeting. The model confirms that it names no topic.
+    const endpoint = titledPeer((request) => (request === 1 ? '' : title.promise));
     const ports = { liveSockets: peer.factory, textModelHttp: endpoint.http, secrets: secrets() };
     let app = startTestRuntime(options, ports);
     try {
@@ -214,47 +218,53 @@ ${textRoute}`);
       peer.answer('Bereit.');
       peer.input(greeting);
       peer.answer('Ja, ich höre dich.');
-      await Bun.sleep(20);
-      expect(endpoint.requests).toHaveLength(0);
+      await eventually(() => endpoint.requests.length === 1);
       const question =
         'Die Druckerei sucht neues Papier. Kannst du mir dazu bitte ein paar Vorschläge machen und mir im Anschluss noch einmal sagen worauf ich dabei besonders achten sollte weil ich beim letzten Mal das Gefühl hatte dass es da Probleme gab und ich das vermeiden möchte?';
       const fragments = question.match(/\S+\s*/gu)!;
       expect(fragments.length).toBeGreaterThan(32);
       for (const fragment of fragments) peer.input(fragment);
       peer.answer('Kornblumenblau passt.');
-      await eventually(() => endpoint.requests.length === 1);
-      expect(endpoint.requests[0]).toMatchObject({
+      await eventually(() => endpoint.requests.length === 2);
+      expect(endpoint.requests[1]).toMatchObject({
         path: '/v1/chat/completions',
         body: { model: 'fixture-title', max_tokens: 64 },
       });
-      const messages = endpoint.requests[0]!.body['messages'] as { content: string }[];
+      const messages = endpoint.requests[1]!.body['messages'] as { content: string }[];
       const envelope = JSON.parse(messages.at(-1)!.content) as { external: { text: string } };
       expect(JSON.parse(envelope.external.text)).toEqual({
         language,
         user: question,
         assistant: 'Kornblumenblau passt.',
       });
-      expect(endpoint.requests[0]!.body['tools']).toBeUndefined();
+      expect(endpoint.requests[1]!.body['tools']).toBeUndefined();
       const id = conversationId(a);
       if (manual) {
         peer.disconnect?.();
         await rename(app, id, 'Druckerei');
       }
       title.resolve(proposed);
-      await eventually(() => titleUsage(options).some(({ usd }) => usd !== undefined));
+      await eventually(
+        () =>
+          titleUsage(options).length === 2 &&
+          titleUsage(options).every(({ usd }) => usd !== undefined),
+      );
       const expected = manual ? 'Druckerei' : proposed;
       await eventually(() => app.store.conversations.get(options.cwd, id).title === expected);
       const usage = titleUsage(options);
-      expect(usage).toHaveLength(1);
-      expect(usage[0]).toMatchObject({
-        sessionId: a,
-        payer: 'operator',
-        requests: 1,
-        inputTokens: 40,
-        outputTokens: 5,
-        estimated: true,
-      });
-      expect(usage[0]?.usd).toBeCloseTo(0.00005, 10);
+      // The greeting attempt and the topic attempt are each one measured request.
+      expect(usage).toHaveLength(2);
+      for (const row of usage) {
+        expect(row).toMatchObject({
+          sessionId: a,
+          payer: 'operator',
+          requests: 1,
+          inputTokens: 40,
+          outputTokens: 5,
+          estimated: true,
+        });
+        expect(row.usd).toBeCloseTo(0.00005, 10);
+      }
       const report = await request(app, '/' + id + '/usage');
       expect(report.status).toBe(200);
       const measured = (await report.json()) as ConversationUsage;
@@ -263,12 +273,12 @@ ${textRoute}`);
         source: 'title',
         executionRoute: 'direct_model_api',
         payer: 'operator',
-        requests: 1,
-        inputTokens: 40,
-        outputTokens: 5,
+        requests: 2,
+        inputTokens: 80,
+        outputTokens: 10,
         reportedUsd: 0,
       });
-      expect(titleCost?.estimatedUsd).toBeCloseTo(0.00005, 10);
+      expect(titleCost?.estimatedUsd).toBeCloseTo(0.0001, 10);
       if (!manual) {
         voice.ws.send(JSON.stringify({ type: 'finish' }));
         await voice.closed;
@@ -288,13 +298,13 @@ ${textRoute}`);
       expect(untouched.conversation.title).toBe('New conversation');
       expect((await view(app, id)).conversation.title).toBe(expected);
       await Bun.sleep(25);
-      expect(endpoint.requests).toHaveLength(1);
+      expect(endpoint.requests).toHaveLength(2);
       expect(titleUsage(options)).toEqual(usage);
       const credential = (await credentialUses(app)).find(
         ({ reference }) => reference === 'dispatcher.api_key',
       );
       expect(credential?.use).toContain('conversation titles');
-      expect(endpoint.requests).toHaveLength(1);
+      expect(endpoint.requests).toHaveLength(2);
       resumed.ws.close();
     } finally {
       title.resolve(proposed);
@@ -314,7 +324,7 @@ const textModel = {
     Promise.resolve({ text: 'Das Papier ist bestellt.', finish: 'stop' as const, toolCalls: [] }),
 };
 
-test.each(['off', 'text', 'unpriced', 'uncertain'])(
+test.each(['off', 'text', 'unpriced', 'uncertain', 'unmeasured'])(
   'the typed exchange respects opt-in, pricing and durable one-shot dispatch (%s)',
   async (mode) => {
     const options = workspace(`
@@ -323,7 +333,11 @@ language="de"
 ${mode === 'off' ? '' : 'conversation_title_model="text"'}
 ${mode === 'unpriced' ? textRoute.replace('output_cost_per_token=0.000002', '') : textRoute}
 `);
-    const endpoint = titledPeer('Papierbestellung');
+    // A confirmed empty answer to the greeting leaves the attempt open for the real topic.
+    const endpoint = titledPeer(
+      (request) => (request === 1 ? '' : 'Papierbestellung'),
+      mode !== 'unmeasured',
+    );
     const requests: string[] = [];
     const http: ModelHttp = (url, init) => {
       requests.push(modelUrl(url).href);
@@ -335,16 +349,18 @@ ${mode === 'unpriced' ? textRoute.replace('output_cost_per_token=0.000002', '') 
     try {
       const session = app.store.conversations.selected(options.cwd)!;
       const id = conversationId(session);
+      const titled = mode === 'text' || mode === 'unmeasured';
       await send(app, id, greeting);
-      expect(requests).toEqual([]);
+      if (titled || mode === 'uncertain') await eventually(() => requests.length === 1);
+      else expect(requests).toEqual([]);
       await send(app, id, 'Bestelle Papier für die Druckerei.');
-      if (mode === 'text' || mode === 'uncertain') await eventually(() => requests.length === 1);
-      const expected = mode === 'text' ? 'Papierbestellung' : greeting;
+      if (titled) await eventually(() => requests.length === 2);
+      const expected = titled ? 'Papierbestellung' : greeting;
       await eventually(() => app.store.conversations.get(options.cwd, id).title === expected);
       app.close();
       app = startTestRuntime(options, ports);
       await send(app, id, 'Bestelle auch die Umschläge.');
-      expect(requests).toHaveLength(mode === 'text' || mode === 'uncertain' ? 1 : 0);
+      expect(requests).toHaveLength(titled ? 2 : mode === 'uncertain' ? 1 : 0);
       expect((await view(app, id)).conversation.title).toBe(expected);
       if (mode === 'uncertain')
         expect(titleUsage(options)).toMatchObject([

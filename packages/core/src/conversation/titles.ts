@@ -3,7 +3,10 @@ import type { DatabasePort, SessionId, TranscriptEntry } from '../contracts';
 
 type Row = { sequence: number; value: string };
 
-/** A claimed title stays claimed even when the outcome of inference is unknown. */
+/**
+ * A claimed title stays claimed when the outcome of inference is unknown. Only a confirmed
+ * answer that names no topic releases the claim, so the next exchange can try again.
+ */
 export class ConversationTitles {
   constructor(private readonly db: DatabasePort) {}
   available(id: SessionId): boolean {
@@ -71,6 +74,16 @@ export class ConversationTitles {
         .query(
           `UPDATE conversations SET title_state='attempted'
       WHERE session_id=? AND title_state IS NULL RETURNING session_id`,
+        )
+        .get(id),
+    );
+  }
+  release(id: SessionId): boolean {
+    return Boolean(
+      this.db
+        .query(
+          `UPDATE conversations SET title_state=NULL
+      WHERE session_id=? AND title_state='attempted' RETURNING session_id`,
         )
         .get(id),
     );
