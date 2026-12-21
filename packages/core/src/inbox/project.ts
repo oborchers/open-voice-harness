@@ -28,7 +28,7 @@ function describe(item: Item) {
   const message = { ...fields, sourceRef: item.sourceRef, expiresAt: item.expiresAt };
   return 'kind' in item
     ? { ...message, kind: item.kind, taskId: item.taskId }
-    : { ...message, topic: item.topic, validity: item.validity };
+    : { ...message, taskId: item.taskId, topic: item.topic, validity: item.validity };
 }
 
 export function inboxDetailText(store: InboxDetailPort, item: Item) {

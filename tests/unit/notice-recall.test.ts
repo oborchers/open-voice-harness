@@ -112,8 +112,9 @@ test('task notices require the authorized task in the original conversation, inc
       id: task,
       sessionId,
       conversationId: conversationId(sessionId),
-      state: 'completed',
-      data: { agent: 'Worker', title: 'Plan today', finishedAt: f.clock.now(), ...data },
+      // An open task keeps its notices current, so this test isolates authorization.
+      state: 'running',
+      data: { agent: 'Worker', title: 'Plan today', ...data },
     });
   put(f.origin, { requester: owner });
   const allowed = f.notice(`token:${owner}`, { taskId: task });

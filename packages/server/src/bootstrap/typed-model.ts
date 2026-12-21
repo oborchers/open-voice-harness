@@ -12,7 +12,6 @@ import {
   hasResponsesChoices,
   replaceTextEffort,
   sdkModelProvider,
-  supportedResponsesModel,
   textReasoningModels,
 } from '@ovh/live';
 import { dispatcherAccess, modelHttp } from '../platform/model';
@@ -104,7 +103,7 @@ function selectedTextConfig(base: ModelConfig, selected?: string, effort?: strin
   const config = structuredClone(base);
   if (selected && selected !== config.model) {
     const choice = textReasoningModels(config).find(({ id }) => id === selected);
-    if (!hasResponsesChoices(config) || !supportedResponsesModel(selected))
+    if (!hasResponsesChoices(config))
       throw new InputError('This text connection does not support that model choice.');
     const configured = configuredTextEffort(config)?.value;
     if (

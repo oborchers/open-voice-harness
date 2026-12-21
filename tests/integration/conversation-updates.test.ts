@@ -2,7 +2,7 @@ import { statusArgs, answerArgs } from '../fixtures/tool-args';
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import { join } from 'node:path';
 import { FakeAgent } from '@ovh/agents';
-import { conversationId, OperatorInbox } from '@ovh/core';
+import { conversationId, OperatorInbox, ProjectInbox } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
 import type {
   AgentEvent,
@@ -731,6 +731,20 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
       },
     });
     expect(JSON.stringify(recap)).not.toContain('Old progress');
+    // Progress of a finished task gives way to its outcome in every conversation.
+    const reader = new ProjectInbox(runtime.messages);
+    const notices = { topic: null, id: null, offset: null } as const;
+    expect(JSON.stringify(reader.read({ ...notices, view: 'shared_notices' }))).not.toContain(
+      'Old progress',
+    );
+    const history = reader.read({ ...notices, view: 'notice_history' }) as {
+      items: { preview: string; validity: string; taskId: string }[];
+    };
+    expect(history.items[0]).toMatchObject({
+      preview: 'Old progress 19',
+      validity: 'superseded',
+      taskId,
+    });
     expect(runtime.store.conversations.inbox.preferences.state(fresh.message.id, 0)).toBe('read');
     expect(runtime.store.record(fresh.message.id)?.state).toBe('queued');
     const spoken = 'The tests passed. One question is still open.';

@@ -1978,12 +1978,13 @@ for (const dispatcher of [false, true]) {
       expect(await (await f.request(`${f.base}/text-model`)).json()).not.toHaveProperty('override');
       await f.complete((await submit(f, 'Restored default')).id);
       expect(peer.requests.at(-1)!.body['model']).toBe(inherited);
+      // The local catalog only recommends models. The provider decides what it accepts.
       expect(
-        (await f.request(`${f.base}/text-model`, 'PUT', { model: 'unverified-model' })).status,
-      ).toBe(400);
-      expect(await (await f.request(`${f.base}/text-model`)).json()).toMatchObject({
-        model: inherited,
-      });
+        (await f.request(`${f.base}/text-model`, 'PUT', { model: 'unlisted-model' })).status,
+      ).toBe(200);
+      await f.complete((await submit(f, 'Unlisted choice')).id);
+      expect(peer.requests.at(-1)!.body['model']).toBe('unlisted-model');
+      expect(await choose(null)).toMatchObject({ model: inherited });
       expect(f.runtime.config.values.profile.dispatcher?.model).toBe(
         dispatcher ? 'gpt-5.1' : undefined,
       );
