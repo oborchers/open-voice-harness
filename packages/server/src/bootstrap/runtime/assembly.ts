@@ -83,29 +83,23 @@ function assembleRuntime(
     folder: loaded.cwd,
     initial: session.id,
     create: (id) =>
-      createOwnedRuntime(
-        loaded,
-        { ...voicePorts, earconAssets: () => settings.earcons.get().previews },
-        store,
-        id,
-        {
-          attachments,
-          routing: {
-            voiceTarget: (...args) => routing.voiceTarget(...args),
-            readVoiceStatus: (id) => routing.readVoiceStatus(id),
-            owner: (ownerId) => routing.owner(ownerId),
-            route: (...args) => routing.route(...args),
-            status: (taskId, principal) => routing.status(taskId, principal),
-          },
-          jobs: {
-            external: (taskId) => jobs.external(taskId),
-            submit: (...args) => jobs.submit(...args),
-            read: (...args) => jobs.read(...args),
-            snapshot: (...args) => jobs.snapshot(...args),
-            cancel: (...args) => jobs.cancel(...args),
-          },
+      createOwnedRuntime(loaded, { ...voicePorts, ...settings.earcons.callPorts }, store, id, {
+        attachments,
+        routing: {
+          voiceTarget: (...args) => routing.voiceTarget(...args),
+          readVoiceStatus: (id) => routing.readVoiceStatus(id),
+          owner: (ownerId) => routing.owner(ownerId),
+          route: (...args) => routing.route(...args),
+          status: (taskId, principal) => routing.status(taskId, principal),
         },
-      ),
+        jobs: {
+          external: (taskId) => jobs.external(taskId),
+          submit: (...args) => jobs.submit(...args),
+          read: (...args) => jobs.read(...args),
+          snapshot: (...args) => jobs.snapshot(...args),
+          cancel: (...args) => jobs.cancel(...args),
+        },
+      }),
   });
   cleanup.unshift(() => runtimes.close());
   const routing: ReturnType<typeof messageRouting> = messageRouting({

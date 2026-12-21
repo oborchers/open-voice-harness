@@ -5,6 +5,7 @@ import type {
   ClientLink,
 } from '@ovh/core/contracts';
 import { TurnPlayback } from './turn-playback';
+import { WorkSignal } from './work-signal';
 import { AwayDeadline } from './away-deadline';
 import { RtcRelay } from './rtc-relay';
 import {
@@ -46,6 +47,7 @@ export class VoiceRelay implements AudioRelay {
   private readonly unsubscribe: () => void;
   private readonly rtc: RtcRelay;
   private readonly turnPlayback: TurnPlayback;
+  private readonly work: WorkSignal;
   constructor(private readonly options: RelayOptions) {
     this.channel = new AudioChannel(options, {
       status: () => ({ active: this.state.active, ready: this.state.ready }),
@@ -96,7 +98,9 @@ export class VoiceRelay implements AudioRelay {
         ),
     });
     this.idle = this.voiceIdle();
+    this.work = this.workSignal();
     this.call = {
+      work: this.work,
       options,
       state: this.state,
       channel: this.channel,
@@ -114,7 +118,22 @@ export class VoiceRelay implements AudioRelay {
       interrupt: (reason, confirmedSpeech) => this.interrupt(reason, confirmedSpeech),
       limit: (reason) => this.limit(reason),
     };
-    this.unsubscribe = options.live.subscribe((event) => eventHandler(this.call, event));
+    this.unsubscribe = options.live.subscribe((event) => {
+      eventHandler(this.call, event);
+      this.work.observe(event);
+    });
+  }
+  private workSignal(): WorkSignal {
+    const { store, sessionId, live, scheduler, lease } = this.options;
+    return new WorkSignal({
+      store,
+      sessionId,
+      live,
+      scheduler,
+      setting: this.options.workingSound,
+      attached: () => this.state.started && !this.state.stopped && lease.current !== undefined,
+      send: (data) => this.channel.send(data),
+    });
   }
   private voiceIdle(): VoiceIdle {
     const options = this.options;
@@ -301,6 +320,7 @@ export class VoiceRelay implements AudioRelay {
     this.options.summary?.close();
     this.state.stopped = true;
     this.idle.close();
+    this.work.stop();
     this.state.started = false;
     closeProvider(this.call, reason);
     this.away.clear();
@@ -339,6 +359,7 @@ export class VoiceRelay implements AudioRelay {
     this.finish('shutdown', path);
     this.channel.closePending();
     this.unsubscribe();
+    this.work.close();
     this.idle.dispose();
   }
 }

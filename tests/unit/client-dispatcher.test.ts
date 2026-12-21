@@ -353,9 +353,14 @@ test('client WebSocket startup omits Responses and fences results after a new ge
       delegation: { id: 'voice', target: 'client' },
       offset_ms: 1000,
     });
+    // A request whose words are still settling is not work yet.
+    expect(live.delegatedWork).toBe(false);
     f.advance(600);
+    expect(live.delegatedWork).toBe(true);
     await turns();
     expect(live.immediateWork).toBe(true);
+    // The dispatched call is journaled, so the backend itself is no longer working.
+    expect(live.delegatedWork).toBe(false);
     const call = events.find((e) => e.type === 'toolRequested')!;
     if (call.type !== 'toolRequested') throw new Error('Expected tool call');
     live.connect({ ...f.input, providerGen: 2 });

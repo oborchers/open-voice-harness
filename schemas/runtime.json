@@ -435,7 +435,7 @@
           "type": "boolean"
         },
         "name": {
-          "enum": ["dialing", "ready", "ended", "lost", "restored", "standby", "wake"]
+          "enum": ["dialing", "ready", "ended", "lost", "restored", "standby", "wake", "working"]
         },
         "outcome": {
           "enum": ["started", "ended", "timed_out", "skipped", "loaded", "load_failed"]
@@ -4308,6 +4308,13 @@
         "limit": { "type": "integer", "minimum": 1 }
       },
       "required": ["source", "ratio", "limit"]
+    },
+    "AudioWork": {
+      "description": "Whether the caller is waiting for the model right now: delegated thinking or a tool call of this voice call runs. Background tasks, detached calls and waits for the caller do not count, and nothing counts while the working sound is off.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "type": { "const": "work" }, "active": { "type": "boolean" } },
+      "required": ["type", "active"]
     },
     "AudioContext": {
       "description": "Latest context reading for the logical provider session on the audio channel.",
@@ -10191,7 +10198,7 @@
             "$ref": "#/$defs/EarconChoice"
           },
           "propertyNames": {
-            "enum": ["dialing", "ready", "ended", "lost", "restored", "standby", "wake"]
+            "enum": ["dialing", "ready", "ended", "lost", "restored", "standby", "wake", "working"]
           }
         }
       },

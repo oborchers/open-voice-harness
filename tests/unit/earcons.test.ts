@@ -186,6 +186,34 @@ test('dialing loads first while other slow or failed assets never delay call pre
   f.time.advance(25);
 });
 
+test('a working pulse plays once and a cut fades it without a click', async () => {
+  const f = fixture();
+  expect(f.earcons.pulse('working')).toBeUndefined();
+  await f.earcons.configure(true, { working: '/working.wav' });
+  await Promise.resolve();
+  const cut = f.earcons.pulse('working')!;
+  expect(f.sources[0]!.loop).toBe(false);
+  cut();
+  cut();
+  expect(f.ramps).toEqual([[0, 1.025]]);
+  expect(f.stopTimes).toEqual([1.025]);
+  const ended = f.earcons.pulse('working')!;
+  f.sources[1]!.onended!();
+  ended();
+  expect(f.stopTimes).toEqual([1.025]);
+  expect(f.time.pending).toBe(0);
+  f.context.state = 'suspended';
+  expect(f.earcons.pulse('working')).toBeUndefined();
+});
+
+test('the working sound loads although call sounds are off, so it can be switched on', async () => {
+  const f = fixture();
+  await f.earcons.configure(false, { working: '/working.wav', dialing: '/dialing.wav' });
+  expect(f.earcons.pulse('working')).toBeDefined();
+  f.earcons.loop('dialing');
+  expect(f.sources).toHaveLength(1);
+});
+
 test('late assets from an older configuration cannot replace a disabled sound', async () => {
   const f = fixture();
   let loaded!: (value: ArrayBuffer) => void;

@@ -192,6 +192,24 @@ function fixture() {
     },
   };
 }
+test('the sound key keeps the working tone silent', async () => {
+  const f = fixture();
+  const device = new BrowserDevice(f.events, f.environment);
+  await device.prepare();
+  try {
+    await device.configure({ ...welcome, earconAssets: { working: '/earcons/working.wav' } });
+    await Promise.resolve();
+    expect(device.workingTone()).toBeDefined();
+    device.setSound(true);
+    expect(device.workingTone()).toBeUndefined();
+    device.setSound(false);
+    expect(device.workingTone()).toBeDefined();
+  } finally {
+    await device.close();
+  }
+  expect(device.workingTone()).toBeUndefined();
+});
+
 test('worklet output is sent only after the local hearing-test opt-in', async () => {
   const f = fixture();
   const controls: AudioControl[] = [];

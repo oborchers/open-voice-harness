@@ -10,7 +10,8 @@ export function power(c: ClientContext, state: string): void {
   c.notices.status(state);
 }
 function idlePower(c: ClientContext, state: string): void {
-  c.ports.output?.(false);
+  c.output(false);
+  c.working.interrupt();
   if (state === 'closed') {
     c.rtcReady = false;
     c.device?.disconnect?.();

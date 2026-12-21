@@ -879,7 +879,7 @@ export interface BrowserDiagnostic {
   audioState?: "running" | "suspended" | "interrupted" | "closed";
   trackState?: "live" | "ended";
   muted?: boolean;
-  name?: "dialing" | "ready" | "ended" | "lost" | "restored" | "standby" | "wake";
+  name?: "dialing" | "ready" | "ended" | "lost" | "restored" | "standby" | "wake" | "working";
   outcome?: "started" | "ended" | "timed_out" | "skipped" | "loaded" | "load_failed";
   reason?:
     | "disabled"
@@ -2973,6 +2973,16 @@ export interface ContextReading {
   source: "provider-measured" | "prompt-estimate";
   ratio: number;
   limit: number;
+}
+/**
+ * Whether the caller is waiting for the model right now: delegated thinking or a tool call of this voice call runs. Background tasks, detached calls and waits for the caller do not count, and nothing counts while the working sound is off.
+ *
+ * This interface was referenced by `RuntimeContracts`'s JSON-Schema
+ * via the `definition` "AudioWork".
+ */
+export interface AudioWork {
+  type: "work";
+  active: boolean;
 }
 /**
  * Latest context reading for the logical provider session on the audio channel.

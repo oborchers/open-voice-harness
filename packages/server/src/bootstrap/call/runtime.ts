@@ -111,6 +111,7 @@ export function callAudio(
       expireVoiceMessages: agentControl.expireVoiceMessages,
       earconAssets:
         typeof ports.earconAssets === 'function' ? ports.earconAssets() : ports.earconAssets,
+      workingSound: ports.workingSound,
       ...(ports.voiceActivity
         ? { callState: (active: boolean) => ports.voiceActivity!(sessionId, active) }
         : {}),

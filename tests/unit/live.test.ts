@@ -713,12 +713,14 @@ test('adapter exposes pending backend inference to the portable idle policy', ()
     event: { type: 'response.created', response: { id: 'r' } },
   });
   expect(s.live.immediateWork).toBe(true);
+  expect(s.live.delegatedWork).toBe(true);
   s.receive({
     type: 'response.event',
     delegation_id: 'd',
     event: { type: 'response.completed', response: { id: 'r' } },
   });
   expect(s.live.immediateWork).toBe(false);
+  expect(s.live.delegatedWork).toBe(false);
   s.live.close();
 });
 

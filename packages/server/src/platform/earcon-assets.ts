@@ -5,7 +5,7 @@ import type { EffectiveConfig } from '@ovh/core/contracts';
 import { absolute } from './runtime';
 
 const maxBytes = 5 * 1024 * 1024;
-const stock = /^\/earcons\/(dialing|ready|ended|lost|restored|standby|wake)\.wav$/;
+const stock = /^\/earcons\/(dialing|ready|ended|lost|restored|standby|wake|working)\.wav$/;
 type Workspace = { home: string; cwd: string; config: EffectiveConfig };
 
 function contains(root: string, file: string): boolean {

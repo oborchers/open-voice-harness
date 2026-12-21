@@ -40,6 +40,16 @@ export class ToolCallQueries {
       )
       .get(id);
   }
+  /** A voice call that runs while the model waits for it, so not one moved to the background. */
+  hasRunningVoiceCalls(id: SessionId): boolean {
+    return !!this.db
+      .query(
+        `SELECT 1 FROM records INDEXED BY records_live_calls WHERE session_id=? AND ${liveCalls}
+           AND state='running' AND json_extract(value,'$.data.scope') LIKE 'live:%'
+           AND json_extract(value,'$.data.deferred') IS NULL LIMIT 1`,
+      )
+      .get(id);
+  }
   activeTools(id: SessionId): ActiveVoiceTool[] {
     const rows = this.db
       .query(

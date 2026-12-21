@@ -9582,7 +9582,8 @@
               "lost",
               "restored",
               "standby",
-              "wake"
+              "wake",
+              "working"
             ]
           },
           "outcome": {
@@ -14394,6 +14395,23 @@
           "source",
           "ratio",
           "limit"
+        ]
+      },
+      "AudioWork": {
+        "description": "Whether the caller is waiting for the model right now: delegated thinking or a tool call of this voice call runs. Background tasks, detached calls and waits for the caller do not count, and nothing counts while the working sound is off.",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "const": "work"
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "active"
         ]
       },
       "AudioContext": {
@@ -22213,7 +22231,8 @@
                 "lost",
                 "restored",
                 "standby",
-                "wake"
+                "wake",
+                "working"
               ]
             }
           }

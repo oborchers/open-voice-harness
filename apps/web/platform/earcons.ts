@@ -23,7 +23,9 @@ export class Earcons {
     const generation = ++this.configuration;
     this.enabled = enabled;
     this.buffers.clear();
-    if (!enabled) return;
+    // The working tone can be switched on during a call, so it is loaded either way.
+    // The server signals work only while the setting allows the tone.
+    if (!enabled) return this.load('working', paths['working'] ?? '', generation);
     await this.load('dialing', paths['dialing'] ?? '', generation);
     for (const [name, path] of Object.entries(paths))
       if (name !== 'dialing') void this.load(name, path, generation);
@@ -55,11 +57,34 @@ export class Earcons {
     this.report(name, 'started');
     this.loopSource = { source, gain };
   }
+  /** A single short sound without diagnostics, because work repeats it. */
+  pulse(name: string): (() => void) | undefined {
+    const buffer = this.buffers.get(name);
+    if (!buffer || this.context.state !== 'running') return;
+    const source = this.context.createBufferSource();
+    source.buffer = buffer;
+    const gain = this.context.createGain();
+    source.connect(gain);
+    gain.connect(this.context.destination);
+    let done = false;
+    const release = () => {
+      done = true;
+      source.disconnect();
+      gain.disconnect();
+    };
+    source.onended = release;
+    source.start();
+    return () => {
+      if (!done) this.fade(source, gain);
+      done = true;
+    };
+  }
   stopLoop(): void {
     const playing = this.loopSource;
     this.loopSource = undefined;
-    if (!playing) return;
-    const { source, gain } = playing;
+    if (playing) this.fade(playing.source, playing.gain);
+  }
+  private fade(source: AudioBufferSourceNode, gain: GainNode): void {
     const now = this.context.currentTime;
     gain.gain.setValueAtTime(gain.gain.value, now);
     gain.gain.linearRampToValueAtTime(0, now + 0.025);
@@ -148,7 +173,11 @@ export class Earcons {
     outcome: NonNullable<BrowserObservation['outcome']>,
     reason?: BrowserObservation['reason'],
   ): void {
-    if (!['dialing', 'ready', 'ended', 'lost', 'restored', 'standby', 'wake'].includes(name))
+    if (
+      !['dialing', 'ready', 'ended', 'lost', 'restored', 'standby', 'wake', 'working'].includes(
+        name,
+      )
+    )
       return;
     this.diagnostic?.({
       kind: 'earcon',

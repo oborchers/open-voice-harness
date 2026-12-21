@@ -16,6 +16,7 @@ import { FakeLive } from '@ovh/live';
 import { ConversationSummaryWorker } from '../../packages/server/src/ingress/conversation-summary';
 import type { SummaryPricing } from '../../packages/server/src/ingress/conversation-summary';
 import { VoiceRelay } from '../../packages/server/src/ingress/audio';
+import type { RelayOptions } from '../../packages/server/src/ingress/audio';
 import { LastClient } from '../../packages/server/src/ingress/lease';
 import { harness } from './helpers';
 import { virtualTime } from './time';
@@ -26,6 +27,7 @@ export function fixture(
   attention?: AttentionSignal,
   capabilities?: LiveCapabilities,
   summaryModel?: ConversationSummarizer & SummaryPricing,
+  workingSound?: RelayOptions['workingSound'],
 ) {
   const time = virtualTime();
   const { store } = harness(undefined, time.clock);
@@ -84,6 +86,7 @@ export function fixture(
         }
       : {}),
     ...(attention ? { attention } : {}),
+    ...(workingSound ? { workingSound } : {}),
   });
   const injected: { text: unknown; mode: string }[] = [];
   live.inject = (text, mode) => {

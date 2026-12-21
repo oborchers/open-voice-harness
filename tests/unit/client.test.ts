@@ -72,6 +72,7 @@ function fixture(
   const sent: (string | Uint8Array)[] = [];
   const states: string[] = [];
   const plays: string[] = [];
+  const working = { played: 0, cut: 0 };
   const dialing: boolean[] = [];
   const providerCapture: boolean[] = [];
   const powers: string[] = [];
@@ -170,6 +171,10 @@ function fixture(
           stops++;
         },
         setDialing: (active) => void dialing.push(active),
+        workingTone() {
+          working.played++;
+          return () => void working.cut++;
+        },
         play(name, started) {
           plays.push(name);
           if (name === 'ended') return endTone;
@@ -233,6 +238,7 @@ function fixture(
     sent,
     states,
     plays,
+    working,
     dialing,
     providerCapture,
     networkOnline(value: boolean) {
@@ -1770,4 +1776,81 @@ test('a failing tone while the provider closes, wakes or resumes ends the call a
     await settle();
     expect(f.client.phase).toBe('idle');
   }
+});
+
+async function workingCall() {
+  const f = fixture(false, false, undefined, { connected: true, playTone: false });
+  await f.start();
+  const send = (message: object) => f.network.data(JSON.stringify(message));
+  return { ...f, send, work: (active: boolean) => send({ type: 'work', active }) };
+}
+
+test('a work signal plays the tone after the delay and its result ends it', async () => {
+  const f = await workingCall();
+  f.work(true);
+  f.time.advance(1999);
+  expect(f.working.played).toBe(0);
+  f.time.advance(1);
+  expect(f.working).toEqual({ played: 1, cut: 0 });
+  f.work(false);
+  expect(f.working.cut).toBe(1);
+  f.time.advance(60_000);
+  expect(f.working.played).toBe(1);
+  await f.client.finish();
+});
+
+test('caller speech, voice output and standby keep the working tone silent', async () => {
+  const f = await workingCall();
+  f.work(true);
+  f.audio.speech({ speaking: true, mode: 'barge-in', probability: 1, time: 0 });
+  f.time.advance(10_000);
+  f.audio.speech({ speaking: false, mode: 'barge-in', probability: 0, time: 1 });
+  f.audio.control!({
+    type: 'media_output',
+    clientGen: 1,
+    providerGen: 1,
+    playbackEpoch: 1,
+    time: 0,
+    playing: true,
+  });
+  f.time.advance(10_000);
+  f.send({ type: 'connection', reason: 'power', power: 'standby', providerGen: 1 });
+  f.audio.control!({
+    type: 'media_output',
+    clientGen: 1,
+    providerGen: 1,
+    playbackEpoch: 1,
+    time: 1,
+    playing: false,
+  });
+  f.time.advance(10_000);
+  expect(f.working.played).toBe(0);
+  await f.client.finish();
+});
+
+test.each([
+  { type: 'connection', reason: 'power', power: 'standby', providerGen: 1 },
+  { type: 'connection', reason: 'reconnecting', providerGen: 1 },
+  { type: 'transportRenewed', phase: 'started', reason: 'go_away', providerGen: 1 },
+])('a sounding tone is cut when the call stops listening: $type $reason', async (message) => {
+  const f = await workingCall();
+  f.work(true);
+  f.time.advance(2000);
+  f.send(message);
+  await settle();
+  expect(f.working).toEqual({ played: 1, cut: 1 });
+  f.time.advance(30_000);
+  expect(f.working.played).toBe(1);
+  await f.client.finish();
+});
+
+test.each(['lost connection', 'hang-up'])('a %s ends the working tone', async (kind) => {
+  const f = await workingCall();
+  f.work(true);
+  f.time.advance(2000);
+  if (kind === 'hang-up') await f.client.finish();
+  else f.network.closed();
+  f.time.advance(60_000);
+  expect(f.working).toEqual({ played: 1, cut: 1 });
+  await f.client.finish();
 });

@@ -43,13 +43,15 @@ Stock earcons are original procedural sounds, MIT, copyright (c) 2026
 Open Voice Harness contributors. No speech, external samples, private recordings
 or service-generated sounds are included.
 
-All seven call and connection sounds (earcons/*.wav):
+All call, connection and working sounds (earcons/*.wav):
 Original D-major "Seide" synthesis in scripts/earcon-synthesis.ts and
 scripts/generate-earcons.ts. Their source and generated WAV files are covered
 by the MIT terms above. Reproduce with Bun 1.4.5 and FFmpeg 9.0.2 using
 bun run generate:earcons. FFmpeg is a development tool, not distributed here.
 Dialing uses a decaying stereo echo. Lost and restored resolve a tritone
-to a D-major third. Standby and wake form a descending/ascending pair.
+to a D-major third. Standby and wake form a descending/ascending pair. The
+working tone (working.wav) is one quiet low A from scripts/working-synthesis.ts,
+in the voice and room of the other sounds.
 
 ElevenLabs assessment, checked 2026-12-12: no ElevenLabs audio is shipped.
 The Sound Effects terms permit incorporation into applications but restrict
