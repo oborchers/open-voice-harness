@@ -265,7 +265,7 @@ language="de-DE"
 [profile.live]
 adapter="fake"
 [profile.tools]
-enabled=["agent_status"]`);
+enabled=["status"]`);
   const trustedRule = 'Confirm the delivery address before ordering supplies.';
   put(join(opts.home, 'AGENTS.md'), trustedRule);
   const app = start(opts, {
@@ -311,7 +311,7 @@ enabled=["agent_status"]`);
   const instructions = setup.systemInstruction.parts.map(({ text }) => text).join('\n');
   expect(instructions).toContain(trustedRule);
   expect(instructions).toContain('Speak in the language "de-DE".');
-  expect(setup.tools[0]!.functionDeclarations.map(({ name }) => name)).toContain('agent_status');
+  expect(setup.tools[0]!.functionDeclarations.map(({ name }) => name)).toContain('status');
 });
 
 test('Gemini starts with default instructions and no custom profile text or rule files', async () => {

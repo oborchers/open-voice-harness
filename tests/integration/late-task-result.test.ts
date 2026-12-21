@@ -1,3 +1,4 @@
+import { statusArgs } from '../fixtures/tool-args';
 import { afterEach, expect, test } from 'bun:test';
 import { join } from 'node:path';
 import { startTestRuntime as start } from '../fixtures/runtime';
@@ -130,12 +131,12 @@ test('the same result is spoken once at the next pause and never read to the mod
   expect(f.appended('session.commentary.append')).toHaveLength(0);
 });
 
-test('mcp_tasks returns the bounded result text as a fallback', async () => {
+test('status returns the bounded result text as a fallback', async () => {
   const f = await app();
   f.server.set('completed');
   await f.settle(1000);
   const lookup = f.peer.result('look');
-  f.peer.call('look', 'mcp_tasks', { call_id: f.callId, offset: 0 });
+  f.peer.call('look', 'status', statusArgs(f.callId));
   const { external } = JSON.parse((await lookup).item.output) as { external: { text: string } };
   expect(outcome(external)).toMatchObject({
     status: 'succeeded',

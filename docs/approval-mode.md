@@ -17,7 +17,7 @@ run without an approval. Ask first does not cover provider-hosted web search.
 
 The browser shows the pending command or tool arguments. During a call, the
 voice reads the same request and waits for your response. If you maintain an
-explicit `profile.tools.enabled` list, include `request_answer` for spoken answers.
+explicit `profile.tools.enabled` list, include `answer` for spoken answers.
 You can answer from an authorized browser. The typed model has no tools for
 answering requests. Each approval applies to the exact arguments shown for one
 call. An invocation without an interactive question channel is denied in Ask
@@ -71,7 +71,7 @@ without relying on spoken interpretation.
 The `approval_mode` tool takes `{"mode":"get"}`, `{"mode":"ask"}` or
 `{"mode":"auto"}`. `auto` prepares a confirmation request and returns its full
 question and exact answer options. Read the question aloud, wait for an explicit
-yes, then answer through `request_answer`. The server rejects a voice-tool
+yes, then answer through `answer`. The server rejects a voice-tool
 confirmation until an assistant voice transcript follows the request and a newer
 user transcript with `hearing: received` follows that readback.
 A confirmation expires after 60 seconds. Only `confirm-auto` activates the mode.

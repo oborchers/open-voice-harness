@@ -27,7 +27,7 @@ test('an explicit list keeps every offered reading tool in client delegation', (
       profile: { live: {} } as Parameters<typeof unlockLayer>[0]['profile'],
       layer: { config_version: 1 },
       offered: [
-        { name: 'mcp_result', effect: 'read' },
+        { name: 'status', effect: 'read' },
         { name: 'mcp_call' },
         { name: 'web_search', effect: 'read' },
       ],
@@ -37,7 +37,7 @@ test('an explicit list keeps every offered reading tool in client delegation', (
     { tools: { read: false } },
   );
   const enabled = layer.profile?.tools?.enabled;
-  expect(enabled).toContain('mcp_result');
+  expect(enabled).toContain('status');
   expect(enabled).toContain('web_search');
   expect(enabled).not.toContain('mcp_call');
   expect(enabled).not.toContain('read');

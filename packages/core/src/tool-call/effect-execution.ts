@@ -202,7 +202,7 @@ export class EffectExecution {
       };
     }
     this.checkpoint(epoch, context);
-    const transient = name === 'inbox_read';
+    const transient = name === 'status';
     const quote = {
       id,
       source: resultSource(entry, input, result, context, { name, source }),

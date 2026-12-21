@@ -1,3 +1,4 @@
+import { statusArgs } from '../fixtures/tool-args';
 import { afterEach, expect, test, spyOn } from 'bun:test';
 import {
   existsSync,
@@ -227,7 +228,7 @@ function mcpSettingsApi(url: () => string) {
     reload: (server: string) => request('mcp/reload-tools', 'POST', { server }),
     save: (server: string, address: string) =>
       request('mcp/connection', 'PUT', { server, url: address }),
-    grant: (tools: { mcp_discover?: true; mcp_call?: true; mcp_result?: true; mcp_tasks?: true }) =>
+    grant: (tools: { mcp_discover?: true; mcp_call?: true; status?: true }) =>
       request('capabilities', 'PUT', { tools }),
   };
 }
@@ -244,10 +245,11 @@ async function longResult(
   let page = result as unknown as McpResultPage;
   const pages = [page.output];
   for (let index = 0; index < 10 && page.nextOffset !== null; index++) {
-    const reply = await voice.invoke(`page-${index}`, 'mcp_result', {
-      result_id: page.resultId,
-      offset: page.nextOffset,
-    });
+    const reply = await voice.invoke(
+      `page-${index}`,
+      'status',
+      statusArgs(page.resultId, { offset: page.nextOffset }),
+    );
     expect(reply.status).toBe('succeeded');
     page = reply.result as unknown as McpResultPage;
     pages.push(page.output);
@@ -309,7 +311,7 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
 
     const second = await f.connect(app.url);
     const offer = JSON.stringify(f.payloads()[1]);
-    for (const name of ['skills_list', 'mcp_discover', 'mcp_call', 'mcp_result', 'mcp_tasks'])
+    for (const name of ['skills_list', 'mcp_discover', 'mcp_call', 'status'])
       expect(offer).toContain(`"name":"${name}"`);
     for (const name of ['mcp_auth', 'mcp_task_cancel', 'mcp_context'])
       expect(offer).not.toContain(`"name":"${name}"`);
@@ -326,9 +328,9 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
     });
     expect(task).toMatchObject({ status: 'succeeded', result: { taskId } });
     const { callId } = task.result as { callId: string };
-    expect(await f.invoke('tasks', 'mcp_tasks', { offset: 0 })).toMatchObject({
+    expect(await f.invoke('tasks', 'status', statusArgs(null))).toMatchObject({
       status: 'succeeded',
-      result: { tasks: [{ server: 'chosen', taskId, state: 'working' }] },
+      result: { mcp: { tasks: [{ server: 'chosen', taskId, state: 'working' }] } },
     });
     expect((await api.reload('excluded')).status).toBe(404);
     expect(excluded.counts.requests).toBe(0);
@@ -358,7 +360,7 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
     );
     peer.set('completed');
     await completed.promise;
-    const detail = await f.invoke('outcome', 'mcp_tasks', { call_id: callId, offset: 0 });
+    const detail = await f.invoke('outcome', 'status', statusArgs(callId));
     expect(detail).toMatchObject({
       status: 'succeeded',
       result: { task: { state: 'completed', taskId } },
@@ -391,8 +393,7 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
     expect((await api.list()).permissions).toMatchObject({
       discover: 'allowed',
       call: 'allowed',
-      result: 'missing',
-      tasks: 'missing',
+      status: 'missing',
     });
     expect(readFileSync(unlock, 'utf8')).toBe(previous);
     expect((await api.reload('legacy')).status).toBe(200);
@@ -405,24 +406,23 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
     expect(reply.status).toBe('succeeded');
     const page = reply.result as unknown as McpResultPage;
     expect(page.nextOffset).toBeGreaterThan(0);
-    const continuation = { result_id: page.resultId, offset: page.nextOffset };
-    expect((await f.invoke('no-reader', 'mcp_result', continuation)).status).not.toBe('succeeded');
-    expect(await (await api.grant({ mcp_result: true, mcp_tasks: true })).json()).toMatchObject({
+    const continuation = statusArgs(page.resultId, { offset: page.nextOffset });
+    expect((await f.invoke('no-reader', 'status', continuation)).status).not.toBe('succeeded');
+    expect(await (await api.grant({ status: true })).json()).toMatchObject({
       pending: true,
     });
-    expect((await api.list()).permissions).toMatchObject({ result: 'pending', tasks: 'pending' });
+    expect((await api.list()).permissions).toMatchObject({ status: 'pending' });
     await finishCall(first);
     expect(await (await api.request('capabilities/apply', 'POST', {})).json()).toMatchObject({
       pending: false,
     });
-    expect((await api.list()).permissions).toMatchObject({ result: 'allowed', tasks: 'allowed' });
+    expect((await api.list()).permissions).toMatchObject({ status: 'allowed' });
     expect(app.messages.ports.sessionId).toBe(owner);
     expect(app.config.values.profile.tools?.enabled).toEqual([
       'skills_list',
       'mcp_discover',
       'mcp_call',
-      'mcp_tasks',
-      'mcp_result',
+      'status',
     ]);
     const link = await f.connect(app.url);
     expect(await longResult(f, reply.result)).toMatchObject({ structuredContent: { text } });
@@ -436,9 +436,7 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
     expect(other.status).toBe(200);
     expect(app.messages.ports.sessionId).not.toBe(owner);
     const separate = await f.connect(app.url);
-    expect((await f.invoke('wrong-owner', 'mcp_result', continuation)).status).not.toBe(
-      'succeeded',
-    );
+    expect((await f.invoke('wrong-owner', 'status', continuation)).status).not.toBe('succeeded');
     await finishCall(separate);
     expect(peer.counts.call).toBe(1);
 
@@ -450,11 +448,10 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
     app = f.restart();
     expect((await api.list()).permissions).toMatchObject({
       call: 'allowed',
-      result: 'missing',
-      tasks: 'missing',
+      status: 'missing',
       locked: true,
     });
-    expect((await api.grant({ mcp_result: true, mcp_tasks: true })).status).toBe(409);
+    expect((await api.grant({ status: true })).status).toBe(409);
   });
 }
 
@@ -603,7 +600,7 @@ for (const provider of ['gpt-live', 'gemini-live'] as const) {
 
       const args = { view: 'notices', offset: null, id: null };
       if (settings) {
-        for (const tool of ['conversation_updates', 'inbox_read', 'inbox_answer'])
+        for (const tool of ['conversation_updates', 'status', 'answer'])
           expect(allowed).toContain(tool);
         expect(await f.invoke('retrieve-notices', 'conversation_updates', args)).toMatchObject({
           status: 'succeeded',

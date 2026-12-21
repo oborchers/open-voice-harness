@@ -13,6 +13,10 @@ export function agentAdapters(
     registry: services.tools,
     sources: services.sources,
     mcp: services.mcp,
+    mcpStatus: {
+      open: (offset) => services.mcp.openTasks(offset),
+      read: (id, offset) => services.mcp.read(id, offset),
+    },
     ...overrides,
   };
 }

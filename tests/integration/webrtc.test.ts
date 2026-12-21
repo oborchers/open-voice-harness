@@ -1,3 +1,4 @@
+import { statusArgs } from '../fixtures/tool-args';
 import { exportHearingCapture } from '../../packages/server/src/platform/hearing-capture';
 import { afterEach, expect, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
@@ -799,8 +800,8 @@ test('fresh example profile signals over WebRTC and one profile line selects Web
     item: {
       type: 'function_call',
       call_id: 'status',
-      name: 'agent_status',
-      arguments: JSON.stringify({ task_id: taskId }),
+      name: 'status',
+      arguments: JSON.stringify(statusArgs(taskId)),
     },
   });
   event({ type: 'response.completed', response: { id: 'status' } });

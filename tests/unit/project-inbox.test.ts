@@ -95,7 +95,7 @@ test('inbox keeps result IDs across pages and reads the whole saved remote resul
     expect(tail).toMatchObject({ available: true, nextOffset: null });
     expect(page.text + tail.text).toBe(JSON.stringify(output));
     expect(read.read({ ...recap, view: 'shared_notices' })).toMatchObject({ items: [] });
-    expect(() => read.answer({ answer_ref: f.ids.next('req'), answer: 'yes' })).toThrow(
+    expect(() => read.answer({ id: f.ids.next('msg'), text: 'yes' })).toThrow(
       'Read the exact inbox question detail',
     );
   } finally {

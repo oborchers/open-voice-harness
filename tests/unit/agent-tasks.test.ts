@@ -1,6 +1,7 @@
 import { poolPeer } from './acp-pool-helper';
 import claudeTask from '../fixtures/acp-activity/claude-task.json';
 import claudePlan from '../fixtures/acp-activity/claude-plan.json';
+import { answerArgs, statusArgs } from '../fixtures/tool-args';
 import { Tokens, effectiveConfig } from '@ovh/core';
 import { api } from '../../packages/server/src/ingress/api';
 import { McpDispatch } from '../../packages/server/src/ingress/mcp-dispatch';
@@ -96,6 +97,7 @@ async function running(s: ReturnType<typeof setup>) {
   await flush();
   return accepted;
 }
+
 test('agent service durably accepts before dispatch, deduplicates, announces completion and retains output', async () => {
   const s = setup();
   expect(s.agents.list()).toMatchObject([{ name: 'worker' }]);
@@ -270,7 +272,7 @@ test('agent tool definitions register without a second dispatcher and forward ex
     },
   });
   const call = (name: string, args: JsonValue = {}) => tools.get(name)!.handler(args);
-  expect(tools.size).toBe(9);
+  expect(tools.size).toBe(6);
   expect(await call('agent_list')).toMatchObject([{ name: 'worker', kind: 'local_agent' }]);
   await call('agent_start', { agent: 'worker' });
   const accepted = (await call('agent_submit', {
@@ -279,27 +281,20 @@ test('agent tool definitions register without a second dispatcher and forward ex
     idempotency_key: 'one',
   })) as { taskId: string };
   await flush();
-  await call('agent_status', { task_id: accepted.taskId });
-  await call('agent_result', { task_id: accepted.taskId });
-  expect(call('agent_steer', { task_id: accepted.taskId, prompt: 'new' })).rejects.toThrow();
+  await call('status', statusArgs(accepted.taskId));
+  expect(call('answer', answerArgs(accepted.taskId, { text: 'new' }))).rejects.toThrow();
   await call('agent_cancel', { task_id: accepted.taskId });
   const requestId = parseId('req', s.ids.next('req'));
-  await call('request_answer', {
-    request_id: requestId,
-    outcome: 'answered',
-    option_id: 'exact',
-    text: 'words',
-    content_json: JSON.stringify({ target: 'unit' }),
-    scope: 'task',
-  });
-  await call('request_answer', {
-    request_id: requestId,
-    outcome: 'declined',
-    option_id: null,
-    text: null,
-    content_json: null,
-    scope: null,
-  });
+  await call(
+    'answer',
+    answerArgs(requestId, {
+      option_id: 'exact',
+      text: 'words',
+      content_json: JSON.stringify({ target: 'unit' }),
+      scope: 'task',
+    }),
+  );
+  await call('answer', answerArgs(requestId, { decline: true }));
   expect(answers[0]).toEqual({
     requestId,
     outcome: 'answered',
@@ -308,9 +303,29 @@ test('agent tool definitions register without a second dispatcher and forward ex
     content: { target: 'unit' },
     scope: 'task',
   });
-  expect(call('request_answer', { request_id: requestId, outcome: 'guessed' })).rejects.toThrow(
-    'Invalid',
-  );
+  expect(answers[1]).toMatchObject({ requestId, outcome: 'declined' });
+  expect(call('answer', answerArgs('guessed_1'))).rejects.toThrow('Unknown ID');
+  expect(call('answer', answerArgs('msg_x', { text: 'yes' }))).rejects.toThrow('unavailable');
+  expect(call('status', statusArgs('missing'))).rejects.toThrow('Unknown ID');
+  const pages: number[] = [];
+  const withMcp = new Map<string, (input: JsonValue) => Promise<JsonValue>>();
+  registerAgentTools({
+    registry: { register: ({ name }, handler) => withMcp.set(name, handler) },
+    agents: s.agents,
+    prompt: taskText,
+    answer: (value) => Promise.resolve(value),
+    mcp: {
+      open: (offset) => {
+        pages.push(offset);
+        return { tasks: [], nextOffset: null };
+      },
+      read: () => ({ status: 'unavailable' }),
+    },
+  });
+  expect(await withMcp.get('status')!(statusArgs(null, { offset: 7 }))).toMatchObject({
+    mcp: { tasks: [], nextOffset: null },
+  });
+  expect(pages).toEqual([7]);
   expect(() => call('agent_cancel', null)).toThrow();
   s.close();
 });
@@ -688,7 +703,7 @@ test('recorded ACP activity reaches voice status, REST, MCP and the session repo
       answer: (answer) => Promise.resolve(answer),
       prompt: taskText,
     });
-    const voice = await handlers.get('agent_status')!({ task_id: taskId });
+    const voice = await handlers.get('status')!(statusArgs(taskId));
     expect(voice).toMatchObject({
       activity: {
         freshness: 'current',
@@ -750,7 +765,10 @@ test('recorded ACP activity reaches voice status, REST, MCP and the session repo
         expect.objectContaining({ name: 'agent_status' }) as unknown,
       ]) as unknown,
     });
-    const { canSteer, ...sharedStatus } = voice as { [key: string]: JsonValue };
+    const { canSteer, ...paged } = voice as { [key: string]: JsonValue };
+    const sharedStatus = Object.fromEntries(
+      Object.entries(paged).filter(([key]) => key !== 'total' && key !== 'nextOffset'),
+    );
     expect(canSteer).toBe(false);
     expect(
       await mcp.call(
@@ -860,13 +878,13 @@ test('voice status is compact and active-first while canonical records and MCP r
       answer: (answer) => Promise.resolve(answer),
       prompt: taskText,
     });
-    for (const name of ['agent_status', 'agent_result']) {
-      const compact = (await handlers.get(name)!({ task_id: taskId })) as unknown as {
+    {
+      const compact = (await handlers.get('status')!(statusArgs(taskId))) as unknown as {
         output: string;
         outputTruncated: boolean;
         activity: import('@ovh/core/contracts').AgentActivity;
       };
-      expect(compact.output).toHaveLength(name === 'agent_result' ? 16000 : 2000);
+      expect(compact.output).toHaveLength(16000);
       expect(compact.outputTruncated).toBe(true);
       expect(compact.activity.truncated).toBe(true);
       expect(compact.activity.toolCalls).toHaveLength(8);
@@ -886,40 +904,26 @@ test('voice status is compact and active-first while canonical records and MCP r
     let offset: number | null = 0;
     let restoredReport = '';
     do {
-      const page = (await handlers.get('agent_result')!({
-        task_id: taskId,
-        offset,
-        length: null,
-      })) as { output: string; total: number; nextOffset: number | null };
+      const page = (await handlers.get('status')!(statusArgs(taskId, { offset }))) as {
+        output: string;
+        total: number;
+        nextOffset: number | null;
+      };
       expect(page.total).toBe(240004);
       expect(page.output.length).toBeLessThanOrEqual(16000);
       restoredReport += page.output;
       offset = page.nextOffset;
     } while (offset !== null);
     expect(restoredReport).toBe('result'.repeat(40000) + 'a😀z');
-    const emoji = (await handlers.get('agent_result')!({
-      task_id: taskId,
-      offset: 240000,
-      length: 2,
-    })) as { output: string; nextOffset: number };
-    expect(emoji).toMatchObject({ output: 'a', nextOffset: 240001 });
-    const aligned = (await handlers.get('agent_result')!({
-      task_id: taskId,
-      offset: 240002,
-      length: 2,
-    })) as { output: string; nextOffset: number };
-    expect(aligned).toMatchObject({ output: '😀', nextOffset: 240003 });
-    const single = (await handlers.get('agent_result')!({
-      task_id: taskId,
-      offset: 240001,
-      length: 1,
-    })) as { output: string; nextOffset: number };
-    expect(single).toMatchObject({ output: '😀', nextOffset: 240003 });
-    const short = (await handlers.get('agent_result')!({
-      task_id: taskId,
-      offset: 240004,
-      length: 10,
-    })) as { output: string; nextOffset: number | null };
+    const tail = (await handlers.get('status')!(statusArgs(taskId, { offset: 240000 }))) as {
+      output: string;
+      nextOffset: number | null;
+    };
+    expect(tail).toMatchObject({ output: 'a😀z', nextOffset: null });
+    const short = (await handlers.get('status')!(statusArgs(taskId, { offset: 240004 }))) as {
+      output: string;
+      nextOffset: number | null;
+    };
     expect(short).toMatchObject({ output: '', nextOffset: null });
     const messages = new Messages({
       store: s.store,
@@ -1287,7 +1291,7 @@ test('ACP silence is observable once without changing running state, and later p
     silenceNotice: 'worker has sent no events for 120 minutes. Should I cancel it?',
   });
   expect(s.signals).toEqual(['pause']);
-  expect(await handlers.get('agent_status')!({ task_id: accepted.taskId })).toMatchObject({
+  expect(await handlers.get('status')!(statusArgs(accepted.taskId))).toMatchObject({
     silenceMs: 7_200_000,
   });
   expect((await s.agents.status(accepted.taskId)).silenceMs).toBe(7_200_000);
@@ -1410,13 +1414,10 @@ test('builtin context metrics survive progress, status, result and durable compl
       answer: (value) => Promise.resolve(value),
       prompt: taskText,
     });
-    expect(await handlers.get('agent_status')!({ task_id: accepted.taskId })).toMatchObject({
+    expect(await handlers.get('status')!(statusArgs(accepted.taskId))).toMatchObject({
       usage: result.usage,
     });
-    expect(await handlers.get('agent_result')!({ task_id: accepted.taskId })).toMatchObject({
-      usage: result.usage,
-    });
-    expect(await handlers.get('agent_tasks')!({ offset: 0 })).toMatchObject({
+    expect(await handlers.get('status')!(statusArgs(null))).toMatchObject({
       tasks: [{ usage: result.usage }],
     });
     expect(await s.agents.status(accepted.taskId)).toEqual(result);
@@ -1431,11 +1432,11 @@ test('builtin context metrics survive progress, status, result and durable compl
 });
 
 for (const [firstTool, remoteStatus, remoteResult, expected] of [
-  ['agent_status', 'running', 'completed', 'completed'],
-  ['agent_steer', 'running', 'completed', 'completed'],
-  ['agent_steer', 'running', 'unknown', 'unknown'],
-  ['agent_steer', 'unknown', 'running', 'unknown'],
-  ['agent_steer', 'completed', 'running', 'completed'],
+  ['status', 'running', 'completed', 'completed'],
+  ['answer', 'running', 'completed', 'completed'],
+  ['answer', 'running', 'unknown', 'unknown'],
+  ['answer', 'unknown', 'running', 'unknown'],
+  ['answer', 'completed', 'running', 'completed'],
 ] as const) {
   test(`${firstTool} keeps remote state ${expected} when status reports ${remoteStatus} and result reports ${remoteResult}`, async () => {
     const { ExternalAgent } = await import('@ovh/agents');
@@ -1471,12 +1472,11 @@ for (const [firstTool, remoteStatus, remoteResult, expected] of [
         answer: (answer) => Promise.resolve(answer),
         prompt: taskText,
       });
-      const status = () => handlers.get('agent_status')!({ task_id: taskId });
-      if (firstTool === 'agent_steer') {
-        const outcome = await handlers.get('agent_steer')!({
-          task_id: taskId,
-          prompt: 'Only run the tests',
-        }).catch((error: unknown) => error);
+      const status = () => handlers.get('status')!(statusArgs(taskId));
+      if (firstTool === 'answer') {
+        const outcome = await handlers.get('answer')!(
+          answerArgs(taskId, { text: 'Only run the tests' }),
+        ).catch((error: unknown) => error);
         expect(outcome).toBeInstanceOf(Error);
         expect(outcome).toMatchObject({
           message: expected === 'unknown' ? 'Task status is unknown' : 'Task is not running',

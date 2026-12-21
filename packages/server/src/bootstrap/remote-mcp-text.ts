@@ -6,7 +6,7 @@ export const resultPageSize = 16000;
 export function detailText(callId: string, result: JsonValue): string {
   const json = JSON.stringify(result);
   if (json.length <= resultPageSize) return json;
-  return `Read the full result with mcp_tasks using call_id ${callId}.`;
+  return `Read the full result with status using id ${callId}.`;
 }
 
 export function fields(value: JsonValue | undefined): Record<string, JsonValue> {
@@ -30,7 +30,7 @@ export function noticeText(
   result?: JsonValue,
 ): string {
   const data = fields(result);
-  const readResult = `Read the full result with mcp_tasks using call_id ${callId}.`;
+  const readResult = `Read the full result with status using id ${callId}.`;
   if (state === 'input_required') return `Task requires input. Call ID: ${callId}.`;
   const text =
     state === 'completed'

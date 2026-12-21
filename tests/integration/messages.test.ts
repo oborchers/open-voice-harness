@@ -1,3 +1,5 @@
+import { answerArgs } from '../fixtures/tool-args';
+import type { JsonValue } from '@ovh/core/contracts';
 import { createToken } from '@ovh/server';
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -87,7 +89,7 @@ test('Live defer and resume tools hold a question until the caller asks to hear 
   await activity(true);
   const question = runtime.messages.ask(ask);
   const id = question.message.id;
-  const invoke = async (name: string, args: { [key: string]: string }) => {
+  const invoke = async (name: string, args: { [key: string]: JsonValue }) => {
     const result = peer.result(name);
     peer.call(name, name, args);
     const value = JSON.parse((await result).item.output) as { external: ExternalInput };
@@ -126,7 +128,7 @@ test('Live defer and resume tools hold a question until the caller asks to hear 
         value['type'] === 'session.thinking.append' && JSON.stringify(value).includes(ask.question),
     ),
   ).toBe(false);
-  expect(await invoke('ask_answer', { msg_id: id, answer: 'Use main.' })).toMatchObject({
+  expect(await invoke('answer', answerArgs(id, { text: 'Use main.' }))).toMatchObject({
     status: 'succeeded',
   });
   expect(runtime.messages.get(id).details.answer?.text).toBe('Use main.');
@@ -364,10 +366,10 @@ test('REST operations share durable IDs after real process-state restart; the sp
   const waiting = post(runtime.url + 'v1/messages/ask', { ...ask, wait_seconds: 10 });
   await waitingStarted;
   expect(runtime.messages.get(question.message.id).message.state).toBe('queued');
-  const reply = await runtime.tools.invoke('ask_answer', {
-    msg_id: restored.message.id,
-    answer: 'Use main',
-  });
+  const reply = await runtime.tools.invoke(
+    'answer',
+    answerArgs(restored.message.id, { text: 'Use main' }),
+  );
   expect(JSON.parse(reply.text)).toMatchObject({ status: 'succeeded' });
   expect((await read(await waiting)).details.answer?.text).toBe('Use main');
   runtime.close();
@@ -531,7 +533,7 @@ test('an authenticated token owns message results and keeps the requested now pr
       .principal,
   ).toBe(latest.details.principal);
 });
-test('one Live dispatcher exposes ask_answer, returns the spoken answer and does not execute incoming external text', async () => {
+test('one Live dispatcher exposes answer, returns the spoken answer and does not execute incoming external text', async () => {
   const options = setup();
   writeFileSync(
     join(options.home, 'config.toml'),
@@ -627,8 +629,10 @@ test('one Live dispatcher exposes ask_answer, returns the spoken answer and does
     item: {
       type: 'function_call',
       call_id: 'answer',
-      name: 'ask_answer',
-      arguments: JSON.stringify({ msg_id: question.message.id, answer: 'Use the feature branch' }),
+      name: 'answer',
+      arguments: JSON.stringify(
+        answerArgs(question.message.id, { text: 'Use the feature branch' }),
+      ),
     },
   });
   event({ type: 'response.completed', response: { id: 'r' } });
@@ -642,7 +646,7 @@ test('one Live dispatcher exposes ask_answer, returns the spoken answer and does
   });
   expect(runtime.store.calls(message.message.sessionId)).toHaveLength(1);
   expect(runtime.store.calls(message.message.sessionId)[0]!.data).toMatchObject({
-    name: 'ask_answer',
+    name: 'answer',
   });
 });
 

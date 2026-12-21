@@ -484,7 +484,7 @@ claude
 
 Use the MCP connection configured above. Ask Claude Code:
 
-Call OVH's agent_submit with agent "claude", prompt "Read probe.txt and summarize it. Do not change files.", and idempotency_key "read-probe-once". Keep the task ID. Use agent_status to check it, then agent_result to read its result.
+Call OVH's agent_submit with agent "claude", prompt "Read probe.txt and summarize it. Do not change files.", and idempotency_key "read-probe-once". Keep the task ID. Use status to check it and to read its result.
 
 OVH returns the task ID immediately and queues the work until agent capacity is
 free. It briefly announces the authenticated sender by voice. To also wait until

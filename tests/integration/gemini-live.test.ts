@@ -189,7 +189,7 @@ test('Gemini example profile connects through local Gemini socket, clears playba
         tools: [
           {
             functionDeclarations: expect.arrayContaining([
-              expect.objectContaining({ name: 'agent_status', behavior: 'NON_BLOCKING' }),
+              expect.objectContaining({ name: 'status', behavior: 'NON_BLOCKING' }),
             ]) as unknown,
           },
         ],

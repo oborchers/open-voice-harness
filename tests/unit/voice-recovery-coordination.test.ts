@@ -131,7 +131,7 @@ test('pending provider work suppresses both recovery policies', () => {
   }
 });
 
-test('a spoken promise without ask_answer keeps the accepted question eligible after late user text', () => {
+test('a spoken promise without answer keeps the accepted question eligible after late user text', () => {
   const f = setup();
   try {
     f.say();
@@ -142,7 +142,7 @@ test('a spoken promise without ask_answer keeps the accepted question eligible a
     expect(f.injected).toEqual([]);
     f.time.advance(1);
     expect(f.injected).toHaveLength(1);
-    expect(String(f.injected[0])).toContain('ask_answer');
+    expect(String(f.injected[0])).toContain('call answer now');
     expect(f.store.openRequests(f.sessionId)).toHaveLength(1);
     f.time.advance(8000);
     expect(f.steering).toEqual([]);

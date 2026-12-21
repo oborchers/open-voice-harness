@@ -30,7 +30,7 @@ has no test-control endpoint. The test exercises:
 - Discovery and calls through two local stdio MCP servers.
 - An owned ACP child process, streamed output and a completed agent result.
 - Back-channel `notify` and `ask` over MCP, Tasks polling and an answer through
-  the registered `ask_answer` tool.
+  the registered `answer` tool.
 - Pause delivery blocked during user speech, queued assistant output and the
   first 500 ms after activity stops. Synthetic acceptance alone does not complete
   spoken delivery.

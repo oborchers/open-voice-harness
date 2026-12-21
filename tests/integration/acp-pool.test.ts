@@ -1,3 +1,4 @@
+import { statusArgs } from '../fixtures/tool-args';
 import { waitAgentTask } from './agent-wait';
 import { expect, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
@@ -42,7 +43,7 @@ ${agent('worker')}${agent('other')}`,
       statusNotice: 'Der Auftrag wartet auf einen freien Platz.',
     });
     const spoken = JSON.parse(
-      (await runtime.tools.invoke('agent_status', { task_id: third.taskId })).text,
+      (await runtime.tools.invoke('status', statusArgs(third.taskId))).text,
     ) as { result: { statusNotice: string } };
     expect(spoken.result.statusNotice).toBe('Der Auftrag wartet auf einen freien Platz.');
     expect(

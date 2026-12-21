@@ -108,7 +108,6 @@ const builtinToolLabels = new Map([
   ['web_search', 'Search the web'],
   ['mcp_discover', 'Discover tools'],
   ['mcp_list', 'List tool servers'],
-  ['mcp_result', 'Read tool result'],
 ]);
 
 export type VoiceToolView = ActiveVoiceTool & { label: string };

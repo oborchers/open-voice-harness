@@ -1,3 +1,4 @@
+import { answerArgs } from '../fixtures/tool-args';
 import { expect, test } from 'bun:test';
 import { mkdtempSync, realpathSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -191,14 +192,10 @@ test('voice tools share the REST mode and pending requests in retained backgroun
       .request;
     expect(question.question).toContain('Do you explicitly agree?');
     expect(await (await s.request()).json()).toEqual({ mode: 'ask' });
-    const attempt = await s.runtime.tools.invoke('request_answer', {
-      request_id: question.requestId,
-      outcome: 'answered',
-      option_id: 'confirm-auto',
-      scope: null,
-      text: null,
-      content_json: null,
-    });
+    const attempt = await s.runtime.tools.invoke(
+      'answer',
+      answerArgs(question.requestId, { option_id: 'confirm-auto' }),
+    );
     expect((JSON.parse(attempt.text) as { status: string }).status).toBe('failed');
     const direct = await fetch(s.runtime.url + 'v1/requests/answer', {
       method: 'POST',
@@ -230,14 +227,10 @@ test('voice tools share the REST mode and pending requests in retained backgroun
       origin: 'voice',
       hearing: 'received',
     });
-    const confirmed = await s.runtime.tools.invoke('request_answer', {
-      request_id: question.requestId,
-      outcome: 'answered',
-      option_id: 'confirm-auto',
-      scope: null,
-      text: null,
-      content_json: null,
-    });
+    const confirmed = await s.runtime.tools.invoke(
+      'answer',
+      answerArgs(question.requestId, { option_id: 'confirm-auto' }),
+    );
     expect((JSON.parse(confirmed.text) as { status: string }).status).toBe('succeeded');
     expect(await (await s.request()).json()).toEqual({ mode: 'auto' });
     expect(answers).toHaveLength(1);

@@ -133,7 +133,7 @@ advertised_option_id = "advertised-value"
 ```
 
 Set `resume_task_id` on `agent_submit` to continue a previous task's ACP
-session with a new prompt. Read `agent_result` with `view = "acp"` to get its
+session with a new prompt. Read `status` with `view = "acp"` to get its
 settings catalog, content blocks, and complete activity. See
 [the protocol matrix](../../docs/protocol-capabilities.md#agent-client-protocol-acp-v1).
 

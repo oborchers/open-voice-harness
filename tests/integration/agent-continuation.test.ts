@@ -1,3 +1,4 @@
+import { statusArgs } from '../fixtures/tool-args';
 import { afterEach, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -584,9 +585,10 @@ test('external-mcp leaves an accepted task unknown when the MCP connection is lo
   const { taskId } = await submitAgent(child);
   await confirmedAgent(child, taskId);
   await f.peer.stop();
-  expect(
-    await invoke(child, 'read-external-status', 'agent_status', { task_id: taskId }),
-  ).toMatchObject({ status: 'succeeded', result: { taskId, state: 'unknown' } });
+  expect(await invoke(child, 'read-external-status', 'status', statusArgs(taskId))).toMatchObject({
+    status: 'succeeded',
+    result: { taskId, state: 'unknown' },
+  });
   expect((await submitAgent(child, 'retry-project')).taskId).toBe(taskId);
   expect((await state(child)).snapshot.tasks).toMatchObject([{ id: taskId, state: 'unknown' }]);
   expect(f.calls).toEqual([f.submission(taskId)]);

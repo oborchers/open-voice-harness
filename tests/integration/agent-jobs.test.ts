@@ -1,3 +1,4 @@
+import { statusArgs, answerArgs } from '../fixtures/tool-args';
 import { afterEach, expect, test } from 'bun:test';
 import {
   mkdtempSync,
@@ -455,7 +456,7 @@ test('voice receives the sender notice and can name and cancel an external queue
   const delivery = f.app.attention.take?.('pause');
   expect(delivery?.mode).toBe('spoken');
   expect(delivery?.envelope.text).toContain('codex hat einen Auftrag geschickt.');
-  const listed = await f.app.tools.invoke('agent_tasks', { offset: 0 });
+  const listed = await f.app.tools.invoke('status', statusArgs(null, { offset: 0 }));
   expect(listed.text).toContain(id);
   expect(listed.text).toContain('Read the external task');
   const prepared = await f.app.tools.invoke('agent_cancel', { task_id: id });
@@ -465,14 +466,10 @@ test('voice receives the sender notice and can name and cancel an external queue
   expect(result.result.state).toBe('confirmation_required');
   expect(result.result.request.question).toContain('Read the external task');
   expect(f.app.store.record(id)!.state).toBe('queued');
-  const answered = await f.app.tools.invoke('request_answer', {
-    request_id: result.result.request.requestId,
-    outcome: 'answered',
-    option_id: 'cancel',
-    scope: null,
-    text: null,
-    content_json: null,
-  });
+  const answered = await f.app.tools.invoke(
+    'answer',
+    answerArgs(result.result.request.requestId, { option_id: 'cancel' }),
+  );
   expect((JSON.parse(answered.text) as { status: string }).status).toBe('succeeded');
   expect(f.app.store.record(id)!.state).toBe('cancelled');
   expect(f.processes()).toBe(0);

@@ -26,18 +26,13 @@ export interface ToolObservation {
 /** Closed vocabulary: never use a tool/server/model name as an open label. */
 const builtins = new Set([
   'agent_submit',
-  'agent_steer',
-  'agent_status',
-  'agent_result',
   'agent_list',
-  'agent_tasks',
   'agent_cancel',
-  'inbox_read',
+  'status',
   'conversation_updates',
   'message_defer',
   'message_resume',
-  'ask_answer',
-  'request_answer',
+  'answer',
 ]);
 function object(value: unknown): Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)

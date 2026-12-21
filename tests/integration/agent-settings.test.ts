@@ -39,7 +39,7 @@ adapter="openai-compatible"
 model="fixture-dispatcher"
 base_url="http://127.0.0.1:1/v1"
 [profile.tools]
-enabled=["agent_list","agent_submit","agent_status","agent_steer","agent_cancel","request_answer"]
+enabled=["agent_list","agent_submit","status","answer","agent_cancel"]
 [profile.agent_jobs]
 agents=["relay"]
 [profile.agents.worker]

@@ -1,12 +1,7 @@
 import { markRetrievedInboxRead } from './model-read';
 import { conversationId } from '../backend-contracts';
 import { InputError, parseId, textPage } from '../contracts';
-import type {
-  InboxAnswerInput,
-  InboxReadInput,
-  RequestId,
-  ToolExecutionContext,
-} from '../contracts';
+import type { InboxReadInput, ToolExecutionContext } from '../contracts';
 import { inboxPageSize, type InboxRows } from './rows';
 import type { InboxDetailPort, ProjectInboxMessagesPort } from './ports';
 import { readMessageData } from '../validation';
@@ -54,7 +49,7 @@ function page(items: Item[], offset: number) {
 
 /** A read can select one reply target. It never writes to the source or copies its history. */
 export class ProjectInbox {
-  private selection?: { id: string; ref: RequestId; call: number; after: number };
+  private selection?: { id: string; call: number; after: number };
 
   constructor(private readonly messages: ProjectInboxMessagesPort) {}
 
@@ -93,12 +88,8 @@ export class ProjectInbox {
     const detail = this.detail(item, start);
     if (!item || !('kind' in item)) return detail;
     const details = readMessageData(store.record(item.id)?.data);
-    const answerRef = context?.voiceCallId ? this.select(item.id) : null;
-    return {
-      ...detail,
-      options: details?.options?.map((option) => ({ ...option })) ?? [],
-      answerRef,
-    };
+    if (context?.voiceCallId) this.select(item.id);
+    return { ...detail, options: details?.options?.map((option) => ({ ...option })) ?? [] };
   }
 
   private recapPage(
@@ -178,28 +169,18 @@ export class ProjectInbox {
   }
 
   private select(id: string) {
-    const { store, sessionId, ids } = this.messages.ports;
-    if (
-      this.selection?.id === id &&
-      this.selection.call === store.voice.deliveryGeneration(sessionId)
-    )
-      return this.selection.ref;
-    const ref = parseId('req', ids.next('req'));
-    this.selection = {
-      id,
-      ref,
-      call: store.voice.deliveryGeneration(sessionId),
-      after: store.inbox.lastSequence(sessionId),
-    };
-    return ref;
+    const { store, sessionId } = this.messages.ports;
+    const call = store.voice.deliveryGeneration(sessionId);
+    if (this.selection?.id === id && this.selection.call === call) return;
+    this.selection = { id, call, after: store.inbox.lastSequence(sessionId) };
   }
 
-  answer({ answer_ref, answer }: InboxAnswerInput, context?: ToolExecutionContext) {
+  answer({ id, text }: { id: string; text: string }, context?: ToolExecutionContext) {
     const selected = this.selection;
     const { store, sessionId, clock } = this.messages.ports;
     if (
       !selected ||
-      selected.ref !== answer_ref ||
+      selected.id !== id ||
       selected.call !== store.voice.deliveryGeneration(sessionId) ||
       !context?.voiceCallId
     )
@@ -207,7 +188,7 @@ export class ProjectInbox {
         'Read the exact inbox question detail before returning the caller’s answer',
       );
     const spoken = store.inbox.voiceReply(sessionId, selected.after);
-    if (!spoken || !spoken.trim() || spoken.trim() !== answer.trim())
+    if (!spoken || !spoken.trim() || spoken.trim() !== text.trim())
       throw new InputError('Use the complete new caller response as transcribed for this question');
     if (!store.inbox.questions(this.lookup(selected.id, clock.now()))[0])
       throw new InputError('Inbox question is no longer available');

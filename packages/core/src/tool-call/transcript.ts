@@ -21,8 +21,8 @@ export function callTranscript(
   const { id, data, state } = record as Call;
   if (!validCallData(data)) return;
   const live = data.scope.startsWith('live:');
-  if (!live && (data.name === 'agent_submit' || data.name === 'agent_steer'))
-    return agentToolFailure(state, data);
+  const agentTool = live ? undefined : agentCallTool(data);
+  if (agentTool) return agentToolFailure(state, data, agentTool);
   const identity = {
     callId: id,
     ...toolIdentity(data),
@@ -63,13 +63,22 @@ function mcpCallState(taskState: string | undefined) {
   return taskState === 'working' || taskState === 'input_required' ? 'waiting_reply' : 'completed';
 }
 
-function agentToolFailure(state: Call['state'], data: ToolCallData) {
+/** The agent call a failed non-live tool call stands for. A follow-up is an answer to a task. */
+function agentCallTool(data: ToolCallData): string | undefined {
+  if (data.name === 'agent_submit') return data.name;
+  const id = jsonObject(data.input)['id'];
+  return data.name === 'answer' && typeof id === 'string' && id.startsWith('task_')
+    ? 'agent_steer'
+    : undefined;
+}
+
+function agentToolFailure(state: Call['state'], data: ToolCallData, tool: string) {
   if (state !== 'failed' && state !== 'denied' && state !== 'cancelled' && state !== 'unknown')
     return;
   const { agent, prompt } = jsonObject(data.input);
   return toolTranscript({
     kind: 'agent_call',
-    tool: data.name,
+    tool,
     state,
     ...(typeof agent === 'string' ? { source: agent } : {}),
     ...(typeof prompt === 'string' ? { title: taskTitle(prompt, '') } : {}),

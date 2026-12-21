@@ -1,3 +1,4 @@
+import { statusArgs, answerArgs } from '../fixtures/tool-args';
 import { expect, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync, appendFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -175,9 +176,9 @@ test('one Live dispatcher exposes agent tools, forwards exact permission choice 
     expect(
       startup?.session.delegation.responses.tools.some((tool) => tool.name === 'agent_submit'),
     ).toBe(true);
-    expect(
-      startup?.session.delegation.responses.tools.some((tool) => tool.name === 'request_answer'),
-    ).toBe(true);
+    expect(startup?.session.delegation.responses.tools.some((tool) => tool.name === 'answer')).toBe(
+      true,
+    );
     expect(runtime.tools.unavailable).toEqual([]);
     const listed = await call('agent_list', {}, 'list');
     expect(JSON.parse(listed.text)).toMatchObject({
@@ -244,18 +245,7 @@ test('one Live dispatcher exposes agent tools, forwards exact permission choice 
     expect(JSON.parse(replay.text)).toMatchObject({
       result: { taskId: input.taskId, executionRoute: 'agent_managed' },
     });
-    const answered = await call(
-      'request_answer',
-      {
-        request_id: input.requestId,
-        outcome: 'declined',
-        option_id: null,
-        text: null,
-        content_json: null,
-        scope: null,
-      },
-      'answer',
-    );
+    const answered = await call('answer', answerArgs(input.requestId, { decline: true }), 'answer');
     expect(JSON.parse(answered.text)).toMatchObject({
       status: 'succeeded',
       result: { optionId: 'reject' },
@@ -513,25 +503,18 @@ async function verifyRemovedAgent(options: ReturnType<typeof config>, id: TaskId
       { status: 'rejected', reason: { message: 'Unknown task' } },
     ]);
     expect((await select(`/v1/conversations/${task.conversationId}/resume`)).status).toBe(200);
-    for (const operation of ['agent_status', 'agent_result']) {
-      const response = await runtime.tools.invoke(
-        operation,
-        operation === 'agent_status'
-          ? { task_id: id }
-          : { task_id: id, offset: null, length: null, view: null },
-      );
-      expect(JSON.parse(response.text)).toMatchObject({
-        status: 'succeeded',
-        result: {
-          taskId: id,
-          state: 'completed',
-          executionRoute: 'direct_model_api',
-          ...(operation === 'agent_status' ? { canSteer: false } : {}),
-          output: 'Done',
-        },
-      });
-    }
-    const tasks = await runtime.tools.invoke('agent_tasks', { offset: null });
+    const response = await runtime.tools.invoke('status', statusArgs(id));
+    expect(JSON.parse(response.text)).toMatchObject({
+      status: 'succeeded',
+      result: {
+        taskId: id,
+        state: 'completed',
+        executionRoute: 'direct_model_api',
+        canSteer: false,
+        output: 'Done',
+      },
+    });
+    const tasks = await runtime.tools.invoke('status', statusArgs(null));
     const { result } = JSON.parse(tasks.text) as {
       result: { tasks: { taskId: string; executionRoute: string; canSteer: boolean }[] };
     };
@@ -539,7 +522,7 @@ async function verifyRemovedAgent(options: ReturnType<typeof config>, id: TaskId
       executionRoute: 'direct_model_api',
       canSteer: false,
     });
-    const steer = await runtime.tools.invoke('agent_steer', { task_id: id, prompt: 'More work' });
+    const steer = await runtime.tools.invoke('answer', answerArgs(id, { text: 'More work' }));
     expect(JSON.parse(steer.text)).toMatchObject({
       status: 'failed',
       result: { error: 'Task is not running' },

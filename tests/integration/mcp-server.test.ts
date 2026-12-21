@@ -1,3 +1,4 @@
+import { answerArgs } from '../fixtures/tool-args';
 import { createToken } from '@ovh/server';
 import { version } from '../../package.json';
 import { afterEach, expect, test } from 'bun:test';
@@ -50,7 +51,7 @@ test('native Tasks ask survives disconnect and restart, returns the spoken answe
     taskId: id,
     ...conformance.poll,
   });
-  await runtime.tools.invoke('ask_answer', { msg_id: id, answer: 'Use main' });
+  await runtime.tools.invoke('answer', answerArgs(id, { text: 'Use main' }));
   runtime.close();
   runtime = launch(options);
   const final = (await rpc(runtime.url, 'tasks/get', { taskId: id })).result;
@@ -156,7 +157,7 @@ test('notify tasks complete only on delivery, expiry fails, cancellation cannot 
     (await rpc(runtime.url, 'tasks/get', { taskId: expired.message.id })).result,
   ).toMatchObject({ status: 'failed', error: { code: -32000 } });
   const answered = runtime.messages.ask(question);
-  await runtime.tools.invoke('ask_answer', { msg_id: answered.message.id, answer: 'main' });
+  await runtime.tools.invoke('answer', answerArgs(answered.message.id, { text: 'main' }));
   await rpc(runtime.url, 'tasks/cancel', { taskId: answered.message.id });
   expect(
     (await rpc(runtime.url, 'tasks/get', { taskId: answered.message.id })).result['status'],
@@ -200,7 +201,7 @@ test('opt-in subscription acknowledges selected tasks then sends terminal output
   });
   const other = runtime.messages.ask({ ...question, idempotency_key: 'other' });
   await runtime.messages.answer(other.message.id, 'Other answer');
-  await runtime.tools.invoke('ask_answer', { msg_id: id, answer: 'Use main' });
+  await runtime.tools.invoke('answer', answerArgs(id, { text: 'Use main' }));
   const notification = await nextEvent(reader);
   expect(notification).toMatchObject({
     method: 'notifications/tasks',

@@ -1,3 +1,4 @@
+import { answerArgs } from '../fixtures/tool-args';
 import { afterEach, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -11,7 +12,7 @@ afterEach(() => {
   for (const close of cleanup.splice(0).reverse()) close();
 });
 
-test('fake provider omits ask_answer, receives server correction and returns the answer through the real tool', async () => {
+test('fake provider omits answer, receives server correction and returns the answer through the real tool', async () => {
   const cwd = mkdtempSync(join(tmpdir(), 'ovh-answer-followup-'));
   cleanup.push(() => rmSync(cwd, { force: true, recursive: true }));
   const home = join(cwd, 'home');
@@ -72,14 +73,14 @@ test('fake provider omits ask_answer, receives server correction and returns the
   expect(corrections()).toHaveLength(1);
   expect(JSON.stringify(corrections()[0])).toContain(question.message.id);
   const result = peer.result('followup-answer');
-  peer.call('followup-answer', 'ask_answer', { msg_id: question.message.id, answer: 'Red' });
+  peer.call('followup-answer', 'answer', answerArgs(question.message.id, { text: 'Red' }));
   const output = JSON.parse((await result).item.output) as { external: { text: string } };
   expect(JSON.parse(output.external.text)).toMatchObject({ status: 'succeeded' });
   expect(runtime.messages.get(question.message.id).details.answer?.text).toBe('Red');
   time.advance(10000);
   expect(corrections()).toHaveLength(1);
   const sessionId = runtime.messages.ports.sessionId;
-  expect(runtime.store.calls(sessionId)).toMatchObject([{ data: { name: 'ask_answer' } }]);
+  expect(runtime.store.calls(sessionId)).toMatchObject([{ data: { name: 'answer' } }]);
   expect(
     runtime.store.events(0).filter((event) => event.type === 'live.answer_followup'),
   ).toHaveLength(1);

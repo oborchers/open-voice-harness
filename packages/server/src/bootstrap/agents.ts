@@ -22,6 +22,7 @@ import type { DiscoverableMcp, AcpAdmission } from '@ovh/agents';
 import { parseId } from '@ovh/core/contracts';
 import type {
   AgentEvent,
+  JsonValue,
   ToolRegistration,
   AgentProcess,
   RuntimeConfig,
@@ -44,6 +45,8 @@ export interface AgentPorts {
   processes?: AgentProcess;
   registry?: ToolRegistration;
   mcp?: DiscoverableMcp;
+  /** Open MCP tasks and saved MCP results for the status tool. */
+  mcpStatus?: { open(offset: number): JsonValue; read(id: string, offset: number): JsonValue };
   backends?: ReadonlyMap<string, AgentBackendFactory>;
   sources?: AgentSources;
 }
@@ -184,6 +187,7 @@ function installAgentTools(
   const { store, sessionId } = ports;
   const { agents, inputs, messages } = services;
   const fallback = ports.config.profile.approvals?.mode ?? 'ask';
+  const inbox = new ProjectInbox(messages);
   if (ports.adapters.registry)
     registerAgentTools({
       registry: ports.adapters.registry,
@@ -207,10 +211,14 @@ function installAgentTools(
           },
           mode,
         ),
-      askAnswer: (id, text) => messages.answerHere(id, text),
+      message: async (id, text, context) =>
+        store.record(parseId('msg', id))?.sessionId === sessionId
+          ? messages.answerHere(id, text)
+          : inbox.answer({ id, text }, context),
       backchannel: services.delivery,
       updates: conversationUpdates(messages, inputs),
-      inbox: new ProjectInbox(messages),
+      inbox,
+      ...(ports.adapters.mcpStatus ? { mcp: ports.adapters.mcpStatus } : {}),
     });
 }
 function data(value: unknown): { [key: string]: unknown } {
