@@ -1,4 +1,5 @@
-import { useId, useState } from 'react';
+import { useId } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Switch } from 'radix-ui';
 import { Play, Square } from 'lucide-react';
 import type { EarconChoice, EarconSettings, EarconSettingsInput } from '@ovh/core/contracts';
@@ -8,6 +9,7 @@ import { Button } from './button';
 import { cn } from './cn';
 import { soundChanges } from './earcon-choices';
 import { SettingSelect } from './setting-select';
+import { settingsQueries } from './settings-queries';
 import { SettingsFooter, useSaveStatus } from './settings-status';
 import { useSoundPreview } from './sound-preview';
 
@@ -116,16 +118,16 @@ function SoundRows({
   );
 }
 export function EarconOptions({
-  initial,
+  settings,
   api,
   env,
 }: {
-  initial: EarconSettings;
+  settings: EarconSettings;
   api: Api;
   env: BrowserEnv;
 }) {
   const id = useId();
-  const [settings, setSettings] = useState(initial);
+  const client = useQueryClient();
   const status = useSaveStatus(env, 'Sounds could not be saved. Try again.');
   const player = useSoundPreview(
     env,
@@ -134,7 +136,8 @@ export function EarconOptions({
   );
   const save = (value: EarconSettingsInput) =>
     status.run(async () => {
-      setSettings(await api.saveEarconSettings(soundChanges(value, settings.defaults)));
+      const next = await api.saveEarconSettings(soundChanges(value, settings.defaults));
+      client.setQueryData(settingsQueries.earcons(api).queryKey, next);
     });
   const change = (patch: EarconSettingsInput) => void save({ ...settings.values, ...patch });
   return (

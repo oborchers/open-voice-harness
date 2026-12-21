@@ -1,9 +1,12 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import type { CallLimits, CallLimitsInput } from '@ovh/core/contracts';
 import type { Api } from '../../platform/api';
 import type { BrowserEnv } from '../../platform/browser';
 import { Button } from '../button';
 import { settingSource } from '../setting-source';
+import { useDraft } from '../settings-draft';
+import { settingsQueries } from '../settings-queries';
 import { useSaveStatus } from '../settings-status';
 import { targetsCallLimits } from './pages';
 
@@ -81,24 +84,23 @@ function LimitField({
 }
 
 export function CallLimitOptions({
-  initial,
+  settings,
   api,
   env,
 }: {
-  initial: CallLimits;
+  settings: CallLimits;
   api: Api;
   env: BrowserEnv;
 }) {
-  const [settings, setSettings] = useState(initial);
+  const client = useQueryClient();
   const saved = draftOf(settings);
-  const [draft, setDraft] = useState(saved);
+  const { value: draft, dirty, change, reset } = useDraft(saved);
   const heading = useRef<HTMLHeadingElement>(null);
   const focusLimits = targetsCallLimits(env.route.search());
   useEffect(() => {
     if (focusLimits) return env.later(() => heading.current?.focus());
   }, [env, focusLimits]);
   const status = useSaveStatus(env, 'Call time limits could not be saved. Try again.');
-  const dirty = fields.some(({ key }) => draft[key] !== saved[key]);
   const hasOverride = fields.some(({ key }) => saved[key] !== '');
   const save = (useInherited = false) =>
     status.run(async () => {
@@ -106,8 +108,8 @@ export function CallLimitOptions({
       if (!useInherited)
         for (const { key } of fields) if (draft[key] !== '') input[key] = Number(draft[key]);
       const next = await api.saveCallLimits(input);
-      setSettings(next);
-      setDraft(draftOf(next));
+      client.setQueryData(settingsQueries.callLimits(api).queryKey, next);
+      reset();
     });
   return (
     <form
@@ -134,7 +136,7 @@ export function CallLimitOptions({
             field={field}
             setting={settings[field.key]}
             value={draft[field.key]}
-            change={(value) => setDraft((current) => ({ ...current, [field.key]: value }))}
+            change={(value) => change({ [field.key]: value })}
           />
         ))}
       </fieldset>

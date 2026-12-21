@@ -230,9 +230,9 @@ function CostReport({ report }: { report: CostWarnings }) {
 export function CostWarningSettings({ ports, signIn }: { ports: Ports; signIn: string }) {
   const reading = useCostWarnings(ports, true, true);
   const state = {
-    ...reading,
-    data: reading.data,
-    failed: reading.data ? undefined : reading.failed,
+    data: reading.data?.value,
+    error: reading.data ? undefined : reading.failed,
+    refetch: reading.reload,
   };
   return (
     <LoadResult state={state} signIn={signIn}>

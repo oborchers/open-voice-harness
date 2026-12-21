@@ -1,9 +1,11 @@
 import { useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { AlertDialog, RadioGroup } from 'radix-ui';
 import { TriangleAlert } from 'lucide-react';
 import type { Api } from '../platform/api';
 import type { BrowserEnv } from '../platform/browser';
 import { Button } from './button';
+import { settingsQueries } from './settings-queries';
 import { SettingsFooter, useSaveStatus } from './settings-status';
 
 function ModeCard({
@@ -100,21 +102,21 @@ function ConfirmAuto({
   );
 }
 export function ApprovalOptions({
-  initial,
+  mode,
   api,
   env,
 }: {
-  initial: 'ask' | 'auto';
+  mode: 'ask' | 'auto';
   api: Api;
   env: BrowserEnv;
 }) {
-  const [mode, setMode] = useState(initial);
+  const client = useQueryClient();
   const [confirm, setConfirm] = useState(false);
   const status = useSaveStatus(env, 'Approval mode could not be saved. Try again.');
   const save = (next: 'ask' | 'auto') =>
     status.run(async () => {
       await api.setApprovalMode(next);
-      setMode(next);
+      client.setQueryData(settingsQueries.approvalMode(api).queryKey, next);
       setConfirm(false);
     });
   return (

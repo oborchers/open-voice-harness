@@ -8,7 +8,7 @@ import { fakes } from './web-fakes';
 afterAll(unregisterDom);
 registerDom();
 const { act } = await import('react');
-const { mountApp } = await import('../../apps/web/ui/mount');
+const { mountApp, ServerState } = await import('../../apps/web/ui/mount');
 const { McpServers } = await import('../../apps/web/ui/settings/mcp-servers');
 let unmount = () => {};
 afterEach(async () => {
@@ -45,13 +45,13 @@ async function render(calling: boolean, signInFails: number) {
     const root = mountApp(document, app.ports);
     unmount = () => root.unmount();
     root.render(
-      <McpServers api={app.ports.api} env={app.ports.env} calling={calling} signIn="/sign-in" />,
+      <ServerState>
+        <McpServers api={app.ports.api} env={app.ports.env} calling={calling} signIn="/sign-in" />
+      </ServerState>,
     );
     await Promise.resolve();
   });
-  await act(async () => {
-    await Promise.resolve();
-  });
+  await act(() => new Promise<void>((done) => setTimeout(done, 5)));
 }
 const signInButton = () =>
   document.querySelector<HTMLButtonElement>('[aria-label="Sign in to linear"]')!;

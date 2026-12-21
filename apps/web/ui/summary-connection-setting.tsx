@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import type {
   ModelConnectionOverride,
   ModelRoleOverrides,
@@ -6,6 +5,7 @@ import type {
 } from '@ovh/core/contracts';
 import { Button } from './button';
 import { SettingSelect } from './setting-select';
+import { useDraft } from './settings-draft';
 
 type Control = NonNullable<ModelRoleSettings['summaryEnablement']>;
 type Source = NonNullable<Control['credentialSource']>;
@@ -34,9 +34,9 @@ export function SummaryConnectionSetting({
 }) {
   const source = control.credentialSource;
   const choices = control.credentialChoices ?? [];
-  const revision = JSON.stringify([source, choices, overrides]);
-  const [draft, setDraft] = useState<{ value: Source; revision: string }>();
-  const selected = draft?.revision === revision ? draft.value : source;
+  const draft = useDraft({ source });
+  const edited = draft.value.source;
+  const selected = choices.some((choice) => choice.source === edited) ? edited : source;
   if (!source || !selected || choices.length === 0) return null;
   if (choices.length === 1)
     return (
@@ -56,7 +56,7 @@ export function SummaryConnectionSetting({
           disabled: !choice.available,
         }))}
         disabled={disabled}
-        change={(value) => setDraft({ value: value as Source, revision })}
+        change={(value) => draft.change({ source: value as Source })}
       />
       <p className="text-xs text-muted">
         Summaries and summary-model titles use this existing API key. Any charges use the selected

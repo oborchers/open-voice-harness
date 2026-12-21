@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import type {
   ModelConnectionOverride,
   ModelRoleOverrides,
@@ -6,6 +5,7 @@ import type {
 } from '@ovh/core/contracts';
 import { Button } from './button';
 import { SettingSelect } from './setting-select';
+import { useDraft } from './settings-draft';
 import { SummaryConnectionSetting } from './summary-connection-setting';
 
 type Control = NonNullable<ModelRoleSettings['summaryEnablement']>;
@@ -21,10 +21,9 @@ export function SummarySettings({
   disabled: boolean;
   save: (input: ModelRoleOverrides) => void;
 }) {
-  const [draft, setDraft] = useState<{ value: boolean; revision: string }>();
+  const draft = useDraft({ enabled: control?.enabled });
   if (!control) return null;
-  const revision = JSON.stringify(control);
-  const enabled = draft?.revision === revision ? draft.value : control.enabled;
+  const enabled = draft.value.enabled ?? control.enabled;
   return (
     <section className="space-y-2">
       <SettingSelect
@@ -35,7 +34,7 @@ export function SummarySettings({
           { value: 'on', label: 'On (use the summary model)', disabled: !control.available },
         ]}
         disabled={disabled}
-        change={(value) => setDraft({ value: value === 'on', revision })}
+        change={(value) => draft.change({ enabled: value === 'on' })}
       />
       <p className="text-xs text-muted">
         From the next call, transcript updates can trigger model requests that may incur costs.

@@ -1,7 +1,9 @@
 import type { CapabilitySettings } from '@ovh/core/contracts';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, type Api } from '../platform/api';
 import { Button } from './button';
+import { settingsQueries } from './settings-queries';
 import type { Unlock } from './unlock-kit';
 
 function reasonOf(error: unknown): string {
@@ -11,24 +13,25 @@ function reasonOf(error: unknown): string {
 }
 
 function useUnlock(api: Api) {
-  const [settings, setSettings] = useState<CapabilitySettings>();
-  const [loadError, setLoadError] = useState<'remote' | 'failed'>();
+  const client = useQueryClient();
+  const query = settingsQueries.capabilities(api);
+  const { data: settings, error, refetch } = useQuery(query);
+  const remote = error instanceof ApiError && error.status === 403;
+  const loadError: 'remote' | 'failed' | undefined = remote
+    ? 'remote'
+    : error && !settings
+      ? 'failed'
+      : undefined;
+  const load = () => void refetch();
   const [notice, setNotice] = useState<{ text: string; failed: boolean }>();
   const [busy, setBusy] = useState(false);
-  const load = useCallback(() => {
-    setLoadError(undefined);
-    void api.capabilities().then(setSettings, (error: unknown) => {
-      setLoadError(error instanceof ApiError && error.status === 403 ? 'remote' : 'failed');
-    });
-  }, [api]);
-  useEffect(load, [load]);
   const run = (work: () => Promise<CapabilitySettings>) => {
     setBusy(true);
     setNotice({ text: 'Saving…', failed: false });
     void work()
       .then(
         (next) => {
-          setSettings(next);
+          client.setQueryData(query.queryKey, next);
           setNotice(next.pending ? undefined : { text: 'Saved', failed: false });
         },
         (error: unknown) => setNotice({ text: reasonOf(error), failed: true }),

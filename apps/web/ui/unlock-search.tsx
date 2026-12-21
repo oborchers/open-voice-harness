@@ -1,7 +1,7 @@
 import type { CapabilitySearch, CapabilitySettings } from '@ovh/core/contracts';
-import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Button } from './button';
+import { useDraft } from './settings-draft';
 import { field, Section } from './unlock-kit';
 import type { Unlock } from './unlock-kit';
 
@@ -44,12 +44,16 @@ function Option({
 function Provider({
   search,
   id,
+  url,
   pick,
+  type,
   openKeys,
 }: {
   search: CapabilitySearch;
   id: string;
+  url: string;
   pick: (id: string) => void;
+  type: (url: string) => void;
   openKeys: () => void;
 }) {
   const choice = search.choices.find((item) => item.id === id);
@@ -79,7 +83,8 @@ function Provider({
             required
             className={field}
             placeholder="http://localhost:8888/"
-            defaultValue={search.base_url}
+            value={url}
+            onChange={(event) => type(event.currentTarget.value)}
           />
         </label>
       ) : (
@@ -113,19 +118,24 @@ export function UnlockSearch({
   openKeys: () => void;
 }) {
   const { search } = settings;
-  const [mode, setMode] = useState<string>(search.mode);
-  const [provider, pick] = useState(search.provider ?? search.choices[0]!.id);
+  const draft = useDraft({
+    mode: search.mode as string,
+    provider: search.provider ?? search.choices[0]!.id,
+    url: search.base_url ?? '',
+  });
+  const { mode, provider, url } = draft.value;
+  const setMode = (mode: string) => draft.change({ mode });
   const locked = settings.locked.includes('search');
   const save = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const url = new FormData(event.currentTarget).get('url');
+    const typed = new FormData(event.currentTarget).get('url');
     unlock.change({
       search:
         mode === 'builtin'
           ? {
               mode,
               provider,
-              ...(typeof url === 'string' ? { base_url: url } : {}),
+              ...(typeof typed === 'string' ? { base_url: typed } : {}),
               ...(provider === search.provider && search.api_key
                 ? { api_key: search.api_key }
                 : {}),
@@ -166,7 +176,14 @@ export function UnlockSearch({
             select={setMode}
           />
           {mode === 'builtin' && (
-            <Provider search={search} id={provider} pick={pick} openKeys={openKeys} />
+            <Provider
+              search={search}
+              id={provider}
+              url={url}
+              pick={(provider) => draft.change({ provider })}
+              type={(url) => draft.change({ url })}
+              openKeys={openKeys}
+            />
           )}
           <Button type="submit" size="sm" className="mt-3">
             Save search

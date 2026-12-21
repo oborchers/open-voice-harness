@@ -1312,8 +1312,10 @@ test('automatic approval is always marked', async () => {
   expect(page()).toContain('Auto-approve');
   const changed = (mode: string) =>
     ({ type: 'approvals.mode_changed', sessionId: session(1), data: { mode } }) as never;
+  app.mode = 'ask';
   await push(() => app.events().event(changed('ask')));
   expect(page()).not.toContain('Auto-approve');
+  app.mode = 'auto';
   await push(() => app.events().event(changed('auto')));
   expect(page()).toContain('Auto-approve');
 });
@@ -3259,7 +3261,7 @@ test.each([false, true])(
   },
 );
 
-test('the call picker polls briefly, reads provider status again after reconnect and displays rejection details', async () => {
+test('the call picker follows the provider status from its event and after a reconnect, without polling', async () => {
   const app = fakes();
   const f = reasoningFixture(app);
   const change = {
@@ -3279,11 +3281,16 @@ test('the call picker polls briefly, reads provider status again after reconnect
   expect(page()).toContain('Switching…');
   await click('Model and reasoning');
   expect(page()).toContain('Applies to the next answer');
+  let seq = 500;
+  const announce = () =>
+    push(() => app.events().event({ ...record({}), type: 'config.changed', seq: seq++ }));
   f.fail(true);
-  await push(() => app.env.tick());
+  await announce();
+  // A failed read keeps what is shown.
+  expect(page()).toContain('Switching…');
   f.fail(false);
   f.set({ ...change, status: 'applied' });
-  await push(() => app.env.tick());
+  await announce();
   expect(page()).not.toContain('Switching…');
   expect(get('Model and reasoning').textContent).toContain('Call · GPT-6.1 Terra · High');
   f.set({
@@ -3292,7 +3299,7 @@ test('the call picker polls briefly, reads provider status again after reconnect
     message: 'Fixture rejected the model.',
     previousModel: 'gpt-6-luna',
   });
-  await push(() => app.env.tick());
+  await announce();
   expect(page()).toContain('OpenAI rejected the change: Fixture rejected the model.');
   expect(page()).toContain('This call keeps GPT-6 Luna.');
   f.set({ ...change, status: 'rejected', message: 'Fixture validation failed.' });
@@ -3306,7 +3313,6 @@ test('the call picker polls briefly, reads provider status again after reconnect
   f.set({ ...change, status: 'pending' });
   await push(() => app.status('reconnecting', 'reconnecting'));
   await push(() => app.status('ready', 'active'));
-  for (let i = 0; i < 15; i++) await push(() => app.env.tick());
   const reads = f.reads();
   await push(() => app.env.tick());
   expect(f.reads()).toBe(reads);

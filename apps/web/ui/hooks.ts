@@ -60,6 +60,7 @@ const callStatusEvents = new Set([
 function readAgain(client: QueryClient) {
   refresh(client, 'inbox');
   refresh(client, 'conversations');
+  refresh(client, 'settings');
 }
 
 /** `generation` restarts the stream after the selected conversation changed. */
@@ -88,11 +89,6 @@ export function useSession(ports: Ports, generation: number, switched: () => voi
         // stream was open are never replayed.
         readAgain(client);
         setNotice((previous) => (previous === signInNotice ? undefined : previous));
-        // Read on every connection; changes arrive as events afterwards.
-        ports.api.approvalMode().then(
-          (mode) => active && dispatch({ type: 'mode', mode }),
-          () => {},
-        );
       },
       reconnected: () => active && readAgain(client),
       event: (event) => {
@@ -100,6 +96,8 @@ export function useSession(ports: Ports, generation: number, switched: () => voi
         if (event.type === 'inbox.changed') return refresh(client, 'inbox');
         if (callStatusEvents.has(event.type) || event.type.startsWith('idle.'))
           setCallRevision(event.seq);
+        if (event.type === 'config.changed' || event.type === 'approvals.mode_changed')
+          return refresh(client, 'settings');
         if (event.type === 'conversation.title' || event.type === 'conversations.changed')
           return refresh(client, 'conversations');
         if (event.type !== 'conversation.selected') dispatch({ type: 'event', event });

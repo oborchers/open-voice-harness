@@ -26,7 +26,7 @@ const scheduled = new WeakMap<QueryClient, Set<string>>();
  * A first load has no data yet, so invalidation alone would keep the running request and
  * lose the change behind it. Cancelling first starts it again.
  */
-export function refresh(client: QueryClient, prefix: 'inbox' | 'conversations'): void {
+export function refresh(client: QueryClient, prefix: 'inbox' | 'conversations' | 'settings'): void {
   const waiting = scheduled.get(client) ?? new Set<string>();
   scheduled.set(client, waiting);
   if (waiting.has(prefix)) return;

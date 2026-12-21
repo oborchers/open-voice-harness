@@ -1,11 +1,13 @@
 import type { ClientAccessSettings, CodingAgentTokenChange } from '@ovh/core/contracts';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, type Api } from '../../platform/api';
 import type { BrowserEnv } from '../../platform/browser';
 import { ClientTokenCommands } from '../client-token-commands';
 import { Section } from '../unlock-kit';
 import { ClientTokenActions, CreateClientToken, type TokenChange } from './client-access-controls';
-import { LoadResult, useLoaded } from './loaded';
+import { LoadResult } from './loaded';
+import { settingsQueries } from '../settings-queries';
 
 const authentication = {
   none: 'Direct connections from this computer can also use the local API and MCP without a token.',
@@ -134,7 +136,8 @@ function Authentication({ authMode, oauth }: ClientAccessSettings) {
   );
 }
 
-function useTokenChanges(api: Api, replace: (settings: ClientAccessSettings) => void) {
+function useTokenChanges(api: Api) {
+  const client = useQueryClient();
   const [secret, setSecret] = useState<{
     token: string;
     url: string;
@@ -163,7 +166,7 @@ function useTokenChanges(api: Api, replace: (settings: ClientAccessSettings) => 
             ? trigger
             : undefined;
         const { configuredId, ...other } = settings;
-        replace({
+        client.setQueryData(settingsQueries.clientAccess(api).queryKey, {
           ...other,
           issued: tokens.filter(({ id }) => id !== 'configured'),
           ...(configuredId && tokens.some(({ id }) => id === 'configured') ? { configuredId } : {}),
@@ -191,11 +194,8 @@ function useTokenChanges(api: Api, replace: (settings: ClientAccessSettings) => 
 }
 
 export function ClientAccess({ api, env, signIn }: { api: Api; env: BrowserEnv; signIn: string }) {
-  const loaded = useLoaded(() => api.clientAccess());
-  const { busy, secret, notice, nameRef, change, closeSecret } = useTokenChanges(
-    api,
-    loaded.replace,
-  );
+  const loaded = useQuery(settingsQueries.clientAccess(api));
+  const { busy, secret, notice, nameRef, change, closeSecret } = useTokenChanges(api);
   return (
     <LoadResult state={loaded} signIn={signIn}>
       {(settings) => (

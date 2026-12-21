@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
 import type {
   LiveAdapterSettings,
   LiveSettingField,
@@ -10,6 +10,7 @@ import { Button } from './button';
 import { CustomModel } from './reasoning-controls';
 import { SettingSelect } from './setting-select';
 import { pathOf } from './settings/pages';
+import { useCustomEntry } from './settings-draft';
 
 type Props = {
   settings: LiveSettings;
@@ -164,7 +165,7 @@ export function VoiceModel({
   disabled: boolean;
   change: (value: string) => void;
 }) {
-  const [editing, setEditing] = useState(false);
+  const entry = useCustomEntry(value);
   const listed = field.options ?? [];
   const custom = !!value && !listed.some((option) => option.value === value);
   const options = listed.map((option) => ({
@@ -175,16 +176,25 @@ export function VoiceModel({
     <div className="space-y-2">
       <SettingSelect
         label={field.label}
-        value={editing ? 'custom' : `model:${value}`}
+        value={entry.open ? 'custom' : `model:${value}`}
         options={[...options, { value: 'custom', label: 'Enter a custom model ID…' }]}
         disabled={disabled}
         change={(selection) => {
-          setEditing(selection === 'custom');
+          entry.show(selection === 'custom');
           if (selection !== 'custom') change(selection.slice('model:'.length));
         }}
       />
       {field.description && <p className="text-xs text-muted">{field.description}</p>}
-      {editing && <CustomModel initial={custom ? value : ''} disabled={disabled} save={change} />}
+      {entry.open && (
+        <CustomModel
+          initial={custom ? value : ''}
+          disabled={disabled}
+          save={(model) => {
+            entry.send(model);
+            change(model);
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   NativeSkillSource,
   SkillSettings,
@@ -7,7 +8,8 @@ import type {
 } from '@ovh/core/contracts';
 import { ApiError, type Api } from '../../platform/api';
 import { Button } from '../button';
-import { LoadResult, useLoaded } from './loaded';
+import { LoadResult } from './loaded';
+import { settingsQueries } from '../settings-queries';
 import { nativeLabels, SkillCatalog, SkillRoots } from './skill-catalog';
 
 const nativeSources = Object.keys(nativeLabels) as NativeSkillSource[];
@@ -329,16 +331,10 @@ function SkillFeedback({ feedback }: { feedback: Feedback }) {
   );
 }
 
-export function SkillSources({
-  api,
-  calling,
-  signIn,
-}: {
-  api: Api;
-  calling: boolean;
-  signIn: string;
-}) {
-  const state = useLoaded(() => api.skillSettings(), true, String(calling));
+export function SkillSources({ api, signIn }: { api: Api; signIn: string }) {
+  const client = useQueryClient();
+  const query = settingsQueries.skills(api);
+  const state = useQuery(query);
   const [feedback, setFeedback] = useState<Feedback>({ status: 'idle' });
   const busy = feedback.status === 'busy';
   const saveFeedback = feedback.status !== 'idle' && feedback.action === 'save';
@@ -352,7 +348,8 @@ export function SkillSources({
       message: input ? 'Saving skill sources…' : 'Reloading skills…',
     });
     try {
-      state.replace(input ? await api.saveSkillSettings(input) : await api.reloadSkills());
+      const next = input ? await api.saveSkillSettings(input) : await api.reloadSkills();
+      client.setQueryData(query.queryKey, next);
       setFeedback({
         action,
         status: 'done',

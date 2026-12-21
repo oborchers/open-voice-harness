@@ -19,6 +19,7 @@ import { Account, Advanced, WorkingFolder } from './file-pages';
 import { McpServers } from './mcp-servers';
 import { Personalization } from './personalization';
 import { Loaded, LoadResult } from './loaded';
+import { settingsQueries } from '../settings-queries';
 import { pathOf, type PageId } from './pages';
 import { ReadOnlyCapabilities } from './read-only-capabilities';
 import { Updates } from './updates';
@@ -77,7 +78,7 @@ function AdvancedContent({
   return (
     <div className="space-y-5">
       <WorkingFolder folder={folder} env={env} />
-      <Loaded load={() => api.effectiveConfig()} signIn={signIn}>
+      <Loaded query={settingsQueries.effective(api)} signIn={signIn}>
         {(configuration) => <Advanced configuration={configuration} navigate={env.route.replace} />}
       </Loaded>
     </div>
@@ -105,20 +106,20 @@ export function PageContent({
   switch (page) {
     case 'models':
       return (
-        <Loaded load={() => api.callLimits()} signIn={signIn}>
-          {(limits) => <CallLimitOptions initial={limits} api={api} env={env} />}
+        <Loaded query={settingsQueries.callLimits(api)} signIn={signIn}>
+          {(limits) => <CallLimitOptions settings={limits} api={api} env={env} />}
         </Loaded>
       );
     case 'voice':
       return (
-        <Loaded load={() => api.earconSettings()} signIn={signIn}>
-          {(earcons) => <EarconOptions initial={earcons} api={api} env={env} />}
+        <Loaded query={settingsQueries.earcons(api)} signIn={signIn}>
+          {(earcons) => <EarconOptions settings={earcons} api={api} env={env} />}
         </Loaded>
       );
     case 'approvals':
       return (
-        <Loaded load={() => api.approvalMode()} signIn={signIn}>
-          {(mode) => <ApprovalOptions initial={mode} api={api} env={env} />}
+        <Loaded query={settingsQueries.approvalMode(api)} signIn={signIn}>
+          {(mode) => <ApprovalOptions mode={mode} api={api} env={env} />}
         </Loaded>
       );
     case 'agents':
@@ -158,7 +159,7 @@ export function PageContent({
     case 'diagnostics':
       return <EffectiveConfiguration api={api} signIn={signIn} />;
     case 'personalization':
-      return <Personalization api={api} calling={props.calling} signIn={signIn} />;
+      return <Personalization api={api} signIn={signIn} />;
     case 'mcp':
       return <McpServers api={api} env={env} calling={props.calling} signIn={signIn} />;
     case 'account':
