@@ -245,7 +245,10 @@
   "home8ProbabilityObservations": {
     "rawFrameScoresAvailable": false,
     "duckTransitionsAvailable": false,
-    "unconfirmedStarts": [0.6586734056472778, 0.7271826267242432],
+    "unconfirmedStarts": [
+      0.6586734056472778,
+      0.7271826267242432
+    ],
     "confirmedInterruptionStart": 0.7845439910888672,
     "note": "Event-onset samples only. No distribution or maximum over all assistant-only frames can be inferred."
   },

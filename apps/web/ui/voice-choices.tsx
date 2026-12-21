@@ -3,7 +3,7 @@ import { adapterChange, findAdapter } from './adapter-change';
 import { PanelField } from './panel-field';
 import { SettingSelect } from './setting-select';
 import { callScope } from './reasoning-picker';
-import { ToggleRow } from './voice-toggles';
+import { ToggleRow } from './toggle-row';
 import {
   eagernessChoices,
   providerDefault,

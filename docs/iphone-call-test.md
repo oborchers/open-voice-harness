@@ -58,14 +58,14 @@ After returning, note what you heard and compare it with the test words in the
 log. Record any **Resume audio** prompt and whether one tap restores both audio
 directions with the previous mute setting.
 
-| Check                | Action and result to record                                                                                                                                                                                                                                                                            |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Foreground           | Say “Name three colors.” Interrupt the reply. Verify the first word, audible response and interruption.                                                                                                                                                                                                |
-| Lock while speaking  | Start a longer answer, lock with the side button and wait five seconds. Say “Stop. Name two cities.” Check for an audible interruption and new reply. Repeat three times.                                                                                                                              |
-| Lock while listening | Lock during silence. Use different phrases after 30 seconds and two minutes in separate runs. Check the first word after each pause and the audible response. Turn off **Keep screen awake during calls** for the separate auto-lock run if the setting appears.                                       |
-| App switch           | Go to the Home Screen, then to another app for 30 seconds. Speak another test phrase. In Chrome also try switching tabs. Test competing audio and microphone use separately.                                                                                                                           |
-| System controls      | Check the lock screen and Control Center during speech, silence and standby. Record whether OVH, its artwork, mute and hang-up appear and work. Check the microphone indicator, then verify capture stops when the call ends.                                                                          |
-| Phone call and route | Decline one incoming call, accept another and hang up. Repeat with Bluetooth, then disconnect it. Record the input and output routes, what you hear, any recovery prompt and the previous mute state.                                                                                                  |
+| Check | Action and result to record |
+| --- | --- |
+| Foreground | Say “Name three colors.” Interrupt the reply. Verify the first word, audible response and interruption. |
+| Lock while speaking | Start a longer answer, lock with the side button and wait five seconds. Say “Stop. Name two cities.” Check for an audible interruption and new reply. Repeat three times. |
+| Lock while listening | Lock during silence. Use different phrases after 30 seconds and two minutes in separate runs. Check the first word after each pause and the audible response. Turn off **Keep screen awake during calls** for the separate auto-lock run if the setting appears. |
+| App switch | Go to the Home Screen, then to another app for 30 seconds. Speak another test phrase. In Chrome also try switching tabs. Test competing audio and microphone use separately. |
+| System controls | Check the lock screen and Control Center during speech, silence and standby. Record whether OVH, its artwork, mute and hang-up appear and work. Check the microphone indicator, then verify capture stops when the call ends. |
+| Phone call and route | Decline one incoming call, accept another and hang up. Repeat with Bluetooth, then disconnect it. Record the input and output routes, what you hear, any recovery prompt and the previous mute state. |
 | Network and relaunch | Switch from Wi-Fi to cellular while locked. Record whether the call reconnects, how long audio drops out and whether the same call ID returns. In a separate run, quit the Home Screen app and reopen it. Verify the saved conversation remains accessible and microphone capture waits for a new tap. |
 
 During an approved Gemini Live run on the loudspeaker, record whether speech

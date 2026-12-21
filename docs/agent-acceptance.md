@@ -69,13 +69,13 @@ request or start work on another backend to recover an uncertain result.
 
 The voice tools share the existing effect gate and durable call journal:
 
-| Spoken request         | Tool           | Observed behavior                                                                                                |
-| ---------------------- | -------------- | ---------------------------------------------------------------------------------------------------------------- |
-| What is running?       | `status`       | Ten session tasks per page, active first, then recent finished tasks, with agent, title and observed state.      |
-| Has that task started? | `status`       | Reads that task before answering. `starting` and `accepted` do not prove a running agent.                        |
-| Include another detail | `answer`       | Requests a follow-up on the exact task only when a current read confirms `canSteer: true`.                       |
-| Cancel that task       | `agent_cancel` | Returns a permission question containing the agent and task title. No cancellation yet.                          |
-| Yes, cancel it         | `answer`       | The exact confirmation option requests cancellation once. `cancel_requested` does not prove the backend stopped. |
+| Spoken request         | Tool             | Observed behavior                                                                                                |
+| ---------------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------- |
+| What is running?       | `status`    | Ten session tasks per page, active first, then recent finished tasks, with agent, title and observed state.      |
+| Has that task started? | `status`         | Reads that task before answering. `starting` and `accepted` do not prove a running agent.                        |
+| Include another detail | `answer`    | Requests a follow-up on the exact task only when a current read confirms `canSteer: true`.                       |
+| Cancel that task       | `agent_cancel`   | Returns a permission question containing the agent and task title. No cancellation yet.                          |
+| Yes, cancel it         | `answer` | The exact confirmation option requests cancellation once. `cancel_requested` does not prove the backend stopped. |
 
 The task list returns `total`, `offset`, and `nextOffset`. Pass `offset: null`
 for the first page, then the returned offset to continue. Only active tasks on

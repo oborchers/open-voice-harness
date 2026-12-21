@@ -9,10 +9,10 @@ conversation from a fresh request.
 The read-only event log from the 2026-12-11 owner test on `6336f25` shows:
 
 | Client generation | Ready event sequence | First assistant transcript | First new user transcript |
-| ----------------- | -------------------- | -------------------------- | ------------------------- |
-| 2                 | 471                  | 510                        | None before End           |
-| 3                 | 677                  | 700                        | 861                       |
-| 4                 | 895                  | 946                        | 1174                      |
+| --- | --- | --- | --- |
+| 2 | 471 | 510 | None before End |
+| 3 | 677 | 700 | 861 |
+| 4 | 895 | 946 | 1174 |
 
 State envelopes at sequences 467, 673 and 891 contain empty tasks, requests,
 messages and calls. The log has no injection acknowledgements or attention

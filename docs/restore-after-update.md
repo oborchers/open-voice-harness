@@ -12,11 +12,11 @@ the first. Paths below are the defaults under the OVH home (`~/.ovh` unless
 you chose another with `--home`). A `state_path` setting, a trusted
 project's `.ovh/` folder and an external key store can place data elsewhere.
 
-| Data                                                                              | Default location                                                                                                                                                                                       | Saved by the upgrade backup            |
-| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------- |
-| Conversations, transcripts, tasks, tokens, inbox, files embedded in agent results | `state/runtime.sqlite` (or the file named by `state_path`)                                                                                                                                             | Yes                                    |
-| Uploaded attachment files                                                         | `state/attachments/<ses_ID>/<upl_ID>`, each with a `.json` file beside it                                                                                                                              | No. The database keeps only references |
-| Settings, profiles and credentials                                                | `config.toml`, `profiles/`, `state/settings/`, `state/workspaces/`, `state/preferences/`, `state/cost-warnings.toml`, `state/update-check.toml`, a trusted project's `.ovh/` folder and your key store | No                                     |
+| Data | Default location | Saved by the upgrade backup |
+| --- | --- | --- |
+| Conversations, transcripts, tasks, tokens, inbox, files embedded in agent results | `state/runtime.sqlite` (or the file named by `state_path`) | Yes |
+| Uploaded attachment files | `state/attachments/<ses_ID>/<upl_ID>`, each with a `.json` file beside it | No. The database keeps only references |
+| Settings, profiles and credentials | `config.toml`, `profiles/`, `state/settings/`, `state/workspaces/`, `state/preferences/`, `state/cost-warnings.toml`, `state/update-check.toml`, a trusted project's `.ovh/` folder and your key store | No |
 
 An update never moves or deletes the files in the last two rows. Only the
 database changes its format. Include these files in your own backups.

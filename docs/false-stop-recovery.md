@@ -113,11 +113,11 @@ suppression. It reports each affected interruption separately.
 
 The offline report on the copied full session fails at both locations:
 
-| Observation                            | Result                                     |
-| -------------------------------------- | ------------------------------------------ |
-| False stop at 21:37:43                 | 5.7 seconds accumulated mute, sequence 258 |
-| Real interruption at 21:39:23          | 5.2 seconds accumulated mute, sequence 611 |
-| Stop without following user transcript | sequence 164                               |
+| Observation | Result |
+| --- | --- |
+| False stop at 21:37:43 | 5.7 seconds accumulated mute, sequence 258 |
+| Real interruption at 21:39:23 | 5.2 seconds accumulated mute, sequence 611 |
+| Stop without following user transcript | sequence 164 |
 
 The entire source folder, including SQLite WAL and SHM sidecars, was copied before
 opening it. SHA-256 checks before and after analysis match for all four originals.
