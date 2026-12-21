@@ -65,7 +65,7 @@ DR-1781 2027-01-31 POST /v1/messages/notify removed the required property `attem
 DR-1781 2027-01-31 POST /v1/messages/notify removed the required property `attempts/items/data/clientGen` from the response with the `200` status
 
 # DR-1565 (Hintergrundarbeit im Anruf hörbar machen)
-# Public pull request of this change (link added when it exists).
+# https://github.com/oborchers/open-voice-harness/pull/272
 # Approved: maintainer decision of 21 Dec 2026, no backwards compatibility. The additional working
 # sound key preserves every existing key and choice. Callers with closed response validators must
 # add working, or tolerate new sound keys. Remove after the comparison baseline includes this addition.
