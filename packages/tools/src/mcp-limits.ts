@@ -5,7 +5,7 @@ import type { JsonValue, McpResultPage, McpRuntime } from '@ovh/core/contracts';
 export const mcpMessageBytes = 32 * 1048576;
 const inlineBytes = 65536;
 /** Holds at least one whole message, so every accepted result stays readable. */
-export const mcpRetainedBytes = mcpMessageBytes;
+export const mcpRetainedBytes = 32 * 1048576;
 const pageChars = 16000;
 
 interface SavedResult {
