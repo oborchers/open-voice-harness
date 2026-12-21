@@ -12625,7 +12625,7 @@
     "mcp_tasks": {
       "input": "McpTasksInput",
       "effect": "read",
-      "description": "MCP task results are stored in the originating conversation. Do not poll the server or ask the user for the result. List open tasks when call_id is null. Use conversation_updates for saved outcomes after a return. Supply a call ID to read its state and saved result, even after it closes. Use nextOffset to continue."
+      "description": "MCP task results are stored in the originating conversation. Do not poll the server or ask the user for the result. List open tasks when call_id is null. Use conversation_updates for saved outcomes after a return. Supply a call ID to read its state, the bounded result text and the saved result, even after it closes. A cut text ends with the way to the rest; use nextOffset to continue."
     },
     "mcp_task_cancel": {
       "input": "McpTaskCancelInput",

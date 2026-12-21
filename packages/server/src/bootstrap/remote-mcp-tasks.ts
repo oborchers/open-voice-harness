@@ -130,7 +130,10 @@ export class RemoteMcpTasks implements McpTaskPort {
     if (!task) return { status: 'unavailable' };
     const result = this.resultPage(callId, task, offset) ?? null;
     this.markResultRead(callId);
-    return { task: taskView(callId, task), result };
+    // The same bounded text that reached the model as the outcome. A cut ends with the way to the rest.
+    const text =
+      !pending(task) && offset === 0 ? noticeText(callId, task.state, task.result) : undefined;
+    return { task: taskView(callId, task), ...(text === undefined ? {} : { text }), result };
   }
   async cancel(callId: string): Promise<JsonValue> {
     const task = this.open(callId)?.task;

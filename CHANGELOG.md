@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+A result from a task that you started in the running call now reaches the voice model at once, and a silent model can no longer hold back every later message.
+
+- The model does not have to poll for a status. When a task such as `ask_chief` finishes, its full text enters the model's context straight away as a tool result. The model speaks it at the next fitting moment without being asked.
+- `mcp_tasks` with a call ID now also returns the result text, cut at a limit with a pointer to the rest. It is the fallback when the text is not in the context.
+- A message that the provider accepted but that never got any playback evidence ended as pending for the rest of the call and blocked all later messages. It now ends as uncertain after 20 seconds of silence, and the queue moves on.
+- Results after hangup or from another conversation behave as before.
+
 ## v0.11.0
 
 Calls now use GPT-Live 1.2 by default, and writing on a phone got much better. You can pick the voice and how long the model waits before it replies, right beside the call model.

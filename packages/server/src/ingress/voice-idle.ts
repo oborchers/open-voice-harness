@@ -67,6 +67,8 @@ export class VoiceIdle {
           attention: options.attention,
           live: options.live,
           now: () => options.store.voice.now(),
+          scheduler: options.scheduler,
+          playing: () => this.outputPlaying || this.devicePlaying,
           noticeInstructions: options.profile.strings['task_notice'],
         })
       : undefined;
