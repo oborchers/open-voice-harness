@@ -1,7 +1,7 @@
 /** Original procedural synthesis. MIT. No samples or recordings. */
 export const rate = 48000;
 export const duration = 2.2;
-type Stereo = [Float64Array, Float64Array];
+export type Stereo = [Float64Array, Float64Array];
 type Motif = {
   id: string;
   title: string;
