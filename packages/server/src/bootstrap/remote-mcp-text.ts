@@ -1,0 +1,48 @@
+import { textPage } from '@ovh/core/contracts';
+import type { JsonValue, RemoteMcpTask } from '@ovh/core/contracts';
+
+export const resultPageSize = 16000;
+
+export function detailText(callId: string, result: JsonValue): string {
+  const json = JSON.stringify(result);
+  if (json.length <= resultPageSize) return json;
+  return `Read the full result with mcp_tasks using call_id ${callId}.`;
+}
+
+export function fields(value: JsonValue | undefined): Record<string, JsonValue> {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+}
+
+function completedText(result: Record<string, JsonValue>): string | undefined {
+  const content = result['content'];
+  const blocks = Array.isArray(content)
+    ? content.flatMap((block) => {
+        const { type, text } = fields(block);
+        return type === 'text' && typeof text === 'string' && text.trim() ? [text] : [];
+      })
+    : [];
+  return blocks.length ? blocks.join('\n\n') : JSON.stringify(result['structuredContent']);
+}
+
+export function noticeText(
+  callId: string,
+  state: RemoteMcpTask['state'],
+  result?: JsonValue,
+): string {
+  const data = fields(result);
+  const readResult = `Read the full result with mcp_tasks using call_id ${callId}.`;
+  if (state === 'input_required') return `Task requires input. Call ID: ${callId}.`;
+  const text =
+    state === 'completed'
+      ? (completedText(data) ?? `Task completed. ${readResult}`)
+      : statusText(state, data);
+  if (text.length <= resultPageSize) return text;
+  const page = textPage(text, 0, resultPageSize - readResult.length - 2);
+  return `${page.text}\n\n${readResult}`;
+}
+
+function statusText(state: RemoteMcpTask['state'], data: Record<string, JsonValue>): string {
+  const status = state === 'unknown' ? 'Task outcome could not be verified' : `Task ${state}`;
+  const message = data['message'] ?? data['reason'];
+  return typeof message === 'string' && message.trim() ? `${status}: ${message}` : `${status}.`;
+}

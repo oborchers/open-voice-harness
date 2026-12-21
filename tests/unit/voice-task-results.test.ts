@@ -212,6 +212,12 @@ test('the refresh of a call starts and stops the outcome delivery', async () => 
       f.injected.filter(({ envelope }) => JSON.stringify(envelope).includes('debug build')),
     ).toHaveLength(1);
     refresh.close();
+    refresh.start();
+    await f.flush();
+    expect(
+      f.injected.filter(({ envelope }) => JSON.stringify(envelope).includes('debug build')),
+    ).toHaveLength(1);
+    refresh.close();
     f.outcome('completed', f.clock.now(), 'After the stop.');
     await f.flush();
     expect(

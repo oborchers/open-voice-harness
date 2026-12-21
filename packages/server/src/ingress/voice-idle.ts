@@ -392,10 +392,7 @@ export class VoiceIdle {
     this.cancel?.();
     this.cancel = undefined;
     this.queue.length = this.samples = 0;
-    this.speaking = false;
-    this.outputPlaying = false;
-    this.outputObserved = false;
-    this.devicePlaying = false;
+    this.speaking = this.outputPlaying = this.outputObserved = this.devicePlaying = false;
   }
   dispose(): void {
     this.close();
