@@ -32,6 +32,8 @@ export interface ServerOptions {
   inputPollIntervalMs?: number;
   /** Give every tools/call its own task ID, suffixed with the call count. */
   distinctTasks?: boolean;
+  /** With distinctTasks, the answer of call N (1-based) when it completes. Defaults to `answer`. */
+  answers?: string[];
   immediate?: boolean;
   /** The `_meta` key that carries the acknowledgement. Defaults to `announcement`. */
   acknowledgementKey?: string;
@@ -42,8 +44,9 @@ export interface ServerOptions {
 export function taskServer(options: ServerOptions = {}) {
   const taskId = options.taskId ?? base.taskId;
   const createdAt = options.now?.() ?? base.createdAt;
-  const answerText = options.answer ?? answer;
+  const defaultAnswer = options.answer ?? answer;
   let state: State = 'working';
+  const taskStates = new Map<number, State>();
   let loseReceipt = false;
   const blocked = Promise.withResolvers<void>();
   const called = Promise.withResolvers<void>();
@@ -160,33 +163,41 @@ export function taskServer(options: ServerOptions = {}) {
       }
       if (method === 'tasks/cancel') {
         if (options.refuseCancel) return error(-32602, 'Already completing');
-        state = 'cancelled';
+        const cancelled = Number(/-(\d+)$/.exec(params.taskId ?? '')?.[1]);
+        if (options.distinctTasks && cancelled) taskStates.set(cancelled, 'cancelled');
+        else {
+          state = 'cancelled';
+          taskStates.clear();
+        }
         return success(fixture.cancelAcknowledgement);
       }
-      if (state === 'expired') return error(-32602, 'Task not found');
-      if (state === 'lost') return new Response(null, { status: 503 });
-      if (state === 'needs auth') return new Response(null, { status: 401 });
-      if (state === 'invalid') return success({ resultType: 'complete', taskId: 'wrong' });
+      const callNumber = Number(/-(\d+)$/.exec(params.taskId ?? '')?.[1]);
+      const current = taskStates.get(callNumber) ?? state;
+      const answerText = options.answers?.[callNumber - 1] ?? defaultAnswer;
+      if (current === 'expired') return error(-32602, 'Task not found');
+      if (current === 'lost') return new Response(null, { status: 503 });
+      if (current === 'needs auth') return new Response(null, { status: 401 });
+      if (current === 'invalid') return success({ resultType: 'complete', taskId: 'wrong' });
       const task = {
         ...fixture.poll,
         taskId: params.taskId ?? taskId,
         createdAt,
         lastUpdatedAt: options.now?.() ?? createdAt,
         ttlMs: options.ttlMs ?? null,
-        status: state,
+        status: current,
       };
-      if (state === 'failed')
+      if (current === 'failed')
         return success({
           ...task,
           error: { code: -32000, message: 'The other session is offline.' },
         });
-      if (state === 'input_required')
+      if (current === 'input_required')
         return success({
           ...task,
           inputRequests: {},
           pollIntervalMs: options.inputPollIntervalMs ?? 180,
         });
-      if (state === 'completed')
+      if (current === 'completed')
         return success({
           ...task,
           result: {
@@ -203,7 +214,7 @@ export function taskServer(options: ServerOptions = {}) {
             }),
           },
         });
-      if (state === 'cancelled')
+      if (current === 'cancelled')
         return success({ ...task, statusMessage: 'The other session stopped the task.' });
       return success({ ...task, pollIntervalMs: 180 });
     },
@@ -224,8 +235,12 @@ export function taskServer(options: ServerOptions = {}) {
       holdReceipt = true;
       return { called: called.promise, release: blocked.resolve };
     },
-    set: (value: State) => {
-      state = value;
+    /** Sets the state of every task, or with `call` (1-based, needs distinctTasks) of one task. */
+    set: (value: State, call?: number) => {
+      if (call === undefined) {
+        state = value;
+        taskStates.clear();
+      } else taskStates.set(call, value);
     },
     loseReceipt: (reject = false) => {
       loseReceipt = true;
