@@ -20,7 +20,7 @@ DR-1777 2027-01-31 GET /v1/sessions/{sessionId}/transcript API path removed with
 DR-1777 2027-01-31 POST /v1/settings/coding-agents removed `subschema #3, subschema #4` from the request body `oneOf` list
 
 # DR-1778 (Zustellversuche auf übergeben, angenommen und unterbrochen reduzieren)
-# https://github.com/oborchers/open-voice-harness/pull/257
+# https://github.com/oborchers/open-voice-harness/pull/258
 # Approved: maintainer decision of 21 Dec 2026, no backwards compatibility. Message and attempt
 # states heard, context_accepted and uncertain are replaced by accepted (and queued, interrupted),
 # and the inbox delivery values become queued, handed_off and accepted without a deprecation period.
