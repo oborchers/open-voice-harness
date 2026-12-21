@@ -1,50 +1,48 @@
-import { decodeAudio, encodeAudio } from '@ovh/core/contracts';
 import type {
-  AudioContext,
   AudioControl,
   AudioPacket,
   AudioWelcome,
-  AudioSignal,
-  LiveEvent,
   PlaybackProgress,
 } from '@ovh/core/contracts';
 import type { SpeechEvent } from '../audio/detector';
-import type { WorkletEvent } from '../audio/bridge';
 import { browserErrorControls, endPlan } from './call-controls';
-import { callHello, callWarning, Reconnect, terminalBeforeWelcome } from './reconnect';
+import { callHello, Reconnect } from './reconnect';
 import { captureOff, finishCallAudio } from './call-finish';
+import { receive } from './controller-signaling';
+import { power } from './controller-power';
+import { audio } from './controller-playback';
+import type { ClientContext } from './controller-context';
 import { CallStartup } from './call-startup';
 import { FirstExchange } from './first-exchange';
 import { CallNotices } from './call-notices';
-import { limitLine } from '../state/call';
 import type { ClientPorts, VoiceDevice } from './ports';
 
 /** Conversation lifecycle. Browser sockets, audio and model loading are injected. */
-export class VoiceClient {
-  private device: VoiceDevice | undefined;
-  private link: Reconnect | undefined;
-  private resumeToken: string | undefined;
-  private reconnecting = false;
+export class VoiceClient implements ClientContext {
+  device: VoiceDevice | undefined;
+  link: Reconnect | undefined;
+  resumeToken: string | undefined;
+  reconnecting = false;
   private stopDiagnostics = () => {};
   private diagnosticCount = 0;
-  private socketReady = false;
-  private welcome: AudioWelcome | undefined;
-  private token = 0;
-  private prepared = false;
-  private providerReady = false;
-  private everReady = false;
-  private configuration = 0;
-  private readonly pendingAudio: AudioPacket[] = [];
-  private rtcReady = false;
-  private localCapture = false;
-  private readonly notices: CallNotices;
-  private stopReason: 'manual' | 'device' | undefined;
-  private lastSpeech: SpeechEvent | undefined;
-  private lastProgress: PlaybackProgress | undefined;
-  private readonly startup: CallStartup;
-  private exchange: FirstExchange | undefined;
+  socketReady = false;
+  welcome: AudioWelcome | undefined;
+  token = 0;
+  prepared = false;
+  providerReady = false;
+  everReady = false;
+  configuration = 0;
+  readonly pendingAudio: AudioPacket[] = [];
+  rtcReady = false;
+  localCapture = false;
+  readonly notices: CallNotices;
+  stopReason: 'manual' | 'device' | undefined;
+  lastSpeech: SpeechEvent | undefined;
+  lastProgress: PlaybackProgress | undefined;
+  readonly startup: CallStartup;
+  exchange: FirstExchange | undefined;
   phase: 'idle' | 'starting' | 'active' | 'reconnecting' | 'standby' | 'waking' | 'ending' = 'idle';
-  constructor(private readonly ports: ClientPorts) {
+  constructor(readonly ports: ClientPorts) {
     this.notices = new CallNotices(ports);
     this.startup = new CallStartup(ports.startupClock, (mark) =>
       this.send({ type: 'call_start', ...this.generations(), mark }),
@@ -93,7 +91,7 @@ export class VoiceClient {
         },
         data: (value) => {
           if (token === this.token)
-            void this.receive(value, token).catch(() => this.finish('error'));
+            void receive(this, value, token).catch(() => this.finish('error'));
         },
         lost: () => {
           if (token !== this.token) return;
@@ -123,7 +121,7 @@ export class VoiceClient {
         this.send(control);
       },
       audio: (event) => {
-        if (token === this.token) this.audio(event);
+        if (token === this.token) audio(this, event);
       },
       speech: (event) => {
         if (token !== this.token || !this.welcome) return;
@@ -131,7 +129,7 @@ export class VoiceClient {
         if (event.speaking && this.phase === 'active') this.notices.spoken();
         if (event.speaking && this.phase === 'standby') {
           this.send({ type: 'power', state: 'wake', ...this.generations() });
-          this.power('waking');
+          power(this, 'waking');
         }
         this.send({
           type: 'activity',
@@ -206,11 +204,11 @@ export class VoiceClient {
       ),
     );
   }
-  private generations() {
+  generations() {
     const w = this.welcome!;
     return { clientGen: w.clientGen, providerGen: w.providerGen, playbackEpoch: w.playbackEpoch };
   }
-  private send(control: AudioControl): void {
+  send(control: AudioControl): void {
     if (this.socketReady) this.link?.send(JSON.stringify(control));
   }
   private diagnostic(kind: 'error' | 'unhandledrejection', message: string, id: string) {
@@ -219,199 +217,8 @@ export class VoiceClient {
     for (const control of browserErrorControls(kind, message, id, this.generations()))
       this.send(control);
   }
-  private async receive(value: string | Uint8Array, token: number): Promise<void> {
-    if (typeof value !== 'string') {
-      if (!this.welcome) return;
-      const packet = decodeAudio(value);
-      if (this.prepared) this.device?.receive(packet);
-      else this.pendingAudio.push(packet);
-      return;
-    }
-    const event = JSON.parse(value) as AudioWelcome | LiveEvent | AudioSignal | AudioContext;
-    if (event.type === 'welcome') return this.acceptWelcome(event, token);
-    if (event.type === 'connection') return this.connection(event, token);
-    if (event.type !== 'ready') return this.liveEvent(event, token);
-    if (this.welcome && event.providerGen !== this.welcome.providerGen) return;
-    this.providerReady = true;
-    this.device?.rtcProviderReady?.(true);
-    this.startup.mark('provider_ready');
-    this.ready();
-  }
-  private acceptWelcome(event: AudioWelcome, token: number): Promise<void> {
-    this.socketReady = true;
-    if (!event.resumed || event.providerGen !== this.welcome?.providerGen) {
-      this.ports.context?.(undefined);
-      this.exchange?.reset();
-    }
-    this.welcome = event;
-    this.startup.welcome(event.startupTracing === true);
-    this.ports.record?.('transport', event.transport ?? 'websocket');
-    this.resumeToken = event.resumeToken;
-    this.ports.resume?.write(event.resumeToken);
-    this.rtcReady = false;
-    return this.configure(event, token);
-  }
-  private async liveEvent(event: LiveEvent | AudioContext, token: number): Promise<void> {
-    if (event.providerGen !== this.welcome?.providerGen) return;
-    this.observeLiveActivity(event);
-    if (event.type === 'transportRenewed') this.transportReady(event.phase === 'completed');
-    else if (event.type === 'rtc.offer_requested') await this.offer(token);
-    else if (event.type === 'rtc.disconnected') {
-      this.providerReady = false;
-      this.device?.rtcProviderReady?.(false);
-    } else if (event.type === 'rtc.close_requested') {
-      this.rtcReady = false;
-      this.device?.disconnect?.();
-    } else if (event.type === 'paused') this.power('standby');
-    else if (event.type === 'resumed') this.power('active');
-    else if (event.type === 'error') await this.finish('lost');
-  }
-  private transportReady(ready: boolean): void {
-    this.providerReady = ready;
-    if (this.phase === 'active') this.notices.status(ready ? 'active' : 'reconnecting');
-    else if (ready) this.ready();
-  }
-  private observeLiveActivity(event: LiveEvent | AudioContext): void {
-    if (event.type === 'context') return this.ports.context?.(event);
-    this.notices.observe(event, this.phase);
-    if (event.type === 'transcript' && this.everReady) this.exchange?.observe(event);
-    if (event.type === 'transcript' && event.role === 'user')
-      this.ports.record?.('received words', event.text);
-    if (event.type === 'transcript' && event.role === 'user' && event.text.trim())
-      this.device?.confirmUser?.();
-  }
-  private async offer(token: number): Promise<void> {
-    const generation = this.welcome?.providerGen;
-    const sdp = await this.device?.offer?.();
-    if (sdp && token === this.token && generation === this.welcome?.providerGen) {
-      this.startup.mark('offer_sent');
-      this.send({ type: 'webrtc_offer', ...this.generations(), sdp });
-    }
-  }
-  private async connection(event: AudioSignal, token: number): Promise<void> {
-    if (terminalBeforeWelcome(event.reason, this.welcome))
-      return this.finish(event.reason, event.message);
-    if (event.reason === 'webrtc_answer') return this.answer(event, token);
-    if (
-      !['provider_generation', 'reconnecting'].includes(event.reason) &&
-      event.providerGen !== this.welcome?.providerGen
-    )
-      return;
-    if (event.reason === 'power') {
-      this.power(event.power ?? 'active');
-    } else if (event.reason === 'provider_generation' && this.welcome) {
-      await this.generation(event, token);
-    } else if (this.connectionNotice(event)) {
-      return;
-    } else if (event.reason === 'reconnecting') {
-      this.recover();
-    } else {
-      const device = this.device;
-      const line = limitLine(event.reason, this.welcome);
-      await this.finish(event.reason);
-      if (line) await device?.say?.(line);
-    }
-  }
 
-  private connectionNotice(event: AudioSignal): boolean {
-    if (callWarning(event, this.device, this.ports)) return true;
-    const { reason } = event;
-    if (reason === 'playback_replay_gap') {
-      this.notices.gap(this.phase === 'active');
-      return true;
-    } else if (reason !== 'restoring_conversation') return false;
-    this.notices.status(reason);
-    return true;
-  }
-
-  private recover(): void {
-    this.providerReady = false;
-    this.reconnecting = true;
-    if (this.phase !== 'waking') this.phase = 'reconnecting';
-    this.notices.status('reconnecting');
-  }
-  private async generation(event: AudioSignal, token: number): Promise<void> {
-    if (event.providerGen !== this.welcome!.providerGen) {
-      this.rtcReady = false;
-      this.providerReady = false;
-      this.startup.newProvider();
-      this.ports.context?.(undefined);
-      this.exchange?.reset();
-    }
-    this.welcome!.providerGen = event.providerGen;
-    this.welcome!.playbackEpoch = event.playbackEpoch ?? this.welcome!.playbackEpoch;
-    this.restoreActivity();
-    await this.configure(this.welcome!, token);
-  }
-  private async configure(welcome: AudioWelcome, token: number): Promise<void> {
-    const configuration = ++this.configuration;
-    this.prepared = false;
-    this.pendingAudio.length = 0;
-    await this.device!.configure({ ...welcome });
-    if (token !== this.token || configuration !== this.configuration) return;
-    this.prepared = true;
-    this.startup.mark('device_configured');
-    for (const packet of this.pendingAudio) this.device?.receive(packet);
-    this.pendingAudio.length = 0;
-    this.ready();
-  }
-  private async answer(event: AudioSignal, token: number): Promise<void> {
-    if (event.providerGen !== this.welcome?.providerGen || !event.sdp) return;
-    this.startup.mark('answer_received');
-    await this.device?.answer?.(event.sdp);
-    if (token !== this.token || event.providerGen !== this.welcome?.providerGen) return;
-    this.rtcReady = true;
-    this.ready();
-  }
-  private restoreActivity(): void {
-    const event = this.lastSpeech;
-    if (event)
-      this.send({
-        type: 'activity',
-        ...this.generations(),
-        speaking: event.speaking,
-        probability: event.probability,
-        time: event.time,
-      });
-  }
-  private power(state: string): void {
-    if (state === 'message_wake_unsupported') {
-      this.notices.status(state);
-      return;
-    }
-    if (state === 'closed' || state === 'standby') this.idlePower(state);
-    else this.activePower(state);
-    this.notices.status(state);
-  }
-  private idlePower(state: string): void {
-    this.ports.output?.(false);
-    if (state === 'closed') {
-      this.rtcReady = false;
-      this.device?.disconnect?.();
-    }
-    if (this.phase === 'standby' && this.localCapture === (state === 'closed')) return;
-    this.localCapture = state === 'closed';
-    this.phase = 'standby';
-    this.providerReady = false;
-    this.device?.power?.(state);
-    void this.device?.play('standby').catch(() => this.finish('error'));
-  }
-  private activePower(state: string): void {
-    if (state === 'waking') {
-      if (this.phase === 'waking') return;
-      this.phase = 'waking';
-      this.device?.power?.('active');
-      void this.device?.play('wake').catch(() => this.finish('error'));
-    } else if (state === 'active') {
-      if (this.welcome?.transport === 'webrtc' && !this.rtcEstablished()) return;
-      if (this.phase === 'standby')
-        void this.device?.play('wake').catch(() => this.finish('error'));
-      this.phase = 'active';
-      this.providerReady = true;
-      this.device?.power?.('active');
-    }
-  }
-  private ready(): void {
+  ready(): void {
     const rtc = this.welcome?.transport === 'webrtc';
     if (
       !this.prepared ||
@@ -437,95 +244,8 @@ export class VoiceClient {
   private setDialing(active: boolean): void {
     this.device?.setDialing?.(active);
   }
-  private rtcEstablished(): boolean {
+  rtcEstablished(): boolean {
     return this.rtcReady && (this.device?.rtcConnected?.() ?? true);
-  }
-  private audio(event: WorkletEvent): void {
-    if (!this.welcome) return;
-    if (event.type === 'mic') {
-      if (this.welcome.transport === 'webrtc') return;
-      if (
-        !['active', 'waking'].includes(this.phase) &&
-        !(this.phase === 'standby' && !this.localCapture)
-      )
-        return;
-      const frame = encodeAudio({
-        header: {
-          version: 1,
-          ...this.generations(),
-          segment: event.segment,
-          position: event.position,
-          sampleRate: 24000,
-          samples: event.samples.length,
-        },
-        samples: event.samples,
-      });
-      this.link?.send(frame);
-    } else if (event.type === 'wake') {
-      this.send({
-        type: 'diagnostic',
-        ...this.generations(),
-        time: (event.frame / event.rate) * 1000,
-        ...(event.prefixSamples !== undefined ? { wakePrefixSamples: event.prefixSamples } : {}),
-        ...(event.toRenderMs !== undefined ? { wakeToRenderMs: event.toRenderMs } : {}),
-      });
-    } else if (event.type === 'stop') this.playbackStopped(event.stop, this.welcome);
-    else if (event.type === 'progress') this.playbackProgress(event, this.welcome);
-  }
-  private playbackStopped(
-    stop: Extract<WorkletEvent, { type: 'stop' }>['stop'],
-    welcome: AudioWelcome,
-  ): void {
-    this.ports.output?.(false);
-    welcome.playbackEpoch = stop.epoch;
-    const progress = stop.progress;
-    this.lastProgress = progress;
-    this.send({
-      type: 'clear',
-      ...this.generations(),
-      rendered: progress.rendered,
-      discarded: progress.discarded,
-      reason: this.stopReason ?? 'speech',
-      ...(stop.speechEvidence ? { speechEvidence: stop.speechEvidence } : {}),
-    });
-    this.stopReason = undefined;
-    this.send({ type: 'receipt', progress });
-    this.send({
-      type: 'diagnostic',
-      ...this.generations(),
-      time: (stop.flushFrame / stop.sampleRate) * 1000,
-      sampleRate: stop.sampleRate,
-      requestedFrame: stop.requestedFrame,
-      flushFrame: stop.flushFrame,
-    });
-  }
-  private playbackProgress(
-    event: Extract<WorkletEvent, { type: 'progress' }>,
-    welcome: AudioWelcome,
-  ): void {
-    this.ports.output?.(event.playing);
-    this.lastProgress = event.progress;
-    this.send({ type: 'receipt', progress: event.progress });
-    this.send({
-      type: 'diagnostic',
-      ...this.generations(),
-      time: (event.frame / event.rate) * 1000,
-      sampleRate: event.rate,
-      renderFrame: event.frame,
-      quantumFrames: event.quantum,
-      queueSamples: event.queue,
-      targetMs: event.targetMs,
-      underruns: event.metrics.underruns,
-      rebufferings: event.metrics.rebufferings,
-      renderDelayMs: event.renderDelayMs,
-    });
-    this.send({
-      type: 'media_output',
-      ...this.generations(),
-      time: (event.frame / event.rate) * 1000,
-      playing: event.playing,
-    });
-    this.notices.latency(event.renderDelayMs > (welcome.player.backlogMs ?? 500), this.phase);
   }
   mute(muted: boolean): void {
     this.device?.mute?.(muted);

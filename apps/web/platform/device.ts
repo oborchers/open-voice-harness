@@ -1,12 +1,9 @@
 import type { AudioPacket, AudioWelcome, PlaybackProgress } from '@ovh/core/contracts';
-import { SpeechSuspicion } from '../audio/speech-suspicion';
 import { mobileEchoWarmupMs } from '../audio/speech-confirmation';
-import { SileroDetector } from '../audio/detector';
 import type { BargeInDetector } from '../audio/detector';
 import type { WorkletControl, WorkletEvent } from '../audio/bridge';
 import type { DeviceEvents, DeviceState, VoiceDevice } from '../client/ports';
-import { duckingDecision } from './ducking-devices';
-import { deviceState, observeContext, observeTrack } from './device-state';
+import { deviceState, observeContext } from './device-state';
 import { Earcons } from './earcons';
 import { assetURL } from './assets';
 import { RtcMedia, rtcEnvironment } from './rtc';
@@ -14,49 +11,57 @@ import { browserHearingPcm } from './hearing-capture';
 import type { HearingOutput } from '../audio/hearing-capture';
 import { rtcMeter } from './rtc-meter';
 import { routeAudio } from './audio-output';
-
 import { deviceEnvironment } from './device-environment';
+import {
+  openMicrophone,
+  attach,
+  changeDevice,
+  replaceCapture,
+  lostCapture,
+} from './device-capture';
+import { configureDetector, updateDucking } from './device-detector';
+
 export { deviceEnvironment } from './device-environment';
 export type { DeviceEnvironment } from './device-environment';
 
 export class BrowserDevice implements VoiceDevice {
-  private readonly context: AudioContext;
+  readonly context: AudioContext;
   private readonly resumed: Promise<void>;
   private readonly earcons: Earcons;
   private readonly reportContext: () => void;
-  private stream: MediaStream | undefined;
-  private source: MediaStreamAudioSourceNode | undefined;
-  private pendingStream: MediaStream | undefined;
-  private player: AudioWorkletNode | undefined;
-  private detector: BargeInDetector | undefined;
-  private closed = false;
+  stream: MediaStream | undefined;
+  source: MediaStreamAudioSourceNode | undefined;
+  pendingStream: MediaStream | undefined;
+  player: AudioWorkletNode | undefined;
+  detector: BargeInDetector | undefined;
+  closed = false;
   private dialing = false;
-  private rtc: RtcMedia | undefined;
+  rtc: RtcMedia | undefined;
   private setup: Promise<void> | undefined;
-  private ducking: AudioWelcome['player']['ducking'];
-  private duckingAllowed = true;
-  private outputSink = '';
-  private suspecting = false;
-  private duckingActive = false;
-  private duckProbability = 0;
+  ducking: AudioWelcome['player']['ducking'];
+  duckingAllowed = true;
+  outputSink = '';
+  suspecting = false;
+  duckingActive = false;
+  duckProbability = 0;
   private unwatch: (() => void) | undefined;
-  private captureGeneration = 0;
-  private recovering: Promise<void> = Promise.resolve();
-  private capturing = false;
-  private muted = false;
+  captureGeneration = 0;
+  recovering: Promise<void> = Promise.resolve();
+  capturing = false;
+  muted = false;
   private soundOff = false;
   private reported = false;
   private generations = { clientGen: 0, providerGen: 0, playbackEpoch: 0 };
   private settleUntil = 0;
-  private awaitingProvider = false;
+  awaitingProvider = false;
   private contextState: AudioContextState;
   private language = 'en';
   private hearingWelcome: AudioWelcome | undefined;
   private positionReply: ((progress: PlaybackProgress | undefined) => void) | undefined;
   constructor(
-    private readonly events: DeviceEvents,
-    private readonly environment = deviceEnvironment,
-    private readonly tapForCapture = false,
+    readonly events: DeviceEvents,
+    readonly environment = deviceEnvironment,
+    readonly tapForCapture = false,
   ) {
     this.context = environment.context();
     this.contextState = this.context.state;
@@ -68,17 +73,17 @@ export class BrowserDevice implements VoiceDevice {
       const resumed = this.contextState !== 'running' && this.context.state === 'running';
       this.contextState = this.context.state;
       if (!this.closed) this.events.state(this.state());
-      if (resumed) this.changeDevice('context_resumed');
+      if (resumed) changeDevice(this, 'context_resumed');
     };
     this.reportContext = observeContext(this.context, events);
   }
   async prepare(): Promise<void> {
     if (this.tapForCapture) {
       // Both requests must start in the original tap, even if resume is pending.
-      await Promise.all([this.resumed, this.openMicrophone()]);
+      await Promise.all([this.resumed, openMicrophone(this)]);
     } else {
       await this.resumed;
-      if (!this.closed) await this.openMicrophone();
+      if (!this.closed) await openMicrophone(this);
     }
     if (this.closed) return;
     await Promise.all([
@@ -90,97 +95,11 @@ export class BrowserDevice implements VoiceDevice {
     this.player.port.onmessage = ({ data }: MessageEvent<WorkletEvent>) => this.message(data);
     this.player.connect(this.context.destination);
     this.capturing = true;
-    this.attach(this.stream!);
-    this.unwatch = this.environment.watchDevices?.(() => this.changeDevice('devicechange'));
+    attach(this, this.stream!);
+    this.unwatch = this.environment.watchDevices?.(() => changeDevice(this, 'devicechange'));
     this.events.startup?.('device_prepared');
   }
-  private async openMicrophone(): Promise<void> {
-    const stream = await this.environment.microphone();
-    if (this.closed) stream.getTracks().forEach((track) => track.stop());
-    else this.stream = stream;
-  }
-  private attach(stream: MediaStream): void {
-    this.source?.disconnect();
-    this.source = this.context.createMediaStreamSource(stream);
-    this.source.connect(this.player!);
-    stream.getAudioTracks().forEach((track) => {
-      track.enabled = !this.muted && !this.awaitingProvider;
-      track.onmute = track.onunmute = () => {
-        if (this.stream === stream && !this.closed) this.events.state(this.state());
-      };
-      track.onended = () => {
-        if (this.stream === stream && !this.closed) {
-          this.events.state(this.state());
-          this.changeDevice('track_ended');
-        }
-      };
-      observeTrack(track, this.events);
-    });
-  }
-  private changeDevice(reason: NonNullable<DeviceState['deviceChangeReason']>): void {
-    if (!this.capturing || this.closed || this.tapForCapture) return;
-    const generation = ++this.captureGeneration;
-    this.recovering = this.recovering
-      .then(async () => {
-        if (generation !== this.captureGeneration) return;
-        await this.replaceCapture(generation, reason);
-      })
-      .catch(() => {
-        // A temporary missing device must not destroy the conversation. A later
-        // devicechange or context resume retries capture without a provider restart.
-        if (generation === this.captureGeneration)
-          this.events.state({ ...this.state(), microphoneReason: 'device_change_failed' });
-      });
-  }
-  private async replaceCapture(
-    generation: number,
-    reason: NonNullable<DeviceState['deviceChangeReason']>,
-    request = this.environment.microphone(),
-  ): Promise<void> {
-    const next = await request;
-    this.pendingStream = next;
-    try {
-      if (generation !== this.captureGeneration) return;
-      if (!next.getAudioTracks().some((track) => track.readyState === 'live'))
-        throw new Error('No live microphone');
-      // Set before the sender swap, so that a muted call never leaks a moment of sound.
-      this.updateCaptureTracks(next);
-      await this.rtc?.replaceMicrophone(next);
-      // A successful sender swap owns this track even when a newer request is
-      // queued. Keep it alive until that request succeeds; only shutdown discards it.
-      if (!this.capturing || this.closed) return;
-      const previous = this.stream;
-      this.stream = next;
-      this.pendingStream = undefined;
-      this.attach(next);
-      previous?.getTracks().forEach((track) => track.stop());
-      await Promise.all([this.routeContext(), this.rtc?.routeOutput()]);
-      await this.updateDucking();
-      if (generation !== this.captureGeneration) return;
-      this.events.state({
-        ...this.state(),
-        deviceChangeReason: reason,
-        previousDevice: previous ? 'audioinput' : 'none',
-        nextDevice: 'audioinput',
-      });
-    } finally {
-      if (this.pendingStream === next) {
-        this.pendingStream = undefined;
-        next.getTracks().forEach((track) => track.stop());
-      }
-    }
-  }
-  private lostCapture(): boolean {
-    return (
-      this.capturing &&
-      !this.stream
-        ?.getAudioTracks()
-        .some(
-          (track) => track.readyState === 'live' && (!track.muted || this.muted || this.settling()),
-        )
-    );
-  }
-  private settling(): boolean {
+  settling(): boolean {
     return this.context.currentTime * 1000 < this.settleUntil;
   }
   audioDiagnostics(): string {
@@ -188,26 +107,26 @@ export class BrowserDevice implements VoiceDevice {
   }
   audioInterrupted(): boolean {
     return (
-      this.context.state !== 'running' || this.lostCapture() || this.rtc?.playbackPaused() === true
+      this.context.state !== 'running' || lostCapture(this) || this.rtc?.playbackPaused() === true
     );
   }
   async resumeAudio(): Promise<void> {
     const work = [this.context.resume()];
     const playback = this.rtc?.resumePlayback();
     if (playback) work.push(playback);
-    if (this.tapForCapture && this.lostCapture()) {
+    if (this.tapForCapture && lostCapture(this)) {
       const generation = ++this.captureGeneration;
-      this.recovering = this.replaceCapture(generation, 'context_resumed');
+      this.recovering = replaceCapture(this, generation, 'context_resumed');
       work.push(this.recovering);
       // A refused request can be retried and must not poison later WebRTC offers.
       this.recovering = this.recovering.catch(() => {});
     }
     await Promise.all(work);
   }
-  private async routeContext(): Promise<void> {
+  async routeContext(): Promise<void> {
     this.outputSink = await routeAudio(this.context, this.environment.audioOutput ?? '');
   }
-  private post(control: WorkletControl): void {
+  post(control: WorkletControl): void {
     this.player?.port.postMessage(control);
   }
   async configure(welcome: AudioWelcome): Promise<void> {
@@ -244,11 +163,11 @@ export class BrowserDevice implements VoiceDevice {
     if (this.soundOff && !this.rtc) this.post({ type: 'sound', off: true });
     this.reportSound();
     this.ducking = welcome.player.ducking;
-    await Promise.all([this.updateDucking(), (this.setup ??= this.configureAudio(welcome))]);
+    await Promise.all([updateDucking(this), (this.setup ??= this.configureAudio(welcome))]);
     if (!this.closed) this.events.state(this.state());
   }
   private async configureAudio(welcome: AudioWelcome): Promise<void> {
-    const detector = this.configureDetector(welcome.detector);
+    const detector = configureDetector(this, welcome.detector);
     const earcons = this.earcons.configure(welcome.earcons, welcome.earconAssets ?? {}).then(() => {
       if (!this.closed) {
         this.events.startup?.('earcons_ready');
@@ -256,63 +175,6 @@ export class BrowserDevice implements VoiceDevice {
       }
     });
     await Promise.all([detector, earcons]);
-  }
-  private async configureDetector(config: AudioWelcome['detector']): Promise<void> {
-    if (config.implementation === 'manual') return;
-    if (config.implementation !== 'silero') throw new Error('Unknown barge-in detector');
-    const model = await this.environment.model();
-    if (this.closed) {
-      await model.close();
-      return;
-    }
-    const suspicion = new SpeechSuspicion((speaking, probability) => {
-      this.suspecting = speaking;
-      this.duckProbability = probability;
-      this.applySuspicion();
-    }, config);
-    this.detector = new SileroDetector(model, config, {
-      probability: (value) => suspicion.observe(value),
-      speech: (event) => {
-        // Record the cause before RTC emits clear, so reports can correlate the stop.
-        this.events.speech(event);
-        if (this.rtc) this.rtc.speech(event.speaking && event.mode === 'barge-in');
-        else this.post({ type: 'speech', event });
-      },
-      error: () => this.events.error(),
-      now: () => this.context.currentTime * 1000,
-    });
-    this.events.startup?.('detector_ready');
-  }
-  private async updateDucking(): Promise<void> {
-    const stream = this.stream;
-    const generation = this.captureGeneration;
-    let devices: MediaDeviceInfo[] = [];
-    try {
-      devices = (await this.environment.devices?.()) ?? [];
-    } catch {
-      // Missing permission or output enumeration means unknown, preserving ducking.
-    }
-    if (this.closed || stream !== this.stream || generation !== this.captureGeneration) return;
-    const decision = duckingDecision(
-      this.ducking,
-      stream?.getAudioTracks()[0]?.getSettings(),
-      devices,
-      this.rtc?.outputSink ?? this.outputSink,
-    );
-    this.duckingAllowed = decision.duckingAllowed;
-    this.rtc?.allowDucking(this.duckingAllowed);
-    this.post({ type: 'duck-policy', allowed: this.duckingAllowed });
-    this.events.state({ ...this.state(), ...decision });
-    this.applySuspicion();
-  }
-  private applySuspicion(): void {
-    const speaking = this.suspecting && this.duckingAllowed;
-    if (speaking === this.duckingActive) return;
-    this.duckingActive = speaking;
-    const time = this.context.currentTime * 1000;
-    this.events.state({ time, ducking: speaking, duckProbability: this.duckProbability });
-    if (this.rtc) this.rtc.suspect(speaking);
-    else this.post({ type: 'duck', speaking, time });
   }
   private message(event: WorkletEvent): void {
     if (this.closed) return;
@@ -335,7 +197,7 @@ export class BrowserDevice implements VoiceDevice {
     if (!this.stream || !this.rtc) return;
     this.rtcProviderReady(false);
     const offer = await this.rtc.offer(this.stream);
-    await this.updateDucking();
+    await updateDucking(this);
     return offer;
   }
   answer(sdp: string): Promise<void> {
@@ -372,7 +234,7 @@ export class BrowserDevice implements VoiceDevice {
     this.updateCaptureTracks(this.pendingStream);
     this.events.state(this.state());
   }
-  private updateCaptureTracks(stream?: MediaStream): void {
+  updateCaptureTracks(stream?: MediaStream): void {
     stream
       ?.getAudioTracks()
       .forEach((track) => (track.enabled = !this.muted && !this.awaitingProvider));
@@ -440,7 +302,7 @@ export class BrowserDevice implements VoiceDevice {
   rtcConnected(): boolean {
     return this.rtc?.connected() ?? false;
   }
-  private state(): DeviceState {
+  state(): DeviceState {
     return deviceState(this.context, this.stream);
   }
 
