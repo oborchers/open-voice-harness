@@ -50,6 +50,7 @@ export class VoiceTaskResults {
     const { store, sessionId } = this.options;
     this.generation = store.session(sessionId).providerGen;
     this.unsubscribe ??= store.subscribe((event) => this.observe(event));
+    store.voice.useResultOffer(() => this.offer());
     this.offer();
   }
   /** Retry what a rejected or lost injection left over, at the next provider event. */
@@ -59,6 +60,7 @@ export class VoiceTaskResults {
   close(): void {
     this.unsubscribe?.();
     this.unsubscribe = undefined;
+    this.options.store.voice.useResultOffer(undefined);
   }
   private observe(event: Event): void {
     if (event.sessionId !== this.options.sessionId || event.type !== 'conversation.transcript')
@@ -73,7 +75,10 @@ export class VoiceTaskResults {
     });
   }
   private unsent(): Outcome[] {
-    return this.known.filter(({ callId }) => this.given.get(callId) !== this.generation);
+    const { voice } = this.options.store;
+    return this.known.filter(
+      ({ callId }) => this.given.get(callId) !== this.generation && !voice.resultWasSpoken(callId),
+    );
   }
   /** Add the outcomes written since the last look, for the call that is running now. */
   private scan(): void {
@@ -96,6 +101,7 @@ export class VoiceTaskResults {
   private offer(): void {
     const { store, sessionId, live } = this.options;
     if (live.capabilities.contextInjection === 'unsupported') return;
+    this.generation = store.session(sessionId).providerGen;
     this.scan();
     for (const { callId, source, entry } of this.unsent()) {
       const envelope = storedExternalEnvelope({
@@ -118,6 +124,7 @@ export class VoiceTaskResults {
       });
       if (!accepted) return;
       this.given.set(callId, this.generation);
+      store.voice.resultInContext(callId, this.generation);
     }
   }
 }

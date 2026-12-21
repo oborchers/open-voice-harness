@@ -56,7 +56,13 @@ export interface MessageStorePort extends MessageRelevancePort {
   ): boolean;
   voice: Pick<
     VoiceState,
-    'deliveryGeneration' | 'messageGeneration' | 'callGeneration' | 'transcriptStart'
+    | 'deliveryGeneration'
+    | 'messageGeneration'
+    | 'callGeneration'
+    | 'transcriptStart'
+    | 'holdsResult'
+    | 'markResultSpoken'
+    | 'offerResults'
   >;
   modelHistory: Pick<ModelHistory, 'sourceReference' | 'quoteMessage'>;
 }

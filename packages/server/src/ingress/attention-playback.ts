@@ -2,7 +2,6 @@ import type { Store } from '@ovh/core';
 import { externalEnvelope, profileText } from '@ovh/core';
 import type {
   AttentionSignal,
-  Scheduler,
   RuntimeConfig,
   SessionId,
   AttentionItem,
@@ -11,8 +10,7 @@ import type {
   PlaybackProgress,
 } from '@ovh/core/contracts';
 
-/** A handed-off item that gets no playback evidence for this long ends as uncertain. */
-const evidenceTimeoutMs = 20000;
+const failedResponses = ['failed', 'cancelled', 'incomplete'];
 
 /** Correlate all append acknowledgements with one durable delivery attempt. */
 export class AttentionPlayback {
@@ -20,16 +18,16 @@ export class AttentionPlayback {
   private readonly scheduled = new Map<string, string[]>();
   private readonly unread = new Map<string, { attempts: string[]; speech: number }>();
   private speech = 0;
+  private answered = false;
+  // Responses seen so far, and the first new one after the handoff: the answer to this item.
+  private readonly seen = new Set<string>();
+  private answerId: string | undefined;
   private lastSpeechAt: number | undefined;
   private pendingStop: string[] | undefined;
-  private expiry: (() => void) | undefined;
   constructor(
     private readonly options: {
       attention: AttentionSignal;
       live: LiveAdapter;
-      scheduler?: Scheduler | undefined;
-      /** True while output is audible. The evidence wait never ends during playback. */
-      playing?: (() => boolean) | undefined;
       now?: () => number;
       noticeInstructions?: string | undefined;
     },
@@ -39,6 +37,8 @@ export class AttentionPlayback {
       item = o.attention.take?.(priority);
     if (!item) return false;
     const others = item.additionalAttemptIds ?? [];
+    this.answered = false;
+    this.answerId = undefined;
     if (o.live.capabilities.contextInjection === 'unacknowledged')
       this.scheduled.set(item.envelope.id, [item.attemptId, ...others]);
     else {
@@ -59,26 +59,7 @@ export class AttentionPlayback {
       for (const id of [item.attemptId, ...others])
         o.attention.settle?.(id, { outcome: 'uncertain' });
     }
-    this.arm();
     return true;
-  }
-  /**
-   * One handed-off item blocks every later delivery until it settles. A lost acknowledgement, a
-   * rejected command or a model that stays silent must not hold the queue for the whole call.
-   */
-  private arm(): void {
-    const { scheduler, playing } = this.options;
-    if (!scheduler || !this.current) return;
-    this.expiry?.();
-    this.expiry = scheduler.after(evidenceTimeoutMs, () => {
-      this.expiry = undefined;
-      if (playing?.()) this.arm();
-      else this.ended();
-    });
-  }
-  private disarm(): void {
-    this.expiry?.();
-    this.expiry = undefined;
   }
   private admission({ envelope, isCurrent }: AttentionItem): (() => boolean) | undefined {
     if (!isCurrent) return;
@@ -105,13 +86,13 @@ export class AttentionPlayback {
     )
       this.ended();
     if (event.type === 'closed') this.disconnected();
+    if (this.answerFailed(event)) this.release();
     if (!this.current) return;
     if (
       event.type === 'deliveryEvidence' &&
       event.attemptId === this.current.id &&
       !this.current.others.length
     ) {
-      this.disarm();
       this.settle({ outcome: 'attributed', evidence: event.evidence });
     }
   }
@@ -123,7 +104,6 @@ export class AttentionPlayback {
       const [first, ...others] = attempts;
       if (first && event.mode === 'spoken') {
         this.current = { id: first, others, pending: undefined };
-        this.arm();
       }
       for (const attempt of attempts)
         this.options.attention.settle?.(attempt, { outcome: 'transportAccepted' });
@@ -145,7 +125,7 @@ export class AttentionPlayback {
   private observeSpeech(event: LiveEvent): void {
     if (event.type === 'outputEnded') this.lastSpeechAt = undefined;
     if (!isSpeech(event)) return;
-    this.arm();
+    this.answered = true;
     const now = this.options.now?.() ?? Date.now();
     // GPT-Live has no speech-end event. Match its existing one-second quiet
     // boundary, measured from the last fragment, never from the injection.
@@ -159,30 +139,62 @@ export class AttentionPlayback {
     }
   }
   receipt(progress: PlaybackProgress): void {
-    // Playback is evidenced. Its end is decided by the playback itself, not by this wait.
-    this.disarm();
     this.settle({ outcome: 'played', progress });
   }
-  ended(): void {
-    this.disarm();
-    const current = this.current;
-    this.current = undefined;
-    if (current)
-      for (const id of [current.id, ...current.others])
-        this.options.attention.settle?.(id, { outcome: 'uncertain' });
-  }
-  disconnected(preserveRead = false): void {
-    if (!preserveRead) {
-      this.unread.clear();
-      this.lastSpeechAt = undefined;
+  /**
+   * A rejected command, or a failed or cancelled answer, ends the handoff at once. A late
+   * status of an earlier response, such as the one the user just interrupted, does not.
+   */
+  private answerFailed(event: LiveEvent): boolean {
+    if (event.type === 'error') return !event.injectionId;
+    if (event.type !== 'providerEvent') return false;
+    const id = event.responseId;
+    if (id) {
+      if (this.open && this.answerId === undefined && !this.seen.has(id)) this.answerId = id;
+      this.seen.add(id);
     }
+    return failedResponses.includes(event.status ?? '') && (!id || id === this.answerId);
+  }
+  /** True while a handed-off item has not ended or is still waiting for its transport. */
+  get open(): boolean {
+    return this.current !== undefined || this.scheduled.size > 0;
+  }
+  /**
+   * Called on every idle tick. The queue is held from the handoff until the provider's answer
+   * has run, and the pause after it frees the queue; no timer. An item that was never sent has
+   * no answer to wait for.
+   */
+  idle(working: boolean, atPause: () => boolean): void {
+    if (!this.open) return;
+    if (working) this.answered = true;
+    else if ((this.current === undefined || this.answered) && atPause()) this.release();
+  }
+  /** End the open item and any item that never got sent. */
+  release(): void {
     const pending = [...this.scheduled.values()].flat();
     this.scheduled.clear();
     for (const id of pending) this.options.attention.settle?.(id, { outcome: 'uncertain' });
     this.ended();
   }
+  /** The output of the handed-off item is over. An item that was never settled ends as uncertain. */
+  ended(): void {
+    const current = this.current;
+    this.current = undefined;
+    this.answered = false;
+    this.answerId = undefined;
+    if (current)
+      for (const id of [current.id, ...current.others])
+        this.options.attention.settle?.(id, { outcome: 'uncertain' });
+  }
+  disconnected(preserveRead = false): void {
+    this.seen.clear();
+    if (!preserveRead) {
+      this.unread.clear();
+      this.lastSpeechAt = undefined;
+    }
+    this.release();
+  }
   interrupt(reason?: 'speech' | 'manual' | 'device'): void {
-    this.disarm();
     const current = this.current;
     this.current = undefined;
     this.pendingStop = reason === 'speech' && current ? [current.id, ...current.others] : undefined;

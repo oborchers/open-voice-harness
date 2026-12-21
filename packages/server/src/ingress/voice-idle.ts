@@ -67,8 +67,6 @@ export class VoiceIdle {
           attention: options.attention,
           live: options.live,
           now: () => options.store.voice.now(),
-          scheduler: options.scheduler,
-          playing: () => this.outputPlaying || this.devicePlaying,
           noticeInstructions: options.profile.strings['task_notice'],
         })
       : undefined;
@@ -137,6 +135,9 @@ export class VoiceIdle {
     const o = this.options,
       state = o.state();
     if (!state.started && !state.away) return;
+    this.delivery?.idle(this.outputPlaying || this.options.live.immediateWork === true, () =>
+      this.atPause(state.away),
+    );
     this.deliverAtPause(state.away);
     if (!state.ready || this.power === 'closed' || this.power === 'waking') return;
     if (this.atPause(state.away)) o.pause?.();

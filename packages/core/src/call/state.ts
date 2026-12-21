@@ -27,6 +27,9 @@ export class VoiceState {
   // Presence belongs to a running relay. A restart can leave a durable session marked live.
   private readonly attachedSince = new Map<SessionId, string>();
   private readonly sound = new Map<SessionId, { off: boolean; until: number | undefined }>();
+  // Task results by call ID: the provider connection whose silent context holds one, or spoken.
+  private readonly resultsInContext = new Map<string, number>();
+  private resultOffer: (() => void) | undefined;
 
   constructor(
     private readonly db: DatabasePort,
@@ -51,6 +54,27 @@ export class VoiceState {
     return (
       state !== undefined && (state.off || (state.until !== undefined && state.until >= since))
     );
+  }
+  /** The silent context of provider connection `providerGen` now holds this Task result. */
+  resultInContext(callId: string, providerGen: number): void {
+    this.resultsInContext.set(callId, providerGen);
+  }
+  holdsResult(callId: string, providerGen: number): boolean {
+    return this.resultsInContext.get(callId) === providerGen;
+  }
+  /** The full text of this Task result goes to the model with its announcement. */
+  markResultSpoken(callId: string): void {
+    this.resultsInContext.set(callId, -1);
+  }
+  resultWasSpoken(callId: string): boolean {
+    return this.resultsInContext.get(callId) === -1;
+  }
+  /** The silent context path lets the announcement ask it to place a result first. */
+  useResultOffer(offer: (() => void) | undefined): void {
+    this.resultOffer = offer;
+  }
+  offerResults(): void {
+    this.resultOffer?.();
   }
   attached(id: SessionId): void {
     if (!this.attachedSince.has(id)) this.attachedSince.set(id, this.clock.now());
@@ -128,6 +152,7 @@ export class VoiceState {
     return { sequence, time: this.clock.now() };
   }
   endCall(id: SessionId): void {
+    this.resultsInContext.clear();
     const data = this.read(id);
     data.token = '';
     data.lastCallEnd = this.transcriptBoundary(id);

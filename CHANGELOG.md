@@ -5,9 +5,15 @@
 A result from a task that you started in the running call now reaches the voice model at once, and a silent model can no longer hold back every later message.
 
 - The model does not have to poll for a status. When a task such as `ask_chief` finishes, its full text enters the model's context straight away as a tool result. The model speaks it at the next fitting moment without being asked.
+- The result takes one path into the call. The announcement now carries only a short hint that a reply has arrived, not the text a second time, while the silent context holds the result. Without that context, after hangup, and for tasks from earlier calls, it speaks the full text as before.
 - `mcp_tasks` with a call ID now also returns the result text, cut at a limit with a pointer to the rest. It is the fallback when the text is not in the context.
-- A message that the provider accepted but that never got any playback evidence ended as pending for the rest of the call and blocked all later messages. It now ends as uncertain after 20 seconds of silence, and the queue moves on.
+- A message that the provider accepted but that never got any playback evidence ended as pending for the rest of the call and blocked all later messages. Now a message holds the queue from its handoff until the model has begun its answer and a pause follows. The pause ends it as uncertain and the queue moves on, with no fixed deadline.
 - Results after hangup or from another conversation behave as before.
+
+### Breaking changes
+
+- The fixed 20-second deadline for a handed-off message without playback evidence is gone, with no replacement setting. The message holds the queue until the model's answer has run and a pause follows. A rejected provider command, or a response that fails or is cancelled, ends it at once. A model that stays silent without an error is freed by the user's next speech, hangup or a closed connection.
+- While the silent context holds a task result, the announcement no longer repeats the text. A client that reads the announcement text of such a result sees a short hint. The full text is in the tool result, `mcp_tasks` and the transcript.
 
 ### Fixed
 

@@ -3,7 +3,6 @@ import { effectiveConfig } from '@ovh/core';
 import type { ExternalEnvelope, ProfileText } from '@ovh/core/contracts';
 import { parseId } from '@ovh/core/contracts';
 import { FakeLive } from '@ovh/live';
-import { AttentionPlayback } from '../../packages/server/src/ingress/attention-playback';
 import { VoiceRefresh } from '../../packages/server/src/ingress/voice-refresh';
 import { VoiceTaskResults } from '../../packages/server/src/ingress/voice-task-results';
 import { messagesFixture } from './messages-fixture';
@@ -247,119 +246,5 @@ test('the refresh of a call starts and stops the outcome delivery', async () => 
     ).toEqual([]);
   } finally {
     f.done();
-  }
-});
-
-function evidence() {
-  const f = messagesFixture();
-  const live = new FakeLive();
-  live.inject = () => true;
-  let playing = false;
-  const playback = new AttentionPlayback({
-    attention: f.attention,
-    live,
-    scheduler: f.scheduler,
-    playing: () => playing,
-    now: () => Date.parse(f.clock.now()),
-  });
-  const message = (text: string) => {
-    f.messages.toolResult('sessions', {
-      id: `call_0000000000000000000000000${text.length}`,
-      source: 'mcp:sessions/ask_session',
-      kind: 'tool_result',
-      time: f.clock.now(),
-      text,
-    } as never);
-  };
-  return {
-    ...f,
-    playback,
-    message,
-    setPlaying(value: boolean) {
-      playing = value;
-    },
-    states: () => f.store.pendingDelivery(f.sessionId).map(({ state }) => state),
-  };
-}
-
-test('a handed-off message without playback evidence settles as uncertain after 20 seconds', () => {
-  const f = evidence();
-  try {
-    f.message('first');
-    f.playback.inject('pause');
-    expect(f.states()).toEqual(['pending']);
-    expect(f.delivery.take('pause')).toBeUndefined();
-    f.time.advance(19999);
-    expect(f.states()).toEqual(['pending']);
-    f.time.advance(1);
-    expect(f.states()).toEqual([]);
-    f.message('second');
-    expect(f.delivery.take('pause')).toBeDefined();
-  } finally {
-    f.playback.disconnected();
-    f.close();
-  }
-});
-
-test('speech and audible output keep the evidence wait open', () => {
-  const f = evidence();
-  try {
-    f.message('first');
-    f.playback.inject('pause');
-    f.time.advance(15000);
-    f.playback.event({ type: 'transcript', providerGen: 0, role: 'assistant', text: 'Sure.' });
-    f.time.advance(15000);
-    expect(f.states()).toEqual(['pending']);
-    f.setPlaying(true);
-    f.time.advance(20000);
-    expect(f.states()).toEqual(['pending']);
-    f.setPlaying(false);
-    f.time.advance(20000);
-    expect(f.states()).toEqual([]);
-  } finally {
-    f.playback.disconnected();
-    f.close();
-  }
-});
-
-test('a playback receipt ends the evidence wait, because playback decides its own end', () => {
-  const f = evidence();
-  try {
-    f.message('first');
-    f.playback.inject('pause');
-    f.playback.receipt({
-      clientGen: 0,
-      providerGen: 0,
-      playbackEpoch: 0,
-      segment: 0,
-      received: 100,
-      rendered: 100,
-      discarded: 0,
-      missing: 0,
-      concealed: 0,
-      state: 'running',
-      status: 'uncertain',
-    } as never);
-    f.time.advance(60000);
-    expect(f.states()).toEqual(['pending']);
-    expect(f.time.pending).toBe(0);
-  } finally {
-    f.playback.disconnected();
-    f.close();
-  }
-});
-
-test('an interruption or a disconnect ends the evidence wait without leaving a timer', () => {
-  const f = evidence();
-  try {
-    f.message('first');
-    f.playback.inject('pause');
-    f.playback.interrupt('manual');
-    f.message('second');
-    f.playback.inject('pause');
-    f.playback.disconnected();
-    expect(f.time.pending).toBe(0);
-  } finally {
-    f.close();
   }
 });

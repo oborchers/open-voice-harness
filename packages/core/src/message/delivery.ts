@@ -40,6 +40,7 @@ export class MessageDelivery implements AttentionDelivery {
     if (!claimed) return;
     const { view, batch, attempts } = claimed;
     const time = clock.now();
+    const text = this.spokenText(view);
     const envelope = externalEnvelope(store, sessionId, {
       id: attempts[0]!,
       source: view.details.sender,
@@ -64,12 +65,7 @@ export class MessageDelivery implements AttentionDelivery {
                 },
           )
         : JSON.stringify({
-            ...store.modelHistory.quoteMessage(
-              view.message.id,
-              view.details.text,
-              view.details,
-              view.validity,
-            ),
+            ...store.modelHistory.quoteMessage(view.message.id, text, view.details, view.validity),
             options: view.details.options ?? [],
             requestId: requestId(view) ?? null,
           }),
@@ -83,6 +79,22 @@ export class MessageDelivery implements AttentionDelivery {
         isCurrent: () => this.messages.get(view.message.id).validity === 'current',
       }),
     };
+  }
+  /**
+   * One result path: a Task result that the model already holds in its silent context is only
+   * pointed to. Without that context, whether unsupported or never accepted, the full text speaks.
+   */
+  private spokenText(view: MessageView): string {
+    const { store, sessionId } = this.messages.ports;
+    const origin = view.details.originId;
+    if (!origin?.startsWith('call_')) return view.details.text;
+    // A result that was just written may not have reached the silent context yet.
+    store.voice.offerResults();
+    if (!store.voice.holdsResult(origin, store.session(sessionId).providerGen)) {
+      store.voice.markResultSpoken(origin);
+      return view.details.text;
+    }
+    return `A reply from ${view.details.sender} has arrived. It is already in your context.`;
   }
   private claim(priority: 'now' | 'pause' | 'silent') {
     const { store, sessionId } = this.messages.ports;
