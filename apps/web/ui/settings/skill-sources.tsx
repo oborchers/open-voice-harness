@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   NativeSkillSource,
   SkillSettings,
@@ -7,7 +8,9 @@ import type {
 } from '@ovh/core/contracts';
 import { ApiError, type Api } from '../../platform/api';
 import { Button } from '../button';
-import { LoadResult, useLoaded } from './loaded';
+import { LoadResult } from './loaded';
+import { useDraft } from '../settings-draft';
+import { saveSetting, settingsQueries } from '../settings-queries';
 import { nativeLabels, SkillCatalog, SkillRoots } from './skill-catalog';
 
 const nativeSources = Object.keys(nativeLabels) as NativeSkillSource[];
@@ -174,6 +177,17 @@ function NativeSources({
   );
 }
 
+/** Whether this scope holds a choice, and whether another scope outranks it. */
+function precedence(scope: Scope, choices: SkillSourceSelection, effective: SkillSourceSelection) {
+  const origin = `${scope}-settings`;
+  return {
+    overridden: choices.skill_sources.origin === origin || choices.skill_paths.origin === origin,
+    hidden:
+      choices.skill_sources.origin !== effective.skill_sources.origin ||
+      choices.skill_paths.origin !== effective.skill_paths.origin,
+  };
+}
+
 function SelectionEditor({
   scope,
   choices,
@@ -189,15 +203,12 @@ function SelectionEditor({
   busy: boolean;
   save: Save;
 }) {
-  const [draft, setDraft] = useState<Draft>({});
-  const native = draft.skill_sources ?? choices.skill_sources.value;
-  const paths = draft.skill_paths ?? choices.skill_paths.value;
-  const origin = `${scope}-settings`;
-  const overridden =
-    choices.skill_sources.origin === origin || choices.skill_paths.origin === origin;
-  const hidden =
-    choices.skill_sources.origin !== effective.skill_sources.origin ||
-    choices.skill_paths.origin !== effective.skill_paths.origin;
+  const draft = useDraft({
+    skill_sources: choices.skill_sources.value,
+    skill_paths: choices.skill_paths.value,
+  });
+  const { skill_sources: native, skill_paths: paths } = draft.value;
+  const { overridden, hidden } = precedence(scope, choices, effective);
   const nativeChanged =
     native.length !== choices.skill_sources.value.length ||
     native.some((source) => !choices.skill_sources.value.includes(source));
@@ -205,7 +216,7 @@ function SelectionEditor({
   const changed = nativeChanged || pathsChanged;
   const submit = async (input: Draft) => {
     if (busy) return;
-    if (await save({ scope, ...input })) setDraft({});
+    if (await save({ scope, ...input })) draft.reset();
   };
   return (
     <div className="space-y-3">
@@ -217,11 +228,11 @@ function SelectionEditor({
       <fieldset disabled={busy} className="min-w-0 space-y-3">
         <NativeSources
           native={native}
-          change={(skill_sources) => setDraft({ ...draft, skill_sources })}
+          change={(skill_sources) => draft.change({ skill_sources })}
         />
         <AdditionalDirectories
           paths={paths}
-          change={(skill_paths) => setDraft({ ...draft, skill_paths })}
+          change={(skill_paths) => draft.change({ skill_paths })}
         />
       </fieldset>
       <div className="flex flex-wrap gap-2">
@@ -329,16 +340,10 @@ function SkillFeedback({ feedback }: { feedback: Feedback }) {
   );
 }
 
-export function SkillSources({
-  api,
-  calling,
-  signIn,
-}: {
-  api: Api;
-  calling: boolean;
-  signIn: string;
-}) {
-  const state = useLoaded(() => api.skillSettings(), true, String(calling));
+export function SkillSources({ api, signIn }: { api: Api; signIn: string }) {
+  const client = useQueryClient();
+  const query = settingsQueries.skills(api);
+  const state = useQuery(query);
   const [feedback, setFeedback] = useState<Feedback>({ status: 'idle' });
   const busy = feedback.status === 'busy';
   const saveFeedback = feedback.status !== 'idle' && feedback.action === 'save';
@@ -352,7 +357,9 @@ export function SkillSources({
       message: input ? 'Saving skill sources…' : 'Reloading skills…',
     });
     try {
-      state.replace(input ? await api.saveSkillSettings(input) : await api.reloadSkills());
+      await saveSetting(client, query, () =>
+        input ? api.saveSkillSettings(input) : api.reloadSkills(),
+      );
       setFeedback({
         action,
         status: 'done',

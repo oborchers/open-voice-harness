@@ -368,11 +368,14 @@ test('setup progress survives a new tab and can resume progress from an older cl
   expect(unavailable.readSetupProgress()).toBeUndefined();
   unavailable.writeSetupProgress('call');
 });
-test('only a selection change passes from another session', async () => {
+test('only folder-wide changes pass from another session', async () => {
   const frame = (seq: number, sessionId: string, type: string) =>
     `data: ${JSON.stringify({ seq, sessionId, type })}\n\n`;
   const seen: string[] = [];
-  const body = frame(1, 'other', 'record.changed') + frame(2, 'other', 'conversation.selected');
+  const body =
+    frame(1, 'other', 'record.changed') +
+    frame(2, 'other', 'conversation.selected') +
+    frame(3, 'other', 'config.changed');
   const stop = connectEvents(
     { snapshot() {}, reload() {}, event: (event) => seen.push(event.type) },
     {
@@ -387,7 +390,7 @@ test('only a selection change passes from another session', async () => {
   );
   await Bun.sleep(5);
   stop();
-  expect(seen).toEqual(['conversation.selected']);
+  expect(seen).toEqual(['conversation.selected', 'config.changed']);
 });
 
 test('settings API uses server routes and same-origin mutations', async () => {

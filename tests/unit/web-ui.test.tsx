@@ -1312,8 +1312,10 @@ test('automatic approval is always marked', async () => {
   expect(page()).toContain('Auto-approve');
   const changed = (mode: string) =>
     ({ type: 'approvals.mode_changed', sessionId: session(1), data: { mode } }) as never;
+  app.mode = 'ask';
   await push(() => app.events().event(changed('ask')));
   expect(page()).not.toContain('Auto-approve');
+  app.mode = 'auto';
   await push(() => app.events().event(changed('auto')));
   expect(page()).toContain('Auto-approve');
 });
@@ -3259,7 +3261,7 @@ test.each([false, true])(
   },
 );
 
-test('the call picker polls briefly, reads provider status again after reconnect and displays rejection details', async () => {
+test('the call picker follows the provider status from its event and after a reconnect, without polling', async () => {
   const app = fakes();
   const f = reasoningFixture(app);
   const change = {
@@ -3279,11 +3281,16 @@ test('the call picker polls briefly, reads provider status again after reconnect
   expect(page()).toContain('Switching…');
   await click('Model and reasoning');
   expect(page()).toContain('Applies to the next answer');
+  let seq = 500;
+  const announce = () =>
+    push(() => app.events().event({ ...record({}), type: 'config.changed', seq: seq++ }));
   f.fail(true);
-  await push(() => app.env.tick());
+  await announce();
+  // A failed read keeps what is shown.
+  expect(page()).toContain('Switching…');
   f.fail(false);
   f.set({ ...change, status: 'applied' });
-  await push(() => app.env.tick());
+  await announce();
   expect(page()).not.toContain('Switching…');
   expect(get('Model and reasoning').textContent).toContain('Call · GPT-6.1 Terra · High');
   f.set({
@@ -3292,21 +3299,17 @@ test('the call picker polls briefly, reads provider status again after reconnect
     message: 'Fixture rejected the model.',
     previousModel: 'gpt-6-luna',
   });
-  await push(() => app.env.tick());
+  await announce();
   expect(page()).toContain('OpenAI rejected the change: Fixture rejected the model.');
   expect(page()).toContain('This call keeps GPT-6 Luna.');
   f.set({ ...change, status: 'rejected', message: 'Fixture validation failed.' });
-  await push(() => app.status('reconnecting', 'reconnecting'));
-  await push(() => app.status('ready', 'active'));
+  await push(() => app.events().reconnected?.());
   expect(page()).toContain('The current reasoning model is unconfirmed.');
   f.set({ ...change, status: 'next-call' });
-  await push(() => app.status('reconnecting', 'reconnecting'));
-  await push(() => app.status('ready', 'active'));
+  await push(() => app.events().reconnected?.());
   expect(page()).toContain('The saved setting applies from the next call.');
   f.set({ ...change, status: 'pending' });
-  await push(() => app.status('reconnecting', 'reconnecting'));
-  await push(() => app.status('ready', 'active'));
-  for (let i = 0; i < 15; i++) await push(() => app.env.tick());
+  await push(() => app.events().reconnected?.());
   const reads = f.reads();
   await push(() => app.env.tick());
   expect(f.reads()).toBe(reads);
@@ -5063,6 +5066,13 @@ function connectionInput(name: string) {
   return document.querySelector<HTMLInputElement>(`form input[name="${name}"]`)!;
 }
 
+/** Types into a field as a browser does, with the event the form listens to. */
+function fillConnection(name: string, value: string) {
+  const field = connectionInput(name);
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, value);
+  field.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
 function connectionAuth(value: string) {
   const select = document.querySelector<HTMLSelectElement>('select[name="authentication"]')!;
   return push(() => {
@@ -5114,10 +5124,10 @@ test('MCP connection forms preserve input and focus, and verify the displayed re
   await render(app);
   await click('Add connection');
   expect(document.activeElement).toBe(connectionInput('server'));
-  connectionInput('server').value = 'fixture';
-  connectionInput('url').value = target;
+  await push(() => fillConnection('server', 'fixture'));
+  await push(() => fillConnection('url', target));
   await connectionAuth('bearer');
-  connectionInput('environment').value = 'MCP_TOKEN';
+  await push(() => fillConnection('environment', 'MCP_TOKEN'));
   await click('Save connection');
   expect(page()).toContain('Enter a valid server address.');
   expect(connectionInput('environment').value).toBe('MCP_TOKEN');
@@ -5133,7 +5143,7 @@ test('MCP connection forms preserve input and focus, and verify the displayed re
   await click('Cancel');
   expect(document.activeElement).toBe(get('Edit fixture'));
   await click('Edit fixture');
-  connectionInput('url').value = next;
+  await push(() => fillConnection('url', next));
   await connectionAuth('oauth');
   await click('Save connection');
   expect(saved).toHaveBeenLastCalledWith({ server: 'fixture', url: next, oauth: true });
@@ -6346,6 +6356,8 @@ for (const explicit of [false, true]) {
         roles.dispatcher = { ...roles.dispatcher!, model, overrides: { model } };
         f.initial.typedInput!.model = model;
       }
+      // The server announces the saved change to every page, this one included.
+      app.events().event({ ...record({}), type: 'config.changed', seq: 900 });
       return save(input);
     };
     await render(app);

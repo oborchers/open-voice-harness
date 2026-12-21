@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { endNotice, inCall } from '../state/call';
 import { conversationFilename, conversationMarkdown } from '../state/conversation-markdown';
 import type { Phase } from '../state/call';
@@ -22,6 +22,7 @@ import { conversationPath } from '../platform/paths';
 import type { Ports } from './hooks';
 import { ApiError } from '../platform/api';
 import { useConversationTextChoice } from './conversation-text-choice';
+import { settingsQueries } from './settings-queries';
 import { useTypedStatus } from './use-typed-status';
 import type { Deliver } from './use-draft';
 import { draftStore } from '../platform/draft-store';
@@ -43,6 +44,10 @@ export function useWorkspace(ports: Ports) {
   const listed = conversations.items?.find(({ id }) => id === viewed);
   const opened = useConversation(ports.api, viewed, !signInRequired, listed);
   const textChoice = useConversationTextChoice(ports.api, viewed);
+  const approval = useQuery({
+    ...settingsQueries.approvalMode(ports.api),
+    enabled: !signInRequired,
+  });
   useEffect(() => {
     if (state.status === 'conversation_changed') refresh();
   }, [state.status, refresh]);
@@ -79,7 +84,7 @@ export function useWorkspace(ports: Ports) {
     ...windowView,
     live: session.conversationId,
     folder: session.folder,
-    autoApprove: session.approvalMode === 'auto',
+    autoApprove: approval.data === 'auto',
     notice: notice ?? endNotice(state),
     title: location.unavailable ? '' : title,
     rename,

@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import type { ModelRoleOverrides, ModelRoleSettings } from '@ovh/core/contracts';
 import { effortLabel } from './effort-label';
 import { settingSource } from './setting-source';
@@ -25,12 +24,4 @@ export function modelSource(origin: string) {
 
 export function effortDefault(effort: string | undefined) {
   return effort ? `Provider default (${effortLabel(effort)})` : 'Provider default';
-}
-
-export function useDraft<T>(saved: T, revision: string) {
-  const [draft, setDraft] = useState<{ value: T; revision: string }>();
-  return [
-    draft?.revision === revision ? draft.value : saved,
-    (value: T) => setDraft({ value, revision }),
-  ] as const;
 }

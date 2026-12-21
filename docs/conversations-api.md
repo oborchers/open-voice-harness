@@ -319,6 +319,13 @@ title of a conversation nobody has named. It is recorded with the change, once,
 and not at all when a request changes nothing. A rename, pin, archive or move
 repeated with its `Idempotency-Key` answers with the first result and leaves
 later changes alone. Read the lists again on it.
+A saved setting emits `config.changed`, which the operator stream also
+delivers from other conversations of the folder. It covers the voice settings,
+sounds, call limits, approvals, tools and agents, MCP servers, client tokens,
+API keys and their checks, update checks, reloaded rules and skills, a
+conversation's text choice and the outcome of a reasoning change during a call.
+A write that changes nothing emits nothing. Its `fields` name what changed.
+
 Selection emits
 `conversation.selected`; a fresh snapshot and conversation read
 recover state after an expired event cursor.

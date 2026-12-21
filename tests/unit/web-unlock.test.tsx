@@ -281,6 +281,38 @@ test('a configured search keeps its URL and key reference when saved again', asy
   expect(changes(app).at(-1)).toEqual({ search: { mode: 'hosted' } });
 });
 
+test('a chosen search service and its typed URL survive a change made elsewhere', async () => {
+  const app = fakes();
+  await render(app);
+  await click('Your own search service');
+  const change = async (node: HTMLElement, value: string, type: string) => {
+    await act(async () => {
+      const prototype = Object.getPrototypeOf(node) as object;
+      Object.getOwnPropertyDescriptor(prototype, 'value')!.set!.call(node, value);
+      node.dispatchEvent(new Event(type, { bubbles: true }));
+      await Promise.resolve();
+    });
+    await settle();
+  };
+  const url = () => document.querySelector<HTMLInputElement>('input[name=url]')!;
+  await change(control('Search service'), 'own', 'change');
+  await change(url(), 'http://localhost:8888/', 'input');
+  app.capabilities = {
+    ...app.capabilities,
+    search: { ...app.capabilities.search, mode: 'hosted' },
+  };
+  await act(async () => {
+    app.events().reconnected?.();
+    await Promise.resolve();
+  });
+  await settle();
+  expect(url().value).toBe('http://localhost:8888/');
+  await click('Save search');
+  expect(changes(app).at(-1)).toEqual({
+    search: { mode: 'builtin', provider: 'own', base_url: 'http://localhost:8888/' },
+  });
+});
+
 test('hosted and custom search describe the effective integrations', async () => {
   for (const [mode, text] of [
     ['hosted', 'stays available next to hosted'],

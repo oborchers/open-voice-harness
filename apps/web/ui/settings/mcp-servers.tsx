@@ -1,9 +1,11 @@
 import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import type { McpSettings } from '@ovh/core/contracts';
 import { ApiError, type Api } from '../../platform/api';
 import type { BrowserEnv } from '../../platform/browser';
 import { Button } from '../button';
-import { LoadResult, useLoaded } from './loaded';
+import { LoadResult } from './loaded';
+import { settingsQueries } from '../settings-queries';
 import { McpPermissions } from './mcp-permissions';
 import { type Action, ServerRow } from './mcp-server-row';
 import { AddConnection, McpFeedback } from './mcp-add-connection';
@@ -34,7 +36,7 @@ function Configuration({ settings }: { settings: McpSettings }) {
 export function McpServers({ api, env, signIn, calling }: Props) {
   const [result, setResult] = useState(() => new URLSearchParams(env.route.search()).get('signin'));
   const [busy, setBusy] = useState(false);
-  const state = useLoaded(() => api.mcpSettings(), true, calling ? 'call' : 'idle');
+  const state = useQuery(settingsQueries.mcp(api));
   async function act(action: Action, server: string, reload: () => void) {
     setBusy(true);
     setResult(null);

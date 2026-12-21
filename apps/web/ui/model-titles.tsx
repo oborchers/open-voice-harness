@@ -1,13 +1,8 @@
 import type { ModelRoleSettings } from '@ovh/core/contracts';
 import { Button } from './button';
 import { SettingSelect } from './setting-select';
-import {
-  type TitleChoice,
-  type SaveRoles,
-  titleNames,
-  modelSource,
-  useDraft,
-} from './model-role-shared';
+import { type TitleChoice, type SaveRoles, titleNames, modelSource } from './model-role-shared';
+import { useDraft } from './settings-draft';
 
 export function TitleSettings({
   roles,
@@ -19,7 +14,9 @@ export function TitleSettings({
   save: SaveRoles;
 }) {
   const { titles, dispatcher, summary } = roles;
-  const [draft, setDraft] = useDraft(titles.selected, JSON.stringify(titles));
+  const edited = useDraft({ titles: titles.selected });
+  const draft = edited.value.titles;
+  const setDraft = (titles: TitleChoice) => edited.change({ titles });
   const options = (['off', 'text', 'summary'] as const).map((value) => {
     if (value === 'off') return { value, label: 'Local title (no model)' };
     const connection = value === 'text' ? dispatcher : summary;

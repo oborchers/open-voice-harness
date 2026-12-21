@@ -1,7 +1,7 @@
-import type { CapabilitySearch, CapabilitySettings } from '@ovh/core/contracts';
-import { useState } from 'react';
+import type { CapabilityChange, CapabilitySearch, CapabilitySettings } from '@ovh/core/contracts';
 import type { FormEvent } from 'react';
 import { Button } from './button';
+import { useDraft } from './settings-draft';
 import { field, Section } from './unlock-kit';
 import type { Unlock } from './unlock-kit';
 
@@ -44,12 +44,16 @@ function Option({
 function Provider({
   search,
   id,
+  url,
   pick,
+  type,
   openKeys,
 }: {
   search: CapabilitySearch;
   id: string;
+  url: string;
   pick: (id: string) => void;
+  type: (url: string) => void;
   openKeys: () => void;
 }) {
   const choice = search.choices.find((item) => item.id === id);
@@ -79,7 +83,8 @@ function Provider({
             required
             className={field}
             placeholder="http://localhost:8888/"
-            defaultValue={search.base_url}
+            value={url}
+            onChange={(event) => type(event.currentTarget.value)}
           />
         </label>
       ) : (
@@ -103,6 +108,22 @@ function Provider({
   );
 }
 
+type Search = NonNullable<CapabilityChange['search']>;
+
+/** A saved key stays only with the service it belongs to. */
+function searchChange(
+  search: CapabilitySearch,
+  { mode, provider, url }: { mode: string; provider: string; url: FormDataEntryValue | null },
+): Search {
+  if (mode !== 'builtin') return { mode: mode as 'off' | 'hosted' };
+  return {
+    mode,
+    provider,
+    ...(typeof url === 'string' ? { base_url: url } : {}),
+    ...(provider === search.provider && search.api_key ? { api_key: search.api_key } : {}),
+  };
+}
+
 export function UnlockSearch({
   settings,
   unlock,
@@ -113,25 +134,18 @@ export function UnlockSearch({
   openKeys: () => void;
 }) {
   const { search } = settings;
-  const [mode, setMode] = useState<string>(search.mode);
-  const [provider, pick] = useState(search.provider ?? search.choices[0]!.id);
+  const draft = useDraft({
+    mode: search.mode,
+    provider: search.provider ?? search.choices[0]!.id,
+    url: search.base_url ?? '',
+  });
+  const { mode, provider, url } = draft.value;
+  const setMode = (mode: typeof search.mode) => draft.change({ mode });
   const locked = settings.locked.includes('search');
   const save = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const url = new FormData(event.currentTarget).get('url');
-    unlock.change({
-      search:
-        mode === 'builtin'
-          ? {
-              mode,
-              provider,
-              ...(typeof url === 'string' ? { base_url: url } : {}),
-              ...(provider === search.provider && search.api_key
-                ? { api_key: search.api_key }
-                : {}),
-            }
-          : { mode: mode as 'off' | 'hosted' },
-    });
+    const typed = new FormData(event.currentTarget).get('url');
+    unlock.change({ search: searchChange(search, { mode, provider, url: typed }) });
   };
   return (
     <Section title="Web search" intro="Let the voice look things up. Queries leave this computer.">
@@ -166,7 +180,14 @@ export function UnlockSearch({
             select={setMode}
           />
           {mode === 'builtin' && (
-            <Provider search={search} id={provider} pick={pick} openKeys={openKeys} />
+            <Provider
+              search={search}
+              id={provider}
+              url={url}
+              pick={(provider) => draft.change({ provider })}
+              type={(url) => draft.change({ url })}
+              openKeys={openKeys}
+            />
           )}
           <Button type="submit" size="sm" className="mt-3">
             Save search

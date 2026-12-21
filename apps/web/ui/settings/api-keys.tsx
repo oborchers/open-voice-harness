@@ -3,6 +3,7 @@ import type { ProviderCredential, ProviderCredentialCheck } from '@ovh/core/cont
 import { ApiError, type Api } from '../../platform/api';
 import { Button } from '../button';
 import { Loaded } from './loaded';
+import { settingsQueries } from '../settings-queries';
 
 const statusText: Record<ProviderCredential['status'], string> = {
   no_reference: 'No key reference',
@@ -381,7 +382,7 @@ function KeyList({
 
 export function ApiKeys({ api, signIn = '/auth/login' }: { api: Api; signIn?: string }) {
   return (
-    <Loaded load={() => api.secrets()} signIn={signIn}>
+    <Loaded query={settingsQueries.secrets(api)} signIn={signIn}>
       {(list, update) => <KeyList entries={list.providers ?? []} api={api} update={update} />}
     </Loaded>
   );

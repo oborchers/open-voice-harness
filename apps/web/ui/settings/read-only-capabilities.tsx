@@ -4,6 +4,7 @@ import { ConfigurationSection } from '../effective-configuration';
 import { agentLabel } from '../unlock-agents';
 import { toolLabel } from '../unlock-tools';
 import { Loaded } from './loaded';
+import { settingsQueries } from '../settings-queries';
 
 type Page = 'tools' | 'agents';
 type Capabilities = NonNullable<BrowserEffectiveConfig['capabilities']>;
@@ -38,7 +39,7 @@ export function ReadOnlyCapabilities({
   signIn: string;
 }) {
   return (
-    <Loaded load={() => api.effectiveConfig()} signIn={signIn}>
+    <Loaded query={settingsQueries.effective(api)} signIn={signIn}>
       {({ capabilities }) =>
         !capabilities ? (
           <p role="status" className="text-sm text-muted">

@@ -321,11 +321,7 @@ test('mode and cancellation questions keep their own wording', () => {
     expect([view.detail, view.grant]).toEqual(['', undefined]);
   }
 });
-test('the mode follows its event and only transcript entries after the history are fresh', () => {
-  const changed = { type: 'approvals.mode_changed', data: { mode: 'auto' } } as never;
-  const state = sessionReducer(emptySession, { type: 'event', event: changed });
-  expect(state.approvalMode).toBe('auto');
-  expect(sessionReducer(state, { type: 'mode', mode: 'ask' }).approvalMode).toBe('ask');
+test('only transcript entries after the history are fresh', () => {
   const items = threadItems(
     [entry(1, 1, 'user', 'old')],
     { 1: entry(1, 1, 'user', 'old'), 2: entry(1, 2, 'assistant', 'new') },

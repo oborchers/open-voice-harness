@@ -1,4 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
+import { useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Root } from 'react-dom/client';
 import { httpApi } from '../platform/api';
@@ -48,13 +49,19 @@ export function browserPorts(): Ports {
     subscribe: connectEvents,
   };
 }
+/** One cache of server state for the views inside it. */
+export function ServerState({ children }: { children: ReactNode }) {
+  const [client] = useState(serverState);
+  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+}
+
 export function mountApp(page: Document, ports: Ports = browserPorts()): Root {
   watchInput(page);
   const root = createRoot(page.querySelector('#root')!);
   root.render(
-    <QueryClientProvider client={serverState()}>
+    <ServerState>
       <App ports={ports} />
-    </QueryClientProvider>,
+    </ServerState>,
   );
   return root;
 }

@@ -1036,7 +1036,8 @@ of its conversation). The browser reads the shown inbox again after every new or
 resumed stream, on `inbox.changed` and when the page becomes visible, without
 comparing `inboxVersion`. It reads the conversation lists, folders and the open
 conversation's title the same way, on `conversations.changed` and
-`conversation.title`. It compares `historyVersion` with its last confirmed
+`conversation.title`, and the settings it shows on `config.changed`,
+`approvals.mode_changed` and call events. It compares `historyVersion` with its last confirmed
 value and reads the history again only when they differ. A viewed conversation
 other than the snapshot's has no version and is read once per new snapshot.
 

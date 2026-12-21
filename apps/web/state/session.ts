@@ -22,7 +22,6 @@ export interface SessionState {
   sessionId?: string;
   conversationId?: string;
   folder?: string;
-  approvalMode?: 'ask' | 'auto';
   tasks: Record<string, Task>;
   requests: Record<string, Request>;
   activeVoiceTools: Record<string, ActiveVoiceTool>;
@@ -34,8 +33,7 @@ export interface SessionState {
 export type SessionAction =
   | { type: 'snapshot'; snapshot: Snapshot; recovered?: boolean }
   | { type: 'selection' }
-  | { type: 'event'; event: Event }
-  | { type: 'mode'; mode: 'ask' | 'auto' };
+  | { type: 'event'; event: Event };
 
 export const emptySession: SessionState = {
   snapshots: 0,
@@ -118,8 +116,6 @@ function applyRecord(state: SessionState, data: unknown): SessionState {
 function applyEvent(state: SessionState, event: Event): SessionState {
   if (event.sessionId !== state.sessionId) return state;
   if (event.type === 'record.changed') return applyRecord(state, event.data);
-  if (event.type === 'approvals.mode_changed')
-    return { ...state, approvalMode: fields(event.data)['mode'] === 'auto' ? 'auto' : 'ask' };
   if (event.type === 'conversation.message') {
     const message = event.data as unknown as TypedMessage;
     return { ...state, typed: { ...state.typed, [message.id]: message } };
@@ -151,7 +147,6 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
       snapshots: state.snapshots,
       historyReloads: state.historyReloads,
     };
-  if (action.type === 'mode') return { ...state, approvalMode: action.mode };
   return action.type === 'snapshot'
     ? applySnapshot(state, action.snapshot, action.recovered)
     : applyEvent(state, action.event);

@@ -233,7 +233,6 @@ function LanguageOptions({
     );
   return (
     <LanguageSetting
-      key={settings.value}
       settings={settings}
       disabled={disabled}
       save={(language) => save({ language })}
@@ -293,7 +292,7 @@ function AdapterFields({
                 {fields.map((field) =>
                   field.key === 'model' && field.customChoice ? (
                     <VoiceModel
-                      key={`model:${settings.values['model'] ?? ''}`}
+                      key={field.key}
                       field={field}
                       value={String(settings.values['model'] ?? '')}
                       disabled={disabled}

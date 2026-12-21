@@ -11,8 +11,8 @@ import {
   roleNames,
   modelSource,
   effortDefault,
-  useDraft,
 } from './model-role-shared';
+import { useDraft } from './settings-draft';
 
 export function Connection({
   role,
@@ -32,7 +32,11 @@ export function Connection({
   save: SaveRoles;
 }) {
   const saved = { model: config.model, effort: config.overrides.reasoningEffort ?? inherit };
-  const [draft, setDraft] = useDraft(saved, JSON.stringify(config));
+  const edited = useDraft({ connection: saved });
+  // A model that another change removed from the list cannot stay selected.
+  const listed = ({ model }: Draft) => config.choices.some((choice) => choice.model === model);
+  const draft = listed(edited.value.connection) ? edited.value.connection : saved;
+  const setDraft = (connection: Draft) => edited.change({ connection });
   const choice = config.choices.find(({ model }) => model === draft.model)!;
   const label = roleNames[role];
   const blocked = titles && !choice.titleEligible;

@@ -1,57 +1,46 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ConversationTextModelSettings } from '@ovh/core/contracts';
 import { ApiError, type Api } from '../platform/api';
+import { saveSetting, settingsQueries } from './settings-queries';
 
 /** A pending Home choice stays local until a conversation is prepared. */
 export function useConversationTextChoice(api: Api, viewed: string | undefined) {
+  const client = useQueryClient();
   const [pending, setPending] = useState<string | null>(null);
   const [pendingEffort, setPendingEffort] = useState<string | null>(null);
-  const [stored, setStored] = useState<{ id: string; value: ConversationTextModelSettings }>();
   const [failure, setFailure] = useState<{ id: string | undefined; text: string }>();
   const [busy, setBusy] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-  const revision = useRef(0);
-  const reload = useCallback(() => setAttempt((count) => count + 1), []);
-  const target = useRef(viewed);
-  target.current = viewed;
+  const stored = useQuery({ ...settingsQueries.textModel(api, viewed), enabled: !!viewed });
   useEffect(() => {
     if (!viewed) return;
-    let current = true;
-    const request = ++revision.current;
     setPending(null);
     setPendingEffort(null);
     setFailure(undefined);
-    void api.conversationTextModel(viewed).then(
-      (value) => current && request === revision.current && setStored({ id: viewed, value }),
-      () =>
-        current &&
-        request === revision.current &&
-        setFailure({ id: viewed, text: 'Text choice could not be loaded. Try again.' }),
-    );
-    return () => {
-      current = false;
-    };
-  }, [api, viewed, attempt]);
-  const value = stored?.id === viewed ? stored?.value : undefined;
-  const problem = failure?.id === viewed ? failure?.text : undefined;
+  }, [viewed]);
+  const value = viewed ? stored.data : undefined;
+  const unread = stored.isError && !value;
+  const problem =
+    failure && failure.id === viewed
+      ? failure.text
+      : unread
+        ? 'Text choice could not be loaded. Try again.'
+        : undefined;
   async function save(write: (id: string) => Promise<ConversationTextModelSettings>) {
     const id = viewed;
     if (!id) return;
-    revision.current++;
     setBusy(true);
     setFailure(undefined);
     try {
-      const next = await write(id);
-      if (target.current === id) setStored({ id, value: next });
+      await saveSetting(client, settingsQueries.textModel(api, id), () => write(id));
     } catch (error) {
-      if (target.current === id)
-        setFailure({
-          id,
-          text:
-            error instanceof ApiError && error.reason
-              ? error.reason
-              : 'Text choice could not be saved. Try again.',
-        });
+      setFailure({
+        id,
+        text:
+          error instanceof ApiError && error.reason
+            ? error.reason
+            : 'Text choice could not be saved. Try again.',
+      });
     } finally {
       setBusy(false);
     }
@@ -63,7 +52,10 @@ export function useConversationTextChoice(api: Api, viewed: string | undefined) 
     loading: !!viewed && !value && !problem,
     busy,
     problem,
-    reload,
+    reload: () => {
+      setFailure(undefined);
+      void stored.refetch();
+    },
     /** `supported` lists the efforts of the new model, so a pending effort it lacks is dropped. */
     async choose(model: string | null, supported?: string[]) {
       if (viewed) return save((id) => api.saveConversationTextModel(id, model));

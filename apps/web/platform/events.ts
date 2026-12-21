@@ -14,6 +14,7 @@ const folderWide = new Set([
   'conversation.selected',
   'conversation.title',
   'conversations.changed',
+  'config.changed',
   'inbox.changed',
 ]);
 
