@@ -7,7 +7,7 @@ import type { HomeAuth } from './home';
 import type { Ports } from './hooks';
 import { focusTranscriptItem } from './message';
 import { TasksPanel } from './tasks-panel';
-import { useInboxStatus } from './use-inbox-status';
+import { useInboxStatus } from './inbox-queries';
 import { useConversationFileList } from './conversation-files';
 import type { Workspace } from './workspace';
 import { FilesActivity, InboxActivity, UsageActivity, type Panels } from './workspace-panels';
@@ -174,7 +174,7 @@ export function useAreas({
     more: useRef<HTMLButtonElement>(null),
   };
   const inboxEnabled = Boolean(auth && auth !== 'signed-out' && !ws.signInRequired);
-  const inboxStatus = useInboxStatus(ports, ws.inboxRevision, inboxEnabled);
+  const inboxStatus = useInboxStatus(ports, inboxEnabled);
   const files = useConversationFileList(ws.files.conversation, ws.files.items, ws.files.checked);
   // A window can hide files above it. Only the whole transcript, or a window with no more, is complete.
   const complete = ws.files.whole !== undefined || (!ws.edges.older && !ws.edges.newer);
@@ -229,7 +229,8 @@ export function SideAreas({
   const { buttons, inboxStatus, files, usageId } = side;
   // On a phone the areas open from More, so More takes the focus back.
   const opener = (own: RefObject<HTMLButtonElement | null>) => (panels.narrow ? buttons.more : own);
-  if (panels.area === 'inbox')
+  // Without a sign-in the area closes its reads together with its button.
+  if (panels.area === 'inbox' && side.areas.inbox)
     return (
       <InboxActivity
         {...{ ports, ws, panels, inboxStatus }}

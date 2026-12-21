@@ -1,9 +1,11 @@
 import { httpApi } from '../../apps/web/platform/api';
+import { connectEvents } from '../../apps/web/platform/events';
 import { afterAll, afterEach, expect, test } from 'bun:test';
 import { parseId } from '@ovh/core/contracts';
 import type {
   Conversation,
   InboxNotice,
+  InboxPage,
   InboxQuestion,
   InboxResult,
   InboxStatus,
@@ -74,15 +76,15 @@ async function render(f: Fakes) {
   });
   await settle();
 }
-function button(text: string) {
-  const node = [...document.querySelectorAll('button')].find((item) =>
+function button(text: string, within: ParentNode = document) {
+  const node = [...within.querySelectorAll('button')].find((item) =>
     (item.getAttribute('aria-label') ?? item.textContent).includes(text),
   );
   if (!node) throw new Error(`Missing button: ${text}`);
   return node;
 }
-async function press(text: string) {
-  const target = button(text);
+async function press(text: string, within?: ParentNode) {
+  const target = button(text, within);
   await act(() => {
     target.focus();
     if (target.getAttribute('role') === 'tab')
@@ -840,30 +842,35 @@ test('a confirmed read status shows at once without waiting for the refreshed li
   expect(button('Mark as unread')).toBeDefined();
 });
 
-test('a new event stream reads the inbox again only when its version moved', async () => {
+test('a change between the first status answer and the first snapshot appears', async () => {
+  const app = fakes();
+  let unread = 1;
+  let stream: Parameters<Fakes['ports']['subscribe']>[0] | undefined;
+  app.ports.subscribe = (consumer) => {
+    stream = consumer;
+    return () => {};
+  };
+  app.ports.api.inbox.status = () => Promise.resolve(inboxStatus(unread));
+  await render(app);
+  expect(button('Inbox').getAttribute('aria-label')).toBe('Inbox, 1 unread');
+  unread = 2;
+  await push(() => stream!.snapshot(snapshot(1)));
+  expect(button('Inbox').getAttribute('aria-label')).toBe('Inbox, 2 unread');
+});
+
+test('every new event stream reads the inbox again, whatever its version says', async () => {
   const app = fakes();
   let live: InboxNotice = { ...current, readState: 'unread', readRevision: 0 };
-  let reads = 0;
-  app.ports.api.inbox.list = () => {
-    reads++;
-    return Promise.resolve({ items: [{ ...live }] });
-  };
+  app.ports.api.inbox.list = () => Promise.resolve({ items: [{ ...live }] });
   await render(app);
   await press('Inbox');
   expect(button('Borken').textContent).not.toContain('Moved to');
-  const before = reads;
   live = { ...live, readState: 'read' };
   await push(() => app.events().snapshot(snapshot(1)));
-  expect(reads).toBe(before);
-  expect(button('Borken').textContent).not.toContain('Moved to');
-  await push(() => app.events().snapshot({ ...snapshot(1), inboxVersion: 7 }));
   expect(button('Borken').textContent).toContain('Moved to Read');
-  expect(reads).toBe(before + 1);
-  await push(() => app.events().snapshot({ ...snapshot(1), inboxVersion: 7 }));
-  expect(reads).toBe(before + 1);
 });
 
-test('a snapshot that replaces an expired position reads the inbox even with an unchanged version', async () => {
+test('a snapshot that replaces an expired position reads the inbox again', async () => {
   const app = fakes();
   let live: InboxNotice = { ...current, readState: 'unread', readRevision: 0 };
   let reads = 0;
@@ -880,21 +887,17 @@ test('a snapshot that replaces an expired position reads the inbox even with an 
   expect(button('Borken').textContent).toContain('Moved to Read');
 });
 
-test('an applied inbox change counts as confirmed, so the next snapshot does not read again', async () => {
+test('an inbox change event reads the shown entries again', async () => {
   const app = fakes();
-  let reads = 0;
-  app.ports.api.inbox.list = () => {
-    reads++;
-    return Promise.resolve({ items: [{ ...current }] });
-  };
+  let preview = 'Borken';
+  app.ports.api.inbox.list = () => Promise.resolve({ items: [{ ...current, preview }] });
   await render(app);
   await press('Inbox');
+  preview = 'Aktuell';
   await push(() =>
     app.events().event({ seq: 9, sessionId: session(1), type: 'inbox.changed', data: {} } as never),
   );
-  const before = reads;
-  await push(() => app.events().snapshot({ ...snapshot(1), inboxVersion: 9 }));
-  expect(reads).toBe(before);
+  expect(button('Aktuell')).toBeDefined();
 });
 
 test('a confirmed read status keeps the loaded detail of the row', async () => {
@@ -908,7 +911,7 @@ test('a confirmed read status keeps the loaded detail of the row', async () => {
   app.ports.api.inbox.setRead = (_item, readState) => {
     live = { ...live, readState };
     stalled = true;
-    return Promise.resolve(live);
+    return Promise.resolve({ ...live, validity: 'expired' });
   };
   await render(app);
   await press('Inbox');
@@ -1047,4 +1050,240 @@ test('tab counts disappear when the status can no longer be refreshed', async ()
   expect(document.body.textContent).toContain('Unread count unavailable.');
   expect(() => button('New3')).toThrow();
   expect(button('New')).toBeDefined();
+});
+
+const changedEvent = { seq: 9, sessionId: session(1), type: 'inbox.changed', data: {} } as never;
+
+/** Each request answers with what the server held when it was asked, and only when released. */
+function held<T>(server: () => T) {
+  const waiting: (() => void)[] = [];
+  return {
+    ask: () => {
+      const { promise, resolve } = Promise.withResolvers<T>();
+      const answer = server();
+      waiting.push(() => resolve(answer));
+      return promise;
+    },
+    /** The newest request answers first; every older answer arrives late. */
+    release: () => {
+      for (const answer of waiting.splice(0).reverse()) answer();
+    },
+  };
+}
+
+test('a change during the first load of the count and the list is not lost', async () => {
+  const app = fakes();
+  let unread = 1;
+  let items = [old];
+  const status = held(() => inboxStatus(unread));
+  const list = held<InboxPage>(() => ({ items }));
+  app.ports.api.inbox.status = status.ask;
+  app.ports.api.inbox.list = list.ask;
+  await render(app);
+  await press('Inbox');
+  unread = 2;
+  await push(() => app.events().event(changedEvent));
+  await push(status.release);
+  expect(document.body.textContent).toContain('2 unread');
+  items = [current];
+  await push(() => app.events().event(changedEvent));
+  await push(list.release);
+  await push(status.release);
+  expect(button('Borken')).toBeDefined();
+  expect(document.body.textContent).not.toContain('Berlin');
+});
+
+test('a change during "Load more" is not lost and older pages stay readable', async () => {
+  const app = fakes();
+  const older = Promise.withResolvers<InboxPage>();
+  let preview = 'Borken';
+  let asked = 0;
+  app.ports.api.inbox.list = (_kind, _view, cursor) => {
+    if (!cursor) return Promise.resolve({ items: [{ ...current, preview }], nextCursor: 'next' });
+    return ++asked === 1 ? older.promise : Promise.resolve({ items: [deleted] });
+  };
+  await render(app);
+  await press('Inbox');
+  await press('Load more');
+  preview = 'Aktuell';
+  await push(() => app.events().event(changedEvent));
+  expect(button('Aktuell')).toBeDefined();
+  await push(() => older.resolve({ items: [old] }));
+  expect(document.body.textContent).not.toContain('Berlin');
+  await press('Load more');
+  expect(button('Bremen')).toBeDefined();
+});
+
+test('new content is never marked read before the reader reopens the entry', async () => {
+  const app = fakes();
+  let live: InboxNotice = { ...current, readState: 'unread', readRevision: 0 };
+  let text = 'First text';
+  const written: (number | undefined)[] = [];
+  app.ports.api.inbox.list = () => Promise.resolve({ items: [live] });
+  app.ports.api.inbox.detail = () => Promise.resolve({ item: live, text });
+  app.ports.api.inbox.setRead = (item, readState) => {
+    written.push(item.readRevision);
+    live = { ...live, readState };
+    return Promise.resolve(live);
+  };
+  await render(app);
+  await press('Inbox');
+  await press('Borken');
+  live = { ...live, readState: 'unread', readRevision: 1 };
+  text = 'Second text';
+  await push(() => app.events().reconnected?.());
+  expect(document.body.textContent).toContain('First text');
+  expect(document.body.textContent).not.toContain('Second text');
+  expect(document.body.textContent).toContain('Close and reopen');
+  expect(written).toEqual([0]);
+  await press('Borken');
+  await press('Borken');
+  expect(document.body.textContent).toContain('Second text');
+  expect(written).toEqual([0, 1]);
+});
+
+test.each([401, 403])(
+  'a %i from the event stream drops what was read and stops inbox requests',
+  async (refusal) => {
+    const app = fakes();
+    const stream = Promise.withResolvers<void>();
+    let requests = 0;
+    app.ports.api.inbox.status = () => {
+      requests++;
+      return Promise.resolve(inboxStatus(1));
+    };
+    app.ports.api.inbox.list = () => {
+      requests++;
+      return Promise.resolve({ items: [current] });
+    };
+    app.ports.subscribe = (consumer) =>
+      connectEvents(consumer, {
+        fetch: ((path: string) =>
+          path === '/v1/session'
+            ? Promise.resolve(Response.json(snapshot(1)))
+            : stream.promise.then(() => new Response(null, { status: refusal }))) as typeof fetch,
+        after: () => () => {},
+      });
+    await render(app);
+    await press('Inbox');
+    expect(button('Borken')).toBeDefined();
+    await push(() => stream.resolve());
+    expect(document.body.textContent).toContain('Sign in again to receive updates.');
+    expect(document.body.textContent).not.toContain('Borken');
+    expect(() => button('Inbox')).toThrow();
+    const before = requests;
+    await push(() => app.env.refreshPage());
+    expect(requests).toBe(before);
+  },
+);
+
+/** A second app on the same page. It shares nothing but what the server tells both. */
+async function mountBeside(app: Fakes) {
+  const root = document.body.appendChild(document.createElement('div'));
+  const page = { querySelector: () => root, addEventListener: () => {} } as unknown as Document;
+  await act(() => {
+    const mounted = mountApp(page, app.ports);
+    const previous = unmount;
+    unmount = () => {
+      previous();
+      mounted.unmount();
+    };
+    return Promise.resolve();
+  });
+  await settle();
+  return root;
+}
+
+test('two apps with different answers under the same keys do not mix', async () => {
+  const [first, second] = [fakes(), fakes()];
+  first.ports.api.inbox.status = () => Promise.resolve(inboxStatus(1));
+  first.ports.api.inbox.list = () => Promise.resolve({ items: [current] });
+  second.ports.api.inbox.status = () => Promise.resolve(inboxStatus(2));
+  second.ports.api.inbox.list = () => Promise.resolve({ items: [old] });
+  unmount = () => {};
+  const a = await mountBeside(first);
+  const b = await mountBeside(second);
+  await press('Inbox', a);
+  await press('Inbox', b);
+  expect(a.textContent).toContain('1 unread');
+  expect(a.textContent).toContain('Borken');
+  expect(a.textContent).not.toContain('Berlin');
+  expect(b.textContent).toContain('2 unread');
+  expect(b.textContent).toContain('Berlin');
+  expect(b.textContent).not.toContain('Borken');
+});
+
+test('two apps agree after read, unread, hide, mark all and reconnect', async () => {
+  let store: InboxNotice[] = [
+    { ...current, readState: 'unread', readRevision: 0 },
+    { ...old, readState: 'unread', readRevision: 0 },
+  ];
+  const connect = () => {
+    const app = fakes();
+    app.ports.api.inbox = {
+      status: () => Promise.resolve(statusOf(store)),
+      list: (_kind, view) =>
+        Promise.resolve({ items: store.filter(({ readState }) => readState === view) }),
+      detail: (id) =>
+        Promise.resolve({ item: store.find((item) => item.id === id)!, text: 'Details' }),
+      setRead: (item, readState) => {
+        store = store.map((entry) => (entry.id === item.id ? { ...entry, readState } : entry));
+        return Promise.resolve(store.find((entry) => entry.id === item.id)!);
+      },
+      hide: (id) => {
+        store = store.filter((item) => item.id !== id);
+        return Promise.resolve();
+      },
+      readAll: () => {
+        store = store.map((item) => ({ ...item, readState: 'read' }));
+        return Promise.resolve(statusOf(store));
+      },
+    };
+    return app;
+  };
+  const [first, second] = [connect(), connect()];
+  unmount = () => {};
+  const a = await mountBeside(first);
+  const b = await mountBeside(second);
+  await press('Inbox', a);
+  await press('Inbox', b);
+  /** The server tells both apps about a change. */
+  const told = () =>
+    push(() => {
+      first.events().event(changedEvent);
+      second.events().event(changedEvent);
+    });
+  const agree = async (unread: number, previews: string[]) => {
+    await told();
+    for (const root of [a, b]) {
+      expect(root.textContent).toContain(`${unread} unread`);
+      const shown = [...root.querySelectorAll('ul[aria-label="Inbox items"] > li')];
+      expect(shown).toHaveLength(previews.length);
+      previews.forEach((preview, index) => expect(shown[index]!.textContent).toContain(preview));
+    }
+  };
+  await agree(2, ['Borken', 'Berlin']);
+  await press('Borken', a);
+  await press('Borken', a);
+  await agree(1, ['Berlin']);
+  const inboxOfFirst = () => a.querySelector('aside[aria-label="Inbox"]')!;
+  await press('Read', inboxOfFirst());
+  await press('Borken', a);
+  await press('Mark as unread', a);
+  await press('Borken', a);
+  await press('New', inboxOfFirst());
+  await agree(2, ['Borken', 'Berlin']);
+  await press('Berlin', a);
+  await press('Mark as unread', a);
+  await press('Remove from inbox', a);
+  await agree(1, ['Borken']);
+  await press('Mark all as read', a);
+  await agree(0, []);
+  // A change while the second app had no stream reaches it with the next one.
+  store = store.map((item) => ({ ...item, readState: 'unread' }));
+  await push(() => {
+    first.events().reconnected?.();
+    second.events().reconnected?.();
+  });
+  await agree(1, ['Borken']);
 });

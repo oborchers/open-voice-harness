@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Changed
+
+- The browser inbox reads counts, lists and details from one cache. It reads them again on every new or resumed event stream, so a change made while the page was connecting is no longer missed.
+- A change made in one browser updates an open entry's row in the other. An opened text stays as it is until you reopen the entry.
+
 ## v0.12.0
 
 This release makes the round trip between a call and your agents reliable and much simpler. It removes a lot of machinery and breaks several interfaces on purpose, without a transition period. Read "Before you update" first.

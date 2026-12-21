@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { Button } from './button';
+import { useSetRead } from './inbox-queries';
 import type { InboxAccess } from '../platform/inbox-api';
 import type { InboxItem } from '@ovh/core/contracts';
 
@@ -8,32 +9,21 @@ export function InboxReadPreference({
   displayed,
   current,
   access,
-  changed,
-  confirmed,
+  marked,
 }: {
   displayed: InboxItem;
   current: InboxItem;
   access: InboxAccess;
-  changed: () => void;
-  confirmed: (item: InboxItem) => void;
+  marked: (item: InboxItem) => void;
 }) {
   const attempted = useRef(false);
-  const [state, setState] = useState<'saving' | 'failed'>();
-  const save = async (readState: 'read' | 'unread') => {
-    setState('saving');
-    try {
-      const saved = await access.setRead(displayed, readState);
-      setState(undefined);
-      confirmed(saved);
-      changed();
-    } catch {
-      setState('failed');
-    }
-  };
+  const write = useSetRead(access);
+  const save = (readState: 'read' | 'unread') =>
+    write.mutate({ item: displayed, readState, saved: marked });
   useEffect(() => {
     if (attempted.current) return;
     attempted.current = true;
-    if (displayed.readState !== 'read' && displayed.readRevision !== undefined) void save('read');
+    if (displayed.readState !== 'read' && displayed.readRevision !== undefined) save('read');
   });
   const stale = current.readRevision !== displayed.readRevision;
   return (
@@ -45,19 +35,19 @@ export function InboxReadPreference({
       ) : (
         <Button
           variant="ghost"
-          aria-disabled={state === 'saving'}
+          aria-disabled={write.isPending}
           onClick={() => {
-            if (state !== 'saving') void save(current.readState === 'read' ? 'unread' : 'read');
+            if (!write.isPending) save(current.readState === 'read' ? 'unread' : 'read');
           }}
         >
-          {state === 'saving'
+          {write.isPending
             ? 'Saving read status…'
             : current.readState === 'read'
               ? 'Mark as unread'
               : 'Mark as read'}
         </Button>
       )}
-      {state === 'failed' && (
+      {write.isError && (
         <p role="alert" className="text-sm text-bad">
           Could not save read status. Try again.
         </p>
