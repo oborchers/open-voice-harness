@@ -171,7 +171,7 @@ is opened, reading its ID returns 404.
 Set `profile.conversation_title_model = "text"` to use the configured
 `profile.dispatcher`, or `"summary"` to use the Responses summary connection.
 Models settings can reuse an existing native OpenAI credential for this connection,
-including when automatic summaries are off. Omit the setting or use `"off"` to use the local title. Text
+including when automatic summaries are off. Omit the setting or use `"off"` to use the local title. The model names the topic, so greetings and audio checks need no word list: an empty answer means there is no topic yet and leaves the single attempt open for the next exchange. A failed or unknown request still consumes it. Text
 models need verified input and output token prices and a context window
 before the harness can use them for titles. The title request uses the
 profile language and follows the selected connection's context and output

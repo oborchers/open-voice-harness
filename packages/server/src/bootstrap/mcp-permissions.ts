@@ -1,4 +1,6 @@
-import type { EffectiveConfig, McpToolPermissions } from '@ovh/core/contracts';
+import type { EffectiveConfig, LiveTool, McpToolPermissions } from '@ovh/core/contracts';
+import { agentDefinitions } from '@ovh/agents';
+import { mcpDefinitions } from '@ovh/tools';
 import type { configuration } from './configuration';
 import type { LiveRegistry } from './live-registry';
 
@@ -7,6 +9,14 @@ export function toolSettingsLocked(config: EffectiveConfig): boolean {
   const origin = config.origins['profile.tools.enabled'] ?? '';
   return /^(profile:project|project|command-line)/.test(origin);
 }
+type McpGrant = 'mcp_call' | 'status';
+
+function definitionOf(name: McpGrant): LiveTool | undefined {
+  return name === 'mcp_call'
+    ? mcpDefinitions.mcp_call
+    : agentDefinitions.find((definition) => definition.name === name);
+}
+
 function granted(
   {
     config: {
@@ -17,9 +27,11 @@ function granted(
 ) {
   const enabled = profile.tools?.enabled;
   const resolved = profile.live.adapter && registry.resolveLive(profile).resolved;
-  const voice = (name: string, reads = false): Exclude<McpToolPermissions['call'], 'pending'> => {
+  // Reading follows the tool's declared effect, the rule that also builds the call's catalog.
+  const voice = (name: McpGrant): Exclude<McpToolPermissions['call'], 'pending'> => {
     if (!resolved || !resolved.offerTools) return 'unavailable';
     const client = resolved.needsDispatcher;
+    const reads = definitionOf(name)?.effect === 'read';
     if (client && !reads && resolved.readOnlyTools) return 'unavailable';
     return (enabled?.includes(name) ?? (!client || reads)) ? 'allowed' : 'missing';
   };
@@ -27,7 +39,7 @@ function granted(
     discover:
       (enabled?.includes('mcp_discover') ?? true) ? ('allowed' as const) : ('missing' as const),
     call: voice('mcp_call'),
-    status: voice('status', true),
+    status: voice('status'),
   };
 }
 

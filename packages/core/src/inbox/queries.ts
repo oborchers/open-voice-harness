@@ -143,6 +143,9 @@ export function noticesQuery(
         CASE WHEN ${details('noticeInvalidation.reason')} IS NOT NULL THEN ${details('noticeInvalidation.reason')}
           WHEN r.state IN ('expired','withdrawn','superseded') THEN r.state
           WHEN ${details('callEnded')}=1 OR ${details('expiresAt')}<=?4 THEN 'expired'
+          WHEN EXISTS (SELECT 1 FROM records task WHERE task.id=${details('taskId')}
+            AND task.session_id=r.session_id AND task.kind='task'
+            AND task.state IN ('completed','failed','cancelled')) THEN 'superseded'
           ELSE 'current' END AS validity
       FROM records r ${indexed}
       CROSS JOIN sessions s ON s.id=r.session_id
