@@ -2511,8 +2511,10 @@ silent context of the current provider connection holds it. Without that context
 task from an earlier call, the message speaks the full text as before. A handed-off message holds the queue
 from its handoff until the provider has begun its answer (output or a response in progress)
 and a pause follows. That pause ends it as uncertain, however little playback evidence arrived,
-so later messages are not held. There is no timer. A model that never answers is freed by the
-user's next speech, hangup or a closed connection. Use `mcp_task_cancel` with that ID to request cancellation. Add both tools to an
+so later messages are not held. A rejected provider command (an `error` event) or a response
+that fails, is cancelled or ends incomplete ends the attempt at once as uncertain. There is no
+timer. A model that stays silent without reporting an error is freed by the user's next speech,
+hangup or a closed connection. Use `mcp_task_cancel` with that ID to request cancellation. Add both tools to an
 explicit profile tool allowlist to make them available to voice. For receipt recovery, the owning integration must declare `idempotency_keys` in
 its server configuration. This maps each eligible tool name to its string key
 argument. The declaration guarantees that identical arguments with the same

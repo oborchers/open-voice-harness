@@ -10,6 +10,14 @@ import type {
   PlaybackProgress,
 } from '@ovh/core/contracts';
 
+const failedResponses = ['failed', 'cancelled', 'incomplete'];
+
+/** A rejected command or a failed or cancelled response ends the handoff at once. */
+function answerFailed(event: LiveEvent): boolean {
+  if (event.type === 'error') return !event.injectionId;
+  return event.type === 'providerEvent' && failedResponses.includes(event.status ?? '');
+}
+
 /** Correlate all append acknowledgements with one durable delivery attempt. */
 export class AttentionPlayback {
   private current: { id: string; others: string[]; pending: string | undefined } | undefined;
@@ -80,6 +88,7 @@ export class AttentionPlayback {
     )
       this.ended();
     if (event.type === 'closed') this.disconnected();
+    if (answerFailed(event)) this.release();
     if (!this.current) return;
     if (
       event.type === 'deliveryEvidence' &&

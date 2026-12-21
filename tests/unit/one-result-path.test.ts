@@ -326,3 +326,31 @@ test('an item that was never sent does not hold the queue past the first pause',
     f.done();
   }
 });
+
+test.each([
+  [
+    'a rejected command',
+    { type: 'error', code: 'provider_command_rejected', message: 'overloaded' },
+  ],
+  ['a failed response', { type: 'providerEvent', eventType: 'response.failed', status: 'failed' }],
+  [
+    'a cancelled response',
+    { type: 'providerEvent', eventType: 'response.cancelled', status: 'cancelled' },
+  ],
+])('%s after the handoff frees the queue at once, without a timer', (_name, event) => {
+  const f = idle();
+  try {
+    f.result('first');
+    f.result('second');
+    f.time.advance(600);
+    expect(f.states()).toEqual(['pending']);
+    f.voice.deliveryEvent({ ...event, providerGen: 1 } as never);
+    expect(f.states()).toEqual([]);
+    expect(f.messages.list('open')[0]?.message.state).toBe('uncertain');
+    f.time.advance(600);
+    const spoken = f.injected.filter(({ mode, text }) => mode === 'spoken' && /second/.test(text));
+    expect(spoken).toHaveLength(1);
+  } finally {
+    f.done();
+  }
+});

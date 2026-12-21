@@ -12,7 +12,7 @@ A result from a task that you started in the running call now reaches the voice 
 
 ### Breaking changes
 
-- The fixed 20-second deadline for a handed-off message without playback evidence is gone, with no replacement setting. The message holds the queue until the model's answer has run and a pause follows. A model that never answers is freed by the user's next speech, hangup or a closed connection.
+- The fixed 20-second deadline for a handed-off message without playback evidence is gone, with no replacement setting. The message holds the queue until the model's answer has run and a pause follows. A rejected provider command, or a response that fails or is cancelled, ends it at once. A model that stays silent without an error is freed by the user's next speech, hangup or a closed connection.
 - While the silent context holds a task result, the announcement no longer repeats the text. A client that reads the announcement text of such a result sees a short hint. The full text is in the tool result, `mcp_tasks` and the transcript.
 
 ### Fixed
