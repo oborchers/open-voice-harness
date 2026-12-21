@@ -781,7 +781,7 @@ test('encrypted grants survive restart, can be approved for agent submission, an
     ).status,
   ).toBe(401);
   const change = await app.request('/v1/settings/coding-agents', {
-    ...json({ action: 'set-transcript-verify', id: registered.client_id, transcriptVerify: true }),
+    ...json({ action: 'revoke', id: registered.client_id }),
     headers: { Cookie: session, Origin: origin, 'Content-Type': 'application/json' },
   });
   expect(change.status).toBe(403);

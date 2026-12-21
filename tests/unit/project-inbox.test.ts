@@ -115,23 +115,22 @@ test('a voice reply requires all fragments to belong to one identified contribut
         providerGen,
         ...(inputId ? { inputId } : {}),
       })!.sequence;
-    const reply = (sequences: number[]) =>
-      f.store.conversations.inbox.voiceReply(f.sessionId, sequences);
+    const reply = (after: number) => f.store.conversations.inbox.voiceReply(f.sessionId, after);
+    const start = f.store.inbox.lastSequence(f.sessionId);
     const one = add('Keep the ', 'speech');
     const two = add('sign -4.', 'speech');
-    expect(reply([one, two])).toBe('Keep the sign -4.');
-    expect(reply([two])).toBeUndefined();
-    const three = add('Separate contribution.', 'other');
-    expect(reply([one, two, three])).toBeUndefined();
-    expect(reply([one, add('Different connection.', 'speech', 2)])).toBeUndefined();
-    expect(reply([add('Missing '), add('identity.')])).toBeUndefined();
-    const typed = f.store.transcript(f.sessionId, {
-      role: 'user',
-      origin: 'typed',
-      hearing: 'received',
-      text: 'A typed aside.',
-    })!.sequence;
-    expect(reply([one, typed, two])).toBeUndefined();
+    expect(reply(start)).toBe('Keep the sign -4.');
+    expect(reply(one)).toBeUndefined();
+    add('Separate contribution.', 'other');
+    expect(reply(start)).toBeUndefined();
+    const connection = f.store.inbox.lastSequence(f.sessionId);
+    add('Different connection.', 'speech', 2);
+    expect(reply(two)).toBeUndefined();
+    const before = f.store.inbox.lastSequence(f.sessionId);
+    add('Missing ');
+    add('identity.');
+    expect(reply(before)).toBeUndefined();
+    expect(reply(connection)).toBeUndefined();
   } finally {
     f.close();
   }

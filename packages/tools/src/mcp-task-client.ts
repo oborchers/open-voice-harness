@@ -4,7 +4,7 @@ import {
   CancelTaskResultV2Schema,
   GetTaskResultV2Schema,
 } from '@modelcontextprotocol/ext-tasks/core/v2';
-import type { JsonValue, McpObservation, UserTranscriptProof } from '@ovh/core/contracts';
+import type { JsonValue, McpObservation } from '@ovh/core/contracts';
 import { authError, type CallScope } from './mcp-client-support';
 import { transportErrors, type McpTaskPort } from './mcp-client-port';
 import { mcpCallEvidence } from './mcp-observation';
@@ -92,14 +92,14 @@ export class McpTaskClient {
     name: string,
     input: JsonValue,
     signal: AbortSignal,
-    proof: UserTranscriptProof,
+    callId: string,
     conversationId?: string,
   ) {
     const key = this.port.source.config.idempotency_keys?.[name];
     const value = key && jsonObject(input)?.[key];
     if (typeof value !== 'string' || !value.trim()) return { status: 'invalid' as const };
-    const params = this.calls.toolParams(name, input, proof);
-    const scope = { callId: proof.callId, conversationId };
+    const params = this.calls.toolParams(name, input);
+    const scope = { callId, conversationId };
     const response = await this.taskRequest('tools/call', params, signal, scope);
     return response.status === 'ok'
       ? { ...response, reply: this.port.redact(response.reply) }

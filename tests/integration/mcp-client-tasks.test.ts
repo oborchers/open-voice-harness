@@ -12,7 +12,6 @@ import type {
   SessionId,
   TranscriptEntry,
   TypedMessage,
-  UserTranscriptProof,
 } from '@ovh/core/contracts';
 import { threadItems } from '../../apps/web/state/thread';
 import { startTestRuntime as start } from '../fixtures/runtime';
@@ -438,7 +437,7 @@ for (const [state, text] of [
   });
 }
 
-test('lost MCP receipt is recovered after restart with identical arguments and transcript proof', async () => {
+test('lost MCP receipt is recovered after restart with identical arguments and no transcript proof', async () => {
   const app = setup();
   app.server.loseReceipt();
   await app.runtime.mcp.discover('sessions');
@@ -462,13 +461,7 @@ test('lost MCP receipt is recovered after restart with identical arguments and t
   expect(app.server.calls[0]).toMatchObject(askInput);
   expect((app.server.calls[0] as { request_id: string }).request_id).toMatch(/^call_/);
   expect(app.server.calls[1]).toEqual(app.server.calls[0]);
-  expect(app.server.proofs[0] as UserTranscriptProof).toMatchObject({
-    sessionId: id,
-    sinceSequence: null,
-    none: false,
-    entries: [{ text: 'Ask which build to use.' }],
-  });
-  expect(app.server.proofs[1]).toEqual(app.server.proofs[0]);
+  expect(app.server.proofs.filter((proof) => proof !== undefined)).toEqual([]);
   expect(notices(next.runtime, id)).toHaveLength(1);
 }, 10000);
 
@@ -914,7 +907,7 @@ function until(condition: () => boolean) {
 }
 
 for (const proof of [true, false]) {
-  test(`diagnostic context reaches call, status and cancel requests ${proof ? 'with' : 'without'} transcript proof`, async () => {
+  test(`diagnostic context reaches call, status and cancel requests ${proof ? 'with' : 'without'} the ignored transcript_proof option`, async () => {
     const time = virtualTime();
     const app = setup(
       { distinctTasks: true },
@@ -983,7 +976,7 @@ for (const proof of [true, false]) {
       if (method !== 'tools/call') expect(operation).toBe(taskIds.get(id!)!);
       else expect(callIds).toContain(operation);
       traces.set(operation, (traces.get(operation) ?? new Set()).add(trace));
-      expect('ovh/userTranscript' in meta).toBe(proof && method === 'tools/call');
+      expect('ovh/userTranscript' in meta).toBe(false);
     }
     expect([...traces.keys()].sort()).toEqual([...callIds].sort());
     expect(new Set(metas.map(({ method }) => method))).toEqual(

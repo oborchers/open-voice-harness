@@ -10,12 +10,7 @@ import {
 } from './listing';
 import { ConversationTitles } from './titles';
 import { OpeningTitle } from './opening-title';
-import {
-  Transcript,
-  ConversationMissing,
-  transcriptRows,
-  type TranscriptWindow,
-} from './transcript';
+import { Transcript, ConversationMissing, transcriptRows } from './transcript';
 import { Recordings } from './recordings';
 import { conversationId } from '../backend-contracts';
 import { parseId } from '../contracts';
@@ -174,12 +169,6 @@ export class Conversations {
   }
   since(id: SessionId, sequence: number) {
     return this.transcript.since(id, sequence);
-  }
-  userTranscript(id: SessionId, options: TranscriptWindow) {
-    return this.transcript.userTranscript(id, options);
-  }
-  verifyTranscript(folder: string, id: SessionId, sequences: number[]) {
-    return this.transcript.verifyTranscript(folder, id, sequences);
   }
   typedSequence(id: SessionId, message: TypedMessageId) {
     return this.transcript.typedSequence(id, message);

@@ -7,12 +7,10 @@ import type {
   HostedTool,
   RuntimeFailure,
   TaskId,
-  UserTranscriptProof,
 } from './generated';
 
 export interface McpInvocationOptions {
   attachmentSubmission?: true;
-  userTranscript?: UserTranscriptProof;
 }
 
 export interface McpCall {
@@ -38,7 +36,6 @@ export interface ToolExecutionContext {
   /** Lazy list of the user's recent attachments. Only a server that wants them reads it. */
   attachments?: (() => ForwardedAttachment[]) | undefined;
   taskId?: TaskId | undefined;
-  userTranscript?: UserTranscriptProof | undefined;
   /**
    * Called synchronously, right before a request leaves for its peer. False means the call was
    * abandoned and nothing may be sent. True means the request now outlives the provider.
@@ -54,7 +51,7 @@ export interface ToolInvocation {
     name: string,
     input: JsonValue,
     callId?: string,
-    background?: boolean | { userTranscript: UserTranscriptProof },
+    background?: boolean,
     signal?: AbortSignal,
   ): Promise<ExternalEnvelope>;
 }

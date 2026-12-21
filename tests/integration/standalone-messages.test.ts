@@ -61,7 +61,7 @@ test('standalone messages use a granted conversation, preserve exact answer and 
   const options = workspace('[auth]\nmode="token"');
   const owner = createToken(options, 'Calendar');
   const principal = 'token:' + listTokens(options)[0]!.id;
-  const other = createToken(options, 'Calendar', false, true);
+  const other = createToken(options, 'Calendar', false);
   let runtime = launch(options);
   const target = runtime.messages.ports.sessionId;
   const id = conversationId(target);
@@ -260,7 +260,7 @@ test('schema eight retains only its previous callers and previews the cutover wi
     restricted: 'task-only',
   });
   expect(migrationBackups(path)).toHaveLength(0);
-  const fresh = createToken(options, 'Calendar', false, true);
+  const fresh = createToken(options, 'Calendar', false);
   expect(migrationBackups(path)).toHaveLength(1);
   process.env['OVH_TEST_STANDALONE_ENV'] = env;
   cleanup.push(() => {

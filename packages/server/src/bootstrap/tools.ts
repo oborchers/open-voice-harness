@@ -412,7 +412,6 @@ function diagnosedMcp(
       observe: (event) => {
         if (!closed) store.recordEvent(sessionId, 'mcp.observation', event);
       },
-      recordTranscriptProof: (proof) => store.remoteMcp.recordProof(proof),
     },
     remoteTasks,
   );

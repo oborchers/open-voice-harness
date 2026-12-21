@@ -1,4 +1,4 @@
-import type { JsonValue, LiveTool, RuntimeConfig, UserTranscriptProof } from '@ovh/core/contracts';
+import type { JsonValue, LiveTool, RuntimeConfig } from '@ovh/core/contracts';
 import type { Tools } from './registry';
 
 import { builtinDefinitions } from './generated/builtins';
@@ -29,12 +29,7 @@ export function definition(
 export function builtins(
   tools: Tools,
   profile: RuntimeConfig['profile'],
-  execute: (
-    name: string,
-    input: JsonValue,
-    signal?: AbortSignal,
-    userTranscript?: UserTranscriptProof,
-  ) => Promise<JsonValue>,
+  execute: (name: string, input: JsonValue, signal?: AbortSignal) => Promise<JsonValue>,
 ): void {
   for (const descriptor of builtinDefinitions) {
     const { name } = descriptor;
@@ -43,7 +38,7 @@ export function builtins(
     if (profile.tools?.enabled && !profile.tools.enabled.includes(name)) continue;
     tools.registerTool(
       searchEffect(descriptor, profile.tools?.search),
-      (input, signal, context) => execute(name, input, signal, context?.userTranscript),
+      (input, signal) => execute(name, input, signal),
       (input, result) => {
         const fields = result && typeof result === 'object' && !Array.isArray(result) ? result : {};
         const args = input && typeof input === 'object' && !Array.isArray(input) ? input : {};

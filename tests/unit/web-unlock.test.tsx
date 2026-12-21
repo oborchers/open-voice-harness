@@ -331,25 +331,13 @@ test('a new token is shown once with commands that keep it out of the files', as
   expect(page()).not.toContain('fixture-token');
 });
 
-test('permission and revoke actions identify the correct same-name token before changing access', async () => {
+test('replace and revoke actions identify the correct same-name token before changing access', async () => {
   const app = fakes();
   app.capabilities.tokens = [
-    { id: 'tok_1', sender: 'laptop', submit: true, transcriptVerify: true },
+    { id: 'tok_1', sender: 'laptop', submit: true },
     { id: 'tok_2', sender: 'laptop', submit: false },
   ];
   await render(app, 'Access to this server');
-  await click('Allow transcript verification for laptop (tok_2)');
-  expect(page()).toContain('read user speech and typed text by ID');
-  expect(page()).toContain('Reconnect with the same token to use the new permission');
-  expect(app.log.some((line) => line.startsWith('token '))).toBe(false);
-  await click('Confirm allow transcript verification for laptop (tok_2)');
-  expect(app.log).toContain(
-    'token {"action":"set-transcript-verify","id":"tok_2","transcriptVerify":true}',
-  );
-  await click('Remove transcript verification for laptop (tok_1)');
-  expect(page()).toContain('It can reconnect with the same token');
-  await click('Confirm remove transcript verification for laptop (tok_1)');
-  expect(page()).toContain('Transcript verification removed');
   await click('Replace token for laptop (tok_1)');
   expect(page()).toContain('The old token stops working');
   await click('Confirm replace token for laptop (tok_1)');
@@ -422,7 +410,7 @@ test('the signed-in browser lists access without local write controls', async ()
     Promise.resolve({
       authMode: 'oidc',
       editable: false,
-      issued: [{ id: 'tok_local', sender: 'laptop', submit: true, transcriptVerify: true }],
+      issued: [{ id: 'tok_local', sender: 'laptop', submit: true }],
       configuredId: 'tok_configured',
       oauth: [{ id: 'remote', name: 'Connector', submit: false }],
     });
@@ -437,7 +425,7 @@ test('the signed-in browser lists access without local write controls', async ()
   ])
     expect(page()).toContain(text);
   expect(page()).not.toContain('Create token');
-  expect(page()).not.toContain('Remove transcript verification');
+  expect(page()).not.toContain('Replace token');
 });
 test('saved changes wait behind Apply, and refusals are explained', async () => {
   const app = fakes();

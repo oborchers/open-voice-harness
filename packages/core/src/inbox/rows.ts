@@ -60,15 +60,15 @@ export class InboxRows {
         .get(id) as { sequence: number }
     ).sequence;
   }
-  voiceReply(id: SessionId, sequences: number[]): string | undefined {
-    if (!sequences.length) return;
+  /** The caller's spoken words after a cursor, only when they form one whole contribution. */
+  voiceReply(id: SessionId, after: number): string | undefined {
     const rows = this.db
       .query(
         `SELECT sequence,value FROM transcript WHERE session_id=? AND ${transcriptUserVoice}
-        AND sequence IN (SELECT value FROM json_each(?)) ORDER BY sequence`,
+        AND sequence>? ORDER BY sequence`,
       )
-      .all(id, JSON.stringify(sequences)) as { sequence: number; value: string }[];
-    if (rows.length !== sequences.length) return;
+      .all(id, after) as { sequence: number; value: string }[];
+    if (!rows.length) return;
     const fragments = rows.map(({ sequence, value }) => ({
       ...(JSON.parse(value) as TranscriptEntry),
       sequence,
@@ -76,8 +76,7 @@ export class InboxRows {
     const first = fragments[0]!;
     const contribution = voiceContributionId(first);
     if (contribution === undefined) return fragments.length === 1 ? first.text : undefined;
-    // The proof window can start at question selection or at an assistant turn.
-    // In either case it must not cut off the start of the caller's contribution.
+    // The cursor is the question selection. It must not cut off the start of the contribution.
     if (
       this.db
         .query(

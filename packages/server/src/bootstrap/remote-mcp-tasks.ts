@@ -293,15 +293,7 @@ export class RemoteMcpTasks implements McpTaskPort {
       task.tool,
       task.input!,
       signal,
-      this.read(callId)?.data.userTranscript ?? {
-        sessionId: this.options.sessionId,
-        callId: parseId('call', callId),
-        requestedAt: task.createdAt,
-        since: task.createdAt,
-        sinceSequence: null,
-        entries: [],
-        none: true,
-      },
+      callId,
       this.conversation(),
     );
     this.abort.signal.throwIfAborted();

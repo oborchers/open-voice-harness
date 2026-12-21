@@ -254,17 +254,13 @@ function changeToken(tokens: Tokens, change: CodingAgentTokenChange): string | u
   try {
     if (change.action === 'create') {
       const token = newToken();
-      tokens.register(token, change.sender, change.submit, 'transcriptVerify' in change);
+      tokens.register(token, change.sender, change.submit);
       return token;
     }
     if (change.action === 'rotate') {
       const token = newToken();
       tokens.rotate(change.id, token);
       return token;
-    }
-    if (change.action === 'set-transcript-verify') {
-      tokens.setTranscriptVerify(change.id, change.transcriptVerify);
-      return;
     }
     tokens.revoke(change.id);
   } catch (error) {
@@ -338,7 +334,7 @@ function capabilityControl(options: CapabilityOptions): CapabilityControl {
       if (change.action === 'create') keepAnswerable();
       const token = changeToken(options.tokens, change);
       return {
-        settings: change.action === 'set-transcript-verify' ? get() : applied(),
+        settings: applied(),
         ...(token ? { token } : {}),
       };
     },
