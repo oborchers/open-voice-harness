@@ -1,5 +1,10 @@
 import { parseId } from '../contracts';
-import type { Task, TranscriptInput, TranscriptToolEvent } from '../contracts';
+import type {
+  Task,
+  TranscriptAttachment,
+  TranscriptInput,
+  TranscriptToolEvent,
+} from '../contracts';
 
 function toolTranscript(toolEvent: TranscriptToolEvent, text = ''): TranscriptInput {
   return { role: 'agent', origin: 'agent', hearing: 'received', text, toolEvent };
@@ -54,6 +59,9 @@ export function agentTranscript(task: Task, previousState?: string): TranscriptI
     ),
     hearing: 'uncertain',
     taskId: task.id,
+    ...(task.data.resultAttachments
+      ? { attachments: task.data.resultAttachments as unknown as TranscriptAttachment[] }
+      : {}),
   };
 }
 

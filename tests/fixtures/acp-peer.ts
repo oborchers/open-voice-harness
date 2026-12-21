@@ -8,7 +8,7 @@ if(mode === 'leave-child') {
   child.stdout!.once('data',()=>{send({childPid:child.pid});process.exit(0);});
 }
 if(mode === 'ignore-term')process.on('SIGTERM',()=>{});
-if(mode === 'oversized')process.stdout.write('x'.repeat(4_194_305));
+if(mode === 'oversized')process.stdout.write('x'.repeat(67_108_865));
 if(mode === 'stderr')process.stderr.write('e'.repeat(1_048_576),()=>send({stderr:true}));
 for await(const line of createInterface({input:process.stdin})) {
   const value=JSON.parse(line) as {id:number;method:string;params:{sessionId:string;prompt:unknown[]}};

@@ -6,6 +6,7 @@ import type {
   JsonValue,
   SessionId,
   ToolCallData,
+  TranscriptAttachment,
 } from '../contracts';
 import { ToolCallData as validData } from '../generated/validators.js';
 import type { ToolCallStorePort, OrphanCallStorePort, TaskToolResultsPort } from './ports';
@@ -92,24 +93,20 @@ export class ToolCalls {
     call: Call,
     result: ExternalEnvelope | undefined,
     state: Call['state'],
-    abandoned = false,
+    { abandoned = false, attachments = [] as TranscriptAttachment[] } = {},
   ): boolean {
     const current = this.store.record(call.id) as Call | undefined;
     if (current?.sessionId !== this.sessionId) return false;
     if (!(abandoned ? [...unfinished, 'unknown'] : unfinished).includes(current.state))
       return false;
-    call.data = result
-      ? {
-          ...this.data(current),
-          result: {
-            id: result.id,
-            source: result.source,
-            kind: result.kind,
-            time: result.time,
-            text: result.text,
-          },
-        }
-      : current.data;
+    if (result) {
+      const { id, source, kind, time, text } = result;
+      call.data = {
+        ...this.data(current),
+        result: { id, source, kind, time, text },
+        ...(attachments.length ? { attachments } : {}),
+      } as unknown as JsonValue;
+    } else call.data = current.data;
     call.state = state;
     this.store.putRecord(call);
     return true;

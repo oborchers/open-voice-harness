@@ -205,17 +205,17 @@ test('MCP pages preserve JSON escapes, error markers and surrogate pairs', async
 });
 
 test('MCP result pages respect session storage capacity and evict the oldest reference', async () => {
-  const { McpResults, mcpMessageBytes } = await import('../../packages/tools/src/mcp-limits');
+  const { McpResults, mcpRetainedBytes } = await import('../../packages/tools/src/mcp-limits');
   let sequence = 0;
   const results = new McpResults(() => String(++sequence));
-  const result = 'x'.repeat(mcpMessageBytes - 2);
+  const result = 'x'.repeat(mcpRetainedBytes / 16 - 2);
   const first = results.pack(result, 'mcp:first/tool') as ReturnType<typeof results.page>;
   for (let index = 0; index < 16; index++) results.pack(result, 'mcp:second/tool');
   expect(() => results.page(first.resultId, 0)).toThrow('outside this session');
   expect(results.resolve(first)).toEqual(first);
   expect(results.source(first.resultId)).toBe('mcp:result');
   expect(results.resolve(results.page('17', 0))).toBe(result);
-  expect(() => results.pack('x'.repeat(mcpMessageBytes * 16), 'mcp:large/tool')).toThrow(
+  expect(() => results.pack('x'.repeat(mcpRetainedBytes), 'mcp:large/tool')).toThrow(
     'MCP result storage capacity',
   );
 });

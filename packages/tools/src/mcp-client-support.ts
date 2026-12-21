@@ -90,6 +90,9 @@ export function unsupportedDiscovery(error: unknown): boolean {
 }
 
 export function failureReason(error: unknown): string {
+  // The SDK rejects a malformed result, such as image data that is not base64.
+  if (error instanceof Error && error.name === '$ZodError')
+    return 'The server sent an unreadable result, such as broken image data. The action may have run.';
   return (error instanceof McpError && error.code === Number(ErrorCode.RequestTimeout)) ||
     (error instanceof Error && error.name === 'TimeoutError')
     ? 'idle_timeout'
