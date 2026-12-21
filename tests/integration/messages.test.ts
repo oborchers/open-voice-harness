@@ -48,6 +48,36 @@ const read = async (response: Response) => (await response.json()) as MessageVie
 const notice = { text: 'Update', sender: 'display', priority: 'pause', idempotency_key: 'notice' };
 const ask = { question: 'Which branch?', sender: 'display', idempotency_key: 'ask' };
 
+/** The browser reports whether the caller speaks. Resolves once the runtime has taken it in. */
+async function reportSpeech(
+  runtime: ReturnType<typeof launch>,
+  socket: WebSocket,
+  speaking: boolean,
+) {
+  const observed = new Promise<void>((done) => {
+    const unsubscribe = runtime.store.subscribe((event) => {
+      if (event.type !== 'playback.activity') return;
+      unsubscribe();
+      done();
+    });
+  });
+  const { clientGen, providerGen, playbackEpoch } = runtime.store.session(
+    runtime.messages.ports.sessionId,
+  );
+  socket.send(
+    JSON.stringify({
+      type: 'activity',
+      speaking,
+      probability: Number(speaking),
+      time: Number(!speaking),
+      clientGen,
+      providerGen,
+      playbackEpoch,
+    }),
+  );
+  await observed;
+}
+
 test('Live defer and resume tools hold a question until the caller asks to hear it', async () => {
   const options = setup();
   writeFileSync(
@@ -62,30 +92,7 @@ test('Live defer and resume tools hold a question until the caller asks to hear 
   expect(JSON.stringify(startup)).toContain('"name":"message_defer"');
   expect(JSON.stringify(startup)).toContain('"name":"message_resume"');
   expect(JSON.stringify(startup)).not.toContain(ask.question);
-  const activity = async (speaking: boolean) => {
-    const observed = new Promise<void>((done) => {
-      const unsubscribe = runtime.store.subscribe((event) => {
-        if (event.type !== 'playback.activity') return;
-        unsubscribe();
-        done();
-      });
-    });
-    const { clientGen, providerGen, playbackEpoch } = runtime.store.session(
-      runtime.messages.ports.sessionId,
-    );
-    ws.send(
-      JSON.stringify({
-        type: 'activity',
-        speaking,
-        probability: Number(speaking),
-        time: Number(!speaking),
-        clientGen,
-        providerGen,
-        playbackEpoch,
-      }),
-    );
-    await observed;
-  };
+  const activity = (speaking: boolean) => reportSpeech(runtime, ws, speaking);
   await activity(true);
   const question = runtime.messages.ask(ask);
   const id = question.message.id;
@@ -185,6 +192,8 @@ test('local agent presence and conditional delivery share the audio attachment l
   expect(runtime.inputs.list()).toEqual([]);
 
   const socket = await openAudio(runtime.url);
+  // The caller keeps talking, so no pause can hand a message over before the hang-up.
+  await reportSpeech(runtime, socket, true);
   const active = (await (await status()).json()) as VoiceStatus;
   expect(active).toMatchObject({ active: true, state: 'ready' });
   expect(active.since).toBeString();
