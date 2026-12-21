@@ -10,6 +10,18 @@ export function currentCallMessage(
   return data.priority === 'silent' || previousCallId === '' || (data.callId ?? '') === callId;
 }
 
+/**
+ * A standalone notice that arrived while a call was live, with a voice that can speak it.
+ * The caller never has to ask for it. Questions, silent notices and notices from before or
+ * between calls do not qualify.
+ */
+export function liveCallNotice(store: MessageRelevancePort, session: SessionId, data: MessageData) {
+  if (!data.standalone || data.type !== 'notify') return false;
+  if (data.originId || data.priority === 'silent' || data.betweenCalls) return false;
+  const { callId, betweenCalls } = store.voice.callState(session);
+  return callId !== '' && !betweenCalls && data.callId === callId;
+}
+
 /** Only external, spoken messages queued after hangup may enter the next call. */
 export function nextCallMessage(
   store: MessageRelevancePort,

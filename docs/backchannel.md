@@ -230,14 +230,24 @@ For an external sender that only needs to leave a silent notice, use the
 the selected conversation.
 
 Receiving a message stores it for the user. It does not start a call
-or request model output. Spoken notices and questions received after hangup
+or request model output. A standalone spoken notice (`notify` without a task, priority
+`pause` or `now`) that reaches a conversation while its call is live is announced by
+itself at the next pause, in one short announcement that names the sender. The caller does not
+have to ask for it, and `only_if_active` is not required. The announcement waits for the
+caller's speech and for the model's own turn to end, and it never interrupts either. Each
+notice is announced once per call. A notice that was superseded by its `key`, withdrawn
+or expired before that pause is skipped. A notice to another conversation waits in that
+conversation and leaves the running call alone. Without a live call nothing is announced and
+no model request starts. A standalone question keeps its own rule: it is offered when the
+caller asks, and its answer binds to that exact question. A notice whose conversation was in no
+call, or whose call has ended, follows the rules below. Spoken notices and questions received after hangup
 become eligible at the start of the next call in that same conversation, by
 default. Set
 `betweenCallMessagesSpoken = false` in `[profile.live.adapters.<adapter>]` or
 through the existing Live settings API to keep the on-request behavior.
 The setting defaults to true and is read at delivery time from the profile selected for the call.
-Messages received before the first call or while its client is
-attached still wait for an explicit lookup or `message_resume`. Silent notices
+Messages received before the first call, and standalone questions, still wait for an
+explicit lookup or `message_resume`. Silent notices
 never become spoken because of this setting. Delivering an unrelated update
 does not offer those items. A notice has no answer. A question can be answered through its exact open request, and
 the authenticated originating client can obtain that answer by the existing
@@ -357,8 +367,8 @@ message, wake waiting callers and appear in polling results. Decline is explicit
 If the caller says to leave a question or notice for later, the voice calls
 `message_defer`. The sender can see `details.deferred: true` in message lookup or a waiting
 ask response. The question stays open until it is answered, withdrawn, or
-expires. `message_resume` schedules deferred and queued standalone items when the caller asks for
-them. The delivery attempt reads the items at a pause.
+expires. `message_resume` schedules deferred items, standalone questions and standalone notices that
+did not arrive in the live call when the caller asks for them. The delivery attempt reads the items at a pause.
 Expiry records `timeout`; cancellation records `withdrawn`. Answering a question
 grants no permission and executes no requested action. The existing tool
 dispatcher handles only actual model tool calls, never incoming message text.

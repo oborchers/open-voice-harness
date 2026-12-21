@@ -2928,9 +2928,13 @@ when the caller asks to ignore it, leave it for later, or skip it for now.
 A waiting ask returns `details.deferred: true`, and its original handle and deadline
 still apply. A later wait on that handle continues until answer, expiry, or
 the end of the requested wait window. The Live brief shows the deferred item's
-ID and state across calls. `message_resume({})` schedules deferred items and
-queued standalone messages at a pause when the caller explicitly asks to hear them. The voice lets the
-delivery attempt read them. Previously deferred questions can still be
+ID and state across calls. `message_resume({})` schedules deferred items, standalone
+questions and standalone notices that did not arrive in the live call at a pause when the caller
+explicitly asks to hear them. The voice lets the delivery attempt read them. A standalone spoken
+notice that arrives while a call is live needs no such request: the same delivery path announces
+it once at the next pause with its sender. It waits for speech and for the model's turn, it
+respects `key` replacement, withdrawal and expiry, and it never reaches a call in another
+conversation. Without a live call, receiving it starts no model request. Previously deferred questions can still be
 answered through their original handles.
 
 On a return call, spoken updates left over from an earlier call wait for a

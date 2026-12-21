@@ -1,5 +1,6 @@
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import { join } from 'node:path';
+import { parseId } from '@ovh/core/contracts';
 import { createToken } from '@ovh/server';
 import { startTestRuntime } from '../fixtures/runtime';
 import { clock } from '../../packages/server/src/platform/runtime';
@@ -259,10 +260,10 @@ test('hanging up before the reply keeps it in the conversation and inbox, starts
   expect(toolCalls(f)).toHaveLength(1);
 });
 
-test('a conditional notice from a session is accepted during a call, offered on request and refused without a call', async () => {
-  const f = await roundtrip({}, { connect: false });
+/** A sender with its own token posts a notice to the conversation the server uses. */
+const notifier = (f: Roundtrip, extra: Record<string, unknown> = {}) => {
   const token = createToken(f.options, 'Calendar');
-  const send = (key: string) =>
+  return (key: string, body: Record<string, unknown> = {}) =>
     fetch(f.runtime.url + 'v1/messages/notify', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
@@ -270,14 +271,22 @@ test('a conditional notice from a session is accepted during a call, offered on 
         sender: 'Calendar',
         text: 'Build ' + key,
         priority: 'pause',
-        only_if_active: true,
         idempotency_key: key,
+        ...extra,
+        ...body,
       }),
     });
+};
+const spoken = (f: Roundtrip, text: string) => f.sent('session.commentary.append', text);
+
+test('a conditional notice from a session is accepted during a call, announced at the next pause with its sender and refused without a call', async () => {
+  const f = await roundtrip({}, { connect: false });
+  const send = notifier(f, { only_if_active: true });
   const refused = await send('one');
   expect(refused.status).toBe(409);
   expect(await refused.json()).toMatchObject({ code: 'voice_inactive' });
   expect(f.runtime.messages.list()).toEqual([]);
+  expect(f.frames()).toHaveLength(0);
   await f.connect();
   f.activity(true);
   await f.settle(100);
@@ -285,21 +294,103 @@ test('a conditional notice from a session is accepted during a call, offered on 
   await f.settle(100);
   const accepted = await send('two');
   expect(accepted.status).toBe(200);
+  // The caller never asks for it: the notice speaks at the next pause, once.
   await f.pause();
-  // A standalone notice never starts model work by itself.
-  expect(f.sent('session.commentary.append', 'Build two')).toHaveLength(0);
-  expect(await f.tool('resume', 'message_resume', {})).toMatchObject({
-    status: 'succeeded',
-    result: { scheduled: 1 },
-  });
-  await f.quiet('after-resume');
+  const announcements = spoken(f, 'Build two');
+  expect(announcements).toHaveLength(1);
+  expect(envelope(announcements[0]!)).toMatchObject({ kind: 'notify', source: 'Calendar' });
+  await f.hear();
+  await f.settle(60000);
   await f.pause();
-  expect(f.sent('session.commentary.append', 'Build two')).toHaveLength(1);
+  expect(spoken(f, 'Build two')).toHaveLength(1);
+  // The notice started no model work of its own besides this announcement.
+  expect(toolCalls(f)).toHaveLength(0);
   f.voice.ws.send(JSON.stringify({ type: 'finish' }));
   await f.voice.closed;
   const after = await send('three');
   expect(after.status).toBe(409);
   expect(await after.json()).toMatchObject({ code: 'voice_inactive' });
+  expect(spoken(f, 'Build three')).toHaveLength(0);
+});
+
+test('a notice waits while the caller speaks and two notices in a row are each announced once', async () => {
+  const f = await roundtrip();
+  const send = notifier(f);
+  f.activity(true);
+  await f.settle(100);
+  expect((await send('first')).status).toBe(200);
+  expect((await send('second')).status).toBe(200);
+  // Nothing interrupts running speech.
+  await f.settle(3000);
+  expect(spoken(f, 'Build first')).toHaveLength(0);
+  expect(spoken(f, 'Build second')).toHaveLength(0);
+  f.activity(false);
+  await f.settle(100);
+  await f.pause();
+  expect(spoken(f, 'Build first')).toHaveLength(1);
+  expect(spoken(f, 'Build second')).toHaveLength(0);
+  await f.hear();
+  await f.pause();
+  expect(spoken(f, 'Build second')).toHaveLength(1);
+  await f.hear();
+  await f.settle(60000);
+  await f.pause();
+  expect(spoken(f, 'Build first')).toHaveLength(1);
+  expect(spoken(f, 'Build second')).toHaveLength(1);
+});
+
+test('an expired or replaced notice is never announced', async () => {
+  const f = await roundtrip();
+  const send = notifier(f);
+  f.activity(true);
+  await f.settle(100);
+  expect((await send('old', { expires_in: 1 })).status).toBe(200);
+  expect((await send('v1', { key: 'build' })).status).toBe(200);
+  expect((await send('v2', { key: 'build' })).status).toBe(200);
+  await f.settle(3000);
+  f.activity(false);
+  await f.settle(100);
+  await f.pause();
+  await f.hear();
+  await f.pause();
+  expect(spoken(f, 'Build old')).toHaveLength(0);
+  expect(spoken(f, 'Build v1')).toHaveLength(0);
+  expect(spoken(f, 'Build v2')).toHaveLength(1);
+});
+
+test('a notice without a call starts nothing, and the next call does not announce it', async () => {
+  const f = await roundtrip({}, { connect: false });
+  const send = notifier(f);
+  expect((await send('early')).status).toBe(200);
+  await f.pause();
+  expect(f.frames()).toHaveLength(0);
+  expect(starts(f)).toBe(0);
+  await f.connect();
+  await f.settle(500);
+  await f.pause();
+  expect(spoken(f, 'Build early')).toHaveLength(0);
+  expect(toolCalls(f)).toHaveLength(0);
+});
+
+test('a notice for another conversation leaves the running call alone', async () => {
+  const f = await roundtrip();
+  const other = (await (
+    await fetch(f.runtime.url + 'v1/conversations?reuseEmpty=false', {
+      method: 'POST',
+      headers: { 'Idempotency-Key': 'other' },
+    })
+  ).json()) as { conversation: { id: string; sessionId: string } };
+  expect(other.conversation.sessionId).not.toBe(f.id);
+  const send = notifier(f);
+  const response = await send('elsewhere', { conversation_id: other.conversation.id });
+  expect(response.status).toBe(200);
+  await f.pause();
+  expect(spoken(f, 'Build elsewhere')).toHaveLength(0);
+  // The notice waits in its own conversation, not in the one that is in a call.
+  expect(f.runtime.store.messages(f.id, 'all')).toEqual([]);
+  expect(
+    f.runtime.store.messages(parseId('ses', other.conversation.sessionId), 'queued'),
+  ).toHaveLength(1);
 });
 
 test('a spoken approval passes to the session through ask_session unchanged and without a transcript proof', async () => {

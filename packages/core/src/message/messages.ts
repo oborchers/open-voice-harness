@@ -28,7 +28,7 @@ import {
 import { jsonObject } from '../json';
 import { noticeValidity } from './validity';
 import { MessageCreation } from './creation';
-import { currentAttempts } from './relevance';
+import { currentAttempts, liveCallNotice } from './relevance';
 import { messageScope } from './identity';
 
 const jsonValue = (value: unknown): JsonValue => JSON.parse(JSON.stringify(value)) as JsonValue;
@@ -155,7 +155,11 @@ export class Messages {
       },
     );
     const result = this.get(id);
-    if (!result.details.standalone && (result.validity ?? 'current') === 'current')
+    if (
+      (result.validity ?? 'current') === 'current' &&
+      (!result.details.standalone ||
+        liveCallNotice(this.ports.store, this.ports.sessionId, result.details))
+    )
       this.ports.attention.ready(result.details.priority);
     return result;
   }
