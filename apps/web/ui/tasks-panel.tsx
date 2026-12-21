@@ -21,6 +21,7 @@ import type { RecordedActivity } from '../state/recorded-activity';
 import { ApprovalCard } from './approval-card';
 import type { Answer } from './approval-card';
 import { Button } from './button';
+import { Markdown } from './markdown';
 import { SideHead } from './side-area';
 import { cn } from './cn';
 
@@ -118,7 +119,7 @@ function TaskCard({
         {task.approvals.map((approval) => (
           <ApprovalCard key={approval.id} approval={approval} {...(answer ? { answer } : {})} />
         ))}
-        {task.output && <p className="whitespace-pre-wrap break-words text-sm">{task.output}</p>}
+        {task.output && <Markdown text={task.output} className="text-sm break-words" />}
         {transcript}
         <Steps title="Plan" steps={task.plan} />
         <Steps title="Tools" steps={task.tools} tools />

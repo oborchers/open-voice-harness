@@ -3,7 +3,6 @@ import type { ToolCallMessagePartProps } from '@assistant-ui/react';
 import { MarkdownTextPrimitive } from '@assistant-ui/react-markdown';
 import { ChevronRight, Scissors } from 'lucide-react';
 import { createContext, useContext, useState } from 'react';
-import type { ComponentProps } from 'react';
 import type { BrowserEnv } from '../platform/browser';
 import { executionRouteLabel } from '../state/agent-execution';
 import type { Playback, ThreadItem } from '../state/thread';
@@ -11,6 +10,7 @@ import { groupStatus, toolDescription, toolStates } from '../state/tool-groups';
 import { Attachments } from './attachments';
 import { Button } from './button';
 import { cn } from './cn';
+import { markdownComponents, markdownPlugins } from './markdown';
 import { fadeWords, useReveal, words } from './reveal';
 
 export interface MessageMeta {
@@ -38,17 +38,6 @@ export interface MessageMeta {
 type Attachment = NonNullable<ThreadItem['attachments']>[number];
 export const MessageEnv = createContext<BrowserEnv | undefined>(undefined);
 
-function SafeLink({ children, href }: ComponentProps<'a'>) {
-  return (
-    <a href={href} target="_blank" rel="noopener noreferrer">
-      {children}
-    </a>
-  );
-}
-/** Agent output is external text. A remote image would disclose data by loading. */
-function NoImage({ alt }: ComponentProps<'img'>) {
-  return <span>{alt}</span>;
-}
 function Markdown() {
   const meta = useMeta();
   const env = useContext(MessageEnv)!;
@@ -57,7 +46,8 @@ function Markdown() {
     <MarkdownTextPrimitive
       smooth={false}
       className="markdown"
-      components={{ a: SafeLink, img: NoImage }}
+      remarkPlugins={markdownPlugins}
+      components={markdownComponents}
       {...(meta.fresh ? { rehypePlugins: [fadeWords], preprocess: () => shown } : {})}
     />
   );

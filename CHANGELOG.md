@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Tables, task lists, strikethrough and bare links are now formatted in the conversation. The inbox and running task output use the same formatting instead of showing Markdown marks, and inbox rows preview the words without them. Wide tables scroll on their own. One tilde stays literal, so "~5 minutes" is not struck through. In the inbox and task output a single line break stays a line break.
 - A quiet tone during a call tells you that the model is still working on your request, while it thinks or runs tools and nobody speaks. It starts after 2 seconds, thins out to one tone every 20 seconds and ends when the work does, so lasting silence means it is your turn. Background tasks do not sound. Switch it off with "Working sound" in the model panel or in Settings under Sounds (both apply to the running call), or replace the file with `profile.earcon_assets.working`.
 - The audio channel has a new server message `work`, and sound settings list the new `working` sound. A client with a closed validator for sound keys must add it.
 - Images from MCP tools, MCP tasks and built-in agents (Claude Code, Codex) appear in the conversation at their result, like an uploaded photo. Models and journals get a short note with a reference instead of the image data.
