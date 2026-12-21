@@ -12,7 +12,7 @@ import type {
   Scheduler,
 } from '@ovh/core/contracts';
 import { ClientFormation } from './client-formation';
-import { folderLabels, requestedFolder } from './client-folder-choice';
+import { folderLabels, folderPreview, requestedFolder } from './client-folder-choice';
 import type { ClientFragment, ClientOrder } from './client-formation';
 import { number, object, text } from './protocol';
 
@@ -399,10 +399,4 @@ export class ClientDispatcher {
     this.round = undefined;
     this.calls.clear();
   }
-}
-
-function folderPreview(envelope: ExternalEnvelope | undefined) {
-  if (!envelope || envelope.source !== 'tool:agent_working_folder') return {};
-  const parsed = object(JSON.parse(envelope.text) as unknown);
-  return parsed['status'] === 'succeeded' ? object(parsed['result']) : {};
 }
