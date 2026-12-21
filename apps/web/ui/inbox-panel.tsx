@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from './button';
 import { SideHead } from './side-area';
 import { InboxFeed } from './inbox-feed';
-import type { useInboxStatus } from './use-inbox-status';
+import { useReadAll, type useInboxStatus } from './inbox-queries';
 
 import type { InboxAccess } from '../platform/inbox-api';
 import type { InboxItem, InboxKind, InboxReadFilter, InboxStatus } from '@ovh/core/contracts';
@@ -111,7 +111,6 @@ export function InboxPanel({
                 {...{ access, openOrigin, callConversation, chosen }}
                 view={value}
                 counts={shownCounts}
-                status={status}
                 choose={setChosen}
               />
             )}
@@ -129,13 +128,11 @@ function KindTabs({
   chosen,
   view,
   counts,
-  status,
   choose,
 }: Pick<Parameters<typeof InboxPanel>[0], 'access' | 'openOrigin' | 'callConversation'> & {
   chosen: InboxKind;
   view: InboxReadFilter;
   counts: Counts | undefined;
-  status: ReturnType<typeof useInboxStatus>;
   choose: (kind: InboxKind) => void;
 }) {
   return (
@@ -169,8 +166,6 @@ function KindTabs({
           key={`${view}:${chosen}`}
           {...{ access, openOrigin, callConversation }}
           section={{ kind: chosen, readState: view, empty: empty[chosen][view] }}
-          revision={status.revision}
-          changed={status.refresh}
         />
       </Tabs.Content>
     </Tabs.Root>
@@ -184,17 +179,7 @@ function InboxReadAll({
   access: InboxAccess;
   status: ReturnType<typeof useInboxStatus>;
 }) {
-  const [state, setState] = useState<'saving' | 'failed'>();
-  const mark = async () => {
-    setState('saving');
-    try {
-      await access.readAll();
-      setState(undefined);
-      status.refresh();
-    } catch {
-      setState('failed');
-    }
-  };
+  const readAll = useReadAll(access);
   return (
     <div className="px-4 pb-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -207,15 +192,15 @@ function InboxReadAll({
         </p>
         <Button
           variant="ghost"
-          aria-disabled={state === 'saving'}
+          aria-disabled={readAll.isPending}
           onClick={() => {
-            if (state !== 'saving') void mark();
+            if (!readAll.isPending) readAll.mutate();
           }}
         >
-          {state === 'saving' ? 'Marking…' : 'Mark all as read'}
+          {readAll.isPending ? 'Marking…' : 'Mark all as read'}
         </Button>
       </div>
-      {state === 'failed' && (
+      {readAll.isError && (
         <p role="alert" className="text-sm text-bad">
           Could not mark all as read. Try again.
         </p>

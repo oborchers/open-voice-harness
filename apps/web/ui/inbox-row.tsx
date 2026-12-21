@@ -1,6 +1,7 @@
 import { ChevronRight } from 'lucide-react';
-import { useId, useState, useMemo } from 'react';
+import { useId } from 'react';
 import { InboxItemDetail } from './inbox-item-detail';
+import { sideOf } from './inbox-queries';
 import { inboxTime, type OriginPrecision } from './inbox-time';
 import { InboxOriginLabel } from './inbox-origin';
 import type { InboxAccess } from '../platform/inbox-api';
@@ -42,42 +43,20 @@ interface RowProps {
   toggle: (from: HTMLElement) => void;
   hidden: (from: HTMLElement) => void;
   openOrigin: (item: InboxItem) => void;
-  changed: () => void;
-  confirmed: (item: InboxItem) => void;
-  confirmedRead: InboxItem['readState'];
-}
-
-/** A confirmed read state outranks the list's until the next refresh reconciles them. */
-function displayed(
-  summary: InboxItem,
-  observed: { item: InboxItem; base: InboxItem } | undefined,
-  confirmedRead: InboxItem['readState'],
-): InboxItem {
-  const readState = confirmedRead ?? summary.readState;
-  if (observed && observed.base === summary)
-    return { ...observed.item, readState: readState ?? 'unknown' };
-  return confirmedRead ? { ...summary, readState: confirmedRead } : summary;
+  marked: (item: InboxItem) => void;
 }
 
 export function InboxRow({
-  item: summary,
+  item,
   expanded,
   inCall,
   toggle,
   precision,
   view,
   showEntry,
-  confirmedRead,
   ...detail
 }: RowProps) {
   const id = useId();
-  const [observed, setObserved] = useState<{ item: InboxItem; base: InboxItem }>();
-  const observe = useMemo(
-    () => (item: InboxItem) => setObserved({ item, base: summary }),
-    [summary],
-  );
-  // Detail metadata can outlive a fold. The server summary owns the personal preference.
-  const item = displayed(summary, observed, confirmedRead);
   return (
     <li className="border-b border-line">
       <button
@@ -114,7 +93,7 @@ export function InboxRow({
         />
       </button>
       <div id={id} hidden={!expanded}>
-        {expanded && <InboxItemDetail item={item} observed={observe} {...detail} />}
+        {expanded && <InboxItemDetail item={item} {...detail} />}
       </div>
     </li>
   );
@@ -122,7 +101,7 @@ export function InboxRow({
 
 /** The tab already says New or Read. Only a moved entry and an earlier one need a word. */
 function ReadStatus({ item, view }: { item: InboxItem; view: InboxReadFilter }) {
-  const side = item.readState === 'unread' ? 'unread' : 'read';
+  const side = sideOf(item);
   const text =
     side !== view
       ? side === 'read'

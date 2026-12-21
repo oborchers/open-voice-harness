@@ -1,26 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from './button';
+import { sideOf, useForgetEntry, useInboxList } from './inbox-queries';
 import { InboxRow } from './inbox-row';
 import { needsEntryLabel, originPrecision } from './inbox-time';
 import type { InboxAccess } from '../platform/inbox-api';
-import type { InboxItem, InboxKind, InboxPage, InboxReadFilter } from '@ovh/core/contracts';
-
-/** Read the first page and as many following pages as are currently shown. */
-async function readPages(
-  access: InboxAccess,
-  { kind, readState }: Section,
-  count: number,
-  signal: AbortSignal,
-) {
-  let next = await access.list(kind, readState, undefined, signal);
-  let loaded = 1;
-  for (; loaded < count && next.nextCursor; loaded++) {
-    if (signal.aborted) break;
-    const tail = await access.list(kind, readState, next.nextCursor, signal);
-    next = { ...tail, items: [...next.items, ...tail.items] };
-  }
-  return { next, loaded };
-}
+import type { InboxItem, InboxKind, InboxReadFilter } from '@ovh/core/contracts';
 
 /** One filtered view: the server lists only entries on this side of the read preference. */
 export interface Section {
@@ -29,79 +13,22 @@ export interface Section {
   empty: string;
 }
 
-function useFeed(access: InboxAccess, section: Section, revision: string) {
-  const { kind, readState } = section;
-  const [page, setPage] = useState<InboxPage>();
-  const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
+function useFeed(access: InboxAccess, { kind, readState }: Section) {
+  const { query, items } = useInboxList(access, kind, readState);
   // Refreshing the shown pages and reading an older page fail and retry separately.
-  const [failure, setFailure] = useState<'refresh' | 'more'>();
-  const controller = useRef<AbortController>(undefined);
-  const pages = useRef(1);
-  // Server-confirmed read states, kept per item and content revision until a refresh reconciles.
-  const [confirmed, setConfirmed] = useState<Record<string, InboxItem>>({});
-  useEffect(() => {
-    const current = new AbortController();
-    controller.current = current;
-    void refresh(current.signal);
-    return () => current.abort();
-  }, [access, kind, readState, revision]);
-
-  async function refresh(signal: AbortSignal) {
-    setState('loading');
-    setFailure(undefined);
-    try {
-      const { next, loaded } = await readPages(access, section, pages.current, signal);
-      if (signal.aborted) return;
-      pages.current = loaded;
-      setPage(next);
-      setConfirmed({});
-      setState('ready');
-    } catch {
-      if (signal.aborted) return;
-      setFailure('refresh');
-      setState('failed');
-    }
-  }
-
-  async function readPage(source: InboxAccess, signal: AbortSignal, cursor?: string) {
-    setState('loading');
-    setFailure(undefined);
-    try {
-      const next = await source.list(kind, readState, cursor, signal);
-      if (signal.aborted) return;
-      setPage((prior) =>
-        cursor && prior ? { ...next, items: [...prior.items, ...next.items] } : next,
-      );
-      if (cursor) pages.current++;
-      setState('ready');
-    } catch {
-      if (signal.aborted) return;
-      setFailure('more');
-      setState('failed');
-    }
-  }
-
+  const loading = query.isFetching;
+  const failure = query.isFetchNextPageError ? ('more' as const) : ('refresh' as const);
+  const state = loading ? 'loading' : query.isError ? 'failed' : 'ready';
   return {
-    items: page?.items ?? [],
-    more: page?.nextCursor !== undefined,
+    items,
+    more: query.hasNextPage,
     state,
     failure,
     load: () => {
-      const signal = controller.current?.signal;
-      if (!signal || state === 'loading') return;
-      if (failure === 'refresh') void refresh(signal);
-      else void readPage(access, signal, page?.nextCursor);
+      if (loading) return;
+      if (state === 'failed' && failure === 'refresh') void query.refetch();
+      else void query.fetchNextPage();
     },
-    /** Adopt a confirmed read state at once; the background refresh reconciles the rest. */
-    confirm: (saved: InboxItem) => setConfirmed((prior) => ({ ...prior, [saved.id]: saved })),
-    confirmedRead: (item: InboxItem) => {
-      const saved = confirmed[item.id];
-      return saved && saved.readRevision === item.readRevision ? saved.readState : undefined;
-    },
-    remove: (id: string) =>
-      setPage(
-        (prior) => prior && { ...prior, items: prior.items.filter((item) => item.id !== id) },
-      ),
   };
 }
 
@@ -126,57 +53,45 @@ type Focus = { index: number; from: HTMLElement; immediate?: true };
 
 /**
  * The entry the reader has open. An entry the reader moved to the other view by marking it stays
- * open, outside the page, until the reader folds it or opens another one. A refresh that lists it
- * again takes it back.
+ * open until the reader folds it or opens another one, also when a refresh no longer lists it.
  */
 function useOpenEntry(
   feed: ReturnType<typeof useFeed>,
-  section: Section,
+  view: InboxReadFilter,
   nextFocus: React.RefObject<Focus | undefined>,
 ) {
   const [expanded, setExpanded] = useState<string>();
-  const [pinned, setPinned] = useState<{
-    item: InboxItem;
-    index: number;
-    read: InboxItem['readState'];
-  }>();
-  const pinnedShown = pinned && !feed.items.some((item) => item.id === pinned.item.id);
-  const shown = pinnedShown
-    ? [...feed.items.slice(0, pinned.index), pinned.item, ...feed.items.slice(pinned.index)]
+  const [moved, setMoved] = useState<{ item: InboxItem; index: number; open: boolean }>();
+  const unlisted = moved?.open && !feed.items.some((item) => item.id === moved.item.id);
+  const listed = unlisted
+    ? [...feed.items.slice(0, moved.index), moved.item, ...feed.items.slice(moved.index)]
     : feed.items;
+  // A folded entry the reader moved leaves at once, before the refresh confirms it.
+  const left = (item: InboxItem) =>
+    item.id === moved?.item.id && item.id !== expanded && sideOf(item) !== view;
+  const shown = listed.filter((item) => !left(item));
   useCollapseMissing(shown, feed.state, expanded, setExpanded);
   return {
     expanded,
     shown,
-    readOf: (item: InboxItem) =>
-      pinnedShown && pinned.item.id === item.id ? pinned.read : feed.confirmedRead(item),
     toggle: (id: string, from: HTMLElement) => {
+      const index = shown.findIndex((item) => item.id === id);
       const open = expanded === id;
-      if (pinned) {
-        // Folding the moved entry takes it out of the list; keep the focus in the list.
-        if (open && pinnedShown) {
-          const index = shown.findIndex((item) => item.id === id);
-          nextFocus.current = { index: Math.min(index, shown.length - 2), from, immediate: true };
-        }
-        setPinned(undefined);
-      }
+      // Folding a moved entry takes it out of the list; keep the focus in the list.
+      if (open && moved?.open && (unlisted || sideOf(shown[index]!) !== view))
+        nextFocus.current = { index: Math.min(index, shown.length - 2), from, immediate: true };
+      setMoved((prior) => prior && { ...prior, open: false });
       setExpanded(open ? undefined : id);
     },
-    confirm: (saved: InboxItem) => {
-      feed.confirm(saved);
-      const side = saved.readState === 'unread' ? 'unread' : 'read';
-      const at = shown.findIndex((item) => item.id === saved.id);
-      if (at < 0 || expanded !== saved.id || (side === section.readState && !pinned)) return;
-      if (side !== section.readState) feed.remove(saved.id);
-      const same = pinned?.item.id === saved.id;
-      setPinned({
-        item: same ? pinned.item : shown[at]!,
-        index: same ? pinned.index : at,
-        read: saved.readState,
-      });
+    marked: (saved: InboxItem) => {
+      const index = shown.findIndex((item) => item.id === saved.id);
+      if (index < 0 || expanded !== saved.id) return;
+      const known = moved?.open && moved.item.id === saved.id;
+      if (known || sideOf(saved) !== view)
+        setMoved({ item: saved, index: known ? moved.index : index, open: true });
     },
     drop: (id: string) => {
-      setPinned((prior) => (prior?.item.id === id ? undefined : prior));
+      setMoved((prior) => (prior?.item.id === id ? undefined : prior));
       setExpanded((prior) => (prior === id ? undefined : prior));
     },
   };
@@ -187,19 +102,16 @@ export function InboxFeed({
   section,
   openOrigin,
   callConversation,
-  revision,
-  changed,
 }: {
   access: InboxAccess;
   section: Section;
   openOrigin: (item: InboxItem) => void;
   callConversation: string | undefined;
-  revision: string;
-  changed: () => void;
 }) {
-  const feed = useFeed(access, section, revision);
+  const feed = useFeed(access, section);
+  const forget = useForgetEntry();
   const nextFocus = useRef<Focus>(undefined);
-  const open = useOpenEntry(feed, section, nextFocus);
+  const open = useOpenEntry(feed, section.readState, nextFocus);
   const { shown } = open;
   const [notice, setNotice] = useState('');
   const list = useRef<HTMLUListElement>(null);
@@ -218,9 +130,8 @@ export function InboxFeed({
     const index = shown.findIndex((item) => item.id === id);
     nextFocus.current = { index: Math.min(index, shown.length - 2), from };
     open.drop(id);
-    feed.remove(id);
+    forget(id);
     setNotice('Notice removed from the inbox.');
-    changed();
   };
 
   return (
@@ -236,9 +147,7 @@ export function InboxFeed({
             precision={originPrecision(item, shown)}
             inCall={item.origin.conversationId === callConversation}
             access={access}
-            changed={changed}
-            confirmed={open.confirm}
-            confirmedRead={open.readOf(item)}
+            marked={open.marked}
             expanded={open.expanded === item.id}
             toggle={(from) => open.toggle(item.id, from)}
             hidden={(from) => hide(item.id, from)}

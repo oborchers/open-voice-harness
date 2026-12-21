@@ -1,3 +1,4 @@
+import { QueryClientProvider } from '@tanstack/react-query';
 import { createRoot } from 'react-dom/client';
 import type { Root } from 'react-dom/client';
 import { httpApi } from '../platform/api';
@@ -9,6 +10,7 @@ import { createCall } from '../platform/call';
 import { microphoneKey } from '../platform/microphones';
 import { audioOutputKey } from '../platform/audio-output';
 import { connectEvents } from '../platform/events';
+import { serverState } from '../platform/server-state';
 import { deferVoiceWarmup } from '../platform/voice-warmup';
 import { warmSilero } from '../platform/model';
 import { App } from './app';
@@ -49,6 +51,10 @@ export function browserPorts(): Ports {
 export function mountApp(page: Document, ports: Ports = browserPorts()): Root {
   watchInput(page);
   const root = createRoot(page.querySelector('#root')!);
-  root.render(<App ports={ports} />);
+  root.render(
+    <QueryClientProvider client={serverState()}>
+      <App ports={ports} />
+    </QueryClientProvider>,
+  );
   return root;
 }

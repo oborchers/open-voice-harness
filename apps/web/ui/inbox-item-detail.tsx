@@ -1,66 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useMutation } from '@tanstack/react-query';
 import { Button } from './button';
+import { useInboxDetail } from './inbox-queries';
 import { InboxReadPreference } from './inbox-read-preference';
 import { inboxTime } from './inbox-time';
 import type { InboxAccess } from '../platform/inbox-api';
 import type { InboxDetail, InboxItem } from '@ovh/core/contracts';
-
-function useDetail(access: InboxAccess, item: InboxItem, observed: (item: InboxItem) => void) {
-  const controller = useRef<AbortController>(undefined);
-  const observer = useRef(observed);
-  observer.current = observed;
-  const current = useRef(item);
-  current.current = item;
-  const latest = useRef<InboxDetail | null>(undefined);
-  const [detail, setDetail] = useState<InboxDetail | null>();
-  const [state, setState] = useState<'loading' | 'ready' | 'failed' | 'changed'>('loading');
-  const id = item.id;
-  useEffect(() => {
-    const request = new AbortController();
-    controller.current = request;
-    void read(access, id, request.signal);
-    return () => request.abort();
-  }, [access, id]);
-
-  async function read(source: InboxAccess, itemId: string, signal: AbortSignal, offset = 0) {
-    setState('loading');
-    const observe = observer.current;
-    const prior = latest.current;
-    try {
-      const next = await source.detail(itemId, offset, signal);
-      if (signal.aborted) return;
-      if (
-        offset &&
-        prior &&
-        (!next ||
-          next.item.readRevision !== prior.item.readRevision ||
-          current.current.readRevision !== prior.item.readRevision)
-      ) {
-        setState('changed');
-        return;
-      }
-      if (next) observe(next.item);
-      const value = next && offset && prior ? { ...next, text: prior.text + next.text } : next;
-      latest.current = value;
-      setDetail(value);
-      setState('ready');
-    } catch {
-      if (!signal.aborted) setState('failed');
-    }
-  }
-  const stale =
-    state === 'changed' || Boolean(detail && detail.item.readRevision !== item.readRevision);
-  return {
-    detail,
-    state,
-    stale,
-    load: () => {
-      const signal = controller.current?.signal;
-      if (signal && state !== 'loading' && !stale)
-        void read(access, id, signal, detail?.nextOffset);
-    },
-  };
-}
 
 const deliveryLabel = {
   queued: 'No delivery recorded',
@@ -116,117 +60,101 @@ function DetailMeta({ item }: Pick<InboxDetail, 'item'>) {
 
 interface DetailProps {
   item: InboxItem;
-  observed: (item: InboxItem) => void;
   access: InboxAccess;
   hidden: (from: HTMLElement) => void;
   openOrigin: (item: InboxItem) => void;
-  changed: () => void;
-  confirmed: (item: InboxItem) => void;
+  marked: (item: InboxItem) => void;
 }
 
-export function InboxItemDetail({
-  item,
-  access,
-  observed,
-  hidden,
-  openOrigin,
-  changed,
-  confirmed,
-}: DetailProps) {
-  const itemId = item.id;
-  const { detail, state, stale, load } = useDetail(access, item, observed);
+export function InboxItemDetail({ item, access, hidden, openOrigin, marked }: DetailProps) {
+  const { query, detail, changed } = useInboxDetail(access, item.id);
+  const loading = query.isFetching;
+  const failed = !loading && query.isError;
+  const stale = changed || Boolean(detail && detail.item.readRevision !== item.readRevision);
+  const load = () => {
+    if (loading) return;
+    void (query.hasNextPage ? query.fetchNextPage() : query.refetch());
+  };
   return (
     <div className="space-y-2 pb-3">
-      {state === 'loading' && (
-        <p role="status" className="text-sm text-muted">
-          Loading details…
-        </p>
-      )}
-      {state === 'failed' && (
-        <p role="alert" className="text-sm text-bad">
-          Could not load details.
-        </p>
-      )}
-      {state === 'changed' && (
-        <p role="status" className="text-sm text-muted">
-          The result changed while loading. Close and reopen it to read the current result.
-        </p>
-      )}
-      {detail === null && (
-        <p role="status" className="text-sm text-muted">
-          The original item is no longer available.
-        </p>
-      )}
-      {detail && <DetailBody detail={detail} preview={item.preview} />}
+      <DetailStatus {...{ loading, failed, changed, gone: detail === null }} />
+      {detail && <DetailBody text={detail.text} labels={detail.optionLabels} item={item} />}
       {detail && (
         <InboxReadPreference
           displayed={detail.item}
           current={item}
           access={access}
-          changed={changed}
-          confirmed={confirmed}
+          marked={marked}
         />
       )}
-      <DetailActions {...{ detail, state, stale, load, itemId, access, hidden, openOrigin }} />
+      <div className="flex flex-wrap items-center gap-1">
+        {!stale && (query.hasNextPage || query.isError) && (
+          <Button aria-disabled={loading} onClick={load}>
+            {failed ? 'Try again' : 'Read more'}
+          </Button>
+        )}
+        {detail && (
+          <Button variant="ghost" onClick={() => openOrigin(item)}>
+            {item.kind === 'result' ? 'View result in conversation' : 'View conversation'}
+          </Button>
+        )}
+        {detail && item.kind === 'notice' && item.validity !== 'current' && (
+          <HideNotice itemId={item.id} access={access} hidden={hidden} />
+        )}
+      </div>
     </div>
   );
 }
 
-function DetailActions({
-  detail,
-  state,
-  stale,
-  load,
-  itemId,
-  access,
-  hidden,
-  openOrigin,
-}: {
-  detail: InboxDetail | null | undefined;
-  state: string;
-  stale: boolean;
-  load: () => void;
-  itemId: string;
-  access: InboxAccess;
-  hidden: DetailProps['hidden'];
-  openOrigin: DetailProps['openOrigin'];
-}) {
-  return (
-    <div className="flex flex-wrap items-center gap-1">
-      {!stale && (detail?.nextOffset !== undefined || state === 'failed') && (
-        <Button aria-disabled={state === 'loading'} onClick={load}>
-          {state === 'failed' ? 'Try again' : 'Read more'}
-        </Button>
-      )}
-      {detail && (
-        <Button variant="ghost" onClick={() => openOrigin(detail.item)}>
-          {detail.item.kind === 'result' ? 'View result in conversation' : 'View conversation'}
-        </Button>
-      )}
-      {detail?.item.kind === 'notice' && detail.item.validity !== 'current' && (
-        <HideNotice itemId={itemId} access={access} hidden={hidden} />
-      )}
-    </div>
+function DetailStatus({
+  loading,
+  failed,
+  changed,
+  gone,
+}: Record<'loading' | 'failed' | 'changed' | 'gone', boolean>) {
+  const note = (text: string) => (
+    <p role="status" className="text-sm text-muted">
+      {text}
+    </p>
   );
-}
-
-function DetailBody({ detail, preview }: { detail: InboxDetail; preview: string }) {
   return (
     <>
-      {detail.text !== preview && (
-        <p className="text-sm wrap-anywhere whitespace-pre-wrap">{detail.text}</p>
+      {loading && note('Loading details…')}
+      {failed && (
+        <p role="alert" className="text-sm text-bad">
+          Could not load details.
+        </p>
       )}
-      {detail.optionLabels && (
+      {changed &&
+        note('The result changed while loading. Close and reopen it to read the current result.')}
+      {gone && note('The original item is no longer available.')}
+    </>
+  );
+}
+
+function DetailBody({
+  text,
+  labels,
+  item,
+}: {
+  text: string;
+  labels: InboxDetail['optionLabels'];
+  item: InboxItem;
+}) {
+  return (
+    <>
+      {text !== item.preview && <p className="text-sm wrap-anywhere whitespace-pre-wrap">{text}</p>}
+      {labels && (
         <ul
           aria-label="Answer options"
           className="list-disc space-y-0.5 pl-5 text-sm wrap-anywhere"
         >
-          {detail.optionLabels.map((label, index) => (
+          {labels.map((label, index) => (
             <li key={index}>{label}</li>
           ))}
         </ul>
       )}
-      <DetailMeta item={detail.item} />
+      <DetailMeta item={item} />
     </>
   );
 }
@@ -236,28 +164,24 @@ function HideNotice({
   access,
   hidden,
 }: Pick<DetailProps, 'access' | 'hidden'> & { itemId: string }) {
-  const [tidy, setTidy] = useState<'saving' | 'failed'>();
-  const remove = async (button: HTMLElement) => {
-    setTidy('saving');
-    try {
+  const hide = useMutation({
+    mutationFn: async (button: HTMLElement) => {
       await access.hide(itemId);
       hidden(button);
-    } catch {
-      setTidy('failed');
-    }
-  };
+    },
+  });
   return (
     <div className="space-y-1">
       <Button
-        aria-disabled={tidy === 'saving'}
+        aria-disabled={hide.isPending}
         onClick={(event) => {
-          if (tidy !== 'saving') void remove(event.currentTarget);
+          if (!hide.isPending) hide.mutate(event.currentTarget);
         }}
       >
-        {tidy === 'saving' ? 'Removing…' : 'Remove from inbox'}
+        {hide.isPending ? 'Removing…' : 'Remove from inbox'}
       </Button>
       <p className="text-xs text-muted">The original notice stays in its conversation.</p>
-      {tidy === 'failed' && (
+      {hide.isError && (
         <p role="alert" className="text-sm text-bad">
           Could not remove the notice. Try again.
         </p>

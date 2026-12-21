@@ -1171,7 +1171,7 @@ export interface Snapshot {
   typed?: TypedMessage[];
   watermark: number;
   /**
-   * Sequence of the latest inbox change visible in the session's folder. A browser that reconnects compares it with its last confirmed value and reads the inbox again when they differ.
+   * Sequence of the latest inbox change visible in the session's folder. A client that reconnects may compare it with its last confirmed value. The bundled browser does not: it reads the inbox again on every new stream.
    */
   inboxVersion: number;
   /**
