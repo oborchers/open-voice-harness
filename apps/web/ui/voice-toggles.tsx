@@ -31,8 +31,49 @@ export function hasVoiceToggles(preferences: LivePreferences) {
   return voiceFields(preferences).fields.length > 0;
 }
 
-/** The two voice switches beside the call model, saved like every adapter setting. */
+/** Saved as the sound setting itself, so it applies at once. */
+function WorkingSoundToggle({ preferences }: { preferences: LivePreferences }) {
+  const { workingSound } = preferences;
+  if (!workingSound) return null;
+  return (
+    <>
+      <ToggleRow
+        label="Working sound"
+        detail="A quiet tone while work runs. A running call follows at once."
+        checked={workingSound.checked}
+        disabled={workingSound.disabled}
+        change={workingSound.change}
+      />
+      {workingSound.error && (
+        <p role="alert" className="text-xs text-bad">
+          {workingSound.error}
+        </p>
+      )}
+    </>
+  );
+}
+
+/**
+ * The switches beside the call model. The working sound comes first, so that no note about
+ * the next call stands above it. The others are saved like every adapter setting.
+ */
 export function VoiceToggles({
+  preferences,
+  inCall,
+}: {
+  preferences: LivePreferences;
+  inCall: boolean;
+}) {
+  if (!preferences.workingSound && !hasVoiceToggles(preferences)) return null;
+  return (
+    <div role="group" aria-label="Voice options" className="border-t border-line pt-1">
+      <WorkingSoundToggle preferences={preferences} />
+      <AdapterToggles preferences={preferences} inCall={inCall} />
+    </div>
+  );
+}
+
+function AdapterToggles({
   preferences,
   inCall,
 }: {
@@ -45,7 +86,7 @@ export function VoiceToggles({
   const { change } = adapterChange(settings, current, save);
   const scope = callScope(settings, inCall);
   return (
-    <div role="group" aria-label="Voice options" className="border-t border-line pt-1">
+    <>
       {scope !== nextCall && !hasVoiceChoices(preferences) && (
         <p className="pt-1 text-xs text-muted">{nextCall}</p>
       )}
@@ -59,6 +100,6 @@ export function VoiceToggles({
           change={(next) => change(key, next)}
         />
       ))}
-    </div>
+    </>
   );
 }

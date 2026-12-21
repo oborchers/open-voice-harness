@@ -875,7 +875,9 @@ standby, while the connection is lost or recovering and after hang-up. After
 speech, such as a short interim sentence, it waits for 2 seconds of silence and
 continues on the gaps it had reached. Speech, sound off, a lost connection,
 hang-up and the end of the work cut a sounding tone with a 25 ms fade. Failures
-and questions need no tone of their own, because the voice announces them.
+and questions need no tone of their own, because the voice announces them. With
+`profile.detector = "manual"` the browser gets no speech events from the caller,
+so the tone can sound while they speak.
 
 The switch "Working sound" in the model panel and the same row in Settings under
 Sounds save one setting. Unlike the other sounds, switching the tone on or off

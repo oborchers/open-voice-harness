@@ -13,7 +13,7 @@ import {
 import { reasoningSettings } from './reasoning-controls';
 import { PanelField } from './panel-field';
 import { hasVoiceToggles, VoiceToggles } from './voice-toggles';
-import { hasVoiceChoices, VoiceChoices, WorkingSoundToggle } from './voice-choices';
+import { hasVoiceChoices, VoiceChoices } from './voice-choices';
 import {
   hasTextChoice,
   pickerSelection,
@@ -333,7 +333,6 @@ function ModelMenu({
             >
               {calls}
               <VoiceChoices preferences={preferences} inCall={inCall} />
-              <WorkingSoundToggle preferences={preferences} />
               <VoiceToggles preferences={preferences} inCall={inCall} />
             </Section>
           )}
