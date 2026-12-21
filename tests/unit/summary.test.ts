@@ -263,7 +263,11 @@ test('debounce, full batches, restart cursor, pruning and retained newStart memo
   });
   const history = f.store.conversations.history(f.id);
   expect(history).toHaveLength(2);
-  f.store.voice.claim(f.id, { token: 'new', newStart: true }, { hash: (text) => text });
+  f.store.voice.claim(
+    f.id,
+    { token: 'new', callId: 'call-new', newStart: true },
+    { hash: (text) => text },
+  );
   expect(f.store.conversations.history(f.id)).toEqual(history);
   expect(f.store.conversation.read(f.id).through).toBeGreaterThan(0);
   restarted.close();

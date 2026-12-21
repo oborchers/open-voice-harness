@@ -7,9 +7,9 @@ Detailed results remain in the transcript and available through `status`.
 
 ## Delivery behavior
 
-The durable call counter advances for `newStart` without a `resumeToken`.
-Browser reconnects and provider restarts preserve the call counter. Every
-attempt records its call generation. An interruption records its reason on the attempt. A genuine return call keeps prior spoken notices
+A claim without a valid `resumeToken` starts a new call with a new call ID.
+Browser reconnects and provider restarts keep the call ID. Every
+attempt records its call ID. An interruption records its reason on the attempt. A genuine return call keeps prior spoken notices
 available for lookup. Confirmed speech and manual stops retain their durable
 suppression.
 
@@ -43,12 +43,12 @@ provider acknowledgement is invented.
 instruction `eventId`, complete profile instruction, UTF-8 byte count and the
 actual socket result for `session.instructions.append`:
 
-| Field | Meaning |
-| --- | --- |
-| `transportResult: accepted` | The socket's send method returned true. |
-| `transportResult: rejected` | The send method returned false or threw. |
+| Field                          | Meaning                                                                          |
+| ------------------------------ | -------------------------------------------------------------------------------- |
+| `transportResult: accepted`    | The socket's send method returned true.                                          |
+| `transportResult: rejected`    | The send method returned false or threw.                                         |
 | `transportResult: unavailable` | The adapter was inactive, not ready, or the instruction exceeded its byte limit. |
-| `providerAcceptance: unknown` | No independent provider processing acknowledgement is available. |
+| `providerAcceptance: unknown`  | No independent provider processing acknowledgement is available.                 |
 
 `live.interruption_requested.accepted` reflects the adapter's return value.
 It is not a provider acknowledgement. Both `bun run ovh report` and its `--json`

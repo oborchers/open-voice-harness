@@ -1,6 +1,7 @@
 import { parseId } from '../contracts';
 import type { Attempt, AttemptData, DeliveryReceipt, MessageView } from '../contracts';
 import type { MessageStatePort, MessageModelReadPort } from './ports';
+import { currentAttempts } from './relevance';
 
 /**
  * Three delivery stages: handed off (pending), accepted by the model, interrupted.
@@ -25,8 +26,7 @@ export class DeliveryReceipts {
     // A read belongs to the handed-off revision, independent of later interruptions.
     // Never carry it into another call or provider.
     const providerCurrent = store.accepts(sessionId, { providerGen: attempt.data.providerGen });
-    const sameConnection =
-      attempt.data.callGen === store.voice.callGeneration(sessionId) && providerCurrent;
+    const sameConnection = attempt.data.callId === store.voice.callId(sessionId) && providerCurrent;
     if (sameConnection) this.modelRead.modelMessageRead(sessionId, view);
     // An acknowledgement that follows the end of an unacknowledged output still completes it.
     const late =
@@ -85,16 +85,15 @@ export class DeliveryReceipts {
       store.recordEvent(attempt.sessionId, 'delivery.finished', {
         attemptId: attempt.id,
         messageId: data.messageId,
-        callGen: data.callGen,
+        callId: data.callId,
         state,
       });
-      if (!data.beforeResume && !this.messages.terminal(view.message) && !view.details.deferred)
+      const resumed = !currentAttempts(view.attempts, view.details).some(
+        ({ id }) => id === attempt.id,
+      );
+      if (!resumed && !this.messages.terminal(view.message) && !view.details.deferred)
         this.messages.save(view, state === 'accepted' ? 'accepted' : 'queued');
-      if (
-        state === 'accepted' &&
-        !data.beforeResume &&
-        view.details.originId?.startsWith('task_')
-      ) {
+      if (state === 'accepted' && !resumed && view.details.originId?.startsWith('task_')) {
         const origin = store.record(view.details.originId);
         if (origin && 'conversationId' in origin && JSON.stringify(origin) === view.details.text)
           store.putRecord({

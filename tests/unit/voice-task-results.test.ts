@@ -51,7 +51,7 @@ function setup(injection: 'acknowledged' | 'unsupported' = 'acknowledged', early
   if (early) outcome('completed');
   f.store.voice.claim(
     f.sessionId,
-    { token: 'call', newStart: true },
+    { token: 'call', callId: 'call-call', newStart: true },
     { hash: (value: string) => value },
   );
   f.time.advance(10);

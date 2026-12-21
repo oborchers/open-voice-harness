@@ -9,7 +9,7 @@ const timelineFields = new Set([
   'count',
   'errorClass',
   'location',
-  'callGen',
+  'callId',
   'interruptionId',
   'responseId',
   'providerEventId',

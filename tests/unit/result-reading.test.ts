@@ -184,7 +184,7 @@ for (const boundary of ['call', 'provider'] as const)
         f.store.claimVoice(
           f.sessionId,
           f.store.session(f.sessionId).clientGen,
-          { token: 'next', newStart: true },
+          { token: 'next', callId: 'call-next', newStart: true },
           { hash: (text) => text },
         );
       f.delivery.settle(item.attemptId, { outcome: 'accepted' });

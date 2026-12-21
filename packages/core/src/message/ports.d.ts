@@ -28,7 +28,7 @@ export interface MessageRecordPort {
 }
 
 export interface MessageRelevancePort extends MessageRecordPort {
-  voice: Pick<VoiceState, 'deliveryGeneration' | 'messageGeneration'>;
+  voice: Pick<VoiceState, 'callState'>;
 }
 
 /** Shared commands and queries used by messages and delivery. */
@@ -56,13 +56,7 @@ export interface MessageStorePort extends MessageRelevancePort {
   ): boolean;
   voice: Pick<
     VoiceState,
-    | 'deliveryGeneration'
-    | 'messageGeneration'
-    | 'callGeneration'
-    | 'transcriptStart'
-    | 'holdsResult'
-    | 'markResultSpoken'
-    | 'offerResults'
+    'callId' | 'callState' | 'transcriptStart' | 'holdsResult' | 'markResultSpoken' | 'offerResults'
   >;
   modelHistory: Pick<ModelHistory, 'sourceReference' | 'quoteMessage'>;
 }

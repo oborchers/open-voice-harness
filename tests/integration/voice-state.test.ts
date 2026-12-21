@@ -14,8 +14,13 @@ test('SQLite reopen retains hashed ownership, transcript roles, budget and stale
   try {
     const first = harness(database(path), time.clock);
     const id = first.store.resume('/test').id;
-    first.store.claimVoice(id, 0, { token: 'first-token', newStart: true }, digest);
-    expect(first.store.voice.callGeneration(id)).toBe(1);
+    first.store.claimVoice(
+      id,
+      0,
+      { token: 'first-token', callId: 'call-one', newStart: true },
+      digest,
+    );
+    expect(first.store.voice.callId(id)).toBe('call-one');
     expect(first.store.voice.connectionDelay(id, 5000)).toBe(0);
     expect(first.store.voice.reserveProvider(id, 1)).toBe(true);
     expect(first.store.voice.connectionDelay(id, 5000)).toBe(5000);
@@ -35,7 +40,7 @@ test('SQLite reopen retains hashed ownership, transcript roles, budget and stale
       text: 'Uncertain generated output',
     });
     first.store.voice.away(id);
-    expect(first.store.voice.messageGeneration(id)).toBe(2);
+    expect(first.store.voice.callState(id)).toMatchObject({ betweenCalls: true });
     const row = first.db.query('SELECT value FROM voice_state WHERE session_id=?').get(id) as {
       value: string;
     };
@@ -44,7 +49,7 @@ test('SQLite reopen retains hashed ownership, transcript roles, budget and stale
     time.advance(1000);
     const second = harness(database(path), time.clock);
     second.store.voice.recover(id);
-    expect(second.store.voice.callGeneration(id)).toBe(1);
+    expect(second.store.voice.callId(id)).toBe('call-one');
     expect(second.store.voice.budget(id, false)).toBe(5000);
     expect(second.store.voice.reserveIdleProvider(id, 1)).toBe(false);
     expect(second.store.conversations.history(id)).toMatchObject([
@@ -54,34 +59,41 @@ test('SQLite reopen retains hashed ownership, transcript roles, budget and stale
     const resumed = second.store.claimVoice(
       id,
       1,
-      { token: 'next-token', resumeToken: 'first-token' },
+      { token: 'next-token', callId: 'call-two', resumeToken: 'first-token' },
       digest,
     );
     expect(second.store.voice.reserveProvider(id, 1)).toBe(true);
     expect(second.store.voice.reserveProvider(id, 1)).toBe(false);
-    expect(second.store.voice.callGeneration(id)).toBe(1);
+    expect(second.store.voice.callId(id)).toBe('call-one');
     expect(resumed).toMatchObject({ resumed: true, gap: 1000, session: { clientGen: 2 } });
-    expect(second.store.voice.messageGeneration(id)).toBe(1);
+    expect(second.store.voice.callState(id)).toMatchObject({ betweenCalls: false });
     expect(second.store.accepts(id, { clientGen: 1 })).toBe(false);
-    expect(() => second.store.claimVoice(id, 1, { token: 'loser' }, digest)).toThrow('taken_over');
+    expect(() =>
+      second.store.claimVoice(id, 1, { token: 'loser', callId: 'call-loser' }, digest),
+    ).toThrow('taken_over');
     const invalid = second.store.claimVoice(
       id,
       2,
-      { token: 'third-token', resumeToken: 'first-token' },
+      { token: 'third-token', callId: 'call-third-token', resumeToken: 'first-token' },
       digest,
     );
     expect(invalid.resumed).toBe(false);
     second.store.voice.recover(id);
     expect(second.store.voice.budget(id, false)).toBe(5000);
-    second.store.claimVoice(id, 3, { token: 'restart', newStart: true }, digest);
-    expect(second.store.voice.callGeneration(id)).toBe(2);
+    second.store.claimVoice(
+      id,
+      3,
+      { token: 'restart', callId: 'call-restart', newStart: true },
+      digest,
+    );
+    expect(second.store.voice.callId(id)).toBe('call-restart');
     second.store.claimVoice(
       id,
       4,
-      { token: 'resume', newStart: true, resumeToken: 'restart' },
+      { token: 'resume', callId: 'call-resume', newStart: true, resumeToken: 'restart' },
       digest,
     );
-    expect(second.store.voice.callGeneration(id)).toBe(2);
+    expect(second.store.voice.callId(id)).toBe('call-restart');
     expect(second.store.voice.connectionDelay(id, 5000)).toBe(0);
     expect(second.store.voice.budget(id, false)).toBe(0);
     expect(second.store.voice.reserveIdleProvider(id, 1)).toBe(false);
@@ -93,27 +105,32 @@ test('SQLite reopen retains hashed ownership, transcript roles, budget and stale
   }
 });
 
-test('a saved call from an older client counts as a call even without a new-start flag', () => {
-  const { db, store } = harness();
+test('a claim without a valid resume token starts a call and remembers the one before it', () => {
+  const { store } = harness();
   try {
     const id = store.resume('/test').id;
-    store.claimVoice(id, 0, { token: 'legacy' }, digest);
-    db.query(
-      "UPDATE voice_state SET value=json_remove(value,'$.deliveryGen') WHERE session_id=?",
-    ).run(id);
-    expect(store.voice.callGeneration(id)).toBe(0);
-    expect(store.voice.deliveryGeneration(id)).toBe(1);
-    expect(store.voice.messageGeneration(id)).toBe(1);
-    expect(store.voice.lastCallEnd(id)).toBeUndefined();
-    store.claimVoice(id, 1, { token: 'resume', resumeToken: 'legacy' }, digest);
-    expect(store.voice.deliveryGeneration(id)).toBe(1);
-    store.claimVoice(id, 2, { token: 'next' }, digest);
-    expect(store.voice.deliveryGeneration(id)).toBe(2);
-    expect(store.voice.callGeneration(id)).toBe(0);
-    expect(store.voice.messageGeneration(id)).toBe(2);
+    expect(store.voice.callState(id)).toEqual({
+      callId: '',
+      previousCallId: '',
+      betweenCalls: false,
+    });
+    store.claimVoice(id, 0, { token: 'first', callId: 'call-first' }, digest);
+    expect(store.voice.callState(id)).toMatchObject({ callId: 'call-first', previousCallId: '' });
+    store.claimVoice(
+      id,
+      1,
+      { token: 'resume', callId: 'call-ignored', resumeToken: 'first' },
+      digest,
+    );
+    expect(store.voice.callState(id)).toMatchObject({ callId: 'call-first', previousCallId: '' });
+    store.claimVoice(id, 2, { token: 'next', callId: 'call-next' }, digest);
+    expect(store.voice.callState(id)).toMatchObject({
+      callId: 'call-next',
+      previousCallId: 'call-first',
+      betweenCalls: false,
+    });
     store.voice.endCall(id);
-    expect(store.voice.deliveryGeneration(id)).toBe(2);
-    expect(store.voice.messageGeneration(id)).toBe(3);
+    expect(store.voice.callState(id)).toMatchObject({ callId: 'call-next', betweenCalls: true });
   } finally {
     store.close();
   }

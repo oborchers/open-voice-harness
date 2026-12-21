@@ -1,3 +1,4 @@
+import { currentAttempts } from '@ovh/core';
 import type { MessageView, VoiceInactiveError, VoiceStatus } from '@ovh/core/contracts';
 
 export const tasksExtension = { extensions: { 'io.modelcontextprotocol/tasks': {} } };
@@ -24,7 +25,8 @@ export function taskState(view: MessageView): Record<string, unknown> {
   const stopped = stoppedDelivery(view);
   if (stopped) return { ...base, ...stopped };
   const last = view.attempts.at(-1);
-  const interrupted = last?.state === 'interrupted' && !last.data.beforeResume;
+  const interrupted =
+    last?.state === 'interrupted' && currentAttempts(view.attempts, view.details).includes(last);
   return {
     ...base,
     status: 'working',

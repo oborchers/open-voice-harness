@@ -1038,8 +1038,10 @@ export interface Attempt {
  */
 export interface AttemptData {
   messageId: MessageId;
-  callGen: number;
-  clientGen: number;
+  /**
+   * The call in which this attempt ran. Empty when no call had started.
+   */
+  callId: string;
   providerGen: number;
   playbackEpoch: number;
   createdAt: string;
@@ -1052,10 +1054,6 @@ export interface AttemptData {
    */
   spoken?: true;
   interruptionReason?: "speech" | "manual";
-  /**
-   * This attempt predates the caller's request to hear deferred items.
-   */
-  beforeResume?: true;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -3891,13 +3889,17 @@ export interface MessageData {
    */
   callEnded?: true;
   /**
-   * Candidate delivery window for an external message received after hangup or connection loss. Used only when between-call delivery is enabled.
+   * The call in which a spoken message was created or explicitly resumed. Absent before the first call.
    */
-  nextCallGen?: number;
+  callId?: string;
   /**
-   * Call generation in which a spoken message was created or explicitly resumed.
+   * An external message received after hangup or connection loss. It may also enter the next call when between-call delivery is enabled.
    */
-  deliveryCallGen?: number;
+  betweenCalls?: true;
+  /**
+   * The last attempt before the caller asked to hear deferred items. Earlier attempts no longer count.
+   */
+  resumedAfter?: string & {readonly __brand: "AttemptId"};
   sender: string;
   principal: string;
   /**

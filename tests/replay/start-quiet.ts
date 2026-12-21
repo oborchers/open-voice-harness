@@ -56,7 +56,7 @@ export function startQuiet(r: Replay): void {
           f.store.claimVoice(
             f.sessionId,
             f.store.snapshot(f.sessionId).session.clientGen,
-            { token: String(starts), newStart: true },
+            { token: String(starts), callId: `call-${starts}`, newStart: true },
             { hash: (text) => text },
           );
           starts++;

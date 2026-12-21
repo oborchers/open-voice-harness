@@ -19,7 +19,7 @@ function openCalls(store: Store, id: SessionId): object[] {
 }
 export function voiceSnapshot(store: Store, id: SessionId) {
   const snapshot = store.snapshot(id);
-  const callGeneration = store.voice.callGeneration(id);
+  const callId = store.voice.callId(id);
   const now = store.voice.now();
   const deferred = store.messages(id, 'open').filter((message) => {
     const { data } = message;
@@ -41,7 +41,7 @@ export function voiceSnapshot(store: Store, id: SessionId) {
           return (
             currentCallMessage(store, id, details) &&
             !obsoleteProgress(store, message, details) &&
-            !deliverySuppressed(store.deliveryAttempts(id, message.id), callGeneration)
+            !deliverySuppressed(store.deliveryAttempts(id, message.id), details, callId)
           );
         })
         .map(({ id, state }) => ({ id, state })),
