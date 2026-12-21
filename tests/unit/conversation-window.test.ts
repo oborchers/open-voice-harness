@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { conversationId, effectiveConfig, Tokens } from '@ovh/core';
+import { parseId } from '@ovh/core/contracts';
 import type { ConversationView } from '@ovh/core/contracts';
 import { api } from '../../packages/server/src/ingress/api';
 import { resolvedLive } from '../live/configured-adapter';
@@ -141,8 +142,8 @@ test('a window does not start in the middle of one spoken turn', async () => {
     const all = (await f.read('latest=true')).view.entries;
     const turn = all.filter((entry) => entry.responseId === 'turn');
     expect(turn).toHaveLength(4);
-    // A window of two would start at "in "; the rest of the turn comes with it.
-    const { view } = await f.read('latest=true&limit=3');
+    // Two messages: the spoken turn with all of its fragments, and the answer after it.
+    const { view } = await f.read('latest=true&limit=2');
     expect(view.entries.map((entry) => entry.text)).toEqual([
       'One ',
       'turn ',
@@ -175,6 +176,123 @@ test('an identified spoken turn is whole even with another entry between its fra
     const { view } = await f.read('latest=true&limit=1');
     expect(view.entries.map((entry) => entry.text)).toEqual(['Start ', 'Hm.', 'middle ', 'end.']);
     expect(view.previousCursor).toBeUndefined();
+  } finally {
+    f.store.close();
+  }
+});
+
+type Fixture = ReturnType<typeof fixture>;
+
+/** Spoken messages taking turns, each stored in pieces. Returns the first sequence of each. */
+function speak(f: Fixture, messages: number, fragments: number) {
+  const { id } = f.store.resume('/project');
+  return Array.from({ length: messages }, (_, message) => {
+    const role = message % 2 ? ('assistant' as const) : ('user' as const);
+    const pieces = Array.from(
+      { length: fragments },
+      (_, piece) =>
+        f.store.transcript(id, {
+          role,
+          origin: 'voice',
+          hearing: 'received',
+          responseId: `turn-${message + 1}`,
+          text: piece ? ' on' : `Turn ${message + 1}.`,
+        })!.sequence,
+    );
+    return pieces[0]!;
+  });
+}
+const turns = (view: ConversationView) => [
+  ...new Set(view.entries.map((entry) => entry.responseId)),
+];
+
+test('a window counts spoken messages, not their fragments', async () => {
+  const f = fixture(0);
+  try {
+    const starts = speak(f, 30, 40);
+    const { view } = await f.read('latest=true&limit=5');
+    expect(turns(view)).toEqual(['turn-26', 'turn-27', 'turn-28', 'turn-29', 'turn-30']);
+    expect(view.entries).toHaveLength(200);
+    expect(view.previousCursor).toBe(starts[25]);
+    const older = (await f.read(`before=${view.previousCursor}&limit=5`)).view;
+    expect(turns(older)).toEqual(['turn-21', 'turn-22', 'turn-23', 'turn-24', 'turn-25']);
+    // A target in the middle of a message keeps that message whole.
+    const hit = (await f.read(`around=${starts[14]! + 7}&limit=5`)).view;
+    expect(turns(hit)).toEqual(['turn-13', 'turn-14', 'turn-15', 'turn-16', 'turn-17']);
+    expect(hit.entries).toHaveLength(200);
+    expect(hit.nextCursor).toBe(starts[17]! - 1);
+    // Near the start the later side fills the window.
+    const first = (await f.read(`around=${starts[0]}&limit=5`)).view;
+    expect(turns(first)).toEqual(['turn-1', 'turn-2', 'turn-3', 'turn-4', 'turn-5']);
+    expect(first.previousCursor).toBeUndefined();
+  } finally {
+    f.store.close();
+  }
+});
+
+test('the entry limit bounds a window of very long spoken messages', async () => {
+  const f = fixture(0);
+  try {
+    speak(f, 4, 400);
+    const { view } = await f.read('latest=true&limit=20');
+    expect(turns(view)).toEqual(['turn-3', 'turn-4']);
+    expect(view.entries).toHaveLength(800);
+    const older = (await f.read(`before=${view.previousCursor}&limit=20`)).view;
+    expect(turns(older)).toEqual(['turn-1', 'turn-2']);
+    expect(older.previousCursor).toBeUndefined();
+  } finally {
+    f.store.close();
+  }
+});
+
+test('one message longer than the entry limit is read in bounded parts', async () => {
+  const f = fixture(0);
+  try {
+    speak(f, 1, 1500);
+    const { view } = await f.read('latest=true&limit=20');
+    expect(view.entries).toHaveLength(1000);
+    const older = (await f.read(`before=${view.previousCursor}&limit=20`)).view;
+    expect(older.entries).toHaveLength(500);
+    expect(older.previousCursor).toBeUndefined();
+    const hit = (await f.read(`around=${view.previousCursor}&limit=20`)).view;
+    expect(hit.entries.map((entry) => entry.sequence)).toContain(view.previousCursor!);
+  } finally {
+    f.store.close();
+  }
+});
+
+test('adjacent tool calls stay together, and no window begins with a result', async () => {
+  const f = fixture(0);
+  try {
+    const { id } = f.store.resume('/project');
+    const say = (text: string) =>
+      f.store.transcript(id, { role: 'user', origin: 'typed', hearing: 'received', text })!
+        .sequence;
+    const tool = (kind: 'tool_call' | 'tool_result', call: 'one' | 'two') =>
+      f.store.transcript(id, {
+        role: 'agent',
+        origin: 'voice',
+        hearing: 'received',
+        text: '',
+        toolEvent: {
+          kind,
+          callId: parseId('call', `call_0000000000000000000000000${call === 'one' ? 1 : 2}`),
+          tool: 'skills_list',
+          state: kind === 'tool_call' ? 'running' : 'completed',
+        },
+      })!.sequence;
+    say('Before.');
+    const call = tool('tool_call', 'one');
+    tool('tool_call', 'two');
+    tool('tool_result', 'one');
+    say('Meanwhile.');
+    const late = tool('tool_result', 'two');
+    say('After.');
+    const two = (await f.read('latest=true&limit=2')).view;
+    expect(two.previousCursor).toBeLessThan(late);
+    expect(two.entries[0]!.text).toBe('Meanwhile.');
+    const four = (await f.read('latest=true&limit=4')).view;
+    expect(four.previousCursor).toBe(call);
   } finally {
     f.store.close();
   }

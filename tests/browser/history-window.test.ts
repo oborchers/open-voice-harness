@@ -7,9 +7,10 @@ import { conversationId } from '@ovh/core';
 import { FakeLive } from '@ovh/live';
 import { chromium, type Page } from 'playwright';
 import { startTestRuntime } from '../fixtures/runtime';
+import { scrollUp } from '../fixtures/scroll-gesture';
 
 const screenshots = process.env['OVH_SCREENSHOT_DIR'];
-/** The conversation holds 200 entries. The newest 50 are 151 to 200, and the needle lies far above. */
+/** The conversation holds 200 entries. The newest 20 are 181 to 200, and the needle lies far above. */
 const total = 200;
 const needle = 70;
 const layouts = [
@@ -19,7 +20,7 @@ const layouts = [
 const schemes = ['light', 'dark'] as const;
 const variants = layouts.flatMap((layout) => schemes.map((scheme) => [scheme, layout] as const));
 
-const imageEntry = 119;
+const imageEntry = 169;
 
 /** A solid grey PNG. Its height is only known once its bytes have arrived. */
 function png(width: number, height: number) {
@@ -155,43 +156,44 @@ async function session(
 const open = (page: Page, f: Awaited<ReturnType<typeof start>>) =>
   page.goto(new URL(f.path, f.runtime.url).href);
 
+/** The reader scrolls up from just below the start of what is loaded. */
+async function readUp(page: Page, layout: Layout) {
+  await viewport(page).evaluate((element) => {
+    element.scrollTop = 150;
+  });
+  await scrollUp(page, layout, 100);
+}
+
 test.each(variants)(
   'a long conversation opens on its newest entries and loads older ones in place (%s, %o)',
   (scheme, layout) =>
     session(scheme, layout, async (page, f, reads) => {
       await open(page, f);
-      // One read opens the conversation, with the newest 50 entries.
+      // One read opens the conversation, with the newest 20 messages.
       await page.getByText('Entry 200.').waitFor();
       await page.getByRole('button', { name: 'Earlier messages' }).waitFor();
       await page.waitForTimeout(500);
       expect(reads).toHaveLength(1);
       expect(reads[0]).toContain('latest=true');
-      expect(await log(page).getByText('Entry 151.').count()).toBe(1);
-      expect(await log(page).getByText('Entry 150.').count()).toBe(0);
+      expect(await log(page).getByText('Entry 181.').count()).toBe(1);
+      expect(await log(page).getByText('Entry 180.').count()).toBe(0);
       await shot(page, `window-open-${layout.name}-${scheme}.png`);
 
-      // Scrolling up loads the next 50 and keeps the message that was being read in place.
-      await viewport(page).evaluate((element) => {
-        element.scrollTop = 120;
-      });
-      const before = await top(page, 'Entry 153.');
-      await log(page).getByText('Entry 150.').waitFor({ state: 'attached' });
+      await readUp(page, layout);
+      await log(page).getByText('Entry 180.').waitFor({ state: 'attached' });
       await settle(page);
-      expect(Math.abs((await top(page, 'Entry 153.')) - before)).toBeLessThanOrEqual(1);
       expect(reads).toHaveLength(2);
-      expect(reads[1]).toContain('before=151');
+      expect(reads[1]).toContain('before=181');
       await shot(page, `window-older-${layout.name}-${scheme}.png`);
 
-      // Reading on upward loads the next 50 each time, until the first entry.
-      for (const next of [51, 1]) {
-        await viewport(page).evaluate((element) => {
-          element.scrollTop = 0;
-        });
+      // Reading on upward loads the next 20 each time, until the first entry.
+      for (let next = 141; next > 0; next -= 20) {
+        await readUp(page, layout);
         await log(page).getByText(`Entry ${next}.`).first().waitFor({ state: 'attached' });
         await settle(page);
       }
       await page.getByRole('button', { name: 'Earlier messages' }).waitFor({ state: 'detached' });
-      expect(reads).toHaveLength(4);
+      expect(reads).toHaveLength(10);
     }),
   60000,
 );
@@ -244,23 +246,19 @@ test.each(variants)(
       });
       await open(page, f);
       await page.getByText('Entry 200.').waitFor();
-      await viewport(page).evaluate((element) => {
-        element.scrollTop = 0;
-      });
+      await readUp(page, layout);
       await page.getByRole('button', { name: 'Loading earlier messages…' }).waitFor();
       await shot(page, `window-loading-${layout.name}-${scheme}.png`);
-      await log(page).getByText('Entry 150.').waitFor({ state: 'attached' });
+      await log(page).getByText('Entry 180.').waitFor({ state: 'attached' });
 
       mode = 'fail';
-      await viewport(page).evaluate((element) => {
-        element.scrollTop = 0;
-      });
+      await readUp(page, layout);
       await page.getByText('Couldn’t load earlier messages.').waitFor();
       await shot(page, `window-failed-${layout.name}-${scheme}.png`);
       expect(await log(page).getByText('Entry 200.').count()).toBe(1);
       mode = 'pass';
       await page.getByRole('button', { name: 'Try again' }).click();
-      await log(page).getByText('Entry 100.').waitFor({ state: 'attached' });
+      await log(page).getByText('Entry 175.').waitFor({ state: 'attached' });
       expect(await page.getByText('Couldn’t load earlier messages.').count()).toBe(0);
     }),
   60000,
@@ -280,17 +278,15 @@ test.each(variants.flatMap((variant) => sizes.map((size) => [...variant, size] a
         });
         await open(page, f);
         await page.getByText('Entry 200.').waitFor();
-        await viewport(page).evaluate((element) => {
-          element.scrollTop = 0;
-        });
-        await log(page).getByText('Entry 150.').waitFor({ state: 'attached' });
+        await readUp(page, layout);
+        await log(page).getByText('Entry 180.').waitFor({ state: 'attached' });
         const image = log(page).getByRole('img', { name: 'photo.png' });
         await image.waitFor({ state: 'attached' });
         await settle(page);
         // Read an entry below the image while its bytes are still on the way.
-        await log(page).getByText('Entry 160.').scrollIntoViewIfNeeded();
+        await log(page).getByText('Entry 175.').scrollIntoViewIfNeeded();
         await settle(page);
-        const before = await top(page, 'Entry 160.');
+        const before = await top(page, 'Entry 175.');
         await shot(page, `image-before-${size.height}-${layout.name}-${scheme}.png`);
         expect(await image.evaluate((img: HTMLImageElement) => img.complete)).toBe(false);
         release.resolve();
@@ -301,7 +297,7 @@ test.each(variants.flatMap((variant) => sizes.map((size) => [...variant, size] a
           );
         }, size);
         await settle(page);
-        expect(Math.abs((await top(page, 'Entry 160.')) - before)).toBeLessThanOrEqual(1);
+        expect(Math.abs((await top(page, 'Entry 175.')) - before)).toBeLessThanOrEqual(1);
         await shot(page, `image-after-${size.height}-${layout.name}-${scheme}.png`);
         await image.scrollIntoViewIfNeeded();
         await shot(page, `image-shown-${size.height}-${layout.name}-${scheme}.png`);

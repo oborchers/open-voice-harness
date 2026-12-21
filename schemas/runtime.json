@@ -11729,6 +11729,7 @@
           {
             "in": "query",
             "name": "limit",
+            "description": "On a cursor read, the most entries. On a before, around or latest read, the messages to return: the fragments of one spoken turn and adjacent tool calls count as one, and the page holds up to 1000 entries.",
             "schema": {
               "type": "integer",
               "minimum": 1,
@@ -11739,7 +11740,7 @@
           {
             "in": "query",
             "name": "before",
-            "description": "Read the newest entries below this sequence, oldest first. Pass a previousCursor to read the window before it. Supply at most one of cursor, before, around and latest.",
+            "description": "Read the newest messages below this sequence, oldest first. Pass a previousCursor to read the window before it. Supply at most one of cursor, before, around and latest.",
             "schema": {
               "type": "integer",
               "minimum": 1,

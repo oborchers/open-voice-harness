@@ -34,9 +34,13 @@ sequence, and `around=<sequence>` a window that holds that sequence with entries
 both sides. Every window lists its entries oldest first. `previousCursor` is set
 while older entries exist and goes back as `before`. `nextCursor` is set while newer
 entries exist and goes back as `cursor`. Supply at most one of `cursor`, `before`,
-`around` and `latest`, or the request returns 400. A window never starts inside a spoken
-turn, so it can hold more entries than `limit` (up to 200 more). The browser reads the newest 50 entries,
-loads older ones as you scroll up, and reads the whole transcript only for export,
+`around` and `latest`, or the request returns 400. A window counts in `limit` the
+messages shown, not stored entries: the fragments of one spoken turn are one
+message, as are adjacent tool calls. A window never starts inside one of them or
+with a tool result, so it holds more entries than `limit`, up to 1000. Only a
+single message longer than that is split, and its rest comes with `previousCursor`.
+The browser reads the newest 20 messages, loads older ones as you scroll up, and
+reads the whole transcript only for export,
 downloads and the file list. Creation and last activity timestamps use UTC. Titles use the first
 nonempty user transcript text, normalized and capped at 120 characters, with
 `New conversation` as the empty fallback. Stored titles include a
