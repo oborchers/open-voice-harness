@@ -33,6 +33,8 @@ export interface ServerOptions {
   /** Give every tools/call its own task ID, suffixed with the call count. */
   distinctTasks?: boolean;
   immediate?: boolean;
+  /** The `_meta` key that carries the acknowledgement. Defaults to `announcement`. */
+  acknowledgementKey?: string;
   expectClientTasks?: boolean;
   syncTool?: () => { name: string; text: string } | undefined;
 }
@@ -153,7 +155,7 @@ export function taskServer(options: ServerOptions = {}) {
           lastUpdatedAt: createdAt,
           ttlMs: options.ttlMs ?? null,
           pollIntervalMs: 120,
-          _meta: { ansage: acknowledgement },
+          _meta: { [options.acknowledgementKey ?? 'announcement']: acknowledgement },
         });
       }
       if (method === 'tasks/cancel') {
@@ -195,7 +197,7 @@ export function taskServer(options: ServerOptions = {}) {
                 id: taskId,
                 name: 'research',
                 answer: answerText,
-                ansage: acknowledgement,
+                announcement: acknowledgement,
                 done: true,
               },
             }),

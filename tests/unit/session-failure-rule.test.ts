@@ -10,7 +10,9 @@ const tools = schema['x-agent-tools'];
 
 test('session failure text stops, asks and forbids a silent replacement', () => {
   const text = strings['session_failure_instructions']!;
-  expect(text).toContain('If ask_session or ask_chief fails, state the failure and wait.');
+  expect(text).toContain(
+    'If a tool that forwards a question to another session fails, state the failure and wait.',
+  );
   expect(text).toContain('For unavailable or failed, offer to ask again.');
   expect(text).toContain(
     'For an unknown outcome, say that the request may have arrived, do not send the original request again, and ask whether to wait or check the status.',
@@ -34,7 +36,7 @@ test('tool descriptions separate local agents from sessions', () => {
   );
   expect(tools['agent_list']!.description).toContain('These are not sessions');
   expect(tools['agent_submit']!.description).toContain(
-    'If ask_session or ask_chief failed, never use this tool as a substitute without the user’s agreement',
+    'If a tool that forwards a question to another session failed, never use this tool as a substitute without the user’s agreement',
   );
 });
 

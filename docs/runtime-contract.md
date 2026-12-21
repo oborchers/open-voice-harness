@@ -2473,7 +2473,7 @@ advertised extensions. Servers using older revisions retain the classic
 `io.modelcontextprotocol/tasks` in its per-request capabilities. Both the direct
 and generic MCP tools accept an immediate result or a task receipt. The voice
 model gets the receipt as its function result, including the acknowledgement
-from `_meta.ansage` when supplied.
+from `_meta.announcement` when supplied. See [MCP clients](mcp-clients.md#announce-a-task-receipt).
 
 The tool journal records the task ID, server, account and original conversation.
 Hanging up leaves an acknowledged task open. On startup, a due poll checks

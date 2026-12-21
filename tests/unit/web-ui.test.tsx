@@ -999,7 +999,7 @@ test('tool disclosures update one row and keep the delayed reply readable when c
   expect(first.open).toBe(false);
   expect(first.querySelector('summary')?.textContent).toContain('Waiting for reply');
   expect(group.querySelector(':scope > summary')?.textContent).toContain(
-    'Asked a session for a reply, Listing skills',
+    'Called ask_session, Listing skills',
   );
   await push(() => {
     app.events().event(spoken(entry(1, 6, 'assistant', 'The build is still running.')));
@@ -1032,7 +1032,7 @@ test('tool disclosures update one row and keep the delayed reply readable when c
   expect(details()).toHaveLength(6);
   expect(details()[0]).toBe(group);
   expect(details()[1]).toBe(first);
-  expect(first.querySelector('summary')?.textContent).toContain('Asked a session for a replyDone');
+  expect(first.querySelector('summary')?.textContent).toContain('Called ask_sessionDone');
   const transcript = document.querySelector('[role=log]')?.textContent ?? '';
   expect(transcript).toMatch(/The build is still running\.[\s\S]*The debug build is ready\./);
   expect(transcript.match(/The debug build is ready\./g)).toHaveLength(1);
