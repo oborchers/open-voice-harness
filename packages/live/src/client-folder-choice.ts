@@ -1,3 +1,6 @@
+import type { ExternalEnvelope } from '@ovh/core/contracts';
+import { object } from './protocol';
+
 function pathSegments(path: string): string[] {
   return path.split(/[\\/]+/).filter(Boolean);
 }
@@ -66,4 +69,10 @@ export function requestedFolder(reply: string, paths: readonly string[]): string
   if (selected.size === 1) return [...selected][0];
   // Repeating a shared directory name still refers to the question, without choosing a path.
   if (selected.size > 1 || segments.some((parts) => words.includes(parts.at(-1)!))) return '';
+}
+
+export function folderPreview(envelope: ExternalEnvelope | undefined) {
+  if (!envelope || envelope.source !== 'tool:agent_working_folder') return {};
+  const parsed = object(JSON.parse(envelope.text) as unknown);
+  return parsed['status'] === 'succeeded' ? object(parsed['result']) : {};
 }
