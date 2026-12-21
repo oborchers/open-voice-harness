@@ -205,6 +205,9 @@ test('agent images from tool content and raw output show at the agent result', a
     }
     return text;
   };
+  // A later update repeats the generated image bare.
+  const repeated = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(64, 3)]);
+  expect(journal()).not.toContain(repeated.toString('base64'));
   expect(journal()).toContain(shown[0]!.reference);
   expect(journal()).not.toContain(marker.slice(0, 16));
   expect(JSON.stringify(f.app.store.events(0))).not.toContain(marker.slice(0, 16));

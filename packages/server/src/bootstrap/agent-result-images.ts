@@ -1,4 +1,4 @@
-import { extractResultImages } from '@ovh/core';
+import { extractResultImages, imageNote } from '@ovh/core';
 import type {
   AcpOutputEntry,
   AcpOutputWriter,
@@ -19,23 +19,30 @@ export function capturingImages(
   keep: ResultImageKeeper,
   add: (attachments: TranscriptAttachment[]) => void,
 ): AcpOutputWriter {
-  // Adapters repeat content across the updates of one tool call.
-  const known = new Map<string, TranscriptAttachment>();
+  // Adapters repeat images across the updates of one tool call. Keyed by length, then
+  // digest, so no image data stays in memory and only candidates are hashed.
+  const known = new Map<number, Map<string, TranscriptAttachment>>();
+  const find = (data: string) => known.get(data.length)?.get(digest.hash(data));
+  const recall = (text: string) => {
+    const prior = find(text);
+    return prior && imageNote(prior);
+  };
   return {
     flush: () => writer.flush(),
     write(entry: AcpOutputEntry) {
       const added: TranscriptAttachment[] = [];
-      const kept = extractResultImages(entry as unknown as JsonValue, (data) => {
+      const store = (data: string): TranscriptAttachment => {
         if (entry.phase !== 'turn')
           return { kind: 'file', reference: 'ovh:unshown', problem: replayed };
-        const key = digest.hash(data);
-        const prior = known.get(key);
+        const prior = find(data);
         if (prior) return prior;
         const stored = keep(data);
-        known.set(key, stored);
+        const sameLength = known.get(data.length) ?? new Map<string, TranscriptAttachment>();
+        known.set(data.length, sameLength.set(digest.hash(data), stored));
         added.push(stored);
         return stored;
-      });
+      };
+      const kept = extractResultImages(entry as unknown as JsonValue, store, recall);
       if (added.length) add(added);
       writer.write(kept.value as unknown as AcpOutputEntry);
     },

@@ -49,6 +49,7 @@ function images(reply) {
     sessionUpdate: 'tool_call_update', toolCallId: 'generated', status: 'completed',
     content: [content(image(3))], rawOutput: { status: 'completed', result: image(3) },
   });
+  update({ sessionUpdate: 'tool_call_update', toolCallId: 'generated', rawOutput: { result: image(3) } });
   block({ type: 'image', data: image(4), mimeType: 'image/png' });
   block({ type: 'image', data: Buffer.from('<svg/>').toString('base64'), mimeType: 'image/svg+xml' });
   block({ type: 'text', text: 'Screenshots done' });

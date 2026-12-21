@@ -1,5 +1,6 @@
 import { FileText, ImageOff } from 'lucide-react';
 import { Dialog } from 'radix-ui';
+import { useState } from 'react';
 import { localAttachmentId } from '@ovh/core/contracts';
 import type { ThreadItem } from '../state/thread';
 import { Button } from './button';
@@ -9,6 +10,9 @@ type Attachment = NonNullable<ThreadItem['attachments']>[number];
 
 /** A thumbnail that opens the whole picture over the conversation. */
 function Picture({ reference, name = 'Image' }: Attachment) {
+  // A damaged or missing file would otherwise leave a broken picture.
+  const [broken, setBroken] = useState(false);
+  if (broken) return <Unshown problem="This image cannot be displayed." />;
   return (
     <Dialog.Root>
       <Dialog.Trigger
@@ -19,6 +23,7 @@ function Picture({ reference, name = 'Image' }: Attachment) {
           src={reference}
           alt={name}
           className="aspect-square w-60 max-w-full bg-soft object-contain"
+          onError={() => setBroken(true)}
         />
       </Dialog.Trigger>
       <Dialog.Portal>
