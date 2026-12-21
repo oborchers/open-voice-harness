@@ -122,7 +122,9 @@ for what each integration supports today.
   tidy the view. The assistant can use a notice without the user opening it.
 - **Standalone messages** are notices or questions without an open task.
   An authenticated sender (a valid bearer token) may send them; no further
-  permission per sender or destination exists. A question
+  permission per sender or destination exists. A spoken notice that arrives
+  while a call is live in its conversation is announced once at the next
+  pause, with its sender, without a request from the caller. A question
   needs a valid return path. Bind replies to the exact question, even when
   two questions sound identical. Keep task updates linked to their original
   task, including work delegated to an external system.
@@ -134,7 +136,9 @@ for what each integration supports today.
 - **Delivery** has separate evidence for storage, handoff to a model and model
   acceptance. Playback is no delivery stage. A notice needs no human
   acknowledgment. Reading it answers no question and approves no action.
-  Receiving it alone must never start a paid model call.
+  Receiving it alone must never start a paid model call. Only a live call
+  announces it, and only at a pause: never over speech and never into
+  another conversation's call.
 - **Forwarding** a notice requires a request to share it and an identified
   recipient. “Tell my assistant I'm in town today” requests delivery.
   “I'm in town today” alone does not. Sending a notice creates no job and

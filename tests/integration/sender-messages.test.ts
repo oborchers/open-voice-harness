@@ -217,14 +217,16 @@ test('hanging up clears standalone offers even when an older audio client omits 
   cleanup.push(runtime.close);
   const target = runtime.messages.ports.sessionId;
   const hello = { type: 'hello', version: 1 } as const;
-  const firstCall = await client(runtime.url, cleanup, hello);
   const addNotice = async (label: string) => {
     const response = await rest(runtime.url, 'notify', bearer, { ...notice, text: label });
     expect(response.status).toBe(200);
     return ((await response.json()) as MessageView).message.id;
   };
+  // Notices that arrive before a call are offered only when the caller asks. A notice that
+  // arrives during a call is announced by itself and needs no offer.
   const firstId = await addNotice('First message');
   const secondId = await addNotice('Second message');
+  const firstCall = await client(runtime.url, cleanup, hello);
   const resumed = await runtime.tools.invoke('message_resume', {});
   expect(JSON.parse(resumed.text)).toMatchObject({ result: { scheduled: 2 } });
   await Bun.sleep(850);

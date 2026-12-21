@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Behavior change: a notice during a live call is announced by itself
+
+A standalone spoken notice (`notify` without a task) that reaches a conversation while its call is live is now announced at the next pause with its sender. Before, the voice model accepted it but spoke it only after the caller asked (`message_resume`). The announcement never interrupts speech, speaks each notice once per call and skips a notice that was replaced, withdrawn or expired. Without a live call nothing is announced and no model request starts. A notice for another conversation leaves a running call alone. Standalone questions are unchanged: they are offered on request and keep their binding to the exact question. The documents `docs/backchannel.md` and `docs/runtime-contract.md` and the Standalone messages and Delivery rules in `AGENTS.md` describe the new contract. There is no setting to turn it off.
+
 ### Breaking changes: three identities replace the call counters
 
 Late signals are told apart by three identities only: the call ID, the provider connection (`providerGen`) and the playback epoch. The delivery, message and next-call counters are removed without a deprecation period (maintainer decision, 21 Dec 2026).

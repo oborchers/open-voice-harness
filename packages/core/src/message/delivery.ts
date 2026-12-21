@@ -17,6 +17,7 @@ import { externalEnvelope } from '../envelope';
 import { parsePendingInput } from '../validation';
 import {
   currentCallMessage,
+  liveCallNotice,
   nextCallMessage,
   obsoleteProgress,
   deliverySuppressed,
@@ -108,7 +109,8 @@ export class MessageDelivery implements AttentionDelivery {
           ((this.messages.ports.betweenCallMessagesSpoken?.() !== false &&
             nextCallMessage(store, sessionId, view.details)) ||
             (view.details.standalone
-              ? this.offeredStandalone.has(view.message.id)
+              ? this.offeredStandalone.has(view.message.id) ||
+                liveCallNotice(store, sessionId, view.details)
               : currentCallMessage(store, sessionId, view.details))) &&
           this.eligible(view, priority),
       );
