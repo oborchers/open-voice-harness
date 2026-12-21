@@ -25,7 +25,8 @@ interface Options {
   browserAuth?: BrowserAuth;
   localNames?: ReadonlySet<string>;
   now(): number;
-  audit(data: SecretAudit): void;
+  /** Every write is audited; `changed` is false when the stored key already had this value. */
+  audit(data: SecretAudit, changed: boolean): void;
 }
 const headers = { 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'DENY' };
 const jsonHeaders = {
@@ -235,7 +236,8 @@ async function storeKey(
   const resolved = resolveWrite(options, body, request, peer);
   if (resolved instanceof Response) return resolved;
   try {
-    if ((await readSlot(resolved.source)).status === 'unreadable')
+    const stored = await readSlot(resolved.source);
+    if (stored.status === 'unreadable')
       return result('The current key source could not be read.', 500);
     if (!context.valid()) return result('Sign-in expired', 401);
     const { slot } = resolved;
@@ -246,7 +248,8 @@ async function storeKey(
     if (current instanceof Response || resolved.target !== current.target)
       return result('Key source changed. Reload settings.', 409);
     await slot.open().set(slot.name, body.value);
-    options.audit({ name: slot.name, store: slot.store, actor });
+    const changed = body.separate || stored.status !== 'unverified' || stored.key !== body.value;
+    options.audit({ name: slot.name, store: slot.store, actor }, Boolean(changed));
     return result(`Set. ${timeHtml(options.now())}`);
   } catch {
     return result('Key could not be saved. Check the configured store.', 500);

@@ -1,15 +1,12 @@
-import type {
-  McpReloadedTool,
-  McpSource,
-  McpToolPermissions,
-  SessionId,
-} from '@ovh/core/contracts';
+import type { McpSource, McpToolPermissions, SessionId } from '@ovh/core/contracts';
 import { mcpSettingsRoute, type McpSettingsControl } from '../ingress/mcp-settings';
 import type { BrowserAuth } from '../ingress/browser-auth';
 import type { RequestIdentity } from '../ingress/credentials';
 import { mcpRuntime } from '../platform/mcp-runtime';
 import { mcpGrantProbeWaitMs } from '../platform/mcp-grant-lock';
 import type { configuration } from './configuration';
+import type { settingsEvents } from './config-audit';
+import { announcedMcp, type McpRuntimeSettings } from './mcp-announced';
 import { probeMcp, type ProbeSink } from './mcp-account';
 import { browserMcpLogin } from './mcp-browser-login';
 import { mcpConnectionRevision, sameMcpSource, type McpConnections } from './mcp-connections';
@@ -17,16 +14,6 @@ import { listMcpSettings, mcpTarget } from './mcp-settings-list';
 
 type Loaded = ReturnType<typeof configuration>;
 
-type Reload = McpSettingsControl['reloadTools'];
-interface McpRuntimeSettings {
-  reloadMcpTools: Reload;
-  mcpStatus(
-    name: string,
-    enabled: boolean,
-  ): { status: string | undefined; tools: McpReloadedTool[] | undefined };
-  withdrawMcpTools(name: string): ReturnType<Reload>;
-  recordMcpProbe: ProbeSink;
-}
 interface ReloadRuntimes {
   id(): SessionId;
   use<R>(id: SessionId, operation: (runtime: McpRuntimeSettings) => R): R;
@@ -78,7 +65,13 @@ export function mcpSettings(
   browserAuth: BrowserAuth | undefined,
   active: () => ReloadRuntimes | undefined,
   connections: McpConnections,
-  permissions: (canManage: boolean) => McpToolPermissions,
+  {
+    permissions,
+    events,
+  }: {
+    permissions: (canManage: boolean) => McpToolPermissions;
+    events: ReturnType<typeof settingsEvents>;
+  },
 ) {
   const login = browserMcpLogin(current, connections.loaded);
   const runtimeUse = <R>(operation: (runtime: McpRuntimeSettings) => R) => {
@@ -132,10 +125,11 @@ export function mcpSettings(
         return runtimeUse((runtime) => runtime.reloadMcpTools(name, signal));
     },
   };
+  const announcedControl = announcedMcp(control, events, { current, connections, runtimeUse });
   return {
     route: (request: Request, identity: RequestIdentity, peer?: string) =>
       mcpSettingsRoute(request, {
-        control,
+        control: announcedControl,
         server: current().config.values.server,
         identity,
         browserAuth,

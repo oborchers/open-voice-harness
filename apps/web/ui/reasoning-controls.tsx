@@ -11,6 +11,7 @@ import { Button } from './button';
 import { SettingSelect } from './setting-select';
 import { PanelField } from './panel-field';
 import { effortLabel } from './effort-label';
+import { useDraft } from './settings-draft';
 
 const inherit = 'inherit-profile';
 const custom = 'custom-model';
@@ -100,7 +101,8 @@ export function CustomModel({
   disabled: boolean;
   save: (model: string) => void;
 }) {
-  const [value, setValue] = useState(initial);
+  const draft = useDraft({ model: initial });
+  const value = draft.value.model;
   return (
     <form
       className="flex items-end gap-2"
@@ -113,7 +115,7 @@ export function CustomModel({
         <span>Custom model ID</span>
         <input
           value={value}
-          onChange={(event) => setValue(event.target.value)}
+          onChange={(event) => draft.change({ model: event.target.value })}
           disabled={disabled}
           required
           className="h-11 w-full rounded-xl border border-line bg-raise px-3 text-ink focus-visible:outline-2 focus-visible:outline-accent"

@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import type { AdapterSettingValue, LiveAdapterDescriptor } from '@ovh/core/contracts';
 import { SettingSelect } from './setting-select';
+import { useDraft } from './settings-draft';
 import { orderedVoices, voiceLabel } from './voice-options';
 
 type Field = LiveAdapterDescriptor['settings'][number];
@@ -19,7 +20,6 @@ export function AdapterSetting({ field, value, change, disabled, callLanguage }:
     return (
       <>
         <SettingInput
-          key={String(value)}
           {...{ field, value, change, disabled }}
           hint={hint}
           list={`${hint}-options`}
@@ -77,7 +77,7 @@ export function AdapterSetting({ field, value, change, disabled, callLanguage }:
         </span>
       </label>
     );
-  return <SettingInput key={String(value)} {...{ field, value, change, disabled }} hint={hint} />;
+  return <SettingInput {...{ field, value, change, disabled }} hint={hint} />;
 }
 
 /** A voice list keeps the call language first and shows the accent, like the call panel. */
@@ -102,16 +102,19 @@ function SettingInput({
   const emptyValue = field.unlimitedAtZero ? 0 : field.default;
   const scale = field.displayScale ?? 1;
   const initial = initialValue(field, value, scale);
+  const draft = useDraft({ text: initial });
   const save = (input: HTMLInputElement) => {
     if (!input.validity.valid) {
       input.reportValidity();
       return;
     }
-    if (input.value.trim() === initial.trim()) return;
+    if (input.value.trim() === initial.trim()) return draft.reset();
     const next = numeric
       ? internalValue(input, field, scale, emptyValue)
       : input.value.trim() || undefined;
-    if (!numeric && next === undefined) input.value = initial;
+    // The field shows what will be saved, so the saved answer ends the draft.
+    if (next === undefined) draft.reset();
+    else draft.change({ text: initialValue(field, next, scale) });
     if (next !== value && (!numeric || next !== undefined)) change(next);
   };
   return (
@@ -123,7 +126,8 @@ function SettingInput({
       <input
         type={numeric ? 'number' : 'text'}
         list={list}
-        defaultValue={initial}
+        value={draft.value.text}
+        onChange={(event) => draft.change({ text: event.currentTarget.value })}
         disabled={disabled}
         min={field.minimum === undefined ? undefined : field.minimum / scale}
         max={field.maximum === undefined ? undefined : field.maximum / scale}

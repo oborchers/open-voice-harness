@@ -17,6 +17,9 @@
 - A change made in one browser updates an open entry's row in the other. An opened text stays as it is until you reopen the entry.
 - Archiving, pinning, moving, renaming and deleting conversations and changing folders now shows in every open browser, also after a reconnect. The server reports these changes with the new `conversations.changed` event.
 - The title of a new conversation appears in the list with your first message, also when the title model is off.
+- A setting saved in one browser now shows on the open settings pages and model panel of every other, also when they show another conversation. A form you have not edited follows, and an unsaved entry stays.
+- The server reports every saved setting with `config.changed`, including skills, rules, MCP servers, tokens, API keys, update checks and a conversation's text choice.
+- Switching the call model during a call no longer polls every second. The server reports the provider's answer.
 
 ## v0.12.0
 

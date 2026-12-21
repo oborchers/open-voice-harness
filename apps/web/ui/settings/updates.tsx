@@ -1,9 +1,11 @@
 import { useEffect } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { UpdateSettings } from '@ovh/core/contracts';
 import type { Api } from '../../platform/api';
 import type { BrowserEnv } from '../../platform/browser';
 import { useSaveStatus } from '../settings-status';
-import { LoadResult, useLoaded } from './loaded';
+import { LoadResult } from './loaded';
+import { saveSetting, settingsQueries } from '../settings-queries';
 
 const releaseStatus = {
   disabled: 'Update checks are off.',
@@ -31,13 +33,16 @@ function VersionStatus({ settings }: { settings: UpdateSettings }) {
 }
 
 export function Updates({ api, env, signIn }: { api: Api; env: BrowserEnv; signIn: string }) {
-  const loaded = useLoaded(() => api.updateSettings());
-  const { data, failed, reload, replace } = loaded;
+  const client = useQueryClient();
+  const query = settingsQueries.updates(api);
+  // Each answer is a new object, so an unchanged "checking" schedules the next read too.
+  const loaded = useQuery({ ...query, structuralSharing: false });
+  const { data, isError, refetch } = loaded;
   const save = useSaveStatus(env, 'Update check setting could not be saved. Try again.');
   useEffect(() => {
-    if (failed || save.busy || data?.value.status !== 'checking') return;
-    return env.later(reload, 500);
-  }, [data, env, failed, reload, save.busy]);
+    if (isError || save.busy || data?.status !== 'checking') return;
+    return env.later(() => void refetch(), 500);
+  }, [data, env, isError, refetch, save.busy]);
   return (
     <LoadResult state={loaded} signIn={signIn}>
       {(settings) => (
@@ -53,7 +58,9 @@ export function Updates({ api, env, signIn }: { api: Api; env: BrowserEnv; signI
               onChange={(event) => {
                 if (save.busy) return;
                 const enabled = event.currentTarget.checked;
-                void save.run(async () => replace(await api.saveUpdateSettings({ enabled })));
+                void save.run(() =>
+                  saveSetting(client, query, () => api.saveUpdateSettings({ enabled })),
+                );
               }}
             />
             Check for updates

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useCustomEntry, useDraft } from './settings-draft';
 import type { LiveSettings, LiveSettingsInput } from '@ovh/core/contracts';
 import { Button } from './button';
 import { SettingSelect } from './setting-select';
@@ -29,9 +30,9 @@ export function LanguageSetting({
   inheritedLabel?: string;
 }) {
   const { value, overridden } = settings;
-  const [custom, setCustom] = useState(false);
+  const custom = useCustomEntry(value);
   const known = value !== undefined && settings.options.includes(value);
-  const useCustom = custom || (value !== undefined && !known);
+  const useCustom = custom.open || (value !== undefined && !known);
   const options = settings.options
     .map((tag) => ({ value: `tag:${tag}`, label: label(tag) }))
     .sort((a, b) => a.label.localeCompare(b.label));
@@ -54,7 +55,7 @@ export function LanguageSetting({
         ]}
         disabled={disabled}
         change={(choice) => {
-          setCustom(choice === 'custom');
+          custom.show(choice === 'custom');
           if (choice === 'custom') return;
           const language = choice === 'default' ? null : choice.slice(4);
           if (language === null ? overridden : language !== value)
@@ -63,10 +64,12 @@ export function LanguageSetting({
       />
       {useCustom && (
         <CustomLanguage
-          key={value}
           value={known ? undefined : value}
           disabled={disabled}
-          save={save}
+          save={(language) => {
+            custom.send(language);
+            save(language);
+          }}
         />
       )}
     </div>
@@ -150,7 +153,8 @@ function CustomLanguage({
   disabled: boolean;
   save: (language: string) => void;
 }) {
-  const [tag, setTag] = useState(value ?? '');
+  const draft = useDraft({ tag: value ?? '' });
+  const { tag } = draft.value;
   return (
     <form
       className="flex items-end gap-2"
@@ -169,7 +173,7 @@ function CustomLanguage({
           maxLength={255}
           required
           disabled={disabled}
-          onChange={(event) => setTag(event.currentTarget.value)}
+          onChange={(event) => draft.change({ tag: event.currentTarget.value })}
         />
       </label>
       <Button type="submit" disabled={disabled || tag.trim() === value || !tag.trim()}>

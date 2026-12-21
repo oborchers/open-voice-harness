@@ -62,8 +62,13 @@ export function conversationTextChoice(
         modelChanged: model !== undefined,
       });
       store.transaction(() => {
+        const chosen = () =>
+          JSON.stringify([store.textModels.get(session), store.textEfforts.get(session)]);
+        const before = chosen();
         if (model !== undefined) store.textModels.set(session, model);
         store.textEfforts.set(session, nextEffort);
+        if (chosen() !== before)
+          store.recordEvent(session, 'config.changed', { fields: ['conversation.textModel'] });
       });
       return settings();
     },

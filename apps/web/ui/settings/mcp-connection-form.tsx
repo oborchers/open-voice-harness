@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { McpConnectionInput, McpConnectionChange } from '@ovh/core/contracts';
 import { ApiError, type Api } from '../../platform/api';
 import { Button } from '../button';
+import { useDraft } from '../settings-draft';
 
 const field = 'min-h-11 w-full rounded-lg border border-line bg-raise px-3 py-2 text-base text-ink';
 
@@ -102,9 +103,12 @@ export function McpConnectionForm({
 function McpConnectionFields({ initial }: { initial: McpConnectionInput | undefined }) {
   const firstField = useRef<HTMLInputElement>(null);
   useEffect(() => firstField.current?.focus(), []);
-  const [auth, setAuth] = useState(
-    initial?.oauth ? 'oauth' : initial?.bearerEnvironment ? 'bearer' : 'none',
-  );
+  const draft = useDraft({
+    url: initial?.url ?? '',
+    environment: initial?.bearerEnvironment ?? '',
+    auth: initial?.oauth ? 'oauth' : initial?.bearerEnvironment ? 'bearer' : 'none',
+  });
+  const { url, environment, auth } = draft.value;
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       <label className="min-w-0 space-y-1 text-sm">
@@ -127,7 +131,8 @@ function McpConnectionFields({ initial }: { initial: McpConnectionInput | undefi
           ref={initial ? firstField : undefined}
           name="url"
           type="url"
-          defaultValue={initial?.url}
+          value={url}
+          onChange={(event) => draft.change({ url: event.currentTarget.value })}
           placeholder="https://example.com/mcp"
           required
           maxLength={2048}
@@ -139,7 +144,7 @@ function McpConnectionFields({ initial }: { initial: McpConnectionInput | undefi
           className={field}
           name="authentication"
           value={auth}
-          onChange={(event) => setAuth(event.currentTarget.value)}
+          onChange={(event) => draft.change({ auth: event.currentTarget.value })}
         >
           <option value="none">None</option>
           <option value="oauth">OAuth sign-in</option>
@@ -152,7 +157,8 @@ function McpConnectionFields({ initial }: { initial: McpConnectionInput | undefi
           <input
             className={field}
             name="environment"
-            defaultValue={initial?.bearerEnvironment}
+            value={environment}
+            onChange={(event) => draft.change({ environment: event.currentTarget.value })}
             required
             pattern="[A-Za-z_][A-Za-z0-9_]*"
             autoComplete="off"

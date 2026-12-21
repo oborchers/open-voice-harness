@@ -55,6 +55,7 @@ export function releaseSettings(
   runningVersion: string,
   request: ReleaseFetch = fetch,
   now = () => performance.now(),
+  changed: () => void = () => {},
 ) {
   const path = `${home}/state/update-check.toml`;
   // Capture the running installation before an installer can replace its launcher.
@@ -98,6 +99,7 @@ export function releaseSettings(
         enabled = preference.enabled;
         close();
         refreshAt = 0;
+        changed();
       }
       return get();
     },

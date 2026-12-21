@@ -1,8 +1,10 @@
 import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { InstructionSnapshot } from '@ovh/core/contracts';
 import type { Api } from '../../platform/api';
 import { Button } from '../button';
-import { LoadResult, useLoaded } from './loaded';
+import { LoadResult } from './loaded';
+import { saveSetting, settingsQueries } from '../settings-queries';
 import { SkillSources } from './skill-sources';
 
 type Level = InstructionSnapshot['levels'][number];
@@ -79,22 +81,16 @@ function RuleSnapshot({
   );
 }
 
-export function Personalization({
-  api,
-  calling,
-  signIn,
-}: {
-  api: Api;
-  calling: boolean;
-  signIn: string;
-}) {
-  const state = useLoaded(() => api.instructions(), true, String(calling));
+export function Personalization({ api, signIn }: { api: Api; signIn: string }) {
+  const client = useQueryClient();
+  const query = settingsQueries.instructions(api);
+  const state = useQuery(query);
   const [feedback, setFeedback] = useState<'idle' | 'busy' | 'success' | 'failed'>('idle');
   async function reload() {
     if (feedback === 'busy') return;
     setFeedback('busy');
     try {
-      state.replace(await api.reloadInstructions());
+      await saveSetting(client, query, () => api.reloadInstructions());
       setFeedback('success');
     } catch {
       setFeedback('failed');
@@ -133,7 +129,7 @@ export function Personalization({
           </div>
         )}
       </LoadResult>
-      <SkillSources api={api} calling={calling} signIn={signIn} />
+      <SkillSources api={api} signIn={signIn} />
     </div>
   );
 }

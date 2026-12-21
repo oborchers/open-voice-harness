@@ -15,7 +15,12 @@ import type { liveSettings } from '../live-settings';
 import { conversationInputs } from '../conversation-inputs';
 import { publicConfig } from '../public-config';
 import { browserEffectiveConfig } from '../browser-effective-config';
-import { approvalSettings, auditedSettings } from '../config-audit';
+import {
+  announcedSources,
+  approvalSettings,
+  auditedSettings,
+  settingsEvents,
+} from '../config-audit';
 import { liveSelectionChanges } from '../live-selection-changes';
 import { browserPages } from '../secret-settings';
 import type { createOwnedRuntime } from './owned-runtime';
@@ -68,10 +73,13 @@ export function runtimeApi(
     publicConfig: () => publicConfig(loaded.config, ports.liveRegistry),
     browserEffectiveConfig: () =>
       browserEffectiveConfig(loaded, ports.liveRegistry, access.settings.earcons.get()),
-    sourceSettings: runtimes.current,
+    sourceSettings: () =>
+      announcedSources(runtimes.current(), settingsEvents(store, runtimes.id).announced),
     resolveLive: () => ports.liveRegistry.resolveLive(loaded.config.values.profile).resolved,
     ...auditedSettings(access.settings, loaded.config, store, runtimes.id, {
-      selection: liveSelectionChanges(ports.liveRegistry, runtimes.peek, identity),
+      selection: liveSelectionChanges(ports.liveRegistry, runtimes.peek, identity, (id) =>
+        store.recordEvent(id, 'config.changed', { fields: ['call.reasoning'] }),
+      ),
       typedInput: (id) => runtimes.peek(id)?.typedInput(),
       agents: (id) => runtimes.peek(id)?.agentControl.agents.executionChoices(),
       callModels: (id) => runtimes.peek(id)?.callModels(),
