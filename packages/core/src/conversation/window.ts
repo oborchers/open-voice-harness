@@ -65,18 +65,24 @@ type Starts = (number | undefined)[];
 
 /**
  * Groups entries the way the transcript shows them: the fragments of one spoken turn by the
- * shared voice rule, and adjacent tool calls as one row.
+ * shared voice rule, and adjacent tool calls as one row. A result shows in the row of its call.
  */
 function messageStarts(entries: readonly TranscriptEntry[]): Starts {
   const blocks = voiceBlocks(entries.filter((candidate) => !candidate.toolDelivery));
   const starts = new Map<unknown, number>();
+  const calls = new Map<unknown, number>();
   let tools: object | undefined;
   return entries.map((candidate, index) => {
     if (candidate.toolDelivery) return;
-    tools = candidate.toolEvent ? (tools ?? {}) : undefined;
+    const { toolEvent } = candidate;
+    // An agent can answer hours later, so only a tool result reaches back to its call.
+    const call = toolEvent?.kind === 'tool_result' ? calls.get(toolEvent.callId) : undefined;
+    if (call !== undefined) return call;
+    tools = toolEvent ? (tools ?? {}) : undefined;
     const message = tools ?? blocks.get(candidate.sequence) ?? candidate;
     const start = starts.get(message) ?? index;
     starts.set(message, start);
+    if (toolEvent?.kind === 'tool_call' && toolEvent.callId) calls.set(toolEvent.callId, start);
     return start;
   });
 }
@@ -105,16 +111,18 @@ function firstOf(
   { starts, cut }: { starts: Starts; cut: boolean[] },
   { end, latest, messages, partial }: Bounds,
 ): number {
+  const lowest = Math.max(0, end - maxEntries);
+  const cutOff = partial || lowest > 0;
   let count = 0;
   let begin: number | undefined;
-  for (let index = end - 1; index >= (partial ? 1 : 0); index--) {
+  for (let index = end - 1; index >= (cutOff ? Math.max(lowest, 1) : 0); index--) {
     if (starts[index] === index) count++;
     if (index > latest || !cut[index]) continue;
     begin = index;
     if (count >= messages) return index;
   }
   // The start of the transcript, or one message so long that the entry limit cuts it.
-  return partial ? (begin ?? 0) : 0;
+  return cutOff ? (begin ?? lowest) : 0;
 }
 
 interface Bounds {
@@ -141,25 +149,33 @@ function before(
   return entries.slice(firstOf({ starts, cut: cuts(entries, starts) }, bounds));
 }
 
-/** Where a window around `target` ends: after half of its messages, or more near the start. */
+/**
+ * Where a window around `target` ends: after half of its messages, or more near the start, as
+ * far as the entry limit allows from the start of the target's message.
+ */
 function endAround(starts: Starts, cut: boolean[], target: number, messages: number): number {
   const upTo = starts.filter((start, index) => start === index && index <= target).length;
   const wanted = Math.max(Math.floor(messages / 2), messages - upTo);
+  const room = (starts[target] ?? target) + maxEntries;
   let count = 0;
-  for (let index = target + 1; index < starts.length; index++) {
-    if (cut[index] && count >= wanted) return index;
+  let fits: number | undefined;
+  for (let index = target + 1; index <= starts.length; index++) {
+    if (index === starts.length || cut[index]) {
+      if (index > room) break;
+      if (count >= wanted) return index;
+      fits = index;
+    }
     if (starts[index] === index) count++;
   }
-  return starts.length;
+  return fits ?? Math.min(room, starts.length);
 }
 
 /** The window holds the requested sequence and splits the rest evenly around it. */
 function around(db: DatabasePort, id: SessionId, sequence: number, messages: number) {
-  const half = maxEntries / 2;
-  const back = rows(db, id, ['sequence<=', sequence], 'DESC', half + 1);
-  const ahead = rows(db, id, ['sequence>', sequence], 'ASC', half);
-  const partial = back.length > half;
-  const behind = back.slice(0, half).reverse();
+  const back = rows(db, id, ['sequence<=', sequence], 'DESC', maxEntries + 1);
+  const ahead = rows(db, id, ['sequence>', sequence], 'ASC', maxEntries);
+  const partial = back.length > maxEntries;
+  const behind = back.slice(0, maxEntries).reverse();
   const entries = [...behind, ...ahead].map(entry);
   const starts = messageStarts(entries);
   const cut = cuts(entries, starts);

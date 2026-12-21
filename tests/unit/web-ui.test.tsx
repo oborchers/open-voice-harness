@@ -6875,6 +6875,31 @@ test('focus on the button for older messages moves to the first one when it leav
   expect(document.activeElement?.textContent).toContain('Entry 1.');
 });
 
+test('a retry keeps the focus, and pages added above are not read out', async () => {
+  const app = fakes();
+  longHistory(app, 80);
+  await render(app);
+  await click('Release notes');
+  const log = () => document.querySelector('[role=log]')!;
+  app.fail.add('view');
+  named('Earlier messages')!.focus();
+  await click('Earlier messages');
+  expect(document.activeElement).toBe(named('Try again')!);
+  app.fail.delete('view');
+  const view = app.ports.api.view.bind(app.ports.api);
+  let release = () => {};
+  app.ports.api.view = (id, options) =>
+    new Promise((resolve, reject) => {
+      release = () => void view(id, options).then(resolve, reject);
+    });
+  expect(log().getAttribute('aria-live')).toBeNull();
+  await click('Try again');
+  expect(log().getAttribute('aria-live')).toBe('off');
+  await push(release);
+  expect(log().getAttribute('aria-live')).toBeNull();
+  expect(document.activeElement?.textContent).toContain('Entry 1.');
+});
+
 test('a search hit loads the entries around it, with newer ones on request and the latest in one step', async () => {
   const app = fakes();
   const id = longHistory(app, 200);

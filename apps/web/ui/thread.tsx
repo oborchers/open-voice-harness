@@ -183,7 +183,8 @@ export function Thread({
               tabIndex={-1}
               role="log"
               aria-label="Transcript"
-              aria-busy={older.inserting}
+              // Messages added above are history, so they are not read out.
+              {...(older.inserting ? { 'aria-live': 'off' as const } : {})}
               className="mx-auto flex w-full max-w-3xl flex-col gap-6 pt-6 pb-4"
             >
               {!items.length && <p className="py-8 text-center text-sm text-muted">{empty}</p>}

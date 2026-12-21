@@ -15,22 +15,33 @@ function Retry({ message, retry }: { message: string; retry: () => void }) {
   );
 }
 
-/** The first thing in the transcript while older entries exist. It keeps its place in every state. */
+/**
+ * The first thing in the transcript while older entries exist. One button serves every state, so
+ * it keeps its place and its focus.
+ */
 export function EarlierMessages({ edges, load }: { edges: Edges; load: () => void }) {
   if (!edges.older) return null;
-  if (edges.failed === 'older')
-    return <Retry message="Couldn’t load earlier messages." retry={load} />;
+  const failed = edges.failed === 'older';
   const loading = edges.loading === 'older';
+  let label = 'Earlier messages';
+  if (loading) label = 'Loading earlier messages…';
+  else if (failed) label = 'Try again';
   return (
-    <Button
-      variant="ghost"
-      className="self-center"
-      aria-disabled={loading}
-      onClick={() => !loading && load()}
-      {...{ [olderButton]: true }}
-    >
-      {loading ? 'Loading earlier messages…' : 'Earlier messages'}
-    </Button>
+    <div className="flex flex-col items-center gap-1 self-center">
+      {failed && (
+        <p role="status" className="text-sm text-muted">
+          Couldn’t load earlier messages.
+        </p>
+      )}
+      <Button
+        {...(failed ? {} : { variant: 'ghost' as const })}
+        aria-disabled={loading}
+        onClick={() => !loading && load()}
+        {...{ [olderButton]: true }}
+      >
+        {label}
+      </Button>
+    </div>
   );
 }
 

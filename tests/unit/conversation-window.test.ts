@@ -261,7 +261,7 @@ test('one message longer than the entry limit is read in bounded parts', async (
   }
 });
 
-test('adjacent tool calls stay together, and no window begins with a result', async () => {
+test('adjacent tool calls stay together with their results', async () => {
   const f = fixture(0);
   try {
     const { id } = f.store.resume('/project');
@@ -288,11 +288,38 @@ test('adjacent tool calls stay together, and no window begins with a result', as
     say('Meanwhile.');
     const late = tool('tool_result', 'two');
     say('After.');
+    // The late result belongs to the calls above the speech, so no window begins between them.
     const two = (await f.read('latest=true&limit=2')).view;
-    expect(two.previousCursor).toBeLessThan(late);
-    expect(two.entries[0]!.text).toBe('Meanwhile.');
-    const four = (await f.read('latest=true&limit=4')).view;
-    expect(four.previousCursor).toBe(call);
+    expect(two.previousCursor).toBe(call);
+    expect(two.entries.map((entry) => entry.sequence)).toContain(late);
+    const one = (await f.read('latest=true&limit=1')).view;
+    expect(one.entries.map((entry) => entry.text)).toEqual(['After.']);
+  } finally {
+    f.store.close();
+  }
+});
+
+test('a hit inside a long spoken message keeps it whole while it fits the entry limit', async () => {
+  const f = fixture(0);
+  try {
+    const [first] = speak(f, 1, 600);
+    const { view } = await f.read(`around=${first! + 550}&limit=20`);
+    expect(view.entries).toHaveLength(600);
+    expect(view.previousCursor).toBeUndefined();
+    expect(view.nextCursor).toBeUndefined();
+  } finally {
+    f.store.close();
+  }
+});
+
+test('a hit between long spoken messages stays within the entry limit', async () => {
+  const f = fixture(0);
+  try {
+    const starts = speak(f, 6, 400);
+    const { view } = await f.read(`around=${starts[2]! + 350}&limit=20`);
+    expect(turns(view)).toEqual(['turn-3', 'turn-4']);
+    expect(view.entries).toHaveLength(800);
+    expect(view.nextCursor).toBeDefined();
   } finally {
     f.store.close();
   }

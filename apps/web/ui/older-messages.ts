@@ -58,7 +58,7 @@ function useFillScreen(
   }, [env, area, conversation, first, wanted, load]);
 }
 
-/** Whether the transcript is being added to above, which must not be read aloud. */
+/** Whether the transcript is being added to above. */
 function useInserting(env: BrowserEnv, loading: boolean) {
   const [inserting, setInserting] = useState(false);
   useEffect(() => {
