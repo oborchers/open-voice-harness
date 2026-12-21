@@ -61,6 +61,8 @@ export interface MessageStorePort extends MessageRelevancePort {
     | 'callGeneration'
     | 'transcriptStart'
     | 'holdsResult'
+    | 'markResultSpoken'
+    | 'offerResults'
   >;
   modelHistory: Pick<ModelHistory, 'sourceReference' | 'quoteMessage'>;
 }

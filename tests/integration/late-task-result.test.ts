@@ -149,9 +149,13 @@ test('a new provider connection in the same call gets the result again, once', a
   await f.settle(1000);
   f.peer.disconnect();
   await f.settle(5000);
-  expect(f.appended('session.thinking.append')).toHaveLength(2);
+  // The new connection has no context yet, so the announcement speaks the full text, once.
+  const reads = () =>
+    f.appended('session.thinking.append').length + f.appended('session.commentary.append').length;
+  expect(f.appended('session.thinking.append')).toHaveLength(1);
+  expect(reads()).toBe(2);
   await f.settle(60000);
-  expect(f.appended('session.thinking.append')).toHaveLength(2);
+  expect(reads()).toBe(2);
 });
 
 test('a message that gets no playback evidence does not hold the queue past the first pause', async () => {

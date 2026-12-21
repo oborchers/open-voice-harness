@@ -520,10 +520,18 @@ test('Gemini receives a delayed MCP task reply as quoted text at an idle boundar
   const parts = peer.frames.flatMap(
     ({ clientContent }) => clientContent?.turns.flatMap(({ parts }) => parts) ?? [],
   );
-  const payload = parts.find(({ text }) => text.includes(answer))!;
-  const { external } = JSON.parse(payload.text) as { external: { source: string; text: string } };
-  expect(external.source).toBe('sessions');
-  expect(JSON.parse(external.text)).toMatchObject({ sender: 'sessions', quote: answer });
+  const payloads = parts.filter(({ text }) => text.includes(answer));
+  // One path: the full text enters as the silent tool result, the announcement only points to it.
+  expect(payloads).toHaveLength(1);
+  const { external } = JSON.parse(payloads[0]!.text) as {
+    external: { source: string; text: string };
+  };
+  expect(external.source).toBe('mcp:sessions/ask_session');
+  expect(external.text).toBe(answer);
+  const hint = parts.find(({ text }) => text.includes('already in your context'))!;
+  expect(
+    JSON.parse((JSON.parse(hint.text) as { external: { text: string } }).external.text),
+  ).toMatchObject({ sender: 'sessions' });
   expect(
     runtime.store.conversations
       .history(id)

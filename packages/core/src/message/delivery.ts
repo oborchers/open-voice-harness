@@ -88,8 +88,12 @@ export class MessageDelivery implements AttentionDelivery {
     const { store, sessionId } = this.messages.ports;
     const origin = view.details.originId;
     if (!origin?.startsWith('call_')) return view.details.text;
-    if (!store.voice.holdsResult(origin, store.session(sessionId).providerGen))
+    // A result that was just written may not have reached the silent context yet.
+    store.voice.offerResults();
+    if (!store.voice.holdsResult(origin, store.session(sessionId).providerGen)) {
+      store.voice.markResultSpoken(origin);
       return view.details.text;
+    }
     return `A reply from ${view.details.sender} has arrived. It is already in your context.`;
   }
   private claim(priority: 'now' | 'pause' | 'silent') {

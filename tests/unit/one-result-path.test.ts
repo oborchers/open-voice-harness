@@ -124,11 +124,12 @@ test('while the silent injection is rejected the announcement keeps the full tex
   }
 });
 
-test('a new provider connection without the context speaks the full text again', async () => {
+test('a new provider connection whose context cannot be filled speaks the full text', async () => {
   const f = spokenWith(true);
   try {
     await Promise.resolve();
     f.store.connect(f.sessionId, 'provider', 'audio');
+    f.live.inject = () => false;
     expect(JSON.stringify(f.delivery.take('pause')?.envelope)).toContain('debug build');
   } finally {
     f.done();
@@ -231,6 +232,63 @@ test('an interruption by the user earns exactly one new attempt', () => {
       ).toHaveLength(round);
     }
     expect(playback.inject('pause')).toBe(false);
+  } finally {
+    f.done();
+  }
+});
+
+test('a result written while the call idles reaches the context first, the announcement only points to it', () => {
+  const f = idle();
+  try {
+    f.results.start();
+    f.time.advance(600);
+    f.result();
+    const spoken = f.injected.filter(({ mode }) => mode === 'spoken');
+    expect(f.injected.filter(({ text }) => text.includes('debug build'))).toHaveLength(1);
+    expect(f.injected.find(({ text }) => text.includes('debug build'))?.mode).toBe('silent');
+    expect(spoken.length).toBeGreaterThan(0);
+  } finally {
+    f.done();
+  }
+});
+
+test('a result that the announcement already spoke in full is not injected again', async () => {
+  const f = setup();
+  try {
+    f.claim();
+    f.time.advance(10);
+    let accept = false;
+    f.live.inject = (envelope: ExternalEnvelope | ProfileText, mode) => {
+      f.injected.push({ text: JSON.stringify(envelope), mode });
+      return mode === 'silent' ? accept : true;
+    };
+    f.results.start();
+    f.result();
+    await Promise.resolve();
+    expect(JSON.stringify(f.delivery.take('pause')?.envelope)).toContain('debug build');
+    const tries = f.injected.length;
+    accept = true;
+    f.results.event();
+    expect(f.injected).toHaveLength(tries);
+  } finally {
+    f.done();
+  }
+});
+
+test('an item that was never sent does not hold the queue past the first pause', () => {
+  const f = setup();
+  try {
+    Object.defineProperty(f.live, 'capabilities', {
+      value: { ...f.live.capabilities, contextInjection: 'unacknowledged' },
+    });
+    const playback = new AttentionPlayback({ attention: f.attention, live: f.live });
+    f.result('first');
+    expect(playback.inject('pause')).toBe(true);
+    expect(playback.open).toBe(true);
+    expect(f.store.pendingDelivery(f.sessionId)).toHaveLength(1);
+    playback.release();
+    expect(playback.open).toBe(false);
+    expect(f.store.pendingDelivery(f.sessionId)).toEqual([]);
   } finally {
     f.done();
   }

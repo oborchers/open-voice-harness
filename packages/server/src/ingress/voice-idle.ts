@@ -136,7 +136,7 @@ export class VoiceIdle {
       state = o.state();
     if (!state.started && !state.away) return;
     // A handed-off item holds the queue only while output runs. At the pause it is over.
-    if (this.delivery?.open && this.atPause(state.away)) this.delivery.ended();
+    if (this.delivery?.open && this.atPause(state.away)) this.delivery.release();
     this.deliverAtPause(state.away);
     if (!state.ready || this.power === 'closed' || this.power === 'waking') return;
     if (this.atPause(state.away)) o.pause?.();

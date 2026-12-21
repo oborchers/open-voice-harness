@@ -131,9 +131,16 @@ export class AttentionPlayback {
   receipt(progress: PlaybackProgress): void {
     this.settle({ outcome: 'played', progress });
   }
-  /** True while a handed-off item has not ended. */
+  /** True while a handed-off item has not ended or is still waiting for its transport. */
   get open(): boolean {
-    return this.current !== undefined;
+    return this.current !== undefined || this.scheduled.size > 0;
+  }
+  /** No output runs: end the open item and any item that never got sent. */
+  release(): void {
+    const pending = [...this.scheduled.values()].flat();
+    this.scheduled.clear();
+    for (const id of pending) this.options.attention.settle?.(id, { outcome: 'uncertain' });
+    this.ended();
   }
   /** The output of the handed-off item is over. An item that was never settled ends as uncertain. */
   ended(): void {
@@ -148,10 +155,7 @@ export class AttentionPlayback {
       this.unread.clear();
       this.lastSpeechAt = undefined;
     }
-    const pending = [...this.scheduled.values()].flat();
-    this.scheduled.clear();
-    for (const id of pending) this.options.attention.settle?.(id, { outcome: 'uncertain' });
-    this.ended();
+    this.release();
   }
   interrupt(reason?: 'speech' | 'manual' | 'device'): void {
     const current = this.current;
