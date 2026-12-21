@@ -1,5 +1,4 @@
 import { providerDiagnostic } from './provider-diagnostic';
-import { gptConnectionOptions } from './adapter-settings';
 import { LiveConnectionRejected, retryDelay } from '@ovh/core/contracts';
 import { gptProviderEvents } from './provider-events';
 import type {
@@ -14,30 +13,21 @@ import type {
   WebRtcProvider,
   ExternalEnvelope,
   Digest,
-  IdleConfig,
 } from '@ovh/core/contracts';
-import { GptLive, gptLiveCapabilities } from './gpt-live';
-import { object, text, voiceOutput } from './protocol';
+import { GptLive } from './gpt-live';
+import { object, text } from './protocol';
 import { startupInstructionEvent } from './gpt-injection';
-import { startupContext } from './gpt-context';
-import { mediaForkConfig, webRtcClient } from './gpt-recording';
+import { mediaForkConfig } from './gpt-recording';
+import { webRtcCapabilities, webRtcIdleTimeout, webRtcSession } from './webrtc-session';
 
 type MediaSession = Awaited<ReturnType<WebRtcProvider['create']>>;
-export const webRtcStandbyUsdPerMinute = 0.02;
-export const webRtcCapabilities: LiveCapabilities = {
-  ...gptLiveCapabilities,
-  protocolRevision: 'live.webrtc.2026-12-11',
-  idleCapabilities: {
-    ...gptLiveCapabilities.idleCapabilities!,
-    standby: 'supported',
-    standbyBilling: { currency: 'USD', perMinute: webRtcStandbyUsdPerMinute, roundingSeconds: 1 },
-    standbyTimeoutSeconds: { min: 5, max: 60 },
-    speechWake: 'supported',
-    messageWake: 'unverified',
-    microphoneRequired: true,
-    initializationSeconds: 15,
-  },
-};
+
+export {
+  webRtcCapabilities,
+  webRtcIdleTimeout,
+  webRtcSession,
+  webRtcStandbyUsdPerMinute,
+} from './webrtc-session';
 
 /** Server-only control path. Media travels between the browser and the provider. */
 export class GptWebRtc extends GptLive {
@@ -410,40 +400,4 @@ export class GptWebRtc extends GptLive {
         .catch(() => {})
         .finally(() => recording?.finish());
   }
-}
-
-export function webRtcSession(
-  input: LiveConnect,
-  session = startupContext(input, gptLiveCapabilities.contextLimit!).event.session,
-): object {
-  const startup = { ...session };
-  delete startup.audio;
-  const timeout = webRtcIdleTimeout(input.idle);
-  const standby = (input.idle?.policy ?? 'active') !== 'active';
-  const { wakeThreshold } = gptConnectionOptions(input.options);
-  return {
-    ...startup,
-    ...(input.voice ? { audio: voiceOutput(input.voice) } : {}),
-    client: webRtcClient,
-    ...(standby ? { idle_timeout_s: timeout } : {}),
-    ...(standby || wakeThreshold !== undefined
-      ? {
-          wake_policy: {
-            type: 'speech',
-            ...(wakeThreshold === undefined ? {} : { vad_threshold: wakeThreshold }),
-          },
-        }
-      : {}),
-  };
-}
-export function webRtcIdleTimeout(idle?: IdleConfig): number {
-  const timeout = idle?.standbyAfterSeconds ?? 5;
-  if (
-    !Number.isInteger(timeout) ||
-    timeout < 5 ||
-    timeout > 60 ||
-    timeout >= (idle?.closeAfterSeconds ?? 15)
-  )
-    throw new Error('WebRTC standby timeout must be 5 to 60 seconds and below closeAfterSeconds');
-  return timeout;
 }
