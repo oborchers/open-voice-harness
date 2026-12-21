@@ -322,6 +322,33 @@ test('speech and audible output keep the evidence wait open', () => {
   }
 });
 
+test('a playback receipt ends the evidence wait, because playback decides its own end', () => {
+  const f = evidence();
+  try {
+    f.message('first');
+    f.playback.inject('pause');
+    f.playback.receipt({
+      clientGen: 0,
+      providerGen: 0,
+      playbackEpoch: 0,
+      segment: 0,
+      received: 100,
+      rendered: 100,
+      discarded: 0,
+      missing: 0,
+      concealed: 0,
+      state: 'running',
+      status: 'uncertain',
+    } as never);
+    f.time.advance(60000);
+    expect(f.states()).toEqual(['pending']);
+    expect(f.time.pending).toBe(0);
+  } finally {
+    f.playback.disconnected();
+    f.close();
+  }
+});
+
 test('an interruption or a disconnect ends the evidence wait without leaving a timer', () => {
   const f = evidence();
   try {

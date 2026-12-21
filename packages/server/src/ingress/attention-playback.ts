@@ -110,8 +110,10 @@ export class AttentionPlayback {
       event.type === 'deliveryEvidence' &&
       event.attemptId === this.current.id &&
       !this.current.others.length
-    )
+    ) {
+      this.disarm();
       this.settle({ outcome: 'attributed', evidence: event.evidence });
+    }
   }
   private transportSent(event: Extract<LiveEvent, { type: 'injectSent' }>): void {
     for (const id of event.ids) {
@@ -157,6 +159,8 @@ export class AttentionPlayback {
     }
   }
   receipt(progress: PlaybackProgress): void {
+    // Playback is evidenced. Its end is decided by the playback itself, not by this wait.
+    this.disarm();
     this.settle({ outcome: 'played', progress });
   }
   ended(): void {
