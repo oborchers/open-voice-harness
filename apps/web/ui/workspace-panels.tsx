@@ -249,6 +249,8 @@ export function Navigation({
       open={(id) => then(() => ws.open(id))()}
       home={then(ws.home)}
       loadMore={ws.conversations.loadMore}
+      retry={ws.conversations.retry}
+      later={ports.env.later}
       download={download}
       copyLink={ws.copyLink}
       remove={(conversation) => then(() => ws.askDelete(conversation))()}

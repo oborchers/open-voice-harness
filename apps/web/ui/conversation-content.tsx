@@ -30,8 +30,14 @@ function TranscriptFooter({
   ended: string | undefined;
 }) {
   const first = ws.board.loose[0] ?? ws.board.tasks.flatMap((task) => task.approvals)[0];
+  const unread = ws.historyFailed && !ws.items.length && !ws.destination?.unavailable;
   return (
     <>
+      {unread && (
+        <Button className="self-center" onClick={ws.retryHistory}>
+          Try again
+        </Button>
+      )}
       {ended && ws.viewed === ws.live && (
         <p role="status" className="text-sm text-muted">
           {ended}

@@ -1,11 +1,9 @@
 import { Eraser, Undo2 } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { RefObject } from 'react';
 import { IconButton } from './button';
 import type { Draft } from './use-draft';
-
-/** How long a cleared text can be brought back. */
-const undoWindowMs = 10_000;
+import { useUndoWindow } from './use-undo-window';
 
 interface Cleared {
   text: string;
@@ -27,18 +25,13 @@ export function useClearUndo(
   row: RefObject<HTMLElement | null>,
   later: (work: () => void, milliseconds?: number) => () => void,
 ) {
-  const [cleared, setCleared] = useState<Cleared>();
+  const [cleared, setCleared] = useUndoWindow<Cleared>(later);
   const restore = useRef<Cleared>(undefined);
   useEffect(() => {
     if (!cleared) return;
     if (cleared.key === undefined) setCleared({ ...cleared, key: draft.key });
     else if (cleared.key !== draft.key) setCleared(undefined);
-  }, [cleared, draft.key]);
-  const active = cleared !== undefined;
-  useEffect(() => {
-    if (!active) return;
-    return later(() => setCleared(undefined), undoWindowMs);
-  }, [active, later]);
+  }, [cleared, draft.key, setCleared]);
   // The caret returns once the restored text is in the field.
   useLayoutEffect(() => {
     const target = restore.current;
@@ -49,7 +42,7 @@ export function useClearUndo(
     field.setSelectionRange(target.start, target.end);
   }, [draft.text, row]);
   return {
-    undoable: active,
+    undoable: cleared !== undefined,
     clear: () => {
       const field = textarea(row);
       setCleared({

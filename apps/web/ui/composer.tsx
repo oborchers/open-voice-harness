@@ -212,14 +212,17 @@ function EndAction({
   sendDisabled: boolean;
 }) {
   const { draft, stopMessage, start, inCall, busy = false } = composer;
-  // A double tap on Send must not hit the Stop key that takes its place a moment later.
+  // A double tap on Send must not hit the Stop or Start call key that takes its place a moment later.
   const guard = useRef(0);
   const wasSend = useRef(false);
-  const stopShown = !content && !!stopMessage;
+  const replaced = !content && (!!stopMessage || (!inCall && !!start));
   useEffect(() => {
-    if (stopShown && wasSend.current) guard.current = Date.now() + 400;
+    if (replaced && wasSend.current) guard.current = Date.now() + 400;
     wasSend.current = content;
-  }, [stopShown, content]);
+  }, [replaced, content]);
+  const settled = (act: () => void) => () => {
+    if (Date.now() >= guard.current) act();
+  };
   if (content)
     return (
       <IconButton label="Send" variant="primary" onClick={draft.send} disabled={sendDisabled}>
@@ -228,19 +231,13 @@ function EndAction({
     );
   if (stopMessage)
     return (
-      <IconButton
-        label="Stop message"
-        variant="primary"
-        onClick={() => {
-          if (Date.now() >= guard.current) stopMessage();
-        }}
-      >
+      <IconButton label="Stop message" variant="primary" onClick={settled(stopMessage)}>
         <Square className="size-4 fill-current" />
       </IconButton>
     );
   if (!inCall && start)
     return (
-      <IconButton label="Start call" variant="primary" onClick={start} disabled={busy}>
+      <IconButton label="Start call" variant="primary" onClick={settled(start)} disabled={busy}>
         <Phone className="size-5" />
       </IconButton>
     );

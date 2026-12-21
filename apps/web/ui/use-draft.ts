@@ -46,6 +46,13 @@ function keep(name: string, slot: Slot) {
   });
 }
 
+/** Why a send failed. A request that never got an answer is a `TypeError` with browser wording. */
+function reason(error: unknown) {
+  if (error instanceof TypeError)
+    return 'Can’t reach the server. Check your connection and try again.';
+  return error instanceof Error ? error.message : 'Try again.';
+}
+
 export interface Draft extends Slot {
   /** Absent until the server has told its limits. */
   accept: string | undefined;
@@ -132,7 +139,7 @@ export function useDraft(
           change((old) => ({
             ...old,
             sending: false,
-            problem: `Not sent. ${error instanceof Error ? error.message : 'Try again.'}`,
+            problem: `Not sent. ${reason(error)}`,
           })),
       );
     },

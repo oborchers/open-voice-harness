@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import type { ConversationSearchHit, InboxItem, TypedMessage } from '@ovh/core/contracts';
 import { threadItems } from '../state/thread';
 import { transcriptItemId } from '@ovh/core/contracts';
@@ -34,18 +34,22 @@ export function useViewedHistory(
   // A conversation other than the selected one has no version to compare, so every new
   // snapshot reads it once more. The selected one reads again only after its version moved.
   const reads = viewed === conversationId ? historyReloads : snapshots;
+  const [retries, setRetries] = useState(0);
+  const retryHistory = useCallback(() => setRetries((count) => count + 1), []);
   const { history, loadOlder, loadNewer } = useHistory(
     ports,
     viewed,
     `${Math.max(reads - 1, 0)} ${savedFile?.sequence}`,
     target,
-    snapshots,
+    // A new stream snapshot and the reader's "Try again" both repeat a failed read.
+    snapshots + retries,
   );
   const latest = useCallback(() => viewed && show(viewed, 'push'), [show, viewed]);
   return {
     viewed,
     view: { show, showing },
     history,
+    retryHistory,
     edges: { loadOlder, loadNewer, latest },
     target,
     unavailable: unreadable || history?.missing === true,

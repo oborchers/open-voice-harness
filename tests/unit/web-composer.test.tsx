@@ -1077,3 +1077,164 @@ test('Clear text empties only the text, keeps files and focus, and Undo brings t
   expect(named('Undo clear')).toBeUndefined();
   expect(field.value).toBe('');
 });
+
+/** Holds back every timer that has a delay, so that a test decides when the time is up. */
+function heldTimers(app: Fakes) {
+  const timers: { work: () => void; milliseconds: number }[] = [];
+  const later = app.env.later.bind(app.env);
+  app.env.later = (work, milliseconds) => {
+    if (!milliseconds) return later(work);
+    const timer = { work, milliseconds };
+    timers.push(timer);
+    return () => void (timers.includes(timer) && timers.splice(timers.indexOf(timer), 1));
+  };
+  return timers;
+}
+
+for (const delayed of [false, true])
+  test('a second tap right after Send starts no call, delayed answer: ' + delayed, async () => {
+    const app = fakes();
+    const answer = Promise.withResolvers<void>();
+    const send = app.ports.api.send.bind(app.ports.api);
+    app.ports.api.send = async (...args) => {
+      if (delayed) await answer.promise;
+      return send(...args);
+    };
+    await render(app);
+    await click('Release notes');
+    await type('Message', 'Hello');
+    await click('Send');
+    if (delayed) await push(() => answer.resolve());
+    // The send itself selects the conversation; a started call would select it once more.
+    const selects = () => app.log.filter((line) => line === 'resume 2').length;
+    const before = selects();
+    await act(() => Bun.sleep(150));
+    await click('Start call');
+    expect(selects()).toBe(before);
+    expect(named('Start call')!.hasAttribute('disabled')).toBe(false);
+    await act(() => Bun.sleep(900));
+    await click('Start call');
+    expect(selects()).toBe(before + 1);
+  });
+
+test('a send without a connection says so, and a reason from the server stays', async () => {
+  const app = fakes();
+  let failure: Error = new TypeError('Failed to fetch');
+  app.ports.api.send = () => Promise.reject(failure);
+  await render(app);
+  await click('Release notes');
+  await type('Message', 'Hello');
+  await click('Send');
+  expect(page()).toContain(
+    'Not sent. Can’t reach the server. Check your connection and try again.',
+  );
+  expect(page()).not.toContain('Failed to fetch');
+  failure = new Error('This conversation is busy.');
+  await click('Send');
+  expect(page()).toContain('Not sent. This conversation is busy.');
+  expect(labelled<HTMLTextAreaElement>('Message').value).toBe('Hello');
+});
+
+test('Try again under a failed history only reads again and keeps the draft', async () => {
+  const app = fakes();
+  await render(app);
+  app.fail.add('view');
+  await click('Release notes');
+  expect(page()).toContain('This conversation could not be loaded.');
+  await type('Message', 'Still here');
+  app.fail.delete('view');
+  const before = app.log.length;
+  await click('Try again');
+  expect(page()).not.toContain('This conversation could not be loaded.');
+  expect(named('Try again')).toBeUndefined();
+  expect(labelled<HTMLTextAreaElement>('Message').value).toBe('Still here');
+  expect(app.log.slice(before)).toEqual(['view']);
+});
+
+test('Try again under a failed conversation list only reads again and keeps the entries', async () => {
+  const app = fakes();
+  const read = app.ports.api.conversations.bind(app.ports.api);
+  let broken = false;
+  let reads = 0;
+  app.ports.api.conversations = (...args) => {
+    reads++;
+    return broken ? Promise.reject(new Error('offline')) : read(...args);
+  };
+  await render(app);
+  broken = true;
+  await push(() => app.env.refreshPage());
+  expect(page()).toContain('Conversations could not be loaded.');
+  expect(named('Release notes')).toBeDefined();
+  broken = false;
+  const before = reads;
+  await click('Try again');
+  expect(reads).toBe(before + 1);
+  expect(page()).not.toContain('Conversations could not be loaded.');
+  expect(named('Release notes')).toBeDefined();
+});
+
+/** Archives the second conversation through its menu, with a server that remembers it. */
+async function archived(app: Fakes) {
+  const changes: unknown[] = [];
+  const state = { broken: false };
+  const read = app.ports.api.conversations.bind(app.ports.api);
+  const all = (await read()).conversations;
+  const hidden = new Set<string>();
+  app.ports.api.conversations = async (...args) => {
+    const listed = await read(...args);
+    return {
+      ...listed,
+      conversations: listed.conversations.filter((item) => !hidden.has(item.id)),
+    };
+  };
+  app.ports.api.organizeConversation = (id, change) => {
+    if (state.broken) return Promise.reject(new Error('offline'));
+    changes.push([id, change]);
+    if (change.archived) hidden.add(id);
+    else hidden.delete(id);
+    return Promise.resolve(all.find((item) => item.id === id)!);
+  };
+  await render(app);
+  await push(() =>
+    labelled('Options for Release notes').dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+    ),
+  );
+  await click('Archive conversation');
+  return { changes, state };
+}
+
+test('Undo beside the archive notice restores the conversation within ten seconds', async () => {
+  const app = fakes();
+  const timers = heldTimers(app);
+  const { changes } = await archived(app);
+  expect(page()).toContain('Conversation moved to Archive.');
+  expect(named('Release notes')).toBeUndefined();
+  expect(timers.map((timer) => timer.milliseconds)).toContain(10_000);
+  await click('Undo');
+  expect(changes).toEqual([
+    [conversationId(2), { archived: true }],
+    [conversationId(2), { archived: false }],
+  ]);
+  expect(named('Release notes')).toBeDefined();
+  expect(page()).toContain('Conversation restored.');
+  expect(named('Undo')).toBeUndefined();
+});
+
+test('the archive Undo ends when the time is up', async () => {
+  const app = fakes();
+  const timers = heldTimers(app);
+  await archived(app);
+  await push(() => timers.find((timer) => timer.milliseconds === 10_000)!.work());
+  expect(named('Undo')).toBeUndefined();
+  expect(page()).toContain('Conversation moved to Archive.');
+});
+
+test('a failed archive Undo is reported', async () => {
+  const app = fakes();
+  heldTimers(app);
+  const { state } = await archived(app);
+  state.broken = true;
+  await click('Undo');
+  expect(page()).toContain('Could not restore this conversation. Open Archive to try again.');
+});
