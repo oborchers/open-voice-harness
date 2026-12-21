@@ -12,8 +12,9 @@ export const markdownPlugins: NonNullable<ComponentProps<typeof ReactMarkdown>['
 ];
 
 function SafeLink({ children, href, node: _node, ...props }: ComponentProps<'a'> & ExtraProps) {
-  // Footnote anchors would open the app in a new tab, so only their text stays.
-  if (href?.startsWith('#')) return 'data-footnote-backref' in props ? null : <>{children}</>;
+  // Footnote anchors would open the app in a new tab, so only the number stays.
+  if ('data-footnote-backref' in props) return null;
+  if ('data-footnote-ref' in props) return <>{children}</>;
   return (
     <a href={href} target="_blank" rel="noopener noreferrer">
       {children}

@@ -53,7 +53,7 @@ function found(selector: string, within: ParentNode = document): HTMLElement {
   return node;
 }
 
-const table = '| Name | State |\n| --- | --- |\n| Alpha | ~~old~~ new |';
+const table = '| Name | State |\n| --- | ---: |\n| Alpha | ~~old~~ new |';
 const sample = `## Summary
 
 ${table}
@@ -70,6 +70,8 @@ function expectFormatted(root: ParentNode) {
   expect(region.tabIndex).toBe(0);
   expect(found('th', region).textContent).toBe('Name');
   expect(found('del', region).textContent).toBe('old');
+  // The column alignment is an inline style, so the stylesheet cannot override it.
+  expect(found('td:last-child', region).style.textAlign).toBe('right');
   expect(root.querySelectorAll('input[type=checkbox]')).toHaveLength(2);
   expect(found('input:checked', root).hasAttribute('disabled')).toBe(true);
   const link = found('a[href="https://example.com/report"]', root);
@@ -91,11 +93,22 @@ test('an answer that arrives word by word ends with the same formatting', async 
   const app = fakes([], true);
   await render(app);
   await press('Start conversation');
-  await push(() => app.events().event(spoken(entry(1, 3, 'assistant', sample))));
+  const answer = { ...entry(1, 3, 'assistant', ''), responseId: 'first' };
   const log = found('[role=log]');
-  expect(log.textContent).not.toContain('example.com/report');
-  for (let i = 0; i < 200 && !log.textContent.includes('example.com/report'); i++)
-    await push(app.env.tick);
+  const reveal = async (sequence: number, text: string, done: () => boolean) => {
+    await push(() => app.events().event(spoken({ ...answer, sequence, text })));
+    for (let i = 0; i < 200 && !done(); i++) await push(app.env.tick);
+    expect(done()).toBe(true);
+  };
+  // The table arrives in pieces: the header row alone is not a table yet.
+  const head = sample.indexOf('| ---');
+  const row = sample.indexOf('| Alpha');
+  await reveal(3, sample.slice(0, head), () => log.textContent.includes('State'));
+  expect(log.querySelector('table')).toBeNull();
+  await reveal(4, sample.slice(head, row), () => log.querySelector('th') !== null);
+  expect(log.querySelector('th')).not.toBeNull();
+  expect(log.querySelector('td')).toBeNull();
+  await reveal(5, sample.slice(row), () => log.textContent.includes('example.com/report'));
   expectFormatted(log);
   expect(log.querySelector('td .word')).not.toBeNull();
 });
