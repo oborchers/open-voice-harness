@@ -44,7 +44,7 @@ export function messageRouting(options: RoutingOptions) {
       backend?: string,
     ) => {
       const webhookTarget =
-        kind === 'webhook' ? messageTarget(options, input, principal, backend) : undefined;
+        kind === 'webhook' ? { id: options.current(), standalone: true as const } : undefined;
       const key = input.idempotency_key;
       const prior = key
         ? options.store.idempotentResult<string>(messageScope(options.folder, kind, principal), key)
