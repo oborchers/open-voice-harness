@@ -34,7 +34,7 @@ async function app() {
   const server = taskServer({ now: time.clock.now });
   put(
     join(options.home, 'mcp.toml'),
-    `config_version=1\n[servers.sessions]\ntransport="http"\ntranscript_proof=true\nidempotency_keys={ask_session="request_id"}\nurl="${server.url}mcp"\n`,
+    `config_version=1\n[servers.sessions]\ntransport="http"\nidempotency_keys={ask_session="request_id"}\nurl="${server.url}mcp"\n`,
   );
   const peer = provider();
   const runtime = start(options, {

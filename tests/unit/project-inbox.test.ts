@@ -131,6 +131,39 @@ test('a voice reply requires all fragments to belong to one identified contribut
     add('identity.');
     expect(reply(before)).toBeUndefined();
     expect(reply(connection)).toBeUndefined();
+    const turn = f.store.inbox.lastSequence(f.sessionId);
+    f.store.transcript(f.sessionId, {
+      role: 'assistant',
+      origin: 'voice',
+      hearing: 'played',
+      text: 'Which value?',
+    });
+    const answer = f.store.transcript(f.sessionId, {
+      role: 'user',
+      origin: 'voice',
+      hearing: 'received',
+      text: 'Use four.',
+    })!;
+    // Earlier contributions end at the model turn. A later model preamble does not move it.
+    expect(reply(start)).toBe('Use four.');
+    f.store.transcript(f.sessionId, {
+      role: 'assistant',
+      origin: 'voice',
+      hearing: 'uncertain',
+      text: 'One moment.',
+    });
+    expect(reply(start)).toBe('Use four.');
+    expect(answer.sequence).toBeGreaterThan(turn);
+    const first = add('Use ', 'typed-mix');
+    f.store.transcript(f.sessionId, {
+      role: 'user',
+      origin: 'typed',
+      hearing: 'received',
+      text: 'A typed correction.',
+    });
+    add('five.', 'typed-mix');
+    expect(first).toBeGreaterThan(answer.sequence);
+    expect(reply(start)).toBeUndefined();
   } finally {
     f.close();
   }
