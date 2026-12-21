@@ -163,7 +163,12 @@ export function taskServer(options: ServerOptions = {}) {
       }
       if (method === 'tasks/cancel') {
         if (options.refuseCancel) return error(-32602, 'Already completing');
-        state = 'cancelled';
+        const cancelled = Number(/-(\d+)$/.exec(params.taskId ?? '')?.[1]);
+        if (options.distinctTasks && cancelled) taskStates.set(cancelled, 'cancelled');
+        else {
+          state = 'cancelled';
+          taskStates.clear();
+        }
         return success(fixture.cancelAcknowledgement);
       }
       const callNumber = Number(/-(\d+)$/.exec(params.taskId ?? '')?.[1]);

@@ -308,6 +308,8 @@ test('a spoken approval passes to the session through ask_session unchanged and 
     { profile: profile.replace('[profile.approvals]\nmode="auto"\n', '') },
   );
   const input = { name: 'research', text: 'Approved by voice: yes, push the branch.' };
+  f.peer.receive({ type: 'session.input_transcript.delta', delta: input.text });
+  await f.settle(100);
   const { taskCallId } = await f.ask('approve', input);
   expect(f.server.calls).toEqual([{ ...input, request_id: taskCallId }]);
   expect(f.server.proofs).toEqual([undefined]);
@@ -316,6 +318,8 @@ test('a spoken approval passes to the session through ask_session unchanged and 
 
 test('a command the provider rejects frees the queue for the next message', async () => {
   const f = await roundtrip({ answers: [answer, review] });
+  // The provider rejects the announcement instead of taking it.
+  f.behavior.acknowledge = false;
   await f.ask('first');
   await f.quiet();
   f.server.set('completed', 1);
@@ -406,6 +410,18 @@ test('the same path works with the Gemini provider: the reply is silent context 
     external: { kind: 'tool_result', source: 'mcp:sessions/ask_session', text: answer },
   });
   expect(parts().filter(({ text }) => text.includes('already in your context'))).toHaveLength(1);
+  // Gemini takes both in one turn at the idle boundary: the reply as context, then the pointer.
+  const turns = peer.frames
+    .map(({ clientContent }) => clientContent)
+    .filter((content) =>
+      content?.turns.some(({ parts }) => parts.some(({ text }) => text.includes(answer))),
+    );
+  expect(turns).toHaveLength(1);
+  expect(turns[0]!.turnComplete).toBe(true);
+  const texts = turns[0]!.turns.flatMap(({ parts }) => parts.map(({ text }) => text));
+  expect(texts.findIndex((text) => text.includes(answer))).toBeLessThan(
+    texts.findIndex((text) => text.includes('already in your context')),
+  );
   time.advance(60000);
   await Bun.sleep(100);
   expect(parts().filter(({ text }) => text.includes(answer))).toHaveLength(1);
