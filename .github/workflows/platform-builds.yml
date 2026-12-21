@@ -103,12 +103,14 @@ jobs:
         env:
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
+          # The Homebrew image has no Python, so the runner renders the formula.
+          python3 packaging/homebrew/render-formula.py "$TAG" release-assets > ovh.rb
           chmod -R a+rwX .
           docker run --rm -v "$PWD:/work" -w /work -e TAG -e HOMEBREW_NO_AUTO_UPDATE=1 ghcr.io/homebrew/brew:main bash -euxo pipefail -c '
             tap=ovh-ci/validation
             brew tap-new --no-git "$tap"
             formula="$(brew --repository "$tap")/Formula/ovh.rb"
-            python3 packaging/homebrew/render-formula.py "$TAG" release-assets > "$formula"
+            cp ovh.rb "$formula"
             brew style "$formula"
             brew trust --formula "$tap/ovh"
             brew audit --formula "$tap/ovh"
@@ -118,7 +120,6 @@ jobs:
             cp release-assets/ovh-linux-x64.tar.gz "$cache_path"
             brew install --formula "$tap/ovh"
             brew test "$tap/ovh"
-            cp "$formula" ovh.rb
           '
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
