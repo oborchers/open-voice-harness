@@ -205,11 +205,16 @@ compiled archive in a container with `--network=none`. For tagged archives,
 embedded from the tag. Source checkouts and untagged builds use the version in
 the root package.
 
-A macOS job verifies the four archive checksums, runs Homebrew style and audit,
-then installs and tests the generated formula on Apple Silicon. It loads the
+A Linux job in the official Homebrew container verifies the four archive
+checksums, runs Homebrew style and audit, then installs and tests the generated
+formula with the `linux-x64` archive. The macOS archives are built and started
+on macOS runners; no macOS job tests the formula. It loads the
 candidate archive into a temporary Homebrew download cache so the formula keeps
 its final GitHub URL. The job saves the tested formula as the
 `homebrew-formula` workflow artifact.
+
+A manual run of the workflow ("Run workflow" with an existing version such as
+`v0.12.0`) rehearses all of these checks without a tag and skips the release job.
 
 After those checks, the release job attests the four archives. It uploads four
 archives, four checksum files and `ovh-installer.sh` to a draft. It verifies

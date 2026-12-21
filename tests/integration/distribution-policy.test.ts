@@ -22,6 +22,7 @@ type Workflow = {
     string,
     {
       'runs-on': string;
+      container?: { image: string; options?: string };
       name?: string;
       if?: string;
       needs?: string | string[];
@@ -91,7 +92,8 @@ test('PR checks run only on Linux and retain caching, cancellation and the full 
 
 test('tag pushes publish after all platform and Homebrew checks', async () => {
   const builds = await workflow('platform-builds');
-  expect(builds.on).toEqual({ push: { tags: ['v[0-9]+.[0-9]+.[0-9]+'] } });
+  expect(Object.keys(builds.on).sort()).toEqual(['push', 'workflow_dispatch']);
+  expect(builds.on.push).toEqual({ tags: ['v[0-9]+.[0-9]+.[0-9]+'] });
   expect(builds.permissions).toEqual({ contents: 'read' });
   const validation = builds.jobs.validate!;
   expect(validation.permissions).toBeUndefined();
@@ -129,6 +131,8 @@ test('tag pushes publish after all platform and Homebrew checks', async () => {
   const homebrew = builds.jobs.homebrew!;
   expect(homebrew.needs).toBe('build');
   expect(homebrew.permissions).toBeUndefined();
+  expect(homebrew['runs-on']).toBe('ubuntu-latest');
+  expect(homebrew.container?.image).toStartWith('ghcr.io/homebrew/brew');
   expect(
     homebrew.steps.find((step) => step.uses?.startsWith('actions/upload-artifact@'))?.with,
   ).toMatchObject({ overwrite: true });
@@ -140,8 +144,11 @@ test('tag pushes publish after all platform and Homebrew checks', async () => {
     'brew test',
   ])
     expect(brewGate).toContain(command);
+  expect(brewGate).toContain('release-assets/ovh-linux-x64.tar.gz');
+  expect(brewGate).not.toContain('darwin');
   const release = builds.jobs.release!;
   expect(release.needs).toBe('homebrew');
+  expect(release.if).toBe("github.event_name == 'push'");
   expect(release.permissions).toEqual({
     contents: 'write',
     'id-token': 'write',
