@@ -146,25 +146,35 @@ function channel(
   });
   return { ready, close };
 }
+/** One protocol line. Tool results with images arrive as base64 inside a single line. */
+const maxLine = 64 * 1048576;
+
 function frameLines(
   child: ChildProcessWithoutNullStreams,
   events: AgentChannelEvents,
   close: () => void,
 ): void {
-  let buffer = '';
+  // Chunks of the unfinished line. Only new data is searched, so long lines stay linear.
+  let parts: string[] = [];
+  let size = 0;
   let failed = false;
   child.stdout.on('data', (data: string) => {
     if (failed) return;
-    buffer += data;
-    let newline = buffer.indexOf('\n');
-    while (newline >= 0 && newline <= 4_194_304) {
-      const line = buffer.slice(0, newline);
-      buffer = buffer.slice(newline + 1);
+    let start = 0;
+    for (let end = data.indexOf('\n'); end >= 0; end = data.indexOf('\n', start)) {
+      if (size + end - start > maxLine) break;
+      const line = parts.join('') + data.slice(start, end);
+      parts = [];
+      size = 0;
+      start = end + 1;
       if (line.trim()) events.line(line);
-      newline = buffer.indexOf('\n');
     }
-    if (buffer.length > 4_194_304) {
+    const rest = data.slice(start);
+    if (rest) parts.push(rest);
+    size += rest.length;
+    if (size > maxLine) {
       failed = true;
+      parts = [];
       events.lost();
       close();
     }

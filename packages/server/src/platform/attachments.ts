@@ -22,6 +22,7 @@ import type {
   TranscriptAttachment,
   ConversationAttachments,
 } from '@ovh/core/contracts';
+import { decodeImage, imageType, invalidImage, oversizedImage } from './result-images';
 import { identity } from './runtime';
 
 const cacheBytes = 8 * 1024 * 1024;
@@ -95,6 +96,35 @@ export class AttachmentFiles implements ConversationAttachments {
       flag: 'wx',
     });
     return value;
+  }
+  /**
+   * Stores an image from a tool or agent result like an upload. Anything that cannot be
+   * shown becomes an entry that says why, without a file behind it.
+   */
+  keepImage(session: SessionId, data: string): TranscriptAttachment {
+    const unshown = (problem: string): TranscriptAttachment => ({
+      kind: 'file',
+      reference: `ovh:unshown/${identity.next('upl')}`,
+      name: problem,
+      problem,
+    });
+    const max = this.policy.maxBytes!;
+    // Line breaks add a few percent; the exact limit applies to the decoded bytes.
+    if (data.length > max * 2) return unshown(oversizedImage(max));
+    const bytes = decodeImage(data);
+    const mediaType = bytes && imageType(bytes);
+    if (!bytes || !mediaType) return unshown(invalidImage);
+    if (bytes.length > max) return unshown(oversizedImage(max));
+    if (!this.policy.mediaTypes!.includes(mediaType))
+      return unshown(`Image not shown: this profile does not accept ${mediaType} files.`);
+    try {
+      const name = `image.${mediaType.slice('image/'.length)}`;
+      const stored = this.upload(session, { name, mediaType, data: bytes.toString('base64') });
+      const { kind, reference } = stored;
+      return { kind, reference, name, mediaType };
+    } catch {
+      return unshown('Image not shown: it could not be saved.');
+    }
   }
   metadata(session: SessionId, id: AttachmentId): ConversationAttachment {
     const key = this.path(session, id);

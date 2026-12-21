@@ -7,6 +7,7 @@ import type {
   Task,
   TaskId,
   TaskText,
+  TranscriptAttachment,
 } from '../contracts';
 import { Conflict } from '../kernel-errors';
 import { parseAgentEvent } from '../validation';
@@ -247,6 +248,13 @@ export abstract class TaskLifecycle {
     if (terminal(task.state)) return;
     const target = this.target(task.data.agent);
     if (!usesStoredResult(task.state, target.backend.capabilities.recovery)) return target;
+  }
+  /** Images the agent returned so far. They appear with its result. */
+  addResultAttachments(id: TaskId, attachments: TranscriptAttachment[]): void {
+    const task = this.task(id);
+    const added = attachments as unknown as JsonValue[];
+    const resultAttachments = [...(task.data.resultAttachments ?? []), ...added];
+    this.ports.store.putRecord({ ...task, data: { ...task.data, resultAttachments } });
   }
   protected write(id: TaskId, state: Task['state'], details: Task['data']): void {
     const now = this.ports.clock.now();

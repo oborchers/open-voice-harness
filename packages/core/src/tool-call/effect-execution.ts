@@ -3,12 +3,15 @@ import type {
   ExternalEnvelope,
   ForwardedAttachment,
   JsonValue,
+  ResultImageKeeper,
   TaskId,
   ToolBoundary,
   ToolExecutionContext,
+  TranscriptAttachment,
 } from '../contracts';
 import { InputError, runtimeErrorClass } from '../contracts';
 import { storedExternalEnvelope } from '../envelope';
+import { extractResultImages } from '../result-images';
 import type { EffectExecutor, EffectPermit, ToolEffect } from '../contracts/effect-executor';
 
 interface ExecutionContext {
@@ -23,14 +26,26 @@ interface ExecutionContext {
   onStart?: () => void;
   handOver?: () => boolean;
   taskId?: TaskId;
+  images?: ResultImageKeeper;
 }
-
 function handlerContext(
   id: string,
   approvalKey: string | undefined,
   context: ExecutionContext,
+  attachments: TranscriptAttachment[],
 ): ToolExecutionContext {
+  const { images } = context;
   return {
+    // Only a journalled call has a conversation entry that can show an image.
+    ...(images
+      ? {
+          keepImages: (result: JsonValue) => {
+            const kept = extractResultImages(result, images);
+            attachments.push(...kept.attachments);
+            return kept.value;
+          },
+        }
+      : {}),
     invocationId: id,
     approvalKey,
     voiceCallId: context.voice ? id : undefined,
@@ -69,6 +84,7 @@ function failureMessage(error: unknown): string {
 
 interface ExecutionResult {
   envelope: ExternalEnvelope;
+  attachments: TranscriptAttachment[];
   state: FinishedState;
   transient: boolean;
 }
@@ -162,6 +178,7 @@ export class EffectExecution {
     let handling = false;
     let internal = false;
     let source = `tool:${name}`;
+    const attachments: TranscriptAttachment[] = [];
     const start = this.boundary.now();
     this.boundary.event('tool.requested', { id, name, input });
     try {
@@ -188,7 +205,7 @@ export class EffectExecution {
         result = await entry.handler(
           input,
           context.signal,
-          handlerContext(id, target.approvalKey, context),
+          handlerContext(id, target.approvalKey, context, attachments),
         );
         status = resultState(result);
       }
@@ -221,7 +238,7 @@ export class EffectExecution {
       result,
       internal,
     );
-    return { envelope, state: journalState[status], transient };
+    return { envelope, state: journalState[status], transient, attachments };
   }
   private reportFailure(error: unknown, handling: boolean): boolean {
     const errorClass = runtimeErrorClass(error);

@@ -369,6 +369,15 @@ function AnswerHeader({ meta }: { meta: MessageMeta }) {
   );
 }
 
+/** Images returned by a result stay visible outside the folded details. */
+function ReturnedImages() {
+  const { calls, attachments, conversation } = useMeta();
+  const all = calls?.flatMap((call) => call.attachments ?? []) ?? attachments ?? [];
+  const images = all.filter(({ kind, problem }) => kind === 'image' || problem);
+  if (!images.length) return null;
+  return <Attachments items={images} conversation={conversation} side="start" />;
+}
+
 export function AssistantMessage() {
   const meta = useMeta();
   if (meta.toolEvent)
@@ -381,6 +390,7 @@ export function AssistantMessage() {
             components={{ Text: ToolReply, tools: { Fallback: ToolEventPart } }}
           />
         )}
+        <ReturnedImages />
       </MessagePrimitive.Root>
     );
   return (

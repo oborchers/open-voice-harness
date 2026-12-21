@@ -14926,6 +14926,14 @@
           "result": {
             "$ref": "#/components/schemas/ExternalInput"
           },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TranscriptAttachment"
+            },
+            "tsType": "JsonValue[]",
+            "description": "Images returned by this call, as TranscriptAttachment entries."
+          },
           "taskId": {
             "$ref": "#/components/schemas/TaskId"
           },
@@ -18933,6 +18941,10 @@
               "unavailable"
             ],
             "description": "Why this local attachment could not be checked. Forbidden means access was denied. Unavailable means the storage check failed for another reason."
+          },
+          "problem": {
+            "type": "string",
+            "description": "Why a returned image was not stored. The entry then has no file behind it."
           }
         },
         "required": [
@@ -22328,6 +22340,14 @@
           },
           "rejectionCode": {
             "$ref": "#/components/schemas/AgentRejectionCode"
+          },
+          "resultAttachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TranscriptAttachment"
+            },
+            "tsType": "JsonValue[]",
+            "description": "Images returned by the agent during this task, as TranscriptAttachment entries."
           }
         },
         "additionalProperties": {

@@ -15,6 +15,7 @@ import { api } from '../../packages/server/src/ingress/api';
 import { harness } from '../unit/helpers';
 import { effectiveConfig, Tokens } from '@ovh/core';
 import { digest } from '../../packages/server/src/platform/runtime';
+const noImages = () => ({ kind: 'file' as const, reference: 'ovh:unshown' });
 function folder(config: string) {
   const root = mkdtempSync(join(tmpdir(), 'ovh-agents-'));
   const home = join(root, 'global');
@@ -216,6 +217,7 @@ test('unconfigured ingress returns 503 and malformed wire payloads never enter s
     });
   }
   const runtime = agentRuntime({
+    keepImage: noImages,
     store: h.store,
     sessionId: session.id,
     cwd: '/test',
@@ -291,6 +293,7 @@ test('agent registry accepts a new backend string and consumes selected sources 
     },
   };
   const runtime = agentRuntime({
+    keepImage: noImages,
     store: h.store,
     sessionId: session.id,
     cwd: options.cwd,
@@ -310,6 +313,7 @@ test('agent registry accepts a new backend string and consumes selected sources 
   runtime.close();
   const { FakeAgent } = await import('@ovh/agents');
   const custom = agentRuntime({
+    keepImage: noImages,
     store: h.store,
     sessionId: session.id,
     cwd: options.cwd,
@@ -484,6 +488,7 @@ test('backend minimum guarantee fails before connect and agent override retains 
   };
   const make = (minimum: string, override?: string) =>
     agentRuntime({
+      keepImage: noImages,
       store: h.store,
       sessionId,
       cwd: '/guarantee',

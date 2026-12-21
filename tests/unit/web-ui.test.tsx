@@ -6850,6 +6850,37 @@ test('the call panel switches the working sound as the saved sound setting', asy
   expect(workingSwitch()!.getAttribute('aria-checked')).toBe('true');
 });
 
+test('a failed save keeps the working sound switch on and shows the error', async () => {
+  const app = fakes();
+  withMissedNotices(app);
+  app.ports.api.saveEarconSettings = () => Promise.reject(new Error('offline'));
+  await render(app);
+  await click('Model and reasoning');
+  await push(() => workingSwitch()!.click());
+  expect(workingSwitch()!.getAttribute('aria-checked')).toBe('true');
+  expect(page()).toContain('Sounds could not be saved');
+});
+
+test('the switches under the call model show only what can be changed', async () => {
+  for (const [mode, sounds] of [
+    ['unlisted', true],
+    ['listed', false],
+    ['unlisted', false],
+  ] as const) {
+    const app = fakes();
+    withMissedNotices(app, mode);
+    if (!sounds) app.ports.api.earconSettings = () => Promise.reject(new Error('offline'));
+    await render(app);
+    await click('Model and reasoning');
+    expect(workingSwitch() !== null).toBe(sounds);
+    expect(missedSwitch() !== null).toBe(mode === 'listed');
+    expect(document.querySelector('[aria-label="Voice options"]') !== null).toBe(
+      sounds || mode === 'listed',
+    );
+    await push(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
+  }
+});
+
 test('the working sound switch is off and inactive while call sounds are off', async () => {
   const app = fakes();
   withMissedNotices(app);

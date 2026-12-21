@@ -25,13 +25,45 @@ const settings = () => variant === 'dedicated' ? {
   models: { currentModelId: 'light', availableModels: [{ modelId: 'light', name: 'Light' }, { modelId: 'full', name: 'Full' }] },
 } : { configOptions: configs };
 
+const onePixel =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+
+/** The image shapes of the Claude and Codex adapters, plus data that is no image. */
+function images(reply) {
+  const header = Buffer.from('89504e470d0a1a0a', 'hex');
+  const image = (seed, bytes = 64) =>
+    Buffer.concat([header, Buffer.alloc(bytes, seed)]).toString('base64');
+  const content = (data) => ({ type: 'content', content: { type: 'image', data, mimeType: 'image/png' } });
+  // Claude Code: a tool result image arrives as tool call content. Larger than 4 MiB.
+  update({ sessionUpdate: 'tool_call', toolCallId: 'read', title: 'Read shot.png', kind: 'read', status: 'pending' });
+  update({ sessionUpdate: 'tool_call_update', toolCallId: 'read', status: 'completed', content: [content(image(1, 5_000_000))] });
+  // Codex: an MCP tool result arrives only as raw output. The update repeats once.
+  const raw = {
+    sessionUpdate: 'tool_call_update', toolCallId: 'mcp', status: 'completed',
+    rawOutput: { result: { content: [{ type: 'image', data: image(2), mimeType: 'image/png' }] }, error: null },
+  };
+  update(raw);
+  update(raw);
+  // Codex image generation: content and a bare copy in the raw output.
+  update({
+    sessionUpdate: 'tool_call_update', toolCallId: 'generated', status: 'completed',
+    content: [content(image(3))], rawOutput: { status: 'completed', result: image(3) },
+  });
+  update({ sessionUpdate: 'tool_call_update', toolCallId: 'generated', rawOutput: { result: image(3) } });
+  block({ type: 'image', data: image(4), mimeType: 'image/png' });
+  block({ type: 'image', data: Buffer.from('<svg/>').toString('base64'), mimeType: 'image/svg+xml' });
+  block({ type: 'text', text: 'Screenshots done' });
+  reply({ stopReason: 'end_turn' });
+}
+
 function turn(prompt, reply) {
+  if (variant === 'images') return images(reply);
   block({ type: 'text', text: variant === 'files' ? 'Plain path: /agent/not-returned.pdf' : 'Neue Antwort 🔊' });
   if (prompt[0].text === 'lose') {
     process.stdout.write('', () => process.exit(1));
     return;
   }
-  block({ type: 'image', data: 'aW1hZ2U=', mimeType: 'image/png' });
+  block({ type: 'image', data: onePixel, mimeType: 'image/png' });
   block({ type: 'audio', data: 'YXVkaW8=', mimeType: 'audio/wav' });
   block({ type: 'resource_link', uri: 'file:///agent/docs', name: 'Docs' });
   const document = (variant === 'files' ? prompt[0].text : '') + 'ö🔊'.repeat(6500);

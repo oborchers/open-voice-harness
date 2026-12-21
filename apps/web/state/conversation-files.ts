@@ -43,7 +43,8 @@ export function conversationFiles(
   for (const [index, item] of items.entries()) {
     if (!item.attachments?.length) continue;
     const target = threadItemTarget(item);
-    for (const { reference, name } of item.attachments) {
+    for (const { reference, name, problem } of item.attachments) {
+      if (problem) continue;
       let file = files.get(reference);
       if (!file) {
         const id = localAttachmentId(reference, conversation);

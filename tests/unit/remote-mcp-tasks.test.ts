@@ -3,8 +3,14 @@ import { OperatorInbox } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
 import type { JsonValue } from '@ovh/core/contracts';
 import { RemoteMcpTasks } from '../../packages/server/src/bootstrap/remote-mcp-tasks';
+import { png } from '../fixtures/images';
 import { messagesFixture } from './messages-fixture';
 
+const kept: string[] = [];
+const keepImage = (data: string) => {
+  kept.push(data);
+  return { kind: 'image' as const, reference: 'fixture-image', mediaType: 'image/png' };
+};
 const callId = parseId('call', 'call_00000000000000000000000001');
 const target = {
   server: 'fixture',
@@ -20,7 +26,7 @@ const reply = {
   structuredContent: { answer: 'Use the debug build.' },
 };
 
-function setup(receive = true, pollIntervalMs = 1000) {
+function setup(receive = true, pollIntervalMs = 1000, result: Record<string, JsonValue> = reply) {
   const f = messagesFixture();
   const attempts: string[] = [];
   let account: string | undefined = target.account;
@@ -44,7 +50,7 @@ function setup(receive = true, pollIntervalMs = 1000) {
             createdAt: f.clock.now(),
             lastUpdatedAt: f.clock.now(),
             ttlMs: null,
-            result: reply,
+            result,
           },
         });
       if (status === 'working')
@@ -93,7 +99,7 @@ function setup(receive = true, pollIntervalMs = 1000) {
       input: {},
     },
   });
-  tasks.start(f.messages);
+  tasks.start(f.messages, keepImage);
   if (receive)
     tasks.accept(callId, target, {
       taskId: remoteId,
@@ -350,6 +356,28 @@ test('a recovered receipt clears authentication and retry state while retaining 
     });
     expect(f.state()?.retries).toBeUndefined();
     expect(f.state()?.waitingForAuth).toBeUndefined();
+  } finally {
+    f.close();
+  }
+});
+
+test('an image in a remote task result shows at its reply and leaves no data behind', async () => {
+  const f = setup(true, 1000, {
+    content: [{ type: 'image', data: png, mimeType: 'image/png' }],
+  });
+  try {
+    f.respond('completed');
+    await f.advance(1000);
+    expect(kept).toEqual([png]);
+    const reply = f.store.conversations
+      .history(f.sessionId)
+      .find(({ toolEvent }) => toolEvent?.kind === 'task_reply')!;
+    expect(reply.attachments).toEqual([
+      { kind: 'image', reference: 'fixture-image', mediaType: 'image/png' },
+    ]);
+    expect(reply.text).toContain('fixture-image');
+    expect(JSON.stringify(f.store.events(0))).not.toContain(png);
+    expect(JSON.stringify(f.tasks.detail(callId, 0))).not.toContain(png);
   } finally {
     f.close();
   }

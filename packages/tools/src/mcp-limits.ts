@@ -1,9 +1,11 @@
 import { textPage } from '@ovh/core/contracts';
 import type { JsonValue, McpResultPage, McpRuntime } from '@ovh/core/contracts';
 
-export const mcpMessageBytes = 1048576;
+/** One protocol message. Room for an image at the default 20 MB upload limit in base64. */
+export const mcpMessageBytes = 32 * 1048576;
 const inlineBytes = 65536;
-const retainedBytes = 16 * mcpMessageBytes;
+/** Holds at least one whole message, so every accepted result stays readable. */
+export const mcpRetainedBytes = 32 * 1048576;
 const pageChars = 16000;
 
 interface SavedResult {
@@ -29,9 +31,9 @@ export class McpResults {
     const text = JSON.stringify(result);
     const bytes = new TextEncoder().encode(text).byteLength;
     if (bytes <= inlineBytes) return result;
-    if (bytes > retainedBytes) throw new Error('MCP result storage capacity');
+    if (bytes > mcpRetainedBytes) throw new Error('MCP result storage capacity');
     for (const [id, entry] of this.entries) {
-      if (this.bytes + bytes <= retainedBytes) break;
+      if (this.bytes + bytes <= mcpRetainedBytes) break;
       this.entries.delete(id);
       this.bytes -= entry.bytes;
     }
