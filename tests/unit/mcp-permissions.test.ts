@@ -17,17 +17,22 @@ function permissions(
   return mcpToolPermissions(loaded as never, () => loaded as never, registry as never, undefined);
 }
 
-test('client tool execution shows the same grants as the call catalog', () => {
-  // Read tools run on a client connection without a grant, so Settings must not say missing.
-  expect(permissions({ offerTools: true, needsDispatcher: true }, ['mcp_discover'])).toMatchObject({
+test('a client connection grants read tools by default and follows an explicit list', () => {
+  // The status tool declares a read effect, so the default needs no grant. Writing needs one.
+  expect(permissions({ offerTools: true, needsDispatcher: true })).toMatchObject({
     call: 'missing',
     status: 'allowed',
   });
+  // An explicit list decides registration for every tool, reading ones included.
+  expect(permissions({ offerTools: true, needsDispatcher: true }, ['mcp_discover'])).toMatchObject({
+    call: 'missing',
+    status: 'missing',
+  });
   expect(
-    permissions({ offerTools: true, needsDispatcher: true, readOnlyTools: true }, [
-      'mcp_call',
-      'mcp_discover',
-    ]),
+    permissions({ offerTools: true, needsDispatcher: true, readOnlyTools: true }, ['mcp_call']),
+  ).toMatchObject({ call: 'unavailable', status: 'missing' });
+  expect(
+    permissions({ offerTools: true, needsDispatcher: true, readOnlyTools: true }),
   ).toMatchObject({ call: 'unavailable', status: 'allowed' });
 });
 

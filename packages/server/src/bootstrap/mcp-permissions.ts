@@ -1,7 +1,6 @@
 import type { EffectiveConfig, LiveTool, McpToolPermissions } from '@ovh/core/contracts';
 import { agentDefinitions } from '@ovh/agents';
 import { mcpDefinitions } from '@ovh/tools';
-import { clientToolAllowed } from './client-policy';
 import type { configuration } from './configuration';
 import type { LiveRegistry } from './live-registry';
 
@@ -11,6 +10,12 @@ export function toolSettingsLocked(config: EffectiveConfig): boolean {
   return /^(profile:project|project|command-line)/.test(origin);
 }
 type McpGrant = 'mcp_call' | 'status';
+
+function definitionOf(name: McpGrant): LiveTool | undefined {
+  return name === 'mcp_call'
+    ? mcpDefinitions.mcp_call
+    : agentDefinitions.find((definition) => definition.name === name);
+}
 
 function granted(
   {
@@ -22,17 +27,13 @@ function granted(
 ) {
   const enabled = profile.tools?.enabled;
   const resolved = profile.live.adapter && registry.resolveLive(profile).resolved;
-  // The same decision that builds the call's tool catalog, so Settings cannot disagree with it.
+  // Reading follows the tool's declared effect, the rule that also builds the call's catalog.
   const voice = (name: McpGrant): Exclude<McpToolPermissions['call'], 'pending'> => {
     if (!resolved || !resolved.offerTools) return 'unavailable';
-    if (!resolved.needsDispatcher) return (enabled?.includes(name) ?? true) ? 'allowed' : 'missing';
-    const tool: LiveTool | undefined =
-      name === 'mcp_call'
-        ? mcpDefinitions.mcp_call
-        : agentDefinitions.find((definition) => definition.name === name);
-    if (!tool) return 'unavailable';
-    if (clientToolAllowed(profile, tool, resolved.readOnlyTools)) return 'allowed';
-    return resolved.readOnlyTools ? 'unavailable' : 'missing';
+    const client = resolved.needsDispatcher;
+    const reads = definitionOf(name)?.effect === 'read';
+    if (client && !reads && resolved.readOnlyTools) return 'unavailable';
+    return (enabled?.includes(name) ?? (!client || reads)) ? 'allowed' : 'missing';
   };
   return {
     discover:

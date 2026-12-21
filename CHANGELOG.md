@@ -74,8 +74,8 @@ Four audit findings (DR-1796) are fixed:
 
 - Progress of a finished task no longer reads as current in other conversations. The cross-conversation notice view marks it `superseded`, as the originating conversation already did, and notice items now carry their `taskId`.
 - A conversation can select any text model on a connection that offers model choices. The local model list only recommends models in the menu. Before this change a model the list did not know, such as `gpt-5.1`, was rejected for one conversation although the profile could use it.
-- Settings show the `status` tool from the same decision that builds the tool catalog of a call. A read-only tool is allowed on a client connection without a separate grant.
-- An automatic title no longer depends on a list of greetings. The title model decides, and an empty answer is a confirmed "no topic yet" that leaves the single attempt open for the next exchange. An unknown outcome still consumes it. A finished title answer is kept when the provider reports no token counts.
+- Settings decide whether a tool is a reading tool from its declared effect, like the tool catalog of a call, instead of a hand-passed flag.
+- An automatic title no longer depends on a list of greetings. The title model decides, and an empty answer is a confirmed "no topic yet" that leaves the single attempt open for the next exchange. An unknown outcome still consumes it. An answer that ends while an attempt is open is tried after an empty result. A finished title answer is kept when the provider reports no token counts.
 
 ## v0.11.0
 

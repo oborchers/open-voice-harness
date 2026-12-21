@@ -372,6 +372,37 @@ ${mode === 'unpriced' ? textRoute.replace('output_cost_per_token=0.000002', '') 
   },
 );
 
+test('an answer that ends while a greeting attempt is open names the topic after an empty result', async () => {
+  const options = workspace(`
+[profile]
+language="de"
+conversation_title_model="text"
+${textRoute}
+`);
+  const first = Promise.withResolvers<string>();
+  const endpoint = titledPeer((request) => (request === 1 ? first.promise : 'Papierbestellung'));
+  const app = startTestRuntime(options, {
+    textModel,
+    textModelHttp: endpoint.http,
+    secrets: secrets(),
+  });
+  try {
+    const id = conversationId(app.store.conversations.selected(options.cwd)!);
+    await send(app, id, greeting);
+    await eventually(() => endpoint.requests.length === 1);
+    await send(app, id, 'Bestelle Papier für die Druckerei.');
+    expect(endpoint.requests).toHaveLength(1);
+    first.resolve('');
+    await eventually(
+      () => app.store.conversations.get(options.cwd, id).title === 'Papierbestellung',
+    );
+    expect(endpoint.requests).toHaveLength(2);
+  } finally {
+    first.resolve('');
+    app.close();
+  }
+});
+
 test.each([0, 0.01])('summary connection observes its hourly limit (%s USD)', async (limit) => {
   const options = workspace(`
 [profile]
