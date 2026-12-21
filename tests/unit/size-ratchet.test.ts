@@ -3,24 +3,14 @@ import { ESLint } from 'eslint';
 import { parser } from 'typescript-eslint';
 import { productionSource, sizeRatchetFailures, sourceLines } from '../../scripts/size-ratchet';
 
-test('size limit retains the baseline allowance only at the same path', () => {
-  const base = new Map([['large.ts', 450]]);
+test('size limit is 400 for every path', () => {
+  expect(sizeRatchetFailures(new Map([['new.ts', 400]]))).toEqual([]);
   expect(
     sizeRatchetFailures(
       new Map([
         ['large.ts', 450],
-        ['new.ts', 400],
+        ['new.ts', 401],
       ]),
-      base,
-    ),
-  ).toEqual([]);
-  expect(
-    sizeRatchetFailures(
-      new Map([
-        ['large.ts', 451],
-        ['renamed.ts', 450],
-      ]),
-      base,
     ),
   ).toHaveLength(2);
 });

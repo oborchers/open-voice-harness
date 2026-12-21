@@ -120,15 +120,11 @@ bun run check:fast -- tests/integration/platform.test.ts
 The fast check builds assets before affected tests and the native archive before
 distribution tests. The full Linux CI remains required for every pull request.
 
-The file growth guard runs in both checks. It counts lines like ESLint with
+The file size guard runs in both checks. It counts lines like ESLint with
 `skipBlankLines` and `skipComments`, including imports and types. Each production
-file may have at most `max(baseline size, 400)` lines. New paths, including renames,
-have no baseline allowance. ESLint suppression comments do not disable this guard.
-The guard reads the working tree, including untracked files. On topic branches,
-it uses the merge base with upstream/main (origin/main when upstream is absent).
-On local main, it uses the first parent of HEAD so committed growth is checked too.
-Pull requests use their target merge base; main push CI uses the previous main tip.
-Missing commits and Git read failures stop the check.
+file may have at most 400 lines, with no baseline allowance. ESLint suppression
+comments do not disable this guard. The guard reads the working tree, including
+untracked files. A failed Git file listing stops the check.
 
 ### Focused tests
 

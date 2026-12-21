@@ -13,18 +13,12 @@
     "name": "existing large file unchanged",
     "base": 450,
     "lines": 450,
-    "fails": false
+    "fails": true
   },
   {
-    "name": "existing large file shrinks",
+    "name": "existing large file shrinks but stays large",
     "base": 450,
     "lines": 420,
-    "fails": false
-  },
-  {
-    "name": "existing large file grows",
-    "base": 450,
-    "lines": 451,
     "fails": true
   },
   {
@@ -40,43 +34,9 @@
     "fails": true
   },
   {
-    "name": "large rename",
-    "base": 450,
-    "lines": 450,
-    "rename": true,
-    "fails": true
-  },
-  {
     "name": "suppressed rule",
     "lines": 401,
     "suppress": true,
-    "fails": true
-  },
-  {
-    "name": "missing baseline",
-    "lines": 1,
-    "missingBase": true,
-    "fails": true
-  },
-  {
-    "name": "local main committed growth",
-    "base": 450,
-    "lines": 451,
-    "localMain": true,
-    "fails": true
-  },
-  {
-    "name": "local main unchanged large file",
-    "base": 450,
-    "lines": 450,
-    "localMain": true,
-    "fails": false
-  },
-  {
-    "name": "baseline blob read fails",
-    "base": 450,
-    "lines": 451,
-    "failedRead": true,
     "fails": true
   },
   {
@@ -89,13 +49,6 @@
     "name": "shebang with 401 code lines",
     "lines": 401,
     "shebang": true,
-    "fails": true
-  },
-  {
-    "name": "unstaged existing growth",
-    "base": 450,
-    "lines": 451,
-    "unstaged": true,
     "fails": true
   }
 ]

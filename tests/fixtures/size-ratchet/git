@@ -1,6 +1,0 @@
-#!/bin/sh
-if [ "$1" = show ]; then
-  echo 'Fixture: baseline blob read failed' >&2
-  exit 1
-fi
-exec "$OVH_FIXTURE_GIT" "$@"

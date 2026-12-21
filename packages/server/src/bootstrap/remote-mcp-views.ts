@@ -1,0 +1,45 @@
+import { textPage } from '@ovh/core/contracts';
+import type { JsonValue, McpTaskTarget, RemoteMcpTask } from '@ovh/core/contracts';
+import { resultPageSize } from './remote-mcp-text';
+
+const firstDay = 24 * 60 * 60 * 1000;
+
+export function pending(task: RemoteMcpTask): boolean {
+  return ['dispatching', 'working', 'input_required'].includes(task.state);
+}
+
+export function source(task: McpTaskTarget): string {
+  return `mcp:${task.server}/${task.tool}`;
+}
+
+export function deadline(createdAt: string): number {
+  return Date.parse(createdAt) + firstDay;
+}
+
+export function taskView(callId: string, task: RemoteMcpTask): JsonValue {
+  return {
+    callId,
+    server: task.server,
+    tool: task.tool,
+    state: task.state,
+    taskId: task.taskId ?? null,
+    input: task.input ?? null,
+    ...(task.waitingForAuth ? { waitingForAuth: true } : {}),
+  };
+}
+
+export function resultPage(
+  callId: string,
+  task: RemoteMcpTask,
+  offset: number,
+): JsonValue | undefined {
+  if (task.result === undefined) return;
+  const json = JSON.stringify(task.result);
+  const { end, text } = textPage(json, offset, resultPageSize);
+  return {
+    resultId: callId,
+    output: text,
+    total: json.length,
+    nextOffset: end < json.length ? end : null,
+  };
+}

@@ -1,6 +1,5 @@
 import { parse } from '@typescript-eslint/typescript-estree';
 import { join } from 'node:path';
-import { checkBase } from './check-base';
 import { withoutGitEnvironment } from './environment';
 
 // Match max-lines with skipBlankLines/skipComments, without typed linting or directives.
@@ -25,19 +24,16 @@ export function sourceLines(source: string, path = 'source.ts'): number {
     .filter((line, index) => line.trim() !== '' && !commentLines.has(index + 1)).length;
 }
 
-export function sizeRatchetFailures(
-  head: ReadonlyMap<string, number>,
-  base: ReadonlyMap<string, number>,
-): string[] {
-  return [...head].flatMap(([path, lines]) => {
-    const previous = base.get(path) ?? 0;
-    const limit = Math.max(previous, 400);
-    return lines > limit
+export const maxProductionLines = 400;
+
+export function sizeRatchetFailures(head: ReadonlyMap<string, number>): string[] {
+  return [...head].flatMap(([path, lines]) =>
+    lines > maxProductionLines
       ? [
-          `${path}: ${lines} lines exceeds ${limit} (baseline ${previous}); extract into the domain module first.`,
+          `${path}: ${lines} lines exceeds ${maxProductionLines}; extract into a sibling module of the same domain first.`,
         ]
-      : [];
-  });
+      : [],
+  );
 }
 
 export function productionSource(path: string): boolean {
@@ -52,46 +48,26 @@ export async function checkSizeRatchet(
   env: NodeJS.ProcessEnv = process.env,
   cwd = process.cwd(),
 ): Promise<void> {
-  let base = await checkBase(env, cwd);
-  const git = (...args: string[]) => {
-    const result = Bun.spawnSync(['git', ...args], {
+  const listed = Bun.spawnSync(
+    ['git', 'ls-files', '--cached', '--others', '--exclude-standard', '-z'],
+    {
       cwd,
       env: withoutGitEnvironment(env),
       stdout: 'pipe',
       stderr: 'pipe',
-    });
-    if (result.exitCode !== 0)
-      throw new Error(
-        `Size baseline unavailable (git ${args.join(' ')}): ${result.stderr.toString().trim()}`,
-      );
-    return result.stdout.toString();
-  };
-  // On local main, compare its last commit plus working edits to its parent.
-  // Comparing main to itself would silently accept committed growth.
-  if (
-    !env['GITHUB_EVENT_NAME'] &&
-    !env['GITHUB_BASE_REF'] &&
-    git('rev-parse', '--abbrev-ref', 'HEAD').trim() === 'main'
-  )
-    base = git('rev-parse', '--verify', 'HEAD^1^{commit}').trim();
-  // Enumerate the tree first: a missing path is zero, a failed Git read is an error.
-  const baselinePaths = new Set(git('ls-tree', '-r', '--name-only', '-z', base).split('\0'));
-  const paths = new Set(
-    git('ls-files', '--cached', '--others', '--exclude-standard', '-z')
-      .split('\0')
-      .filter(productionSource),
+    },
   );
+  if (listed.exitCode !== 0)
+    throw new Error(`File list unavailable (git ls-files): ${listed.stderr.toString().trim()}`);
   const headSizes = new Map<string, number>();
-  const baseSizes = new Map<string, number>();
-  for (const path of paths) {
+  for (const path of new Set(listed.stdout.toString().split('\0').filter(productionSource))) {
     const file = Bun.file(join(cwd, path));
     if (!(await file.exists())) continue; // Deleted files have no current size.
-    const lines = sourceLines(await file.text(), path);
-    headSizes.set(path, lines);
-    if (lines > 400 && baselinePaths.has(path))
-      baseSizes.set(path, sourceLines(git('show', `${base}:${path}`), path));
+    headSizes.set(path, sourceLines(await file.text(), path));
   }
-  const failures = sizeRatchetFailures(headSizes, baseSizes);
+  const failures = sizeRatchetFailures(headSizes);
   if (failures.length) throw new Error(`Production file growth rejected:\n${failures.join('\n')}`);
-  console.log(`Production file growth checked against ${base} (${headSizes.size} files).`);
+  console.log(
+    `Production file size checked (${headSizes.size} files, limit ${maxProductionLines}).`,
+  );
 }

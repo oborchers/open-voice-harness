@@ -4,7 +4,7 @@ import { platformRule } from './eslint-platform.mjs';
 import tseslint from 'typescript-eslint';
 
 export const shapeRules = {
-  'max-lines': ['error', { max: 600, skipBlankLines: true, skipComments: true }],
+  'max-lines': ['error', { max: 400, skipBlankLines: true, skipComments: true }],
   'max-lines-per-function': ['error', { max: 80, skipBlankLines: true, skipComments: true }],
   complexity: ['error', 15],
   'max-depth': ['error', 4],

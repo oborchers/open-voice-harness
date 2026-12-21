@@ -5,7 +5,7 @@ import {
   type Messages,
   type Store,
 } from '@ovh/core';
-import { diagnosticMessage, parseId, textPage } from '@ovh/core/contracts';
+import { diagnosticMessage, parseId } from '@ovh/core/contracts';
 import type {
   Clock,
   JsonValue,
@@ -17,13 +17,13 @@ import type {
   SessionId,
 } from '@ovh/core/contracts';
 import { mcpTaskReceipt, type McpClient } from '@ovh/tools';
-import { detailText, fields, noticeText, resultPageSize } from './remote-mcp-text';
+import { detailText, fields, noticeText } from './remote-mcp-text';
+import { deadline, pending, resultPage, source, taskView } from './remote-mcp-views';
 
 const defaultPoll = 1000;
 const minPoll = 250;
 const retryPoll = 5000;
 const maxRetryPoll = 60000;
-const firstDay = 24 * 60 * 60 * 1000;
 const longPollInterval = 15 * 60 * 1000;
 const pollTimeout = 60000;
 const maxTimerDelay = 2 ** 31 - 1;
@@ -155,15 +155,7 @@ export class RemoteMcpTasks implements McpTaskPort {
     return page;
   }
   private resultPage(callId: string, task: RemoteMcpTask, offset: number): JsonValue | undefined {
-    if (task.result === undefined) return;
-    const json = JSON.stringify(task.result);
-    const { end, text } = textPage(json, offset, resultPageSize);
-    return {
-      resultId: callId,
-      output: text,
-      total: json.length,
-      nextOffset: end < json.length ? end : null,
-    };
+    return resultPage(callId, task, offset);
   }
   private markResultRead(callId: string): void {
     const { store, sessionId } = this.options;
@@ -406,24 +398,3 @@ export class RemoteMcpTasks implements McpTaskPort {
 
 type TaskPollResponse = Awaited<ReturnType<McpClient['getTask']>>;
 type PollResult = Extract<TaskPollResponse, { status: 'ok' }>['task'];
-
-function pending(task: RemoteMcpTask): boolean {
-  return ['dispatching', 'working', 'input_required'].includes(task.state);
-}
-function source(task: McpTaskTarget): string {
-  return `mcp:${task.server}/${task.tool}`;
-}
-function deadline(createdAt: string): number {
-  return Date.parse(createdAt) + firstDay;
-}
-function taskView(callId: string, task: RemoteMcpTask): JsonValue {
-  return {
-    callId,
-    server: task.server,
-    tool: task.tool,
-    state: task.state,
-    taskId: task.taskId ?? null,
-    input: task.input ?? null,
-    ...(task.waitingForAuth ? { waitingForAuth: true } : {}),
-  };
-}
