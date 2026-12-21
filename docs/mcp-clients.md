@@ -152,7 +152,7 @@ For example, an integration with two question tools can declare:
 [servers.sessions]
 transport = "http"
 url = "http://localhost:3000/mcp"
-idempotency_keys = { ask_session = "request_id", ask_chief = "request_id" }
+idempotency_keys = { forward_question = "request_id", forward_priority_question = "request_id" }
 ```
 
 A different tool can use its own argument, for example
