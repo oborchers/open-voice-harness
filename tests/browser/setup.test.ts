@@ -721,10 +721,10 @@ async function pressFocusedSkip(page: Page) {
 
 async function skipRemoteAgentSetup(page: Page, name: string) {
   const errors: unknown[] = [];
-  await page.route(
-    '**/v1/settings/capabilities',
-    (route) => route.fulfill({ status: 403 }).catch((error: unknown) => void errors.push(error)),
-    { times: 1 },
+  // A remote browser is refused on every read, also on the one the event stream starts.
+  const settings = '**/v1/settings/capabilities';
+  await page.route(settings, (route) =>
+    route.fulfill({ status: 403 }).catch((error: unknown) => void errors.push(error)),
   );
   try {
     await page.reload();
@@ -734,6 +734,7 @@ async function skipRemoteAgentSetup(page: Page, name: string) {
     await page.keyboard.press('Tab');
     await pressFocusedSkip(page);
   } finally {
+    await page.unroute(settings);
     expect(errors).toEqual([]);
   }
 }
