@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Images from MCP tools, MCP tasks and built-in agents (Claude Code, Codex) appear in the conversation at their result, like an uploaded photo. Models and journals get a short note with a reference instead of the image data.
+- A tap on a picture in the conversation opens it large, with "Download" and "Close". Before, a tap on an uploaded photo downloaded it.
+- MCP messages may now be up to 32 MiB (was 1 MiB) and agent protocol lines up to 64 MiB (was 4 MiB), so screenshots fit.
+
 ## v0.12.0
 
 This release makes the round trip between a call and your agents reliable and much simpler. It removes a lot of machinery and breaks several interfaces on purpose, without a transition period. Read "Before you update" first.

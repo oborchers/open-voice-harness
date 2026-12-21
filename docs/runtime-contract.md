@@ -322,6 +322,31 @@ checked 2026-12-12. For external agents, the configured MCP submit tool must
 accept an `attachments` array of attachment metadata, base64 `data` and an
 `external` envelope.
 
+### Images in tool and agent results
+
+An image returned by an MCP tool, an MCP task or an ACP agent appears at its
+result in the conversation. It is stored like an upload: it survives a restart,
+is available to every signed-in device and leaves with the conversation. The
+bytes decide the type. PNG, JPEG, GIF and WebP are accepted, up to
+`profile.attachments.maxBytes` and only for types in
+`profile.attachments.mediaTypes`. SVG, HTML and other data are not stored, and
+the entry says why.
+
+Models, the transcript text and the agent journal receive a short note with the
+image reference instead of the base64 data. OVH does not send returned images to
+a model.
+
+| Source                                | Image shapes                                              |
+| ------------------------------------- | --------------------------------------------------------- |
+| MCP tool call and MCP task            | `image` content blocks and image `resource` blobs         |
+| Claude Code over ACP                  | Tool call content and answer content                      |
+| Codex over ACP                        | MCP tool `rawOutput`, image generation and answer content |
+| Codex `view_image`                    | Unavailable. The adapter sends a file path without data   |
+| MCP resources and prompts, HTTP tools | Unchanged. Their data stays part of the result            |
+
+An MCP message is limited to 32 MiB and one ACP line to 64 MiB. A profile with
+a higher upload limit does not raise these protocol limits.
+
 ## Optional conversation memory
 
 Conversation summaries are off by default. Enable them in a trusted profile:
@@ -2343,7 +2368,8 @@ or `idle_timeout`. HTTP resumes a response stream by event ID when the server
 provides one. Session expiry allows a later action to initialize a new session.
 An invocation with an unknown outcome is never sent again automatically.
 
-Both transports protect memory with a 1 MiB protocol message limit. Streamable
+Both transports protect memory with a 32 MiB protocol message limit, which leaves
+room for a base64 image at the default upload limit. Streamable
 HTTP applies it per event, including while a single response stream keeps
 sending progress. Tool results up to 64 KiB appear inline. Larger results,
 including any structured content and additional blocks, carry `resultId`,

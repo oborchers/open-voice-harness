@@ -1,9 +1,10 @@
 import { textPage } from '@ovh/core/contracts';
 import type { JsonValue, McpResultPage, McpRuntime } from '@ovh/core/contracts';
 
-export const mcpMessageBytes = 1048576;
+/** One protocol message. Room for an image at the default 20 MB upload limit in base64. */
+export const mcpMessageBytes = 32 * 1048576;
 const inlineBytes = 65536;
-const retainedBytes = 16 * mcpMessageBytes;
+const retainedBytes = 16 * 1048576;
 const pageChars = 16000;
 
 interface SavedResult {

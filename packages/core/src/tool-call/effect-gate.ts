@@ -10,6 +10,7 @@ import type {
   Call,
   Identity,
   JsonValue,
+  ResultImageKeeper,
   SessionId,
   ToolBoundary,
   ToolCallData,
@@ -42,6 +43,8 @@ export class EffectGate {
       toolDisplayName?(name: string): string | undefined;
       /** The user's recent attachments as references, read only when a call needs them. */
       attachments?: (() => ForwardedAttachment[]) | undefined;
+      /** Stores the images of a journalled call for its conversation entry. */
+      images?: ResultImageKeeper | undefined;
     },
   ) {
     this.journal = new ToolCalls(options.store, options.sessionId, options.identity);
@@ -96,9 +99,8 @@ export class EffectGate {
         return;
       }
       return this.options.store.transaction(() => {
-        if (
-          !this.journal.finish(call, result.transient ? undefined : result.envelope, result.state)
-        )
+        const stored = result.transient ? undefined : result.envelope;
+        if (!this.journal.finish(call, stored, result.state, { attachments: result.attachments }))
           return;
         options.onFinished?.(result.envelope);
         return result.envelope;
@@ -137,6 +139,7 @@ export class EffectGate {
     const context = {
       ...options,
       ...this.owner(),
+      ...(this.options.images ? { images: this.options.images } : {}),
       model: options.canonical === true || input.taskId !== undefined,
       background: options.signal !== undefined || backgroundCall(input),
       ...(input.taskId ? { taskId: input.taskId } : {}),
@@ -194,7 +197,7 @@ export class EffectGate {
         reason: 'abandoned_before_dispatch',
       }),
     });
-    this.journal.finish(call, envelope, 'cancelled', true);
+    this.journal.finish(call, envelope, 'cancelled', { abandoned: true });
   }
   private repeat(call: Call, input: Omit<ToolCallData, 'result'>): ExternalEnvelope | undefined {
     const data = this.journal.data(call);

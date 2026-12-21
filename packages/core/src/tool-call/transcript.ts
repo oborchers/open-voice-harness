@@ -3,6 +3,7 @@ import type {
   Call,
   Record,
   ToolCallData,
+  TranscriptAttachment,
   TranscriptInput,
   TranscriptToolEvent,
 } from '../contracts';
@@ -40,7 +41,13 @@ export function callTranscript(
       }),
     };
   const outcome = callOutcome(state, data, live, previousState);
-  if (outcome) return toolTranscript({ kind: 'tool_result', ...identity, ...outcome });
+  if (!outcome) return;
+  return {
+    ...toolTranscript({ kind: 'tool_result', ...identity, ...outcome }),
+    ...(data.attachments
+      ? { attachments: data.attachments as unknown as TranscriptAttachment[] }
+      : {}),
+  };
 }
 
 function callOutcome(

@@ -12,6 +12,7 @@ const coreOwnership = [
       'event-scope.ts',
       'event-versions.ts',
       'json.ts',
+      'result-images.ts',
       'kernel-errors.ts',
       'sqlite-schema.ts',
       'validation.ts',

@@ -90,6 +90,10 @@ export class McpInvoke {
       throw error;
     }
   }
+  /** Images leave the result before it is paged, journalled or shown to a model. */
+  private pack(result: JsonValue, source: string, { keepImages }: ToolExecutionContext) {
+    return this.port.results.pack(keepImages ? keepImages(result) : result, source);
+  }
   private async send(
     name: string,
     input: JsonValue,
@@ -136,6 +140,6 @@ export class McpInvoke {
       if (retry) return this.send(name, input, signal, { ...context, approvalKey }, false);
       result = { status: 'unavailable', reason: 'session_expired', delivery: 'not_sent' };
     }
-    return this.port.results.pack(result, `mcp:${route.server.source.name}/${route.tool}`);
+    return this.pack(result, `mcp:${route.server.source.name}/${route.tool}`, context);
   }
 }

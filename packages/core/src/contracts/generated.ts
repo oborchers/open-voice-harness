@@ -966,7 +966,11 @@ export interface TaskData {
   workingFolder?: string;
   finishedAt?: string;
   rejectionCode?: AgentRejectionCode;
-  [k: string]: JsonValue | string | AgentExecutionRoute | AgentRejectionCode | undefined;
+  /**
+   * Images returned by the agent during this task, as TranscriptAttachment entries.
+   */
+  resultAttachments?: JsonValue[];
+  [k: string]: JsonValue | string | AgentExecutionRoute | AgentRejectionCode | JsonValue[] | undefined;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
@@ -3051,6 +3055,10 @@ export interface ToolCallData {
   deferred?: true;
   startedAt?: string;
   result?: ExternalInput;
+  /**
+   * Images returned by this call, as TranscriptAttachment entries.
+   */
+  attachments?: JsonValue[];
   taskId?: TaskId;
   step?: number;
   index?: number;
@@ -4478,6 +4486,10 @@ export interface TranscriptAttachment {
    * Why this local attachment could not be checked. Forbidden means access was denied. Unavailable means the storage check failed for another reason.
    */
   availabilityIssue?: "forbidden" | "unavailable";
+  /**
+   * Why a returned image was not stored. The entry then has no file behind it.
+   */
+  problem?: string;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

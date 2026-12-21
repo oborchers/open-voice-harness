@@ -9,6 +9,7 @@ export {
 } from './settings';
 export type { Layer } from './settings';
 export { Tokens, ownsResource, jobPrincipal } from './access';
+export { extractResultImages } from './result-images';
 export {
   externalEnvelope,
   internalEnvelope,
