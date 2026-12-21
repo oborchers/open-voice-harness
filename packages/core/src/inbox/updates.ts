@@ -117,7 +117,6 @@ function questionTarget(messages: ConversationUpdatesMessagesPort, input: Pendin
     sourceRef: details?.sourceRef ?? null,
     taskId: input.taskId ?? input.relatedTaskId ?? null,
     kind: input.kind,
-    answerTool: messageId ? 'ask_answer' : 'request_answer',
   };
 }
 

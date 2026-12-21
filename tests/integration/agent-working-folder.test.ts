@@ -1,3 +1,4 @@
+import { statusArgs } from '../fixtures/tool-args';
 import { afterEach, expect, test } from 'bun:test';
 import {
   existsSync,
@@ -169,7 +170,7 @@ test('one conversation queues independent directories and shows the live task di
   expect(f.processes()).toEqual([{ processFolder: f.first }]);
   const permission = runtime.inputs.list().find(({ taskId }) => taskId === a.taskId)!;
   expect(permission).toMatchObject({ workingFolder: f.first, approval: { context: f.first } });
-  expect(await invoke(runtime, 'agent_status', { task_id: a.taskId })).toMatchObject({
+  expect(await invoke(runtime, 'status', statusArgs(a.taskId))).toMatchObject({
     result: {
       workingFolder: f.first,
       executionRoute: 'agent_managed',
@@ -178,7 +179,7 @@ test('one conversation queues independent directories and shows the live task di
       requests: [{ workingFolder: f.first }],
     },
   });
-  const list = await invoke(runtime, 'agent_tasks', { offset: null });
+  const list = await invoke(runtime, 'status', statusArgs(null));
   const queued = (list.result as unknown as { tasks: AgentAcceptance[] }).tasks.find(
     ({ taskId }) => taskId === b.taskId,
   );

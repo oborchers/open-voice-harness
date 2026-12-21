@@ -199,6 +199,18 @@ export class McpTools implements McpCall {
   ): Promise<JsonValue> {
     return this.invocation.invoke(name, input, signal, options);
   }
+  /** One page of open MCP tasks of this conversation. */
+  openTasks(offset: number): JsonValue {
+    return this.tasks
+      ? this.results.pack(this.tasks.list(offset), 'mcp:tasks')
+      : { tasks: [], nextOffset: null };
+  }
+  /** An MCP task call by its call ID, or one page of a saved result by its result ID. */
+  read(id: string, offset: number): JsonValue {
+    if (!id.startsWith('call_')) return this.results.page(id, offset);
+    if (!this.tasks) throw new Error('MCP tasks are unavailable');
+    return this.results.pack(this.tasks.detail(id, offset), 'mcp:tasks');
+  }
   search(server: string, tool: string, input: JsonValue, signal: AbortSignal): Promise<JsonValue> {
     return this.invocation.search(server, tool, input, signal);
   }

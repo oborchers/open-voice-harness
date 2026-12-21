@@ -1,3 +1,4 @@
+import { statusArgs, answerArgs } from '../fixtures/tool-args';
 import { AttentionPlayback } from '../../packages/server/src/ingress/attention-playback';
 import { expect, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
@@ -163,15 +164,11 @@ function fixture(extra = '', capacity = 4, adapter: 'gpt-live' | 'gemini-live' =
   };
   const answer = (request: PendingInput, option: string | null, id: string, outcome = 'answered') =>
     call(
-      'request_answer',
-      {
-        request_id: request.requestId,
-        outcome,
+      'answer',
+      answerArgs(request.requestId, {
         option_id: option,
-        text: null,
-        content_json: null,
-        scope: null,
-      },
+        ...(outcome === 'declined' ? { decline: true } : {}),
+      }),
       id,
     );
   return {
@@ -236,7 +233,7 @@ test('voice reads real task state, steers once, and cancels only after target re
   const s = fixture();
   try {
     await s.ready;
-    expect(await s.call('agent_tasks', { offset: null }, 'empty')).toMatchObject({
+    expect(await s.call('status', statusArgs(null), 'empty')).toMatchObject({
       status: 'succeeded',
       result: { tasks: [], total: 0, offset: 0, nextOffset: null },
     });
@@ -252,7 +249,7 @@ test('voice reads real task state, steers once, and cancels only after target re
     expect(s.submitted).toHaveLength(0);
     const taskId = await submit(s);
     expect(s.submitted[0]).toMatchObject({ title: 'Research game reviews' });
-    expect(await s.call('agent_tasks', { offset: null }, 'tasks')).toMatchObject({
+    expect(await s.call('status', statusArgs(null), 'tasks')).toMatchObject({
       status: 'succeeded',
       result: {
         tasks: [
@@ -270,16 +267,16 @@ test('voice reads real task state, steers once, and cancels only after target re
       },
     });
     s.state('waiting_input');
-    expect(await s.call('agent_status', { task_id: taskId }, 'status')).toMatchObject({
+    expect(await s.call('status', statusArgs(taskId), 'status')).toMatchObject({
       status: 'succeeded',
       result: { taskId, state: 'waiting_input' },
     });
-    const steer = { task_id: taskId, prompt: 'Include the release date' };
-    expect(await s.call('agent_steer', steer, 'steer')).toMatchObject({
+    const steer = answerArgs(taskId, { text: 'Include the release date' });
+    expect(await s.call('answer', steer, 'steer')).toMatchObject({
       result: { taskId, state: 'requested' },
     });
     await s.reconnect();
-    await s.call('agent_steer', steer, 'steer');
+    await s.call('answer', steer, 'steer');
     expect(s.steered).toEqual([{ taskId, prompt: taskText('Include the release date') }]);
     const request = await cancel(s, taskId, 'cancel');
     expect(s.cancellations()).toBe(0);
@@ -320,7 +317,7 @@ test('voice reads real task state, steers once, and cancels only after target re
       startup.session.instructions,
       startup.session.delegation.responses.instructions,
     ]) {
-      expect(instructions).toContain('nur nach agent_tasks oder agent_status');
+      expect(instructions).toContain('nur nach status');
       expect(instructions).toContain('Ist er nicht konfiguriert');
       expect(instructions).toContain('nicht zusätzlich selbst im Web');
       expect(instructions).toContain('Nutzerantwort');
@@ -341,14 +338,14 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
       const supported = await submit(s);
       const unsupported = await submit(s, 'other');
       const steer = (taskId: TaskId, id: string) =>
-        s.call('agent_steer', { task_id: taskId, prompt: 'Only run the tests' }, id);
+        s.call('answer', answerArgs(taskId, { text: 'Only run the tests' }), id);
       expect(await s.call('agent_list', {}, 'agents')).toMatchObject({
         result: [
           { name: 'worker', capabilities: { steer: true } },
           { name: 'other', capabilities: { steer: false } },
         ],
       });
-      const page = await s.call('agent_tasks', { offset: null }, 'tasks');
+      const page = await s.call('status', statusArgs(null), 'tasks');
       const { tasks } = page.result as { tasks: { taskId: TaskId }[] };
       expect(tasks).toHaveLength(2);
       expect(tasks.find(({ taskId }) => taskId === supported)).toMatchObject({
@@ -361,7 +358,7 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
         state: 'running',
         canSteer: false,
       });
-      expect(await s.call('agent_status', { task_id: unsupported }, 'other')).toMatchObject({
+      expect(await s.call('status', statusArgs(unsupported), 'other')).toMatchObject({
         result: { taskId: unsupported, canSteer: false },
       });
       expect(await steer(unsupported, 'unsupported')).toMatchObject({
@@ -378,12 +375,12 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
         status: 'failed',
         result: { error: 'Task status is unknown' },
       });
-      expect(await s.call('agent_status', { task_id: supported }, 'unknown-status')).toMatchObject({
+      expect(await s.call('status', statusArgs(supported), 'unknown-status')).toMatchObject({
         result: { taskId: supported, state: 'unknown', canSteer: false },
       });
       s.state('completed');
       expect(await steer(unsupported, 'ended')).toMatchObject({ status: 'failed' });
-      expect(await s.call('agent_status', { task_id: unsupported }, 'ended-status')).toMatchObject({
+      expect(await s.call('status', statusArgs(unsupported), 'ended-status')).toMatchObject({
         result: { taskId: unsupported, state: 'completed', canSteer: false },
       });
       expect(s.steered).toEqual([{ taskId: supported, prompt: taskText('Only run the tests') }]);
@@ -429,9 +426,9 @@ test('finished tasks are listed accurately, reject follow-ups and do not open ca
     const taskId = await submit(s);
     s.state('completed');
     expect(
-      (await s.call('agent_steer', { task_id: taskId, prompt: 'More work' }, 'late-steer')).status,
+      (await s.call('answer', answerArgs(taskId, { text: 'More work' }), 'late-steer')).status,
     ).toBe('failed');
-    expect(await s.call('agent_tasks', { offset: null }, 'done-list')).toMatchObject({
+    expect(await s.call('status', statusArgs(null), 'done-list')).toMatchObject({
       result: { tasks: [{ state: 'completed', canSteer: false }] },
     });
     expect(await s.call('agent_cancel', { task_id: taskId }, 'done-cancel')).toMatchObject({
@@ -450,13 +447,13 @@ test('a failed status read is explicit instead of repeating a stale running stat
   try {
     const taskId = await submit(s);
     s.failStatus();
-    expect(await s.call('agent_tasks', { offset: null }, 'offline')).toMatchObject({
+    expect(await s.call('status', statusArgs(null), 'offline')).toMatchObject({
       result: {
         tasks: [{ state: 'unknown', statusError: 'Task status unavailable', canSteer: false }],
       },
     });
     expect(
-      await s.call('agent_steer', { task_id: taskId, prompt: 'More work' }, 'offline-steer'),
+      await s.call('answer', answerArgs(taskId, { text: 'More work' }), 'offline-steer'),
     ).toMatchObject({
       status: 'failed',
       result: { error: 'Task status is unknown' },
@@ -472,11 +469,11 @@ test('a replaced agent connection cannot take a follow-up for its previous task'
   try {
     const taskId = await submit(s);
     s.replaceAgentConnection();
-    expect(await s.call('agent_status', { task_id: taskId }, 'stale-status')).toMatchObject({
+    expect(await s.call('status', statusArgs(taskId), 'stale-status')).toMatchObject({
       result: { taskId, state: 'running', canSteer: false },
     });
     expect(
-      await s.call('agent_steer', { task_id: taskId, prompt: 'More work' }, 'stale-steer'),
+      await s.call('answer', answerArgs(taskId, { text: 'More work' }), 'stale-steer'),
     ).toMatchObject({
       status: 'failed',
       result: { error: 'Steering unavailable for this task connection' },
@@ -524,7 +521,7 @@ test('task pages put active work first, retain recent finished work and read onl
       data: { agent: 'worker', title: 'Foreign task' },
     });
     const page = async (offset: number, id: string) => {
-      const output = await s.call('agent_tasks', { offset }, id);
+      const output = await s.call('status', statusArgs(null, { offset }), id);
       expect(output.status).toBe('succeeded');
       return output.result as unknown as AgentTaskPage;
     };
@@ -567,9 +564,9 @@ test('task pages put active work first, retain recent finished work and read onl
     });
     expect(s.statusReads()).toBe(13);
     for (const offset of [-1, 0.5])
-      expect((await s.call('agent_tasks', { offset }, `invalid-offset-${offset}`)).status).toBe(
-        'failed',
-      );
+      expect(
+        (await s.call('status', statusArgs(null, { offset }), `invalid-offset-${offset}`)).status,
+      ).toBe('failed');
   } finally {
     s.close();
   }
@@ -614,15 +611,8 @@ test('explicit voice conversation end clears session approvals while the server 
     expect(canonical.approval).toEqual({ action: 'execute', target: 'bun test', context: '/work' });
     expect(canonical.requestId).toBe(first.requestId);
     const approved = await s.call(
-      'request_answer',
-      {
-        request_id: first.requestId,
-        outcome: 'answered',
-        option_id: 'once',
-        scope: 'session',
-        text: null,
-        content_json: null,
-      },
+      'answer',
+      answerArgs(first.requestId, { option_id: 'once', scope: 'session' }),
       'scope',
     );
     expect(approved).toMatchObject({ status: 'succeeded', result: { scope: 'session' } });

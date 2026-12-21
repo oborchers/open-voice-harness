@@ -1,3 +1,4 @@
+import { statusArgs } from '../fixtures/tool-args';
 import { afterEach, expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import {
@@ -268,12 +269,10 @@ extra=false
   ]);
   expect(app.agents.result(task.taskId).output).toBe('Neue Antwort 🔊');
   const entries = await readPages(async (offset) => {
-    const reply = await app.tools.invoke('agent_result', {
-      task_id: task.taskId,
-      view: 'acp',
-      offset,
-      length: 5000,
-    });
+    const reply = await app.tools.invoke(
+      'status',
+      statusArgs(task.taskId, { offset, view: 'acp' }),
+    );
     return (JSON.parse(reply.text) as { result: Page }).result;
   });
   const updates = entries
@@ -317,7 +316,7 @@ async function readPages(read: (offset: number) => Promise<Page>) {
   while (offset !== null) {
     const page = await read(offset);
     expect(page.view).toBe('acp');
-    expect(page.output.length).toBeLessThanOrEqual(5000);
+    expect(page.output.length).toBeLessThanOrEqual(16000);
     output += page.output;
     offset = page.nextOffset;
     expect(++pages).toBeLessThan(30);

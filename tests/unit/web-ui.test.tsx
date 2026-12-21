@@ -4828,8 +4828,7 @@ test('MCP settings preview a specific selection and offer only the missing legac
       permissions: {
         discover: 'allowed',
         call: 'allowed',
-        result: 'missing',
-        tasks: 'missing',
+        status: 'missing',
         scope: 'profile',
         locked,
       },
@@ -4849,18 +4848,17 @@ test('MCP settings preview a specific selection and offer only the missing legac
   expect(named('Reload Tools for notes')).toBeDefined();
   await click('Review tool permissions');
   expect(page()).toContain('other working folders using this profile');
-  expect(page()).toContain('Allow reading further pages of long catalogs and tool results.');
-  expect(page()).toContain('Allow reading tool task status and outcomes.');
+  expect(page()).toContain(
+    'Allow reading tool task status, outcomes and further pages of long results.',
+  );
   expect(grant).not.toHaveBeenCalled();
   await click('Save permissions');
-  expect(grant).toHaveBeenCalledWith({ tools: { mcp_result: true, mcp_tasks: true } });
+  expect(grant).toHaveBeenCalledWith({ tools: { status: true } });
   expect(document.activeElement?.textContent).toBe('Tool permissions');
   locked = true;
   await click('Refresh status');
   expect(named('Review tool permissions')).toBeUndefined();
-  expect(page()).toContain(
-    'Add mcp_result, mcp_tasks to the effective profile.tools.enabled list.',
-  );
+  expect(page()).toContain('Add status to the effective profile.tools.enabled list.');
 });
 
 test('MCP settings can save only discovery, apply it after a call and remove the server', async () => {
@@ -4880,8 +4878,7 @@ test('MCP settings can save only discovery, apply it after a call and remove the
   const permissions: McpToolPermissions = {
     discover: 'missing',
     call: 'missing',
-    result: 'missing',
-    tasks: 'missing',
+    status: 'missing',
     scope: 'working-folder',
     locked: false,
     busy: 'A voice call is running.',
@@ -4898,12 +4895,13 @@ test('MCP settings can save only discovery, apply it after a call and remove the
   const grant = spyOn(api, 'changeCapabilities')
     .mockRejectedValueOnce(new ApiError(409, 'Another setting controls these permissions.'))
     .mockImplementation((change) => {
-      if (change.tools?.mcp_call) Object.assign(permissions, { call: 'allowed', tasks: 'allowed' });
-      else Object.assign(permissions, { discover: 'pending', result: 'pending' });
+      if (change.tools?.mcp_call)
+        Object.assign(permissions, { call: 'allowed', status: 'allowed' });
+      else Object.assign(permissions, { discover: 'pending', status: 'pending' });
       return api.capabilities();
     });
   const apply = spyOn(api, 'applyCapabilities').mockImplementation(() => {
-    Object.assign(permissions, { discover: 'allowed', result: 'allowed' });
+    Object.assign(permissions, { discover: 'allowed', status: 'allowed' });
     return api.capabilities();
   });
   const select = spyOn(api, 'mcpSetSelected')

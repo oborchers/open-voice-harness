@@ -21,28 +21,27 @@ test('client tool execution shows the same grants as the call catalog', () => {
   // Read tools run on a client connection without a grant, so Settings must not say missing.
   expect(permissions({ offerTools: true, needsDispatcher: true }, ['mcp_discover'])).toMatchObject({
     call: 'missing',
-    result: 'allowed',
-    tasks: 'allowed',
+    status: 'allowed',
   });
   expect(
     permissions({ offerTools: true, needsDispatcher: true, readOnlyTools: true }, [
       'mcp_call',
       'mcp_discover',
     ]),
-  ).toMatchObject({ call: 'unavailable', result: 'allowed', tasks: 'allowed' });
+  ).toMatchObject({ call: 'unavailable', status: 'allowed' });
 });
 
 test('hosted tool execution follows the enabled list and tools can be unavailable', () => {
   expect(permissions({ offerTools: true, needsDispatcher: false })).toMatchObject({
     call: 'allowed',
-    tasks: 'allowed',
+    status: 'allowed',
   });
   expect(permissions({ offerTools: true, needsDispatcher: false }, ['mcp_call'])).toMatchObject({
     call: 'allowed',
-    tasks: 'missing',
+    status: 'missing',
   });
   expect(permissions({ offerTools: false, needsDispatcher: false })).toMatchObject({
     call: 'unavailable',
-    tasks: 'unavailable',
+    status: 'unavailable',
   });
 });

@@ -1,3 +1,4 @@
+import { answerArgs } from '../fixtures/tool-args';
 import { Database } from 'bun:sqlite';
 import { createHash } from 'node:crypto';
 import { post } from './mcp-helper';
@@ -265,14 +266,10 @@ test('OIDC taps retain scope limits and reject a conflicting second answer', asy
   ]);
 
   const spoken = pending.add();
-  const voice = await app.runtime.tools.invoke('request_answer', {
-    request_id: spoken.requestId,
-    outcome: 'answered',
-    option_id: 'deny',
-    scope: null,
-    text: null,
-    content_json: null,
-  });
+  const voice = await app.runtime.tools.invoke(
+    'answer',
+    answerArgs(spoken.requestId, { option_id: 'deny' }),
+  );
   expect(JSON.parse(voice.text)).toMatchObject({ status: 'succeeded' });
   const lateTap = await send(spoken);
   expect(lateTap.status).toBe(409);

@@ -323,8 +323,8 @@ await output(
     '/* Generated from schemas/runtime.json. Do not edit. */\nexport const agentStatusTool = ' +
       JSON.stringify({
         name: 'agent_status',
-        description: schema['x-agent-tools']['agent_status']!.description,
-        inputSchema: schema.$defs[schema['x-agent-tools']['agent_status']!.input],
+        description: schema['x-agent-job-tools']['agent_status']!.description,
+        inputSchema: schema.$defs[schema['x-agent-job-tools']['agent_status']!.input],
       }) +
       ' as const;\n',
     {

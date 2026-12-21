@@ -266,7 +266,7 @@ Runtime announcements carry optional `kind: input_request` or `kind: task_notice
 Their `text` is the readable question or task status, never the serialized runtime
 record. `requestId` links an input request and `taskId` links its task when known.
 Both retain `messageId` for delivery tracking. Ordinary entries can omit `kind`.
-An external question retains its `messageId` for `ask_answer`; new entries
+An external question retains its `messageId` for `answer`; new entries
 also include the underlying `requestId`. The current request state determines
 whether an older question still accepts an answer.
 

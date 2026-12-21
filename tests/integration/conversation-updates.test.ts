@@ -1,3 +1,4 @@
+import { statusArgs, answerArgs } from '../fixtures/tool-args';
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import { join } from 'node:path';
 import { FakeAgent } from '@ovh/agents';
@@ -385,21 +386,16 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
         await app.tool('questions', 'conversation_updates', { ...overview, view: 'questions' }),
       ).toMatchObject({
         result: {
-          items: [{ id: fresh.message.id, taskId, answerTool: 'ask_answer', preview: question }],
+          items: [{ id: fresh.message.id, taskId, preview: question }],
           nextOffset: null,
         },
       });
       expect(
         await app.tool('notices', 'conversation_updates', { ...overview, view: 'notices' }),
       ).toMatchObject({ result: { items: [], nextOffset: null } });
-      expect(
-        await app.tool('report', 'agent_result', {
-          task_id: taskId,
-          offset: 0,
-          length: 2000,
-          view: null,
-        }),
-      ).toMatchObject({ result: { output: answer, state: 'completed' } });
+      expect(await app.tool('report', 'status', statusArgs(taskId))).toMatchObject({
+        result: { output: answer, state: 'completed' },
+      });
 
       const recap = 'The tests finished, and one question is still open.';
       const chunks = runtime.store.eventCount(a, 'playback.received');
@@ -427,17 +423,16 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
           id: fresh.message.id,
         }),
       ).toMatchObject({
-        result: { text: question, id: fresh.message.id, answerTool: 'ask_answer' },
+        result: { text: question, id: fresh.message.id },
       });
-      const reply = { msg_id: fresh.message.id, answer: 'Use main.' };
-      expect(await app.tool('answer', 'ask_answer', reply)).toMatchObject({
-        result: { requestId: fresh.details.requestId, text: reply.answer },
-      });
+      expect(
+        await app.tool('answer', 'answer', answerArgs(fresh.message.id, { text: 'Use main.' })),
+      ).toMatchObject({ result: { requestId: fresh.details.requestId, text: 'Use main.' } });
       expect(
         await send({ runtime, token: app.token }, 'get', { message_id: fresh.message.id }),
       ).toMatchObject({
         message: { state: 'answered' },
-        details: { answer: { text: reply.answer } },
+        details: { answer: { text: 'Use main.' } },
       });
       expect(runtime.store.record(outdated.message.id)?.state).toBe('expired');
       const entries = await history(runtime, a);
@@ -478,14 +473,9 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
     expect(unclassified).toMatchObject({
       result: { since: null, results: { sinceCallEnd: {}, unclassified: { completed: 1 } } },
     });
-    expect(
-      await app.tool('early-report', 'agent_result', {
-        task_id: early,
-        offset: 0,
-        length: 2000,
-        view: null,
-      }),
-    ).toMatchObject({ result: { state: 'completed', output: answer } });
+    expect(await app.tool('early-report', 'status', statusArgs(early))).toMatchObject({
+      result: { state: 'completed', output: answer },
+    });
     const late = await submit('late', 2);
     first.ws.send(JSON.stringify({ type: 'finish' }));
     await first.closed;
@@ -653,16 +643,11 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
       expect(
         await read('questions-after-deadline', { ...overview, view: 'questions' }),
       ).toMatchObject({
-        result: { items: [{ id: questionView.message.id, answerTool: 'ask_answer' }] },
+        result: { items: [{ id: questionView.message.id }] },
       });
-      expect(
-        await app.tool('completed-task', 'agent_result', {
-          task_id: taskId,
-          offset: 0,
-          length: 2000,
-          view: null,
-        }),
-      ).toMatchObject({ result: { output: answer, state: 'completed' } });
+      expect(await app.tool('completed-task', 'status', statusArgs(taskId))).toMatchObject({
+        result: { output: answer, state: 'completed' },
+      });
       await send({ runtime: app.runtime, token: second }, 'cancel', {
         message_id: independent.message.id,
       });
@@ -691,7 +676,7 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
   });
 }
 
-const inbox = { view: 'recap', offset: null, id: null, topic: null };
+const inbox = statusArgs(null, { view: 'unread' });
 
 for (const adapter of ['gpt-live', 'gemini-live'] as const) {
   test(`${adapter} recalls a late result and answers an open question from an archived conversation`, async () => {
@@ -728,7 +713,7 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
     expect(call.ws.readyState).toBe(WebSocket.OPEN);
 
     app.user('What happened while I was away?');
-    const recap = await app.tool('recap', 'inbox_read', inbox);
+    const recap = await app.tool('recap', 'status', inbox);
     expect(recap).toMatchObject({
       result: {
         results: {
@@ -785,10 +770,7 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
     await until(() =>
       runtime.store.conversations.history(b).some(({ text }) => text === 'Do not '),
     );
-    const details = await app.tool('read-question', 'inbox_read', {
-      ...inbox,
-      id: fresh.message.id,
-    });
+    const details = await app.tool('read-question', 'status', statusArgs(fresh.message.id));
     expect(details).toMatchObject({
       result: {
         available: true,
@@ -797,28 +779,21 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
         origin: { conversationId: conversationId(a) },
       },
     });
-    const answerRef = (details.result as { answerRef: string }).answerRef;
     expect(
-      await app.tool('read-question-again', 'inbox_read', { ...inbox, id: fresh.message.id }),
-    ).toMatchObject({ result: { answerRef, options: [{ id: 'release', label: 'Use release.' }] } });
-    expect(
-      outcome(await runtime.tools.invoke('inbox_read', { ...inbox, id: fresh.message.id })),
-    ).toMatchObject({ result: { answerRef: null } });
-    const reply = { answer_ref: answerRef, answer: 'Use main.' };
-    expect(
-      await app.tool('unsupported', 'ask_answer', {
-        msg_id: fresh.message.id,
-        answer: reply.answer,
-      }),
-    ).toMatchObject({ status: 'failed' });
-    expect(await app.tool('answer-from-quote', 'inbox_answer', reply)).toMatchObject({
+      await app.tool('read-question-again', 'status', statusArgs(fresh.message.id)),
+    ).toMatchObject({
+      result: { options: [{ id: 'release', label: 'Use release.' }] },
+    });
+    const reply = answerArgs(fresh.message.id, { text: 'Use main.' });
+    expect(await app.tool('unsupported', 'answer', reply)).toMatchObject({ status: 'failed' });
+    expect(await app.tool('answer-from-quote', 'answer', reply)).toMatchObject({
       status: 'failed',
     });
     app.user('Use main.', 'overlapping-selection');
     await until(() =>
       runtime.store.conversations.history(b).some(({ text }) => text === 'Use main.'),
     );
-    expect(await app.tool('answer-overlapping-selection', 'inbox_answer', reply)).toMatchObject({
+    expect(await app.tool('answer-overlapping-selection', 'answer', reply)).toMatchObject({
       status: 'failed',
     });
     expect(runtime.store.record(fresh.message.id)?.state).toBe('queued');
@@ -836,18 +811,22 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
         .history(b)
         .some(({ text, role }) => role === 'user' && text === 'Use release.'),
     );
-    expect(await app.tool('answer-contrary', 'inbox_answer', reply)).toMatchObject({
+    expect(await app.tool('answer-contrary', 'answer', reply)).toMatchObject({
       status: 'failed',
     });
     expect(runtime.store.record(fresh.message.id)?.state).toBe('queued');
     expect(
-      await app.tool('answer-truncated', 'inbox_answer', { ...reply, answer: 'Use release.' }),
+      await app.tool(
+        'answer-truncated',
+        'answer',
+        answerArgs(fresh.message.id, { text: 'Use release.' }),
+      ),
     ).toMatchObject({ status: 'failed' });
-    const exact = { ...reply, answer: corrected };
-    expect(await app.tool('answer-inbox', 'inbox_answer', exact)).toMatchObject({
+    const exact = answerArgs(fresh.message.id, { text: corrected });
+    expect(await app.tool('answer-inbox', 'answer', exact)).toMatchObject({
       result: { requestId: fresh.details.requestId, outcome: 'answered', text: corrected },
     });
-    expect(await app.tool('answer-again', 'inbox_answer', reply)).toMatchObject({
+    expect(await app.tool('answer-again', 'answer', reply)).toMatchObject({
       status: 'failed',
     });
     expect(
@@ -856,7 +835,7 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
       message: { state: 'answered', sessionId: a },
       details: { answer: { text: corrected } },
     });
-    expect(await app.tool('recap-again', 'inbox_read', inbox)).toMatchObject({
+    expect(await app.tool('recap-again', 'status', inbox)).toMatchObject({
       result: { results: { items: [] }, questions: { items: [] } },
     });
     expect(runtime.store.conversations.inbox.preferences.state(fresh.message.id, 0)).toBe('read');
@@ -925,8 +904,8 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
       expect(app.runtime.store.record(firstQuestion.message.id)?.state).toBe('queued');
 
       app.user('What would be a good plan for today?');
-      const location = { ...inbox, view: 'shared_notices', topic: 'location' };
-      const result = await app.tool('location-for-plan', 'inbox_read', location);
+      const location = statusArgs(null, { view: 'notices', topic: 'location' });
+      const result = await app.tool('location-for-plan', 'status', location);
       expect(result).toMatchObject({
         result: {
           items: [
@@ -955,16 +934,12 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
 
       now += 86_400_000;
       app.user('What should I do today?');
-      expect(await app.tool('location-tomorrow', 'inbox_read', location)).toMatchObject({
+      expect(await app.tool('location-tomorrow', 'status', location)).toMatchObject({
         result: { items: [] },
       });
       app.user('What did the planner say about yesterday’s location?');
       expect(
-        await app.tool('old-location', 'inbox_read', {
-          ...location,
-          view: 'notice_history',
-          id: current.message.id,
-        }),
+        await app.tool('old-location', 'status', statusArgs(current.message.id)),
       ).toMatchObject({ result: { validity: 'expired', text: current.details.text } });
 
       call.ws.send(JSON.stringify({ type: 'finish' }));
@@ -973,13 +948,14 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
       const { runtime } = app.launch();
       await client(runtime.url, cleanup);
       app.user('Are any questions still open?');
-      expect(await app.tool('equal-questions', 'inbox_read', inbox)).toMatchObject({
+      expect(await app.tool('equal-questions', 'status', inbox)).toMatchObject({
         result: { questions: { nextOffset: null } },
       });
-      const open = await app.tool('same-questions-again', 'inbox_read', {
-        ...inbox,
-        view: 'history',
-      });
+      const open = await app.tool(
+        'same-questions-again',
+        'status',
+        statusArgs(null, { view: 'history' }),
+      );
       const items = (open.result as { questions: { items: { id: string; sourceRef: string }[] } })
         .questions.items;
       expect(
@@ -994,20 +970,14 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
           }))
           .sort((x, y) => x.id.localeCompare(y.id)),
       );
-      const selected = await app.tool('read-selected', 'inbox_read', {
-        ...inbox,
-        id: secondQuestion.message.id,
-      });
-      const reply = (answer: string) => ({
-        answer_ref: (selected.result as { answerRef: string }).answerRef,
-        answer,
-      });
+      await app.tool('read-selected', 'status', statusArgs(secondQuestion.message.id));
+      const reply = (text: string) => answerArgs(secondQuestion.message.id, { text });
       app.nextUserContribution();
       app.user('Use -4.', 'signed');
       await until(() =>
         runtime.store.conversations.history(b).some(({ text }) => text === 'Use -4.'),
       );
-      expect(await app.tool('removed-sign', 'inbox_answer', reply('Use 4.'))).toMatchObject({
+      expect(await app.tool('removed-sign', 'answer', reply('Use 4.'))).toMatchObject({
         status: 'failed',
       });
       app.nextUserContribution();
@@ -1016,7 +986,7 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
         runtime.store.conversations.history(b).some(({ text }) => text === 'Use release.'),
       );
       expect(
-        await app.tool('combined-answers', 'inbox_answer', reply('Use -4.Use release.')),
+        await app.tool('combined-answers', 'answer', reply('Use -4.Use release.')),
       ).toMatchObject({ status: 'failed' });
       expect(runtime.store.record(secondQuestion.message.id)?.state).toBe('queued');
       app.playRecap('Which value do you mean?');
@@ -1031,7 +1001,7 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
       await until(() =>
         runtime.store.conversations.history(b).some(({ text }) => text === complete),
       );
-      expect(await app.tool('answer-selected', 'inbox_answer', reply(complete))).toMatchObject({
+      expect(await app.tool('answer-selected', 'answer', reply(complete))).toMatchObject({
         result: { requestId: secondQuestion.details.requestId, text: complete },
       });
       expect(runtime.store.record(firstQuestion.message.id)?.state).toBe('queued');
@@ -1080,7 +1050,7 @@ test('inbox distinguishes outcomes for the same task title in two equally named 
   finishAgents(app, a, taskA);
   await until(() => app.runtime.store.record(taskB)?.state === 'running');
   finishAgents(app, b, taskB);
-  const all = await app.tool('two-outcomes', 'inbox_read', inbox);
+  const all = await app.tool('two-outcomes', 'status', inbox);
   expect(all).toMatchObject({
     result: {
       results: {
@@ -1099,7 +1069,7 @@ test('inbox distinguishes outcomes for the same task title in two equally named 
       },
     },
   });
-  expect(await app.tool('local-tasks', 'agent_tasks', { offset: 0 })).toMatchObject({
+  expect(await app.tool('local-tasks', 'status', statusArgs(null, { offset: 0 }))).toMatchObject({
     result: { tasks: [] },
   });
   expect(app.runtime.store.conversations.selected(app.options.cwd)).toBe(c);
@@ -1145,13 +1115,10 @@ test('inbox rechecks withdrawal, sender credential and working folder at the sou
     conversation: { sessionId: b },
   } = await change(app.runtime, '', 'new');
   await client(app.runtime.url, cleanup);
-  expect(await app.tool('foreign-result', 'inbox_read', { ...inbox, id: foreignId })).toMatchObject(
-    { result: { available: false } },
-  );
-  const selected = await app.tool('read-revoked', 'inbox_read', {
-    ...inbox,
-    id: revoked.message.id,
+  expect(await app.tool('foreign-result', 'status', statusArgs(foreignId))).toMatchObject({
+    status: 'failed',
   });
+  const selected = await app.tool('read-revoked', 'status', statusArgs(revoked.message.id));
   expect(selected).toMatchObject({ result: { available: true } });
   revokeToken(app.options, listTokens(app.options).find(({ sender }) => sender === 'second')!.id);
   app.user('Use release.');
@@ -1159,34 +1126,32 @@ test('inbox rechecks withdrawal, sender credential and working folder at the sou
     app.runtime.store.conversations.history(b).some(({ text }) => text === 'Use release.'),
   );
   expect(
-    await app.tool('revoked-answer', 'inbox_answer', {
-      answer_ref: (selected.result as { answerRef: string }).answerRef,
-      answer: 'Use release.',
-    }),
+    await app.tool(
+      'revoked-answer',
+      'answer',
+      answerArgs(revoked.message.id, { text: 'Use release.' }),
+    ),
   ).toMatchObject({ status: 'failed', result: { error: 'Inbox question is no longer available' } });
   expect(app.runtime.store.record(revoked.message.id)?.state).toBe('queued');
 
   await send(app, 'cancel', { message_id: fresh.message.id });
   await send(app, 'cancel', { message_id: shared.message.id });
   expect(
-    await app.tool('withdrawn-question', 'inbox_read', { ...inbox, id: fresh.message.id }),
-  ).toMatchObject({ result: { available: false } });
-  const readNotice = { ...inbox, topic: 'location', id: shared.message.id };
-  expect(
-    await app.tool('withdrawn-current', 'inbox_read', { ...readNotice, view: 'shared_notices' }),
-  ).toMatchObject({ result: { available: false } });
-  expect(
-    await app.tool('withdrawn-history', 'inbox_read', { ...readNotice, view: 'notice_history' }),
-  ).toMatchObject({ result: { available: true, validity: 'withdrawn' } });
+    await app.tool('withdrawn-question', 'status', statusArgs(fresh.message.id)),
+  ).toMatchObject({ status: 'failed' });
+  const readNotice = statusArgs(shared.message.id);
+  expect(await app.tool('withdrawn-history', 'status', readNotice)).toMatchObject({
+    result: { available: true, validity: 'withdrawn' },
+  });
 
   const deleted = await fetch(new URL(`v1/conversations/${conversationId(a)}`, app.runtime.url), {
     method: 'DELETE',
     headers: { 'Idempotency-Key': 'delete-origin' },
   });
   expect(deleted.status).toBe(200);
-  expect(
-    await app.tool('deleted-notice', 'inbox_read', { ...readNotice, view: 'notice_history' }),
-  ).toMatchObject({ result: { available: false } });
+  expect(await app.tool('deleted-notice', 'status', readNotice)).toMatchObject({
+    status: 'failed',
+  });
   expect(app.runtime.store.conversations.selected(app.options.cwd)).toBe(b);
 });
 
@@ -1204,8 +1169,8 @@ test('a typed request discovers untagged inbox notices without storing the tool 
         toolCalls: [
           {
             id: 'notice-for-plan',
-            name: 'inbox_read',
-            input: { ...inbox, view: 'shared_notices' },
+            name: 'status',
+            input: statusArgs(null, { view: 'notices' }),
           },
         ],
       });
@@ -1234,8 +1199,7 @@ test('a typed request discovers untagged inbox notices without storing the tool 
       .some(({ text }) => text === 'Plan an outing in Mainz.'),
   );
   expect(turns).toHaveLength(2);
-  expect(turns[0]!.tools.map(({ name }) => name)).toContain('inbox_read');
-  expect(turns[0]!.tools.map(({ name }) => name)).not.toContain('inbox_answer');
+  expect(turns[0]!.tools.map(({ name }) => name)).toContain('status');
   expect(turns[0]!.instructions).toContain('topic null');
   expect(turns[0]!.instructions).toContain(
     'do not use agent_submit, another session or your own search as a substitute',
@@ -1288,10 +1252,11 @@ for (const adapter of ['gpt-live', 'gemini-live'] as const) {
     expect(JSON.stringify(app.frames())).not.toContain('Mainz');
     expect(JSON.stringify(app.frames())).toContain('topic null');
     app.user('What would be a good plan for today?');
-    const result = await app.tool('context-for-plan', 'inbox_read', {
-      ...inbox,
-      view: 'shared_notices',
-    });
+    const result = await app.tool(
+      'context-for-plan',
+      'status',
+      statusArgs(null, { view: 'notices' }),
+    );
     expect(app.runtime.store.conversations.selected(app.options.cwd)).toBe(b);
     expect(personal.detail(current.message.id, 0)?.item.readState).toBe('read');
     expect(JSON.stringify(result)).not.toContain('Bonn');
@@ -1442,14 +1407,9 @@ for (const channel of ['gpt-live', 'gemini-live', 'text'] as const) {
       period: 'earlier',
       title: 'ask_session',
     });
-    const agent = await read('agent_result', {
-      task_id: wanted,
-      offset: 0,
-      length: 2000,
-      view: null,
-    });
+    const agent = await read('status', statusArgs(wanted));
     expect(agent).toMatchObject({ result: { taskId: wanted, state: 'completed', output: answer } });
-    const remote = await read('mcp_tasks', { call_id: callId, offset: 0 });
+    const remote = await read('status', statusArgs(callId));
     const result = remote.result as { task: { callId: string }; result: { output: string } };
     expect(result.task.callId).toBe(callId);
     expect(JSON.parse(result.result.output)).toMatchObject({ content: [{ text: remoteAnswer }] });

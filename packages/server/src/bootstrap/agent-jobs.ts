@@ -209,8 +209,12 @@ export function agentJobTargetAllowed(profile: RuntimeConfig['profile'], agent: 
   );
 }
 
+/** An external read is offered when the voice model's `status` tool is. */
+const offeredAs = (name: string) =>
+  name === 'agent_status' || name === 'agent_result' ? 'status' : name;
+
 async function authorize(runtime: Owner, name: string, input: JsonValue): Promise<void> {
-  if (!runtime.tools.definitions().some((tool) => tool.name === name))
+  if (!runtime.tools.definitions().some((tool) => tool.name === offeredAs(name)))
     throw new InputError('Agent operation is disabled');
   const decision = await runtime.services.beforeAgentOperation(name, input);
   if (!decision.allowed) throw new InputError(decision.reason || 'Agent operation denied');

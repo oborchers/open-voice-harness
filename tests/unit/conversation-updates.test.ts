@@ -61,7 +61,7 @@ test('open questions use their stored ID, source and answer route across pages',
     const questions = { ...overview, view: 'questions' } as const;
     expect(read(questions)).toMatchObject({
       items: [
-        { id: first.message.id, preview: question, sourceRef: null, answerTool: 'ask_answer' },
+        { id: first.message.id, preview: question, sourceRef: null },
         { id: second.message.id, preview: question, sourceRef: second.details.sourceRef },
       ],
     });
@@ -88,7 +88,6 @@ test('open questions use their stored ID, source and answer route across pages',
       () => Promise.resolve(),
     );
     expect(read({ ...questions, id: backend })).toMatchObject({
-      answerTool: 'request_answer',
       approval: permission,
       workingFolder: '/test',
       options: [{ id: 'later', label: 'Later' }],
@@ -229,7 +228,7 @@ test('a backend question held over from a previous call stays available on reque
     expect(
       conversationUpdates(f.messages, f.inputs)({ ...overview, view: 'questions' }),
     ).toMatchObject({
-      items: [{ id: requestId, answerTool: 'request_answer', preview: question }],
+      items: [{ id: requestId, preview: question }],
     });
   } finally {
     f.close();

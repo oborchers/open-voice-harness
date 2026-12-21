@@ -2,8 +2,6 @@ import type {
   JsonValue,
   McpContextInput,
   McpDiscoverInput,
-  McpResultInput,
-  McpTasksInput,
   McpTaskCancelInput,
 } from '@ovh/core/contracts';
 import { mcpDefinitions } from './generated/mcp';
@@ -40,35 +38,12 @@ export function installMcpTools(tools: Tools, port: McpToolsPort): void {
     (input) => contextSource(input as unknown as McpContextInput),
   );
   tools.registerTool(
-    mcpDefinitions.mcp_result,
-    (input) => {
-      const args = input as unknown as McpResultInput;
-      return Promise.resolve(
-        port.tasks?.result(args.result_id, args.offset) ??
-          port.results.page(args.result_id, args.offset),
-      );
-    },
-    (input) => {
-      const id = (input as unknown as McpResultInput).result_id;
-      return port.tasks?.resultSource(id) ?? port.results.source(id);
-    },
-  );
-  tools.registerTool(
     mcpDefinitions.mcp_auth,
     (input, signal) => port.login((input as { server: string }).server, signal),
     'mcp:auth',
   );
   if (port.tasks) {
     const tasks = port.tasks;
-    tools.registerTool(
-      mcpDefinitions.mcp_tasks,
-      (input) => {
-        const { call_id, offset } = input as unknown as McpTasksInput;
-        const result = call_id ? tasks.detail(call_id, offset ?? 0) : tasks.list(offset ?? 0);
-        return Promise.resolve(port.results.pack(result, 'mcp:tasks'));
-      },
-      'mcp:tasks',
-    );
     tools.registerTool(
       mcpDefinitions.mcp_task_cancel,
       (input) => tasks.cancel((input as unknown as McpTaskCancelInput).call_id),

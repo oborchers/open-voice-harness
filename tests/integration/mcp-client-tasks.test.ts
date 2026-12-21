@@ -1,3 +1,4 @@
+import { statusArgs } from '../fixtures/tool-args';
 import { afterEach, expect, test } from 'bun:test';
 import { join, resolve } from 'node:path';
 import { Database } from 'bun:sqlite';
@@ -164,10 +165,12 @@ for (const restart of [false, true]) {
     ).toMatchObject({ callId: receiptId(receipt), state: 'waiting_reply' });
     expect(app.server.requests.filter(({ method }) => method === 'tasks/get')).toHaveLength(0);
     expect(
-      outcome(await app.runtime.tools.invoke('mcp_tasks', { offset: 0 })).result,
+      outcome(await app.runtime.tools.invoke('status', statusArgs(null))).result,
     ).toMatchObject({
-      tasks: [{ server: 'sessions', taskId, state: 'working', input: askInput }],
-      nextOffset: null,
+      mcp: {
+        tasks: [{ server: 'sessions', taskId, state: 'working', input: askInput }],
+        nextOffset: null,
+      },
     });
     ws.send(JSON.stringify({ type: 'finish' }));
     await closed;
@@ -325,8 +328,10 @@ test.each([
   });
   returned.ws.send(JSON.stringify({ type: 'finish' }));
   await returned.closed;
-  const lookup = outcome(await runtime.tools.invoke('mcp_tasks', { call_id: callId, offset: 0 }))
-    .result as { task: { state: string }; result: { output: string; nextOffset: number | null } };
+  const lookup = outcome(await runtime.tools.invoke('status', statusArgs(callId))).result as {
+    task: { state: string };
+    result: { output: string; nextOffset: number | null };
+  };
   expect(lookup.task.state).toBe('completed');
   expect(lookup.result.nextOffset).toBeNull();
   expect(JSON.parse(lookup.result.output)).toMatchObject({ content: [{ text: answer }] });
@@ -412,12 +417,10 @@ test.each([
   app.server.set('completed');
   await done;
   expect(notices(app.runtime, id)[0]?.data.text).toBe(
-    text ??
-      `Task completed. Read the full result with mcp_tasks using call_id ${receiptId(receipt)}.`,
+    text ?? `Task completed. Read the full result with status using id ${receiptId(receipt)}.`,
   );
-  const lookup = outcome(
-    await app.runtime.tools.invoke('mcp_tasks', { call_id: receiptId(receipt), offset: 0 }),
-  ).result as { result: { output: string } };
+  const lookup = outcome(await app.runtime.tools.invoke('status', statusArgs(receiptId(receipt))))
+    .result as { result: { output: string } };
   const saved = JSON.parse(lookup.result.output) as { structuredContent?: JsonValue };
   expect(saved).toMatchObject({ content });
   if (omitStructured) expect(saved.structuredContent).toBeUndefined();
@@ -562,8 +565,8 @@ test('provider poll interval changes apply while input is pending, and a remote 
   expect(app.runtime.store.remoteMcp.pending(id)).toHaveLength(1);
   expect(notices(app.runtime, id)).toHaveLength(1);
   expect(notices(app.runtime, id)[0]?.data.text).toBe(`Task requires input. Call ID: ${callId}.`);
-  expect(outcome(await app.runtime.tools.invoke('mcp_tasks', { offset: 0 })).result).toMatchObject({
-    tasks: [{ taskId, state: 'input_required' }],
+  expect(outcome(await app.runtime.tools.invoke('status', statusArgs(null))).result).toMatchObject({
+    mcp: { tasks: [{ taskId, state: 'input_required' }] },
   });
   const done = waitFor(
     app.runtime,
@@ -602,15 +605,12 @@ test('duplicate receipts share one journal result and large output stays pageabl
   const next = app.launch().runtime;
   const resultId = receiptId(receipt);
   const read = async (offset: number) =>
-    outcome(
-      await next.tools.invoke('mcp_result', {
-        result_id: resultId,
-        offset,
-      }),
-    ).result as { output: string; nextOffset: number | null };
-  const lookup = outcome(
-    await next.tools.invoke('mcp_tasks', { call_id: resultId, offset: 0 }),
-  ).result;
+    (
+      outcome(await next.tools.invoke('status', statusArgs(resultId, { offset }))).result as {
+        result: { output: string; nextOffset: number | null };
+      }
+    ).result;
+  const lookup = outcome(await next.tools.invoke('status', statusArgs(resultId))).result;
   expect(lookup).toMatchObject({
     task: { callId: resultId, state: 'completed' },
     result: { resultId },
@@ -626,9 +626,9 @@ test('duplicate receipts share one journal result and large output stays pageabl
   expect(notices(next, id)).toHaveLength(1);
   expect(notice?.data.text.length).toBeLessThanOrEqual(16000);
   expect(notice?.data.text.startsWith(answer.repeat(100))).toBe(true);
-  expect(
-    notice?.data.text.endsWith(`Read the full result with mcp_tasks using call_id ${resultId}.`),
-  ).toBe(true);
+  expect(notice?.data.text.endsWith(`Read the full result with status using id ${resultId}.`)).toBe(
+    true,
+  );
   expect(
     next.store
       .events(0)

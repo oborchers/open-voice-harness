@@ -1,4 +1,5 @@
 import type { EffectiveConfig, LiveTool, McpToolPermissions } from '@ovh/core/contracts';
+import { agentDefinitions } from '@ovh/agents';
 import { mcpDefinitions } from '@ovh/tools';
 import { clientToolAllowed } from './client-policy';
 import type { configuration } from './configuration';
@@ -9,7 +10,7 @@ export function toolSettingsLocked(config: EffectiveConfig): boolean {
   const origin = config.origins['profile.tools.enabled'] ?? '';
   return /^(profile:project|project|command-line)/.test(origin);
 }
-type McpGrant = 'mcp_call' | 'mcp_result' | 'mcp_tasks';
+type McpGrant = 'mcp_call' | 'status';
 
 function granted(
   {
@@ -25,7 +26,11 @@ function granted(
   const voice = (name: McpGrant): Exclude<McpToolPermissions['call'], 'pending'> => {
     if (!resolved || !resolved.offerTools) return 'unavailable';
     if (!resolved.needsDispatcher) return (enabled?.includes(name) ?? true) ? 'allowed' : 'missing';
-    const tool: LiveTool = mcpDefinitions[name as keyof typeof mcpDefinitions];
+    const tool: LiveTool | undefined =
+      name === 'mcp_call'
+        ? mcpDefinitions.mcp_call
+        : agentDefinitions.find((definition) => definition.name === name);
+    if (!tool) return 'unavailable';
     if (clientToolAllowed(profile, tool, resolved.readOnlyTools)) return 'allowed';
     return resolved.readOnlyTools ? 'unavailable' : 'missing';
   };
@@ -33,8 +38,7 @@ function granted(
     discover:
       (enabled?.includes('mcp_discover') ?? true) ? ('allowed' as const) : ('missing' as const),
     call: voice('mcp_call'),
-    result: voice('mcp_result'),
-    tasks: voice('mcp_tasks'),
+    status: voice('status'),
   };
 }
 
@@ -56,8 +60,7 @@ export function mcpToolPermissions(
     return {
       call: pending(active.call, next.call),
       discover: pending(active.discover, next.discover),
-      result: pending(active.result, next.result),
-      tasks: pending(active.tasks, next.tasks),
+      status: pending(active.status, next.status),
       scope,
       locked: toolSettingsLocked(saved.config),
       ...(busy && { busy }),

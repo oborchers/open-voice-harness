@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Breaking changes: two voice model tools replace nine
+
+The voice model now sees two tools for answering and reading state. The old tools are removed without an alias and without a transition period.
+
+- `answer(id, text, option_id, scope, decline, content_json)` replaces `request_answer`, `ask_answer`, `inbox_answer` and `agent_steer`. The prefix of `id` names the target: `req_` answers an agent question, permission or confirmation (an approval stays its own decision with `option_id` and `scope`), `msg_` answers a back-channel or inbox question, `task_` sends one follow-up to a running task. The field `answer_ref` of `inbox_answer` is gone: reading the question with `status` selects it.
+- `status(id, view, offset, topic, cursor)` replaces `agent_tasks`, `agent_status`, `agent_result`, `mcp_tasks`, `mcp_result` and `inbox_read`. Without `id` it lists open tasks, open MCP tasks, open questions and unread items. With `id` it returns the full state and the result text in pages. `view` selects `unread`, `history`, `notices`, `notice_history` or `acp`.
+- `agent_submit`, `agent_cancel`, `agent_list` and the built-in agents are unchanged. The external MCP tools `agent_status` and `agent_result` for submitting clients are unchanged.
+- A profile with an explicit `profile.tools.enabled` list must name `answer` and `status` instead of the old names. The tool list that Settings saved (`unlock.toml` and the saved working folder settings) is rewritten once on the next start. A profile file that you wrote by hand is not rewritten, change it yourself.
+- The settings API replaces the permission keys `mcp_result` and `mcp_tasks` with `status`, in the grant request and in the MCP permission state. There is no alias.
+- `conversation_updates` no longer returns `answerTool`. Every question is answered with `answer`.
+- A text conversation may use `answer` only for a follow-up to a task. Questions and approvals still need the voice call.
+
 Message delivery now has three stages instead of a chain of proofs: handed off to the model, accepted by the model, interrupted. Playback evidence no longer steers delivery.
 
 - The model's acceptance is the one delivery signal. A provider that acknowledges the append (GPT-Live) accepts on that acknowledgement. A provider without acknowledgements (Gemini) accepts when the adapter sends the context. The inbox marks an entry read at the same moment.
@@ -62,7 +74,7 @@ Four audit findings (DR-1796) are fixed:
 
 - Progress of a finished task no longer reads as current in other conversations. The cross-conversation notice view marks it `superseded`, as the originating conversation already did, and notice items now carry their `taskId`.
 - A conversation can select any text model on a connection that offers model choices. The local model list only recommends models in the menu. Before this change a model the list did not know, such as `gpt-5.1`, was rejected for one conversation although the profile could use it.
-- Settings show `mcp_tasks` and `mcp_result` from the same decision that builds the tool catalog of a call. A read-only tool is allowed on a client connection without a separate grant.
+- Settings show the `status` tool from the same decision that builds the tool catalog of a call. A read-only tool is allowed on a client connection without a separate grant.
 - An automatic title no longer depends on a list of greetings. The title model decides, and an empty answer is a confirmed "no topic yet" that leaves the single attempt open for the next exchange. An unknown outcome still consumes it. A finished title answer is kept when the provider reports no token counts.
 
 ## v0.11.0

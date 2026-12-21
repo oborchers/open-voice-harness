@@ -1,3 +1,4 @@
+import { answerArgs } from '../fixtures/tool-args';
 import { expect, spyOn, test } from 'bun:test';
 import {
   chmodSync,
@@ -745,18 +746,8 @@ test('typed models cannot answer pending requests even during a live call', asyn
           text: '',
           finish: 'tools',
           toolCalls: [
-            {
-              name: 'request_answer',
-              input: {
-                request_id: requestId,
-                outcome: 'answered',
-                option_id: 'allow',
-                scope: null,
-                text: null,
-                content_json: null,
-              },
-            },
-            { name: 'ask_answer', input: { msg_id: messageId, answer: 'Yes' } },
+            { name: 'answer', input: answerArgs(requestId, { option_id: 'allow' }) },
+            { name: 'answer', input: answerArgs(messageId, { text: 'Yes' }) },
           ],
         });
       },
@@ -798,8 +789,7 @@ test('typed models cannot answer pending requests even during a live call', asyn
       });
       const message = await submit(f, 'Read the pending status');
       expect((await f.complete(message.id)).state).toBe('completed');
-      expect(offered).not.toContain('request_answer');
-      expect(offered).not.toContain('ask_answer');
+      expect(offered).toContain('answer');
       expect(outcomes).toMatchObject([{ status: 'unavailable' }, { status: 'unavailable' }]);
       expect(inputs.list().map((input) => input.requestId)).toContain(requestId);
       expect(messages.get(messageId).message.state).not.toBe('answered');

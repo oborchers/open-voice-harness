@@ -1,4 +1,5 @@
 // Disposable runtime controlled by the parent test. SIGKILL deliberately skips close().
+import { answerArgs } from '../fixtures/tool-args';
 import { createInterface } from 'node:readline';
 import { appendFileSync, writeSync } from 'node:fs';
 import { summaryDriver } from './recovery-summary-driver';
@@ -223,10 +224,10 @@ async function command(op: string, args: Record<string, unknown>): Promise<unkno
       completeAgent();
       return null;
     case 'answer':
-      return runtime.tools.invoke('ask_answer', {
-        msg_id: String(args.id),
-        answer: String(args.text),
-      });
+      return runtime.tools.invoke(
+        'answer',
+        answerArgs(String(args.id), { text: String(args.text) }),
+      );
     default:
       throw new Error('Unknown fixture command: ' + op);
   }

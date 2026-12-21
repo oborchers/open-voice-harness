@@ -1,3 +1,4 @@
+import { statusArgs } from '../fixtures/tool-args';
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import { conversationId } from '@ovh/core';
 import { parseId } from '@ovh/core/contracts';
@@ -107,13 +108,20 @@ function fixture() {
       cursor?: InboxReadInput['cursor'],
     ) {
       const topic = view === 'recap' ? null : 'LOCATION';
-      const response = await runtime.tools.invoke('inbox_read', {
-        view,
-        topic,
-        offset,
-        id,
-        ...(cursor !== undefined && { cursor }),
-      });
+      const views = {
+        recap: 'unread',
+        shared_notices: 'notices',
+        notice_history: 'notice_history',
+      };
+      const response = await runtime.tools.invoke(
+        'status',
+        statusArgs(id, {
+          view: id ? null : (views[view as keyof typeof views] ?? view),
+          topic,
+          offset,
+          cursor: cursor ?? null,
+        }),
+      );
       const { result, status } = JSON.parse(response.text) as { result: T; status: string };
       expect(status).toBe('succeeded');
       return result;

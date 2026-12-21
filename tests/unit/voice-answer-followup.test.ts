@@ -75,7 +75,7 @@ test('fake provider receives one correction after an unanswered turn, not an aut
     f.time.advance(1);
     expect(f.injected).toHaveLength(1);
     expect(f.injected[0]?.mode).toBe('spoken');
-    expect(f.injected[0]?.text).toContain('ask_answer');
+    expect(f.injected[0]?.text).toContain('call answer now');
     expect(f.messages.get(question.message.id).message.state).toBe('accepted');
     expect(f.store.calls(f.sessionId)).toEqual([]);
     f.time.advance(10000);
@@ -155,8 +155,8 @@ test('an answer tool attempt cancels the reminder even when its outcome is unkno
     f.ask();
     f.say();
     f.store.recordEvent(f.sessionId, 'tool.requested', {
-      name: 'ask_answer',
-      input: { msg_id: f.messages.list()[0]!.message.id },
+      name: 'answer',
+      input: { id: f.messages.list()[0]!.message.id },
     });
     f.time.advance(5000);
     expect(f.injected).toEqual([]);
@@ -260,8 +260,8 @@ test('answering one question does not remove another question from the reminder'
     const second = f.ask('second');
     f.say();
     f.store.recordEvent(f.sessionId, 'tool.requested', {
-      name: 'ask_answer',
-      input: { msg_id: first.message.id, answer: 'Red' },
+      name: 'answer',
+      input: { id: first.message.id, text: 'Red' },
     });
     f.time.advance(5000);
     expect(f.injected).toHaveLength(1);

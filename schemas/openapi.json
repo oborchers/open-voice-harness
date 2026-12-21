@@ -15955,54 +15955,28 @@
           "task_id"
         ]
       },
-      "AgentSteerInput": {
+      "AnswerInput": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "task_id": {
-            "type": "string"
-          },
-          "prompt": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "task_id",
-          "prompt"
-        ]
-      },
-      "RequestAnswerToolInput": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "request_id": {
-            "type": "string"
-          },
-          "outcome": {
+          "id": {
             "type": "string",
-            "enum": [
-              "answered",
-              "declined"
-            ]
-          },
-          "option_id": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "minLength": 1,
+            "description": "req_ for an agent question, permission or confirmation. msg_ for a back-channel or inbox question. task_ for a follow-up to a running task."
           },
           "text": {
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "The caller's actual words for msg_ or req_, or the follow-up for task_."
           },
-          "content_json": {
+          "option_id": {
             "type": [
               "string",
               "null"
             ],
-            "description": "JSON object matching the pending form schema, or null."
+            "description": "req_ only: the exact option ID the caller chose."
           },
           "scope": {
             "enum": [
@@ -16011,20 +15985,125 @@
               "session",
               null
             ],
-            "description": "Only the scope explicitly chosen by the user after reading the concrete action and target aloud. Missing or null means once.",
+            "description": "req_ approval only: the scope the caller chose after hearing the concrete action and target. Null means once."
+          },
+          "decline": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "req_ only: true declines the request. Null means false."
+          },
+          "content_json": {
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "req_ only: JSON object matching the pending form schema, or null."
           }
         },
         "required": [
-          "request_id",
-          "outcome",
-          "option_id",
+          "id",
           "text",
-          "content_json",
-          "scope"
+          "option_id",
+          "scope",
+          "decline",
+          "content_json"
+        ]
+      },
+      "StatusInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "description": "task_, call_, msg_ or a resultId. Null lists what is open."
+          },
+          "view": {
+            "enum": [
+              "unread",
+              "history",
+              "notices",
+              "notice_history",
+              "acp",
+              null
+            ],
+            "description": "Without id: null lists everything open, unread lists only unread items of other conversations, history, notices and notice_history read the project inbox. With a task id: acp reads the full ACP session stream."
+          },
+          "offset": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Start of the page: list position without id, character position of the text with id. Null starts at zero."
+          },
+          "topic": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 160,
+            "description": "Optional notice topic filter for notices, such as location. Null discovers all notices."
+          },
+          "cursor": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "resultsBefore": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              "questionsBefore": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "time": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  },
+                  "id": {
+                    "type": "string",
+                    "minLength": 30,
+                    "maxLength": 30
+                  }
+                },
+                "required": [
+                  "time",
+                  "id"
+                ]
+              }
+            },
+            "required": [
+              "resultsBefore",
+              "questionsBefore"
+            ],
+            "description": "Pass nextCursor of the previous unread page unchanged for the next page. Null for the first page."
+          }
+        },
+        "required": [
+          "id",
+          "view",
+          "offset",
+          "topic",
+          "cursor"
         ]
       },
       "MessagePriority": {
@@ -16590,24 +16669,6 @@
           "message_id"
         ]
       },
-      "AskAnswerInput": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "msg_id": {
-            "type": "string",
-            "minLength": 1
-          },
-          "answer": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "required": [
-          "msg_id",
-          "answer"
-        ]
-      },
       "MessageDeferInput": {
         "type": "object",
         "additionalProperties": false,
@@ -16699,27 +16760,6 @@
           "server"
         ]
       },
-      "McpTasksInput": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "offset": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "minimum": 0
-          },
-          "call_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "minLength": 1
-          }
-        },
-        "required": []
-      },
       "McpTaskCancelInput": {
         "type": "object",
         "additionalProperties": false,
@@ -16789,23 +16829,6 @@
           "cursor",
           "target",
           "arguments"
-        ]
-      },
-      "McpResultInput": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "result_id": {
-            "type": "string"
-          },
-          "offset": {
-            "type": "integer",
-            "minimum": 0
-          }
-        },
-        "required": [
-          "result_id",
-          "offset"
         ]
       },
       "McpResultPage": {
@@ -18436,24 +18459,6 @@
           "topic"
         ]
       },
-      "InboxAnswerInput": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "answer_ref": {
-            "type": "string",
-            "minLength": 1
-          },
-          "answer": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "required": [
-          "answer_ref",
-          "answer"
-        ]
-      },
       "ConversationUpdatesInput": {
         "type": "object",
         "additionalProperties": false,
@@ -18488,23 +18493,6 @@
           "view",
           "offset",
           "id"
-        ]
-      },
-      "AgentTasksInput": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "offset": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "minimum": 0,
-            "maximum": 9007199254740991
-          }
-        },
-        "required": [
-          "offset"
         ]
       },
       "AgentTaskPage": {
@@ -20376,10 +20364,7 @@
               "mcp_call": {
                 "const": true
               },
-              "mcp_result": {
-                "const": true
-              },
-              "mcp_tasks": {
+              "status": {
                 "const": true
               },
               "web_fetch": {
@@ -22745,15 +22730,7 @@
               "unavailable"
             ]
           },
-          "result": {
-            "enum": [
-              "allowed",
-              "missing",
-              "pending",
-              "unavailable"
-            ]
-          },
-          "tasks": {
+          "status": {
             "enum": [
               "allowed",
               "missing",
@@ -22777,8 +22754,7 @@
         "required": [
           "discover",
           "call",
-          "result",
-          "tasks",
+          "status",
           "scope",
           "locked"
         ]

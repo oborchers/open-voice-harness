@@ -63,9 +63,9 @@ type Inspected = NonNullable<ReturnType<AgentSettingsRuntime['agents']['inspect'
 
 function availableActions(target: Inspected, has: (tool: string) => boolean) {
   const { capabilities, workingFolder } = target;
-  const answers = has('request_answer');
+  const answers = has('answer');
   const actions: AgentSettingsTarget['actions'] = [];
-  if (capabilities.steer && has('agent_steer')) actions.push('follow-up');
+  if (capabilities.steer && answers) actions.push('follow-up');
   if (capabilities.inputRequests && answers) actions.push('questions');
   if (capabilities.permissions && answers) actions.push('permissions');
   if (capabilities.cancel && has('agent_cancel') && answers) actions.push('cancel');

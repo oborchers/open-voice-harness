@@ -62,7 +62,7 @@ const profile = (await Bun.file('examples/german/profile.toml').text())
   .replace('transport = "webrtc"', 'transport = "websocket"')
   .replace(
     'backend_prompt = "',
-    'backend_prompt = "Nutze für Dateiaufträge ausschließlich agent_submit mit agent claude. Der Auftrag betrifft probe.txt. Frage nach dem Ergebnis mit agent_result und fasse es vorlesbar zusammen. ',
+    'backend_prompt = "Nutze für Dateiaufträge ausschließlich agent_submit mit agent claude. Der Auftrag betrifft probe.txt. Frage nach dem Ergebnis mit status und fasse es vorlesbar zusammen. ',
   );
 writeFileSync(
   join(home, 'config.toml'),
