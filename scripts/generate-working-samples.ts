@@ -17,9 +17,7 @@ function preview(tone: Stereo): Stereo {
     tone.forEach((channel, index) =>
       audio[index]!.set(channel.subarray(0, Math.max(0, frames - start)), start),
     );
-    const gap = workingGapMs(elapsed);
-    if (gap === undefined) break;
-    elapsed += gap;
+    elapsed += workingGapMs(elapsed);
   }
   return audio;
 }

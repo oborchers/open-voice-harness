@@ -40,12 +40,13 @@ export class ToolCallQueries {
       )
       .get(id);
   }
-  /** A voice call that waits for the caller's approval or answer. */
-  hasWaitingCalls(id: SessionId): boolean {
+  /** A voice call that runs while the model waits for it, so not one moved to the background. */
+  hasRunningVoiceCalls(id: SessionId): boolean {
     return !!this.db
       .query(
-        `SELECT 1 FROM records INDEXED BY records_unfinished_calls WHERE session_id=? AND ${unfinishedCalls}
-           AND state='waiting_input' AND json_extract(value,'$.data.scope') LIKE 'live:%' LIMIT 1`,
+        `SELECT 1 FROM records INDEXED BY records_live_calls WHERE session_id=? AND ${liveCalls}
+           AND state='running' AND json_extract(value,'$.data.scope') LIKE 'live:%'
+           AND json_extract(value,'$.data.deferred') IS NULL LIMIT 1`,
       )
       .get(id);
   }

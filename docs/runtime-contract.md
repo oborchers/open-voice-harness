@@ -840,37 +840,47 @@ inference uses one WASM thread. `/ASSET-LICENSES.txt` supplies their notices.
 
 ### Working tone
 
-During a call, a quiet tone says that work is running. The server sends
-`{"type":"work","active":true}` on the audio channel while the call's conversation
-has one of the following:
+The working tone answers one question during a call: is the model still working
+on what you said? A tone means yes. Lasting silence means it is your turn.
 
-- a tool or Model Context Protocol (MCP) call of this voice call in state `running`
-- an agent task in state `running`
-- a remote MCP task that is being dispatched or worked on
-- delegated backend work of the Live model, unless a voice call waits for the caller
+The server sends `{"type":"work","active":true}` on the audio channel while one of
+these is true for the call:
 
-Queued, accepted, starting, unknown and input-waiting work does not count, and
-neither does work of another conversation. A repeated `active: true` means that
-new work joined. `active: false` ends the tone. A browser that reconnects
+- a tool or Model Context Protocol (MCP) call of this voice call is in state
+  `running` and the model waits for it
+- the delegated model behind the voice model thinks between those calls
+
+`active: false` ends it. A call that ends, fails, is cancelled, waits for
+approval or an answer or has an unknown outcome does not count. Neither does work
+that continues after the model has answered: agent tasks, remote MCP tasks and
+calls moved to the background after `profile.tools.live_wait_ms`. A delegation
+that reports no step for 90 seconds counts as hung. A browser that reconnects
 receives the state again. The message costs no model request.
 
-The browser plays the `working` sound once, waits and repeats it:
+The browser plays the `working` sound, waits and repeats it:
 
-| Time since work started or new work joined | Gap between tones |
-| ------------------------------------------ | ----------------- |
-| First tone                                 | after 2 s         |
-| Up to 20 s                                 | 5 s               |
-| 20 s to 60 s                               | 10 s              |
-| 60 s to 3 min                              | 20 s              |
-| After 3 min                                | silent            |
+| Time since the wait began | Gap between tones |
+| ------------------------- | ----------------- |
+| First tone                | after 2 s         |
+| Up to 20 s                | 5 s               |
+| 20 s to 60 s              | 10 s              |
+| After 60 s                | 20 s              |
 
-Several pieces of work share one tone. New work starts the short gaps again but
-never postpones a tone that is already due. The tone stays silent while the
-caller or the voice speaks, with sound off, in standby, while the connection is
-lost or recovering and after hang-up. Speech, sound off, a lost connection,
-hang-up and the end of the work cut a sounding tone with a 25 ms fade. After
-speech the browser waits 2 s again. Failures and questions need no tone of their
-own, because the voice announces them.
+The tone does not end while the work runs. Delegation, thinking and several
+calls are one wait: a pause of up to 3 seconds between them neither starts the
+first delay again nor resets the gaps, and nothing sounds during the pause.
+
+The tone stays silent while the caller or the voice speaks, with sound off, in
+standby, while the connection is lost or recovering and after hang-up. After
+speech, such as a short interim sentence, it waits for 2 seconds of silence and
+continues on the gaps it had reached. Speech, sound off, a lost connection,
+hang-up and the end of the work cut a sounding tone with a 25 ms fade. Failures
+and questions need no tone of their own, because the voice announces them.
+
+The switch "Working sound" in the model panel and the same row in Settings under
+Sounds save one setting. Unlike the other sounds, a change applies to the
+running call at once. Calls therefore load the working sound even while it is
+off.
 
 The tone plays through the same Web Audio context as the other call sounds. On
 iPhone, a second media element could pause the remote voice or change the audio
@@ -913,7 +923,7 @@ lost = ""
 | `restored` | Reconnection succeeds          |
 | `standby`  | Standby or silence timeout     |
 | `wake`     | Return from standby            |
-| `working`  | Work runs during a call        |
+| `working`  | The model works on a request   |
 
 Relative file paths resolve from the global OVH directory (`~/.ovh` by default),
 so the example reads `~/.ovh/earcons/my-connect.wav`. `~/` expands to the user's
@@ -3895,7 +3905,8 @@ sound overrides, including the global switch override.
 An empty sound-settings object restores profile defaults. Saving sound settings
 preserves Live overrides, and saving Live settings preserves sound overrides.
 Both groups use the same atomic server-side settings file. Sound changes apply
-at the next call boundary and survive restart. The effective configuration marks
+at the next call boundary, except the [working tone](#working-tone), and survive
+restart. The effective configuration marks
 overridden `profile.earcons` and `profile.earcon_assets` fields as
 `browser-settings`.
 

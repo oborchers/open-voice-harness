@@ -34,14 +34,6 @@ export class TaskQueries {
       )
       .get(id);
   }
-  runningTaskIds(id: SessionId): string[] {
-    const rows = this.db
-      .query(
-        `SELECT id FROM records INDEXED BY records_working_tasks WHERE session_id=? AND ${workingTasks} AND state='running'`,
-      )
-      .all(id) as { id: string }[];
-    return rows.map((row) => row.id);
-  }
   pendingNotices(id: SessionId): Snapshot['tasks'] {
     return this.records.matchRecords(id, taskNotices, [], 'records_task_notices');
   }

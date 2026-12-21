@@ -9,16 +9,16 @@ improvement. The owner listening test remains the acoustic acceptance step.
 
 An offline SQLite backup, analysed with `ovh report`, contains these observations:
 
-| Observation | Result |
-| --- | --- |
-| First energy after peer creation | 6553 ms |
-| First detected speech end to received output | 565 ms |
-| ICE connected | 1980.6 ms |
-| Concealment peak | 18.01% in one interval, then 8.82% |
-| Actual buffer before the spike | approximately 122 ms |
-| Actual buffer peak / last interval | 412.69 / 382.5 ms |
-| Selected candidate-pair RTT | approximately 130 ms, peak 401 ms |
-| Negotiation | Opus, in-band FEC and transport-cc, no RED |
+| Observation                                  | Result                                     |
+| -------------------------------------------- | ------------------------------------------ |
+| First energy after peer creation             | 6553 ms                                    |
+| First detected speech end to received output | 565 ms                                     |
+| ICE connected                                | 1980.6 ms                                  |
+| Concealment peak                             | 18.01% in one interval, then 8.82%         |
+| Actual buffer before the spike               | approximately 122 ms                       |
+| Actual buffer peak / last interval           | 412.69 / 382.5 ms                          |
+| Selected candidate-pair RTT                  | approximately 130 ms, peak 401 ms          |
+| Negotiation                                  | Opus, in-band FEC and transport-cc, no RED |
 
 The 6553 ms includes setup, user silence and the first question. There was no
 startup greeting in the observed event sequence. Comparing peer lifetime with a
@@ -47,9 +47,9 @@ A free Chromium local-peer probe with steady synthetic audio changed the target
 from 400 to 100 ms. Each phase lasted six seconds. Interval means were:
 
 | Requested | Actual delay | Measured target | Network minimum |
-| --- | --- | --- | --- |
-| 400 ms | 227.14 ms | 400 ms | 27.54 ms |
-| 100 ms | 218.60 ms | 100 ms | 22.99 ms |
+| --------- | ------------ | --------------- | --------------- |
+| 400 ms    | 227.14 ms    | 400 ms          | 27.54 ms        |
+| 100 ms    | 218.60 ms    | 100 ms          | 22.99 ms        |
 
 Both phases had zero packet loss and concealed samples. These observations prove
 target adjustment and its limited effect on immediate playout. They do not prove
@@ -114,17 +114,17 @@ class. The provider confirmed `session.closed`, reason `close_requested`, with
 USD 0.05 per active minute. Backend charges and an invoice are not included.
 The browser peer, tracks, context and tab were closed.
 
-| Second probe observation | Result |
-| --- | --- |
-| Statistics controls | 12 |
-| Requested receiver target | 100 ms throughout |
-| Actual interval buffer delay | 97.84 to 346 ms |
-| Measured interval target | 100 to 430.4 ms |
-| Selected candidate-pair RTT | 129 to 455 ms |
-| Late concealment intervals | 15.84% and 14.71% |
-| Packet loss in those intervals | 0% |
-| ICE connected | 1366.2 ms |
-| Negotiated RED | no |
+| Second probe observation                     | Result            |
+| -------------------------------------------- | ----------------- |
+| Statistics controls                          | 12                |
+| Requested receiver target                    | 100 ms throughout |
+| Actual interval buffer delay                 | 97.84 to 346 ms   |
+| Measured interval target                     | 100 to 430.4 ms   |
+| Selected candidate-pair RTT                  | 129 to 455 ms     |
+| Late concealment intervals                   | 15.84% and 14.71% |
+| Packet loss in those intervals               | 0%                |
+| ICE connected                                | 1366.2 ms         |
+| Negotiated RED                               | no                |
 | Confirmed active usage / estimated live cost | 15 s / USD 0.0125 |
 
 Concealment without reported packet loss is an observation, not a diagnosis.

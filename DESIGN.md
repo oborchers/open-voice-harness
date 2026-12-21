@@ -24,6 +24,7 @@ Rules for the web interface (`apps/web`). Load this file before changing UI text
 One settings icon (sliders) sits in the same place on every screen: the start page, a conversation and a call. A small mark on it shows what the next input uses: waves for the call, "T" for text. One tap opens one panel.
 
 - The panel has a **Call** section (voice model, thinking) and a **Text** section (text model, thinking). The section that the next input uses is open. The other is one line with its current choice and opens on a tap. A section whose own list failed stays open.
+- The Call section has one switch "Working sound". It is the same saved setting as in Settings > Sounds, and a running call follows it at once.
 - The scope of a section is one short line: "Applies to the next call", "Applies to the next answer", "Applies to the next message".
 - A model is shown by its list label ("GPT-6 Luna"). Its ID appears only while the list cannot name it.
 - The panel opens in its final size and place. Loading adds no line and moves nothing: fields keep the current value and dim, and a value that is not known yet shows a placeholder bar (`Skeleton`) in the place of the value. "Loading models…" is read aloud only.

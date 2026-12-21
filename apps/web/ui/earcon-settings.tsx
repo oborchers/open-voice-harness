@@ -6,6 +6,7 @@ import type { Api } from '../platform/api';
 import type { BrowserEnv } from '../platform/browser';
 import { Button } from './button';
 import { cn } from './cn';
+import { soundChanges } from './earcon-choices';
 import { SettingSelect } from './setting-select';
 import { SettingsFooter, useSaveStatus } from './settings-status';
 import { useSoundPreview } from './sound-preview';
@@ -18,7 +19,7 @@ const labels: Record<string, string> = {
   restored: 'Connection restored',
   standby: 'Standby',
   wake: 'Wake',
-  working: 'Background work',
+  working: 'Working sound',
 };
 function Tone({
   name,
@@ -75,22 +76,6 @@ function Tone({
       )}
     </div>
   );
-}
-function soundChanges(
-  value: EarconSettingsInput,
-  defaults: EarconSettingsInput,
-): EarconSettingsInput {
-  const assets = Object.fromEntries(
-    Object.entries(value.assets ?? {}).filter(
-      ([name, choice]) => choice !== 'profile' && choice !== defaults.assets?.[name],
-    ),
-  );
-  return {
-    ...(value.enabled !== undefined && value.enabled !== defaults.enabled
-      ? { enabled: value.enabled }
-      : {}),
-    ...(Object.keys(assets).length ? { assets } : {}),
-  };
 }
 function SoundRows({
   settings,

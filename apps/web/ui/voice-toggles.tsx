@@ -15,7 +15,7 @@ const labels: Record<(typeof keys)[number], { label: string; detail: string }> =
   },
 };
 
-function ToggleRow({
+export function ToggleRow({
   label,
   detail,
   checked,

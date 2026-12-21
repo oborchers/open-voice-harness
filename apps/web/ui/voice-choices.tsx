@@ -3,6 +3,7 @@ import { adapterChange, findAdapter } from './adapter-change';
 import { PanelField } from './panel-field';
 import { SettingSelect } from './setting-select';
 import { callScope } from './reasoning-picker';
+import { ToggleRow } from './voice-toggles';
 import {
   eagernessChoices,
   providerDefault,
@@ -47,6 +48,28 @@ function inherited(value: unknown, voices: readonly VoiceOption[] = []) {
 export function hasVoiceChoices(preferences: LivePreferences) {
   const { voice, eagerness } = voiceFields(preferences);
   return voice !== undefined || eagerness !== undefined;
+}
+
+/** Saved as the sound setting itself, so it applies at once. */
+export function WorkingSoundToggle({ preferences }: { preferences: LivePreferences }) {
+  const { workingSound } = preferences;
+  if (!workingSound) return null;
+  return (
+    <div role="group" aria-label="Call sounds">
+      <ToggleRow
+        label="Working sound"
+        detail="A quiet tone while work runs. A running call follows at once."
+        checked={workingSound.checked}
+        disabled={workingSound.disabled}
+        change={workingSound.change}
+      />
+      {workingSound.error && (
+        <p role="alert" className="text-xs text-bad">
+          {workingSound.error}
+        </p>
+      )}
+    </div>
+  );
 }
 
 /**

@@ -56,15 +56,15 @@ the current request without waiting. There is no disk spool or retry.
 
 Limits per process:
 
-| Resource | Bound |
-| --- | --- |
-| Requests across traces, logs and metrics | 1 |
-| Queued records | 256 |
-| Queued encoded record bytes | 256 KiB |
-| Batch | 32 records, at most 32 KiB including envelope |
-| Response read | 4 KiB |
-| Request including credential resolution | 2 seconds |
-| Remembered operation correlations | 256 |
+| Resource                                 | Bound                                         |
+| ---------------------------------------- | --------------------------------------------- |
+| Requests across traces, logs and metrics | 1                                             |
+| Queued records                           | 256                                           |
+| Queued encoded record bytes              | 256 KiB                                       |
+| Batch                                    | 32 records, at most 32 KiB including envelope |
+| Response read                            | 4 KiB                                         |
+| Request including credential resolution  | 2 seconds                                     |
+| Remembered operation correlations        | 256                                           |
 
 Queue overflow, oversize records, failed batches, partial rejection and lost
 unfinished correlations are counted locally. `OVH telemetry losses` in the

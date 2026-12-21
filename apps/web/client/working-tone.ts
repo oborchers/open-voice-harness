@@ -1,14 +1,23 @@
 import type { Scheduler } from '@ovh/core/contracts';
-import { workingDelayMs, workingGapMs } from '../audio/working-schedule';
+import { workingChainGapMs, workingDelayMs, workingGapMs } from '../audio/working-schedule';
 
-/** Times the quiet tone while work runs. Speech of either side always comes first. */
+interface Chain {
+  /** The start of the gaps. */
+  since: number;
+  /** Since when nobody has spoken. The first delay counts from here. */
+  open: number;
+  lastTone?: number;
+  endedAt?: number;
+}
+
+/**
+ * Times the quiet tone while work runs. A chain of model steps and tool calls is one wait.
+ * Speech of either side always comes first.
+ */
 export class WorkingTone {
-  private working = false;
-  private since = 0;
-  private lastTone: number | undefined;
+  private chain: Chain | undefined;
   private userSpeaking = false;
   private modelSpeaking = false;
-  private due = 0;
   private cancel: (() => void) | undefined;
   private silence: (() => void) | undefined;
 
@@ -21,40 +30,48 @@ export class WorkingTone {
     },
   ) {}
 
-  /** The server's view. A repeated `true` means new work joined, so the gaps start small again. */
+  /** The server's view of whether work runs right now. */
   work(active: boolean): void {
-    if (!active) return this.end();
-    if (!this.working) this.lastTone = undefined;
-    this.working = true;
-    this.since = this.options.now();
-    this.schedule();
+    if (!active) return this.pause();
+    const now = this.options.now();
+    const ended = this.chain?.endedAt;
+    if (!this.chain || (ended !== undefined && now - ended > workingChainGapMs))
+      this.chain = { since: now, open: now };
+    delete this.chain.endedAt;
+    if (!this.cancel) this.schedule();
   }
 
   user(speaking: boolean): void {
     this.userSpeaking = speaking;
-    this.gate();
+    // A request after the work has ended is a new wait, however soon it follows.
+    if (speaking && this.chain?.endedAt !== undefined) this.chain = undefined;
+    this.gate(speaking);
   }
 
   model(speaking: boolean): void {
+    const spoke = this.modelSpeaking;
     this.modelSpeaking = speaking;
-    this.gate();
+    if (spoke !== speaking) this.gate(speaking);
   }
 
-  /** The work ended, or the client lost sight of it. */
-  end(): void {
-    this.working = false;
+  /** A new, finished or lost call keeps nothing of the last one. */
+  reset(): void {
+    this.userSpeaking = this.modelSpeaking = false;
+    this.chain = undefined;
     this.quiet();
   }
 
-  /** A new or finished call keeps nothing of the last one. */
-  reset(): void {
-    this.userSpeaking = this.modelSpeaking = false;
-    this.end();
+  private pause(): void {
+    if (this.chain) this.chain.endedAt ??= this.options.now();
+    this.quiet();
   }
 
-  private gate(): void {
-    if (this.userSpeaking || this.modelSpeaking) this.quiet();
-    else if (!this.cancel) this.schedule();
+  private gate(speaking: boolean): void {
+    if (speaking) return this.quiet();
+    if (this.userSpeaking || this.modelSpeaking) return;
+    if (this.chain) this.chain.open = this.options.now();
+    this.quiet();
+    this.schedule();
   }
 
   private quiet(): void {
@@ -65,27 +82,22 @@ export class WorkingTone {
   }
 
   private schedule(): void {
-    if (!this.working || this.userSpeaking || this.modelSpeaking) return;
+    const chain = this.chain;
+    if (!chain || chain.endedAt !== undefined || this.userSpeaking || this.modelSpeaking) return;
     const now = this.options.now();
-    const gap = workingGapMs(now - this.since);
-    if (gap === undefined) return;
-    const earliest = this.lastTone === undefined ? now : this.lastTone + gap;
-    const due = Math.max(now + workingDelayMs, earliest);
-    // New work never postpones a tone that is already due, or quick calls would starve it.
-    if (this.cancel && this.due <= due) return;
-    this.cancel?.();
-    this.due = due;
-    this.cancel = this.options.scheduler.after(due - now, () => this.tone());
+    const gap = workingGapMs(now - chain.since);
+    const spaced = chain.lastTone === undefined ? now : chain.lastTone + gap;
+    const due = Math.max(now, chain.open + workingDelayMs, spaced);
+    this.cancel = this.options.scheduler.after(due - now, () => this.tone(chain));
   }
 
-  private tone(): void {
+  private tone(chain: Chain): void {
     this.cancel = undefined;
     const now = this.options.now();
-    if (workingGapMs(now - this.since) === undefined) return;
     if (this.options.ready()) {
-      this.lastTone = now;
+      chain.lastTone = now;
       this.silence = this.options.play();
-    }
+    } else chain.open = now;
     this.schedule();
   }
 }

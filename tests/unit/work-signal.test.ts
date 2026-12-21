@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { parseId } from '@ovh/core/contracts';
 import type { Call, RemoteMcpTask, SessionId, Task } from '@ovh/core/contracts';
+import { delegationHangMs } from '../../packages/server/src/ingress/work-signal';
 import { fixture } from './relay-fixture';
 
 type Fixture = ReturnType<typeof fixture>;
@@ -27,18 +28,24 @@ function task(f: Fixture, state: Task['state'], n = 1, session: SessionId = f.st
     data: { agent: 'worker', title: 'Pending work' },
   };
 }
-function call(f: Fixture, state: Call['state'], remote?: RemoteMcpTask['state']): Call {
+function call(
+  f: Fixture,
+  state: Call['state'],
+  extra: { remote?: RemoteMcpTask['state']; deferred?: true; scope?: string } = {},
+): Call {
+  const { remote, deferred, scope = 'live:test' } = extra;
   return {
     id: parseId('call', 'call_00000000000000000000000001'),
     sessionId: f.state().id,
     state,
     data: {
-      scope: 'live:test',
+      scope,
       providerCallId: 'once',
       providerGen: 1,
       name: 'mcp_call',
       input: {},
       startedAt: f.time.clock.now(),
+      ...(deferred ? { deferred } : {}),
       ...(remote
         ? {
             remoteTask: {
@@ -56,68 +63,63 @@ function call(f: Fixture, state: Call['state'], remote?: RemoteMcpTask['state'])
   };
 }
 
-test('a running tool call of the call reports work until its outcome', async () => {
+test('a running tool call of this voice call reports work until its outcome', async () => {
   const f = connected();
   f.store.putRecord(call(f, 'running'));
   await settle();
   expect(f.signals()).toEqual([true]);
-  f.store.putRecord(call(f, 'failed'));
+  f.store.putRecord(call(f, 'succeeded'));
   await settle();
   expect(f.signals()).toEqual([true, false]);
   f.done();
 });
 
-test.each(['queued', 'accepted', 'starting', 'waiting_input', 'unknown'] as const)(
-  'a %s task is not reported as running work',
+test.each(['failed', 'cancelled', 'waiting_input', 'unknown'] as const)(
+  'a tool call that becomes %s ends the work at once',
   async (state) => {
     const f = connected();
-    f.store.putRecord(task(f, state));
-    f.store.putRecord(call(f, 'waiting_input'));
+    f.store.putRecord(call(f, 'running'));
     await settle();
-    expect(f.signals()).toEqual([]);
+    f.store.putRecord(call(f, state));
+    await settle();
+    expect(f.signals()).toEqual([true, false]);
     f.done();
   },
 );
 
-test('two parallel tasks stay one piece of work and a question ends it', async () => {
+test.each([
+  ['a detached call', { deferred: true as const }, 'running' as const],
+  ['a remote MCP task', { remote: 'working' as const }, 'succeeded' as const],
+  ['a tool call of an agent task', { scope: 'agent:test' }, 'running' as const],
+])('%s runs in the background and makes no signal', async (_, extra, state) => {
   const f = connected();
-  f.store.putRecord(task(f, 'running', 1));
+  f.store.putRecord(call(f, state, extra));
   await settle();
-  f.store.putRecord(task(f, 'running', 2));
+  expect(f.signals()).toEqual([]);
+  f.done();
+});
+
+test('a running agent task alone makes no signal', async () => {
+  const f = connected();
+  f.store.putRecord(task(f, 'running'));
   await settle();
-  expect(f.signals()).toEqual([true, true]);
-  f.store.putRecord(task(f, 'waiting_input', 1));
-  await settle();
-  expect(f.signals()).toEqual([true, true]);
-  f.store.putRecord(task(f, 'waiting_input', 2));
-  await settle();
-  expect(f.signals()).toEqual([true, true, false]);
+  expect(f.signals()).toEqual([]);
   f.done();
 });
 
 test('work of another conversation makes no signal in this call', async () => {
   const f = connected();
   const other = f.store.resume('/other').id;
-  f.store.putRecord(task(f, 'running', 1, other));
+  f.store.putRecord({ ...call(f, 'running'), sessionId: other });
   await settle();
   expect(f.signals()).toEqual([]);
   f.done();
 });
 
-test('a remote MCP task counts while the server works on it, not while it asks', async () => {
-  const f = connected();
-  f.store.putRecord(call(f, 'succeeded', 'working'));
-  await settle();
-  f.store.putRecord(call(f, 'succeeded', 'input_required'));
-  await settle();
-  expect(f.signals()).toEqual([true, false]);
-  f.done();
-});
-
-test('a returning browser learns about work that still runs', async () => {
+test('a returning browser learns about a call that still runs', async () => {
   const f = connected();
   const token = f.browser.controls()[0]!.resumeToken;
-  f.store.putRecord(task(f, 'running'));
+  f.store.putRecord(call(f, 'running'));
   await settle();
   f.relay.detach(f.browser.link);
   const again = f.client();
@@ -134,17 +136,73 @@ function delegating(toolMode?: 'client') {
     Object.defineProperty(f.live, 'capabilities', {
       value: { ...f.live.capabilities, toolMode },
     });
-  return { ...connected(f), backend };
+  const connectedCall = connected(f);
+  const step = async (working: boolean) => {
+    backend.working = working;
+    f.emit({
+      type: 'providerEvent',
+      providerGen: 1,
+      eventType: working ? 'response.created' : 'response.failed',
+      delegationId: 'delegation',
+    });
+    await settle();
+  };
+  return { ...connectedCall, backend, step };
 }
 
-test('delegated backend work counts unless a voice call waits for the caller', async () => {
+test('delegated thinking counts until the delegation ends or fails', async () => {
   const f = delegating();
-  f.backend.working = true;
-  f.emit({ type: 'providerEvent', providerGen: 1, eventType: 'response.created' });
-  await settle();
+  await f.step(true);
   expect(f.signals()).toEqual([true]);
-  f.store.putRecord(call(f, 'waiting_input'));
+  await f.step(false);
+  expect(f.signals()).toEqual([true, false]);
+  f.done();
+});
+
+test('a delegation that shows no step for too long counts as hung', async () => {
+  const f = delegating();
+  await f.step(true);
+  f.time.advance(delegationHangMs - 1);
+  expect(f.signals()).toEqual([true]);
+  f.time.advance(1);
+  expect(f.signals()).toEqual([true, false]);
+  await f.step(true);
+  expect(f.signals()).toEqual([true, false, true]);
+  f.done();
+});
+
+test('every step of a delegation starts its hang limit again', async () => {
+  const f = delegating();
+  for (let step = 0; step < 4; step++) {
+    await f.step(true);
+    f.time.advance(delegationHangMs - 1000);
+  }
+  expect(f.signals()).toEqual([true]);
+  f.done();
+});
+
+test('the working sound setting applies to the running call', async () => {
+  const listeners = new Set<() => void>();
+  const setting = { on: false };
+  const f = connected(
+    fixture(undefined, undefined, undefined, undefined, {
+      enabled: () => setting.on,
+      subscribe(listener) {
+        listeners.add(listener);
+        return () => void listeners.delete(listener);
+      },
+    }),
+  );
+  const change = async (on: boolean) => {
+    setting.on = on;
+    for (const listener of listeners) listener();
+    await settle();
+  };
+  f.store.putRecord(call(f, 'running'));
   await settle();
+  expect(f.signals()).toEqual([]);
+  await change(true);
+  await change(false);
   expect(f.signals()).toEqual([true, false]);
   f.done();
 });

@@ -136,13 +136,34 @@ function soundPreferences(
   overrides: () => EarconSettingsInput,
   save: (value: EarconSettingsInput) => void,
 ) {
+  const listeners = new Set<() => void>();
+  const get = () => sounds.get(config, overrides());
+  const working = {
+    enabled() {
+      const { values } = get();
+      return values.enabled !== false && values.assets?.['working'] !== 'off';
+    },
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+  };
+  /** A call also loads a switched-off working sound, so it can be turned on while it runs. */
+  const callAssets = (): Record<string, string> => {
+    const { previews, profilePreviews, stockPreviews } = get();
+    const path = previews['working'] || profilePreviews['working'] || stockPreviews['working']!;
+    return { ...previews, working: path };
+  };
   return {
-    get: () => sounds.get(config, overrides()),
+    get,
     set(value: EarconSettingsInput) {
       sounds.validate(value);
       save(value);
-      return sounds.get(config, overrides());
+      for (const listener of listeners) listener();
+      return get();
     },
+    /** Unlike the other sounds, the working tone follows its setting during a running call. */
+    callPorts: { earconAssets: callAssets, workingSound: working },
   };
 }
 

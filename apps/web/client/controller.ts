@@ -105,7 +105,7 @@ export class VoiceClient implements ClientContext {
         lost: () => {
           if (token !== this.token) return;
           this.socketReady = false;
-          this.working.end();
+          this.working.reset();
           this.output(false);
           this.device?.rtcProviderReady?.(false);
           this.providerReady = false;

@@ -30,15 +30,16 @@ test('a quick call stays silent and leaves no timer', () => {
   expect(f.time.pending).toBe(0);
 });
 
-test('long work thins out and ends after three minutes', () => {
+test('long work thins out to one tone in 20 seconds and never falls silent while it runs', () => {
   const f = fixture();
   f.tone.work(true);
   f.time.advance(600_000);
-  expect(f.plays).toEqual([2, 7, 12, 17, 22, 32, 42, 52, 62, 82, 102, 122, 142, 162]);
-  expect(f.time.pending).toBe(0);
+  expect(f.plays.slice(0, 11)).toEqual([2, 7, 12, 17, 22, 32, 42, 52, 62, 82, 102]);
+  expect(f.plays.at(-1)).toBe(582);
+  expect(f.time.pending).toBe(1);
 });
 
-test('parallel work makes one tone and quick follow-ups cannot postpone a due one', () => {
+test('parallel work and quick follow-ups make one tone on one schedule', () => {
   const f = fixture();
   for (let second = 0; second < 8; second++) {
     f.tone.work(true);
@@ -48,13 +49,77 @@ test('parallel work makes one tone and quick follow-ups cannot postpone a due on
   expect(f.time.pending).toBe(1);
 });
 
-test('work that joins late brings the tone back after the normal delay', () => {
+test('a chain of model steps and short tool calls after an announcement is one wait', () => {
+  const f = fixture();
+  // "Let me check": the delegation starts while the voice still speaks.
+  f.tone.model(true);
+  f.tone.work(true);
+  f.time.advance(3000);
+  f.tone.model(false);
+  // Thirty silent seconds: six short tool calls with thinking between them.
+  for (let step = 0; step < 6; step++) {
+    f.time.advance(3000);
+    f.tone.work(false);
+    f.time.advance(800);
+    f.tone.work(true);
+    f.time.advance(1200);
+  }
+  // Two seconds after the announcement, then on the normal gaps.
+  expect(f.plays).toEqual([5, 10, 15, 20, 30]);
+  // The answer.
+  f.tone.work(false);
+  f.tone.model(true);
+  f.time.advance(10_000);
+  expect(f.plays).toEqual([5, 10, 15, 20, 30]);
+  expect(f.time.pending).toBe(0);
+});
+
+test('a gap in the chain neither restarts the delay nor sounds while nothing runs', () => {
   const f = fixture();
   f.tone.work(true);
-  f.time.advance(300_000);
+  f.time.advance(1500);
+  f.tone.work(false);
+  f.time.advance(1000);
+  expect(f.plays).toEqual([]);
+  f.tone.work(true);
+  f.time.advance(0);
+  expect(f.plays).toEqual([2.5]);
+});
+
+test('a longer pause ends the chain, so the next work waits and starts small again', () => {
+  const f = fixture();
+  f.tone.work(true);
+  f.time.advance(100_000);
+  f.tone.work(false);
+  f.time.advance(3001);
   f.tone.work(true);
   f.time.advance(7000);
-  expect(f.plays.slice(-2)).toEqual([302, 307]);
+  expect(f.plays.slice(-2)).toEqual([105.001, 110.001]);
+});
+
+test('a short sentence of the voice only pauses: the delay again, the gaps go on', () => {
+  const f = fixture();
+  f.tone.work(true);
+  f.time.advance(25_000);
+  f.tone.model(true);
+  f.time.advance(1500);
+  f.tone.model(false);
+  f.time.advance(15_000);
+  // After 22 s the gap is 10 s. It does not start again at 5 s.
+  expect(f.plays.slice(4)).toEqual([22, 32]);
+});
+
+test('a request after the work has ended is a new wait, however soon it follows', () => {
+  const f = fixture();
+  f.tone.work(true);
+  f.time.advance(100_000);
+  f.tone.work(false);
+  f.tone.user(true);
+  f.time.advance(1000);
+  f.tone.work(true);
+  f.tone.user(false);
+  f.time.advance(7000);
+  expect(f.plays.slice(-2)).toEqual([103, 108]);
 });
 
 test('a result cuts the sounding tone at once and ends the series', () => {
@@ -98,7 +163,7 @@ test('short speech does not bring the next tone closer than the current gap', ()
   expect(f.plays).toEqual([2, 7]);
 });
 
-test('standby and a lost connection keep it silent until the call listens again', () => {
+test('standby keeps it silent until the call listens again', () => {
   const f = fixture();
   f.state.ready = false;
   f.tone.work(true);

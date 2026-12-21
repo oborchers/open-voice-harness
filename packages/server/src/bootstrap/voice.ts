@@ -78,6 +78,7 @@ export function voiceRelay(
     timers?: Scheduler | undefined;
     spend?: LiveSpend | undefined;
     earconAssets?: RuntimeConfig['profile']['earcon_assets'];
+    workingSound?: RelayOptions['workingSound'];
   },
 ) {
   const { resolved } = tools;
@@ -92,6 +93,7 @@ export function voiceRelay(
     lease: new LastClient(),
     profile: config.profile,
     earconAssets: tools.earconAssets,
+    workingSound: tools.workingSound,
     scheduler: tools.timers ?? scheduler,
     spend: tools.spend,
     hearingCapture: tools.hearingCapture,

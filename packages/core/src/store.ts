@@ -216,17 +216,6 @@ export class Store {
   hasWorkingTasks(id: SessionId): boolean {
     return this.taskQueries.hasWorkingTasks(id);
   }
-  /** Work of this conversation that runs now. Queued, unknown and waiting work is left out. */
-  runningWork(id: SessionId): { ids: string[]; waitingForInput: boolean } {
-    return {
-      ids: [
-        ...this.toolCallQueries.activeTools(id).map((call) => call.id),
-        ...this.taskQueries.runningTaskIds(id),
-        ...this.remoteMcp.runningIds(id),
-      ],
-      waitingForInput: this.toolCallQueries.hasWaitingCalls(id),
-    };
-  }
   pendingDelivery(id: SessionId): Attempt[] {
     return this.messageQueries.pendingDelivery(id);
   }

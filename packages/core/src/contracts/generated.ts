@@ -2971,7 +2971,7 @@ export interface ContextReading {
   limit: number;
 }
 /**
- * Whether tool calls, delegated work or running tasks of the call's conversation run right now. Queued, unknown and input-waiting work does not count. A repeated active message means new work joined.
+ * Whether the caller is waiting for the model right now: delegated thinking or a tool call of this voice call runs. Background tasks, detached calls and waits for the caller do not count, and nothing counts while the working sound is off.
  *
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema
  * via the `definition` "AudioWork".

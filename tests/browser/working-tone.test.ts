@@ -88,7 +88,7 @@ test('a running task makes the working tone audible and its result cuts it', asy
     expect((await sounds()).filter((sound) => sound === 'start working.wav')).toHaveLength(1);
   } finally {
     await browser.close();
-    await runtime.close();
+    runtime.close();
     rmSync(cwd, { recursive: true, force: true });
   }
 }, 30_000);

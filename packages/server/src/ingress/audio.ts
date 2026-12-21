@@ -120,7 +120,7 @@ export class VoiceRelay implements AudioRelay {
     };
     this.unsubscribe = options.live.subscribe((event) => {
       eventHandler(this.call, event);
-      this.work.changed();
+      this.work.observe(event);
     });
   }
   private workSignal(): WorkSignal {
@@ -130,6 +130,7 @@ export class VoiceRelay implements AudioRelay {
       sessionId,
       live,
       scheduler,
+      setting: this.options.workingSound,
       attached: () => this.state.started && !this.state.stopped && lease.current !== undefined,
       send: (data) => this.channel.send(data),
     });

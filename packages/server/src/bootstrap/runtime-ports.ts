@@ -32,6 +32,7 @@ export interface RuntimePorts {
   hasProgram?: (name: string) => boolean;
   preferredAgent?: { name: string | null };
   earconAssets?: AudioWelcome['earconAssets'] | (() => NonNullable<AudioWelcome['earconAssets']>);
+  workingSound?: import('../ingress/work-signal').WorkingSoundSetting;
   voiceActivity?: (id: SessionId, active: boolean) => void;
   textModel?: import('@ovh/core/contracts').ModelProvider;
   textModelHttp?: import('@ovh/core/contracts').ModelHttp;
