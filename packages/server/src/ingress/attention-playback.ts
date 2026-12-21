@@ -12,12 +12,6 @@ import type {
 
 const failedResponses = ['failed', 'cancelled', 'incomplete'];
 
-/** A rejected command or a failed or cancelled response ends the handoff at once. */
-function answerFailed(event: LiveEvent): boolean {
-  if (event.type === 'error') return !event.injectionId;
-  return event.type === 'providerEvent' && failedResponses.includes(event.status ?? '');
-}
-
 /** Correlate all append acknowledgements with one durable delivery attempt. */
 export class AttentionPlayback {
   private current: { id: string; others: string[]; pending: string | undefined } | undefined;
@@ -25,6 +19,9 @@ export class AttentionPlayback {
   private readonly unread = new Map<string, { attempts: string[]; speech: number }>();
   private speech = 0;
   private answered = false;
+  // Responses seen so far, and the first new one after the handoff: the answer to this item.
+  private readonly seen = new Set<string>();
+  private answerId: string | undefined;
   private lastSpeechAt: number | undefined;
   private pendingStop: string[] | undefined;
   constructor(
@@ -41,6 +38,7 @@ export class AttentionPlayback {
     if (!item) return false;
     const others = item.additionalAttemptIds ?? [];
     this.answered = false;
+    this.answerId = undefined;
     if (o.live.capabilities.contextInjection === 'unacknowledged')
       this.scheduled.set(item.envelope.id, [item.attemptId, ...others]);
     else {
@@ -88,7 +86,7 @@ export class AttentionPlayback {
     )
       this.ended();
     if (event.type === 'closed') this.disconnected();
-    if (answerFailed(event)) this.release();
+    if (this.answerFailed(event)) this.release();
     if (!this.current) return;
     if (
       event.type === 'deliveryEvidence' &&
@@ -143,6 +141,20 @@ export class AttentionPlayback {
   receipt(progress: PlaybackProgress): void {
     this.settle({ outcome: 'played', progress });
   }
+  /**
+   * A rejected command, or a failed or cancelled answer, ends the handoff at once. A late
+   * status of an earlier response, such as the one the user just interrupted, does not.
+   */
+  private answerFailed(event: LiveEvent): boolean {
+    if (event.type === 'error') return !event.injectionId;
+    if (event.type !== 'providerEvent') return false;
+    const id = event.responseId;
+    if (id) {
+      if (this.open && this.answerId === undefined && !this.seen.has(id)) this.answerId = id;
+      this.seen.add(id);
+    }
+    return failedResponses.includes(event.status ?? '') && (!id || id === this.answerId);
+  }
   /** True while a handed-off item has not ended or is still waiting for its transport. */
   get open(): boolean {
     return this.current !== undefined || this.scheduled.size > 0;
@@ -169,11 +181,13 @@ export class AttentionPlayback {
     const current = this.current;
     this.current = undefined;
     this.answered = false;
+    this.answerId = undefined;
     if (current)
       for (const id of [current.id, ...current.others])
         this.options.attention.settle?.(id, { outcome: 'uncertain' });
   }
   disconnected(preserveRead = false): void {
+    this.seen.clear();
     if (!preserveRead) {
       this.unread.clear();
       this.lastSpeechAt = undefined;

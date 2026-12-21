@@ -354,3 +354,36 @@ test.each([
     f.done();
   }
 });
+
+test('a late status of the interrupted response does not end the new attempt', () => {
+  const f = idle();
+  try {
+    f.result('first');
+    f.time.advance(600);
+    const status = (responseId: string, state?: string) =>
+      f.voice.deliveryEvent({
+        type: 'providerEvent',
+        providerGen: 1,
+        eventType: 'x',
+        responseId,
+        ...(state ? { status: state } : {}),
+      } as never);
+    // The model answers, the user interrupts, the old answer is still on its way out.
+    status('old');
+    f.voice.output();
+    f.voice.interrupted('speech', true);
+    f.voice.playback({ type: 'media_output', playing: false } as never);
+    f.time.advance(2000);
+    f.result('second');
+    f.time.advance(1000);
+    expect(f.states()).toEqual(['pending']);
+    status('old', 'cancelled');
+    expect(f.states()).toEqual(['pending']);
+    // Only a failure of the answer to the new handoff ends it.
+    status('new');
+    status('new', 'cancelled');
+    expect(f.states()).toEqual([]);
+  } finally {
+    f.done();
+  }
+});
