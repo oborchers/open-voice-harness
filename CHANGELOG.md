@@ -2,98 +2,50 @@
 
 ## Unreleased
 
-### Maintenance: 400 executable lines is now a hard limit for production files
+## v0.12.0
 
-Three large server files are split by responsibility into sibling files (`bootstrap/tools.ts`, `bootstrap/remote-mcp-tasks.ts`, `ingress/typed-conversation.ts`). Behavior is unchanged. ESLint `max-lines` now fails above 400 instead of 600, and the 400-line warning step is gone.
+This release makes the round trip between a call and your agents reliable and much simpler. It removes a lot of machinery and breaks several interfaces on purpose, without a transition period. Read "Before you update" first.
 
-### Behavior change: a notice during a live call is announced by itself
+### Highlights
 
-A standalone spoken notice (`notify` without a task) that reaches a conversation while its call is live is now announced at the next pause with its sender. Before, the voice model accepted it but spoke it only after the caller asked (`message_resume`). The announcement never interrupts speech, speaks each notice once per call and skips a notice that was replaced, withdrawn or expired. Without a live call nothing is announced and no model request starts. A notice for another conversation leaves a running call alone. Standalone questions are unchanged: they are offered on request and keep their binding to the exact question. The documents `docs/backchannel.md` and `docs/runtime-contract.md` and the Standalone messages and Delivery rules in `AGENTS.md` describe the new contract. There is no setting to turn it off.
+- Replies from agents arrive on their own. When a task you started in the call finishes, its full text enters the model's context at once, and the model mentions it at the next pause. The model no longer has to poll.
+- The message queue can no longer get stuck. A message holds the queue only while the model answers it. A rejected or failed provider response frees it at once.
+- Notices from your sessions are spoken during a live call. A `notify` without a task is announced at the next pause with its sender. Without a live call nothing is spoken and no model request starts.
+- Two tools instead of ten. The voice model answers with `answer` and reads state with `status`. The ID prefix names the target, so the model no longer has to pick the right tool for each source.
+- A rejected MCP call says why. The error names the unknown, missing or wrongly typed field, so the model can correct a misspelled argument.
 
-### Breaking changes: three identities replace the call counters
+### Before you update
 
-Late signals are told apart by three identities only: the call ID, the provider connection (`providerGen`) and the playback epoch. The delivery, message and next-call counters are removed without a deprecation period (maintainer decision, 21 Dec 2026).
-
-- A claim without a valid resume token starts a new call with a new call ID. A valid resume keeps it. Before this change an older audio client that omitted the new-start flag stayed in the same call for the "spoken in this call" mark. It now starts a new call and may hear an interrupted item again when it asks.
-- A message and a request record the call they belong to (`callId`). A message received after hangup or connection loss also carries `betweenCalls`. It may enter the resumed call or the one call that follows. `deliveryCallGen`, `nextCallGen`, `deliveryGen`, `callGen` and the voice state's message generation are gone.
-- A delivery attempt records `callId`, `providerGen` and `playbackEpoch`. `callGen` and `clientGen` are gone from `AttemptData` in the OpenAPI schema and the runtime contract.
-- Resuming deferred items no longer rewrites older attempts with `beforeResume`. The message names the last earlier attempt in `resumedAfter`. Earlier attempts no longer count, and their late receipts change nothing.
-- State database version 21 converts stored messages, requests, attempts and voice state. The usual upgrade backup of the database runs before it. Stored data that no known call matches counts as stale and is never delivered.
-
-### Breaking changes: two voice model tools replace nine
-
-The voice model now sees two tools for answering and reading state. The old tools are removed without an alias and without a transition period.
-
-- `answer(id, text, option_id, scope, decline, content_json)` replaces `request_answer`, `ask_answer`, `inbox_answer` and `agent_steer`. The prefix of `id` names the target: `req_` answers an agent question, permission or confirmation (an approval stays its own decision with `option_id` and `scope`), `msg_` answers a back-channel or inbox question, `task_` sends one follow-up to a running task. The field `answer_ref` of `inbox_answer` is gone: reading the question with `status` selects it.
-- `status(id, view, offset, topic, cursor)` replaces `agent_tasks`, `agent_status`, `agent_result`, `mcp_tasks`, `mcp_result` and `inbox_read`. Without `id` it lists open tasks, open MCP tasks, open questions and unread items. With `id` it returns the full state and the result text in pages. `view` selects `unread`, `history`, `notices`, `notice_history` or `acp`.
-- `agent_submit`, `agent_cancel`, `agent_list` and the built-in agents are unchanged. The external MCP tools `agent_status` and `agent_result` for submitting clients are unchanged.
-- A profile with an explicit `profile.tools.enabled` list must name `answer` and `status` instead of the old names. The tool list that Settings saved (`unlock.toml` and the saved working folder settings) is rewritten once on the next start. A profile file that you wrote by hand is not rewritten, change it yourself.
-- The settings API replaces the permission keys `mcp_result` and `mcp_tasks` with `status`, in the grant request and in the MCP permission state. There is no alias.
-- `conversation_updates` no longer returns `answerTool`. Every question is answered with `answer`.
-- A text conversation may use `answer` only for a follow-up to a task. Questions and approvals still need the voice call.
-
-Message delivery now has three stages instead of a chain of proofs: handed off to the model, accepted by the model, interrupted. Playback evidence no longer steers delivery.
-
-- The model's acceptance is the one delivery signal. A provider that acknowledges the append (GPT-Live) accepts on that acknowledgement. A provider without acknowledgements (Gemini) accepts when the adapter sends the context. The inbox marks an entry read at the same moment.
-- A spoken item is done when its output ends after the model accepted it. A user interruption that speech confirms still gives the item one new attempt. A manual stop still ends automatic delivery.
-- A `spoken` mark on the attempt, "spoken in this call", blocks a repeat in the same call: when the output ended or the connection was lost before the model accepted it, and while a speech interruption is unconfirmed. A later call can offer such an item again.
-- An item that the model accepted is not offered again, also in later calls. Before this change an accepted item that had no playback proof stayed open and came back in the next call.
-- Stored deliveries map onto the new states by a migration: `heard` and `context_accepted` become `accepted`, `uncertain` becomes `accepted` when the model had accepted the attempt and otherwise `queued` (attempt `interrupted` with the `spoken` mark).
-
-Per-sender rights for messages are gone. A valid bearer credential is the whole permission to send `notify` and `ask` without a task.
-
-**Breaking change:** the standalone message grants (`ovh message-access preview|grant|revoke|mode`), the previous-routing allowances and the policy mode are removed without a deprecation period (maintainer decision, 21 Dec 2026). State database version 20 drops their tables. A message without a task reaches the conversation named by `conversation_id`, else the conversation the sender uniquely owns through open work, else the selected conversation. A sender with open work in several conversations must send `conversation_id` or `task_id`. The incoming webhook reaches the selected conversation instead of a granted one. Unauthenticated requests still return HTTP 401; requests that returned HTTP 403 for a missing grant now succeed. The built-in agents (`agent_submit`, ACP) are unchanged.
+- Remove `transcript_proof` from every server table in `mcp.toml`. A file that still sets it is invalid and is skipped as a whole.
+- A hand-written profile with `profile.tools.enabled` must list `answer` and `status` instead of `request_answer`, `ask_answer`, `inbox_answer`, `agent_steer`, `agent_tasks`, `agent_status`, `agent_result`, `mcp_tasks`, `mcp_result` and `inbox_read`. Lists saved by Settings are rewritten on the next start.
+- An MCP server that set `_meta.ansage` on a task receipt must set `_meta.announcement`.
+- A sender with open work in several conversations must pass `conversation_id` or `task_id` with a standalone message.
+- The update migrates the state database to version 21. The usual backup runs first.
 
 ### Breaking changes
 
-Removed without a deprecation period (maintainer decision, 21 Dec 2026).
+All of these are removed without a deprecation period.
 
-- Message states `heard`, `context_accepted` and `uncertain` are gone. A message is `queued`, `accepted`, `answered`, `superseded`, `withdrawn` or `expired`. Attempt states are `pending`, `accepted` and `interrupted`.
-- The delivery receipt outcomes `transportAccepted`, `modelRead`, `attributed`, `played` and `uncertain` are gone, together with the fields `evidence` and `progress`. The outcomes are `accepted`, `ended` and `interrupted`.
-- The schema `DeliveryEvidence`, the Live event `deliveryEvidence` and the attempt fields `evidence`, `progress` and `transportAccepted` are removed.
-- Inbox items report `delivery` as `queued`, `handed_off` or `accepted`. The field `modelHandoff` is removed.
-- Playback receipts no longer reach delivery attempts. The transcript field `hearing` keeps its values.
-- Speech that follows a handoff no longer marks an inbox entry read. Only the model's acceptance does.
+- Spoken approvals are no longer checked against the user's words. Removed: `params._meta["ovh/userTranscript"]`, `GET /v1/sessions/{sessionId}/transcript`, the token grant `transcript:verify` and its CLI commands.
+- Message delivery has three stages: handed off, accepted by the model, interrupted. Message states `heard`, `context_accepted` and `uncertain`, the receipt outcomes `transportAccepted`, `modelRead`, `attributed`, `played`, `uncertain`, and `DeliveryEvidence` are gone. The model's acceptance also marks an inbox entry read.
+- Per-sender message grants are gone, including `ovh message-access`. A valid bearer credential is the whole permission to send `notify` and `ask`. The incoming webhook reaches the selected conversation.
+- Late signals are told apart by the call ID, the provider connection and the playback epoch only. The delivery, message and next-call counters and the `beforeResume` rewrite are removed.
+- The settings API uses the permission key `status` instead of `mcp_result` and `mcp_tasks`. `conversation_updates` no longer returns `answerTool`.
+- The fixed 20-second deadline for a handed-off message is gone.
 
-**Breaking change:** a task receipt now carries its spoken acknowledgement in `_meta.announcement`. Open Voice Harness no longer reads `_meta.ansage`, and there is no transition period. A server that set `ansage` must set `announcement`. See [MCP clients](docs/mcp-clients.md#announce-a-task-receipt).
-
-- The default session instructions and the agent tool descriptions no longer name specific tools or sessions. The tool list in the web interface labels a forwarding tool by its display name or its tool name instead of a built-in label.
-
-A result from a task that you started in the running call now reaches the voice model at once, and a silent model can no longer hold back every later message.
-
-- The model does not have to poll for a status. When a task such as `ask_chief` finishes, its full text enters the model's context straight away as a tool result. The model speaks it at the next fitting moment without being asked.
-- The result takes one path into the call. The announcement now carries only a short hint that a reply has arrived, not the text a second time, while the silent context holds the result. Without that context, after hangup, and for tasks from earlier calls, it speaks the full text as before.
-- `mcp_tasks` with a call ID now also returns the result text, cut at a limit with a pointer to the rest. It is the fallback when the text is not in the context.
-- A message that the provider accepted but that never got any playback evidence ended as pending for the rest of the call and blocked all later messages. Now a message holds the queue from its handoff until the model has begun its answer and a pause follows. The pause ends it as uncertain and the queue moves on, with no fixed deadline.
-- Results after hangup or from another conversation behave as before.
-
-### Breaking changes
-
-- The fixed 20-second deadline for a handed-off message without playback evidence is gone, with no replacement setting. The message holds the queue until the model's answer has run and a pause follows. A rejected provider command, or a response that fails or is cancelled, ends it at once. A model that stays silent without an error is freed by the user's next speech, hangup or a closed connection.
-- While the silent context holds a task result, the announcement no longer repeats the text. A client that reads the announcement text of such a result sees a short hint. The full text is in the tool result, `mcp_tasks` and the transcript.
-
-Open Voice Harness no longer checks the user's words behind a spoken approval. The receiving side reads back the artifact, its version and its target. All of the following is removed without a deprecation period (maintainer decision, 21 Dec 2026). It goes before the deprecation rule in `AGENTS.md`.
-
-- The server option `transcript_proof` is removed from `mcp.toml`. A file that still sets it is invalid, and Open Voice Harness skips the whole file with a diagnostic. Delete the option from every server table before you update.
-- Tool calls to MCP servers no longer carry `params._meta["ovh/userTranscript"]`. The field `userTranscript` is gone from stored tool call records, and a migration deletes it from existing records.
-- `GET /v1/sessions/{sessionId}/transcript` is removed and answers 404, together with its `UserTranscriptProof`, `TranscriptVerification` and related schemas.
-- The token grant `transcript:verify` is removed. The field `transcriptVerify` and the action `set-transcript-verify` in `POST /v1/settings/coding-agents` are no longer valid, and a migration drops the stored grant.
-- The commands `ovh token transcript-verify` and `ovh token create --transcript-verify` are removed.
-
-### Changed
-
-- Answering an inbox question by voice reads the caller's words after the question was opened. It no longer needs a proof window.
+The built-in agents (`agent_submit`, ACP with Claude Code and Codex) are unchanged.
 
 ### Fixed
 
-- A rejected MCP call now says why. The message names the unknown, missing or wrongly typed field and lists the allowed field names, so the model can correct a misspelled name. It never contains argument values. The call still fails with delivery `not_sent`.
+- Progress of a finished task no longer reads as current in other conversations.
+- A conversation can select any text model that its connection offers.
+- Settings show the same tool permissions as a call.
+- Automatic titles no longer depend on a fixed list of greetings, and a title is kept when the provider reports no token counts.
 
-Four audit findings (DR-1796) are fixed:
+### Internal
 
-- Progress of a finished task no longer reads as current in other conversations. The cross-conversation notice view marks it `superseded`, as the originating conversation already did, and notice items now carry their `taskId`.
-- A conversation can select any text model on a connection that offers model choices. The local model list only recommends models in the menu. Before this change a model the list did not know, such as `gpt-5.1`, was rejected for one conversation although the profile could use it.
-- Settings decide whether a tool is a reading tool from its declared effect, like the tool catalog of a call, instead of a hand-passed flag.
-- An automatic title no longer depends on a list of greetings. The title model decides, and an empty answer is a confirmed "no topic yet" that leaves the single attempt open for the next exchange. An unknown outcome still consumes it. An answer that ends while an attempt is open is tried after an empty result. A finished title answer is kept when the provider reports no token counts.
+- No production file exceeds 400 lines. The limit is now enforced.
+- A new end-to-end test covers the round trip between call, MCP server and session.
 
 ## v0.11.0
 
