@@ -1,3 +1,4 @@
+import type { SourceSettingsControl } from '../ingress/source-settings';
 import type { LiveSelectionChanges } from './live-selection-changes';
 import type { configuration } from './configuration';
 import type { liveSettings } from './live-settings';
@@ -22,9 +23,69 @@ function fields(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }
 
-export function auditConfig(store: Store, id: SessionId, before: unknown, after: unknown): void {
+/** Announces a saved change. Without a difference there is nothing to announce. */
+function auditConfig(store: Store, id: SessionId, before: unknown, after: unknown): boolean {
   const fields = configFields(before, after);
   if (fields.length) store.recordEvent(id, 'config.changed', { fields });
+  return fields.length > 0;
+}
+
+export type Announced = <T>(field: string, view: () => string, write: () => T) => T;
+
+/** How writes to settings reach every other open page of the working folder. */
+export function settingsEvents(store: Store, current: () => SessionId) {
+  const changed = (field: string) =>
+    store.recordEvent(current(), 'config.changed', { fields: [field] });
+  /**
+   * For settings outside the effective configuration: a write is announced when what a page
+   * shows differs afterwards, unless applying it already announced itself.
+   */
+  const announced = <T>(field: string, view: () => string, write: () => T): T => {
+    const before = view();
+    const mark = store.watermark();
+    const finish = <R>(result: R): R => {
+      const told = store.events(mark).some(({ type }) => type === 'config.changed');
+      if (!told && view() !== before) changed(field);
+      return result;
+    };
+    const result = write();
+    return result instanceof Promise ? (result.then(finish) as T) : finish(result);
+  };
+  return {
+    changed,
+    announced,
+    updated: () => changed('updates'),
+    applied: (before: unknown, after: unknown) => void auditConfig(store, current(), before, after),
+  };
+}
+
+/** A repeated reload only moves the time it was read, which is no change. */
+const content = (value: unknown) =>
+  JSON.stringify(value, (key, part: unknown) => (key === 'loadedAt' ? undefined : part));
+
+export function announcedSources(
+  control: SourceSettingsControl,
+  announced: Announced,
+): SourceSettingsControl {
+  return {
+    ruleFiles: () => control.ruleFiles(),
+    instructions: (reload) =>
+      reload
+        ? announced(
+            'instructions',
+            () => content(control.instructions(false)),
+            () => control.instructions(true),
+          )
+        : control.instructions(false),
+    skillSettings: (action) =>
+      action === 'get'
+        ? control.skillSettings(action)
+        : announced(
+            'skills',
+            () => content(control.skillSettings('get')),
+            () => control.skillSettings(action),
+          ),
+  };
 }
 
 export function approvalSettings(
@@ -80,6 +141,20 @@ export function auditedSettings(
       ...context.callModels(id),
     };
   };
+  /**
+   * A choice equal to the value in use changes no value, only where it comes from and what
+   * can be reset. Settings pages show that too.
+   */
+  const view = () =>
+    structuredClone({
+      values: config.values,
+      saved: { origins: config.origins, languages: settings.languagePreferences() },
+    });
+  const announce = (id: SessionId, before: ReturnType<typeof view>) => {
+    const after = view();
+    if (!auditConfig(store, id, before.values, after.values))
+      auditConfig(store, id, before.saved, after.saved);
+  };
   return {
     liveSettings: {
       async get(includeCatalog?: boolean, refresh?: boolean) {
@@ -89,10 +164,10 @@ export function auditedSettings(
         return { ...value, ...(call ? { call } : {}), ...runtimeSettings(id) };
       },
       async set(value: Parameters<typeof settings.set>[0], includeCatalog?: boolean) {
-        const before = structuredClone(config.values);
+        const before = view();
         const id = current();
         const result = await settings.set(value, selection.onSave(id), includeCatalog);
-        auditConfig(store, id, before, config.values);
+        announce(id, before);
         const call = result.call ?? selection.get(id);
         return { ...result, ...(call ? { call } : {}), ...runtimeSettings(id) };
       },
@@ -100,18 +175,18 @@ export function auditedSettings(
     callLimits: {
       get: settings.callLimits.get,
       set(value: Parameters<typeof settings.callLimits.set>[0]) {
-        const before = structuredClone(config.values);
+        const before = view();
         const result = settings.callLimits.set(value);
-        auditConfig(store, current(), before, config.values);
+        announce(current(), before);
         return result;
       },
     },
     earconSettings: {
       get: settings.earcons.get,
       set(value: Parameters<typeof settings.earcons.set>[0]) {
-        const before = structuredClone(config.values);
+        const before = view();
         const result = settings.earcons.set(value);
-        auditConfig(store, current(), before, config.values);
+        announce(current(), before);
         return result;
       },
     },

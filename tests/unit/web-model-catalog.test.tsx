@@ -43,7 +43,7 @@ async function fixture(strict = false) {
       <span>
         {revision}:{latest.catalog}
         <Loaded query={{ ...settingsQueries.live(ports.api), enabled: false }} signIn="">
-          {(data) => <Seen data={data as LiveSettings} />}
+          {(data) => <Seen data={data} />}
         </Loaded>
       </span>
     );

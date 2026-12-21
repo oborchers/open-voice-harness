@@ -37,6 +37,8 @@ export function liveSelectionChanges(
   registry: LiveRegistry,
   runtimeFor: (id: SessionId) => Runtime | undefined,
   identity: Identity,
+  /** The provider answered after the save already reported the change as pending. */
+  answered: (id: SessionId) => void,
 ) {
   const statuses = new WeakMap<LiveAdapter, LiveSelectionStatus>();
   const activeRuntime = (id: SessionId) => {
@@ -86,7 +88,10 @@ export function liveSelectionChanges(
 
       statuses.set(adapter, { ...next, status: 'pending' });
       await adapter.updateDelegation(current, changeId, (status) => {
-        if (statuses.get(adapter)?.changeId === status.changeId) statuses.set(adapter, status);
+        const prior = statuses.get(adapter);
+        if (prior?.changeId !== status.changeId) return;
+        statuses.set(adapter, status);
+        if (prior.status !== status.status && activeRuntime(id)) answered(id);
       });
       return statuses.get(adapter);
     },

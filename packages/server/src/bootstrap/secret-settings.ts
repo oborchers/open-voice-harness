@@ -22,7 +22,7 @@ import type {
   SessionId,
 } from '@ovh/core/contracts';
 import type { SecretOptions } from '../platform/secrets';
-import type { ProviderUse, SecretSlot } from '../ingress/provider-credentials';
+import type { CheckRecords, ProviderUse, SecretSlot } from '../ingress/provider-credentials';
 import { providerChecks } from '../platform/provider-credentials';
 import { checkedProviderModels } from './model-check';
 import { SetupFailure } from '../ingress/setup';
@@ -167,6 +167,18 @@ function providerSnapshot(
   return { slots, uses };
 }
 
+/** A check changes the list only when its result differs from the stored one. */
+function announcedChecks(checks: CheckRecords, announce: () => void): CheckRecords {
+  return {
+    read: (target, key) => checks.read(target, key),
+    save(target, key, verdict) {
+      const prior = checks.read(target, key);
+      checks.save(target, key, verdict);
+      if (prior !== verdict) announce();
+    },
+  };
+}
+
 export function browserPages(
   loaded: ReturnType<typeof configuration>,
   options: Omit<SecretOptions, 'home'> | undefined,
@@ -180,6 +192,8 @@ export function browserPages(
     ports: AccessPorts;
   },
 ) {
+  const announce = () =>
+    context.store.recordEvent(context.sessionId, 'config.changed', { fields: ['secrets'] });
   const settings = secretSettings({
     config: loaded.config.values,
     origins: context.origins,
@@ -190,7 +204,7 @@ export function browserPages(
         context.registry,
         context.ports,
       ),
-    evidence: providerChecks(loaded.home),
+    evidence: announcedChecks(providerChecks(loaded.home), announce),
     ...(context.browserAuth ? { browserAuth: context.browserAuth } : {}),
     localNames: new Set(
       context.registry.definitions
@@ -198,7 +212,10 @@ export function browserPages(
         .map(({ descriptor }) => setupSecretName(loaded.home, descriptor.id)),
     ),
     now: () => Date.parse(clock.now()),
-    audit: (data) => context.store.auditSecret(context.sessionId, data),
+    audit: (data) => {
+      context.store.auditSecret(context.sessionId, data);
+      announce();
+    },
   });
   return {
     settings,

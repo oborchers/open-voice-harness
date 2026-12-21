@@ -1,7 +1,6 @@
 import { afterAll, afterEach, expect, test } from 'bun:test';
 import type {
   CallLimits,
-  EarconSettings,
   Event as ServerEvent,
   LiveSettings,
   SessionId,
@@ -45,7 +44,7 @@ async function server() {
       scope: 'folder-profile',
       applies: 'next-call',
     } as CallLimits,
-    sounds: (await base.earconSettings()) as EarconSettings,
+    sounds: await base.earconSettings(),
     live: {
       selected: 'fake',
       selectedOrigin: 'defaults',
