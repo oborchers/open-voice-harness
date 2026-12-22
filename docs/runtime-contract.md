@@ -2532,11 +2532,18 @@ then use their backend's native MCP connection mechanism.
 
 For July MCP servers, Open Voice Harness uses `server/discover` and reads the
 advertised extensions. Servers using older revisions retain the classic
-`initialize` exchange. A voice `tools/call` to a Tasks server includes
-`io.modelcontextprotocol/tasks` in its per-request capabilities. Both the direct
-and generic MCP tools accept an immediate result or a task receipt. The voice
-model gets the receipt as its function result, including the acknowledgement
-from `_meta.announcement` when supplied. See [MCP clients](mcp-clients.md#announce-a-task-receipt).
+`initialize` exchange. A `tools/call` to a Tasks server from a voice call or a
+typed message includes `io.modelcontextprotocol/tasks` in its per-request
+capabilities. Both the direct and generic MCP tools accept an immediate result or
+a task receipt. The voice or text model gets the receipt as its function result,
+including the acknowledgement from `_meta.announcement` when supplied. See
+[MCP clients](mcp-clients.md#announce-a-task-receipt).
+
+The reply to a typed request appears in its original conversation. It starts no
+model turn and no call. The next typed message carries it to the text model as an
+external quote with its server, tool and call ID, and a completed turn marks that
+inbox result read. A running or later call treats it like the reply to a voice
+request, with the rules below.
 
 The tool journal records the task ID, server, account and original conversation.
 Hanging up leaves an acknowledged task open. On startup, a due poll checks
@@ -2594,7 +2601,8 @@ those arguments with the original account. Recovery checks the integration's
 current declaration too. A missing guarantee or invalid key ends recovery as
 unknown without dispatch. When that window ends without a receipt, the outcome
 is unknown. Cancellation before handoff removes the recovery entry. An abort
-after handoff preserves it because the request may have arrived. Calls without
+after handoff, such as cancelling a typed message, preserves it because the
+request may have arrived, and recovery follows with the same key. Calls without
 a declared guarantee retain their unknown outcome after ambiguous dispatch and
 are never replayed automatically. Omitting `idempotency_keys` or setting it to
 `{}` disables receipt recovery. Known task handles continue to use `tasks/get`

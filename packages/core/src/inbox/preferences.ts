@@ -45,17 +45,21 @@ export class InboxPreferences {
     return (this.db.query('SELECT changes() AS total').get() as { total: number }).total;
   }
 
-  /** Marks a newer revision read. Retrieval also clears an explicit unread choice for this revision. */
-  markRead(id: string, revision: number): boolean {
+  /**
+   * Marks a newer revision read. Retrieval also clears an explicit unread choice for this
+   * revision. History that a model sees again on every turn keeps that choice.
+   */
+  markRead(id: string, revision: number, keepChoice = false): boolean {
     this.db
       .query(
         `INSERT INTO inbox_read_preferences(record_id,revision,state)
       SELECT id,?,'read' FROM records WHERE id=?
         ON CONFLICT(record_id) DO UPDATE SET revision=excluded.revision,state='read'
         WHERE inbox_read_preferences.revision<excluded.revision
-          OR (inbox_read_preferences.revision=excluded.revision AND inbox_read_preferences.state!='read')`,
+          OR (?=0 AND inbox_read_preferences.revision=excluded.revision
+            AND inbox_read_preferences.state!='read')`,
       )
-      .run(revision, id);
+      .run(revision, id, keepChoice ? 1 : 0);
     return (this.db.query('SELECT changes() AS total').get() as { total: number }).total > 0;
   }
 

@@ -2,13 +2,13 @@ import type { LiveEvent, LiveSocket, VoiceUsageObserver } from '@ovh/core/contra
 import { accountLateVoice } from './gpt-accounting';
 import type { GptRecording } from './gpt-recording';
 import type { GptInjectionReceipts } from './gpt-injection';
-import { startupInstructionEvent } from './gpt-injection';
+import { ownCommandId, startupInstructionEvent } from './gpt-injection';
 import type { ClientDispatcher } from './client-dispatcher';
 import type { Responses } from './responses';
 import {
   errorTarget,
   providerDiagnostic,
-  rateLimited,
+  streamsClosed,
   type ProviderDiagnostic,
 } from './provider-diagnostic';
 import { gptAppendAcknowledgments, gptProviderEvents } from './provider-events';
@@ -88,7 +88,7 @@ export class GptEvents {
   }
   private providerError(event: { [key: string]: unknown }): void {
     const error = object(event['error']);
-    const clientId = text(error['client_event_id']);
+    const clientId = text(error['client_event_id']) || text(event['client_event_id']);
     if (clientId.startsWith(startupInstructionEvent)) {
       this.port.error('provider_rejected', providerDiagnostic(error));
       return;
@@ -104,13 +104,17 @@ export class GptEvents {
       'permission_error',
     ].includes(text(error['type']));
     const diagnostic = { ...providerDiagnostic(error), ...errorTarget(event) };
-    // A refusal for the minute limit ends its response without any final event.
-    if (!this.port.receipts().get(clientId) && rateLimited(diagnostic))
-      this.port.responses()?.refused(diagnostic.responseId, diagnostic.delegationId);
+    if (!ownCommandId(clientId)) this.failResponses(diagnostic);
     if (this.port.forked() || (!this.port.ready() && requestRejected))
       this.port.error('provider_rejected', diagnostic);
     else if (requestRejected || append?.typed) this.commandRejected(diagnostic, clientId);
     else this.port.error('provider_error', diagnostic);
+  }
+  /** A failed response gets a bare error and no final event, whatever the reason. */
+  private failResponses(diagnostic: ProviderDiagnostic): void {
+    const responses = this.port.responses();
+    if (streamsClosed(diagnostic)) responses?.disconnected();
+    else responses?.failed(diagnostic.responseId, diagnostic.delegationId);
   }
   commandRejected(diagnostic: ProviderDiagnostic, clientId: string): void {
     const append = this.port.receipts().get(clientId);

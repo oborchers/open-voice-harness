@@ -142,6 +142,7 @@ export class EffectGate {
       ...(this.options.images ? { images: this.options.images } : {}),
       model: options.canonical === true || input.taskId !== undefined,
       background: options.signal !== undefined || backgroundCall(input),
+      typed: input.typedMessageId !== undefined,
       ...(input.taskId ? { taskId: input.taskId } : {}),
       onStart: () => {
         if (!this.journal.running(call, this.options.boundary.now()))
