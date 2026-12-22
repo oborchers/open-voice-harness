@@ -161,6 +161,33 @@ test('a stream without two server pings counts as lost and is opened again', asy
   stream();
 });
 
+test('a request that never answers is replaced after the quiet time, or at once on a retry', async () => {
+  const time = clock();
+  const signals: AbortSignal[] = [];
+  const seen: boolean[] = [];
+  const stalled = ((_path: string, { signal }: RequestInit) => {
+    signals.push(signal!);
+    return new Promise<Response>((_resolve, reject) => {
+      signal!.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+    });
+  }) as unknown as typeof globalThis.fetch;
+  const stream = connectEvents(
+    { snapshot() {}, event() {}, reload() {}, connection: (live) => seen.push(live) },
+    { fetch: stalled, after: time.after },
+  );
+  const open = () => signals.filter((signal) => !signal.aborted).length;
+  time.advance(35_000);
+  await settle();
+  time.advance(1000);
+  await settle();
+  expect([signals.length, open()]).toEqual([2, 1]);
+  stream.retry!();
+  await settle();
+  expect([signals.length, open()]).toEqual([3, 1]);
+  expect(seen).toEqual([false]);
+  stream();
+});
+
 test('an expired sign-in ends the channel and a retry does not reopen it', async () => {
   const { stream, remote, pass } = channel();
   await settle();
