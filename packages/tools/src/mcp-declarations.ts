@@ -19,6 +19,11 @@ export class McpDeclarations {
     return this.sizes.size < tools && this.total + size <= bytes;
   }
 
+  delete(name: string): void {
+    this.total -= this.sizes.get(name) ?? 0;
+    this.sizes.delete(name);
+  }
+
   /** A named tool counts as newest. Returns the names that no longer fit. */
   add(name: string, size: number, named: boolean): string[] {
     this.total += size - (this.sizes.get(name) ?? 0);

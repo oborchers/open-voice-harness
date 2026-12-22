@@ -32,9 +32,24 @@ export class RepeatedReads {
     const key = JSON.stringify([event.name, input]);
     const repeated = this.seen.get(key) === result.text;
     this.seen.set(key, result.text);
-    if (!repeated || result.text.length <= noteworthy) return result;
+    if (!repeated || result.text.length <= noteworthy || !succeeded(result.text)) return result;
     return envelope(`unchanged:${event.callId}`, note(result.text), `tool:${event.name}`);
   }
+}
+
+/** Failures and uncertain outcomes always arrive whole. */
+function succeeded(text: string): boolean {
+  const { status, result } = JSON.parse(text) as {
+    status?: string;
+    result?: { isError?: boolean; status?: string } | null;
+  };
+  return (
+    status === 'succeeded' &&
+    !result?.isError &&
+    !['failed', 'unavailable', 'unknown', 'denied', 'pending', 'input_required'].includes(
+      result?.status ?? '',
+    )
+  );
 }
 
 function note(text: string): string {

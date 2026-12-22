@@ -4260,11 +4260,14 @@
               "type": "integer",
               "minimum": 0
             },
+            "delegationId": {
+              "type": "string"
+            },
             "reason": {
               "const": "rate_limit"
             }
           },
-          "required": ["type", "providerGen", "reason"]
+          "required": ["type", "providerGen", "delegationId", "reason"]
         },
         {
           "type": "object",

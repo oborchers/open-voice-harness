@@ -67,7 +67,10 @@ export function voiceDispatcher(
     allowed: (name, input) => callPolicy(provider, services)(name, input),
     resolveInput: options.resolveToolInput,
     tools: () => services.tools.modelDefinitions(),
-    reads: (name, input) => readingTool(name) || services.mcp.reads(name, input),
+    // While a question or approval is open, every read arrives whole.
+    reads: (name, input) =>
+      !store.openRequests(sessionId).length &&
+      (readingTool(name) || services.mcp.reads(name, input)),
     canonical: () => provider.resolved().canonicalTools === true,
   });
 }

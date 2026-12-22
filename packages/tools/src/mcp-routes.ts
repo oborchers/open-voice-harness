@@ -115,6 +115,7 @@ export class McpRoutes {
     const announcement = this.disclose(server);
     if (announcement) return announcement;
     const revision = server.changes.tools;
+    const before = this.serverRoutes(server);
     const page = await server.discover(cursor, signal);
     if (!('tools' in page)) return page;
     if (this.port.available(name) !== server) return { status: 'unavailable' };
@@ -123,6 +124,7 @@ export class McpRoutes {
     if (cursor !== undefined && nextCursor === cursor)
       return { status: 'failed', reason: 'MCP repeated cursor' };
     if (cursor === undefined) this.forget(server, this.port.recovery.active(server));
+    if (cursor === undefined && !nextCursor) this.release(server, before, page.tools);
     const tools = this.publish(server, page.tools);
     this.port.idempotencyDiagnostics.observe(server, page.tools, !nextCursor, (name, text) =>
       this.port.runtime.stderr?.(name, text),
@@ -242,6 +244,7 @@ export class McpRoutes {
     signal.throwIfAborted();
     const before = this.serverRoutes(server);
     this.forget(server);
+    this.release(server, before, result.tools);
     this.publish(server, result.tools, before, true);
     this.port.idempotencyDiagnostics.observe(server, result.tools, true, (name, text) =>
       this.port.runtime.stderr?.(name, text),
@@ -261,6 +264,12 @@ export class McpRoutes {
         })
         .map(([, route]) => route.tool),
     };
+  }
+  /** Tools a complete catalog no longer offers give their declaration slots back. */
+  private release(server: McpClient, before: Map<string, Route>, offered: Tool[]): void {
+    const names = new Set(offered.map((tool) => tool.name));
+    for (const [name, route] of before)
+      if (route.server === server && !names.has(route.tool)) this.declarations.delete(name);
   }
   serverRoutes(server: McpClient) {
     return new Map([...this.port.routes].filter(([, route]) => route.server === server));

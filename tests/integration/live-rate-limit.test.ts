@@ -60,7 +60,24 @@ test('a refused retry names the open request to the voice model without running 
     start_ms: 0,
     end_ms: 1000,
   });
+  peer.receive({
+    type: 'session.delegation.created',
+    delegation: { id: 'delegation', target: 'responses' },
+  });
   await run('send', 'send_note', {});
+  // The caller goes on talking while the backend still works on the first request.
+  peer.receive({
+    type: 'session.output_transcript.delta',
+    delta: 'One moment.',
+    start_ms: 1100,
+    end_ms: 1200,
+  });
+  peer.receive({
+    type: 'session.input_transcript.delta',
+    delta: 'What about the weather',
+    start_ms: 1300,
+    end_ms: 2000,
+  });
   peer.event({ type: 'response.created', response: { id: 'continued' } });
   peer.event({
     type: 'response.failed',
@@ -85,6 +102,7 @@ test('a refused retry names the open request to the voice model without running 
   expect(continuations()).toHaveLength(2);
   expect(effects).toBe(1);
   expect(spoken('session.thinking.append')).toContain('Send the synthetic note');
+  expect(spoken('session.thinking.append')).not.toContain('weather');
   expect(spoken('session.commentary.append')).toContain('still open');
 });
 

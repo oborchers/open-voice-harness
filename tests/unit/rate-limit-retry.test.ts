@@ -127,6 +127,24 @@ test('a rejected or unsendable retry ends cleanly', () => {
   offline.close();
 });
 
+test('two delegations are retried and reported independently', () => {
+  const { responses, time, events, count, close } = continuing();
+  responses.event({ type: 'response.created', response: { id: 'other' } }, 'e');
+  responses.event(limited(message), 'd');
+  responses.event(limited(message, 'other'), 'e');
+  time.advance(6500);
+  expect(count('response.create')).toBe(3);
+  responses.event({ type: 'response.created', response: { id: 'r3' } }, 'd');
+  responses.event({ type: 'response.completed', response: { id: 'r3' } }, 'd');
+  expect(events).toEqual(['toolRequested']);
+  responses.event({ type: 'response.created', response: { id: 'other2' } }, 'e');
+  responses.event(limited(message, 'other2'), 'e');
+  expect(events).toEqual(['toolRequested', 'delegationFailed']);
+  time.advance(60_000);
+  expect(count('response.create')).toBe(3);
+  close();
+});
+
 test('closing or a provider continuation cancels the waiting retry', () => {
   const resumed = continuing();
   resumed.responses.event(limited(message), 'd');

@@ -638,6 +638,7 @@ export type LiveEvent =
   | {
       type: "delegationFailed";
       providerGen: number;
+      delegationId: string;
       reason: "rate_limit";
     }
   | {

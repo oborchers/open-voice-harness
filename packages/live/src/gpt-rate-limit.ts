@@ -21,7 +21,7 @@ interface Recovery {
   scheduler: Scheduler | undefined;
   /** Asks the backend to continue. False when the command could not be sent. */
   resume(eventId: string): boolean;
-  failed(): void;
+  failed(delegationId: string): void;
 }
 
 /**
@@ -90,6 +90,6 @@ export class RateLimitRetry {
     this.cancel(delegationId);
     this.retried.delete(delegationId);
     for (const [eventId, owner] of this.sent) if (owner === delegationId) this.sent.delete(eventId);
-    this.recovery.failed();
+    this.recovery.failed(delegationId);
   }
 }

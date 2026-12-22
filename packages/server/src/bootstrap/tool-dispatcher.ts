@@ -1,5 +1,5 @@
 import { externalEnvelope, profileText } from '@ovh/core';
-import { announceDelegationFailure } from './delegation-failure';
+import { DelegationFailures } from './delegation-failure';
 import { RepeatedReads } from './repeated-reads';
 import { previewsAgentFolder, runtimeErrorClass, voiceToolName } from '@ovh/core/contracts';
 import { ToolOrder } from '@ovh/agents';
@@ -42,6 +42,7 @@ export class ToolDispatcher {
   private readonly pending = new Map<string, PendingCall>();
   private readonly batches = new Map<string, PendingCall[]>();
   private readonly repeated: RepeatedReads;
+  private readonly failures: DelegationFailures;
   private readonly unsubscribers: (() => void)[];
   constructor(
     private readonly options: {
@@ -65,6 +66,7 @@ export class ToolDispatcher {
       reads?: (name: string, input: JsonValue) => boolean;
     },
   ) {
+    this.failures = new DelegationFailures(options);
     this.repeated = new RepeatedReads({
       live: options.live,
       reads: options.reads,
@@ -94,6 +96,7 @@ export class ToolDispatcher {
     )
       return;
     if (event.type === 'ready') {
+      this.failures.reset();
       this.generation = event.providerGen;
       this.options.background?.warmCatalog();
     } else if (event.type === 'closed')
@@ -101,7 +104,8 @@ export class ToolDispatcher {
     else if (event.type === 'toolRequested' && this.generation === event.providerGen)
       this.request(event);
     else if (event.type === 'toolCancelled') this.cancel(event);
-    else if (event.type === 'delegationFailed') this.delegationFailed(event.providerGen);
+    else if (event.type === 'delegationFailed') this.delegationFailed(event);
+    else if (event.type === 'providerEvent') this.delegationSeen(event);
     else if (event.type === 'hostedToolResult') this.hostedResult(event);
   }
   private cancel(event: Extract<LiveEvent, { type: 'toolCancelled' }>): void {
@@ -139,17 +143,14 @@ export class ToolDispatcher {
       },
     );
   }
-  private delegationFailed(providerGen: number): void {
+  private delegationSeen(event: Extract<LiveEvent, { type: 'providerEvent' }>): void {
+    if (event.delegationId) this.failures.seen(event.delegationId);
+  }
+  private delegationFailed(event: Extract<LiveEvent, { type: 'delegationFailed' }>): void {
     const { background } = this.options;
-    if (!background || this.generation !== providerGen) return;
+    if (!background || this.generation !== event.providerGen) return;
     try {
-      announceDelegationFailure({
-        store: this.options.store,
-        sessionId: this.options.sessionId,
-        live: this.options.live,
-        profile: background.profile(),
-        now: this.options.now(),
-      });
+      this.failures.failed(event.delegationId, background.profile(), this.options.now());
     } catch (error) {
       this.failure('provider', 'tool.result_delivery', error);
     }

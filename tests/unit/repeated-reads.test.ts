@@ -51,6 +51,19 @@ test('an identical repeated read adds only a note that keeps the saved result re
   store.close();
 });
 
+test('a repeated failure or uncertain outcome still arrives whole', () => {
+  const { read, store } = fixture();
+  for (const result of [
+    { isError: true, output: state },
+    { status: 'input_required', output: state },
+    { status: 'unknown', output: state },
+  ]) {
+    expect(read(result, { id: result.status ?? 'error' })).toEqual(result);
+    expect(read(result, { id: result.status ?? 'error' })).toEqual(result);
+  }
+  store.close();
+});
+
 test('effects, short results and backends without a kept history are never shortened', () => {
   const { read, store } = fixture();
   expect(read(state, { name: 'mail_send' })).toBe(state);

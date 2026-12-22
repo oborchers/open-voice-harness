@@ -58,7 +58,8 @@ export class Responses {
     this.rateLimit = new RateLimitRetry({
       scheduler: continuation?.scheduler,
       resume: (eventId) => this.resume({ event_id: eventId }),
-      failed: () => emit({ type: 'delegationFailed', reason: 'rate_limit' }),
+      failed: (delegationId) =>
+        emit({ type: 'delegationFailed', delegationId, reason: 'rate_limit' }),
     });
   }
   /** The provider refused a command this object sent. */
