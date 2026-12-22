@@ -2426,9 +2426,26 @@ unrelated requests. A remote effect can
 complete after cancellation. JSON-RPC application errors return `failed` and
 keep the connection. Unavailable connections back off from one to sixty seconds.
 A lost invocation returns `unknown` with `connection_lost`, `session_expired`
-or `idle_timeout`. HTTP resumes a response stream by event ID when the server
-provides one. Session expiry allows a later action to initialize a new session.
-An invocation with an unknown outcome is never sent again automatically.
+or `idle_timeout`. A tool that declares `readOnlyHint` returns `failed` with that
+reason and `retryable: true` instead. HTTP resumes a response stream by event ID
+when the server provides one. Session expiry allows a later action to initialize
+a new session. An invocation with an unknown outcome is never sent again
+automatically.
+
+A refused connection, a failed name lookup or a failed TLS or certificate
+handshake of an HTTP request proves that nothing was sent. The result is
+`failed` with `reason: server_unreachable`, `delivery: not_sent`, the `server`
+name and a `message`. Any failure after the request may have left stays as
+described above. Until the server answers again, further calls get the same
+result, and at most one attempt per five seconds is made. While a voice call is
+running, the harness also checks the server on its own, after five seconds and
+then less often, up to every thirty seconds. The check is a `ping`, or
+`server/discover` for a 2026-07-28 server, and never repeats a request. When
+the server answers, the running model gets one silent context note
+(`profile.strings.mcp_server_returned`, empty to turn it off), without an
+announcement or a model turn. `status` with the call ID of an unsent voice call
+returns `status: not_sent`. Sending the request again is a new call that needs
+the model or the user to ask for it.
 
 Both transports protect memory with a 32 MiB protocol message limit, which leaves
 room for a base64 image at the default upload limit. Streamable

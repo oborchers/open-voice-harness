@@ -21,6 +21,7 @@ import type {
   McpRuntime,
 } from '@ovh/core/contracts';
 import type { DiagnosticAttempt } from './mcp-diagnostic-context';
+import { McpUnreachable, neverSent } from './mcp-outage';
 
 export class McpBackoff extends Error {}
 
@@ -31,10 +32,14 @@ export class McpSessionRejected extends StreamableHTTPError {
   }
 }
 
-/** Preserve proof of a rejected POST separately from failure to resume an accepted response. */
+/** Preserve proof of a rejected or unsent POST apart from failure to resume an accepted response. */
 export function sessionAwareFetch(fetch: McpRuntime['fetch']): McpRuntime['fetch'] {
   return async (url, init, limits) => {
-    const response = await fetch(url, init, limits);
+    const response = await fetch(url, init, limits).catch((error: unknown) => {
+      if (init?.method === 'POST' && neverSent(error))
+        throw new McpUnreachable('MCP server unreachable', { cause: error });
+      throw error;
+    });
     if (
       response.status === 404 &&
       init?.method === 'POST' &&
@@ -97,6 +102,19 @@ export function failureReason(error: unknown): string {
     (error instanceof Error && error.name === 'TimeoutError')
     ? 'idle_timeout'
     : 'connection_lost';
+}
+
+/** A read has no effect to lose, so its lost response is a failure that may be repeated. */
+export function lostResponse(reason: string, readOnly = false): JsonValue {
+  return readOnly ? { status: 'failed', reason, retryable: true } : { status: 'unknown', reason };
+}
+
+/** An answer of any kind proves that the server is back. A proxy without its server does not. */
+export function answered(error: unknown): boolean {
+  if (error instanceof McpError)
+    return ![ErrorCode.ConnectionClosed, ErrorCode.RequestTimeout].includes(error.code);
+  if (error instanceof StreamableHTTPError) return ![502, 503, 504].includes(error.code ?? 0);
+  return authError(error) || (error instanceof Error && error.name === '$ZodError');
 }
 
 export function authError(error: unknown): boolean {
@@ -209,6 +227,8 @@ export function ownership({ conversationId, attachments }: CallScope): CallScope
 }
 
 export interface DispatchOptions extends CallScope {
+  /** The tool declares `readOnlyHint`. */
+  readOnly?: boolean | undefined;
   attempt?: DiagnosticAttempt | undefined;
   dispatched?: () => void;
   handOver?: (() => boolean) | undefined;

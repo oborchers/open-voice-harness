@@ -25,6 +25,7 @@ export interface McpReadPort extends McpObservationPort {
     signal?: AbortSignal,
   ): Promise<T>;
   readonly status: string;
+  unreachable(): JsonValue | undefined;
   redact(value: unknown): JsonValue;
 }
 export interface McpCallPort extends McpObservationPort {
@@ -34,6 +35,9 @@ export interface McpCallPort extends McpObservationPort {
   readonly expired: WeakSet<Client>;
   readonly status: string;
   connect(signal?: AbortSignal): Promise<Client>;
+  lost(): void;
+  reached(): void;
+  unreachable(): JsonValue | undefined;
   options(signal?: AbortSignal): RequestOptions;
   failure(error: unknown, phase?: McpObservation['phase']): void;
   redact(value: unknown): JsonValue;

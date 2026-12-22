@@ -79,6 +79,8 @@ export class McpCatalog {
     }
   }
   private readError(error: unknown): { status: string; reason?: string } {
+    const unreachable = this.port.unreachable();
+    if (unreachable) return unreachable as { status: string; reason: string };
     if (this.port.status !== 'ready') return { status: this.port.status };
     if (error instanceof McpError && !transportErrors.has(error.code))
       return this.port.redact({ status: 'failed', reason: error.message }) as {

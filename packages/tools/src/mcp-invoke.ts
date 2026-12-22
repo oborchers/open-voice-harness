@@ -90,6 +90,10 @@ export class McpInvoke {
       throw error;
     }
   }
+  private unreachable(name: string) {
+    const server = this.port.serverFor(name);
+    return server ? this.port.servers.get(server)?.unreachable() : undefined;
+  }
   /** Images leave the result before it is paged, journalled or shown to a model. */
   private pack(result: JsonValue, source: string, { keepImages }: ToolExecutionContext) {
     return this.port.results.pack(keepImages ? keepImages(result) : result, source);
@@ -108,10 +112,14 @@ export class McpInvoke {
       if (server) this.port.servers.get(server)?.notSent(context.invocationId);
       return 'not_sent' as const;
     };
-    if (failure) return { ...fields(failure), delivery: notSent() };
+    const stopped = (result: JsonValue) => ({
+      ...fields(this.unreachable(name) ?? result),
+      delivery: notSent(),
+    });
+    if (failure) return stopped(failure);
     signal?.throwIfAborted();
     const route = this.port.routes.get(name);
-    if (!route) return { status: 'unavailable', delivery: notSent() };
+    if (!route) return stopped({ status: 'unavailable' });
     const approvalKey = context.approvalKey ?? previous?.approvalKey;
     if (approvalKey !== undefined && route.approvalKey !== approvalKey)
       return {

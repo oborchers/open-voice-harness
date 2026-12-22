@@ -1,5 +1,5 @@
 import { textPage } from '@ovh/core/contracts';
-import type { JsonValue, McpTaskTarget, RemoteMcpTask } from '@ovh/core/contracts';
+import type { JsonValue, McpTaskTarget, RemoteMcpTask, ToolCallData } from '@ovh/core/contracts';
 import { resultPageSize } from './remote-mcp-text';
 
 const firstDay = 24 * 60 * 60 * 1000;
@@ -14,6 +14,20 @@ export function source(task: McpTaskTarget): string {
 
 export function deadline(createdAt: string): number {
   return Date.parse(createdAt) + firstDay;
+}
+
+/** What status says about a call whose request provably never left. Undefined for any other call. */
+export function notSentView(callId: string, call: ToolCallData | undefined): JsonValue | undefined {
+  if (!call?.result) return;
+  const saved = JSON.parse(call.result.text) as { delivery?: string; result?: JsonValue };
+  const outcome = (saved.result ?? saved) as { delivery?: string; reason?: string };
+  if (outcome.delivery !== 'not_sent') return;
+  return {
+    status: 'not_sent',
+    callId,
+    tool: call.name,
+    ...(outcome.reason ? { reason: outcome.reason } : {}),
+  };
 }
 
 export function taskView(callId: string, task: RemoteMcpTask): JsonValue {

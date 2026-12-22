@@ -57,14 +57,15 @@ export class McpRoutes {
       }
       const approvalKey = `${name}@${this.port.runtime.digest.hash(JSON.stringify([tool, server.taskEndpoint(), server.taskAccount()]))}`;
       const source = `mcp:${server.source.name}/${tool.name}`;
-      const { descriptor, displayName, externalDescription, native, bytes, supported } =
-        mcpProjection(server, tool, name, this.port.registry, {
-          source,
-          description: original?.approvalKey === approvalKey ? original.description : undefined,
-        });
+      const projection = mcpProjection(server, tool, name, this.port.registry, {
+        source,
+        description: original?.approvalKey === approvalKey ? original.description : undefined,
+      });
+      const { descriptor, displayName, externalDescription, native, bytes, supported } = projection;
       const route: Route = {
         server,
         tool: tool.name,
+        readOnly: projection.readOnly,
         ...displayName,
         description: externalDescription,
         schema: tool.inputSchema,

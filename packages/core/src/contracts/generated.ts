@@ -1098,6 +1098,7 @@ export interface McpObservation {
     | "connected"
     | "connection_closed"
     | "session_expired"
+    | "server_unreachable"
     | "auth_required"
     | "timeout"
     | "unknown"

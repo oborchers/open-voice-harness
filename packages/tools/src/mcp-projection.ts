@@ -15,6 +15,7 @@ export interface McpRoute {
   tool: string;
   displayName?: string;
   description: string | undefined;
+  readOnly?: boolean;
   schema: Tool['inputSchema'];
   approvalKey: string;
   projectedBytes: number;
@@ -34,6 +35,7 @@ export function mcpProjection(
   >;
   const annotations = descriptor['annotations'] as Record<string, JsonValue> | undefined;
   const title = descriptor['title'] || annotations?.['title'];
+  const readOnly = annotations?.['readOnlyHint'] === true;
   const displayName = typeof title === 'string' && title ? { displayName: title } : {};
   const value = descriptor['description'];
   const description = typeof value === 'string' ? value : '';
@@ -46,6 +48,7 @@ export function mcpProjection(
     parameters: withoutAnnotations(descriptor['inputSchema']!),
   };
   return {
+    readOnly,
     descriptor,
     displayName,
     externalDescription,

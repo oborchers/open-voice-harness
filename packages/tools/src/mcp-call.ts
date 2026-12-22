@@ -5,6 +5,7 @@ import {
   authError,
   failureReason,
   handOff,
+  lostResponse,
   McpSessionRejected,
   type CallScope,
   type DispatchOptions,
@@ -18,6 +19,7 @@ import {
   type DiagnosticAttempt,
 } from './mcp-diagnostic-context';
 import { JulyClient } from './mcp-july';
+import { McpUnreachable } from './mcp-outage';
 
 export class McpCall {
   private readonly diagnostics = new DiagnosticContext();
@@ -55,6 +57,7 @@ export class McpCall {
         delivery: 'responded',
         ...tied,
       });
+      this.port.reached();
       return this.port.redact(result);
     } catch (error) {
       const { rejected, ...evidence } = mcpCallFailure(
@@ -65,18 +68,28 @@ export class McpCall {
       );
       this.port.observation('call', { ...evidence, ...tied });
       signal?.throwIfAborted();
-      if (rejected) throw new McpSessionRejected();
-      if (!client) return { status: this.port.status, delivery: 'not_sent' };
-      if (error instanceof McpError && !transportErrors.has(error.code))
-        return this.port.redact({ status: 'failed', reason: error.message });
-      if (this.port.client === client && authError(error))
-        this.port.failure(error, 'authorization');
-      if (this.port.status === 'needs auth') return { status: this.port.status };
-      return {
-        status: 'unknown',
-        reason: this.port.expired.has(client) ? 'session_expired' : failureReason(error),
-      };
+      if (rejected) {
+        this.port.reached();
+        throw new McpSessionRejected();
+      }
+      return this.failed(error, client, options?.readOnly);
     }
+  }
+  /** What the model learns about a request that did not return a result. */
+  private failed(error: unknown, client: Client | undefined, readOnly?: boolean): JsonValue {
+    if (error instanceof McpUnreachable) this.port.lost();
+    const unreachable = this.port.unreachable();
+    // Without a client, or with a refused POST, the request never left.
+    if (unreachable && (!client || error instanceof McpUnreachable)) return unreachable;
+    if (!client) return { status: this.port.status, delivery: 'not_sent' };
+    if (error instanceof McpError && !transportErrors.has(error.code)) {
+      this.port.reached();
+      return this.port.redact({ status: 'failed', reason: error.message });
+    }
+    if (this.port.client === client && authError(error)) this.port.failure(error, 'authorization');
+    if (this.port.status === 'needs auth') return { status: this.port.status };
+    const reason = this.port.expired.has(client) ? 'session_expired' : failureReason(error);
+    return lostResponse(reason, readOnly);
   }
   notSent(callId?: string): void {
     this.port.observation('call', {

@@ -22,6 +22,7 @@ function fixture() {
       return work(client, signal ? { signal } : {});
     },
     observation: () => {},
+    unreachable: () => undefined,
     redact: (value) => value as JsonValue,
   };
   return { client, port, list, catalog: new McpCatalog(port) };

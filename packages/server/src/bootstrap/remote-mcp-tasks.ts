@@ -21,7 +21,7 @@ import type {
 } from '@ovh/core/contracts';
 import { mcpTaskReceipt, type McpClient } from '@ovh/tools';
 import { detailText, fields, noticeText } from './remote-mcp-text';
-import { deadline, pending, resultPage, source, taskView } from './remote-mcp-views';
+import { deadline, notSentView, pending, resultPage, source, taskView } from './remote-mcp-views';
 
 const defaultPoll = 1000;
 const minPoll = 250;
@@ -132,7 +132,7 @@ export class RemoteMcpTasks implements McpTaskPort {
   }
   detail(callId: string, offset: number): JsonValue {
     const task = this.current(callId);
-    if (!task) return { status: 'unavailable' };
+    if (!task) return notSentView(callId, this.read(callId)?.data) ?? { status: 'unavailable' };
     const result = this.resultPage(callId, task, offset) ?? null;
     this.markResultRead(callId);
     // The same bounded text that reached the model as the outcome. A cut ends with the way to the rest.
