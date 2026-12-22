@@ -90,3 +90,31 @@ test('a long hosted call with large catalogs and results stays well below the mi
   );
   expect(Math.max(...steps)).toBeLessThan(100_000);
 }, 60_000);
+
+test('only the last named tools keep a declaration and every other one stays callable', async () => {
+  preloadTokenizer();
+  const opts = workspace();
+  const peer = httpPeer({ tools });
+  put(
+    join(opts.home, 'mcp.toml'),
+    `config_version=1\n[servers.remote]\ntransport="http"\nurl="${peer.url}"`,
+  );
+  const app = launch(opts);
+  const declared = () =>
+    app.tools
+      .definitions()
+      .map(({ name }) => name)
+      .filter((name) => name.startsWith('remote__'));
+  await app.mcp.discover('remote');
+  expect(declared()).toEqual([]);
+  for (let index = 0; index < 20; index++)
+    await app.mcp.discover('remote', undefined, undefined, [`tool_${index}`, 'missing']);
+  expect(declared().length).toBeLessThanOrEqual(16);
+  expect(declared()).toContain('remote__tool_19');
+  expect(declared()).not.toContain('remote__tool_0');
+  const evicted = await app.tools.invoke('remote__tool_0', { query: '', limit: '1', cursor: '' });
+  expect(outcome(evicted).status).toBe('succeeded');
+  // A fresh catalog page keeps what was named.
+  await app.mcp.discover('remote');
+  expect(declared()).toContain('remote__tool_19');
+});
