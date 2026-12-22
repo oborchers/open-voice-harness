@@ -152,6 +152,18 @@ test('a rejected or unsendable retry ends cleanly', () => {
   offline.close();
 });
 
+test('a late refusal of a settled retry reports nothing', () => {
+  const call = continuing();
+  const { responses, events, sent } = call;
+  refuse(call, 'r2');
+  const retried = sent.at(-1)!.event_id!;
+  responses.event({ type: 'response.created', response: { id: 'r3' } }, 'd');
+  responses.event({ type: 'response.completed', response: { id: 'r3' } }, 'd');
+  responses.rejected(retried);
+  expect(events).toEqual(['toolRequested']);
+  call.close();
+});
+
 test('two delegations are retried independently', () => {
   const { responses, time, events, count, close } = continuing();
   responses.event({ type: 'response.created', response: { id: 'other' } }, 'e');

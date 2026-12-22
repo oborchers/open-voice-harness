@@ -68,6 +68,8 @@ export class RateLimitRetry {
   settled(delegationId: string): void {
     this.cancel(delegationId);
     this.tries.delete(delegationId);
+    // A late refusal of an earlier retry concerns nothing any more.
+    for (const [eventId, owner] of this.sent) if (owner === delegationId) this.sent.delete(eventId);
   }
 
   /** The provider refuses the command itself, so asking again cannot help. */
@@ -97,7 +99,6 @@ export class RateLimitRetry {
 
   private giveUp(delegationId: string): void {
     this.settled(delegationId);
-    for (const [eventId, owner] of this.sent) if (owner === delegationId) this.sent.delete(eventId);
     this.recovery.failed(delegationId);
   }
 }
