@@ -11,12 +11,14 @@ import { VoiceAnswerFollowup } from './voice-answer-followup';
 import { VoiceTaskResults } from './voice-task-results';
 import { summaryBrief } from './summary-context';
 import { resumeLine, voiceContext, voiceSnapshot } from './voice-context';
-import type { ServerWatch } from './call/state';
 
 interface RejectedContext {
   text: string;
   ratio: number | undefined;
 }
+
+/** Reports each unreachable MCP server that answers again. Returns the unsubscribe. */
+export type ServerWatch = (returned: (server: string) => void) => () => void;
 
 /** Refresh changed execution state or context pressure, without inventing engine events. */
 export class VoiceRefresh {
