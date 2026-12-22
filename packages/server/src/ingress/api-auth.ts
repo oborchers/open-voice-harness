@@ -8,6 +8,7 @@ import type {
   RequestAnswer,
   ApprovalSettings,
   ResolvedLive,
+  Scheduler,
 } from '@ovh/core/contracts';
 import type { BrowserAuth } from './browser-auth';
 import type { ConversationInputControl } from './conversation-input-api';
@@ -35,6 +36,8 @@ export interface ApiOptions extends BrowserPreferences {
   store: Store;
   conversations?: ConversationControl;
   searchYield?: () => Promise<void>;
+  /** Times the ping of an idle event stream. */
+  eventScheduler?: Scheduler;
   conversationInputs?: ConversationInputControl;
   endCall?: (owner?: string) => boolean;
   displayedCall?: DisplayedCallControl;

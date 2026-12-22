@@ -31,6 +31,8 @@ export interface BrowserEnv {
   onPageHide(work: () => void, includeCached?: boolean): () => void;
   preventCallOverscroll(): () => void;
   pageVisible(): boolean;
+  /** Whether the device has a network. It says nothing about reaching the server. */
+  online(): boolean;
   watchPage(work: () => void): () => void;
   every(this: void, milliseconds: number, work: () => void): () => void;
   /** Runs the work once, after what is already queued. */
@@ -63,8 +65,9 @@ function downloadFile(view: Window, file: Blob, name: string): void {
 
 function pageEffects(
   view: Window,
-): Pick<BrowserEnv, 'pageVisible' | 'watchPage' | 'preventCallOverscroll'> {
+): Pick<BrowserEnv, 'pageVisible' | 'online' | 'watchPage' | 'preventCallOverscroll'> {
   return {
+    online: () => view.navigator.onLine !== false,
     pageVisible: () => view.document.visibilityState === 'visible',
     preventCallOverscroll: () => preventCallOverscroll(view),
     watchPage(work) {

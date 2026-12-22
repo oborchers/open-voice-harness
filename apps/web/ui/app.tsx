@@ -6,6 +6,7 @@ import type { Answer } from './approval-card';
 import { Button } from './button';
 import { AudioRecovery } from './device-options';
 import { CallElsewhere } from './call-elsewhere';
+import { ConnectionLine } from './connection-line';
 import { DeleteDialog } from './delete-dialog';
 import { type HomeAuth } from './home';
 import { useAuth } from './hooks';
@@ -226,6 +227,7 @@ function WorkspaceView({ ports, theme, ws, setupHint, finishAgents }: WorkspaceV
             clock={callView.clock}
             fullscreen={callView.fullscreen}
           />
+          <ConnectionLine ws={ws} />
           {!inSettings && notice}
           {setupHint}
           <AnswerNotice {...answerFeedback} />

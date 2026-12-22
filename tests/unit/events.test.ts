@@ -151,3 +151,54 @@ test('a stream checks the credential before pulling and again before putting sto
     store.close();
   }
 });
+
+test('an idle stream pings until it closes, and an expired access ends it', async () => {
+  const { store } = harness();
+  const { id } = store.create('/test');
+  const timers = new Set<() => void>();
+  const scheduler = {
+    after(milliseconds: number, work: () => void) {
+      expect(milliseconds).toBe(15_000);
+      timers.add(work);
+      return () => void timers.delete(work);
+    },
+  };
+  const fire = () => [...timers].forEach((work) => work());
+  const controller = new AbortController();
+  let valid = true;
+  const reader = eventStream(store, store.watermark(), controller.signal, {
+    scheduler,
+    valid: () => valid,
+  }).body!.getReader();
+  const next = async () => new TextDecoder().decode((await reader.read()).value);
+  await next();
+  const idle = next();
+  await Bun.sleep(1);
+  const events = store.events(0, 100).length;
+  fire();
+  expect(await idle).toBe(': ping\n\n');
+  expect(store.events(0, 100)).toHaveLength(events);
+  expect(timers.size).toBe(0);
+  const real = next();
+  await Bun.sleep(1);
+  store.recordEvent(id, 'test.event', {});
+  expect(await real).toContain('test.event');
+  expect(timers.size).toBe(0);
+  const last = reader.read();
+  await Bun.sleep(1);
+  valid = false;
+  fire();
+  expect((await last).done).toBe(true);
+  expect(timers.size).toBe(0);
+
+  const closed = eventStream(store, store.watermark(), controller.signal, {
+    scheduler,
+  }).body!.getReader();
+  await closed.read();
+  const waiting = closed.read();
+  await Bun.sleep(1);
+  controller.abort();
+  await waiting;
+  expect(timers.size).toBe(0);
+  store.close();
+});

@@ -7,8 +7,9 @@ import type { BrowserEnv } from '../platform/browser';
 import type { Call } from '../platform/call';
 import type { CallDiagnostics } from '../platform/call-diagnostics';
 import type { MobileCall } from '../platform/mobile-call';
-import type { connectEvents, EventConsumer } from '../platform/events';
+import type { EventChannel, EventConsumer } from '../platform/events';
 import { refresh } from '../platform/server-state';
+import { useConnection } from './use-connection';
 
 import { inCall, type CallState } from '../state/call';
 import { emptySession, sessionReducer } from '../state/session';
@@ -20,7 +21,7 @@ export interface Ports {
   env: BrowserEnv;
   createCall: (changed: (state: CallState) => void) => Call;
   warmVoiceDetector?(): void | (() => void);
-  subscribe: (consumer: EventConsumer) => ReturnType<typeof connectEvents>;
+  subscribe: (consumer: EventConsumer) => EventChannel;
 }
 
 export function useCall(ports: Ports) {
@@ -70,6 +71,7 @@ export function useSession(ports: Ports, generation: number, switched: () => voi
   const [callRevision, setCallRevision] = useState(0);
   const client = useQueryClient();
   const { env } = ports;
+  const { lost, retry, report, channel } = useConnection(env);
   useEffect(
     () =>
       env.watchPage(() => {
@@ -81,6 +83,7 @@ export function useSession(ports: Ports, generation: number, switched: () => voi
     let active = true;
     let sessionId: string | undefined;
     const disconnect = ports.subscribe({
+      connection: report,
       snapshot: (snapshot, recovered = false) => {
         if (!active) return;
         sessionId = snapshot.session.id;
@@ -114,14 +117,17 @@ export function useSession(ports: Ports, generation: number, switched: () => voi
       },
       reload: () => setNotice(reloadNotice),
     });
+    channel.current = disconnect;
     const unlisten = ports.env.onPageHide(disconnect);
     return () => {
       active = false;
       unlisten();
       disconnect();
     };
-  }, [ports, client, generation, switched]);
-  return { session, notice, callRevision, signInRequired: notice === signInNotice };
+  }, [ports, client, generation, switched, report, channel]);
+  // An expired sign-in and an outdated page have their own message, which goes first.
+  const connection = { lost: notice ? undefined : lost, retry };
+  return { session, notice, callRevision, signInRequired: notice === signInNotice, connection };
 }
 
 export function useAuth({ api }: Ports) {

@@ -314,6 +314,7 @@ function fakeEnv(queries: string[] = []): FakeEnv {
       return () => intervals.delete(work);
     },
     pageVisible: () => true,
+    online: () => true,
     watchPage(work) {
       pageWatchers.add(work);
       return () => pageWatchers.delete(work);
