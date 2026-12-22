@@ -10,6 +10,7 @@ import { ConnectionLine } from './connection-line';
 import { DeleteDialog } from './delete-dialog';
 import { type HomeAuth } from './home';
 import { useAuth } from './hooks';
+import { LayerContext } from './layers';
 import type { Ports } from './hooks';
 import { useLivePreferences, type LivePreferences } from './live-preferences';
 import { SetupGate, type Theme } from './setup';
@@ -264,18 +265,20 @@ function WorkspaceView({ ports, theme, ws, setupHint, finishAgents }: WorkspaceV
 
 export function App({ ports }: { ports: Ports }) {
   return (
-    <SetupGate
-      ports={ports}
-      workspace={(setup, theme) => (
-        <WorkspaceSetup
-          ports={ports}
-          setup={setup}
-          theme={theme}
-          workspace={(ws, setupHint, finishAgents) => (
-            <WorkspaceView {...{ ports, theme, ws, setupHint, finishAgents }} />
-          )}
-        />
-      )}
-    />
+    <LayerContext value={ports.env.route.layer}>
+      <SetupGate
+        ports={ports}
+        workspace={(setup, theme) => (
+          <WorkspaceSetup
+            ports={ports}
+            setup={setup}
+            theme={theme}
+            workspace={(ws, setupHint, finishAgents) => (
+              <WorkspaceView {...{ ports, theme, ws, setupHint, finishAgents }} />
+            )}
+          />
+        )}
+      />
+    </LayerContext>
   );
 }

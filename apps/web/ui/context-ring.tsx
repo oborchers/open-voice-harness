@@ -1,6 +1,7 @@
 import type { AudioContext } from '@ovh/core/contracts';
 import { Popover } from 'radix-ui';
 import { Button } from './button';
+import { useMenuLayer } from './layers';
 
 const sources = {
   'provider-measured': {
@@ -24,8 +25,9 @@ export function ContextRing({ snapshot }: { snapshot: AudioContext | null }) {
   const label = source
     ? `${percent.format(ratio)} used, ${source.label.toLowerCase()}`
     : 'Context value missing';
+  const menu = useMenuLayer();
   return (
-    <Popover.Root>
+    <Popover.Root {...menu}>
       <Popover.Trigger asChild>
         <Button
           size="icon"

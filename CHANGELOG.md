@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- On a phone, Back now closes the drawer, Inbox, Tasks, Files, Usage, the full screen call, an open picture or a dialog first and stays in the conversation. Before, the conversation changed underneath. Pictures, dialogs and the full screen call do the same on a wide screen. A running call goes on, and menus close along.
 - Older messages now load by themselves, one page per scroll up. A conversation opens with a filled screen, and one swipe no longer loads several pages. On a phone they are added after your finger lifts and the scrolling stops, so the message you read stays put.
 - A transcript read with `latest`, `before` or `around` now counts messages in `limit` instead of stored entries, so it can return up to 1000 entries. Spoken turns are no longer cut in the middle.
 - Tables, task lists, strikethrough and bare links are now formatted in the conversation. The inbox and running task output use the same formatting instead of showing Markdown marks, and inbox rows preview the words without them. Wide tables scroll on their own. One tilde stays literal, so "~5 minutes" is not struck through. In the inbox and task output a single line break stays a line break.

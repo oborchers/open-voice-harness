@@ -8,6 +8,7 @@ import type { useActiveCall } from './active-call';
 import { cn } from './cn';
 import type { DockModel } from './dock-state';
 import type { Workspace } from './workspace';
+import { useLayer } from './layers';
 
 type Reading = ReturnType<typeof useActiveCall>;
 
@@ -133,6 +134,7 @@ export function CallFullscreen({
 }) {
   // This page sits beside the workspace, so it fits the visible area itself (keyboard, browser bars).
   const page = useRef<HTMLElement>(null);
+  useLayer(back);
   useLayoutEffect(() => (page.current ? fitVisualViewport(page.current) : undefined), []);
   const failed = model.call !== null && status.failedEnd === model.call.id;
   return (

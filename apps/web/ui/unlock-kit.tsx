@@ -4,6 +4,7 @@ import { TriangleAlert } from 'lucide-react';
 import { useId, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { Button } from './button';
+import { useLayer } from './layers';
 
 export interface Unlock {
   busy: boolean;
@@ -90,6 +91,7 @@ export function ConfirmGrant({
   confirm: () => void;
 }) {
   const cancel = useRef<HTMLButtonElement>(null);
+  useLayer(close, open);
   return (
     <AlertDialog.Root open={open} onOpenChange={(next) => !next && close()}>
       <AlertDialog.Portal>

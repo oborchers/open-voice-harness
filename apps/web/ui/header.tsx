@@ -20,6 +20,7 @@ import { cn } from './cn';
 import { Brand } from './logo';
 import { ContextRing } from './context-ring';
 import { optionItem } from './conversation-options';
+import { useMenuLayer } from './layers';
 
 /** One side area, as the header offers it. */
 interface HeaderArea {
@@ -126,8 +127,9 @@ function MoreItem({ area: key, ...props }: { area: AreaName } & HeaderProps) {
 function More(props: HeaderProps) {
   const unread = props.inbox?.count ?? 0;
   const label = unread > 0 ? `More, ${unread} unread` : 'More';
+  const menu = useMenuLayer();
   return (
-    <DropdownMenu.Root>
+    <DropdownMenu.Root {...menu}>
       <DropdownMenu.Trigger asChild>
         <IconButton
           {...(props.moreButton ? { ref: props.moreButton } : {})}

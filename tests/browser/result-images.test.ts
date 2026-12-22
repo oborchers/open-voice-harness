@@ -112,8 +112,10 @@ base_url="http://127.0.0.1:1"
     await dialog.waitFor();
     await page.keyboard.press('Escape');
     await dialog.waitFor({ state: 'detached' });
-    // Focus returns to the picture that was opened.
-    expect(await open.evaluate((node) => node === node.ownerDocument.activeElement)).toBe(true);
+    // Focus returns to the picture that was opened, a moment after the dialog is gone.
+    await page.waitForFunction(
+      () => document.activeElement?.getAttribute('aria-label') === 'Open image.png',
+    );
     // A reload reads the picture back from the server.
     await page.reload();
     await open.waitFor();

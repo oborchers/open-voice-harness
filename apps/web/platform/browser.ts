@@ -2,7 +2,7 @@ import { assetURL } from './assets';
 import { microphoneMeter, type MicrophoneMeter } from './microphone-meter';
 import { microphoneDevices, microphoneKey } from './microphones';
 import { deviceEnvironment } from './device';
-import { isSettingsPath } from './paths';
+import { browserRoute, type Route } from './route';
 import { audioOutputKey, audioOutputs, localOutputTest } from './audio-output';
 import { preventCallOverscroll } from './call-scroll';
 
@@ -12,120 +12,6 @@ export interface SoundPreview {
 }
 export type SetupProgress = 'microphone' | 'call' | 'agents';
 const setupProgressKey = 'ovh.setup-progress';
-
-/** The address of the current view. Changing it never reloads the page, so a call keeps running. */
-interface Route {
-  path: () => string;
-  search: () => string;
-  navigate: (url: string) => void;
-  go: (path: string) => void;
-  replace: (path: string) => void;
-  /** Returns to the previous view of this app, or shows the fallback when there is none. */
-  back: (fallback: string) => void;
-  /** Leaves settings for the working view that was shown last. */
-  home: () => void;
-  /**
-   * Shows a working view, a conversation or the start view, at its own address.
-   * Inside settings only the remembered view changes; the address stays.
-   */
-  view: (path: string, mode?: 'push' | 'replace', data?: unknown) => void;
-  /** What the current entry stored with its working view. */
-  data: () => unknown;
-  /** The full link to a path of this app. */
-  link: (path: string) => string;
-  watch: (changed: () => void) => () => void;
-}
-
-interface Entry {
-  /** How many settings views were opened since the working view; absent after a direct visit. */
-  ovh?: number;
-  /** Whether that working view is an entry of this app's history. */
-  home?: boolean;
-  /** The working view that settings were opened from. */
-  from?: string;
-  data?: unknown;
-}
-
-const sameData = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-
-function browserRoute(view: Window): Route {
-  const watchers = new Set<() => void>();
-  const entry = () => (view.history.state as Entry | null) ?? {};
-  const working = (path: string) => !isSettingsPath(path);
-  // The working view shown last, so leaving settings has one clear place to go.
-  let remembered: { path: string; data?: unknown } | undefined;
-  // After a reload inside settings the entry still knows where it was opened from.
-  const last = () =>
-    remembered?.path ??
-    (working(view.location.pathname) ? view.location.pathname : (entry().from ?? '/'));
-  const remember = (path: string, data?: unknown) => {
-    remembered = data === undefined ? { path } : { path, data };
-  };
-  const changed = () => {
-    if (working(view.location.pathname)) remember(view.location.pathname, entry().data);
-    watchers.forEach((watcher) => watcher());
-  };
-  const replace = (path: string) => {
-    view.history.replaceState(view.history.state, '', path);
-    changed();
-  };
-  return {
-    path: () => view.location.pathname,
-    search: () => view.location.search,
-    navigate: (url) => view.location.assign(url),
-    go(path) {
-      const { ovh = 0, home, from } = entry();
-      const here = view.location.pathname;
-      const state: Entry = ovh
-        ? {
-            ovh: ovh + 1,
-            ...(home === undefined ? {} : { home }),
-            ...(from === undefined ? {} : { from }),
-          }
-        : { ovh: 1, home: working(here), ...(working(here) ? { from: here } : {}) };
-      view.history.pushState(state, '', path);
-      changed();
-    },
-    replace,
-    back(fallback) {
-      if (entry().ovh) view.history.back();
-      else replace(fallback);
-    },
-    home() {
-      const { ovh, home, from } = entry();
-      if (ovh && home && from === last()) view.history.go(-ovh);
-      else {
-        const data = remembered?.data;
-        view.history.replaceState({ ovh: 0, ...(data === undefined ? {} : { data }) }, '', last());
-        changed();
-      }
-    },
-    view(path, mode = 'push', data) {
-      remember(path, data);
-      if (!working(view.location.pathname)) return;
-      const state: Entry = { ovh: 0, ...(data === undefined ? {} : { data }) };
-      // The same view again is one entry; another target in it, such as a second search hit, is new.
-      const same = view.location.pathname === path && sameData(entry().data, data);
-      if (mode === 'replace' || same) view.history.replaceState(state, '', path);
-      else view.history.pushState(state, '', path);
-      changed();
-    },
-    data: () => entry().data,
-    link: (path) => new URL(path, view.location.origin).href,
-    watch(watcher) {
-      const popped = () => {
-        if (working(view.location.pathname)) remember(view.location.pathname, entry().data);
-        watcher();
-      };
-      watchers.add(watcher);
-      view.addEventListener('popstate', popped);
-      return () => {
-        watchers.delete(watcher);
-        view.removeEventListener('popstate', popped);
-      };
-    },
-  };
-}
 
 /** Small browser facts the interface needs, kept behind one injectable surface. */
 export interface BrowserEnv {

@@ -54,5 +54,6 @@ Inbox, Tasks, Files, Usage and Settings are one component. Only the content diff
 - **List:** one row format: a title and exactly one meta line. Everything else is in the details.
 - **Details:** the detail view opens in the same area, not in a new one.
 - **Placement:** on a phone an area is a full page with Back. On a desktop it is a panel beside the conversation. The conversation itself carries no file list.
+- **Back:** what covers the view (drawer, side area as a page, full screen call, image view, dialog) is a layer. The browser's Back closes the top layer and changes nothing else. A layer closed by its own control leaves no history step. Menus take no step and close along. New layers call `useLayer`.
 - **Entry:** on a phone through "More" in the header, on a desktop through its own icons in the header. Settings is always at the bottom left of the sidebar. The theme (same as device, light, dark) lives in Settings under Device, not in the header.
 - **Numbers:** only unread inbox items get a number, on a phone shown on "More". Tasks show "n running" in the menu.

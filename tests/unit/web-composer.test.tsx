@@ -643,6 +643,11 @@ test('typed messages show their attachments, progress and failure', async () => 
   expect([...images].map((image) => image.getAttribute('alt'))).toEqual(['a.png']);
   expect(images[0]?.getAttribute('src')).toBe(image);
   expect(named('b.pdf')!.getAttribute('href')).toBe(document);
+  // The opened picture is a layer of its own, which Back closes.
+  await click('Open a.png');
+  expect(page()).toContain('Download');
+  await push(() => app.env.route.dismiss());
+  expect(page()).not.toContain('Download');
   const state = (value: string, error?: string) => ({
     type: 'conversation.message',
     sessionId: session(1),

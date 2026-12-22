@@ -22,6 +22,7 @@ import {
   textLabel,
   textSummary,
 } from './text-model-picker';
+import { useMenuLayer } from './layers';
 
 type Scope = 'call' | 'text';
 
@@ -151,8 +152,9 @@ export function ModelChoice({
 
 /** A connection with nothing to choose still shows the same icon. Its panel names the fixed model. */
 function FixedChoice({ plain, disabled }: { plain: string; disabled: boolean }) {
+  const menu = useMenuLayer();
   return (
-    <Popover.Root>
+    <Popover.Root {...menu}>
       <ModelTrigger
         disabled={disabled}
         active={plain.startsWith('Call') ? 'call' : 'text'}
@@ -299,9 +301,12 @@ function ModelMenu({
   ) : (
     reasoningSettings(preferences.settings) && <ReasoningPanel preferences={preferences} />
   );
+  const menu = useMenuLayer();
   return (
     <Popover.Root
+      open={menu.open}
       onOpenChange={(open) => {
+        menu.onOpenChange(open);
         if (!open) return;
         setPicked(first);
         if (!preferences.status.busy) void preferences.loadCatalog();

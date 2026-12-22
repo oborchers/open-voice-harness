@@ -3,6 +3,7 @@ import { Dialog } from 'radix-ui';
 import type { Conversation, ConversationFolder } from '@ovh/core/contracts';
 import { ApiError } from '../platform/api';
 import { Button } from './button';
+import { useLayer } from './layers';
 
 const field = 'mt-1 min-h-11 w-full rounded-lg border border-muted bg-bg px-3 text-base';
 
@@ -40,6 +41,11 @@ function FolderDialog({
       setSaving(false);
     }
   }
+  useLayer(() => {
+    if (saving) return false;
+    action.close();
+    return true;
+  });
   return (
     <Dialog.Root open onOpenChange={(open) => !open && !saving && action.close()}>
       <Dialog.Portal>
