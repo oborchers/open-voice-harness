@@ -1,43 +1,58 @@
 # Changelog
 
-## Unreleased
+## v0.13.0
 
-- A request you type now gets the delayed reply of an MCP Tasks server, such as the answer of another session. Before, only requests from a call asked for it, so the reply never appeared in the conversation. The reply shows up in the conversation that sent it, also after a restart, and starts no model turn or call. Your next typed message includes it, and the inbox then counts it as read. In a running or later call it behaves like the reply to a voice request.
-- A provider error that ends a turn of the backend model now ends it in the call too, for example "Our servers are currently overloaded". Before, only the per minute limit did. The call counted as working until it ended: notices stayed queued and the working sound could run on.
-- A new request spoken while the model still works is no longer left without a reminder. If no answer starts within about eight seconds, OVH asks the voice model once to answer or to give a short progress update. The running work goes on. Before, the reminder never fired during work. An empty `profile.strings.reply_recovery` still turns it off.
-- Ambient noise alone no longer makes the browser stop the answer in a call. Before, 2.5 seconds of continuous local detector activity stopped playback without a recognized word, and the words spoken meanwhile were lost. By default the browser now stops for your voice only after a transcript of your words. Until then the answer only gets quieter, or stays as it is on iPhone and iPad. If the transcript is missing, use the Stop button. A provider with its own interruption can still stop, and the Stop button and `stopConfirmation = "none"` work as before.
-- Audio `clear` messages no longer accept `speechEvidence: "sustained"`. The 10 second echo warm-up on iPhone and iPad is gone, because it only held back the removed stop.
-- A tool call to an MCP server that cannot be reached (refused connection, unknown host name, failed TLS) now fails with `server_unreachable` and says that nothing was sent. Before, it reported an unknown outcome, so a call could say for minutes that the request might have arrived. The model names the outage once and stops trying. If the server returns during the call, the model learns it silently and can send the request again when you ask.
-- A lost response of a tool marked `readOnlyHint` is now `failed` and repeatable instead of `unknown`.
-- MCP diagnostics have the new reason `server_unreachable`. A client with a closed validator for `mcp.observation` must add it.
-- Long calls grow far more slowly in the thinking model. `mcp_discover` now lists each tool as its name and one sentence. Full descriptions come only for the tools named in its new `tools` argument, and only the last 16 of them keep a direct declaration. A tool from discovery alone is called through `mcp_call`.
-- After the backend model refused a turn for its per minute limit, the call no longer counts as working until it ends. Before, the working sound went on and the idle rules did not apply. Error diagnostics now keep the response and delegation the provider names.
-- On iPhone and iPad the dialing and connection sounds now start only when audio output runs steadily after the microphone switches on, at most 4 seconds later, and play 12 dB quieter. Before, they started while the phone switched to call mode and crackled, most of all with Bluetooth headphones. If the call connects first, the dialing sound is left out. Browser diagnostics for call sounds report the lost audio time as `lostMs`.
-- On a phone, Back now closes the drawer, Inbox, Tasks, Files, Usage, the full screen call, an open picture or a dialog first and stays in the conversation. Before, the conversation changed underneath. Pictures, dialogs and the full screen call do the same on a wide screen. A running call goes on, and menus close along.
-- Older messages now load by themselves, one page per scroll up. A conversation opens with a filled screen, and one swipe no longer loads several pages. On a phone they are added after your finger lifts and the scrolling stops, so the message you read stays put.
-- A transcript read with `latest`, `before` or `around` now counts messages in `limit` instead of stored entries, so it can return up to 1000 entries. Spoken turns are no longer cut in the middle.
-- Tables, task lists, strikethrough and bare links are now formatted in the conversation. The inbox and running task output use the same formatting instead of showing Markdown marks, and inbox rows preview the words without them. Wide tables scroll on their own. One tilde stays literal, so "~5 minutes" is not struck through. In the inbox and task output a single line break stays a line break.
-- A quiet tone during a call tells you that the model is still working on your request, while it thinks or runs tools and nobody speaks. It starts after 2 seconds, thins out to one tone every 20 seconds and ends when the work does, so lasting silence means it is your turn. Background tasks do not sound. Switch it off with "Working sound" in the model panel or in Settings under Sounds (both apply to the running call), or replace the file with `profile.earcon_assets.working`.
-- The audio channel has a new server message `work`, and sound settings list the new `working` sound. A client with a closed validator for sound keys must add it.
-- Images from MCP tools, MCP tasks and built-in agents (Claude Code, Codex) appear in the conversation at their result, like an uploaded photo. Models and journals get a short note with a reference instead of the image data.
-- Without a connection a narrow line now says so within a few seconds, also outside a call. The app connects again at once when the network or the app returns, or on "Try again".
-- An idle event stream (`GET /v1/events`) now sends the comment line `: ping` every 15 seconds. Clients must ignore comment lines, as SSE requires.
-- A second tap right after "Send" no longer starts a call.
+This release makes calls calmer and more dependable, above all on a phone. Call sounds no longer crackle, noise around you no longer cuts the answer, and you can hear when the model is still working. The browser stays in step across devices.
+
+### Highlights
+
+- **Clean call sounds on iPhone and iPad.** The dialing and connection sounds wait until the phone has switched to call mode, at most 4 seconds, and play more quietly. Before, they crackled, most of all with Bluetooth headphones. If the call connects first, the dialing sound is left out.
+- **Hear that work goes on.** A quiet tone tells you that the model is still working on your request while nobody speaks. Lasting silence means it is your turn. Switch it off with "Working sound" in the model panel or in Settings under Sounds.
+- **Noise no longer cuts the answer.** The browser stops for your voice once your words are recognized. Sound without words makes the answer quieter at most.
+- **Long calls grow more slowly.** The thinking model reads one line per tool and asks for the full description only of the tools it needs. A very long call can still reach a provider's per minute limit.
+- **Answers reach typed requests.** When you type a request to another session or a server that answers later, the reply now appears in that conversation. Before, only requests from a call got it.
+- **Pictures in the conversation.** Images from MCP tools and from Claude Code and Codex appear at their result. A tap opens them large.
+
+### Before you update
+
+- A client with a closed validator must accept the server message `work`, the sound key `working`, the event `conversations.changed` and the reason `server_unreachable` in `mcp.observation`.
+- A client that sends audio `clear` messages must no longer send `speechEvidence: "sustained"`.
+- Clients of `GET /v1/events` must ignore comment lines, as SSE requires. An idle stream now sends `: ping` every 15 seconds.
+- A transcript read with `latest`, `before` or `around` counts messages in `limit` instead of stored entries, so it can return up to 1000 entries.
+
+There is no database migration.
+
+### Calls
+
+- After a provider error, such as an overloaded server, the call no longer counts as working until it ends. Notices are spoken again and the working tone stops.
+- If you say something new while work still runs and no answer starts within about eight seconds, the model gets one reminder to answer or give a short update. The work goes on. An empty `profile.strings.reply_recovery` turns it off.
+- A call to an MCP server that refuses the connection now says at once that the server is unreachable and that nothing was sent. If the server returns during the call, the model learns it silently. A server behind a proxy that answers with an error page is still reported as an unknown outcome.
+- A lost response of a tool marked `readOnlyHint` is `failed` and repeatable instead of `unknown`.
+- The 10 second echo warm-up on iPhone and iPad is gone, because it only held back a stop that no longer exists.
+- Replace the working tone with your own file through `profile.earcon_assets.working`.
+
+### On the phone and in the browser
+
+- Back closes the open drawer, Inbox, Tasks, Files, Usage, picture or dialog first and stays in the conversation. A running call goes on.
+- Older messages load by themselves, one page per scroll up, and the message you read stays put.
+- Without a connection a narrow line says so within a few seconds, also outside a call. The app connects again as soon as the network returns, or on "Try again".
 - A conversation or list that could not be loaded offers "Try again". What is already shown and your draft stay.
-- After archiving a conversation, "Undo" stays beside the notice for 10 seconds.
-- Sending without a connection now says that the server cannot be reached.
-- A tap on a picture in the conversation opens it large, with "Download" and "Close". Before, a tap on an uploaded photo downloaded it.
-- MCP messages may now be up to 32 MiB (was 1 MiB) and agent protocol lines up to 64 MiB (was 4 MiB), so screenshots fit.
+- A second tap right after "Send" no longer starts a call.
+- After archiving a conversation, "Undo" stays for 10 seconds.
+- Tables, task lists, strikethrough and bare links are formatted in the conversation, the inbox and task output.
 
-### Changed
+### In step across devices
 
-- The browser inbox reads counts, lists and details from one cache. It reads them again on every new or resumed event stream, so a change made while the page was connecting is no longer missed.
-- A change made in one browser updates an open entry's row in the other. An opened text stays as it is until you reopen the entry.
-- Archiving, pinning, moving, renaming and deleting conversations and changing folders now shows in every open browser, also after a reconnect. The server reports these changes with the new `conversations.changed` event.
-- The title of a new conversation appears in the list with your first message, also when the title model is off.
-- A setting saved in one browser now shows on the open settings pages and model panel of every other, also when they show another conversation. A form you have not edited follows, and an unsaved entry stays.
-- The server reports every saved setting with `config.changed`, including skills, rules, MCP servers, tokens, API keys, update checks and a conversation's text choice.
-- Switching the call model during a call no longer polls every second. The server reports the provider's answer.
+- Archiving, pinning, moving, renaming and deleting conversations and changing folders shows in every open browser, also after a reconnect.
+- A saved setting shows on every other open settings page and model panel. An entry you have not saved stays.
+- The inbox no longer misses a change made while the page was connecting.
+- A new conversation gets its title in the list with your first message, also when the title model is off.
+
+### Interfaces
+
+- `mcp_discover` lists each tool as its name and one sentence. The new `tools` argument returns full descriptions. The last 16 named tools keep a direct declaration, all others are called through `mcp_call`.
+- Error diagnostics name the affected response and delegation when the provider does. Browser diagnostics report the audio time a call sound lost as `lostMs`.
+- MCP messages may be up to 32 MiB (was 1 MiB) and agent protocol lines up to 64 MiB (was 4 MiB), so screenshots fit.
 
 ## v0.12.0
 
