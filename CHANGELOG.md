@@ -4,6 +4,7 @@
 
 - When several items each need your decision, the voice model now presents them one at a time. It says how many there are, asks about one, passes your decision on and then moves to the next. You can decide several at once, skip, go back or stop. Change or empty `profile.strings.decision_instructions` to adjust this.
 - A request passed to another session is acknowledged once instead of twice.
+- The voice model speaks more briefly: result first, details when you ask, no ticket numbers, IDs or file names unless you want them. Texts you want to hear are still read in full. Change or empty `profile.strings.speaking_style_instructions` to adjust this.
 
 ## v0.13.0
 
