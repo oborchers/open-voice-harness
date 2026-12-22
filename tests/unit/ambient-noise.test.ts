@@ -168,10 +168,15 @@ test('sustained ambient noise only lowers a WebSocket answer and every sample is
   );
 });
 
-test.each([1.3, 4])(
-  'a WebRTC interruption over ambient noise stops as soon as the words arrive after %d s',
-  async (after) => {
-    const call = await webrtcCall();
+test.each([
+  [1.3, false],
+  [4, false],
+  [1.3, true],
+  [4, true],
+])(
+  'a WebRTC interruption over ambient noise stops when words arrive after %d s (fixed volume %p)',
+  async (after, fixedVolume) => {
+    const call = await webrtcCall({ fixedVolume });
     await call.noise(seconds(after));
     expect(call.clears()).toEqual([]);
     call.f.rtc.confirmUser();
@@ -200,7 +205,18 @@ test('the Stop button and stopConfirmation none still stop at once over ambient 
   await button.noise(seconds(4));
   button.f.rtc.stop();
   expect(button.clears()).toMatchObject([{ reason: 'manual' }]);
+  button.f.time.advance(15);
+  expect(button.f.audios[0]!.muted).toBe(true);
   button.f.rtc.closePeer();
+  const pcmButton = await pcmCall();
+  await pcmButton.noise(seconds(4));
+  const pressedAt = pcmButton.time;
+  pcmButton.player.stop(0);
+  await pcmButton.frame(noise(0));
+  expect(pcmButton.stoppedAt).toBe(pressedAt);
+  // The packet of that frame belongs to the answer that was stopped.
+  expect(pcmButton.player.epoch).toBe(1);
+  expect(pcmButton.player.queuedSamples).toBe(0);
   const immediate = await webrtcCall({ player: { stopConfirmation: 'none' } });
   await immediate.frame(noise(0));
   expect(immediate.clears()).toEqual([]);
