@@ -162,7 +162,7 @@ test('the offline typed tool path calls a server without any user transcript pro
   });
   cleanup.push(() => runtime.close());
   const conversation = runtime.store.session(runtime.messages.ports.sessionId).conversationId;
-  await runtime.mcp.discover('fixture');
+  await runtime.mcp.discover('fixture', undefined, undefined, ['echo']);
   const response = await fetch(new URL(`v1/conversations/${conversation}/messages`, runtime.url), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'typed-proof' },

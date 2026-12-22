@@ -601,6 +601,8 @@ export type LiveEvent =
       providerStatus?: number | string;
       providerMessage?: string;
       injectionId?: string;
+      responseId?: string;
+      delegationId?: string;
     }
   | {
       type: "outputStarted" | "outputEnded" | "userActivity" | "rollover" | "paused" | "resumed";
@@ -4020,6 +4022,7 @@ export interface McpListInput {}
 export interface McpDiscoverInput {
   server: string;
   cursor?: string | null;
+  tools?: string[] | null;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

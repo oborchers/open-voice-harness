@@ -93,6 +93,23 @@ export class Responses {
     if (terminalResponses.has(text(event['type'])))
       this.settle(responseId, event['type'] === gptProviderEvents.responseCompleted);
   }
+  /**
+   * The provider refused a response with a bare error. Without a name in the error it is the
+   * newest active one, and a name it does not know ends none. Its unannounced calls never ran.
+   */
+  refused(responseId?: string, delegationId?: string): void {
+    const id =
+      responseId === undefined && delegationId === undefined
+        ? [...this.active].at(-1)
+        : (responseId ?? this.delegations.get(delegationId!));
+    if (id && this.active.has(id)) this.settle(id, false);
+    // A continuation refused before it was created is not waited for either.
+    else if (!this.active.size) {
+      this.awaitingContinuation = false;
+      this.cancelContinuation?.();
+      this.cancelContinuation = undefined;
+    }
+  }
   private settle(responseId: string, completed: boolean): void {
     this.active.delete(responseId);
     this.clearHosted(responseId);

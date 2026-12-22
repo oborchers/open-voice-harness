@@ -3,6 +3,7 @@ import type { JsonValue, McpServerConfig } from '@ovh/core/contracts';
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { McpClient } from './mcp-client';
 import { providerSchema, type Tools } from './registry';
+import { toolSummaryChars } from './context-limits';
 
 export function selectedTool(config: McpServerConfig, name: string): boolean {
   return (
@@ -18,8 +19,19 @@ export interface McpRoute {
   readOnly?: boolean;
   schema: Tool['inputSchema'];
   approvalKey: string;
-  projectedBytes: number;
+  /** The full catalog entry, shown only when the tool is named. */
+  entry: ReturnType<typeof mcpProjection>;
   validate?: ValidateFunction;
+}
+
+/** One short line per tool keeps a large catalog readable in one piece. */
+function summarize(description: string): string {
+  const flat = description.replace(/\s+/g, ' ').trim();
+  const sentence = /^.+?[.!?](?= |$)/.exec(flat)?.[0] ?? flat;
+  const characters = Array.from(sentence);
+  return characters.length > toolSummaryChars
+    ? characters.slice(0, toolSummaryChars - 1).join('') + '…'
+    : sentence;
 }
 
 export function mcpProjection(
@@ -52,6 +64,7 @@ export function mcpProjection(
     descriptor,
     displayName,
     externalDescription,
+    summary: summarize(description),
     native,
     bytes: new TextEncoder().encode(JSON.stringify(native)).byteLength,
     supported: providerSchema(tool.inputSchema),

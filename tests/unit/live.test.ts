@@ -759,3 +759,125 @@ test('adapter bounds a provider continuation that never receives response.create
   live.close();
   expect(time.pending).toBe(0);
 });
+
+const refusal = {
+  type: 'error',
+  error: {
+    type: 'invalid_request_error',
+    message: 'Rate limit reached on tokens per min. Please try again in 2s.',
+  },
+};
+function delegations() {
+  const t = scripted();
+  t.start();
+  const delegate = (id: string) =>
+    t.receive({ type: 'session.delegation.created', delegation: { id, target: 'responses' } });
+  const response = (delegationId: string, type: string, id: string) =>
+    t.receive({
+      type: 'response.event',
+      delegation_id: delegationId,
+      event: { type, response: { id } },
+    });
+  return { ...t, delegate, response };
+}
+
+test('a rate limit refused as a bare error ends its response, so nothing stays working', () => {
+  const t = delegations();
+  t.delegate('d1');
+  t.response('d1', 'response.created', 'r1');
+  t.receive({
+    type: 'response.event',
+    delegation_id: 'd1',
+    event: {
+      type: 'response.output_item.done',
+      response_id: 'r1',
+      item: { type: 'function_call', call_id: 'c', name: 'test', arguments: '{}' },
+    },
+  });
+  expect(t.live.delegatedWork).toBe(true);
+  t.receive(refusal);
+  expect(t.live.delegatedWork).toBe(false);
+  expect(t.live.immediateWork).toBe(false);
+  t.delegate('d2');
+  t.response('d2', 'response.created', 'r2');
+  expect(t.live.delegatedWork).toBe(true);
+  t.response('d2', 'response.completed', 'r2');
+  expect(t.live.delegatedWork).toBe(false);
+  // A final event that arrives after all runs none of the refused calls.
+  t.response('d1', 'response.completed', 'r1');
+  expect(t.live.delegatedWork).toBe(false);
+  expect(t.events.filter(({ type }) => type === 'toolRequested')).toEqual([]);
+  expect(t.connections[0]!.sent).not.toContainEqual({ type: 'response.create' });
+  t.live.close();
+});
+
+test('other errors and refusals of our own commands end no response', () => {
+  const t = delegations();
+  t.response('d1', 'response.created', 'r1');
+  t.live.inject(envelope(), 'silent');
+  const appended = t.connections[0]!.sent.at(-1) as { event_id: string };
+  t.receive({ type: 'error', error: { type: 'invalid_request_error', message: 'Other' } });
+  t.receive({ ...refusal, error: { ...refusal.error, client_event_id: appended.event_id } });
+  expect(t.live.delegatedWork).toBe(true);
+  // An identifier that is not ours does not keep the refused response alive.
+  t.receive({ ...refusal, error: { ...refusal.error, client_event_id: 'someone' } });
+  expect(t.live.delegatedWork).toBe(false);
+  t.live.close();
+});
+
+test('a refusal ends the response it names, and an unknown name ends none', () => {
+  const t = delegations();
+  const call = (delegationId: string, responseId: string) =>
+    t.receive({
+      type: 'response.event',
+      delegation_id: delegationId,
+      event: {
+        type: 'response.output_item.done',
+        response_id: responseId,
+        item: { type: 'function_call', call_id: responseId, name: 'test', arguments: '{}' },
+      },
+    });
+  t.response('d1', 'response.created', 'r1');
+  t.response('d2', 'response.created', 'r2');
+  call('d2', 'r2');
+  t.receive({ ...refusal, delegation_id: 'unknown' });
+  t.receive({ ...refusal, response_id: 'unknown' });
+  t.receive({ ...refusal, response_id: 'r1' });
+  expect(t.events.at(-1)).toMatchObject({ type: 'error', responseId: 'r1' });
+  t.response('d2', 'response.completed', 'r2');
+  expect(t.events.filter(({ type }) => type === 'toolRequested')).toHaveLength(1);
+  t.response('d1', 'response.created', 'r3');
+  t.receive({
+    type: 'error',
+    delegation_id: 'd1',
+    error: { code: 'rate_limit_exceeded', message: 'Too many tokens' },
+  });
+  expect(t.events.at(-1)).toMatchObject({
+    delegationId: 'd1',
+    providerStatus: 'rate_limit_exceeded',
+  });
+  // Only the answered call of the second delegation still waits for its result.
+  expect(t.live.delegatedWork).toBe(false);
+  t.live.close();
+});
+
+test('a continuation refused before its response exists is not waited for', () => {
+  const t = delegations();
+  t.response('d1', 'response.created', 'r1');
+  t.receive({
+    type: 'response.event',
+    delegation_id: 'd1',
+    event: {
+      type: 'response.output_item.done',
+      response_id: 'r1',
+      item: { type: 'function_call', call_id: 'c', name: 'test', arguments: '{}' },
+    },
+  });
+  t.response('d1', 'response.completed', 'r1');
+  const call = t.events.find((event) => event.type === 'toolRequested')!;
+  t.live.submitToolResult(call.callId, envelope());
+  expect(t.live.delegatedWork).toBe(true);
+  t.receive(refusal);
+  expect(t.live.delegatedWork).toBe(false);
+  t.live.close();
+});

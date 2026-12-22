@@ -54,7 +54,7 @@ test.each(['generic', 'direct', 'port'])(
 
 test('expiry of the idle stream keeps a direct tool available for transparent recovery', async () => {
   const { peer, app } = fixture();
-  await app.mcp.discover('remote');
+  await app.mcp.discover('remote', undefined, undefined, ['echo']);
   await peer.expire(() => app.mcp.list());
   expect(app.tools.definitions().map(({ name }) => name)).toContain('remote__echo');
   expect(outcome(await app.tools.invoke('remote__echo', {})).status).toBe('succeeded');

@@ -34,7 +34,7 @@ export class McpTools implements McpCall {
   private readonly invalidated = new Map<string, Route>();
   private recovery: McpRecovery;
   private readonly outages: McpOutages;
-  private readonly directBytes = new Map<McpClient, number>();
+  private readonly published = new Set<McpClient>();
   private readonly completeCatalogs = new Set<McpClient>();
   private registry: Tools | undefined;
   private gate: ToolInvocation | undefined;
@@ -63,7 +63,7 @@ export class McpTools implements McpCall {
       servers: owner.servers,
       routes: owner.routes,
       invalidated: owner.invalidated,
-      directBytes: owner.directBytes,
+      published: owner.published,
       completeCatalogs: owner.completeCatalogs,
       runtime: owner.runtime,
       tasks: owner.tasks,
@@ -86,7 +86,7 @@ export class McpTools implements McpCall {
       },
       available: (name) => owner.available(name),
       list: () => owner.list(),
-      discover: (name, signal, cursor) => owner.discover(name, signal, cursor),
+      discover: (name, signal, cursor, tools) => owner.discover(name, signal, cursor, tools),
       source: (name) => owner.source(name),
       serverFor: (name) => owner.serverFor(name),
       knownRoute: (name) => owner.routeCatalog.knownRoute(name),
@@ -156,7 +156,7 @@ export class McpTools implements McpCall {
       if (
         this.disabled.has(server.source.name) ||
         server.source.config.transport !== 'http' ||
-        this.directBytes.has(server)
+        this.published.has(server)
       )
         continue;
       server.warmCatalog();
@@ -183,8 +183,13 @@ export class McpTools implements McpCall {
   private forget(server: McpClient, recoverable = false): void {
     this.routeCatalog.forget(server, recoverable);
   }
-  discover(name: string, signal?: AbortSignal, cursor?: string): Promise<JsonValue> {
-    return this.routeCatalog.discover(name, signal, cursor);
+  discover(
+    name: string,
+    signal?: AbortSignal,
+    cursor?: string,
+    tools?: string[],
+  ): Promise<JsonValue> {
+    return this.routeCatalog.discover(name, signal, cursor, tools);
   }
   reload(name: string, signal: AbortSignal) {
     return this.routeCatalog.reload(name, signal);

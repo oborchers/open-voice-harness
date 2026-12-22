@@ -48,7 +48,7 @@ async function liveCatalog() {
   );
   cleanup.push(() => mcp.close());
   mcp.install(tools, { invoke: () => Promise.reject(new Error('No effects')) });
-  await mcp.discover('remote');
+  await mcp.discover('remote', undefined, undefined, ['echo']);
   return JSON.stringify(tools.definitions());
 }
 

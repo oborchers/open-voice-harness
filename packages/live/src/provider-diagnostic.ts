@@ -4,8 +4,25 @@ import { object } from './protocol';
 type ErrorEvent = Extract<LiveEvent, { type: 'error' }>;
 export type ProviderDiagnostic = Pick<
   ErrorEvent,
-  'providerType' | 'providerStatus' | 'providerMessage'
+  'providerType' | 'providerStatus' | 'providerMessage' | 'responseId' | 'delegationId'
 >;
+
+/** The identifiers an error names, on its frame or in its body. */
+export function errorTarget(frame: unknown): ProviderDiagnostic {
+  const error = object(object(frame)['error']);
+  const responseId = object(frame)['response_id'] ?? error['response_id'];
+  const delegationId = object(frame)['delegation_id'] ?? error['delegation_id'];
+  return {
+    ...(typeof responseId === 'string' ? { responseId } : {}),
+    ...(typeof delegationId === 'string' ? { delegationId } : {}),
+  };
+}
+
+export function rateLimited({ providerStatus, providerMessage }: ProviderDiagnostic): boolean {
+  return (
+    providerStatus === 'rate_limit_exceeded' || /rate limit reached/i.test(providerMessage ?? '')
+  );
+}
 
 export function providerDiagnostic(value: unknown): ProviderDiagnostic {
   const error = object(value);

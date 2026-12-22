@@ -49,9 +49,15 @@ test('lazy stdio and HTTP discovery route duplicate names, wrap descriptions and
   ]);
   const local = await app.tools.invoke('mcp_discover', { server: 'local' });
   expect(local.text).toContain('local__echo');
-  expect(local.text).toContain('tool_description');
+  expect(local.text).not.toContain('inputSchema');
+  const described = await app.tools.invoke('mcp_discover', { server: 'local', tools: ['echo'] });
+  expect(described.text).toContain('tool_description');
+  expect(described.text).toContain('inputSchema');
   expect(existsSync(marker)).toBe(true);
-  const remote = await app.tools.invoke('mcp_discover', { server: 'remote' });
+  const remote = await app.tools.invoke('mcp_discover', {
+    server: 'remote',
+    tools: ['remote__echo', 'unsupported'],
+  });
   expect(remote.text).toContain('remote__echo');
   expect(remote.text).toContain('Unsupported provider schema');
   const first = await app.tools.invoke('mcp_call', {
@@ -290,7 +296,9 @@ test('a repeated cursor is reported and a catalog of 1001 tools is accessible', 
   });
   expect(cyclic.counts.list).toBe(2);
   const catalog = await app.mcp.discover('oversized');
-  expect(String(JSON.stringify(catalog))).toContain('resultId');
+  // A list of names stays in one piece instead of reaching the model in pages.
+  expect((catalog as { tools: unknown[] }).tools).toHaveLength(1001);
+  expect(catalog).not.toHaveProperty('resultId');
   expect(await app.mcp.accepts('oversized__t1000', { text: 'last tool' })).toBe(true);
   expect(
     outcome(
@@ -395,7 +403,11 @@ test('oversized catalog entries stay complete and are callable through the gener
     `config_version=1\n[servers.remote]\ntransport="http"\nurl="${peer.url}"`,
   );
   const app = launch(opts);
-  const catalog = (await readMcpPages(app, await app.mcp.discover('remote'))) as {
+  const named = ['large_description', 'large_schema'];
+  const catalog = (await readMcpPages(
+    app,
+    await app.mcp.discover('remote', undefined, undefined, named),
+  )) as {
     tools: { description: string }[];
     unavailable: { reason: string }[];
   };

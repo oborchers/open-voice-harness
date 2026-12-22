@@ -14138,6 +14138,12 @@
               },
               "injectionId": {
                 "type": "string"
+              },
+              "responseId": {
+                "type": "string"
+              },
+              "delegationId": {
+                "type": "string"
               }
             },
             "required": [
@@ -16778,6 +16784,15 @@
               "string",
               "null"
             ]
+          },
+          "tools": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
