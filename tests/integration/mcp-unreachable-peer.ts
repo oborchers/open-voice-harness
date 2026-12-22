@@ -6,6 +6,7 @@ type Fault = 'die' | 'hang' | undefined;
 export function outagePeer() {
   const received = { read_note: 0, write_note: 0, requests: 0 };
   let fault: Fault;
+  let target: string | undefined;
   // Sessions are lost with the process, as on a restarted server.
   let session = 1;
   const handler = async (request: Request): Promise<Response> => {
@@ -35,6 +36,7 @@ export function outagePeer() {
     if (method === 'tools/list')
       return reply({ tools: [tool('read_note', true), tool('write_note')] });
     received[params!.name!]++;
+    if (target) return new Response(null, { status: 307, headers: { location: target } });
     if (fault === 'die') void listener.stop(true);
     if (fault) return new Promise<Response>(() => {});
     return reply({ content: [{ type: 'text', text: 'done' }] });
@@ -51,6 +53,10 @@ export function outagePeer() {
       fault = undefined;
       session++;
       listener = serve(Number(port));
+    },
+    /** Tool calls are taken and answered with a redirect to another server. */
+    redirect: (url: string) => {
+      target = url;
     },
     /** The next tool calls are accepted and never answered. 'die' also closes the server. */
     fail: (value: Fault) => {

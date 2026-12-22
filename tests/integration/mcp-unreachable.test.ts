@@ -88,6 +88,14 @@ test('a read accepted by a server that dies failed and can be repeated', async (
   });
 });
 
+// The delivery proof relies on this: a followed redirect would end in a refused connection.
+test('a redirected write is not followed blindly and stays unknown', async () => {
+  const f = await connected();
+  f.peer.redirect(closedPort());
+  expect(await f.call('write_note')).toEqual({ status: 'unknown', reason: 'connection_lost' });
+  expect(f.peer.received.write_note).toBe(1);
+});
+
 test.each([
   ['write_note', { status: 'unknown', reason: 'idle_timeout' }],
   ['read_note', { status: 'failed', reason: 'idle_timeout', retryable: true }],
