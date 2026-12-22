@@ -62,4 +62,10 @@ test('speech is brief, names things plainly and still reads a text in full on re
   expect(text).toContain('by their plain name');
   expect(text).toContain('Keep exact IDs in tool calls and written text.');
   expect(text).toContain('read it in full');
+test('a result of another topic is only mentioned and reported after the current topic', () => {
+  const text = strings['result_timing_instructions']!;
+  expect(text).toContain('If it belongs to that topic, report it.');
+  expect(text).toContain('only say in one short sentence that it is there');
+  expect(text).toContain('report every result you held back');
+  expect(text).toContain('If the caller asks for it or for what is open, report it at once.');
 });
