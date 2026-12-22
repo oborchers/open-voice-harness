@@ -601,6 +601,8 @@ export type LiveEvent =
       providerStatus?: number | string;
       providerMessage?: string;
       injectionId?: string;
+      responseId?: string;
+      delegationId?: string;
     }
   | {
       type: "outputStarted" | "outputEnded" | "userActivity" | "rollover" | "paused" | "resumed";
@@ -634,12 +636,6 @@ export type LiveEvent =
       type: "outputInterrupted";
       providerGen: number;
       observation: "observed";
-    }
-  | {
-      type: "delegationFailed";
-      providerGen: number;
-      delegationId: string;
-      reason: "rate_limit";
     }
   | {
       type: "sessionLimit";

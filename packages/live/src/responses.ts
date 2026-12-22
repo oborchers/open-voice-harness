@@ -1,7 +1,6 @@
 import { gptProviderEvents } from './provider-events';
 import type { ExternalEnvelope, LiveEvent, Scheduler } from '@ovh/core/contracts';
 import { number, object, text } from './protocol';
-import { RateLimitRetry } from './gpt-rate-limit';
 
 /** Deduplicate calls and continue only after the whole response has its results. */
 const terminalResponses = new Set<string>([
@@ -18,14 +17,8 @@ export class Responses {
   private cancelContinuation: (() => void) | undefined;
   /** The backend model or a hosted tool runs. Calls waiting for their result are journaled. */
   get working(): boolean {
-    return (
-      this.awaitingContinuation ||
-      this.rateLimit.working ||
-      this.active.size > 0 ||
-      this.hosted.size > 0
-    );
+    return this.awaitingContinuation || this.active.size > 0 || this.hosted.size > 0;
   }
-  private readonly rateLimit: RateLimitRetry;
   get pending(): boolean {
     return this.working || [...this.calls.values()].some((call) => !call.delivered);
   }
@@ -49,24 +42,11 @@ export class Responses {
     private readonly emit: (
       event:
         | Omit<Extract<LiveEvent, { type: 'toolRequested' }>, 'providerGen'>
-        | Omit<Extract<LiveEvent, { type: 'hostedToolResult' }>, 'providerGen'>
-        | Omit<Extract<LiveEvent, { type: 'delegationFailed' }>, 'providerGen'>,
+        | Omit<Extract<LiveEvent, { type: 'hostedToolResult' }>, 'providerGen'>,
     ) => void,
     private readonly send: (event: object) => boolean,
     private readonly continuation?: { scheduler: Scheduler; timeoutMs: number; expired(): void },
-  ) {
-    this.rateLimit = new RateLimitRetry({
-      scheduler: continuation?.scheduler,
-      resume: (eventId) => this.resume({ event_id: eventId }),
-      failed: (delegationId) =>
-        emit({ type: 'delegationFailed', delegationId, reason: 'rate_limit' }),
-    });
-  }
-  /** The provider refused a command this object sent. */
-  rejected(eventId: string): void {
-    this.stopWaiting();
-    this.rateLimit.rejected(eventId);
-  }
+  ) {}
   ready(session: string): void {
     this.session = session;
     for (const [id, call] of this.calls) if (call.output && !call.delivered) this.push(id);
@@ -79,8 +59,9 @@ export class Responses {
     if (event['type'] === gptProviderEvents.responseCreated) {
       this.delegations.set(delegationId, text(response['id']));
       this.active.add(text(response['id']));
-      this.stopWaiting();
-      this.rateLimit.responseCreated(delegationId);
+      this.awaitingContinuation = false;
+      this.cancelContinuation?.();
+      this.cancelContinuation = undefined;
     }
     const responseId =
       text(event['response_id']) ||
@@ -109,11 +90,22 @@ export class Responses {
         text: JSON.stringify(item),
       });
     }
-    if (terminalResponses.has(text(event['type']))) {
+    if (terminalResponses.has(text(event['type'])))
       this.settle(responseId, event['type'] === gptProviderEvents.responseCompleted);
-      if (event['type'] === gptProviderEvents.responseFailed)
-        this.rateLimit.responseFailed(delegationId, response);
-      else this.rateLimit.settled(delegationId);
+  }
+  /**
+   * The provider refused a response with a bare error. Without a name in the error it is the
+   * newest active one. Its unannounced calls never ran.
+   */
+  refused(responseId?: string, delegationId?: string): void {
+    const id =
+      responseId ?? (delegationId && this.delegations.get(delegationId)) ?? [...this.active].at(-1);
+    if (id && this.active.has(id)) this.settle(id, false);
+    // A continuation refused before it was created is not waited for either.
+    else if (!this.active.size) {
+      this.awaitingContinuation = false;
+      this.cancelContinuation?.();
+      this.cancelContinuation = undefined;
     }
   }
   private settle(responseId: string, completed: boolean): void {
@@ -190,18 +182,10 @@ export class Responses {
     });
     if (call.delivered) delete call.output;
   }
-  /** The provider session ended, so nothing asks its backend again. */
-  stopRetries(): void {
-    this.rateLimit.close();
-  }
-  private stopWaiting(): void {
-    this.awaitingContinuation = false;
+  close(): void {
     this.cancelContinuation?.();
     this.cancelContinuation = undefined;
-  }
-  close(): void {
-    this.stopWaiting();
-    this.stopRetries();
+    this.awaitingContinuation = false;
     this.active.clear();
     this.hosted.clear();
     this.calls.clear();
@@ -215,20 +199,18 @@ export class Responses {
       calls.some((call) => !call.delivered)
     )
       return;
-    if (!this.resume()) return;
+    if (!this.send({ type: gptProviderEvents.createResponse })) return;
     this.complete.delete(responseId);
     this.continued.add(responseId);
-  }
-  private resume(command: { event_id?: string } = {}): boolean {
-    if (!this.send({ type: gptProviderEvents.createResponse, ...command })) return false;
-    this.stopWaiting();
     this.awaitingContinuation = true;
-    const continuation = this.continuation;
-    if (continuation && continuation.timeoutMs > 0)
-      this.cancelContinuation = continuation.scheduler.after(continuation.timeoutMs, () => {
-        this.stopWaiting();
-        continuation.expired();
-      });
-    return true;
+    this.cancelContinuation?.();
+    this.cancelContinuation = this.continuation?.scheduler.after(
+      this.continuation.timeoutMs,
+      () => {
+        this.awaitingContinuation = false;
+        this.cancelContinuation = undefined;
+        this.continuation?.expired();
+      },
+    );
   }
 }

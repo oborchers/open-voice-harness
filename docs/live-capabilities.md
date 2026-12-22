@@ -281,13 +281,9 @@ OVH can bound without losing content:
 This slows the growth but sets no ceiling. Results, model output and repeated
 reads still add up. Only a new provider session empties the backend history.
 
-A turn refused for the per minute limit is continued with `response.create`
-after the wait the provider names, at most 60 seconds and up to four times. The
-delegation counts as working while it waits. A hangup or a lost connection
-ends the wait without a note. No recorded provider exchange confirms that
-`response.create` resumes a failed response. A refused command, a fifth refusal
-or another failure ends in a `delegationFailed` event and a spoken note. Tools
-never run again for a retry.
+A refusal for the per minute limit arrives as a bare error without a final
+event for its response. OVH ends that response, so the call does not stay
+working. It asks for nothing itself. The voice model can delegate again.
 
 ### Long instruction sources
 

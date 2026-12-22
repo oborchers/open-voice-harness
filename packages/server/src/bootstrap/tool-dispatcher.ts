@@ -1,5 +1,4 @@
 import { externalEnvelope, profileText } from '@ovh/core';
-import { DelegationFailures } from './delegation-failure';
 import { previewsAgentFolder, runtimeErrorClass, voiceToolName } from '@ovh/core/contracts';
 import { ToolOrder } from '@ovh/agents';
 import type { EffectGate, Store } from '@ovh/core';
@@ -40,7 +39,6 @@ export class ToolDispatcher {
   private order = new ToolOrder();
   private readonly pending = new Map<string, PendingCall>();
   private readonly batches = new Map<string, PendingCall[]>();
-  private readonly failures: DelegationFailures;
   private readonly unsubscribers: (() => void)[];
   constructor(
     private readonly options: {
@@ -63,7 +61,6 @@ export class ToolDispatcher {
       canonical?(): boolean;
     },
   ) {
-    this.failures = new DelegationFailures(options);
     this.unsubscribers = [
       options.live.subscribe((event) => this.event(event)),
       options.store.subscribe((event) => {
@@ -88,63 +85,45 @@ export class ToolDispatcher {
     )
       return;
     if (event.type === 'ready') {
-      this.failures.reset();
       this.generation = event.providerGen;
       this.options.background?.warmCatalog();
     } else if (event.type === 'closed')
       this.interrupt(true, ['expired', 'renewal', 'go_away'].includes(event.reason ?? ''));
     else if (event.type === 'toolRequested' && this.generation === event.providerGen)
       this.request(event);
-    else if (event.type === 'toolCancelled') this.cancel(event);
-    else if (event.type === 'delegationFailed') this.delegationFailed(event);
-    else if (event.type === 'providerEvent') this.delegationSeen(event);
-    else if (event.type === 'hostedToolResult') this.hostedResult(event);
-  }
-  private cancel(event: Extract<LiveEvent, { type: 'toolCancelled' }>): void {
-    for (const entry of this.pending.values()) {
-      if (entry.event.providerGen !== event.providerGen || entry.event.callId !== event.callId)
-        continue;
-      if (this.handedOver(entry)) {
-        entry.cancelled = true;
-        continue;
+    else if (event.type === 'toolCancelled') {
+      for (const entry of this.pending.values()) {
+        if (entry.event.providerGen !== event.providerGen || entry.event.callId !== event.callId)
+          continue;
+        if (this.handedOver(entry)) {
+          entry.cancelled = true;
+          continue;
+        }
+        entry.abort.abort();
+        this.release(entry);
       }
-      entry.abort.abort();
-      this.release(entry);
-    }
-  }
-  private hostedResult(event: Extract<LiveEvent, { type: 'hostedToolResult' }>): void {
-    const adapter = this.options.adapterId();
-    this.options.store.hostedOnce(
-      this.options.sessionId,
-      JSON.stringify([adapter, event.id]),
-      () => {
-        this.envelope(event.id, event.text, `${adapter}:${event.source}`);
-        this.options.store.transcript(this.options.sessionId, {
-          role: 'agent',
-          origin: 'agent',
-          hearing: 'received',
-          text: '',
-          toolEvent: {
-            kind: 'tool_result',
-            source: event.source,
-            tool: event.name,
-            state: 'completed',
-            detail: event.text,
-          },
-        });
-      },
-    );
-  }
-  private delegationSeen(event: Extract<LiveEvent, { type: 'providerEvent' }>): void {
-    if (event.delegationId) this.failures.seen(event.delegationId);
-  }
-  private delegationFailed(event: Extract<LiveEvent, { type: 'delegationFailed' }>): void {
-    const { background } = this.options;
-    if (!background || this.generation !== event.providerGen) return;
-    try {
-      this.failures.failed(event.delegationId, background.profile(), this.options.now());
-    } catch (error) {
-      this.failure('provider', 'tool.result_delivery', error);
+    } else if (event.type === 'hostedToolResult') {
+      const adapter = this.options.adapterId();
+      this.options.store.hostedOnce(
+        this.options.sessionId,
+        JSON.stringify([adapter, event.id]),
+        () => {
+          this.envelope(event.id, event.text, `${adapter}:${event.source}`);
+          this.options.store.transcript(this.options.sessionId, {
+            role: 'agent',
+            origin: 'agent',
+            hearing: 'received',
+            text: '',
+            toolEvent: {
+              kind: 'tool_result',
+              source: event.source,
+              tool: event.name,
+              state: 'completed',
+              detail: event.text,
+            },
+          });
+        },
+      );
     }
   }
   private request(event: ToolRequest): void {

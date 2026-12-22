@@ -14138,6 +14138,12 @@
               },
               "injectionId": {
                 "type": "string"
+              },
+              "responseId": {
+                "type": "string"
+              },
+              "delegationId": {
+                "type": "string"
               }
             },
             "required": [
@@ -14314,31 +14320,6 @@
               "type",
               "providerGen",
               "observation"
-            ]
-          },
-          {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "type": {
-                "const": "delegationFailed"
-              },
-              "providerGen": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "delegationId": {
-                "type": "string"
-              },
-              "reason": {
-                "const": "rate_limit"
-              }
-            },
-            "required": [
-              "type",
-              "providerGen",
-              "delegationId",
-              "reason"
             ]
           },
           {

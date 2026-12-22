@@ -1,4 +1,3 @@
-import { rateRetryEvent } from './gpt-rate-limit';
 import type { LiveEvent, LiveSocket, VoiceUsageObserver } from '@ovh/core/contracts';
 import { accountLateVoice } from './gpt-accounting';
 import type { GptRecording } from './gpt-recording';
@@ -6,7 +5,12 @@ import type { GptInjectionReceipts } from './gpt-injection';
 import { startupInstructionEvent } from './gpt-injection';
 import type { ClientDispatcher } from './client-dispatcher';
 import type { Responses } from './responses';
-import { providerDiagnostic, type ProviderDiagnostic } from './provider-diagnostic';
+import {
+  errorTarget,
+  providerDiagnostic,
+  rateLimited,
+  type ProviderDiagnostic,
+} from './provider-diagnostic';
 import { gptAppendAcknowledgments, gptProviderEvents } from './provider-events';
 import { observeGptEvent, transcriptEvents } from './gpt-event-observation';
 import { gptFinalUsage, gptUsage, withGptPriceVersion } from './gpt-usage';
@@ -89,10 +93,6 @@ export class GptEvents {
       this.port.error('provider_rejected', providerDiagnostic(error));
       return;
     }
-    if (clientId.startsWith(rateRetryEvent)) {
-      this.port.responses()?.rejected(clientId);
-      return this.commandRejected(providerDiagnostic(error), clientId);
-    }
     const append = this.port.receipts().get(clientId);
     if (this.port.forkContextId() !== undefined && append?.id === this.port.forkContextId()) {
       this.port.error('fork_start_failed', providerDiagnostic(error));
@@ -103,7 +103,10 @@ export class GptEvents {
       'authentication_error',
       'permission_error',
     ].includes(text(error['type']));
-    const diagnostic = providerDiagnostic(error);
+    const diagnostic = { ...providerDiagnostic(error), ...errorTarget(event) };
+    // A refusal for the minute limit ends its response without any final event.
+    if (!clientId && rateLimited(diagnostic))
+      this.port.responses()?.refused(diagnostic.responseId, diagnostic.delegationId);
     if (this.port.forked() || (!this.port.ready() && requestRejected))
       this.port.error('provider_rejected', diagnostic);
     else if (requestRejected || append?.typed) this.commandRejected(diagnostic, clientId);

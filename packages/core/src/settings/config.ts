@@ -117,10 +117,6 @@ const defaults: ConfigLayer = {
       agent_folder_choices: 'Which working folder do you mean? {candidates}',
       tool_progress: 'I am still waiting for a tool to finish.',
       tool_progress_de: 'Ich warte noch auf das Werkzeug.',
-      delegation_rate_limited:
-        'The model reached its per minute limit, so your last request is still open. Finished actions are not repeated. Ask me again in a moment.',
-      delegation_rate_limited_de:
-        'Das Minutenlimit des Modells hat deinen letzten Auftrag gestoppt, er ist noch offen. Erledigtes wird nicht wiederholt. Frag mich gleich noch einmal.',
       tool_pending:
         'This tool is still running. Its result will arrive separately. Continue the conversation and do not call it again for this result.',
       tool_pending_de:

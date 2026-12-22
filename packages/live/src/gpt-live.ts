@@ -214,7 +214,7 @@ export class GptLive implements LiveAdapter {
             this.connectionId,
             (event) => this.emit({ ...event, providerGen: this.generation }),
             (event) => this.send(event),
-            this.scheduler
+            this.scheduler && continuationSeconds > 0
               ? {
                   scheduler: this.scheduler,
                   timeoutMs: continuationSeconds * 1000,
@@ -304,7 +304,6 @@ export class GptLive implements LiveAdapter {
     this.toolUpdate.close();
     this.textInput.clear();
     this.client?.close();
-    this.responses?.stopRetries();
     this.emit({
       type: 'closed',
       providerGen: this.generation,
