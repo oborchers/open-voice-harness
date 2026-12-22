@@ -62,4 +62,5 @@ print(json.dumps([suite.attrib for suite in ET.parse(sys.argv[1]).iter('testsuit
     await child.exited;
     rmSync(directory, { recursive: true, force: true });
   }
-}, 15000);
+  // The child runs a whole instrumented test file: about 11 seconds on a Mac, more on a CI runner.
+}, 60000);
