@@ -19,6 +19,10 @@ export class McpDeclarations {
     return this.sizes.size < tools && this.total + size <= bytes;
   }
 
+  names(): string[] {
+    return [...this.sizes.keys()];
+  }
+
   delete(name: string): void {
     this.total -= this.sizes.get(name) ?? 0;
     this.sizes.delete(name);

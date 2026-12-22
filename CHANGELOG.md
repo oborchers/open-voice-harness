@@ -7,7 +7,6 @@
 - The new live event `delegationFailed` reports this. A client with a closed validator for live events must add it.
 - A read that returns exactly what it returned earlier in the same provider session now adds only a short note.
 - MCP results above 16 KiB (was 64 KiB) now arrive as their first 4,000 characters with a `resultId`. Everything stays readable through `status`.
-
 - On iPhone and iPad the connection sound now waits until audio runs steadily after the microphone switches on, usually 0.2 seconds and at most 1 second. Before, it started into a short stall and crackled. Browser diagnostics for call sounds report the lost audio time as `lostMs`.
 - On a phone, Back now closes the drawer, Inbox, Tasks, Files, Usage, the full screen call, an open picture or a dialog first and stays in the conversation. Before, the conversation changed underneath. Pictures, dialogs and the full screen call do the same on a wide screen. A running call goes on, and menus close along.
 - Older messages now load by themselves, one page per scroll up. A conversation opens with a filled screen, and one swipe no longer loads several pages. On a phone they are added after your finger lifts and the scrolling stops, so the message you read stays put.

@@ -127,3 +127,27 @@ test('only the last named tools keep a declaration and every other one stays cal
   await app.mcp.discover('remote');
   expect(declared()).toContain('remote__tool_19');
 }, 60_000);
+
+test('a catalog read in pages also frees the slots of removed tools', async () => {
+  const opts = workspace();
+  let pages = [tools.slice(0, 16)];
+  const peer = httpPeer({
+    listTools: (cursor) => {
+      const at = Number(cursor ?? 0);
+      return { tools: pages[at]!, ...(pages[at + 1] ? { nextCursor: String(at + 1) } : {}) };
+    },
+  });
+  put(
+    join(opts.home, 'mcp.toml'),
+    `config_version=1\n[servers.remote]\ntransport="http"\nurl="${peer.url}"`,
+  );
+  const app = launch(opts);
+  const named = tools.slice(0, 16).map(({ name }) => name);
+  await app.mcp.discover('remote', undefined, undefined, named);
+  pages = [tools.slice(16, 18), tools.slice(18, 20)];
+  await app.mcp.discover('remote');
+  await app.mcp.discover('remote', undefined, '1');
+  await app.mcp.reload('remote', new AbortController().signal);
+  const declared = app.tools.definitions().map(({ name }) => name);
+  expect(declared).toContain('remote__tool_19');
+}, 60_000);
