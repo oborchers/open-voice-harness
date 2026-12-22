@@ -1,1 +1,1 @@
-[{"severity":"HIGH"}]
+{ "fixture": [{ "severity": "low" }, { "severity": "high" }] }
