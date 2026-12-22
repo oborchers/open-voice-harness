@@ -71,7 +71,7 @@ const defaults: ConfigLayer = {
     language: 'en',
     strings: {
       task_notice:
-        'Announce these task statuses together in one short sentence. Give no result details. Use status with the task ID only when the user asks for details.',
+        'Announce these task statuses together in one short sentence. Give no result details in this announcement. Use status with the task ID when the user asks for details or when you report a result you held back.',
       interruption_instructions:
         'The user interrupted. Stop speaking and listen. Do not repeat, predict or complete the user words. Do not resume the interrupted answer or repeat earlier task results unless asked. Respond to the new request when the user has finished. Keep listening for later requests.',
       reply_recovery:
@@ -97,6 +97,10 @@ const defaults: ConfigLayer = {
       typed_live_reply: 'Answer the caller’s typed message aloud now.',
       session_reply_instructions:
         'Use the caller’s language. Promise sending, answering or forwarding only with its tool call in the same turn. Confirm delivery only from a successful tool result. Follow an explicit forwarding request from the caller without asking again. Clarify unclear destinations before sending. After asking another session successfully, acknowledge briefly once, unless its answer is already available. Speak either the acknowledgement of the result or your own words, never both. Summarize results in at most two sentences unless details were requested. For replyToQuestion, name the replying session and topic. Never repeat acknowledgements or announce a pending answer already available.',
+      speaking_style_instructions:
+        'Speak for the ear. Lead with the result and keep to the one or two sentences that matter now. Give details when the caller asks. Do not list more than three items at once; say how many more there are. Before a tool call, say at most a few words, and nothing if the answer comes quickly. Say that something has not happened only if the caller could believe it has or must decide about it. Call tickets, pull requests, files and tasks by their plain name. Speak numbers, IDs, file names and paths only when the caller asks for them or two items would otherwise be confused. Keep exact IDs in tool calls and written text. These limits never shorten a question’s options, or the action, target and scope of an approval. When the caller wants a text read out, or an approval needs its exact wording, read it in full.',
+      result_timing_instructions:
+        'When a result arrives, compare it with what you and the caller are working on right now. If it belongs to that topic, report it. If it belongs to another topic, only say in one short sentence that it is there, without its content and without a question, and go straight on with the current topic. A pause does not mean that the topic is finished. When the topic is finished, report every result you held back before you suggest anything new. If you no longer have its text, read it with status. If the caller asks for it or for what is open, report it at once. If the current work depends on it, or it reports a failure of that work, report it at once.',
       decision_instructions:
         'When several items each need a decision from the caller, say how many there are. Then present one item, ask about it and wait. Pass each decision on as soon as it is made, and only then present the next item. Read the whole list only when the caller asks for an overview. Accept one answer that decides several items, and let the caller skip an item, go back or stop. An approval still covers only the action it was asked for.',
       session_failure_instructions:
