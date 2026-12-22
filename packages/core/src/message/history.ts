@@ -13,10 +13,28 @@ import { noticeValidity } from './validity';
 import { storedExternalEnvelope } from '../envelope';
 import type { TranscriptEntry } from '../contracts';
 
-type Prepared = { sequence: number; model_value: string; message_id?: MessageId | null };
+type Prepared = {
+  sequence: number;
+  model_value: string;
+  message_id?: MessageId | null;
+  reply_source?: string | null;
+};
 
-const modelVisible = `AND coalesce(json_extract(value,'$.toolEvent.kind'), '')
-  NOT IN ('tool_call','tool_result','agent_call','agent_result','task_reply')
+function taskReply(sender: string, modelValue: string): string {
+  const { text, attachments } = JSON.parse(modelValue) as Pick<
+    TranscriptEntry,
+    'text' | 'attachments'
+  >;
+  return JSON.stringify({
+    role: 'agent',
+    attachments,
+    external: { kind: 'task_reply', sender, quote: text },
+  });
+}
+
+const toolKinds = "'tool_call','tool_result','agent_call','agent_result'";
+const visibleWithout = (kinds: string) => `AND coalesce(json_extract(value,'$.toolEvent.kind'), '')
+  NOT IN (${kinds})
   AND NOT EXISTS (
     SELECT 1 FROM records AS message
     WHERE message.id=json_extract(transcript.value,'$.messageId')
@@ -30,6 +48,11 @@ const modelVisible = `AND coalesce(json_extract(value,'$.toolEvent.kind'), '')
       ))
     )
   )`;
+
+/** A voice model gets a task reply through delivery and recall, not as restored history. */
+const modelVisible = visibleWithout(`${toolKinds},'task_reply'`);
+/** The text model has no delivery, so task replies stay in its history as quotes. */
+const textModelVisible = visibleWithout(toolKinds);
 
 const voiceModelVisible = `${modelVisible} AND NOT EXISTS (
   SELECT 1 FROM records AS message
@@ -190,13 +213,16 @@ export class ModelHistory {
     onQuote?: (id: MessageId) => void,
   ): Iterable<string> {
     const history = this.db.query(`SELECT sequence,model_value,
-      CASE WHEN json_extract(value,'$.role')='agent' THEN json_extract(value,'$.messageId') END AS message_id
-      FROM transcript WHERE session_id=? AND sequence>? AND sequence<? ${modelVisible}
+      CASE WHEN json_extract(value,'$.role')='agent' THEN json_extract(value,'$.messageId') END AS message_id,
+      CASE WHEN json_extract(value,'$.toolEvent.kind')='task_reply'
+        THEN json_extract(value,'$.toolEvent.source') END AS reply_source
+      FROM transcript WHERE session_id=? AND sequence>? AND sequence<? ${textModelVisible}
       ORDER BY sequence LIMIT 128`);
     yield* this.modelPages(
       (cursor) => history.all(id, cursor, before) as Prepared[],
       after,
       (row) => {
+        if (row.reply_source) return taskReply(row.reply_source, row.model_value);
         if (!row.message_id) return row.model_value;
         const { text } = JSON.parse(row.model_value) as { text: string };
         const external = this.messageQuote(id, row.message_id, text, undefined, asOf);
