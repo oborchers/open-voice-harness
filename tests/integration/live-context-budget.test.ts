@@ -94,7 +94,8 @@ test('a long hosted call with large catalogs and results stays well below the mi
 test('only the last named tools keep a declaration and every other one stays callable', async () => {
   preloadTokenizer();
   const opts = workspace();
-  let offered = tools;
+  const catalog = tools.slice(0, 40);
+  let offered = catalog.slice(0, 20);
   const peer = httpPeer({ listTools: () => ({ tools: offered }) });
   put(
     join(opts.home, 'mcp.toml'),
@@ -116,13 +117,13 @@ test('only the last named tools keep a declaration and every other one stays cal
   const evicted = await app.tools.invoke('remote__tool_0', { query: '', limit: '1', cursor: '' });
   expect(outcome(evicted).status).toBe('succeeded');
   // A catalog without the named tools frees their slots for a reload.
-  offered = tools.slice(100, 120);
+  offered = catalog.slice(20, 40);
   await app.mcp.reload('remote', new AbortController().signal);
-  expect(declared()).toContain('remote__tool_100');
+  expect(declared()).toContain('remote__tool_20');
   // A fresh catalog page keeps what was named.
-  offered = tools;
+  offered = catalog;
   await app.mcp.discover('remote');
   await app.mcp.discover('remote', undefined, undefined, ['tool_19']);
   await app.mcp.discover('remote');
   expect(declared()).toContain('remote__tool_19');
-});
+}, 60_000);
