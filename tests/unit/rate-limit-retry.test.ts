@@ -15,7 +15,8 @@ test('the named wait is read, bounded and only for rate limits', () => {
   const wait = (text: string) => rateLimitWait({ error: { message: text } });
   expect(wait('Rate limit reached. Please try again in 350ms.')).toBe(350);
   expect(wait('Rate limit reached. Please try again in 6.5s.')).toBe(6500);
-  expect(wait('Rate limit reached. Please try again in 6m0s.')).toBe(20_000);
+  expect(wait('Rate limit reached. Please try again in 45s.')).toBe(45_000);
+  expect(wait('Rate limit reached. Please try again in 6m0s.')).toBe(60_000);
   expect(wait('Rate limit reached.')).toBe(5000);
   expect(rateLimitWait({ error: { code: 'server_error', message: 'broken' } })).toBeUndefined();
   expect(rateLimitWait({})).toBeUndefined();
@@ -74,7 +75,7 @@ function continuing(timeoutMs = 0) {
   };
 }
 
-test('a rate limit is retried once after the named wait without repeating any tool', () => {
+test('a rate limit is retried after the named wait without repeating any tool', () => {
   const { responses, time, events, count, close } = continuing();
   responses.event(limited(message), 'd');
   expect(responses.working).toBe(true);
@@ -87,25 +88,49 @@ test('a rate limit is retried once after the named wait without repeating any to
   responses.event({ type: 'response.created', response: { id: 'r3' } }, 'd');
   responses.event({ type: 'response.completed', response: { id: 'r3' } }, 'd');
   expect(responses.pending).toBe(false);
-  // A later limit of the same delegation gets its own single retry.
-  responses.event({ type: 'response.created', response: { id: 'r4' } }, 'd');
-  responses.event(limited(message, 'r4'), 'd');
-  time.advance(6500);
-  expect(count('response.create')).toBe(3);
   close();
 });
 
-test('a second refusal reports the delegation as failed and stops asking', () => {
-  const { responses, time, events, count, close } = continuing();
-  responses.event(limited(message), 'd');
-  time.advance(6500);
-  responses.event({ type: 'response.created', response: { id: 'r3' } }, 'd');
-  responses.event(limited(message, 'r3'), 'd');
+/** The provider refuses the running response, then OVH waits and asks again. */
+function refuse(call: ReturnType<typeof continuing>, id: string, delegationId = 'd'): void {
+  call.responses.event({ type: 'response.created', response: { id } }, delegationId);
+  call.responses.event(limited(message, id), delegationId);
+  expect(call.responses.working).toBe(true);
+  call.time.advance(6500);
+}
+
+test('a delegation is retried four times, then reported as failed', () => {
+  const call = continuing();
+  const { responses, time, events, count } = call;
+  for (const id of ['r2', 'r3', 'r4', 'r5']) refuse(call, id);
+  expect(count('response.create')).toBe(5);
+  expect(events).toEqual(['toolRequested']);
+  responses.event({ type: 'response.created', response: { id: 'r6' } }, 'd');
+  responses.event(limited(message, 'r6'), 'd');
   expect(events).toEqual(['toolRequested', 'delegationFailed']);
-  time.advance(60_000);
-  expect(count('response.create')).toBe(2);
+  time.advance(600_000);
+  expect(count('response.create')).toBe(5);
   expect(responses.pending).toBe(false);
-  close();
+  // A later request of the same delegation starts with all its retries again.
+  refuse(call, 'r7');
+  expect(count('response.create')).toBe(6);
+  call.close();
+});
+
+test('another failure after a retry is reported at once, a completed or cancelled one resets', () => {
+  const call = continuing();
+  const { responses, time, events, count } = call;
+  refuse(call, 'r2');
+  responses.event({ type: 'response.created', response: { id: 'r3' } }, 'd');
+  responses.event({ type: 'response.failed', response: { id: 'r3' } }, 'd');
+  expect(events).toEqual(['toolRequested', 'delegationFailed']);
+  responses.event({ type: 'response.created', response: { id: 'r4' } }, 'd');
+  responses.event(limited(message, 'r4'), 'd');
+  responses.event({ type: 'response.cancelled', response: { id: 'r4' } }, 'd');
+  expect(responses.pending).toBe(false);
+  time.advance(600_000);
+  expect(count('response.create')).toBe(2);
+  call.close();
 });
 
 test('a rejected or unsendable retry ends cleanly', () => {
@@ -127,7 +152,7 @@ test('a rejected or unsendable retry ends cleanly', () => {
   offline.close();
 });
 
-test('two delegations are retried and reported independently', () => {
+test('two delegations are retried independently', () => {
   const { responses, time, events, count, close } = continuing();
   responses.event({ type: 'response.created', response: { id: 'other' } }, 'e');
   responses.event(limited(message), 'd');
@@ -136,12 +161,11 @@ test('two delegations are retried and reported independently', () => {
   expect(count('response.create')).toBe(3);
   responses.event({ type: 'response.created', response: { id: 'r3' } }, 'd');
   responses.event({ type: 'response.completed', response: { id: 'r3' } }, 'd');
-  expect(events).toEqual(['toolRequested']);
   responses.event({ type: 'response.created', response: { id: 'other2' } }, 'e');
   responses.event(limited(message, 'other2'), 'e');
-  expect(events).toEqual(['toolRequested', 'delegationFailed']);
-  time.advance(60_000);
-  expect(count('response.create')).toBe(3);
+  time.advance(6500);
+  expect(count('response.create')).toBe(4);
+  expect(events).toEqual(['toolRequested']);
   close();
 });
 
@@ -154,7 +178,7 @@ test('closing or a provider continuation cancels the waiting retry', () => {
   resumed.close();
   const closed = continuing();
   closed.responses.event(limited(message), 'd');
-  closed.responses.close();
+  closed.responses.ended();
   closed.time.advance(60_000);
   expect(closed.count('response.create')).toBe(1);
   expect(closed.responses.pending).toBe(false);

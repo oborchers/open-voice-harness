@@ -106,6 +106,27 @@ test('a refused retry names the open request to the voice model without running 
   expect(spoken('session.commentary.append')).toContain('still open');
 });
 
+test('a provider session that ends during the wait asks nothing and reports no error', async () => {
+  const { runtime, peer, time, run } = await call();
+  runtime.tools.register(definition('send_note', 'Send a note', {}), () => Promise.resolve('sent'));
+  await run('send', 'send_note', {});
+  peer.event({ type: 'response.created', response: { id: 'continued' } });
+  peer.event({
+    type: 'response.failed',
+    response: {
+      id: 'continued',
+      error: { code: 'rate_limit_exceeded', message: 'Please try again in 30s.' },
+    },
+  });
+  peer.receive({ type: 'session.closed', reason: 'expired' });
+  const sent = peer.requests.filter(({ type }) => type === 'response.create').length;
+  const errors = () => runtime.store.events(0).filter(({ type }) => type === 'live.error').length;
+  const before = errors();
+  time.advance(30_000);
+  expect(peer.requests.filter(({ type }) => type === 'response.create')).toHaveLength(sent);
+  expect(errors()).toBe(before);
+});
+
 test('reading the same state again adds only a short note to the backend history', async () => {
   const { run, path } = await call();
   const input = { path, offset: 0, limit: 4096 };

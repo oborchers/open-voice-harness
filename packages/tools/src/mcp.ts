@@ -11,7 +11,6 @@ import type {
 } from '@ovh/core/contracts';
 import type { Tools } from './registry';
 import { McpIdempotencyDiagnostics, type McpRoute as Route } from './mcp-projection';
-import { catalogBytes } from './context-limits';
 import { McpResults } from './mcp-limits';
 import { McpClient } from './mcp-client';
 import { McpRecovery, recoverMcpRoute } from './mcp-recovery';
@@ -50,11 +49,12 @@ export class McpTools implements McpCall {
     sources: ResolvedSources,
     private readonly runtime: McpRuntime,
     private readonly tasks?: McpTaskPort,
+    inlineBytes?: number,
   ) {
     this.port = this.toolsPort(this);
     this.routeCatalog = new McpRoutes(this.port);
     this.invocation = new McpInvoke(this.port);
-    this.results = new McpResults(() => runtime.nonce());
+    this.results = new McpResults(() => runtime.nonce(), inlineBytes);
     this.recovery = new McpRecovery(this.discover.bind(this));
     this.outages = new McpOutages(runtime);
     this.syncSources(sources.mcpServers, () => true);
@@ -227,14 +227,14 @@ export class McpTools implements McpCall {
   /** One page of open MCP tasks of this conversation. */
   openTasks(offset: number): JsonValue {
     return this.tasks
-      ? this.results.pack(this.tasks.list(offset), 'mcp:tasks', catalogBytes)
+      ? this.results.packWhole(this.tasks.list(offset), 'mcp:tasks')
       : { tasks: [], nextOffset: null };
   }
   /** An MCP task call by its call ID, or one page of a saved result by its result ID. */
   read(id: string, offset: number): JsonValue {
     if (!id.startsWith('call_')) return this.results.page(id, offset);
     if (!this.tasks) throw new Error('MCP tasks are unavailable');
-    return this.results.pack(this.tasks.detail(id, offset), 'mcp:tasks', catalogBytes);
+    return this.results.packWhole(this.tasks.detail(id, offset), 'mcp:tasks');
   }
   search(server: string, tool: string, input: JsonValue, signal: AbortSignal): Promise<JsonValue> {
     return this.invocation.search(server, tool, input, signal);
@@ -260,9 +260,9 @@ export class McpTools implements McpCall {
     this.results.close();
   }
   retainResults(): (replacement: McpTools) => void {
-    const results = this.results.copy();
-    return (replacement) => {
-      replacement.results = results;
-    };
+    const results = this.results;
+    const saved = new McpResults(() => this.runtime.nonce());
+    saved.adopt(results);
+    return (replacement) => replacement.results.adopt(saved);
   }
 }

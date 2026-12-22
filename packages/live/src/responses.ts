@@ -111,10 +111,9 @@ export class Responses {
     }
     if (terminalResponses.has(text(event['type']))) {
       this.settle(responseId, event['type'] === gptProviderEvents.responseCompleted);
-      if (event['type'] === gptProviderEvents.responseCompleted)
-        this.rateLimit.responseCompleted(delegationId);
       if (event['type'] === gptProviderEvents.responseFailed)
         this.rateLimit.responseFailed(delegationId, response);
+      else this.rateLimit.settled(delegationId);
     }
   }
   private settle(responseId: string, completed: boolean): void {
@@ -191,14 +190,18 @@ export class Responses {
     });
     if (call.delivered) delete call.output;
   }
+  /** The provider session ended: nothing waits or asks again. */
+  ended(): void {
+    this.stopWaiting();
+    this.rateLimit.close();
+  }
   private stopWaiting(): void {
     this.awaitingContinuation = false;
     this.cancelContinuation?.();
     this.cancelContinuation = undefined;
   }
   close(): void {
-    this.stopWaiting();
-    this.rateLimit.close();
+    this.ended();
     this.active.clear();
     this.hosted.clear();
     this.calls.clear();

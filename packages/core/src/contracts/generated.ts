@@ -1524,6 +1524,10 @@ export interface ConfigLayer {
        */
       live_progress_ms?: number;
       output_bytes?: number;
+      /**
+       * MCP results up to this size reach the model whole. Larger ones arrive as start and end with a resultId. Zero turns shortening off up to 65536 bytes. Defaults to 32768.
+       */
+      mcp_inline_bytes?: number;
       search_backend?: string;
       http?: HttpTool[];
       http_directory?: string;
@@ -2286,6 +2290,10 @@ export interface RuntimeConfig {
        */
       live_progress_ms?: number;
       output_bytes?: number;
+      /**
+       * MCP results up to this size reach the model whole. Larger ones arrive as start and end with a resultId. Zero turns shortening off up to 65536 bytes. Defaults to 32768.
+       */
+      mcp_inline_bytes?: number;
       search_backend?: string;
       http?: HttpTool[];
       http_directory?: string;

@@ -3,6 +3,7 @@ import type { EffectGate } from '@ovh/core';
 import type {
   Clock,
   ResolvedSources,
+  RuntimeConfig,
   Scheduler,
   SessionId,
   ToolBoundary,
@@ -93,7 +94,7 @@ export function installMcpTools(
 }
 
 export function diagnosedMcp(
-  loaded: { cwd: string; home: string },
+  loaded: { cwd: string; home: string; config: { values: { profile: RuntimeConfig['profile'] } } },
   sources: ResolvedSources,
   store: Store,
   sessionId: SessionId,
@@ -123,6 +124,7 @@ export function diagnosedMcp(
       },
     },
     remoteTasks,
+    loaded.config.values.profile.tools?.mcp_inline_bytes,
   );
   return {
     mcp,

@@ -42,9 +42,9 @@ type Result = {
 };
 
 /** A hosted backend keeps every tool argument and output for the rest of the session. */
-function hostedCall() {
+function hostedCall(profile = '') {
   preloadTokenizer();
-  const opts = workspace();
+  const opts = workspace(profile);
   let served = 0;
   const peer = httpPeer({
     tools,
@@ -68,7 +68,7 @@ function hostedCall() {
   return { step, steps };
 }
 
-test('a long hosted call with large catalogs and results stays well below the minute limit', async () => {
+test('a long hosted call with large catalogs and results grows by the excerpts alone', async () => {
   const { step, steps } = hostedCall();
   const list = await step('mcp_discover', { server: 'remote', cursor: null });
   // The backend reads whatever the discovery hands out in pages.
@@ -88,8 +88,42 @@ test('a long hosted call with large catalogs and results stays well below the mi
     'tokens per step',
     JSON.stringify([1, 2, 10, 30, steps.length].map((at) => [at, steps[at - 1]])),
   );
-  expect(Math.max(...steps)).toBeLessThan(100_000);
+  // Sixty results of 40,000 characters: each adds its excerpt, never the whole result.
+  expect(
+    Math.max(...steps.slice(-60).map((at, index, rest) => at - (rest[index - 1] ?? at))),
+  ).toBeLessThan(6000);
+  expect(Math.max(...steps)).toBeLessThan(350_000);
 }, 60_000);
+
+type Excerpt = { resultId: string; output: string; total: number; nextOffset: number };
+
+test('a large result keeps its start and end and points at the omitted middle', async () => {
+  const { step } = hostedCall();
+  await step('mcp_discover', { server: 'remote', cursor: null, tools: ['tool_1'] });
+  const call = { name: 'remote__tool_1', arguments: '{"query":"q","limit":"5","cursor":""}' };
+  const excerpt = (await step('mcp_call', call)) as unknown as Excerpt;
+  expect(excerpt.nextOffset).toBe(8000);
+  expect(excerpt.output).toContain('record 1-0 ');
+  expect(excerpt.output).toContain(`${excerpt.total - 16_000} characters omitted here`);
+  expect(excerpt.output.length).toBeLessThan(16_200);
+  const middle = (await step(
+    'status',
+    statusArgs(excerpt.resultId, { offset: excerpt.nextOffset }),
+  )) as unknown as Excerpt;
+  expect(middle.output.startsWith(excerpt.output.slice(0, 100))).toBe(false);
+  expect(middle.nextOffset).toBe(24_000);
+});
+
+test('zero turns shortening off up to the old bound', async () => {
+  const { step } = hostedCall('[profile.tools]\nmcp_inline_bytes=0\n');
+  await step('mcp_discover', { server: 'remote', cursor: null, tools: ['tool_1'] });
+  const result = await step('mcp_call', {
+    name: 'remote__tool_1',
+    arguments: '{"query":"q","limit":"5","cursor":""}',
+  });
+  expect(result).not.toHaveProperty('resultId');
+  expect(JSON.stringify(result).length).toBeGreaterThan(35_000);
+});
 
 test('only the last named tools keep a declaration and every other one stays callable', async () => {
   preloadTokenizer();

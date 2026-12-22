@@ -192,7 +192,8 @@ test('MCP pages preserve JSON escapes, error markers and surrogate pairs', async
   expect(first).toMatchObject({ isError: true, resultId: 'result' });
   expect(results.resolve(first)).toEqual(result);
   expect(results.source(first.resultId)).toBe('mcp:fixture/tool');
-  let output = first.output;
+  // The excerpt starts with the beginning of the result, up to nextOffset.
+  let output = first.output.slice(0, first.nextOffset!);
   let offset = first.nextOffset;
   while (offset !== null) {
     const page = results.page(first.resultId, offset);

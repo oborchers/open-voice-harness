@@ -1,7 +1,9 @@
 import type { Scheduler } from '@ovh/core/contracts';
 import { object, text } from './protocol';
 
-const maximumWaitMs = 20_000;
+/** A minute limit clears by waiting, so a delegation is continued several times. */
+const maximumRetries = 4;
+const maximumWaitMs = 60_000;
 const unnamedWaitMs = 5000;
 export const rateRetryEvent = 'rate_retry_';
 
@@ -26,26 +28,31 @@ interface Recovery {
 
 /**
  * A rate limit refuses a whole response before its tools run. The backend keeps the results
- * already sent, so asking once more after the named wait repeats no effect.
+ * already sent, so asking again after the named wait repeats no effect.
  */
 export class RateLimitRetry {
-  private readonly retried = new Set<string>();
+  private readonly tries = new Map<string, number>();
   private readonly waiting = new Map<string, () => void>();
   private readonly sent = new Map<string, string>();
   private sequence = 0;
   constructor(private readonly recovery: Recovery) {}
 
+  /** A waiting delegation still works on the caller's request. */
   get working(): boolean {
     return this.waiting.size > 0;
   }
 
   responseFailed(delegationId: string, response: unknown): void {
-    if (this.retried.has(delegationId)) return this.giveUp(delegationId);
+    const tries = this.tries.get(delegationId) ?? 0;
     const wait = rateLimitWait(response);
-    if (wait === undefined) return;
+    if (wait === undefined) {
+      if (tries) this.giveUp(delegationId);
+      return;
+    }
     const { scheduler } = this.recovery;
-    if (!scheduler) return this.giveUp(delegationId);
-    this.retried.add(delegationId);
+    if (!scheduler || tries >= maximumRetries) return this.giveUp(delegationId);
+    this.tries.set(delegationId, tries + 1);
+    this.cancel(delegationId);
     this.waiting.set(
       delegationId,
       scheduler.after(wait, () => this.retry(delegationId)),
@@ -57,11 +64,13 @@ export class RateLimitRetry {
     this.cancel(delegationId);
   }
 
-  responseCompleted(delegationId: string): void {
+  /** The delegation ended: completed, cancelled or incomplete. */
+  settled(delegationId: string): void {
     this.cancel(delegationId);
-    this.retried.delete(delegationId);
+    this.tries.delete(delegationId);
   }
 
+  /** The provider refuses the command itself, so asking again cannot help. */
   rejected(eventId: string): void {
     const delegationId = this.sent.get(eventId);
     if (delegationId !== undefined) this.giveUp(delegationId);
@@ -70,7 +79,7 @@ export class RateLimitRetry {
   close(): void {
     for (const cancel of this.waiting.values()) cancel();
     this.waiting.clear();
-    this.retried.clear();
+    this.tries.clear();
     this.sent.clear();
   }
 
@@ -87,8 +96,7 @@ export class RateLimitRetry {
   }
 
   private giveUp(delegationId: string): void {
-    this.cancel(delegationId);
-    this.retried.delete(delegationId);
+    this.settled(delegationId);
     for (const [eventId, owner] of this.sent) if (owner === delegationId) this.sent.delete(eventId);
     this.recovery.failed(delegationId);
   }

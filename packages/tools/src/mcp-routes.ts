@@ -11,7 +11,6 @@ import {
   type McpRoute as Route,
 } from './mcp-projection';
 import { McpDeclarations } from './mcp-declarations';
-import { catalogBytes } from './context-limits';
 
 function mcpNameHash(value: string, digest: Digest): string {
   return digest.hash(value).slice(0, 20);
@@ -145,7 +144,7 @@ export class McpRoutes {
     nextCursor: string | null,
   ): JsonValue {
     const name = server.source.name;
-    const packed = this.port.results.pack(catalog, `mcp:${name}/tools/list`, catalogBytes);
+    const packed = this.port.results.packWhole(catalog, `mcp:${name}/tools/list`);
     return {
       ...(packed as Record<string, JsonValue>),
       server: name,

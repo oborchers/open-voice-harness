@@ -1913,12 +1913,17 @@ timeout_ms = 600000
 live_wait_ms = 12000
 live_progress_ms = 2000
 output_bytes = 65536
+mcp_inline_bytes = 32768
 search_backend = "openai-hosted"
 
 # Optional operational restriction for file tools, not a sandbox:
 # [profile.tools.files]
 # root = "."
 ```
+
+An MCP result up to `mcp_inline_bytes` reaches the model whole. A larger one
+arrives as its start and end with a `resultId`, and `status` returns the rest.
+`mcp_inline_bytes = 0` turns shortening off up to 65536 bytes.
 
 Omitting `enabled` enables the installed local tools. An empty list disables
 local tools, including subsequently registered agent and MCP functions.

@@ -243,7 +243,8 @@ async function longResult(
   result: JsonValue,
 ): Promise<JsonValue> {
   let page = result as unknown as McpResultPage;
-  const pages = [page.output];
+  // The excerpt starts with the beginning of the result, up to nextOffset.
+  const pages = [page.output.slice(0, page.nextOffset ?? page.output.length)];
   for (let index = 0; index < 10 && page.nextOffset !== null; index++) {
     const reply = await voice.invoke(
       `page-${index}`,

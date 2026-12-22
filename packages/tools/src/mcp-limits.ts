@@ -1,6 +1,6 @@
 import { textPage } from '@ovh/core/contracts';
 import type { JsonValue, McpResultPage, McpRuntime } from '@ovh/core/contracts';
-import { excerptChars, inlineResultBytes, resultPageChars } from './context-limits';
+import { excerptChars, inlineResultBytes, resultPageChars, wholeBytes } from './context-limits';
 
 /** One protocol message. Room for an image at the default 20 MB upload limit in base64. */
 export const mcpMessageBytes = 32 * 1048576;
@@ -17,28 +17,63 @@ interface SavedResult {
 export class McpResults {
   private readonly entries = new Map<string, SavedResult>();
   private bytes = 0;
-  constructor(private readonly nonce: McpRuntime['nonce']) {}
-
-  copy(): McpResults {
-    const copy = new McpResults(this.nonce);
-    for (const [id, entry] of this.entries) copy.entries.set(id, entry);
-    copy.bytes = this.bytes;
-    return copy;
+  private readonly inline: number;
+  constructor(
+    private readonly nonce: McpRuntime['nonce'],
+    inline = inlineResultBytes,
+  ) {
+    this.inline = inline || wholeBytes;
   }
 
-  pack(result: JsonValue, source: string, inline = inlineResultBytes): JsonValue {
+  /** Saved results survive a replaced configuration, which keeps its own limit. */
+  adopt(saved: McpResults): void {
+    for (const [id, entry] of saved.entries) this.entries.set(id, entry);
+    this.bytes = saved.bytes;
+  }
+
+  /** A large tool result arrives as its start and end, with the middle readable on request. */
+  pack(result: JsonValue, source: string): JsonValue {
+    return this.shorten(result, source, this.inline, (id) => this.excerpt(id));
+  }
+
+  /** Lists and open state arrive whole, or from their start in pages. */
+  packWhole(result: JsonValue, source: string): JsonValue {
+    return this.shorten(result, source, wholeBytes, (id) => this.page(id, 0));
+  }
+
+  private shorten(
+    result: JsonValue,
+    source: string,
+    limit: number,
+    first: (id: string) => McpResultPage & { [key: string]: JsonValue },
+  ): JsonValue {
     const text = JSON.stringify(result);
     const bytes = new TextEncoder().encode(text).byteLength;
-    if (bytes <= inline) return result;
+    if (bytes <= limit) return result;
     const id = this.save({ source, text, bytes });
     return {
-      ...this.page(id, 0, inline === inlineResultBytes ? excerptChars : resultPageChars),
+      ...first(id),
       ...(result &&
       typeof result === 'object' &&
       !Array.isArray(result) &&
       result['isError'] === true
         ? { isError: true }
         : {}),
+    };
+  }
+
+  private excerpt(id: string): McpResultPage & { [key: string]: JsonValue } {
+    const { text } = this.entries.get(id)!;
+    const half = excerptChars / 2;
+    if (text.length <= excerptChars) return this.page(id, 0, excerptChars);
+    const head = textPage(text, 0, half);
+    const tail = textPage(text, text.length - half, half);
+    const omitted = tail.start - head.end;
+    return {
+      resultId: id,
+      output: `${head.text}\n[... ${omitted} characters omitted here. Read them with status from offset ${head.end} ...]\n${tail.text}`,
+      total: text.length,
+      nextOffset: head.end,
     };
   }
 
