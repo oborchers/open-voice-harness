@@ -4,9 +4,22 @@ import type {
   McpDiscoverInput,
   McpTaskCancelInput,
 } from '@ovh/core/contracts';
+import { InputError } from '@ovh/core/contracts';
 import { mcpDefinitions } from './generated/mcp';
 import type { Tools } from './registry';
 import type { McpToolsPort } from './mcp-tools-port';
+
+/** Models write arguments as text. Say what is wrong with it, so that they can repeat the call. */
+function parseArguments({ name, arguments: text }: { name: string; arguments: string }): JsonValue {
+  try {
+    return JSON.parse(text) as JsonValue;
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : 'unknown error';
+    throw new InputError(
+      `Nothing was sent to ${name}: arguments is not valid JSON (${reason}). Check quotation marks, commas and closing brackets, then repeat the call once with one complete JSON object.`,
+    );
+  }
+}
 
 export function installMcpTools(tools: Tools, port: McpToolsPort): void {
   tools.registerTool(mcpDefinitions.mcp_list, () => Promise.resolve(port.list()), 'mcp:catalog');
@@ -22,14 +35,14 @@ export function installMcpTools(tools: Tools, port: McpToolsPort): void {
     mcpDefinitions.mcp_call,
     (input, signal, context) => {
       const args = input as { name: string; arguments: string };
-      return port.execute(args.name, JSON.parse(args.arguments) as JsonValue, signal, context);
+      return port.execute(args.name, parseArguments(args), signal, context);
     },
     (input, _result, dispatchSource) =>
       dispatchSource ?? port.source((input as { name: string }).name),
     (input) => {
       const args = input as { name: string; arguments: string };
       const approvalKey = port.knownRoute(args.name)?.approvalKey ?? 'mcp:unavailable';
-      return { name: args.name, input: JSON.parse(args.arguments) as JsonValue, approvalKey };
+      return { name: args.name, input: parseArguments(args), approvalKey };
     },
   );
   tools.registerTool(
