@@ -452,6 +452,11 @@
             "webrtc_failed",
             "connect_attempt"
           ]
+        },
+        "lostMs": {
+          "description": "Wall time the audio clock did not render while a call sound played.",
+          "type": "number",
+          "minimum": 0
         }
       },
       "required": ["kind", "at"]

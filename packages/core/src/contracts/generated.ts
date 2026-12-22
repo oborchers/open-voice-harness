@@ -896,6 +896,10 @@ export interface BrowserDiagnostic {
     | "probe_failed"
     | "webrtc_failed"
     | "connect_attempt";
+  /**
+   * Wall time the audio clock did not render while a call sound played.
+   */
+  lostMs?: number;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

@@ -298,8 +298,10 @@ export class BrowserDevice implements VoiceDevice {
     if (this.dialing) this.earcons.loop('dialing');
     else this.earcons.stopLoop();
   }
-  play(name: string, started?: () => void): Promise<void> {
-    return this.earcons.play(name, started);
+  play(name: string, started?: () => void, wanted?: () => boolean): Promise<void> {
+    // Only the connection sound passes `wanted`. A phone switches the microphone on right before it.
+    const waiting = this.tapForCapture && wanted;
+    return this.earcons.play(name, started, waiting ? () => !this.closed && wanted() : undefined);
   }
   /** Plays through the context like the other call sounds. A second media element could pause speech on iPhone. */
   workingTone(): (() => void) | undefined {

@@ -253,7 +253,11 @@ export class VoiceClient implements ClientContext {
     this.reconnecting = false;
     const token = this.token;
     void this.startup
-      .playReady(this.device!, tone, () => token === this.token)
+      .playReady(
+        this.device!,
+        tone,
+        () => token === this.token && this.phase === 'active' && this.providerReady,
+      )
       .catch(() => this.finish('error'));
   }
   private setDialing(active: boolean): void {

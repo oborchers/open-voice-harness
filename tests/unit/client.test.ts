@@ -72,6 +72,8 @@ function fixture(
   const sent: (string | Uint8Array)[] = [];
   const states: string[] = [];
   const plays: string[] = [];
+  const connectionSounds: (() => boolean)[] = [];
+  const captureAtSound: (boolean | undefined)[] = [];
   const working = { played: 0, cut: 0 };
   const dialing: boolean[] = [];
   const providerCapture: boolean[] = [];
@@ -175,8 +177,12 @@ function fixture(
           working.played++;
           return () => void working.cut++;
         },
-        play(name, started) {
+        play(name, started, wanted) {
           plays.push(name);
+          if (wanted) {
+            connectionSounds.push(wanted);
+            captureAtSound.push(providerCapture.at(-1));
+          }
           if (name === 'ended') return endTone;
           if (startup?.playTone) started?.();
           return fails === 'play' ? Promise.reject(new Error('tone failed')) : Promise.resolve();
@@ -238,6 +244,8 @@ function fixture(
     sent,
     states,
     plays,
+    connectionSounds,
+    captureAtSound,
     working,
     dialing,
     providerCapture,
@@ -321,6 +329,26 @@ for (const resumed of [false, true]) {
     await f.client.finish();
   });
 }
+
+test('the microphone is open before the connection sound is requested', async () => {
+  const f = fixture();
+  await f.start();
+  expect(f.captureAtSound).toEqual([true]);
+  await f.client.finish();
+});
+
+test('the connection sound is no longer wanted once the call reconnects or ends', async () => {
+  for (const interrupt of ['reconnecting', 'hangup']) {
+    const f = fixture();
+    await f.start();
+    const wanted = f.connectionSounds.at(-1)!;
+    expect(wanted()).toBe(true);
+    if (interrupt === 'hangup') await f.client.finish();
+    else f.network.data(JSON.stringify({ type: 'connection', reason: 'reconnecting' }));
+    expect(wanted()).toBe(false);
+    await f.client.finish();
+  }
+});
 
 test('a provider change or hangup cannot turn an unanswered question into an exchange', async () => {
   const f = fixture();

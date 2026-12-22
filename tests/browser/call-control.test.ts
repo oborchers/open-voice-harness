@@ -240,6 +240,10 @@ test('a phone reconnects after offline without a socket close or a tap and plays
     );
     await phone.context().setOffline(false);
     await dock.getByText('Listening', { exact: true }).waitFor();
+    // On a phone the sound follows once the audio clock runs steadily.
+    await phone.waitForFunction(() =>
+      (window as unknown as { testEarcons: string[] }).testEarcons.includes('restored.wav'),
+    );
     const tones = await phone.evaluate(
       () => (window as unknown as { testEarcons: string[] }).testEarcons,
     );
