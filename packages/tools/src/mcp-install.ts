@@ -14,7 +14,12 @@ export function installMcpTools(tools: Tools, port: McpToolsPort): void {
     mcpDefinitions.mcp_discover,
     (input, signal) => {
       const args = input as unknown as McpDiscoverInput;
-      return port.discover(args.server, signal, args.cursor ?? undefined);
+      return port.discover(
+        args.server,
+        signal,
+        args.cursor ?? undefined,
+        args.tools ?? undefined,
+      );
     },
     'mcp:catalog',
   );

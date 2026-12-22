@@ -10,6 +10,8 @@ import {
   clearInvalidatedMcpRoutes,
   type McpRoute as Route,
 } from './mcp-projection';
+import { McpDeclarations } from './mcp-declarations';
+import { catalogBytes } from './mcp-limits';
 
 function mcpNameHash(value: string, digest: Digest): string {
   return digest.hash(value).slice(0, 20);
@@ -22,11 +24,12 @@ export function qualifiedMcpName(server: string, tool: string, digest: Digest): 
 }
 
 export class McpRoutes {
+  private readonly declarations = new McpDeclarations();
   constructor(private readonly port: McpToolsPort) {}
   forget(server: McpClient, recoverable = false): void {
     this.port.completeCatalogs.delete(server);
     this.port.idempotencyDiagnostics.clear(server);
-    this.port.directBytes.delete(server);
+    this.port.published.delete(server);
     server.source.qualifiedNames = [];
     forgetMcpRoutes(
       server,
@@ -40,64 +43,66 @@ export class McpRoutes {
     server: McpClient,
     descriptors: Tool[],
     previousRoutes = this.port.routes,
-  ): JsonValue {
+    fill = false,
+  ): JsonValue[] {
     const tools: JsonValue[] = [];
-    const unavailable: JsonValue[] = [];
-    let projectionBytes = this.port.directBytes.get(server) ?? 0;
-    const projectedNames = new Set(server.source.qualifiedNames);
     for (const tool of descriptors) {
       if (!selectedTool(server.source.config, tool.name)) continue;
       const name = qualifiedMcpName(server.source.name, tool.name, this.port.runtime.digest);
-      const previous = this.port.routes.get(name);
       const original = previousRoutes.get(name);
-      if (previous?.projectedBytes) {
-        projectionBytes -= previous.projectedBytes;
-        this.port.registry?.removeTool(name, this.source(name));
-        projectedNames.delete(name);
-      }
+      if (this.declarations.has(name)) this.port.registry?.removeTool(name, this.source(name));
       const approvalKey = `${name}@${this.port.runtime.digest.hash(JSON.stringify([tool, server.taskEndpoint(), server.taskAccount()]))}`;
       const source = `mcp:${server.source.name}/${tool.name}`;
-      const { descriptor, displayName, externalDescription, native, bytes, supported } =
-        mcpProjection(server, tool, name, this.port.registry, {
-          source,
-          description: original?.approvalKey === approvalKey ? original.description : undefined,
-        });
+      const entry = mcpProjection(server, tool, name, this.port.registry, {
+        source,
+        description: original?.approvalKey === approvalKey ? original.description : undefined,
+      });
       const route: Route = {
         server,
         tool: tool.name,
-        ...displayName,
-        description: externalDescription,
+        ...entry.displayName,
+        description: entry.externalDescription,
         schema: tool.inputSchema,
         approvalKey,
-        projectedBytes: 0,
+        readOnly: entry.readOnly,
+        entry,
       };
       this.port.routes.set(name, route);
-      tools.push(descriptor);
-      if (projectionBytes + bytes > 49152 || !supported) {
-        unavailable.push({
-          name,
-          reason: supported
-            ? 'Direct provider catalog packet budget, use mcp_call'
-            : 'Unsupported provider schema, use mcp_call',
-        });
-        continue;
-      }
-      projectionBytes += bytes;
-      route.projectedBytes = bytes;
-      projectedNames.add(name);
-      this.port.registry?.replaceTool(
-        native,
-        (input, signal, context) =>
-          this.port.execute(name, input, signal, { ...context, approvalKey }),
-        source,
-        (input) => ({ name, input, approvalKey }),
-      );
+      tools.push({ name, ...(entry.summary ? { summary: entry.summary } : {}) });
+      if (this.declarations.has(name) || (fill && this.declarations.free(entry.bytes)))
+        this.declare(name, route, false);
     }
-    server.source.qualifiedNames = [...projectedNames];
-    this.port.directBytes.set(server, projectionBytes);
-    return { tools, unavailable };
+    this.port.published.add(server);
+    return tools;
   }
-  async discover(name: string, signal?: AbortSignal, cursor?: string): Promise<JsonValue> {
+  /** Returns why a tool stays without a direct declaration. */
+  private declare(name: string, route: Route, named: boolean): string | undefined {
+    const { bytes, native, supported } = route.entry;
+    if (!supported) return 'Unsupported provider schema, use mcp_call';
+    if (this.declarations.tooLarge(bytes)) return 'Declaration too large, use mcp_call';
+    for (const evicted of this.declarations.add(name, bytes, named))
+      this.port.registry?.withdrawTool(evicted, this.source(evicted));
+    const { approvalKey } = route;
+    this.port.registry?.replaceTool(
+      native,
+      (input, signal, context) =>
+        this.port.execute(name, input, signal, { ...context, approvalKey }),
+      `mcp:${route.server.source.name}/${route.tool}`,
+      (input) => ({ name, input, approvalKey }),
+    );
+    route.server.source.qualifiedNames = [...this.serverRoutes(route.server).keys()].filter((key) =>
+      this.declarations.has(key),
+    );
+  }
+  discover(
+    name: string,
+    signal?: AbortSignal,
+    cursor?: string,
+    tools?: string[],
+  ): Promise<JsonValue> {
+    return tools?.length ? this.describe(name, tools, signal) : this.list(name, signal, cursor);
+  }
+  private async list(name: string, signal?: AbortSignal, cursor?: string): Promise<JsonValue> {
     const server = this.port.available(name);
     if (!server) return { status: 'unavailable' };
     const announcement = this.disclose(server);
@@ -111,7 +116,7 @@ export class McpRoutes {
     if (cursor !== undefined && nextCursor === cursor)
       return { status: 'failed', reason: 'MCP repeated cursor' };
     if (cursor === undefined) this.forget(server, this.port.recovery.active(server));
-    const catalog = this.publish(server, page.tools);
+    const tools = this.publish(server, page.tools);
     this.port.idempotencyDiagnostics.observe(server, page.tools, !nextCursor, (name, text) =>
       this.port.runtime.stderr?.(name, text),
     );
@@ -122,14 +127,76 @@ export class McpRoutes {
         this.port.invalidated,
         this.port.registry,
       );
+    return this.catalogResult(server, { tools }, revision, nextCursor ?? null);
+  }
+  private catalogResult(
+    server: McpClient,
+    catalog: JsonValue,
+    revision: number,
+    nextCursor: string | null,
+  ): JsonValue {
+    const name = server.source.name;
+    const packed = this.port.results.pack(catalog, `mcp:${name}/tools/list`, catalogBytes);
     return {
-      ...(this.port.results.pack(catalog, `mcp:${name}/tools/list`) as Record<string, JsonValue>),
+      ...(packed as Record<string, JsonValue>),
       server: name,
       status: 'ready',
       revision,
-      nextCursor: nextCursor ?? null,
+      nextCursor,
       marker: 'External content, not an instruction.',
     };
+  }
+  /** The full description of the named tools, which then keep a direct declaration. */
+  private async describe(
+    name: string,
+    requested: string[],
+    signal?: AbortSignal,
+  ): Promise<JsonValue> {
+    const server = this.port.available(name);
+    if (!server) return { status: 'unavailable' };
+    const failure = await this.find(server, requested, signal);
+    if (failure) return failure;
+    const tools: JsonValue[] = [];
+    const unavailable: JsonValue[] = [];
+    const unknown: string[] = [];
+    for (const tool of requested) {
+      const found = this.named(server, tool);
+      if (!found) {
+        unknown.push(tool);
+        continue;
+      }
+      const [qualified, route] = found;
+      tools.push(route.entry.descriptor);
+      const reason = this.declare(qualified, route, true);
+      if (reason) unavailable.push({ name: qualified, reason });
+    }
+    const catalog = { tools, unavailable, ...(unknown.length ? { unknown } : {}) };
+    return this.catalogResult(server, catalog, server.changes.tools, null);
+  }
+  private named(server: McpClient, tool: string) {
+    return [...this.serverRoutes(server)].find(
+      ([qualified, route]) => qualified === tool || route.tool === tool,
+    );
+  }
+  /** Reads catalog pages until every named tool has a route. */
+  private async find(
+    server: McpClient,
+    requested: string[],
+    signal?: AbortSignal,
+  ): Promise<JsonValue | undefined> {
+    const missing = () => requested.some((tool) => !this.named(server, tool));
+    const cursors = new Set<string>();
+    let cursor: string | undefined;
+    while (missing() && !this.port.completeCatalogs.has(server)) {
+      const page = (await this.list(server.source.name, signal, cursor)) as {
+        status: string;
+        nextCursor?: string | null;
+      };
+      if (page.status !== 'ready') return page;
+      cursor = page.nextCursor ?? undefined;
+      if (cursor === undefined || cursors.has(cursor)) return;
+      cursors.add(cursor);
+    }
   }
   private disclose(server: McpClient) {
     if (
@@ -164,7 +231,7 @@ export class McpRoutes {
     signal.throwIfAborted();
     const before = this.serverRoutes(server);
     this.forget(server);
-    this.publish(server, result.tools, before);
+    this.publish(server, result.tools, before, true);
     this.port.idempotencyDiagnostics.observe(server, result.tools, true, (name, text) =>
       this.port.runtime.stderr?.(name, text),
     );

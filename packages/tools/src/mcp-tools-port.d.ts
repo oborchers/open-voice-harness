@@ -17,7 +17,7 @@ export interface McpToolsPort {
   readonly servers: Map<string, McpClient>;
   readonly routes: Map<string, McpRoute>;
   readonly invalidated: Map<string, McpRoute>;
-  readonly directBytes: Map<McpClient, number>;
+  readonly published: Set<McpClient>;
   readonly completeCatalogs: Set<McpClient>;
   readonly results: McpResults;
   readonly runtime: McpRuntime;
@@ -30,7 +30,12 @@ export interface McpToolsPort {
   readonly idempotencyDiagnostics: McpIdempotencyDiagnostics;
   available(name: string): McpClient | undefined;
   list(): JsonValue;
-  discover(name: string, signal?: AbortSignal, cursor?: string): Promise<JsonValue>;
+  discover(
+    name: string,
+    signal?: AbortSignal,
+    cursor?: string,
+    tools?: string[],
+  ): Promise<JsonValue>;
   source(name: string): string;
   serverFor(name: string): string | undefined;
   knownRoute(name: string): McpRoute | undefined;

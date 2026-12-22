@@ -11,7 +11,7 @@ import type {
 } from '@ovh/core/contracts';
 import type { Tools } from './registry';
 import { McpIdempotencyDiagnostics, type McpRoute as Route } from './mcp-projection';
-import { McpResults } from './mcp-limits';
+import { catalogBytes, McpResults } from './mcp-limits';
 import { McpClient } from './mcp-client';
 import { McpRecovery, recoverMcpRoute } from './mcp-recovery';
 import { McpValidation } from './mcp-validation';
@@ -32,7 +32,7 @@ export class McpTools implements McpCall {
   private readonly routes = new Map<string, Route>();
   private readonly invalidated = new Map<string, Route>();
   private recovery: McpRecovery;
-  private readonly directBytes = new Map<McpClient, number>();
+  private readonly published = new Set<McpClient>();
   private readonly completeCatalogs = new Set<McpClient>();
   private registry: Tools | undefined;
   private gate: ToolInvocation | undefined;
@@ -60,7 +60,7 @@ export class McpTools implements McpCall {
       servers: owner.servers,
       routes: owner.routes,
       invalidated: owner.invalidated,
-      directBytes: owner.directBytes,
+      published: owner.published,
       completeCatalogs: owner.completeCatalogs,
       runtime: owner.runtime,
       tasks: owner.tasks,
@@ -83,7 +83,7 @@ export class McpTools implements McpCall {
       },
       available: (name) => owner.available(name),
       list: () => owner.list(),
-      discover: (name, signal, cursor) => owner.discover(name, signal, cursor),
+      discover: (name, signal, cursor, tools) => owner.discover(name, signal, cursor, tools),
       source: (name) => owner.source(name),
       serverFor: (name) => owner.serverFor(name),
       knownRoute: (name) => owner.routeCatalog.knownRoute(name),
@@ -149,7 +149,7 @@ export class McpTools implements McpCall {
       if (
         this.disabled.has(server.source.name) ||
         server.source.config.transport !== 'http' ||
-        this.directBytes.has(server)
+        this.published.has(server)
       )
         continue;
       server.warmCatalog();
@@ -172,8 +172,21 @@ export class McpTools implements McpCall {
   private forget(server: McpClient, recoverable = false): void {
     this.routeCatalog.forget(server, recoverable);
   }
-  discover(name: string, signal?: AbortSignal, cursor?: string): Promise<JsonValue> {
-    return this.routeCatalog.discover(name, signal, cursor);
+  discover(
+    name: string,
+    signal?: AbortSignal,
+    cursor?: string,
+    tools?: string[],
+  ): Promise<JsonValue> {
+    return this.routeCatalog.discover(name, signal, cursor, tools);
+  }
+  /** Whether this call only reads, as its server declares. */
+  reads(name: string, input: JsonValue): boolean {
+    const target =
+      name === 'mcp_call' && input && typeof input === 'object' && !Array.isArray(input)
+        ? input['name']
+        : name;
+    return typeof target === 'string' && this.routeCatalog.knownRoute(target)?.readOnly === true;
   }
   reload(name: string, signal: AbortSignal) {
     return this.routeCatalog.reload(name, signal);
@@ -202,14 +215,14 @@ export class McpTools implements McpCall {
   /** One page of open MCP tasks of this conversation. */
   openTasks(offset: number): JsonValue {
     return this.tasks
-      ? this.results.pack(this.tasks.list(offset), 'mcp:tasks')
+      ? this.results.pack(this.tasks.list(offset), 'mcp:tasks', catalogBytes)
       : { tasks: [], nextOffset: null };
   }
   /** An MCP task call by its call ID, or one page of a saved result by its result ID. */
   read(id: string, offset: number): JsonValue {
     if (!id.startsWith('call_')) return this.results.page(id, offset);
     if (!this.tasks) throw new Error('MCP tasks are unavailable');
-    return this.results.pack(this.tasks.detail(id, offset), 'mcp:tasks');
+    return this.results.pack(this.tasks.detail(id, offset), 'mcp:tasks', catalogBytes);
   }
   search(server: string, tool: string, input: JsonValue, signal: AbortSignal): Promise<JsonValue> {
     return this.invocation.search(server, tool, input, signal);

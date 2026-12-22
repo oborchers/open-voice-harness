@@ -4015,6 +4015,7 @@ export interface McpListInput {}
 export interface McpDiscoverInput {
   server: string;
   cursor?: string | null;
+  tools?: string[] | null;
 }
 /**
  * This interface was referenced by `RuntimeContracts`'s JSON-Schema

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Long calls grow far more slowly in the thinking model. `mcp_discover` now lists each tool as its name and one sentence. Full descriptions come only for the tools named in its new `tools` argument, and only the last 16 of them keep a direct declaration. A tool from discovery alone is called through `mcp_call`.
+- MCP results above 16 KiB (was 64 KiB) now arrive as their first 4,000 characters with a `resultId`. Everything stays readable through `status`.
+
 - On a phone, Back now closes the drawer, Inbox, Tasks, Files, Usage, the full screen call, an open picture or a dialog first and stays in the conversation. Before, the conversation changed underneath. Pictures, dialogs and the full screen call do the same on a wide screen. A running call goes on, and menus close along.
 - Older messages now load by themselves, one page per scroll up. A conversation opens with a filled screen, and one swipe no longer loads several pages. On a phone they are added after your finger lifts and the scrolling stops, so the message you read stays put.
 - A transcript read with `latest`, `before` or `around` now counts messages in `limit` instead of stored entries, so it can return up to 1000 entries. Spoken turns are no longer cut in the middle.
