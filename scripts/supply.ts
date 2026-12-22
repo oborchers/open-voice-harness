@@ -82,25 +82,31 @@ export function highAdvisory(input: { severity: string }[]): boolean {
   return input.some((item) => ['HIGH', 'CRITICAL'].includes(item.severity.toUpperCase()));
 }
 
+/** `bun audit --json` lists the advisories of each package: `{ package: [{ severity, … }] }`. */
+export function readAdvisories(input: unknown): { severity: string }[] {
+  if (!input || typeof input !== 'object' || Array.isArray(input))
+    throw new Error('Invalid audit response');
+  return Object.entries(input).flatMap(([name, listed]: [string, unknown]) => {
+    if (!Array.isArray(listed)) throw new Error(`Unknown audit format for ${name}`);
+    return listed.map((value: unknown) => {
+      if (
+        !value ||
+        typeof value !== 'object' ||
+        !('severity' in value) ||
+        typeof value.severity !== 'string'
+      )
+        throw new Error(`Unknown audit advisory format for ${name}`);
+      return { severity: value.severity };
+    });
+  });
+}
+
 export function audit(): void {
   const result = Bun.spawnSync(['bun', 'audit', '--prod', '--json'], {
     stdout: 'pipe',
     stderr: 'pipe',
   });
-  const text = new TextDecoder().decode(result.stdout);
-  const input: unknown = JSON.parse(text);
-  if (!input || typeof input !== 'object' || Array.isArray(input))
-    throw new Error('Invalid audit response');
-  const advisories = Object.values(input).map((value: unknown) => {
-    if (
-      !value ||
-      typeof value !== 'object' ||
-      !('severity' in value) ||
-      typeof value.severity !== 'string'
-    )
-      throw new Error('Unknown audit advisory format');
-    return { severity: value.severity };
-  });
+  const advisories = readAdvisories(JSON.parse(new TextDecoder().decode(result.stdout)));
   if (highAdvisory(advisories)) throw new Error('High or critical production vulnerability');
   if (result.exitCode !== 0 && advisories.length === 0)
     throw new Error('Audit failed without a result');
