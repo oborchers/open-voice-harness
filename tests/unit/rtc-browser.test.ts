@@ -317,6 +317,20 @@ test('a late transcript confirms short speech once, while an expired candidate d
   f.rtc.closePeer();
 });
 
+test('a transcript cannot stop the playback of a newer epoch', async () => {
+  const f = rtcFixture();
+  await f.open();
+  await f.tick(true);
+  f.rtc.speech();
+  f.rtc.configure({ ...welcome, playbackEpoch: welcome.playbackEpoch + 1 });
+  f.rtc.confirmUser();
+  expect(f.controls.filter((c) => c.type === 'clear')).toHaveLength(0);
+  f.rtc.closePeer();
+  // Without a peer there is nothing to stop.
+  f.rtc.stop();
+  expect(f.controls.filter((c) => c.type === 'clear')).toHaveLength(0);
+});
+
 test('none restores an immediate local speech stop', async () => {
   const f = rtcFixture(undefined, true);
   f.rtc.configure({ ...welcome, player: { stopConfirmation: 'none' } });
