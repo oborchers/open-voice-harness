@@ -41,11 +41,14 @@ function failure(id: string, target: HistoryTarget | undefined, error: unknown) 
 
 type Done = (view: ConversationView) => void;
 
+/** Waits until the view may change, such as until scrolling has ended. */
+export type Hold = () => Promise<void>;
+
 /** The one read this conversation may have running. A newer read drops an older one. */
 function useReader({ api }: Pick<Ports, 'api'>, id: string | undefined) {
   const running = useRef<AbortController>(undefined);
   const read = useCallback(
-    (request: HistoryRead, done: Done, failed: (error: unknown) => void) => {
+    (request: HistoryRead, done: Done, failed: (error: unknown) => void, hold?: Hold) => {
       running.current?.abort();
       const controller = new AbortController();
       running.current = controller;
@@ -56,7 +59,10 @@ function useReader({ api }: Pick<Ports, 'api'>, id: string | undefined) {
           running.current = undefined;
           next(value);
         };
-      api.window(id!, request, controller.signal).then(settle(done), settle(failed));
+      const answer = api.window(id!, request, controller.signal);
+      // The read stays the running one while its answer is held back.
+      const shown = hold ? answer.then((view) => hold().then(() => view)) : answer;
+      shown.then(settle(done), settle(failed));
     },
     [api, id],
   );
@@ -75,7 +81,7 @@ function useMore(
   setHistory: Dispatch<SetStateAction<History | undefined>>,
 ) {
   return useCallback(
-    (side: 'older' | 'newer') => {
+    (side: 'older' | 'newer', hold?: Hold) => {
       const shown = latest.current;
       const cursor = shown?.[side];
       if (!id || !shown || shown.id !== id || cursor === undefined || busy()) return;
@@ -91,6 +97,7 @@ function useMore(
             loading: undefined,
           })),
         () => update((now) => ({ ...now, loading: undefined, moreFailed: side })),
+        hold,
       );
     },
     [id, latest, read, busy, setHistory],
@@ -175,7 +182,7 @@ export function useHistory(
   const more = useMore(id, latest, reader, setHistory);
   return {
     history: history && history.id === id && history.target === target ? history : undefined,
-    loadOlder: useCallback(() => more('older'), [more]),
+    loadOlder: useCallback((hold?: Hold) => more('older', hold), [more]),
     loadNewer: useCallback(() => more('newer'), [more]),
   };
 }
