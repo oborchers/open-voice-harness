@@ -11,7 +11,7 @@ import type {
 } from '@ovh/core/contracts';
 
 const cacheCharacters = 512 * 1024;
-type Quoted = { id: string; revision: number };
+type Quoted = { id: string; revision: number; keepChoice?: boolean };
 
 export class TypedContext {
   private cached: { before: number; text: string; until: number; quotes: Quoted[] } | undefined;

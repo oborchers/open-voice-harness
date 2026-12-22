@@ -6,13 +6,14 @@ import type { ModelInboxReadPort } from './ports';
 export function markInboxRead(
   store: ModelInboxReadPort,
   session: SessionId,
-  entries: readonly { id: string; revision: number }[],
+  entries: readonly { id: string; revision: number; keepChoice?: boolean }[],
 ): void {
   if (!entries.length) return;
   store.transaction(() => {
     const { preferences } = store.inbox;
     let changed = false;
-    for (const { id, revision } of entries) changed = preferences.markRead(id, revision) || changed;
+    for (const { id, revision, keepChoice } of entries)
+      changed = preferences.markRead(id, revision, keepChoice) || changed;
     if (changed) store.recordEvent(session, 'inbox.changed', {});
   });
 }

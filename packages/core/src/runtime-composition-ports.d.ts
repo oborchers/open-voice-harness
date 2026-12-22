@@ -9,7 +9,7 @@ export interface AgentRuntimeStorePort extends AgentTaskStorePort {
   recordEvent(id: SessionId, type: string, data: unknown): void;
   inbox: {
     outcomeRevision(session: SessionId, id: TaskId): { id: string; revision: number } | undefined;
-    preferences: { markRead(id: string, revision: number): boolean };
+    preferences: { markRead(id: string, revision: number, keepChoice?: boolean): boolean };
   };
 }
 

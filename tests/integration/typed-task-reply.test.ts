@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { conversationId } from '@ovh/core';
 import type {
   ConversationSelection,
+  InboxPage,
   ModelTurn,
   SessionId,
   TypedMessage,
@@ -111,6 +112,18 @@ const replies = (runtime: Runtime, id: SessionId) =>
     .history(id)
     .filter(({ toolEvent }) => toolEvent?.kind === 'task_reply');
 
+async function markUnread(runtime: Runtime) {
+  const list = await fetch(runtime.url + 'v1/inbox?kind=result&readState=read');
+  const [item] = ((await list.json()) as InboxPage).items;
+  const { id, readRevision } = item!;
+  const response = await fetch(runtime.url + `v1/inbox/${id}/read-state`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ readState: 'unread', readRevision }),
+  });
+  expect(response.status).toBe(200);
+}
+
 async function sendTyped() {
   const app = setup();
   await app.runtime.mcp.discover('sessions');
@@ -164,6 +177,9 @@ for (const change of ['none', 'restart', 'archive'] as const) {
     expect(context).toContain('ask_session');
     // The text model accepted the reply, so the inbox counts it as read.
     expect(await unread()).toBe(0);
+    await markUnread(runtime);
+    await type(runtime, id, 'And once more?');
+    expect(await unread()).toBe(1);
   });
 }
 
