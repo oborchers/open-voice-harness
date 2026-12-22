@@ -12,7 +12,7 @@ import {
   liveProviderNeutrality,
   scanLiveProviderNeutrality,
 } from './policy';
-import { licenseAllowed, highAdvisory } from './supply';
+import { licenseAllowed, highAdvisory, readAdvisories } from './supply';
 import { coverageFailures } from './coverage';
 import type { CoverageRow } from './coverage';
 import { rejects, rejectsRule } from './run';
@@ -173,10 +173,7 @@ export async function fixtures(): Promise<number> {
   const license = (await Bun.file(base + 'license.json').json()) as { license: string };
   rejected(!licenseAllowed(license.license), 'license');
   count++;
-  rejected(
-    highAdvisory((await Bun.file(base + 'advisory.json').json()) as { severity: string }[]),
-    'advisory',
-  );
+  rejected(highAdvisory(readAdvisories(await Bun.file(base + 'advisory.json').json())), 'advisory');
   count++;
   rejected(
     coverageFailures((await Bun.file(base + 'coverage.json').json()) as CoverageRow[]).length > 0,
