@@ -273,12 +273,13 @@ enters the history therefore stays, and OVH bounds it on the way in:
 
 - `mcp_discover` lists a catalog as one name and sentence per tool. Full
   descriptions come only for named tools. The last 16 named tools, up to 32 KiB,
-  keep a direct declaration.
+  keep a direct declaration, and an explicit reload fills the free slots.
+  Every other discovered tool stays callable through `mcp_call`.
 - An MCP result above 16 KiB enters as its first 4,000 characters with a
   `resultId`. `status` returns the rest in pages.
-- A read identical to an earlier one of the same provider session enters as a
-  short note. This applies to built-in reading tools and MCP tools with
-  `readOnlyHint`.
+- A successful read identical to an earlier one of the same provider session
+  enters as a short note. This applies to built-in reading tools and MCP tools
+  with `readOnlyHint`, and not while a question or approval is open.
 
 These limits slow the growth but set no ceiling. Only a new provider session
 empties the backend history.
