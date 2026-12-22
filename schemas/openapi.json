@@ -12417,7 +12417,7 @@
               "transcript",
               "none"
             ],
-            "description": "Wait for a provider user transcript or 2500 ms of continuous local detector activity by default. None stops immediately at local speech onset."
+            "description": "Wait for a provider user transcript by default. Local detector activity without one only ducks. None stops immediately at local speech onset."
           },
           "rtcSpeechEndReleaseMs": {
             "type": "number",
@@ -12494,7 +12494,6 @@
       "SpeechStopEvidence": {
         "enum": [
           "transcript",
-          "sustained",
           "local"
         ]
       },

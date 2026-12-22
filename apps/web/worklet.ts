@@ -83,11 +83,8 @@ class VoiceAudio extends AudioWorkletProcessor {
         break;
     }
   }
-  private configure({
-    welcome,
-    warmupUntil,
-  }: Extract<WorkletControl, { type: 'configure' }>): void {
-    this.player = new Player(sampleRate, welcome.player, warmupUntil);
+  private configure({ welcome }: Extract<WorkletControl, { type: 'configure' }>): void {
+    this.player = new Player(sampleRate, welcome.player);
     this.player.configure(welcome.clientGen, welcome.providerGen, welcome.playbackEpoch);
     this.interruptionSource = welcome.interruptionSource ?? 'local';
     this.configured = true;

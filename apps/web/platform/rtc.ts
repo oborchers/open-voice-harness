@@ -7,7 +7,7 @@ import { RtcVolume } from './rtc-volume';
 import { RtcMetrics } from './rtc-metrics';
 import { candidateKinds } from './rtc-startup';
 import { receiverAudio, RtcOutput } from './rtc-output';
-import { mobileEchoWarmupMs, SpeechConfirmation } from '../audio/speech-confirmation';
+import { SpeechConfirmation } from '../audio/speech-confirmation';
 import type { RtcMeter } from './rtc-meter';
 import type {
   AudioControl,
@@ -38,7 +38,6 @@ export class RtcMedia implements RtcContext {
   private duckingAllowed = true;
   private readonly recovery: RtcRecovery;
   private confirmation = new SpeechConfirmation();
-  private cancelSpeech: (() => void) | undefined;
   metrics: RtcMetrics | undefined;
   counts: RtcOutput | undefined;
   private nextSegment = 0;
@@ -108,7 +107,6 @@ export class RtcMedia implements RtcContext {
     this.confirmation = new SpeechConfirmation(
       this.welcome.player.stopConfirmation,
       this.welcome.player.rtcFalseStopMs,
-      this.resumeOnTap ? this.environment.now() + mobileEchoWarmupMs : undefined,
     );
     const audio = this.environment.audio();
     this.audio = audio;
@@ -297,27 +295,15 @@ export class RtcMedia implements RtcContext {
     this.volume?.suspect(speaking);
   }
   speech(speaking = true): void {
-    this.confirmation.speech(speaking, this.playing, this.environment.now());
+    const evidence = this.confirmation.speech(speaking, this.playing, this.environment.now());
     this.speaking = speaking;
     this.quietSince = undefined;
     this.resumeArmed = false;
     this.mutedSoundSince = undefined;
     this.recovery.speech(speaking);
-    this.cancelSpeech?.();
-    this.cancelSpeech = undefined;
-    if (speaking && this.playing) this.waitForLocalSpeech();
-  }
-  private waitForLocalSpeech(): void {
-    const stop = () => {
-      const evidence = this.confirmation.local(this.environment.now());
-      if (evidence && this.playing) this.stop(evidence);
-    };
-    if (this.confirmation.delay === 0) stop();
-    else this.cancelSpeech = this.environment.scheduler.after(this.confirmation.delay, stop);
+    if (evidence) this.stop(evidence);
   }
   resetSpeech(): void {
-    this.cancelSpeech?.();
-    this.cancelSpeech = undefined;
     this.confirmation.reset();
   }
   stop(speechEvidence?: SpeechStopEvidence): void {

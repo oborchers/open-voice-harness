@@ -76,11 +76,18 @@ A local speech onset during playback arms a stop. The first nonempty user
 transcript fragment from the current provider confirms it. Confirmation can
 arrive while local speech continues or within 1200 ms after it ends. The player
 consumes the confirmation once and clears only if output is still active.
-A brief local alarm without a transcript leaves the response on the same epoch.
-After 2500 ms of continuous local detector activity, the player stops even if
-the transcript is unavailable. This gives a sustained interruption a bounded
-fallback. Set `profile.player.stopConfirmation = "none"` for immediate local
-stops. Provider-native interruption continues separately.
+Local detector activity without a transcript leaves the response on the same
+epoch however long it lasts. Ambient noise therefore only ducks, and where
+element volume is fixed it changes nothing. A duration limit used to stop the
+response without a transcript. It also fired on ambient noise and cut words from
+the answer, because a stop discards audio that WebRTC cannot replay. The
+accepted cost: if the transcript is missing or arrives after the confirmation
+window, local speech does not stop playback. The model can still yield on its
+own, a provider with native interruption still stops, and the Stop button and
+sound key work as before. A transcript also cannot confirm speech whose local
+onset came before the answer was audible, for example when noise already kept
+the detector active. Set `profile.player.stopConfirmation = "none"` for
+immediate local stops, which ambient noise then triggers too.
 
 A confirmed stop and the Stop button immediately signal clear and fence the old
 response. WebRTC fades over 15 ms in visible documents and mutes synchronously
@@ -97,9 +104,8 @@ actually returns. The recorded phone call reported echo cancellation enabled.
 It supplied no noise suppression or automatic gain control settings. Reports
 from [OpenAI's community](https://community.openai.com/t/realtimeapi-echo-cancellation-doesn-t-work-for-the-first-10-seconds-of-session/1252805)
 and [LiveKit users](https://github.com/livekit/agents/issues/3758) describe echo
-during early playback. On iOS and iPadOS, the default allows only transcript-
-confirmed stops for local onsets within the first 10 seconds. Echo can still
-reach provider transcription. Acoustic suppression with direct RTC playback on a
+during early playback. Echo can still reach provider
+transcription. Acoustic suppression with direct RTC playback on a
 physical iPhone still need listening verification.
 
 ## Verification
