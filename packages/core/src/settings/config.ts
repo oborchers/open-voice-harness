@@ -71,7 +71,7 @@ const defaults: ConfigLayer = {
     language: 'en',
     strings: {
       task_notice:
-        'Announce these task statuses together in one short sentence. Give no result details. Use status with the task ID only when the user asks for details.',
+        'Announce these task statuses together in one short sentence. Give no result details in this announcement. Use status with the task ID when the user asks for details or when you report a result you held back.',
       interruption_instructions:
         'The user interrupted. Stop speaking and listen. Do not repeat, predict or complete the user words. Do not resume the interrupted answer or repeat earlier task results unless asked. Respond to the new request when the user has finished. Keep listening for later requests.',
       reply_recovery:
