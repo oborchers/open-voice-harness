@@ -124,6 +124,76 @@ for (const transport of ['websocket', 'webrtc'] as const) {
   });
 }
 
+test('a correction during delegated work gets one Live instruction and the work goes on', async () => {
+  const f = liveFixture('gpt-live', {
+    model: 'gpt-live-1.1',
+    transport: 'websocket',
+    responsesModel: 'gpt-6-luna',
+  });
+  const time = virtualTime();
+  const { store } = harness(undefined, time.clock);
+  const watchdog = new VoiceReplyWatchdog({
+    store,
+    id: store.resume('/fixture').id,
+    live: f.live,
+    scheduler: time.scheduler,
+    instruction: f.profile.strings['reply_recovery'],
+    state: () => ({ active: true, ready: true, away: false }),
+  });
+  f.live.subscribe((event) => watchdog.event(event));
+  const nested = (event: object) =>
+    f.peer.receive({ type: 'response.event', delegation_id: 'delegation', event });
+  const call = (id: string) => {
+    nested({ type: 'response.created', response: { id } });
+    nested({
+      type: 'response.output_item.done',
+      response_id: id,
+      item: { type: 'function_call', call_id: id, name: 'read', arguments: '{}' },
+    });
+  };
+  try {
+    f.connect(0);
+    await Promise.resolve();
+    f.peer.receive({ type: 'session.started' });
+    call('first');
+    const before = f.peer.sent.length;
+    f.peer.receive({
+      type: 'session.input_transcript.delta',
+      delta: 'No, ask the other team',
+      start_ms: 0,
+      end_ms: 200,
+    });
+    // The earlier work announces its next call after the correction.
+    nested({ type: 'response.completed', response: { id: 'first' } });
+    time.advance(8000);
+    const sent = () =>
+      f.peer.sent.slice(before).map((raw) => (JSON.parse(raw) as { type: string }).type);
+    expect(sent()).toEqual(['session.instructions.append']);
+    expect(f.live.immediateWork).toBe(true);
+    const requested = f.events.find((event) => event.type === 'toolRequested')!;
+    f.live.submitToolResult(requested.callId, f.envelope('done'));
+    expect(sent()).toEqual([
+      'session.instructions.append',
+      'response.item.create',
+      'response.create',
+    ]);
+    // The reply and a late caption tail end this turn.
+    f.peer.receive({ type: 'session.output_transcript.delta', delta: 'Asking them now' });
+    f.peer.receive({
+      type: 'session.input_transcript.delta',
+      delta: ' please',
+      start_ms: 200,
+      end_ms: 300,
+    });
+    time.advance(60000);
+    expect(sent()).toHaveLength(3);
+  } finally {
+    watchdog.reset();
+    f.close();
+    store.close();
+  }
+});
+
 test('minimal lifecycle events omit absent fields and retain a direct response reference', async () => {
   const { observeGptEvent } = await import('../../packages/live/src/gpt-event-observation');
   const observations: object[] = [];

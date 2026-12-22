@@ -42,9 +42,12 @@ estimate is logged as a provider `speech_stopped` event.
 
 Assistant captions, output audio or observed WebRTC media output satisfy the
 wait. Silent context acknowledgments and backend response creation do not.
-A tool request also satisfies the wait. Pending provider or tool work suppresses
-recovery at the deadline. A missing reply sends one `session.instructions.append` through the existing
-steering port. It asks for the latest answer without repeating tool calls. It does not cancel or retry backend work. The
+A tool request also satisfies the wait, unless provider or tool work was already
+running when the caller began that turn. Such requests answer an earlier one.
+Running work does not suppress recovery, so a correction or question during a
+long task gets a reaction. A missing reply sends one `session.instructions.append` through the existing
+steering port. It asks for the latest answer, or a brief progress update while
+work runs, without repeating tool calls. It does not cancel or retry backend work. The
 `live.reply_recovery` event records the wait source, elapsed time, pending work
 and transport acceptance. Provider acceptance and actual speech remain unknown
 until separate evidence arrives.
@@ -82,8 +85,9 @@ No paid service is part of the automated tests. On an approved candidate:
 4. If speech remains absent, verify one `live.reply_recovery` about eight seconds
    after the latest input evidence. Inspect `live.steerResult`, any append rejection
    and the first subsequent assistant transcript or media output.
-5. Repeat with a slow tool. Verify the watchdog remains silent and the original
-   tool call runs once. Hang up during a wait and verify no later recovery starts.
+5. Repeat with a slow tool and speak a correction while it runs. Verify at most
+   one recovery for that turn and that the original tool call runs once. Hang up
+   during a wait and verify no later recovery starts.
 6. Read `ovh report <session-id> --json`. Correlate receipt times, provider
    generations and IDs. Preserve actual lifecycle events when supplied. Explicitly
    report unavailable `speech_stopped` or voice completion evidence as unavailable.

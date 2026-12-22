@@ -186,14 +186,107 @@ test.each([
   }
 });
 
-test('pending provider work suppresses reply recovery', () => {
+function working(f: ReturnType<typeof setup>) {
+  const state = { work: true };
+  Object.defineProperty(f.live, 'immediateWork', { get: () => state.work });
+  return state;
+}
+
+const oldCall = (f: ReturnType<typeof setup>, callId: string) =>
+  f.emit({
+    type: 'toolRequested',
+    providerGen: f.state().providerGen,
+    callId,
+    callScope: 'fixture',
+    responseId: 'response',
+    name: 'read',
+    arguments: '{}',
+  });
+
+test('a new request during running work gets one reminder, despite further old calls', () => {
   const f = setup();
   try {
-    Object.defineProperty(f.live, 'immediateWork', { value: true });
+    working(f);
+    f.activity(true);
+    oldCall(f, 'while-speaking');
+    f.transcript('user', 'No, let the other team do it');
+    f.activity(false);
+    f.time.advance(3000);
+    oldCall(f, 'after-speech');
+    f.time.advance(4999);
+    expect(f.steering).toEqual([]);
+    f.time.advance(1);
+    expect(f.steering).toHaveLength(1);
+    expect(f.recoveries()[0]?.data).toMatchObject({ pendingWork: true, latencyMs: 8000 });
+    oldCall(f, 'later');
+    f.transcript('user', 'late tail');
+    f.time.advance(30000);
+    expect(f.steering).toHaveLength(1);
+  } finally {
+    f.done();
+  }
+});
+
+test('running work without a new request or after an answer gets no reminder', () => {
+  const f = setup();
+  try {
+    working(f);
+    f.time.advance(30000);
     f.transcript();
-    f.time.advance(8000);
+    f.time.advance(2000);
+    f.transcript('assistant', 'On it');
+    f.time.advance(30000);
     expect(f.steering).toEqual([]);
     expect(f.recoveries()).toEqual([]);
+  } finally {
+    f.done();
+  }
+});
+
+test.each([
+  { atStart: true, atTranscript: false, reminders: 1 },
+  { atStart: false, atTranscript: true, reminders: 0 },
+])('the work state at speech start decides, not at the transcript: %j', (turn) => {
+  const f = setup();
+  try {
+    const state = working(f);
+    state.work = turn.atStart;
+    f.activity(true);
+    state.work = turn.atTranscript;
+    f.transcript();
+    f.activity(false);
+    oldCall(f, 'during-turn');
+    f.time.advance(30000);
+    expect(f.steering).toHaveLength(turn.reminders);
+  } finally {
+    f.done();
+  }
+});
+
+test('an earlier call announced before the delayed transcript leaves the request waiting', () => {
+  const f = setup();
+  try {
+    working(f);
+    oldCall(f, 'before-transcript');
+    f.transcript();
+    f.time.advance(8000);
+    expect(f.steering).toHaveLength(1);
+  } finally {
+    f.done();
+  }
+});
+
+test.each([
+  { work: true, reminders: 1 },
+  { work: false, reminders: 0 },
+])('without local activity the first transcript decides: %j', ({ work, reminders }) => {
+  const f = setup();
+  try {
+    working(f).work = work;
+    f.transcript();
+    oldCall(f, 'during-turn');
+    f.time.advance(30000);
+    expect(f.steering).toHaveLength(reminders);
   } finally {
     f.done();
   }

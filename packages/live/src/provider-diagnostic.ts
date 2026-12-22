@@ -18,10 +18,9 @@ export function errorTarget(frame: unknown): ProviderDiagnostic {
   };
 }
 
-export function rateLimited({ providerStatus, providerMessage }: ProviderDiagnostic): boolean {
-  return (
-    providerStatus === 'rate_limit_exceeded' || /rate limit reached/i.test(providerMessage ?? '')
-  );
+/** The backend connection closed under all its streams. Only the wording of the error says so. */
+export function streamsClosed({ providerMessage }: ProviderDiagnostic): boolean {
+  return /websocket closed before all active streams completed/i.test(providerMessage ?? '');
 }
 
 export function providerDiagnostic(value: unknown): ProviderDiagnostic {

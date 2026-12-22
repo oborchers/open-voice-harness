@@ -811,13 +811,59 @@ test('a rate limit refused as a bare error ends its response, so nothing stays w
   t.live.close();
 });
 
-test('other errors and refusals of our own commands end no response', () => {
+/** A backend failure as the provider sends it: no identifier and no final event. */
+const failure = (message: string) => ({
+  type: 'error',
+  error: { type: 'invalid_request_error', code: 'invalid_request_error', message },
+});
+const overloaded = failure('Our servers are currently overloaded. Please try again later.');
+const streamsClosed = failure('Responses websocket closed before all active streams completed.');
+
+test.each([
+  ['overloaded', [overloaded]],
+  ['closed streams', [streamsClosed]],
+  ['overloaded then closed streams', [overloaded, streamsClosed]],
+  ['unrecognized', [failure('Other')]],
+])('an %s failure ends its response and the next delegation runs', (_name, errors) => {
+  const t = delegations();
+  t.delegate('d1');
+  t.response('d1', 'response.created', 'r1');
+  for (const error of errors) t.receive(error);
+  expect(t.live.delegatedWork).toBe(false);
+  expect(t.live.immediateWork).toBe(false);
+  expect(t.events.at(-1)).toMatchObject({ type: 'error', code: 'provider_command_rejected' });
+  t.delegate('d2');
+  t.response('d2', 'response.created', 'r2');
+  expect(t.live.delegatedWork).toBe(true);
+  t.response('d2', 'response.completed', 'r2');
+  expect(t.live.immediateWork).toBe(false);
+  t.live.close();
+});
+
+test('closed streams end every active response, one failure only the newest', () => {
+  const t = delegations();
+  t.response('d1', 'response.created', 'r1');
+  t.response('d2', 'response.created', 'r2');
+  t.receive(overloaded);
+  expect(t.live.delegatedWork).toBe(true);
+  t.response('d3', 'response.created', 'r3');
+  t.receive(streamsClosed);
+  expect(t.live.delegatedWork).toBe(false);
+  t.live.close();
+});
+
+test('errors for our own commands end no response', () => {
   const t = delegations();
   t.response('d1', 'response.created', 'r1');
   t.live.inject(envelope(), 'silent');
   const appended = t.connections[0]!.sent.at(-1) as { event_id: string };
-  t.receive({ type: 'error', error: { type: 'invalid_request_error', message: 'Other' } });
-  t.receive({ ...refusal, error: { ...refusal.error, client_event_id: appended.event_id } });
+  t.live.steer(profileText('Answer now.'));
+  const steered = t.connections[0]!.sent.at(-1) as { event_id: string };
+  for (const id of [appended.event_id, steered.event_id, 'tool_catalog_9', 'delegation_update_9']) {
+    t.receive({ ...refusal, error: { ...refusal.error, client_event_id: id } });
+    t.receive({ ...overloaded, client_event_id: id });
+  }
+  t.receive({ ...streamsClosed, client_event_id: steered.event_id });
   expect(t.live.delegatedWork).toBe(true);
   // An identifier that is not ours does not keep the refused response alive.
   t.receive({ ...refusal, error: { ...refusal.error, client_event_id: 'someone' } });
