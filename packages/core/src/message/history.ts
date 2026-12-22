@@ -13,10 +13,32 @@ import { noticeValidity } from './validity';
 import { storedExternalEnvelope } from '../envelope';
 import type { TranscriptEntry } from '../contracts';
 
-type Prepared = { sequence: number; model_value: string; message_id?: MessageId | null };
+type Prepared = {
+  sequence: number;
+  model_value: string;
+  message_id?: MessageId | null;
+  reply?: string | null;
+};
 
-const modelVisible = `AND coalesce(json_extract(value,'$.toolEvent.kind'), '')
-  NOT IN ('tool_call','tool_result','agent_call','agent_result','task_reply')
+/** The revision of one inbox item that a model received. Messages have revision zero. */
+type Quoted = { id: string; revision: number; keepChoice?: boolean };
+
+/** The quote keeps the call it answers, so parallel replies of one server stay apart. */
+function taskReply(sequence: number, value: string, onQuote?: (quoted: Quoted) => void): string {
+  const { text, attachments, time, toolEvent } = JSON.parse(value) as TranscriptEntry;
+  const { source, tool, callId, state } = toolEvent!;
+  if (callId && state !== 'input_required')
+    onQuote?.({ id: callId, revision: sequence, keepChoice: true });
+  return JSON.stringify({
+    role: 'agent',
+    attachments,
+    external: { kind: 'task_reply', sender: source, tool, callId, state, time, quote: text },
+  });
+}
+
+const toolKinds = "'tool_call','tool_result','agent_call','agent_result'";
+const visibleWithout = (kinds: string) => `AND coalesce(json_extract(value,'$.toolEvent.kind'), '')
+  NOT IN (${kinds})
   AND NOT EXISTS (
     SELECT 1 FROM records AS message
     WHERE message.id=json_extract(transcript.value,'$.messageId')
@@ -30,6 +52,11 @@ const modelVisible = `AND coalesce(json_extract(value,'$.toolEvent.kind'), '')
       ))
     )
   )`;
+
+/** A voice model gets a task reply through delivery and recall, not as restored history. */
+const modelVisible = visibleWithout(`${toolKinds},'task_reply'`);
+/** The text model has no delivery, so task replies stay in its history as quotes. */
+const textModelVisible = visibleWithout(toolKinds);
 
 const voiceModelVisible = `${modelVisible} AND NOT EXISTS (
   SELECT 1 FROM records AS message
@@ -187,21 +214,24 @@ export class ModelHistory {
     after: number,
     before: number,
     asOf: number,
-    onQuote?: (id: MessageId) => void,
+    onQuote?: (quoted: Quoted) => void,
   ): Iterable<string> {
     const history = this.db.query(`SELECT sequence,model_value,
-      CASE WHEN json_extract(value,'$.role')='agent' THEN json_extract(value,'$.messageId') END AS message_id
-      FROM transcript WHERE session_id=? AND sequence>? AND sequence<? ${modelVisible}
+      CASE WHEN json_extract(value,'$.role')='agent' THEN json_extract(value,'$.messageId') END AS message_id,
+      CASE WHEN json_extract(value,'$.toolEvent.kind')='task_reply' THEN value END AS reply
+      FROM transcript WHERE session_id=? AND sequence>? AND sequence<? ${textModelVisible}
       ORDER BY sequence LIMIT 128`);
     yield* this.modelPages(
       (cursor) => history.all(id, cursor, before) as Prepared[],
       after,
       (row) => {
+        if (row.reply) return taskReply(row.sequence, row.reply, onQuote);
         if (!row.message_id) return row.model_value;
         const { text } = JSON.parse(row.model_value) as { text: string };
         const external = this.messageQuote(id, row.message_id, text, undefined, asOf);
         if ((external?.validity ?? 'current') !== 'current') return '';
-        if (external?.kind === 'notify' || external?.kind === 'ask') onQuote?.(row.message_id);
+        if (external?.kind === 'notify' || external?.kind === 'ask')
+          onQuote?.({ id: row.message_id, revision: 0 });
         return external ? JSON.stringify({ role: 'agent', external }) : row.model_value;
       },
     );

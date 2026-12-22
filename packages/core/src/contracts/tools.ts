@@ -34,6 +34,11 @@ export interface ToolExecutionContext {
   invocationId?: string | undefined;
   approvalKey?: string | undefined;
   voiceCallId?: string | undefined;
+  /**
+   * The journalled conversation call that can track a remote task, for requests from a voice call
+   * or a typed message. Its result returns to that conversation.
+   */
+  taskCallId?: string | undefined;
   /** Public ID of the conversation that owns the call. */
   conversationId?: string | undefined;
   /** Lazy list of the user's recent attachments. Only a server that wants them reads it. */

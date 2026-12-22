@@ -39,6 +39,9 @@ Personal bearer tokens stay on the loopback API. See
 
 ## Session answers in a voice call
 
+This section also holds for typed messages: their replies arrive in the same
+conversation.
+
 When Open Voice Harness calls a tool on a server that advertises MCP Tasks,
 the server can acknowledge the call with a task handle and publish the answer
 through `tasks/get`. Open Voice Harness sends the answer to the conversation

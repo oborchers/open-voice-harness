@@ -18,6 +18,7 @@ interface ExecutionContext {
   background?: boolean;
   model?: boolean;
   voice?: boolean;
+  typed?: boolean;
   owner?: { conversationId?: string; attachments?: () => ForwardedAttachment[] };
   retainResultSource?: boolean;
   signal?: AbortSignal;
@@ -49,6 +50,7 @@ function handlerContext(
     invocationId: id,
     approvalKey,
     voiceCallId: context.voice ? id : undefined,
+    taskCallId: context.voice || context.typed ? id : undefined,
     ...context.owner,
     taskId: context.taskId,
     handOver: context.handOver,

@@ -14,7 +14,7 @@ export function fields(value: JsonValue | undefined): Record<string, JsonValue> 
   return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 }
 
-interface VoiceCall {
+interface TrackedCall {
   callId: string;
   input: JsonValue;
   signal?: AbortSignal | undefined;
@@ -27,14 +27,14 @@ interface VoiceCall {
 }
 
 /**
- * A voice call keeps its recovery entry while the request is on its way. Only an abandoned call
- * clears the entry, because nothing was sent. Once the request has left, an abort leaves the
- * entry for recovery to repeat with the same key.
+ * A voice or typed request keeps its recovery entry while the request is on its way. Only an
+ * abandoned call clears the entry, because nothing was sent. Once the request has left, an abort
+ * leaves the entry and schedules recovery, which repeats the request with the same key.
  */
-async function callForVoice(
+async function callTracked(
   journal: McpTaskPort,
   route: Pick<McpRoute, 'server' | 'tool' | 'schema' | 'validate' | 'readOnly'>,
-  { callId, input, signal, conversationId, attachments, handOver }: VoiceCall,
+  { callId, input, signal, conversationId, attachments, handOver }: TrackedCall,
 ): Promise<JsonValue> {
   let target: McpTaskTarget | undefined;
   let retry = false;
@@ -76,7 +76,8 @@ async function callForVoice(
     };
   } finally {
     signal?.removeEventListener('abort', onAbort);
-    if (!sent || !signal?.aborted) journal.settleDispatch(callId, retry);
+    // An abort before the hand-over already cleared the entry, so this finds nothing to retry.
+    journal.settleDispatch(callId, retry || !!signal?.aborted);
   }
 }
 
@@ -89,7 +90,7 @@ export function callMcpRoute(
   tasks?: McpTaskPort,
 ): Promise<JsonValue> {
   const options = { ...ownership(context), handOver: context.handOver, readOnly: route.readOnly };
-  return context.voiceCallId && tasks
-    ? callForVoice(tasks, route, { ...options, callId: context.voiceCallId, input, signal })
+  return context.taskCallId && tasks
+    ? callTracked(tasks, route, { ...options, callId: context.taskCallId, input, signal })
     : route.server.call(route.tool, input, signal, { ...options, callId: context.invocationId });
 }
