@@ -17,6 +17,7 @@ import { McpRecovery, recoverMcpRoute } from './mcp-recovery';
 import { McpValidation } from './mcp-validation';
 import { McpRoutes } from './mcp-routes';
 import { McpInvoke } from './mcp-invoke';
+import { McpOutages } from './mcp-outage';
 import { installMcpTools } from './mcp-install';
 import type { McpToolsPort } from './mcp-tools-port';
 
@@ -32,6 +33,7 @@ export class McpTools implements McpCall {
   private readonly routes = new Map<string, Route>();
   private readonly invalidated = new Map<string, Route>();
   private recovery: McpRecovery;
+  private readonly outages: McpOutages;
   private readonly directBytes = new Map<McpClient, number>();
   private readonly completeCatalogs = new Set<McpClient>();
   private registry: Tools | undefined;
@@ -53,6 +55,7 @@ export class McpTools implements McpCall {
     this.invocation = new McpInvoke(this.port);
     this.results = new McpResults(() => runtime.nonce());
     this.recovery = new McpRecovery(this.discover.bind(this));
+    this.outages = new McpOutages(runtime);
     this.syncSources(sources.mcpServers, () => true);
   }
   private toolsPort(owner: McpTools): McpToolsPort {
@@ -105,6 +108,7 @@ export class McpTools implements McpCall {
         const catalog = this.catalog(name);
         if (catalog) this.disabledCatalogs.set(client, catalog);
         this.disabled.add(name);
+        this.outages.forget(name);
         client.changes.tools++;
         this.forget(client);
         // Keep the transport: calls and remote tasks accepted before disable still own it.
@@ -114,8 +118,11 @@ export class McpTools implements McpCall {
   private client(source: ResolvedSources['mcpServers'][number]): McpClient {
     const current = this.servers.get(source.name);
     if (current) return current;
-    const added = new McpClient({ ...source }, this.runtime, () =>
-      this.forget(added, added.source.config.transport === 'http'),
+    const added: McpClient = new McpClient(
+      { ...source },
+      this.runtime,
+      () => this.forget(added, added.source.config.transport === 'http'),
+      this.outages,
     );
     this.servers.set(source.name, added);
     return added;
@@ -168,6 +175,10 @@ export class McpTools implements McpCall {
         importedExecutable:
           server.source.source === 'codex' && server.source.config.transport === 'stdio',
       }));
+  }
+  /** While watched, unreachable servers are checked and their return is reported. */
+  watchOutages(returned: (server: string) => void): () => void {
+    return this.outages.watch(returned);
   }
   private forget(server: McpClient, recoverable = false): void {
     this.routeCatalog.forget(server, recoverable);

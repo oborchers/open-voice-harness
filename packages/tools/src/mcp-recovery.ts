@@ -124,7 +124,9 @@ export async function recoverMcpRoute(
   try {
     previous?.server.grantStatus();
     if (
+      // An unreachable server is not asked for its catalog first. The call itself is the attempt.
       previous?.server.source.config.transport === 'http' &&
+      !previous.server.awaitingReturn &&
       port.available(previous.server.source.name) === previous.server &&
       (previous.server.status !== 'ready' ||
         !port.routes.has(name) ||

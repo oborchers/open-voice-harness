@@ -12,6 +12,7 @@ import type {
 } from '@ovh/core/contracts';
 import {
   abortable,
+  answered,
   authError,
   sessionExpired,
   McpSessionRejected,
@@ -29,6 +30,8 @@ import { McpTransport } from './mcp-transport';
 import { McpCatalog } from './mcp-catalog';
 import { McpCall } from './mcp-call';
 import { McpTaskClient } from './mcp-task-client';
+import { McpOutages, McpUnreachable, unreachableResult } from './mcp-outage';
+import { ResultSchema } from '@modelcontextprotocol/sdk/types.js';
 
 export class McpClient {
   private client: Client | undefined;
@@ -52,6 +55,7 @@ export class McpClient {
     readonly source: McpSource,
     private readonly runtime: McpRuntime,
     onToolsChanged?: () => void,
+    private readonly outages = new McpOutages(runtime),
   ) {
     this.timeout = source.config.timeout_ms ?? 1800000;
     this.requestFetch = (input, init) =>
@@ -92,6 +96,9 @@ export class McpClient {
       expired: owner.expired,
       syncGrant: () => owner.syncGrant(),
       connect: (signal) => owner.connect(signal),
+      lost: () => owner.lost(),
+      reached: () => owner.reached(),
+      unreachable: () => owner.unreachable(),
       options: (signal) => owner.options(signal),
       read: (work, signal) => owner.read(work, signal),
       observation: (phase, evidence, previousState) =>
@@ -180,6 +187,7 @@ export class McpClient {
   private async connect(signal?: AbortSignal): Promise<Client> {
     signal?.throwIfAborted();
     if (!this.connecting) this.syncGrant();
+    if (this.outages.held(this.source.name)) throw new McpBackoff('MCP server unreachable');
     if (this.client && this.expired.has(this.client)) this.disconnect();
     if (this.client) return this.client;
     if (!this.connecting) {
@@ -205,6 +213,7 @@ export class McpClient {
       this.status = 'ready';
       this.observation('connect', { reason: 'connected' }, previousState);
       this.failures = 0;
+      this.outages.reached(this.source.name);
       return client;
     } catch (error) {
       if (epoch === this.epoch) this.failure(error);
@@ -247,8 +256,44 @@ export class McpClient {
     const unauthorized = authError(error);
     this.status = unauthorized ? 'needs auth' : 'unavailable';
     this.observation(phase, evidence, previousState);
-    this.retryAt = this.runtime.now() + Math.min(60000, 1000 * 2 ** this.failures++);
+    // An unreachable server has its own short pause, so its return is noticed quickly.
+    if (error instanceof McpUnreachable) this.lost();
+    else this.retryAt = this.runtime.now() + Math.min(60000, 1000 * 2 ** this.failures++);
     this.disconnect();
+  }
+  /**
+   * A refused POST keeps the connection: requests already on their way can still be answered,
+   * and a returned server rejects an old session itself.
+   */
+  private lost(): void {
+    this.status = 'unavailable';
+    this.outages.lost(this.source.name, () => this.recheck());
+  }
+  private reached(): void {
+    if (!this.outages.down(this.source.name)) return;
+    if (this.client && !this.expired.has(this.client)) this.status = 'ready';
+    this.outages.reached(this.source.name);
+  }
+  unreachable() {
+    return this.outages.down(this.source.name) ? unreachableResult(this.source.name) : undefined;
+  }
+  /** A refused server whose connection is kept, or one not to be tried again yet. */
+  get awaitingReturn(): boolean {
+    const { name } = this.source;
+    return this.outages.down(name) && (!!this.client || this.outages.held(name));
+  }
+  /** Asks the server for a sign of life. Nothing the user asked for is sent. */
+  private async recheck(): Promise<void> {
+    try {
+      const client = await this.connect();
+      const options = { timeout: 5000 };
+      if (client instanceof JulyClient)
+        await client.request({ method: 'server/discover' }, ResultSchema, options);
+      else await client.ping(options);
+    } catch (error) {
+      if (!answered(error)) return;
+    }
+    this.reached();
   }
   private async read<T>(
     work: (client: Client, options: RequestOptions) => Promise<T>,
@@ -256,9 +301,12 @@ export class McpClient {
   ) {
     const client = await this.connect(signal);
     try {
-      return await work(client, this.options(signal));
+      const result = await work(client, this.options(signal));
+      this.reached();
+      return result;
     } catch (error) {
       signal?.throwIfAborted();
+      if (error instanceof McpUnreachable) this.lost();
       if (this.client === client && authError(error)) this.failure(error, 'authorization');
       throw error;
     }
@@ -324,6 +372,7 @@ export class McpClient {
     if (transport) void transport.close().catch(() => {});
   }
   close(): void {
+    this.outages.forget(this.source.name);
     this.observation('shutdown', { reason: 'client_closed' });
     this.disconnect();
     this.loginFlow?.close();

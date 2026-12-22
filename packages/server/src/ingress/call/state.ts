@@ -49,7 +49,11 @@ export interface RelayOptions {
   callState?: (active: boolean) => void;
   callLifecycle?: { startCall(): void; finishCall?(): void };
   backgroundWork?: () => boolean;
+  watchServers?: ServerWatch | undefined;
 }
+
+/** Reports each unreachable MCP server that answers again. Returns the unsubscribe. */
+export type ServerWatch = (returned: (server: string) => void) => () => void;
 
 /** One live state object for the coordinator and its synchronous call handlers. */
 export class CallState {

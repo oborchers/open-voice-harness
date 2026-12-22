@@ -3,6 +3,7 @@ import type { McpObservation } from '@ovh/core/contracts';
 import { McpError, ErrorCode } from '@modelcontextprotocol/sdk/types.js';
 import { StreamableHTTPError } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { UnauthorizedError } from '@modelcontextprotocol/sdk/client/auth.js';
+import { McpUnreachable } from './mcp-outage';
 
 /** Never inspect or retain exception messages, response bodies or request data. */
 export function mcpFailureEvidence(
@@ -13,6 +14,7 @@ export function mcpFailureEvidence(
     error instanceof McpError || error instanceof StreamableHTTPError ? error.code : undefined;
   let reason: McpObservation['reason'] = 'unknown';
   if (error instanceof McpBackoff) reason = 'backoff';
+  else if (error instanceof McpUnreachable) reason = 'server_unreachable';
   else if (expired) reason = 'session_expired';
   else if (authError(error)) reason = 'auth_required';
   else if (failureReason(error) === 'idle_timeout') reason = 'timeout';
@@ -46,9 +48,10 @@ export function mcpCallFailure(
   dispatched: boolean,
 ) {
   const rejected = expired && rejectedSessionRequest(error);
+  const sent = dispatched && !rejected && !(error instanceof McpUnreachable);
   return {
     ...mcpCallEvidence(error, signal, expired),
-    delivery: dispatched && !rejected ? ('unknown' as const) : ('not_sent' as const),
+    delivery: sent ? ('unknown' as const) : ('not_sent' as const),
     rejected,
   };
 }

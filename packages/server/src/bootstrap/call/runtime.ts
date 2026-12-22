@@ -104,6 +104,7 @@ export function callAudio(
       summaryTransport: ports.summaryTransport,
       attention: agentControl.attention,
       backgroundWork: () => dispatcher.hasDeferred,
+      watchServers: (returned) => services.mcp.watchOutages(returned),
       endSession: () => {
         dispatcher.endCall();
         agentControl.inputs.endSession();

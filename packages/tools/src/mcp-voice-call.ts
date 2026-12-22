@@ -33,7 +33,7 @@ interface VoiceCall {
  */
 async function callForVoice(
   journal: McpTaskPort,
-  route: Pick<McpRoute, 'server' | 'tool' | 'schema' | 'validate'>,
+  route: Pick<McpRoute, 'server' | 'tool' | 'schema' | 'validate' | 'readOnly'>,
   { callId, input, signal, conversationId, attachments, handOver }: VoiceCall,
 ): Promise<JsonValue> {
   let target: McpTaskTarget | undefined;
@@ -48,6 +48,7 @@ async function callForVoice(
       callId,
       conversationId,
       attachments,
+      readOnly: route.readOnly,
       handOver: () => (sent = handOver?.() ?? true),
       dispatching(supported, account) {
         if (!supported || account === undefined) return;
@@ -87,7 +88,7 @@ export function callMcpRoute(
   context: ToolExecutionContext,
   tasks?: McpTaskPort,
 ): Promise<JsonValue> {
-  const options = { ...ownership(context), handOver: context.handOver };
+  const options = { ...ownership(context), handOver: context.handOver, readOnly: route.readOnly };
   return context.voiceCallId && tasks
     ? callForVoice(tasks, route, { ...options, callId: context.voiceCallId, input, signal })
     : route.server.call(route.tool, input, signal, { ...options, callId: context.invocationId });

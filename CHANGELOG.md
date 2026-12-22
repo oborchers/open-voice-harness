@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- A tool call to an MCP server that cannot be reached (refused connection, unknown host name, failed TLS) now fails with `server_unreachable` and says that nothing was sent. Before, it reported an unknown outcome, so a call could say for minutes that the request might have arrived. The model names the outage once and stops trying. If the server returns during the call, the model learns it silently and can send the request again when you ask.
+- A lost response of a tool marked `readOnlyHint` is now `failed` and repeatable instead of `unknown`.
+- MCP diagnostics have the new reason `server_unreachable`. A client with a closed validator for `mcp.observation` must add it.
 - On iPhone and iPad the connection sound now waits until audio runs steadily after the microphone switches on, usually 0.2 seconds and at most 1 second. Before, it started into a short stall and crackled. Browser diagnostics for call sounds report the lost audio time as `lostMs`.
 - On a phone, Back now closes the drawer, Inbox, Tasks, Files, Usage, the full screen call, an open picture or a dialog first and stays in the conversation. Before, the conversation changed underneath. Pictures, dialogs and the full screen call do the same on a wide screen. A running call goes on, and menus close along.
 - Older messages now load by themselves, one page per scroll up. A conversation opens with a filled screen, and one swipe no longer loads several pages. On a phone they are added after your finger lifts and the scrolling stops, so the message you read stays put.
