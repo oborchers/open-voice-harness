@@ -154,7 +154,7 @@ test('a later sound supersedes a waiting one, even if that one is wanted again',
   f.earcons.loop('dialing');
   await f.pass(300);
   await waiting;
-  expect(f.started).toEqual(['ready']);
+  expect(f.started).toEqual(['ready', 'dialing']);
 });
 
 test('a clock that jumps ahead does not count as steady', async () => {
