@@ -1036,16 +1036,22 @@ test('on a phone the microphone switches on first and the connection sound waits
     device.mute(false);
     expect(f.track.enabled).toBe(true);
     switchedOn = performance.now();
-    const startedAt = await new Promise<number>((resolve) => {
-      void device.play(
-        'ready',
-        () => resolve(performance.now()),
-        () => true,
-      );
-    });
+    let startedAt = Number.NaN;
+    let resolve = () => {};
+    const started = new Promise<void>((done) => (resolve = done));
+    void device.play(
+      'ready',
+      () => {
+        startedAt = performance.now();
+        resolve();
+      },
+      () => true,
+    );
+    // Only the phone waits. Elsewhere the sound starts in the same task.
+    expect(Number.isNaN(startedAt)).toBe(tapForCapture);
+    await started;
     // Timers can only run late, so the lower bound holds on a loaded machine.
     if (tapForCapture) expect(startedAt - switchedOn).toBeGreaterThanOrEqual(400);
-    else expect(startedAt - switchedOn).toBeLessThan(200);
     await device.close();
   }
 });

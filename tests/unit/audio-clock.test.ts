@@ -119,6 +119,32 @@ test('a connection sound that is no longer wanted after the wait stays silent', 
   expect(f.events.at(-1)).toMatchObject({ outcome: 'skipped', reason: 'disabled' });
 });
 
+test('a later sound supersedes a waiting one, even if that one is wanted again', async () => {
+  const f = await loaded();
+  let newer = 0;
+  const old = f.earcons.play(
+    'ready',
+    () => expect.unreachable(),
+    () => true,
+  );
+  const next = f.earcons.play(
+    'ready',
+    () => newer++,
+    () => true,
+  );
+  await f.pass(200);
+  await old;
+  expect(f.started).toEqual(['ready']);
+  expect(newer).toBe(1);
+  f.sources[0]!.onended!();
+  await next;
+  const waiting = f.earcons.play('ready', undefined, () => true);
+  f.earcons.loop('dialing');
+  await f.pass(300);
+  await waiting;
+  expect(f.started).toEqual(['ready']);
+});
+
 test('a clock that jumps ahead does not count as steady', async () => {
   const f = fixture();
   let done = false;
