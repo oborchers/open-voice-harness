@@ -228,7 +228,7 @@ responsesModel="fixture"`,
 test('a direct call joining on page two keeps its handler and its own permission check', async () => {
   const f = fixture();
   const app = launch(f.options);
-  await app.mcp.discover('remote');
+  await app.mcp.discover('remote', undefined, undefined, ['echo']);
   await f.peer.expire(() => app.mcp.list());
   expect(app.tools.definitions().map(({ name }) => name)).toContain('remote__echo');
   f.peer.catalog([tool('first'), tool('echo')]);

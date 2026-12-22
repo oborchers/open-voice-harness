@@ -210,7 +210,7 @@ test('MCP result pages respect session storage capacity and evict the oldest ref
   const results = new McpResults(() => String(++sequence));
   const result = 'x'.repeat(mcpRetainedBytes / 16 - 2);
   const first = results.pack(result, 'mcp:first/tool') as ReturnType<typeof results.page>;
-  for (let index = 0; index < 16; index++) results.pack(result, 'mcp:second/tool');
+  for (let index = 0; index < 16; index++) results.pack(result, `mcp:second/tool_${index}`);
   expect(() => results.page(first.resultId, 0)).toThrow('outside this session');
   expect(results.resolve(first)).toEqual(first);
   expect(results.source(first.resultId)).toBe('mcp:result');

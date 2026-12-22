@@ -267,7 +267,11 @@ test('MCP preserves nested schema annotations in the external catalog and omits 
     return respond({ content: [{ type: 'text', text: 'accepted' }] });
   });
   const app = configured(peer.url);
-  const catalog = await app.tools.invoke('mcp_discover', { server: 'remote', cursor: null });
+  const catalog = await app.tools.invoke('mcp_discover', {
+    server: 'remote',
+    cursor: null,
+    tools: ['echo'],
+  });
   expect(catalog.text).toContain('external nested title');
   expect(catalog.text).toContain('external nested instruction');
   expect(app.tools.definitions().find(({ name }) => name === 'remote__echo')?.parameters).toEqual({

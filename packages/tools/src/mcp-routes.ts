@@ -50,7 +50,7 @@ export class McpRoutes {
       if (!selectedTool(server.source.config, tool.name)) continue;
       const name = qualifiedMcpName(server.source.name, tool.name, this.port.runtime.digest);
       const original = previousRoutes.get(name);
-      if (this.declarations.has(name)) this.port.registry?.removeTool(name, this.source(name));
+      if (this.port.routes.has(name)) this.port.registry?.removeTool(name, this.source(name));
       const approvalKey = `${name}@${this.port.runtime.digest.hash(JSON.stringify([tool, server.taskEndpoint(), server.taskAccount()]))}`;
       const source = `mcp:${server.source.name}/${tool.name}`;
       const entry = mcpProjection(server, tool, name, this.port.registry, {
@@ -69,30 +69,37 @@ export class McpRoutes {
       };
       this.port.routes.set(name, route);
       tools.push({ name, ...(entry.summary ? { summary: entry.summary } : {}) });
+      if (this.unfit(route)) continue;
+      this.register(name, route);
       if (this.declarations.has(name) || (fill && this.declarations.free(entry.bytes)))
-        this.declare(name, route, false);
+        this.advertise(name, entry.bytes, false);
+      else this.port.registry?.withdrawTool(name, source);
     }
+    server.source.qualifiedNames = [...this.serverRoutes(server)].flatMap(([name, route]) =>
+      this.unfit(route) ? [] : [name],
+    );
     this.port.published.add(server);
     return tools;
   }
-  /** Returns why a tool stays without a direct declaration. */
-  private declare(name: string, route: Route, named: boolean): string | undefined {
-    const { bytes, native, supported } = route.entry;
+  /** Why a tool stays without a direct handler. */
+  private unfit({ entry: { bytes, supported } }: Route): string | undefined {
     if (!supported) return 'Unsupported provider schema, use mcp_call';
     if (this.declarations.tooLarge(bytes)) return 'Declaration too large, use mcp_call';
-    for (const evicted of this.declarations.add(name, bytes, named))
-      this.port.registry?.withdrawTool(evicted, this.source(evicted));
+  }
+  private register(name: string, route: Route): void {
     const { approvalKey } = route;
     this.port.registry?.replaceTool(
-      native,
+      route.entry.native,
       (input, signal, context) =>
         this.port.execute(name, input, signal, { ...context, approvalKey }),
       `mcp:${route.server.source.name}/${route.tool}`,
       (input) => ({ name, input, approvalKey }),
     );
-    route.server.source.qualifiedNames = [...this.serverRoutes(route.server).keys()].filter((key) =>
-      this.declarations.has(key),
-    );
+  }
+  /** The oldest declarations make room and stay callable. */
+  private advertise(name: string, bytes: number, named: boolean): void {
+    for (const evicted of this.declarations.add(name, bytes, named))
+      this.port.registry?.withdrawTool(evicted, this.source(evicted));
   }
   discover(
     name: string,
@@ -167,8 +174,12 @@ export class McpRoutes {
       }
       const [qualified, route] = found;
       tools.push(route.entry.descriptor);
-      const reason = this.declare(qualified, route, true);
+      const reason = this.unfit(route);
       if (reason) unavailable.push({ name: qualified, reason });
+      else {
+        this.register(qualified, route);
+        this.advertise(qualified, route.entry.bytes, true);
+      }
     }
     const catalog = { tools, unavailable, ...(unknown.length ? { unknown } : {}) };
     return this.catalogResult(server, catalog, server.changes.tools, null);
