@@ -1016,6 +1016,45 @@ test('a track the system has not restored after unmuting is not a lost microphon
   expect(device.audioInterrupted()).toBe(true);
   await device.close();
 });
+test('on a phone the microphone switches on first and the connection sound waits for the clock', async () => {
+  for (const tapForCapture of [true, false]) {
+    const f = fixture();
+    let switchedOn = Number.NaN;
+    // The audio clock stands still for 250 ms after the microphone switches on.
+    Object.defineProperty(f.context, 'currentTime', {
+      get: () => {
+        const now = performance.now();
+        const stalled = Math.min(Math.max(now - switchedOn, 0), 250);
+        return (now - (Number.isNaN(stalled) ? 0 : stalled)) / 1000;
+      },
+    });
+    const device = new BrowserDevice(f.events, f.environment, tapForCapture);
+    await device.prepare();
+    await device.configure(welcome);
+    await settle();
+    device.mute(true);
+    device.mute(false);
+    expect(f.track.enabled).toBe(true);
+    switchedOn = performance.now();
+    let startedAt = Number.NaN;
+    let resolve = () => {};
+    const started = new Promise<void>((done) => (resolve = done));
+    void device.play(
+      'ready',
+      () => {
+        startedAt = performance.now();
+        resolve();
+      },
+      () => true,
+    );
+    // Only the phone waits. Elsewhere the sound starts in the same task.
+    expect(Number.isNaN(startedAt)).toBe(tapForCapture);
+    await started;
+    // Timers can only run late, so the lower bound holds on a loaded machine.
+    if (tapForCapture) expect(startedAt - switchedOn).toBeGreaterThanOrEqual(400);
+    await device.close();
+  }
+});
 test('a WebRTC offer keeps its input muted through the answer until the provider is ready', async () => {
   const f = fixture();
   const rtc = rtcFixture(f.stream);

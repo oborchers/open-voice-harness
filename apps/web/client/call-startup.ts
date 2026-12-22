@@ -62,12 +62,13 @@ export class CallStartup {
     tone: 'ready' | 'restored',
     current: () => boolean,
   ): Promise<void> {
-    if (tone === 'restored') return device.play(tone);
+    if (tone === 'restored') return device.play(tone, undefined, current);
     let started = false;
-    await device.play(tone, () => {
+    const mark = () => {
       started = true;
       if (current()) this.mark('ready_tone_started');
-    });
+    };
+    await device.play(tone, mark, current);
     if (!started && current()) this.mark('ready_tone_skipped');
   }
 }

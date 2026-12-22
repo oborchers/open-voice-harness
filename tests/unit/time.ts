@@ -3,7 +3,8 @@ import type { Scheduler } from '@ovh/core/contracts';
 export function virtualTime() {
   let now = Date.parse('2026-12-10T12:00:00Z');
   const jobs = new Set<{ at: number; work: () => void }>();
-  const scheduler: Scheduler = {
+  const scheduler: Scheduler & { now(): number } = {
+    now: () => now,
     after(ms, work) {
       const job = { at: now + ms, work };
       jobs.add(job);
