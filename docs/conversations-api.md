@@ -460,7 +460,8 @@ typed tool calls use the policy selected when the call began.
 A typed tool call to an MCP Tasks server requests a task like a voice call does.
 The delayed reply appears in the conversation that sent the message, also after a
 restart, and starts no model turn and no call. The next typed message includes it
-as external context.
+as external context with its server, tool and call ID. A completed model turn
+marks that inbox result read.
 
 During a GPT-Live call, OVH appends the typed input as external context to the current
 voice session. The text backend produces the answer. OVH stores it as

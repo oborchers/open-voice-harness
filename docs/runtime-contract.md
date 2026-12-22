@@ -2541,7 +2541,8 @@ including the acknowledgement from `_meta.announcement` when supplied. See
 
 The reply to a typed request appears in its original conversation. It starts no
 model turn and no call. The next typed message carries it to the text model as an
-external quote. A running or later call treats it like the reply to a voice
+external quote with its server, tool and call ID, and a completed turn marks that
+inbox result read. A running or later call treats it like the reply to a voice
 request, with the rules below.
 
 The tool journal records the task ID, server, account and original conversation.

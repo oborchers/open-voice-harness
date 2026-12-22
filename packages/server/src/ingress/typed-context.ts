@@ -3,7 +3,6 @@ import type { Store } from '@ovh/core';
 import type {
   ConversationAttachments,
   ExternalEnvelope,
-  MessageId,
   ModelAttachmentSource,
   ModelProvider,
   ModelTurn,
@@ -12,9 +11,10 @@ import type {
 } from '@ovh/core/contracts';
 
 const cacheCharacters = 512 * 1024;
+type Quoted = { id: string; revision: number };
 
 export class TypedContext {
-  private cached: { before: number; text: string; until: number; quotes: MessageId[] } | undefined;
+  private cached: { before: number; text: string; until: number; quotes: Quoted[] } | undefined;
   constructor(
     private readonly options: {
       store: Store;
@@ -39,8 +39,8 @@ export class TypedContext {
     const quotes = [...(prefix?.quotes ?? [])];
     const history = [
       prefix?.text,
-      ...modelHistory.before(session, (prefix?.before ?? 1) - 1, before, asOf, (id) =>
-        quotes.push(id),
+      ...modelHistory.before(session, (prefix?.before ?? 1) - 1, before, asOf, (quoted) =>
+        quotes.push(quoted),
       ),
     ]
       .filter(Boolean)
@@ -109,12 +109,7 @@ export class TypedContext {
       const result = await (lazy
         ? lazy(turn, signal, onText, sources)
         : model.turn(turn, signal, onText));
-      if (!signal.aborted)
-        markInboxRead(
-          store,
-          session,
-          quotes.map((id) => ({ id, revision: 0 })),
-        );
+      if (!signal.aborted) markInboxRead(store, session, quotes);
       return result;
     };
   }

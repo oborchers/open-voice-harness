@@ -150,8 +150,20 @@ for (const change of ['none', 'restart', 'archive'] as const) {
     expect(peer.requests).toHaveLength(0);
     expect(runtime.store.deliveryAttempts(id, runtime.store.messages(id)[0]!.id)).toHaveLength(0);
 
+    const unread = async () => {
+      const response = await fetch(runtime.url + 'v1/inbox?kind=result&readState=unread');
+      return ((await response.json()) as { items: unknown[] }).items.length;
+    };
+    expect(await unread()).toBe(1);
+
     await type(runtime, id, 'What did they say?');
-    expect(JSON.stringify(app.turns[2])).toContain(answer);
+    const [reply] = replies(runtime, id);
+    const context = app.turns[2]?.summary?.text ?? '';
+    expect(context).toContain(answer);
+    expect(context).toContain(`"callId":"${reply!.toolEvent!.callId}"`);
+    expect(context).toContain('ask_session');
+    // The text model accepted the reply, so the inbox counts it as read.
+    expect(await unread()).toBe(0);
   });
 }
 
