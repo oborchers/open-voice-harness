@@ -45,3 +45,12 @@ test('session results stay brief and explicit forwarding requests need no repeat
   expect(text).toContain('at most two sentences');
   expect(text).toContain('an explicit forwarding request from the caller without asking again');
 });
+
+test('several decisions are asked, passed on and followed one at a time', () => {
+  const text = strings['decision_instructions']!;
+  expect(text).toContain('present one item, ask about it and wait');
+  expect(text).toContain('only then present the next item');
+  expect(text).toContain('one answer that decides several items');
+  expect(text).toContain('An approval still covers only the action it was asked for.');
+  expect(strings['session_reply_instructions']).toContain('never both');
+});
