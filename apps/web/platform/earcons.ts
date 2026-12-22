@@ -2,6 +2,9 @@ import { audioClock, steadyAudio, type TimedScheduler } from './audio-clock';
 import type { BrowserObservation } from './browser-diagnostics';
 import { browserScheduler } from './network';
 
+/** 12 dB below the asset, for a phone whose call mode distorts louder sounds. */
+const quietGain = 0.25;
+
 export type AudioAsset = (path: string) => Promise<ArrayBuffer>;
 
 export class Earcons {
@@ -45,15 +48,24 @@ export class Earcons {
       // Optional sound loading must not delay or fail the call.
     }
   }
-  loop(name: string): void {
-    this.requested++;
+  /** With `wanted` the loop waits like `play` and plays quietly. */
+  loop(name: string, wanted?: () => boolean): void {
+    const request = ++this.requested;
     this.stopLoop();
+    if (wanted && this.enabled && this.buffers.has(name))
+      void steadyAudio(this.context, this.scheduler).then(() => {
+        if (request === this.requested && wanted()) this.startLoop(name, quietGain);
+      });
+    else this.startLoop(name);
+  }
+  private startLoop(name: string, level = 1): void {
     const buffer = this.buffers.get(name);
     if (this.skip(name, buffer) || !buffer) return;
     const source = this.context.createBufferSource();
     source.buffer = buffer;
     source.loop = true;
     const gain = this.context.createGain();
+    gain.gain.value = level;
     source.connect(gain);
     gain.connect(this.context.destination);
     source.start();
@@ -97,12 +109,14 @@ export class Earcons {
     };
     source.stop(now + 0.025);
   }
-  /** With `wanted` the sound waits for a steady audio clock and plays only if it is still wanted. */
+  /** With `wanted` the sound waits for a steady audio clock and plays quietly, if still wanted. */
   play(name: string, started?: () => void, wanted?: () => boolean): Promise<void> {
     const request = ++this.requested;
     if (wanted && this.enabled && this.buffers.has(name))
       return steadyAudio(this.context, this.scheduler).then(() =>
-        request === this.requested && wanted() ? this.playLoaded(name, started) : undefined,
+        request === this.requested && wanted()
+          ? this.playLoaded(name, started, quietGain)
+          : undefined,
       );
     if (name !== 'ended') return this.playLoaded(name, started);
     const previousType = this.audioSession?.type;
@@ -133,13 +147,13 @@ export class Earcons {
         });
     });
   }
-  private playLoaded(name: string, started?: () => void): Promise<void> {
+  private playLoaded(name: string, started?: () => void, level = 1): Promise<void> {
     const buffer = this.buffers.get(name);
     if (this.skip(name, buffer) || !buffer) return Promise.resolve();
     return new Promise((resolve) => {
       const source = this.context.createBufferSource();
       source.buffer = buffer;
-      source.connect(this.context.destination);
+      source.connect(level === 1 ? this.context.destination : this.quieter(level));
       let finished = false;
       const lost = audioClock(this.context, this.scheduler);
       const finish = (timedOut: boolean) => {
@@ -167,6 +181,12 @@ export class Earcons {
       this.report(name, 'started');
       started?.();
     });
+  }
+  private quieter(level: number): AudioNode {
+    const gain = this.context.createGain();
+    gain.gain.value = level;
+    gain.connect(this.context.destination);
+    return gain;
   }
   private skip(name: string, buffer: AudioBuffer | undefined): boolean {
     const reason = !this.enabled

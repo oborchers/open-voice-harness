@@ -165,7 +165,7 @@ export class BrowserDevice implements VoiceDevice {
     const earcons = this.earcons.configure(welcome.earcons, welcome.earconAssets ?? {}).then(() => {
       if (!this.closed) {
         this.events.startup?.('earcons_ready');
-        if (this.dialing) this.earcons.loop('dialing');
+        if (this.dialing) this.dial();
       }
     });
     await Promise.all([detector, earcons]);
@@ -288,8 +288,11 @@ export class BrowserDevice implements VoiceDevice {
   }
   setDialing(active: boolean): void {
     this.dialing = active && !this.closed;
-    if (this.dialing) this.earcons.loop('dialing');
+    if (this.dialing) this.dial();
     else this.earcons.stopLoop();
+  }
+  private dial(): void {
+    this.earcons.loop('dialing', this.tapForCapture ? () => this.dialing : undefined);
   }
   play(name: string, started?: () => void, wanted?: () => boolean): Promise<void> {
     // Only the connection sound passes `wanted`. A phone switches the microphone on right before it.
