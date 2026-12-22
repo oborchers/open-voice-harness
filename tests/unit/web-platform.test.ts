@@ -201,6 +201,24 @@ test('file previews are released again and identifiers are unique', () => {
   preview.release();
   expect(env.uuid()).not.toBe(env.uuid());
 });
+test('timers and the clipboard of the page are reached through the environment', async () => {
+  const cancelled: unknown[] = [];
+  const copied: string[] = [];
+  const view = {
+    navigator: { clipboard: { writeText: (text: string) => Promise.resolve(copied.push(text)) } },
+    setTimeout: (work: () => void) => (work(), 1),
+    clearTimeout: (timer: unknown) => cancelled.push(timer),
+    setInterval: (work: () => void) => (work(), 2),
+    clearInterval: (timer: unknown) => cancelled.push(timer),
+  };
+  const env = browserEnv(view as unknown as Window);
+  let ran = 0;
+  env.later(() => ran++)();
+  env.every(10, () => ran++)();
+  await env.copy('address');
+  expect([ran, cancelled, copied]).toEqual([2, [1, 2], ['address']]);
+});
+
 test('call status stays read-only and hangup addresses the displayed call', async () => {
   const { sent, api } = server((path) =>
     Response.json(path.endsWith('/end') ? { ended: false } : { call: null }),

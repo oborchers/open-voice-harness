@@ -177,13 +177,19 @@ interface FakeEnv extends BrowserEnv {
   failSound: boolean;
   change: () => void;
 }
-type FakeRoute = BrowserEnv['route'] & { pop: () => void; forward: () => void };
+type FakeRoute = BrowserEnv['route'] & {
+  pop: () => void;
+  forward: () => void;
+  /** What Back does to the newest layer or menu. */
+  dismiss: () => void;
+};
 /** An address history with a position, so back and forward behave like a browser's. */
 function fakeRoute(): FakeRoute {
   const entries: { path: string; data?: unknown }[] = [{ path: '/' }];
   let at = 0;
   let last = '/';
   const watchers = new Set<() => void>();
+  const layers: (() => void)[] = [];
   const settings = (path: string) => /^\/settings(\/|$)/.test(path);
   const here = () => entries[at]!;
   const changed = () => {
@@ -225,6 +231,11 @@ function fakeRoute(): FakeRoute {
       changed();
     },
     data: () => here().data,
+    layer: (close) => {
+      layers.push(close);
+      return () => void layers.splice(layers.indexOf(close), 1);
+    },
+    dismiss: () => layers.at(-1)?.(),
     link: (path) => new URL(path, 'http://localhost').href,
     pop: () => move(-1),
     forward: () => move(1),

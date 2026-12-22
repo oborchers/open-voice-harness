@@ -1,6 +1,7 @@
 import { useState, type RefObject } from 'react';
 import { Dialog } from 'radix-ui';
 import { Button } from './button';
+import { useLayer } from './layers';
 
 export function RenameDialog({
   initial,
@@ -18,6 +19,11 @@ export function RenameDialog({
     save,
     close,
   );
+  useLayer(() => {
+    if (saving) return false;
+    close();
+    return true;
+  });
   return (
     <Dialog.Root open onOpenChange={(open) => !open && !saving && close()}>
       <Dialog.Portal>

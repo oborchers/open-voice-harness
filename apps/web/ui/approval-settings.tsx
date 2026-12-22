@@ -5,6 +5,7 @@ import { TriangleAlert } from 'lucide-react';
 import type { Api } from '../platform/api';
 import type { BrowserEnv } from '../platform/browser';
 import { Button } from './button';
+import { useLayer } from './layers';
 import { saveSetting, settingsQueries } from './settings-queries';
 import { SettingsFooter, useSaveStatus } from './settings-status';
 
@@ -50,6 +51,11 @@ function ConfirmAuto({
   status: ReturnType<typeof useSaveStatus>;
 }) {
   const cancel = useRef<HTMLButtonElement>(null);
+  useLayer(() => {
+    if (status.busy) return false;
+    close();
+    return true;
+  }, open);
   return (
     <AlertDialog.Root open={open} onOpenChange={(next) => !next && close()}>
       <AlertDialog.Portal>

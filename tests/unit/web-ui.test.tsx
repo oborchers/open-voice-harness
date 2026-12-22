@@ -3315,6 +3315,28 @@ test('the call picker follows the provider status from its event and after a rec
   expect(f.reads()).toBe(reads);
 });
 
+test('Back closes a confirmation, a dialog and a menu', async () => {
+  const value = fakes();
+  value.auth = 'signed-in';
+  await settings(value);
+  await click('Approvals');
+  await click('Approve automatically');
+  expect(named('Turn on automatic approval')).toBeDefined();
+  await push(() => value.env.route.dismiss());
+  expect(named('Turn on automatic approval')).toBeUndefined();
+  expect(get('Ask first (recommended)').getAttribute('aria-checked')).toBe('true');
+});
+
+test('Back closes a menu that is open over the conversation', async () => {
+  const value = fakes();
+  value.env.queries.add(narrowQuery);
+  await render(value);
+  await openMenu(get('More'));
+  expect(document.querySelector('[role=menu]')).not.toBeNull();
+  await push(() => value.env.route.dismiss());
+  expect(document.querySelector('[role=menu]')).toBeNull();
+});
+
 test('automatic approval stays unselected until the focused Cancel confirmation is accepted', async () => {
   const value = fakes();
   value.auth = 'signed-in';

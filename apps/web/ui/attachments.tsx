@@ -5,6 +5,7 @@ import { localAttachmentId } from '@ovh/core/contracts';
 import type { ThreadItem } from '../state/thread';
 import { Button } from './button';
 import { cn } from './cn';
+import { useLayer } from './layers';
 
 type Attachment = NonNullable<ThreadItem['attachments']>[number];
 
@@ -12,9 +13,11 @@ type Attachment = NonNullable<ThreadItem['attachments']>[number];
 function Picture({ reference, name = 'Image' }: Attachment) {
   // A damaged or missing file would otherwise leave a broken picture.
   const [broken, setBroken] = useState(false);
+  const [open, setOpen] = useState(false);
+  useLayer(() => setOpen(false), open);
   if (broken) return <Unshown problem="This image cannot be displayed." />;
   return (
-    <Dialog.Root>
+    <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Trigger
         className="block cursor-pointer overflow-hidden rounded-2xl"
         aria-label={`Open ${name}`}

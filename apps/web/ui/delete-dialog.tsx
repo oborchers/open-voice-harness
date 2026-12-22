@@ -3,6 +3,7 @@ import type { Task } from '@ovh/core/contracts';
 import { fields, text } from '../state/json';
 import type { Conversation } from '@ovh/core/contracts';
 import { Button } from './button';
+import { useLayer } from './layers';
 import { displayTitle } from './title';
 
 export interface Deletion {
@@ -41,6 +42,7 @@ export function DeleteDialog({
   confirm: (conversation: Conversation) => void;
   close: () => void;
 }) {
+  useLayer(close, !!deletion);
   return (
     <AlertDialog.Root open={!!deletion} onOpenChange={(next) => !next && close()}>
       {deletion && (

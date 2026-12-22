@@ -1,6 +1,7 @@
 import { Dialog } from 'radix-ui';
 import type { ReactNode } from 'react';
 import { cn } from './cn';
+import { useLayer } from './layers';
 
 /** The narrow-screen form of a side bar. */
 export function Drawer({
@@ -21,6 +22,7 @@ export function Drawer({
   /** A whole page with Back, for a side area on a phone. */
   full?: boolean;
 }) {
+  useLayer(close, open);
   return (
     <Dialog.Root open={open} onOpenChange={(next) => !next && close()}>
       <Dialog.Portal>

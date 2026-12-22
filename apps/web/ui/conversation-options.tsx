@@ -2,6 +2,7 @@ import { Ellipsis } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
 import type { ReactNode, RefObject } from 'react';
 import { cn } from './cn';
+import { useMenuLayer } from './layers';
 
 export const optionItem =
   'flex min-h-10 cursor-pointer items-center gap-3 rounded-lg px-3 text-sm outline-none data-highlighted:bg-soft pointer-coarse:min-h-11';
@@ -21,8 +22,9 @@ export function ConversationOptions({
   disabled?: boolean;
   children: ReactNode;
 }) {
+  const menu = useMenuLayer();
   return (
-    <DropdownMenu.Root>
+    <DropdownMenu.Root {...menu}>
       <DropdownMenu.Trigger
         ref={trigger}
         aria-label={label}

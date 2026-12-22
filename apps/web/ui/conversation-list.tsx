@@ -15,6 +15,7 @@ import { useConversationList, type FolderCatalog } from './conversation-queries'
 import type { Ports } from './hooks';
 import { OrganizationNotice, useListActions } from './conversation-organize';
 import { ConversationRow, type ConversationRowActions } from './conversation-row';
+import { useMenuLayer } from './layers';
 
 export interface ConversationListProps {
   items: Conversation[];
@@ -57,9 +58,10 @@ function Footer({
   settings: (() => void) | undefined;
   buttonRef: Ref<HTMLButtonElement> | undefined;
 }) {
+  const menu = useMenuLayer();
   return (
     <div className="shrink-0 border-t border-line p-2">
-      <DropdownMenu.Root>
+      <DropdownMenu.Root {...menu}>
         <DropdownMenu.Trigger ref={buttonRef} className={row}>
           <Settings className="size-4 text-muted" /> Settings
         </DropdownMenu.Trigger>

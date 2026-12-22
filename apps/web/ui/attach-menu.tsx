@@ -1,3 +1,4 @@
+import { useMenuLayer } from './layers';
 import { Camera, FileText, Image, Plus } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
@@ -62,12 +63,13 @@ export function AttachMenu({
   const photos = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
   const off = disabled || !accept;
+  const menu = useMenuLayer();
   return (
     <>
       <Picker input={files} label="Choose files" accept={accept ?? ''} add={add} />
       <Picker input={photos} label="Choose photos" accept="image/*" add={add} />
       <Picker input={camera} label="Take a photo" accept="image/*" camera add={add} />
-      <DropdownMenu.Root>
+      <DropdownMenu.Root {...menu}>
         <DropdownMenu.Trigger asChild disabled={off && !actions.length}>
           <button
             type="button"
