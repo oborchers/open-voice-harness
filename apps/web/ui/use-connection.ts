@@ -5,7 +5,7 @@ import type { EventChannel } from '../platform/events';
 /** A shorter interruption would only make the line flash. */
 const graceMs = 2000;
 
-export interface Connection {
+interface Connection {
   /** Set while the event channel is missing. The network status only words it. */
   lost: 'offline' | 'unreachable' | undefined;
   retry: () => void;
