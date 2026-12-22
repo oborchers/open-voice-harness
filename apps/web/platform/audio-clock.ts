@@ -5,7 +5,7 @@ export type TimedScheduler = Scheduler & { now?(): number };
 const stepMs = 100;
 const toleranceMs = 30;
 const steadySteps = 2;
-const limitMs = 1000;
+const limitMs = 4000;
 
 function wallTime(scheduler: TimedScheduler): number {
   return scheduler.now?.() ?? performance.now();
@@ -19,9 +19,9 @@ export function audioClock(context: AudioContext, scheduler: TimedScheduler): ()
 }
 
 /**
- * Resolves once the audio clock keeps pace with wall time, at the latest after one second.
- * A phone stalls that clock for a moment when the call switches the microphone on, and a
- * sound that starts inside the stall crackles.
+ * Resolves once the audio clock keeps pace with wall time, at the latest after four seconds.
+ * A phone stalls its output when the call switches the microphone on, measured at 0.7 seconds
+ * on the speaker and 2.7 seconds on AirPods. A sound that starts inside the stall crackles.
  */
 export function steadyAudio(context: AudioContext, scheduler: TimedScheduler): Promise<void> {
   const started = wallTime(scheduler);
