@@ -1,29 +1,28 @@
 import type { PlayerConfig, SpeechStopEvidence } from '@ovh/core/contracts';
 
-export const mobileEchoWarmupMs = 10000;
-
-/** Match one provider transcript or sustained local speech to an active playback. */
+/**
+ * Decide whether an active playback stops for the caller. A provider transcript has to
+ * confirm local speech, because the local detector also fires on ambient noise. Noise
+ * without words only ducks.
+ */
 export class SpeechConfirmation {
   private until = -Infinity;
-  private localAt = Infinity;
-  readonly delay: number;
 
   constructor(
-    mode: PlayerConfig['stopConfirmation'] = 'transcript',
+    private readonly mode: PlayerConfig['stopConfirmation'] = 'transcript',
     private readonly lateMs = 1200,
-    private readonly warmupUntil = 0,
-  ) {
-    this.delay = mode === 'none' ? 0 : 2500;
-  }
+  ) {}
 
-  speech(speaking: boolean, playing: boolean, now: number): void {
-    if (speaking) {
-      this.until = playing ? Infinity : -Infinity;
-      this.localAt =
-        playing && (this.delay === 0 || now >= this.warmupUntil) ? now + this.delay : Infinity;
-    } else {
-      this.localAt = Infinity;
+  /** Report a local speech edge. Returns evidence when the edge alone stops playback. */
+  speech(speaking: boolean, playing: boolean, now: number): SpeechStopEvidence | undefined {
+    if (!speaking) {
       if (this.until === Infinity) this.until = now + this.lateMs;
+      return;
+    }
+    this.until = playing ? Infinity : -Infinity;
+    if (playing && this.mode === 'none') {
+      this.reset();
+      return 'local';
     }
   }
 
@@ -33,14 +32,7 @@ export class SpeechConfirmation {
     return confirmed;
   }
 
-  local(now: number): SpeechStopEvidence | undefined {
-    if (now < this.localAt) return;
-    this.reset();
-    return this.delay === 0 ? 'local' : 'sustained';
-  }
-
   reset(): void {
     this.until = -Infinity;
-    this.localAt = Infinity;
   }
 }

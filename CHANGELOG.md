@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Ambient noise no longer mutes the answer in a call. Before, 2.5 seconds of continuous local detector activity stopped playback without a recognized word, and the words spoken meanwhile were lost. Now a stop by voice needs a transcript of your words. Until then the answer only gets quieter, or stays as it is on iPhone and iPad. If the transcript is missing, use the Stop button. The Stop button and `stopConfirmation = "none"` work as before.
+- Audio `clear` messages no longer accept `speechEvidence: "sustained"`. The 10 second echo warm-up on iPhone and iPad is gone, because it only held back the removed stop.
 - A tool call to an MCP server that cannot be reached (refused connection, unknown host name, failed TLS) now fails with `server_unreachable` and says that nothing was sent. Before, it reported an unknown outcome, so a call could say for minutes that the request might have arrived. The model names the outage once and stops trying. If the server returns during the call, the model learns it silently and can send the request again when you ask.
 - A lost response of a tool marked `readOnlyHint` is now `failed` and repeatable instead of `unknown`.
 - MCP diagnostics have the new reason `server_unreachable`. A client with a closed validator for `mcp.observation` must add it.

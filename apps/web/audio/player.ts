@@ -84,10 +84,9 @@ export class Player {
   constructor(
     readonly rate: number,
     config: PlayerConfig = {},
-    warmupUntil?: number,
   ) {
     this.ducking = new Ducking(config.ducking);
-    this.confirmation = new SpeechConfirmation(config.stopConfirmation, undefined, warmupUntil);
+    this.confirmation = new SpeechConfirmation(config.stopConfirmation);
     this.minMs = config.minMs ?? 60;
     this.maxMs = config.maxMs ?? 240;
     this.targetMs = config.startupMs ?? 120;
@@ -195,10 +194,7 @@ export class Player {
     this.speaking = speaking;
     if (speaking) this.quietSamples = 0;
     if (mode === 'wake') this.confirmation.reset();
-    else {
-      this.confirmation.speech(speaking, this.recentlyAudible(), now);
-      this.stopForSpeech(now, this.confirmation.local(now));
-    }
+    else this.stopForSpeech(now, this.confirmation.speech(speaking, this.recentlyAudible(), now));
   }
   private recentlyAudible(): boolean {
     return this.lastRenderMs - this.audibleAt <= 150;
@@ -215,7 +211,6 @@ export class Player {
     this.pendingStop = { requestedFrame, ...(speechEvidence ? { speechEvidence } : {}) };
   }
   private flush(frame: number): LocalStop | undefined {
-    this.stopForSpeech(this.lastRenderMs, this.confirmation.local(this.lastRenderMs));
     if (this.pendingStop === undefined) return undefined;
     const request = this.pendingStop;
     this.pendingStop = undefined;

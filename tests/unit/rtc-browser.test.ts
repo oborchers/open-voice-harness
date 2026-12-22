@@ -317,38 +317,6 @@ test('a late transcript confirms short speech once, while an expired candidate d
   f.rtc.closePeer();
 });
 
-test('continuous local speech stops RTC after 2500 ms when no provider transcript arrives', async () => {
-  const f = rtcFixture();
-  await f.open();
-  await f.tick(true);
-  f.rtc.speech();
-  for (let i = 0; i < 24; i++) await f.tick(true);
-  f.time.advance(99);
-  expect(f.controls.filter((c) => c.type === 'clear')).toHaveLength(0);
-  f.time.advance(1);
-  expect(f.controls.find((c) => c.type === 'clear')).toMatchObject({
-    reason: 'speech',
-    speechEvidence: 'sustained',
-  });
-  f.time.advance(15);
-  expect(f.audios[0]!.muted).toBe(true);
-  f.rtc.closePeer();
-});
-
-test('mobile echo warm-up allows a transcript stop and blocks the local fallback', async () => {
-  const f = rtcFixture(undefined, true);
-  await f.open();
-  await f.tick(true);
-  f.rtc.speech();
-  for (let i = 0; i < 26; i++) await f.tick(true);
-  expect(f.controls.filter((c) => c.type === 'clear')).toHaveLength(0);
-  f.rtc.confirmUser();
-  expect(f.controls.find((c) => c.type === 'clear')).toMatchObject({
-    speechEvidence: 'transcript',
-  });
-  f.rtc.closePeer();
-});
-
 test('none restores an immediate local speech stop', async () => {
   const f = rtcFixture(undefined, true);
   f.rtc.configure({ ...welcome, player: { stopConfirmation: 'none' } });
