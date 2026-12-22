@@ -283,11 +283,11 @@ reads still add up. Only a new provider session empties the backend history.
 
 A turn refused for the per minute limit is continued with `response.create`
 after the wait the provider names, at most 60 seconds and up to four times. The
-delegation counts as working while it waits. A hangup ends the wait. No
-recorded provider exchange confirms that `response.create` resumes a failed
-response. A refused command, a fifth refusal, another failure or a lost
-connection ends in a `delegationFailed` event and a spoken note. Tools never
-run again for a retry.
+delegation counts as working while it waits. A hangup or a lost connection
+ends the wait without a note. No recorded provider exchange confirms that
+`response.create` resumes a failed response. A refused command, a fifth refusal
+or another failure ends in a `delegationFailed` event and a spoken note. Tools
+never run again for a retry.
 
 ### Long instruction sources
 
