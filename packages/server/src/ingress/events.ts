@@ -1,5 +1,5 @@
 import { InputError } from '@ovh/core/contracts';
-import type { EffectiveConfig } from '@ovh/core/contracts';
+import type { EffectiveConfig, Scheduler } from '@ovh/core/contracts';
 import { principal, type RequestIdentity } from './credentials';
 import { CursorExpired, ownsResource } from '@ovh/core';
 import type { EventScope, Store } from '@ovh/core';
@@ -12,7 +12,11 @@ interface StreamOptions {
   scope?: EventScope;
   valid?: () => boolean;
   watch?: (expired: () => void) => () => void;
+  /** Lets an idle stream ping, so a client can tell silence from a lost connection. */
+  scheduler?: Scheduler | undefined;
 }
+
+const pingMs = 15_000;
 
 function fields(value: JsonValue | undefined): Record<string, JsonValue> {
   return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
@@ -87,14 +91,58 @@ export function eventStream(
   });
 }
 
+interface FrameReader {
+  closed(): boolean;
+  /** The next event this reader may see, or nothing while there is none. */
+  read(): string | undefined;
+  sleep(): Promise<void>;
+  wake(): void;
+}
+
+/** The next frame to send: an event, or a ping after 15 s of silence. Nothing once closed. */
+async function nextFrame(reader: FrameReader, scheduler: Scheduler | undefined) {
+  // Events this reader may not see leave the silence, and so the timer, running.
+  let silent = false;
+  let cancel: (() => void) | undefined;
+  try {
+    while (!reader.closed()) {
+      const frame = reader.read();
+      if (frame !== undefined) return frame;
+      if (silent) return ': ping\n\n';
+      cancel ??= scheduler?.after(pingMs, () => {
+        silent = true;
+        reader.wake();
+      });
+      await reader.sleep();
+    }
+  } finally {
+    cancel?.();
+  }
+}
+
+/** One sleeper at a time; waking with none asleep does nothing. */
+function wakeable() {
+  let resume: (() => void) | undefined;
+  return {
+    sleep: () =>
+      new Promise<void>((resolve) => {
+        resume = () => {
+          resume = undefined;
+          resolve();
+        };
+      }),
+    wake: () => resume?.(),
+  };
+}
+
 function eventBody(store: Store, after: number, signal: AbortSignal, options: StreamOptions) {
   const session = () => options.currentSession?.() ?? options.sessionId;
   const encoder = new TextEncoder();
   let cursor = after;
   let connected = false;
   let closed = false;
-  let wake: (() => void) | undefined;
-  const unsubscribe = store.subscribe(() => wake?.());
+  const waiter = wakeable();
+  const unsubscribe = store.subscribe(waiter.wake);
   let unwatch: (() => void) | undefined;
   let abort: (() => void) | undefined;
   const cleanup = () => {
@@ -103,7 +151,24 @@ function eventBody(store: Store, after: number, signal: AbortSignal, options: St
     unsubscribe();
     unwatch?.();
     if (abort) signal.removeEventListener('abort', abort);
-    wake?.();
+    waiter.wake();
+  };
+  const reader: FrameReader = {
+    closed: () => closed,
+    read() {
+      for (;;) {
+        const event = store.events(cursor, 1, session(), options.scope)[0];
+        if (!event) {
+          cursor = store.watermark();
+          return;
+        }
+        cursor = event.seq;
+        const own = options.scope?.own;
+        const visible = own ? project(event, own) : event;
+        if (visible) return eventFrame(visible);
+      }
+    },
+    ...waiter,
   };
   return new ReadableStream<Uint8Array>(
     {
@@ -128,32 +193,15 @@ function eventBody(store: Store, after: number, signal: AbortSignal, options: St
           controller.enqueue(encoder.encode(': connected\n\n'));
           return;
         }
-        while (!closed) {
-          try {
-            const event = store.events(cursor, 1, session(), options.scope)[0];
-            if (event) {
-              cursor = event.seq;
-              const own = options.scope?.own;
-              const visible = own ? project(event, own) : event;
-              if (!visible) continue;
-              if (options.valid?.() === false) {
-                abort?.();
-                return;
-              }
-              controller.enqueue(encoder.encode(eventFrame(visible)));
-              return;
-            }
-            cursor = store.watermark();
-          } catch (error) {
-            cleanup();
-            if (error instanceof CursorExpired) controller.close();
-            else controller.error(error);
-            return;
-          }
-          await new Promise<void>((resolve) => {
-            wake = resolve;
-          });
-          wake = undefined;
+        try {
+          const frame = await nextFrame(reader, options.scheduler);
+          if (frame === undefined) return;
+          if (options.valid?.() === false) abort?.();
+          else controller.enqueue(encoder.encode(frame));
+        } catch (error) {
+          cleanup();
+          if (error instanceof CursorExpired) controller.close();
+          else controller.error(error);
         }
       },
       cancel: cleanup,
@@ -171,7 +219,13 @@ function cursor(request: Request, url: URL, watermark: number): number {
 export function readEvents(
   request: Request,
   url: URL,
-  options: { store: Store; sessionId: SessionId; config: EffectiveConfig; conversations?: object },
+  options: {
+    store: Store;
+    sessionId: SessionId;
+    config: EffectiveConfig;
+    conversations?: object;
+    eventScheduler?: Scheduler | undefined;
+  },
   identity: RequestIdentity,
   current: () => SessionId,
 ): Response {
@@ -183,6 +237,7 @@ export function readEvents(
       : undefined;
   return eventStream(store, cursor(request, url, store.watermark()), request.signal, {
     limit: options.config.values.profile.event_replay_limit ?? 10000,
+    scheduler: options.eventScheduler,
     scope: {
       folder,
       ...(options.conversations && identity.kind === 'operator'

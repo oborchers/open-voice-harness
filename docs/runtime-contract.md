@@ -1025,7 +1025,9 @@ count.
 Server-sent events carry `id: <seq>` and a JSON event in `data`. The
 `Last-Event-ID` header takes precedence over the `after` query value. Reconnect
 with the last processed sequence. A connection without a cursor starts live at
-the current watermark. Malformed or future cursors return 400. A pruned cursor
+the current watermark. An idle stream sends the SSE comment line
+`: ping` every 15 seconds; clients ignore comment lines, and the browser opens
+the stream again after 35 seconds without bytes. Malformed or future cursors return 400. A pruned cursor
 or a replay larger than `profile.event_replay_limit` returns 410. The default
 limit is 10000 visible events. The browser answers 410 by dropping its cursor and
 taking a new snapshot, with the existing retry backoff.

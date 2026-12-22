@@ -6,6 +6,8 @@ import { eventStream } from '../../packages/server/src/ingress/events';
 import { connectEvents } from '../../apps/web/platform/events';
 import { harness } from './helpers';
 
+/** The watch for a silent stream, which these tests leave alone. */
+const quietMs = 35_000;
 const settle = async () => {
   for (let i = 0; i < 80; i++) await Promise.resolve();
 };
@@ -66,7 +68,8 @@ test('browser reconnect replays a mid-sequence gap exactly once and then streams
     },
     {
       fetch: fetcher,
-      after(_milliseconds, work) {
+      after(milliseconds, work) {
+        if (milliseconds === quietMs) return () => {};
         retry = work;
         return () => {
           retry = undefined;
@@ -152,7 +155,8 @@ test('browser retains cursor across duplicates, chunk boundaries, errors, empty 
     },
     {
       fetch: fetcher,
-      after(_milliseconds, work) {
+      after(milliseconds, work) {
+        if (milliseconds === quietMs) return () => {};
         retry = work;
         return () => {};
       },
@@ -184,7 +188,8 @@ test('closing while snapshot is pending does not publish or reconnect', async ()
     },
     {
       fetch: (() => pending) as unknown as typeof fetch,
-      after() {
+      after(milliseconds) {
+        if (milliseconds === quietMs) return () => {};
         throw new Error('closed retry');
       },
     },
@@ -210,7 +215,8 @@ test('browser retries failed snapshots and bad event responses and cancels an ou
         if (calls === 2) return Response.json(store.snapshot(session.id));
         return new Response(null, { status: 500 });
       }) as unknown as typeof fetch,
-      after(_milliseconds, work) {
+      after(milliseconds, work) {
+        if (milliseconds === quietMs) return () => {};
         retry = work;
         return () => {
           cancelled++;
@@ -266,6 +272,7 @@ test('an expired event position takes a new snapshot instead of asking for a rel
           : new Response(': connected\n\n');
       }) as unknown as typeof fetch,
       after(milliseconds, work) {
+        if (milliseconds === quietMs) return () => {};
         delays.push(milliseconds);
         retries.push(work);
         return () => {};
@@ -390,7 +397,8 @@ test('browser stops on auth or cursor rejection and backs off transient failures
       },
       {
         fetch: (() => Promise.resolve(new Response(null, { status }))) as unknown as typeof fetch,
-        after() {
+        after(milliseconds) {
+          if (milliseconds === quietMs) return () => {};
           throw new Error('terminal status must not retry');
         },
       },
@@ -406,6 +414,7 @@ test('browser stops on auth or cursor rejection and backs off transient failures
     {
       fetch: (() => Promise.reject(new Error('offline'))) as unknown as typeof fetch,
       after(milliseconds, work) {
+        if (milliseconds === quietMs) return () => {};
         delays.push(milliseconds);
         retry = work;
         return () => {};
@@ -446,7 +455,8 @@ test('authentication rejection on reconnect stops the event stream and shows sig
             : new Response(null, { status: 401 }),
         );
       }) as unknown as typeof fetch,
-      after() {
+      after(milliseconds) {
+        if (milliseconds === quietMs) return () => {};
         throw new Error('authentication failure must not retry');
       },
     },
